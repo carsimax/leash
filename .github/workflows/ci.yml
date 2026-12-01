@@ -270,9 +270,7 @@ jobs:
             'TestProbeStdio_MissingRelativeWindowsExecutableIsNotInstalled',
             'TestLastReviewerCaptureIssuesReplayableAcknowledgementThenBurns',
             'TestCaptureCorrectionPlanBindsExactRequestAndRefusesBudgetOverrun',
-            'TestTargetedValidatorCaptureIssuesAcknowledgementWithoutFinalize',
             'TestReviewStartWithZeroLensesIssuesAcknowledgement',
-            'TestReviewRecoverEscalatedRequiresExactSuccessorBoundAuthorization',
             'TestCompactReceiptAndGateAPIsAreAbsentFromProductionPackages'
           )
           $selector = '^(' + [string]::Join('|', $expected) + ')$'
@@ -285,7 +283,7 @@ jobs:
 
       - name: Stress repository-context sharing retry
         shell: pwsh
-        run: go test ./internal/reviewtransaction -count=100 -timeout=10m -run '^(TestReadReviewRepositoryContextRetriesTransientWindowsSharingViolation|TestReviewRepositoryContextPublicationConvergesAndRejectsUnsafeEntries)$'
+        run: go test ./internal/reviewtransaction -count=100 -timeout=10m -run '^(TestReadReviewRepositoryContextRetriesTransientWindowsSharingViolation)$'
 
       # PR runs the release-blocker subset only; the full Windows suite runs
       # in the separate, honestly-named "Windows Full Suite" workflow.

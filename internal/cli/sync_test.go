@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -3593,4 +3594,62 @@ func TestSyncBackupTargetsContainNoDuplicatePaths(t *testing.T) {
 	}
 
 	assertNoDuplicatePaths(t, "syncBackupTargets", targets)
+}
+
+// A baseline `full-gentleman` install persisted the since-removed
+// opencode-gentle-logo component; sync must ignore it like retired agent IDs.
+func TestSyncIgnoresRetiredComponentInLegacyState(t *testing.T) {
+	workspace, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(workspace)
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	restoreHome, restoreBackupHome := osUserHomeDir, backup.UserHomeDirFn
+	osUserHomeDir = func() (string, error) { return home, nil }
+	backup.UserHomeDirFn = func() (string, error) { return home, nil }
+	t.Cleanup(func() { osUserHomeDir, backup.UserHomeDirFn = restoreHome, restoreBackupHome })
+
+	write := func(components []model.ComponentID) {
+		t.Helper()
+		if err := state.Write(home, state.InstallState{
+			InstalledAgents: []string{"claude-code"}, SelectionConfigured: true,
+			Components: components, Persona: "neutral",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	syncState := func() ([]byte, SyncResult, error) {
+		res, err := RunSync([]string{"--agents", "claude-code"})
+		data, rerr := os.ReadFile(state.Path(home))
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		// last_synced_at is a wall-clock stamp, not part of the selection.
+		data = regexp.MustCompile(`"last_synced_at": "[^"]*"`).ReplaceAll(data, nil)
+		return data, res, err
+	}
+
+	clean := []model.ComponentID{model.ComponentPersona, model.ComponentSkills}
+	write(clean)
+	if _, _, err := syncState(); err != nil {
+		t.Fatalf("clean sync: %v", err)
+	}
+	write(clean)
+	want, wantRes, err := syncState()
+	if err != nil {
+		t.Fatalf("clean sync: %v", err)
+	}
+
+	write(append(append([]model.ComponentID(nil), clean...), "opencode-gentle-logo"))
+	got, gotRes, err := syncState()
+	if err != nil {
+		t.Fatalf("RunSync with retired component in state = %v, want nil", err)
+	}
+	if !bytes.Equal(got, want) || gotRes.NoOp != wantRes.NoOp || gotRes.FilesChanged != wantRes.FilesChanged {
+		t.Fatalf("legacy-state sync differs from clean sync:\n got %s (NoOp=%v files=%d)\nwant %s (NoOp=%v files=%d)", got, gotRes.NoOp, gotRes.FilesChanged, want, wantRes.NoOp, wantRes.FilesChanged)
+	}
 }

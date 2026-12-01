@@ -176,7 +176,38 @@ func Read(homeDir string) (InstallState, error) {
 	if err := json.Unmarshal(data, &s); err != nil {
 		return InstallState{}, err
 	}
+	s.Components = knownComponents(s.Components)
 	return s, nil
+}
+
+// KnownComponentIDs returns the component IDs Read keeps: every catalog
+// component plus legacy "sdd". It is a literal (not catalog.MVPComponents)
+// because catalog's tests would form an import cycle; a parity test guards it.
+func KnownComponentIDs() []model.ComponentID {
+	return []model.ComponentID{
+		model.ComponentEngram, model.ComponentSDD, model.ComponentSkills, model.ComponentContext7,
+		model.ComponentPersona, model.ComponentPermission, model.ComponentGGA, model.ComponentTheme,
+		model.ComponentClaudeTheme,
+	}
+}
+
+// knownComponents drops component IDs retired since the state was written
+// (e.g. opencode-gentle-logo); legacy "sdd" is kept for historical restore.
+func knownComponents(components []model.ComponentID) []model.ComponentID {
+	if components == nil {
+		return nil
+	}
+	known := map[model.ComponentID]bool{}
+	for _, c := range KnownComponentIDs() {
+		known[c] = true
+	}
+	kept := make([]model.ComponentID, 0, len(components))
+	for _, c := range components {
+		if known[c] {
+			kept = append(kept, c)
+		}
+	}
+	return kept
 }
 
 func (s *InstallState) SetSelection(selection model.Selection) {
