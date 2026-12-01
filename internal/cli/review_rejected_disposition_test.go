@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -79,9 +78,6 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 		t.Fatal(err)
 	}
 	binary := filepath.Join(t.TempDir(), "gentle-ai")
-	if runtime.GOOS == "windows" {
-		binary += ".exe"
-	}
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	build := exec.CommandContext(ctx, "go", "build", "-modcacherw", "-buildvcs=false", "-o", binary, "./cmd/gentle-ai")

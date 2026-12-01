@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -69,13 +68,7 @@ var (
 	installCommunityToolWithOptions = communitytool.InstallWithOptions
 	injectInstallPersona            = persona.Inject
 	injectSyncPersona               = persona.InjectForSync
-	pathEnvEntries                  = func(profile system.PlatformProfile) []string {
-		return splitPathForOS(os.Getenv("PATH"), profile.OS)
-	}
-	addUserPath          = system.AddToUserPath
-	ensureUserPathFirst  = system.PrioritizeUserPath
-	userPathEntries      = system.UserPathEntries
-	cleanupGGAInstallDir = gga.CleanupInstallDir
+	addUserPath                     = system.AddToUserPath
 
 	// ggaAvailableCheck is an optional override for ggaAvailable behavior.
 	// When set, it is called instead of the default filesystem check.
@@ -557,11 +550,7 @@ func installBetaEngramFromMain() (string, error) {
 		return "", fmt.Errorf("resolve go install bin dir: %w", err)
 	}
 
-	binaryName := "engram"
-	if runtime.GOOS == "windows" {
-		binaryName += ".exe"
-	}
-	binaryPath := filepath.Join(binDir, binaryName)
+	binaryPath := filepath.Join(binDir, "engram")
 	if err := prependToPath(binDir); err != nil {
 		return "", err
 	}
@@ -1295,11 +1284,7 @@ func (s rollbackRestoreStep) Run() error {
 func (s rollbackRestoreStep) Rollback() error {
 	defer s.state.cleanupRollbackSnapshot()
 	manifest := s.state.manifest
-	targets := make([]string, 0, len(manifest.Entries))
-	for _, entry := range manifest.Entries {
-		targets = append(targets, entry.OriginalPath)
-	}
-	roots := rollbackRoots(s.homeDir, s.workspaceDir, targets)
+	roots := rollbackRoots(s.homeDir, s.workspaceDir)
 	if len(manifest.Entries) == 0 {
 		return nil
 	}
@@ -1318,17 +1303,12 @@ func (s rollbackRestoreStep) Rollback() error {
 // Both values are exactly what backupTargets/syncBackupTargets used to
 // compute what this run actually snapshotted, so allowing rollback to
 // write within them is not wider than what this run could already do.
-//
-// The product config directories this run's snapshot targets live under
-// (%APPDATA%\gga redirected outside the profile, issue #6030) come from
-// backup.WithConfigRoots, shared with the uninstall and standalone restores;
-// the targets only select which of those process-derived directories apply.
-func rollbackRoots(homeDir, workspaceDir string, targets []string) []string {
+func rollbackRoots(homeDir, workspaceDir string) []string {
 	roots := []string{homeDir}
 	if workspaceDir != "" && workspaceDir != homeDir {
 		roots = append(roots, workspaceDir)
 	}
-	return backup.WithConfigRoots(roots, homeDir, targets)
+	return roots
 }
 
 type componentApplyStep struct {
@@ -1417,63 +1397,6 @@ func resolveAdapters(agentIDs []model.AgentID) []agents.Adapter {
 	return adapters
 }
 
-func shouldRefreshWindowsEngram(profile system.PlatformProfile, resolvedPath string, pathEntries []string) bool {
-	if profile.OS != "windows" || strings.TrimSpace(resolvedPath) == "" {
-		return false
-	}
-	return len(engramBinaryDirsOnPath(pathEntries, profile.OS)) > 1
-}
-
-func ensureRepairableWindowsEngramShadowing(profile system.PlatformProfile, installedPath, managedDir string) error {
-	userEntries, err := userPathEntries(profile.OS)
-	if err != nil {
-		return fmt.Errorf("read user PATH: %w", err)
-	}
-
-	staleDir := filepath.Dir(installedPath)
-	if !pathEntriesContainDir(userEntries, staleDir) {
-		return fmt.Errorf("%s is not in the user PATH, so user-scoped PATH repair cannot guarantee future shells will resolve %s before %s", staleDir, managedDir, staleDir)
-	}
-
-	return nil
-}
-
-func pathEntriesContainDir(entries []string, dir string) bool {
-	dir = strings.Trim(strings.TrimSpace(dir), `"`)
-	if dir == "" {
-		return false
-	}
-	for _, entry := range entries {
-		entry = strings.Trim(strings.TrimSpace(entry), `"`)
-		if entry == "" {
-			continue
-		}
-		if strings.EqualFold(filepath.Clean(entry), filepath.Clean(dir)) {
-			return true
-		}
-	}
-	return false
-}
-
-func engramBinaryDirsOnPath(pathEntries []string, goos string) []string {
-	var dirs []string
-	for _, entry := range pathEntries {
-		entry = strings.Trim(strings.TrimSpace(entry), `"`)
-		if entry == "" {
-			continue
-		}
-		binaryName := "engram"
-		if goos == "windows" {
-			binaryName = "engram.exe"
-		}
-		candidate := filepath.Join(entry, binaryName)
-		if _, err := os.Stat(candidate); err == nil {
-			dirs = append(dirs, entry)
-		}
-	}
-	return dirs
-}
-
 func resolveEngramVersion(command string) (string, error) {
 	if strings.TrimSpace(command) == "" || command == "engram" {
 		return verifyEngramVersion()
@@ -1486,17 +1409,6 @@ func resolveEngramProtocolFlag(ctx context.Context, command string) (string, err
 		return probeEngramProtocolFlag(ctx)
 	}
 	return probeEngramProtocolFlagCommand(ctx, command)
-}
-
-func splitPathForOS(value, goos string) []string {
-	separator := string(os.PathListSeparator)
-	if goos == "windows" {
-		separator = ";"
-	}
-	if value == "" {
-		return nil
-	}
-	return strings.Split(value, separator)
 }
 
 func (s componentApplyStep) Run() error {
@@ -1525,7 +1437,6 @@ func (s componentApplyStep) Run() error {
 			} else {
 				// Add the install directory to PATH so subsequent commands
 				// (engram setup, engram.Inject → preferredStableEngramCommand) can find it.
-				// On Windows this also persists the change to the user registry via PowerShell.
 				binDir := filepath.Dir(binaryPath)
 				if err := addUserPath(binDir); err != nil {
 					// Non-fatal: warn but continue — the binary was downloaded successfully.
@@ -1549,20 +1460,6 @@ func (s componentApplyStep) Run() error {
 				}
 				return nil
 			}
-		} else if shouldRefreshWindowsEngram(s.profile, installedPath, pathEnvEntries(s.profile)) {
-			binaryPath, err := engramDownloadFn(s.profile)
-			if err != nil {
-				return fmt.Errorf("refresh shadowed engram binary: %w", err)
-			}
-			engramCommand = binaryPath
-			binDir := filepath.Dir(binaryPath)
-			if err := ensureRepairableWindowsEngramShadowing(s.profile, installedPath, binDir); err != nil {
-				return fmt.Errorf("repair Windows Engram PATH shadowing: refreshed managed Engram at %s, but cannot safely repair PATH order: %w. Move %s before %s in your user PATH or remove the stale Machine/System PATH entry, then rerun install", binaryPath, err, binDir, filepath.Dir(installedPath))
-			}
-			if err := ensureUserPathFirst(binDir); err != nil {
-				return fmt.Errorf("repair Windows Engram PATH shadowing: refreshed managed Engram at %s, but could not move %s ahead of stale PATH entry %s: %w. Move %s before %s in your user PATH, then rerun install", binaryPath, binDir, installedPath, err, binDir, filepath.Dir(installedPath))
-			}
-			fmt.Fprintf(os.Stderr, "WARNING: multiple engram.exe entries were found on PATH and %s resolved first. Refreshed managed Engram at %s and moved %s ahead of the stale entry in the user PATH.\n", installedPath, binaryPath, binDir)
 		} else {
 			warnIfHomebrewManaged("engram", installedPath)
 			engramCommand = installedPath
@@ -1701,11 +1598,6 @@ func (s componentApplyStep) Run() error {
 		}
 		if installGGA {
 			// GGA not found on any known PATH — install it.
-			if s.profile.OS == "windows" {
-				if err := cleanupGGAInstallDir(); err != nil {
-					return err
-				}
-			}
 			commands, err := gga.InstallCommand(s.profile)
 			if err != nil {
 				return fmt.Errorf("resolve install command for component %q: %w", s.component, err)
@@ -1728,21 +1620,6 @@ func (s componentApplyStep) Run() error {
 		}
 		if err := gga.EnsureRuntimeAssets(s.homeDir); err != nil {
 			return fmt.Errorf("ensure gga runtime assets: %w", err)
-		}
-		if runtime.GOOS == "windows" {
-			if err := gga.EnsurePowerShellShim(s.homeDir); err != nil {
-				return fmt.Errorf("ensure gga powershell shim: %w", err)
-			}
-			if err := gga.EnsureCommandShim(s.homeDir); err != nil {
-				return fmt.Errorf("ensure gga command shim: %w", err)
-			}
-			// Add GGA bin dir to the user PATH persistently on Windows.
-			// GGA's install.sh drops the binary into ~/bin which is not on PATH by default.
-			ggaBinDir := filepath.Join(s.homeDir, "bin")
-			if err := addUserPath(ggaBinDir); err != nil {
-				// Non-fatal: warn but continue — GGA was installed successfully.
-				fmt.Fprintf(os.Stderr, "WARNING: could not add %s to PATH: %v\n", ggaBinDir, err)
-			}
 		}
 		res, err := gga.Inject(s.homeDir, s.agents)
 		if err != nil {
@@ -1774,43 +1651,6 @@ func (s componentApplyStep) Run() error {
 func writeGGAProviderNotices(w io.Writer, notices []string) {
 	for _, notice := range notices {
 		fmt.Fprintf(w, "WARNING: %s\n", notice)
-	}
-}
-
-func ensureGoAvailableAfterInstall(profile system.PlatformProfile) error {
-	if _, err := cmdLookPath("go"); err == nil {
-		return nil
-	}
-
-	if profile.OS != "windows" {
-		return fmt.Errorf("go was installed but is still not available in PATH")
-	}
-
-	for _, candidate := range windowsGoCandidates() {
-		if candidate == "" {
-			continue
-		}
-		if _, err := osStat(candidate); err == nil {
-			binDir := filepath.Dir(candidate)
-			currentPath := os.Getenv("PATH")
-			if currentPath == "" {
-				return osSetenv("PATH", binDir)
-			}
-			return osSetenv("PATH", binDir+string(os.PathListSeparator)+currentPath)
-		}
-	}
-
-	return fmt.Errorf("go was installed but is still not available in PATH; restart the terminal and retry")
-}
-
-func windowsGoCandidates() []string {
-	programFiles := os.Getenv("ProgramFiles")
-	programFilesX86 := os.Getenv("ProgramFiles(x86)")
-
-	return []string{
-		filepath.Join(programFiles, "Go", "bin", "go.exe"),
-		filepath.Join(programFilesX86, "Go", "bin", "go.exe"),
-		`C:\Program Files\Go\bin\go.exe`,
 	}
 }
 
@@ -1859,9 +1699,8 @@ func ResolveInstallProfile(detection system.DetectionResult) system.PlatformProf
 }
 
 // ggaAvailable reports whether the gga binary is reachable. gga is often
-// installed to ~/.local/bin (the default for install.sh on Linux and macOS)
-// or ~/bin (the default for install.sh on Windows), which may not be on PATH.
-// On macOS, install.sh may place it in /usr/local/bin.
+// installed to ~/.local/bin (the default for install.sh), which may not be on
+// PATH. On macOS, install.sh may place it in /usr/local/bin.
 // We check the filesystem directly to avoid spawning a subprocess and to work
 // regardless of whether the install directory has been added to PATH.
 func ggaAvailable(profile system.PlatformProfile) bool {
@@ -1884,11 +1723,6 @@ func ggaAvailable(profile system.PlatformProfile) bool {
 	if _, found := findGGAExecutable(profile); found {
 		return true
 	}
-	if profile.OS == "windows" {
-		if _, err := osStat(filepath.Join(homeDir, "bin", "gga")); err == nil {
-			return true
-		}
-	}
 	return false
 }
 
@@ -1897,12 +1731,6 @@ func isExecutableFile(path string) bool {
 	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
-	// Windows has no POSIX executable permission bit (os.FileMode.Perm()
-	// never carries 0o111 there), so a regular file at a known binary path
-	// is treated as usable without a permission check.
-	if runtime.GOOS == "windows" {
-		return true
-	}
 	return info.Mode().Perm()&0o111 != 0
 }
 
@@ -1910,7 +1738,6 @@ func standardHomebrewExecutable(name string) (string, bool) {
 	for _, binDir := range []string{
 		"/opt/homebrew/bin",
 		"/usr/local/bin",
-		"/home/linuxbrew/.linuxbrew/bin",
 	} {
 		path := filepath.Join(binDir, name)
 		if isExecutableFile(path) {

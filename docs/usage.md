@@ -312,7 +312,7 @@ Checks performed:
 
 Each check reports **pass**, **warn**, or **fail** with an optional remedy hint. Run `doctor` first when troubleshooting an unexpected install or sync result.
 
-For an asset-version warning, use the exact executable path printed by `doctor`, not a bare `gentle-ai sync` that could select another installation. Paths requiring quoting use POSIX single quotes or Windows cmd.exe double quotes; in PowerShell, prefix a quoted executable with `&`. If the invoked absolute path cannot be determined, `doctor` asks you to supply that path rather than suggesting a potentially different build. Sync refreshes assets for the selected build; it does not make different builds' asset versions agree.
+For an asset-version warning, use the exact executable path printed by `doctor`, not a bare `gentle-ai sync` that could select another installation. Paths requiring quoting use POSIX single quotes. If the invoked absolute path cannot be determined, `doctor` asks you to supply that path rather than suggesting a potentially different build. Sync refreshes assets for the selected build; it does not make different builds' asset versions agree.
 
 ### version
 
@@ -415,6 +415,5 @@ gentle-ai install --agent claude-code --preset full-gentleman
 
 - **Detected tools**: git, curl, node, npm, go
 - **Version checks**: validates minimum versions where applicable
-- **Platform-aware hints**: suggests `apt install`, `pacman -S`, `dnf install`, or `winget install` depending on your OS; on macOS it prints hints only (`xcode-select --install`, nodejs.org, go.dev/dl)
-- **Node LTS alignment**: on apt/dnf systems, Node.js hints use NodeSource LTS bootstrap before package install
+- **Install hints**: gentle-ai prints hints only and never installs system dependencies (`xcode-select --install`, nodejs.org, go.dev/dl)
 - **Dependency-first approach**: detects what's installed, calculates what's needed, shows the full dependency tree before installing anything, then verifies each dependency after installation

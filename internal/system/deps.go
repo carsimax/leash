@@ -47,35 +47,35 @@ func defineDependencies(profile PlatformProfile) []Dependency {
 			Name:        "git",
 			Required:    true,
 			DetectCmd:   []string{"git", "--version"},
-			InstallHint: installHintGit(profile),
+			InstallHint: InstallHintForDep("git", profile),
 		},
 		{
 			Name:        "curl",
 			Required:    true,
 			DetectCmd:   []string{"curl", "--version"},
-			InstallHint: installHintCurl(profile),
+			InstallHint: InstallHintForDep("curl", profile),
 		},
 		{
 			Name:        "node",
 			Required:    true,
 			MinVersion:  "18.0.0",
 			DetectCmd:   []string{"node", "--version"},
-			InstallHint: installHintNode(profile),
+			InstallHint: InstallHintForDep("node", profile),
 		},
 		{
 			Name:        "npm",
 			Required:    true,
 			DetectCmd:   []string{"npm", "--version"},
-			InstallHint: installHintNpm(profile),
+			InstallHint: InstallHintForDep("npm", profile),
 		},
 	}
 
-	// go is optional (needed for Engram on Linux via go install).
+	// go is optional (needed for beta Engram builds).
 	deps = append(deps, Dependency{
 		Name:        "go",
 		Required:    false,
 		DetectCmd:   []string{"go", "version"},
-		InstallHint: installHintGo(profile),
+		InstallHint: InstallHintForDep("go", profile),
 	})
 
 	return deps

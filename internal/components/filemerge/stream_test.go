@@ -215,13 +215,10 @@ func TestWriteStreamAtomicFailsWhenReplacementDoesNotLand(t *testing.T) {
 func TestWriteStreamAtomicReportsResultWhenParentSyncFails(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "archive.tar.gz")
 
-	origGOOS := runtimeGOOS
 	origSyncDir := syncDirFn
 	t.Cleanup(func() {
-		runtimeGOOS = origGOOS
 		syncDirFn = origSyncDir
 	})
-	runtimeGOOS = func() string { return "linux" }
 	syncDirFn = func(string) error { return errors.New("injected parent-directory sync failure") }
 
 	payload := "archive"

@@ -31,7 +31,7 @@ func TestCheckAllNeverQueriesGentleAI(t *testing.T) {
 	httpClient = &http.Client{Transport: rt}
 	t.Cleanup(func() { httpClient = orig })
 
-	results := CheckAll(context.Background(), "1.0.0", system.PlatformProfile{OS: "linux", PackageManager: "apt"})
+	results := CheckAll(context.Background(), "1.0.0", system.PlatformProfile{OS: "darwin"})
 
 	for _, r := range results {
 		if r.Tool.Name == "gentle-ai" {
@@ -43,7 +43,7 @@ func TestCheckAllNeverQueriesGentleAI(t *testing.T) {
 			t.Fatalf("CheckAll queried gentle-ai: %s", u)
 		}
 	}
-	if got := len(CheckFiltered(context.Background(), "1.0.0", system.PlatformProfile{OS: "linux"}, []string{"gentle-ai"})); got != 0 {
+	if got := len(CheckFiltered(context.Background(), "1.0.0", system.PlatformProfile{OS: "darwin"}, []string{"gentle-ai"})); got != 0 {
 		t.Fatalf("CheckFiltered(gentle-ai) = %d results, want 0", got)
 	}
 }

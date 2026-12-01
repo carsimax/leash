@@ -307,7 +307,7 @@ func TestAgentsTemplatePath(t *testing.T) {
 	}
 }
 
-func TestGGAConfigDirLinux(t *testing.T) {
+func TestGGAConfigDirDarwinHomes(t *testing.T) {
 	tests := []struct {
 		name    string
 		homeDir string
@@ -315,8 +315,8 @@ func TestGGAConfigDirLinux(t *testing.T) {
 	}{
 		{
 			name:    "standard home dir",
-			homeDir: "/home/user",
-			want:    filepath.Join("/home/user", ".config", "gga"),
+			homeDir: "/Users/user",
+			want:    filepath.Join("/Users/user", ".config", "gga"),
 		},
 		{
 			name:    "root home dir",
@@ -326,9 +326,9 @@ func TestGGAConfigDirLinux(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ConfigDir(tt.homeDir, "linux")
+			got := ConfigDir(tt.homeDir, "darwin")
 			if got != tt.want {
-				t.Fatalf("ConfigDir(%q, \"linux\") = %q, want %q", tt.homeDir, got, tt.want)
+				t.Fatalf("ConfigDir(%q, \"darwin\") = %q, want %q", tt.homeDir, got, tt.want)
 			}
 		})
 	}
@@ -339,47 +339,6 @@ func TestGGAConfigDirDarwin(t *testing.T) {
 	want := filepath.Join("/Users/testuser", ".config", "gga")
 	if got != want {
 		t.Fatalf("ConfigDir(%q, \"darwin\") = %q, want %q", "/Users/testuser", got, want)
-	}
-}
-
-func TestGGAConfigDirWindows(t *testing.T) {
-	tests := []struct {
-		name       string
-		homeDir    string
-		appDataEnv string
-		wantSuffix string
-	}{
-		{
-			name:       "APPDATA set to standard roaming path",
-			homeDir:    `C:\Users\testuser`,
-			appDataEnv: `C:\Users\testuser\AppData\Roaming`,
-			wantSuffix: filepath.Join(`C:\Users\testuser\AppData\Roaming`, "gga"),
-		},
-		{
-			name:       "APPDATA set to custom path",
-			homeDir:    `C:\Users\other`,
-			appDataEnv: `D:\custom\appdata`,
-			wantSuffix: filepath.Join(`D:\custom\appdata`, "gga"),
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("APPDATA", tt.appDataEnv)
-			got := ConfigDir(tt.homeDir, "windows")
-			if got != tt.wantSuffix {
-				t.Fatalf("ConfigDir(%q, \"windows\") = %q, want %q", tt.homeDir, got, tt.wantSuffix)
-			}
-		})
-	}
-}
-
-func TestGGAConfigDirWindowsNoAPPDATA(t *testing.T) {
-	// When APPDATA is unset, the fallback must be derived from homeDir.
-	t.Setenv("APPDATA", "")
-	got := ConfigDir(`C:\Users\testuser`, "windows")
-	want := filepath.Join(`C:\Users\testuser`, "AppData", "Roaming", "gga")
-	if got != want {
-		t.Fatalf("ConfigDir fallback = %q, want %q", got, want)
 	}
 }
 

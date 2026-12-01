@@ -29,10 +29,9 @@ func TestNativeReviewPostApplyErrorsRestoreDeduplicatedSnapshot(t *testing.T) {
 			for _, key := range []string{"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "PI_CODING_AGENT_DIR", "TEMP", "TMP"} {
 				t.Setenv(key, home)
 			}
-			originalAddPath, originalPrioritizePath := addUserPath, ensureUserPathFirst
+			originalAddPath := addUserPath
 			addUserPath = func(string) error { return nil }
-			ensureUserPathFirst = func(string) error { return nil }
-			t.Cleanup(func() { addUserPath, ensureUserPathFirst = originalAddPath, originalPrioritizePath })
+			t.Cleanup(func() { addUserPath = originalAddPath })
 			originalHome, originalCommand, originalLookPath := osUserHomeDir, runCommand, cmdLookPath
 			osUserHomeDir = func() (string, error) { return home, nil }
 			runCommand = func(string, ...string) error { return nil }
@@ -592,7 +591,7 @@ func newTestInstallRuntime(t *testing.T, home string, selection model.Selection)
 	t.Helper()
 
 	resolved := planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: selection.Components}
-	rt, err := newInstallRuntime(home, ScopeGlobal, ChannelStable, selection, resolved, system.PlatformProfile{PackageManager: "apt"})
+	rt, err := newInstallRuntime(home, ScopeGlobal, ChannelStable, selection, resolved, system.PlatformProfile{OS: "darwin"})
 	if err != nil {
 		t.Fatalf("newInstallRuntime() error = %v", err)
 	}

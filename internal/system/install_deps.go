@@ -2,215 +2,23 @@ package system
 
 import "fmt"
 
-// installHintGit returns the platform-specific install hint for git.
-func installHintGit(profile PlatformProfile) string {
-	switch {
-	case profile.OS == "darwin":
-		return "xcode-select --install"
-	case profile.OS == "windows":
-		return "winget install Git.Git"
-	case profile.PackageManager == "apt":
-		return "sudo apt-get install -y git"
-	case profile.PackageManager == "pacman":
-		return "sudo pacman -S --noconfirm git"
-	case profile.PackageManager == "dnf":
-		return "sudo dnf install -y git"
-	case profile.PackageManager == "rpm-ostree":
-		return "rpm-ostree install -y --apply-live git"
-	default:
-		return "install git from https://git-scm.com/"
-	}
-}
-
-// installHintCurl returns the platform-specific install hint for curl.
-func installHintCurl(profile PlatformProfile) string {
-	switch {
-	case profile.OS == "darwin":
-		return "curl ships with macOS; no install needed"
-	case profile.OS == "windows":
-		return "curl is pre-installed on Windows 10+"
-	case profile.PackageManager == "apt":
-		return "sudo apt-get install -y curl"
-	case profile.PackageManager == "pacman":
-		return "sudo pacman -S --noconfirm curl"
-	case profile.PackageManager == "dnf":
-		return "sudo dnf install -y curl"
-	case profile.PackageManager == "rpm-ostree":
-		return "rpm-ostree install -y --apply-live curl"
-	default:
-		return "install curl from https://curl.se/"
-	}
-}
-
-// installHintNode returns the platform-specific install hint for Node.js.
-func installHintNode(profile PlatformProfile) string {
-	switch {
-	case profile.OS == "darwin":
-		return "install node from https://nodejs.org/ or with nvm"
-	case profile.OS == "windows":
-		return "winget install OpenJS.NodeJS.LTS"
-	case profile.PackageManager == "apt":
-		return "curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash - && sudo apt-get install -y nodejs"
-	case profile.PackageManager == "pacman":
-		return "sudo pacman -S --noconfirm nodejs npm"
-	case profile.PackageManager == "dnf":
-		return "curl -fsSL https://rpm.nodesource.com/setup_lts.x | sudo bash - && sudo dnf install -y nodejs"
-	case profile.PackageManager == "rpm-ostree":
-		return "rpm-ostree install -y --apply-live nodejs npm"
-	default:
-		return "install node from https://nodejs.org/"
-	}
-}
-
-// installHintNpm returns the platform-specific install hint for npm.
-func installHintNpm(_ PlatformProfile) string {
-	// npm comes with node on all platforms.
-	return "npm is included with node — install node first"
-}
-
-// installHintGo returns the platform-specific install hint for Go.
-func installHintGo(profile PlatformProfile) string {
-	switch {
-	case profile.OS == "darwin":
-		return "install go from https://go.dev/dl/"
-	case profile.OS == "windows":
-		return "winget install GoLang.Go"
-	case profile.PackageManager == "apt":
-		return "sudo apt-get install -y golang"
-	case profile.PackageManager == "pacman":
-		return "sudo pacman -S --noconfirm go"
-	case profile.PackageManager == "dnf":
-		return "sudo dnf install -y golang"
-	case profile.PackageManager == "rpm-ostree":
-		return "rpm-ostree install -y --apply-live golang"
-	default:
-		return "install go from https://go.dev/dl/"
-	}
-}
-
-// InstallHintForDep returns the platform-specific human-readable install hint for
-// the named dependency. Returns an empty string for unknown dependency names.
-func InstallHintForDep(name string, profile PlatformProfile) string {
+// InstallHintForDep returns the human-readable macOS install hint for the named
+// dependency. gentle-ai never installs system dependencies on macOS: hints only.
+// Returns an empty string for unknown dependency names.
+func InstallHintForDep(name string, _ PlatformProfile) string {
 	switch name {
 	case "git":
-		return installHintGit(profile)
+		return "xcode-select --install"
 	case "curl":
-		return installHintCurl(profile)
+		return "curl ships with macOS; no install needed"
 	case "node":
-		return installHintNode(profile)
+		return "install node from https://nodejs.org/ or with nvm"
 	case "npm":
-		return installHintNpm(profile)
+		return "npm is included with node — install node first"
 	case "go":
-		return installHintGo(profile)
+		return "install go from https://go.dev/dl/"
 	default:
 		return ""
-	}
-}
-
-// InstallCommandsForDep returns the command sequence to install a missing dependency.
-// Returns nil if no automatic install is available.
-func InstallCommandsForDep(name string, profile PlatformProfile) [][]string {
-	switch name {
-	case "git":
-		return installCommandsGit(profile)
-	case "curl":
-		return installCommandsCurl(profile)
-	case "node":
-		return installCommandsNode(profile)
-	case "npm":
-		// npm comes with node; installing node installs npm.
-		return nil
-	case "go":
-		return installCommandsGo(profile)
-	default:
-		return nil
-	}
-}
-
-func installCommandsGit(profile PlatformProfile) [][]string {
-	switch {
-	case profile.OS == "darwin":
-		return nil // hint only: gentle-ai never installs system dependencies on macOS
-	case profile.OS == "windows":
-		return [][]string{{"winget", "install", "--id", "Git.Git", "-e", "--accept-source-agreements", "--accept-package-agreements"}}
-	case profile.PackageManager == "apt":
-		return [][]string{{"sudo", "apt-get", "install", "-y", "git"}}
-	case profile.PackageManager == "pacman":
-		return [][]string{{"sudo", "pacman", "-S", "--noconfirm", "git"}}
-	case profile.PackageManager == "dnf":
-		return [][]string{{"sudo", "dnf", "install", "-y", "git"}}
-	case profile.PackageManager == "rpm-ostree":
-		return [][]string{{"rpm-ostree", "install", "-y", "--apply-live", "git"}}
-	default:
-		return nil
-	}
-}
-
-func installCommandsCurl(profile PlatformProfile) [][]string {
-	switch {
-	case profile.OS == "darwin":
-		return nil // hint only: gentle-ai never installs system dependencies on macOS
-	case profile.OS == "windows":
-		// curl is pre-installed on Windows 10+, no install command needed.
-		return nil
-	case profile.PackageManager == "apt":
-		return [][]string{{"sudo", "apt-get", "install", "-y", "curl"}}
-	case profile.PackageManager == "pacman":
-		return [][]string{{"sudo", "pacman", "-S", "--noconfirm", "curl"}}
-	case profile.PackageManager == "dnf":
-		return [][]string{{"sudo", "dnf", "install", "-y", "curl"}}
-	case profile.PackageManager == "rpm-ostree":
-		return [][]string{{"rpm-ostree", "install", "-y", "--apply-live", "curl"}}
-	default:
-		return nil
-	}
-}
-
-func installCommandsNode(profile PlatformProfile) [][]string {
-	switch {
-	case profile.OS == "darwin":
-		return nil // hint only: gentle-ai never installs system dependencies on macOS
-	case profile.OS == "windows":
-		return [][]string{{"winget", "install", "--id", "OpenJS.NodeJS.LTS", "-e", "--accept-source-agreements", "--accept-package-agreements"}}
-	case profile.PackageManager == "apt":
-		// NodeSource LTS setup + install.
-		return [][]string{
-			{"bash", "-c", "curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -"},
-			{"sudo", "apt-get", "install", "-y", "nodejs"},
-		}
-	case profile.PackageManager == "pacman":
-		return [][]string{{"sudo", "pacman", "-S", "--noconfirm", "nodejs", "npm"}}
-	case profile.PackageManager == "dnf":
-		// Use NodeSource LTS on Fedora/RHEL family for parity with apt-based LTS behavior.
-		return [][]string{
-			{"bash", "-c", "curl -fsSL https://rpm.nodesource.com/setup_lts.x | sudo bash -"},
-			{"sudo", "dnf", "install", "-y", "nodejs"},
-		}
-	case profile.PackageManager == "rpm-ostree":
-		return [][]string{
-			{"rpm-ostree", "install", "-y", "--apply-live", "nodejs", "npm"},
-		}
-	default:
-		return nil
-	}
-}
-
-func installCommandsGo(profile PlatformProfile) [][]string {
-	switch {
-	case profile.OS == "darwin":
-		return nil // hint only: gentle-ai never installs system dependencies on macOS
-	case profile.OS == "windows":
-		return [][]string{{"winget", "install", "--id", "GoLang.Go", "-e", "--accept-source-agreements", "--accept-package-agreements"}}
-	case profile.PackageManager == "apt":
-		return [][]string{{"sudo", "apt-get", "install", "-y", "golang"}}
-	case profile.PackageManager == "pacman":
-		return [][]string{{"sudo", "pacman", "-S", "--noconfirm", "go"}}
-	case profile.PackageManager == "dnf":
-		return [][]string{{"sudo", "dnf", "install", "-y", "golang"}}
-	case profile.PackageManager == "rpm-ostree":
-		return [][]string{{"rpm-ostree", "install", "-y", "--apply-live", "golang"}}
-	default:
-		return nil
 	}
 }
 

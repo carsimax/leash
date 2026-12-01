@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -22,9 +21,6 @@ import (
 // refuses. STATUS must name that stop for what it is, not as corrupted
 // authority, and must not move the lineage.
 func TestStatusReportsUnbuildableCorrectionRequestTruthfully(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the mode-only half of the candidate needs a filesystem executable bit")
-	}
 	reviewEnabledHome(t)
 	repo := initReviewCLIRepo(t)
 	writeReviewStartCandidate(t, repo, "candidate.go", "package candidate\n\nfunc value() int { return 1 }\n", 0o644)

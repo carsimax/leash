@@ -59,13 +59,6 @@ func TestRunDoctorToolExecution(t *testing.T) {
 			if tt.broken {
 				script = "#!/bin/sh\nexec \"" + filepath.ToSlash(filepath.Join(bin, "missing-target")) + "\" \"$@\"\n"
 			}
-			if runtime.GOOS == "windows" {
-				filename += ".cmd"
-				script = "@echo off\r\nif not \"%~1\"==\"" + tt.arg + "\" exit /b 2\r\nif not \"%~2\"==\"\" exit /b 3\r\nexit /b 0\r\n"
-				if tt.broken {
-					script = "@echo off\r\n\"" + filepath.Join(bin, "missing-target.exe") + "\" %*\r\nexit /b %errorlevel%\r\n"
-				}
-			}
 			if tt.powershell {
 				filename = tt.tool + ".ps1"
 				script = "if ($args.Count -ne 1 -or $args[0] -ne '--version') { exit 2 }; exit 0\n"
@@ -73,9 +66,6 @@ func TestRunDoctorToolExecution(t *testing.T) {
 			pidFile := filepath.Join(t.TempDir(), "child.pid")
 			if tt.hangs {
 				filename = tt.tool
-				if runtime.GOOS == "windows" {
-					filename += ".exe"
-				}
 				executable, err := os.Executable()
 				if err != nil {
 					t.Fatal(err)
@@ -89,22 +79,11 @@ func TestRunDoctorToolExecution(t *testing.T) {
 				t.Setenv("GENTLE_DOCTOR_PID_FILE", pidFile)
 				if tt.launcher {
 					target := filepath.Join(bin, "hanging-child")
-					if runtime.GOOS == "windows" {
-						target += ".exe"
-					}
 					if err := os.WriteFile(target, data, 0o755); err != nil {
 						t.Fatal(err)
 					}
 					filename = tt.tool
 					script = fmt.Sprintf("#!/bin/sh\n\"%s\" \"$@\"\n", target)
-					if runtime.GOOS == "windows" {
-						filename += ".cmd"
-						script = fmt.Sprintf("@echo off\r\n\"%s\" %%*\r\n", target)
-						if tt.powershell {
-							filename = tt.tool + ".ps1"
-							script = fmt.Sprintf("& '%s' @args; exit $LASTEXITCODE\n", strings.ReplaceAll(target, "'", "''"))
-						}
-					}
 				}
 				t.Cleanup(func() {
 					data, _ := os.ReadFile(pidFile)

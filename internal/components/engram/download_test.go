@@ -2,13 +2,10 @@ package engram
 
 import (
 	"archive/tar"
-	"archive/zip"
 	"compress/gzip"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -50,10 +47,10 @@ func makeChecksumsTxt(filename string, data []byte) string {
 func makeServerWithFakeTarGz(t *testing.T, version string) *httptest.Server {
 	t.Helper()
 	tarContent := buildFakeTarGz(t, "engram")
-	// Pre-build a checksums.txt that covers linux/darwin for both amd64 and arm64
+	// Pre-build a checksums.txt that covers darwin/darwin for both amd64 and arm64
 	// so the test is not sensitive to the host architecture.
 	checksums := ""
-	for _, goos := range []string{"linux", "darwin"} {
+	for _, goos := range []string{"darwin", "darwin"} {
 		for _, goarch := range []string{"amd64", "arm64"} {
 			name := engramArchiveName(version, goos, goarch)
 			checksums += makeChecksumsTxt(name, tarContent)
@@ -73,35 +70,6 @@ func makeServerWithFakeTarGz(t *testing.T, version string) *httptest.Server {
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.WriteHeader(http.StatusOK)
 			w.Write(tarContent)
-		}
-	}))
-}
-
-// makeServerWithFakeZip returns a server that serves a zip archive containing
-// "engram.exe" (Windows).
-func makeServerWithFakeZip(t *testing.T, version string) *httptest.Server {
-	t.Helper()
-	zipContent := buildFakeZip(t, "engram.exe")
-	// Pre-build a checksums.txt that covers windows for both amd64 and arm64
-	// so the test is not sensitive to the host architecture.
-	checksums := ""
-	for _, goarch := range []string{"amd64", "arm64"} {
-		name := engramArchiveName(version, "windows", goarch)
-		checksums += makeChecksumsTxt(name, zipContent)
-	}
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.Contains(r.URL.Path, "releases/latest"):
-			payload := map[string]string{"tag_name": "v" + version}
-			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(payload)
-		case strings.HasSuffix(r.URL.Path, "checksums.txt"):
-			w.Header().Set("Content-Type", "text/plain")
-			fmt.Fprint(w, checksums)
-		default:
-			w.Header().Set("Content-Type", "application/octet-stream")
-			w.WriteHeader(http.StatusOK)
-			w.Write(zipContent)
 		}
 	}))
 }
@@ -132,33 +100,6 @@ func buildFakeTarGz(t *testing.T, binaryName string) []byte {
 	return data
 }
 
-func buildFakeZip(t *testing.T, binaryName string) []byte {
-	t.Helper()
-	dir := t.TempDir()
-	zipPath := filepath.Join(dir, "release.zip")
-
-	f, err := os.Create(zipPath)
-	if err != nil {
-		t.Fatalf("create zip: %v", err)
-	}
-	zw := zip.NewWriter(f)
-
-	content := []byte("fake engram.exe binary")
-	fw, err := zw.Create(binaryName)
-	if err != nil {
-		t.Fatalf("create zip entry: %v", err)
-	}
-	fw.Write(content)
-	zw.Close()
-	f.Close()
-
-	data, err := os.ReadFile(zipPath)
-	if err != nil {
-		t.Fatalf("read zip: %v", err)
-	}
-	return data
-}
-
 // --- TestEngramAssetURL ---
 
 func TestEngramAssetURL(t *testing.T) {
@@ -171,28 +112,12 @@ func TestEngramAssetURL(t *testing.T) {
 		wantExt    string
 	}{
 		{
-			name:       "linux amd64 uses tar.gz",
+			name:       "darwin amd64 uses tar.gz",
 			version:    "1.2.3",
-			goos:       "linux",
+			goos:       "darwin",
 			goarch:     "amd64",
-			wantSubstr: "linux_amd64",
+			wantSubstr: "darwin_amd64",
 			wantExt:    ".tar.gz",
-		},
-		{
-			name:       "linux arm64 uses tar.gz",
-			version:    "1.2.3",
-			goos:       "linux",
-			goarch:     "arm64",
-			wantSubstr: "linux_arm64",
-			wantExt:    ".tar.gz",
-		},
-		{
-			name:       "windows amd64 uses zip",
-			version:    "1.2.3",
-			goos:       "windows",
-			goarch:     "amd64",
-			wantSubstr: "windows_amd64",
-			wantExt:    ".zip",
 		},
 		{
 			name:       "darwin arm64 uses tar.gz",
@@ -205,7 +130,7 @@ func TestEngramAssetURL(t *testing.T) {
 		{
 			name:       "url contains version",
 			version:    "2.0.0",
-			goos:       "linux",
+			goos:       "darwin",
 			goarch:     "amd64",
 			wantSubstr: "2.0.0",
 			wantExt:    ".tar.gz",
@@ -234,17 +159,7 @@ func TestEngramInstallDir(t *testing.T) {
 		wantSubstr string
 	}{
 		{
-			name:       "linux returns /usr/local/bin or ~/.local/bin",
-			goos:       "linux",
-			wantSubstr: "bin",
-		},
-		{
-			name:       "windows returns LOCALAPPDATA engram bin",
-			goos:       "windows",
-			wantSubstr: "engram",
-		},
-		{
-			name:       "darwin returns /usr/local/bin",
+			name:       "darwin returns /usr/local/bin or ~/.local/bin",
 			goos:       "darwin",
 			wantSubstr: "bin",
 		},
@@ -260,12 +175,9 @@ func TestEngramInstallDir(t *testing.T) {
 	}
 }
 
-// --- TestDownloadLatestBinaryLinux ---
+// --- TestDownloadLatestBinaryDarwin ---
 
-func TestDownloadLatestBinaryLinux(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("this test verifies Linux path behaviour, not applicable on Windows")
-	}
+func TestDownloadLatestBinaryDarwin(t *testing.T) {
 
 	server := makeServerWithFakeTarGz(t, "1.3.0")
 	defer server.Close()
@@ -286,7 +198,7 @@ func TestDownloadLatestBinaryLinux(t *testing.T) {
 	engramInstallDirFn = func(goos string) string { return tmpDir }
 	t.Cleanup(func() { engramInstallDirFn = origInstallDirFn })
 
-	profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
+	profile := system.PlatformProfile{OS: "darwin"}
 	installedPath, err := DownloadLatestBinary(profile, false)
 	if err != nil {
 		t.Fatalf("DownloadLatestBinary() error = %v", err)
@@ -310,52 +222,6 @@ func TestDownloadLatestBinaryLinux(t *testing.T) {
 	}
 }
 
-// --- TestDownloadLatestBinaryWindows ---
-
-func TestDownloadLatestBinaryWindows(t *testing.T) {
-	server := makeServerWithFakeZip(t, "1.3.0")
-	defer server.Close()
-
-	origClient := engramHTTPClient
-	origBaseURL := engramGitHubBaseURL
-	origStopProcessesFn := engramStopProcessesFn
-	engramHTTPClient = server.Client()
-	engramGitHubBaseURL = server.URL
-	engramStopProcessesFn = func() error { return nil }
-	t.Cleanup(func() {
-		engramHTTPClient = origClient
-		engramGitHubBaseURL = origBaseURL
-		engramStopProcessesFn = origStopProcessesFn
-	})
-
-	tmpDir := t.TempDir()
-	origInstallDirFn := engramInstallDirFn
-	engramInstallDirFn = func(goos string) string { return tmpDir }
-	t.Cleanup(func() { engramInstallDirFn = origInstallDirFn })
-
-	profile := system.PlatformProfile{OS: "windows", PackageManager: "winget"}
-	installedPath, err := DownloadLatestBinary(profile, false)
-	if err != nil {
-		t.Fatalf("DownloadLatestBinary() error = %v", err)
-	}
-
-	if !strings.HasPrefix(installedPath, tmpDir) {
-		t.Errorf("installedPath = %q, want prefix %q", installedPath, tmpDir)
-	}
-
-	info, err := os.Stat(installedPath)
-	if err != nil {
-		t.Fatalf("stat installed binary: %v", err)
-	}
-	if info.Size() == 0 {
-		t.Errorf("installed binary is empty")
-	}
-	// On Windows .exe files don't need Unix exec bit, just check it exists.
-	if !strings.HasSuffix(installedPath, ".exe") {
-		t.Errorf("Windows binary path should end in .exe, got %q", installedPath)
-	}
-}
-
 // --- TestDownloadLatestBinaryAPIError ---
 
 func TestDownloadLatestBinaryDownloadError(t *testing.T) {
@@ -373,7 +239,7 @@ func TestDownloadLatestBinaryDownloadError(t *testing.T) {
 		engramGitHubBaseURL = origBaseURL
 	})
 
-	profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
+	profile := system.PlatformProfile{OS: "darwin"}
 	_, err := DownloadLatestBinary(profile, false)
 	if err == nil {
 		t.Fatal("expected error when GitHub API returns 500, got nil")
@@ -384,10 +250,10 @@ func TestDownloadLatestBinarySkipsLatestReleaseWithoutBinaryAssets(t *testing.T)
 	const binaryVersion = "1.15.13"
 
 	tarContent := buildFakeTarGz(t, "engram")
-	// Build checksums.txt covering all linux arches so the test is arch-agnostic.
+	// Build checksums.txt covering all darwin arches so the test is arch-agnostic.
 	checksums := ""
 	for _, goarch := range []string{"amd64", "arm64"} {
-		checksums += makeChecksumsTxt(engramArchiveName(binaryVersion, "linux", goarch), tarContent)
+		checksums += makeChecksumsTxt(engramArchiveName(binaryVersion, "darwin", goarch), tarContent)
 	}
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -420,14 +286,14 @@ func TestDownloadLatestBinarySkipsLatestReleaseWithoutBinaryAssets(t *testing.T)
 					"prerelease": false,
 					"assets": []map[string]string{
 						{"name": "checksums.txt"},
-						{"name": "engram_" + binaryVersion + "_linux_amd64.tar.gz"},
+						{"name": "engram_" + binaryVersion + "_darwin_amd64.tar.gz"},
 					},
 				},
 			})
 		case strings.HasSuffix(r.URL.Path, "checksums.txt"):
 			w.Header().Set("Content-Type", "text/plain")
 			fmt.Fprint(w, checksums)
-		case strings.Contains(r.URL.Path, "/releases/download/v"+binaryVersion+"/engram_"+binaryVersion+"_linux_"):
+		case strings.Contains(r.URL.Path, "/releases/download/v"+binaryVersion+"/engram_"+binaryVersion+"_darwin_"):
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.WriteHeader(http.StatusOK)
 			w.Write(tarContent)
@@ -451,7 +317,7 @@ func TestDownloadLatestBinarySkipsLatestReleaseWithoutBinaryAssets(t *testing.T)
 	engramInstallDirFn = func(goos string) string { return tmpDir }
 	t.Cleanup(func() { engramInstallDirFn = origInstallDirFn })
 
-	profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
+	profile := system.PlatformProfile{OS: "darwin"}
 	installedPath, err := DownloadLatestBinary(profile, false)
 	if err != nil {
 		t.Fatalf("DownloadLatestBinary() error = %v", err)
@@ -469,7 +335,7 @@ func TestDownloadLatestBinaryReleaseListFallsBackToAnonymousWhenTokenGets403(t *
 	tarContent := buildFakeTarGz(t, "engram")
 	checksums := ""
 	for _, goarch := range []string{"amd64", "arm64"} {
-		checksums += makeChecksumsTxt(engramArchiveName(binaryVersion, "linux", goarch), tarContent)
+		checksums += makeChecksumsTxt(engramArchiveName(binaryVersion, "darwin", goarch), tarContent)
 	}
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -502,14 +368,14 @@ func TestDownloadLatestBinaryReleaseListFallsBackToAnonymousWhenTokenGets403(t *
 					"draft":      false,
 					"prerelease": false,
 					"assets": []map[string]string{
-						{"name": "engram_" + binaryVersion + "_linux_amd64.tar.gz"},
+						{"name": "engram_" + binaryVersion + "_darwin_amd64.tar.gz"},
 					},
 				},
 			})
 		case strings.HasSuffix(r.URL.Path, "checksums.txt"):
 			w.Header().Set("Content-Type", "text/plain")
 			fmt.Fprint(w, checksums)
-		case strings.Contains(r.URL.Path, "/releases/download/v"+binaryVersion+"/engram_"+binaryVersion+"_linux_"):
+		case strings.Contains(r.URL.Path, "/releases/download/v"+binaryVersion+"/engram_"+binaryVersion+"_darwin_"):
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.WriteHeader(http.StatusOK)
 			w.Write(tarContent)
@@ -536,172 +402,12 @@ func TestDownloadLatestBinaryReleaseListFallsBackToAnonymousWhenTokenGets403(t *
 	engramInstallDirFn = func(goos string) string { return tmpDir }
 	t.Cleanup(func() { engramInstallDirFn = origInstallDirFn })
 
-	profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
+	profile := system.PlatformProfile{OS: "darwin"}
 	installedPath, err := DownloadLatestBinary(profile, false)
 	if err != nil {
 		t.Fatalf("DownloadLatestBinary() error = %v", err)
 	}
 
-	if _, err := os.Stat(installedPath); err != nil {
-		t.Fatalf("stat installed binary: %v", err)
-	}
-}
-
-func TestDownloadLatestBinaryWindowsStopsEngramBeforeReplace(t *testing.T) {
-	version := "1.3.0"
-	server := makeServerWithFakeZip(t, version)
-	defer server.Close()
-
-	origClient := engramHTTPClient
-	origBaseURL := engramGitHubBaseURL
-	origInstallDirFn := engramInstallDirFn
-	origStopProcessesFn := engramStopProcessesFn
-	t.Cleanup(func() {
-		engramHTTPClient = origClient
-		engramGitHubBaseURL = origBaseURL
-		engramInstallDirFn = origInstallDirFn
-		engramStopProcessesFn = origStopProcessesFn
-	})
-
-	engramHTTPClient = server.Client()
-	engramGitHubBaseURL = server.URL
-	installDir := t.TempDir()
-	engramInstallDirFn = func(goos string) string { return installDir }
-
-	stopCalls := 0
-	engramStopProcessesFn = func() error {
-		stopCalls++
-		return nil
-	}
-
-	installedPath, err := DownloadLatestBinary(system.PlatformProfile{OS: "windows", PackageManager: "winget"}, false)
-	if err != nil {
-		t.Fatalf("DownloadLatestBinary(windows) error = %v", err)
-	}
-
-	if stopCalls != 1 {
-		t.Fatalf("stop calls = %d, want 1", stopCalls)
-	}
-	if filepath.Base(installedPath) != "engram.exe" {
-		t.Fatalf("installed path = %q, want engram.exe", installedPath)
-	}
-	if _, err := os.Stat(installedPath); err != nil {
-		t.Fatalf("stat installed binary: %v", err)
-	}
-}
-
-func TestDownloadLatestBinaryWindowsStopFailureAbortsBeforeReplace(t *testing.T) {
-	version := "1.3.0"
-	server := makeServerWithFakeZip(t, version)
-	defer server.Close()
-
-	origClient := engramHTTPClient
-	origBaseURL := engramGitHubBaseURL
-	origInstallDirFn := engramInstallDirFn
-	origStopProcessesFn := engramStopProcessesFn
-	t.Cleanup(func() {
-		engramHTTPClient = origClient
-		engramGitHubBaseURL = origBaseURL
-		engramInstallDirFn = origInstallDirFn
-		engramStopProcessesFn = origStopProcessesFn
-	})
-
-	engramHTTPClient = server.Client()
-	engramGitHubBaseURL = server.URL
-	installDir := t.TempDir()
-	engramInstallDirFn = func(goos string) string { return installDir }
-	engramStopProcessesFn = func() error { return errors.New("stop denied") }
-
-	_, err := DownloadLatestBinary(system.PlatformProfile{OS: "windows", PackageManager: "winget"}, false)
-	if err == nil {
-		t.Fatal("expected stop failure, got nil")
-	}
-	if !strings.Contains(err.Error(), "stop running engram processes before upgrade") {
-		t.Fatalf("error = %q, want stop context", err.Error())
-	}
-	if _, err := os.Stat(filepath.Join(installDir, "engram.exe")); !os.IsNotExist(err) {
-		t.Fatalf("engram.exe should not be written after stop failure, stat err: %v", err)
-	}
-}
-
-// TestDownloadLatestBinaryWindowsStopSucceedsWhenProcessNotRunning verifies that the
-// Windows stop-before-replace path does NOT fail when no engram process is running.
-// This is the regression case from issue #850: Stop-Process with -ErrorAction Stop
-// would exit 1 even when nothing needed stopping (e.g. the process list was empty or
-// the process was held by an editor session and Get-Process returned nothing).
-// The seam returning nil (no error) is the contract that must hold for the
-// "engram not running" case; the implementation no longer uses -ErrorAction Stop.
-func TestDownloadLatestBinaryWindowsStopSucceedsWhenProcessNotRunning(t *testing.T) {
-	version := "1.3.0"
-	server := makeServerWithFakeZip(t, version)
-	defer server.Close()
-
-	origClient := engramHTTPClient
-	origBaseURL := engramGitHubBaseURL
-	origInstallDirFn := engramInstallDirFn
-	origStopProcessesFn := engramStopProcessesFn
-	t.Cleanup(func() {
-		engramHTTPClient = origClient
-		engramGitHubBaseURL = origBaseURL
-		engramInstallDirFn = origInstallDirFn
-		engramStopProcessesFn = origStopProcessesFn
-	})
-
-	engramHTTPClient = server.Client()
-	engramGitHubBaseURL = server.URL
-	installDir := t.TempDir()
-	engramInstallDirFn = func(goos string) string { return installDir }
-
-	// Simulate stopEngramProcesses returning nil (no engram process found — clean).
-	engramStopProcessesFn = func() error { return nil }
-
-	installedPath, err := DownloadLatestBinary(system.PlatformProfile{OS: "windows", PackageManager: "winget"}, false)
-	if err != nil {
-		t.Fatalf("DownloadLatestBinary(windows) should succeed when stop returns nil, got: %v", err)
-	}
-	if _, err := os.Stat(installedPath); err != nil {
-		t.Fatalf("stat installed binary: %v", err)
-	}
-}
-
-// TestDownloadLatestBinaryWindowsStopNilProceedsToInstall verifies that when
-// stopEngramProcesses returns nil, DownloadLatestBinary proceeds and installs the
-// binary. This covers the caller's "nil means proceed" contract only; it does NOT
-// exercise the WARNING-to-stderr emission inside stopEngramProcesses (that branch
-// requires a real PowerShell call and is only integration-covered on Windows CI).
-func TestDownloadLatestBinaryWindowsStopNilProceedsToInstall(t *testing.T) {
-	version := "1.3.0"
-	server := makeServerWithFakeZip(t, version)
-	defer server.Close()
-
-	origClient := engramHTTPClient
-	origBaseURL := engramGitHubBaseURL
-	origInstallDirFn := engramInstallDirFn
-	origStopProcessesFn := engramStopProcessesFn
-	t.Cleanup(func() {
-		engramHTTPClient = origClient
-		engramGitHubBaseURL = origBaseURL
-		engramInstallDirFn = origInstallDirFn
-		engramStopProcessesFn = origStopProcessesFn
-	})
-
-	engramHTTPClient = server.Client()
-	engramGitHubBaseURL = server.URL
-	installDir := t.TempDir()
-	engramInstallDirFn = func(goos string) string { return installDir }
-
-	// Simulate the resilient case: stop was attempted, some processes could not be
-	// stopped (access denied), but stopEngramProcesses returns nil (warning-only).
-	// The upgrade should still proceed — Windows may succeed in replacing the file.
-	engramStopProcessesFn = func() error {
-		// In the real implementation this prints a WARNING to stderr and returns nil.
-		return nil
-	}
-
-	installedPath, err := DownloadLatestBinary(system.PlatformProfile{OS: "windows", PackageManager: "winget"}, false)
-	if err != nil {
-		t.Fatalf("DownloadLatestBinary(windows) should not abort when stop returns nil (warning path), got: %v", err)
-	}
 	if _, err := os.Stat(installedPath); err != nil {
 		t.Fatalf("stat installed binary: %v", err)
 	}
@@ -717,7 +423,7 @@ func TestDownloadLatestBinaryIgnoresGentleEngramAndPiTags(t *testing.T) {
 	tarContent := buildFakeTarGz(t, "engram")
 	checksums := ""
 	for _, goarch := range []string{"amd64", "arm64"} {
-		checksums += makeChecksumsTxt(engramArchiveName(binaryVersion, "linux", goarch), tarContent)
+		checksums += makeChecksumsTxt(engramArchiveName(binaryVersion, "darwin", goarch), tarContent)
 	}
 
 	// The release list intentionally lists gentle-engram first (highest position)
@@ -760,14 +466,14 @@ func TestDownloadLatestBinaryIgnoresGentleEngramAndPiTags(t *testing.T) {
 					"prerelease": false,
 					"assets": []map[string]string{
 						{"name": "checksums.txt"},
-						{"name": "engram_" + binaryVersion + "_linux_amd64.tar.gz"},
+						{"name": "engram_" + binaryVersion + "_darwin_amd64.tar.gz"},
 					},
 				},
 			})
 		case strings.HasSuffix(r.URL.Path, "checksums.txt"):
 			w.Header().Set("Content-Type", "text/plain")
 			fmt.Fprint(w, checksums)
-		case strings.Contains(r.URL.Path, "/releases/download/v"+binaryVersion+"/engram_"+binaryVersion+"_linux_"):
+		case strings.Contains(r.URL.Path, "/releases/download/v"+binaryVersion+"/engram_"+binaryVersion+"_darwin_"):
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.WriteHeader(http.StatusOK)
 			w.Write(tarContent)
@@ -792,7 +498,7 @@ func TestDownloadLatestBinaryIgnoresGentleEngramAndPiTags(t *testing.T) {
 	engramInstallDirFn = func(goos string) string { return tmpDir }
 	t.Cleanup(func() { engramInstallDirFn = origInstallDirFn })
 
-	profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
+	profile := system.PlatformProfile{OS: "darwin"}
 	installedPath, err := DownloadLatestBinary(profile, false)
 	if err != nil {
 		t.Fatalf("DownloadLatestBinary() error = %v, want core engram v%s to be selected", err, binaryVersion)
@@ -820,7 +526,7 @@ func TestEngramChecksumVerification(t *testing.T) {
 	// tarContent is a real .tar.gz archive used across sub-tests.
 	tarContent := buildFakeTarGz(t, "engram")
 	correctDigest := sha256Hex(tarContent)
-	archiveName := engramArchiveName(version, "linux", normalizeArch(runtime.GOARCH))
+	archiveName := engramArchiveName(version, "darwin", normalizeArch(runtime.GOARCH))
 
 	tests := []struct {
 		name          string
@@ -889,7 +595,7 @@ func TestEngramChecksumVerification(t *testing.T) {
 			engramInstallDirFn = func(goos string) string { return tmpDir }
 			t.Cleanup(func() { engramInstallDirFn = origInstallDirFn })
 
-			profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
+			profile := system.PlatformProfile{OS: "darwin"}
 			_, err := DownloadLatestBinary(profile, false)
 
 			if tt.wantErrSubstr == "" {
@@ -923,7 +629,7 @@ func TestFetchLatestEngramVersionWithAssetsPaginates(t *testing.T) {
 	tarContent := buildFakeTarGz(t, "engram")
 	checksums := ""
 	for _, goarch := range []string{"amd64", "arm64"} {
-		checksums += makeChecksumsTxt(engramArchiveName(binaryVersion, "linux", goarch), tarContent)
+		checksums += makeChecksumsTxt(engramArchiveName(binaryVersion, "darwin", goarch), tarContent)
 	}
 
 	// Track which pages were requested so we can assert pagination occurred.
@@ -983,7 +689,7 @@ func TestFetchLatestEngramVersionWithAssetsPaginates(t *testing.T) {
 						"prerelease": false,
 						"assets": []map[string]string{
 							{"name": "checksums.txt"},
-							{"name": "engram_" + binaryVersion + "_linux_amd64.tar.gz"},
+							{"name": "engram_" + binaryVersion + "_darwin_amd64.tar.gz"},
 						},
 					},
 				})
@@ -996,7 +702,7 @@ func TestFetchLatestEngramVersionWithAssetsPaginates(t *testing.T) {
 			w.Header().Set("Content-Type", "text/plain")
 			fmt.Fprint(w, checksums)
 
-		case strings.Contains(r.URL.Path, "/releases/download/v"+binaryVersion+"/engram_"+binaryVersion+"_linux_"):
+		case strings.Contains(r.URL.Path, "/releases/download/v"+binaryVersion+"/engram_"+binaryVersion+"_darwin_"):
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.WriteHeader(http.StatusOK)
 			w.Write(tarContent)
@@ -1021,7 +727,7 @@ func TestFetchLatestEngramVersionWithAssetsPaginates(t *testing.T) {
 	engramInstallDirFn = func(goos string) string { return tmpDir }
 	t.Cleanup(func() { engramInstallDirFn = origInstallDirFn })
 
-	profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
+	profile := system.PlatformProfile{OS: "darwin"}
 	installedPath, err := DownloadLatestBinary(profile, false)
 	if err != nil {
 		t.Fatalf("DownloadLatestBinary() error = %v, want core engram v%s selected from page 2", err, binaryVersion)
@@ -1051,28 +757,27 @@ func TestEngramExpectedChecksumFor(t *testing.T) {
 	}{
 		{
 			name:       "exact match returns digest",
-			content:    "abc123  engram_1.0.0_linux_amd64.tar.gz\n",
-			filename:   "engram_1.0.0_linux_amd64.tar.gz",
+			content:    "abc123  engram_1.0.0_darwin_amd64.tar.gz\n",
+			filename:   "engram_1.0.0_darwin_amd64.tar.gz",
 			wantDigest: "abc123",
 		},
 		{
 			name: "finds correct entry among multiple",
-			content: "aaa111  engram_1.0.0_linux_amd64.tar.gz\n" +
-				"bbb222  engram_1.0.0_linux_arm64.tar.gz\n" +
-				"ccc333  engram_1.0.0_windows_amd64.zip\n",
-			filename:   "engram_1.0.0_linux_arm64.tar.gz",
+			content: "aaa111  engram_1.0.0_darwin_amd64.tar.gz\n" +
+				"bbb222  engram_1.0.0_darwin_arm64.tar.gz\n",
+			filename:   "engram_1.0.0_darwin_arm64.tar.gz",
 			wantDigest: "bbb222",
 		},
 		{
 			name:          "missing filename returns error",
-			content:       "abc123  engram_1.0.0_linux_amd64.tar.gz\n",
+			content:       "abc123  engram_1.0.0_darwin_amd64.tar.gz\n",
 			filename:      "engram_1.0.0_darwin_arm64.tar.gz",
 			wantErrSubstr: "not listed in checksums.txt",
 		},
 		{
 			name:          "empty content returns error",
 			content:       "",
-			filename:      "engram_1.0.0_linux_amd64.tar.gz",
+			filename:      "engram_1.0.0_darwin_amd64.tar.gz",
 			wantErrSubstr: "not listed in checksums.txt",
 		},
 		{
@@ -1113,9 +818,6 @@ func TestEngramExpectedChecksumFor(t *testing.T) {
 // DownloadLatestBinary with isBeta=false fetches from the release download
 // path (the existing GitHub Releases flow).
 func TestDownloadLatestBinary_StableChannelUsesRelease(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("skipping on Windows: uses tar.gz server fixture")
-	}
 
 	server := makeServerWithFakeTarGz(t, "1.3.0")
 	defer server.Close()
@@ -1134,7 +836,7 @@ func TestDownloadLatestBinary_StableChannelUsesRelease(t *testing.T) {
 	engramInstallDirFn = func(goos string) string { return tmpDir }
 	t.Cleanup(func() { engramInstallDirFn = origInstallDirFn })
 
-	profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
+	profile := system.PlatformProfile{OS: "darwin"}
 	// isBeta=false → should use the release download path.
 	installedPath, err := DownloadLatestBinary(profile, false)
 	if err != nil {
@@ -1162,7 +864,7 @@ func TestDownloadLatestBinary_BetaChannelUsesGoInstallMain(t *testing.T) {
 		return "/tmp/engram-beta", nil
 	}
 
-	profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
+	profile := system.PlatformProfile{OS: "darwin"}
 	// isBeta=true → should use go install @main, not release download.
 	installedPath, err := DownloadLatestBinary(profile, true)
 	if err != nil {
@@ -1289,26 +991,10 @@ func TestEngramGoInstallFromMain_BypassesPublicGoProxy(t *testing.T) {
 	goPath := filepath.Join(binDir, "go")
 	recordPath := filepath.Join(t.TempDir(), "go-env.txt")
 	fakeGo := filepath.Join(binDir, "go")
-	if runtime.GOOS == "windows" {
-		fakeGo += ".exe"
-		executable, err := os.Executable()
-		if err != nil {
-			t.Fatal(err)
-		}
-		data, err := os.ReadFile(executable)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(fakeGo, data, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		t.Setenv("GENTLE_AI_FAKE_GO", "1")
-	} else {
-		script := "#!/usr/bin/env bash\n" +
-			"printf 'GONOSUMDB=%s\\nGOPRIVATE=%s\\nGONOPROXY=%s\\n' \"${GONOSUMDB:-}\" \"${GOPRIVATE:-}\" \"${GONOPROXY:-}\" > \"$GO_ENV_RECORD\"\n"
-		if err := os.WriteFile(fakeGo, []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
+	script := "#!/usr/bin/env bash\n" +
+		"printf 'GONOSUMDB=%s\\nGOPRIVATE=%s\\nGONOPROXY=%s\\n' \"${GONOSUMDB:-}\" \"${GOPRIVATE:-}\" \"${GONOPROXY:-}\" > \"$GO_ENV_RECORD\"\n"
+	if err := os.WriteFile(fakeGo, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
 	}
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("GO_ENV_RECORD", recordPath)
@@ -1335,65 +1021,6 @@ func TestEngramGoInstallFromMain_BypassesPublicGoProxy(t *testing.T) {
 		if !strings.Contains(string(recorded), want) {
 			t.Fatalf("go install env missing %q\nrecorded:\n%s", want, recorded)
 		}
-	}
-}
-
-// TestEngramStopScriptIsDefensive locks in the shape of the PowerShell stop
-// script so the clean-install regression from issue #815 cannot reappear.
-//
-// On Windows PowerShell 5.1, piping an empty `Get-Process` result straight into
-// Stop-Process flips `$?` and makes powershell.exe exit 1 with no output, which
-// the Go installer surfaces as a bare "exit status 1 (output: )" and marks the
-// whole engram component FAILED on a fresh machine. The fix is structural: guard
-// the pipeline with `if ($procs)` and never use `-ErrorAction Stop`. Because the
-// script only runs on real Windows (integration-covered on Windows CI), this
-// unit test asserts the invariants on the generated string so a future "cleanup"
-// that reintroduces the direct pipe or a terminating error action fails here.
-func TestEngramStopScriptIsDefensive(t *testing.T) {
-	script := engramStopScript()
-
-	// The lookup must not treat a missing process as a terminating error.
-	if !strings.Contains(script, "Get-Process -Name engram -ErrorAction SilentlyContinue") {
-		t.Errorf("stop script must look up engram with -ErrorAction SilentlyContinue\nscript:\n%s", script)
-	}
-
-	// The Stop-Process pipeline must be guarded so it never runs on an empty
-	// result — this is the core of the issue #815 fix.
-	if !strings.Contains(script, "if ($procs)") {
-		t.Errorf("stop script must guard Stop-Process behind `if ($procs)` (issue #815)\nscript:\n%s", script)
-	}
-
-	// -ErrorAction Stop on Stop-Process is exactly what produced exit 1 when the
-	// pipeline was empty. It must never come back.
-	if strings.Contains(script, "Stop-Process -Force -ErrorAction Stop") {
-		t.Errorf("stop script must not use -ErrorAction Stop on Stop-Process (reintroduces issue #815/#850)\nscript:\n%s", script)
-	}
-
-	// The clean/no-process path must report success explicitly, regardless of any
-	// PowerShell status left behind by defensive no-op commands.
-	if !strings.HasSuffix(strings.TrimSpace(script), "exit 0") {
-		t.Errorf("stop script must explicitly exit 0 on the clean/no-process path\nscript:\n%s", script)
-	}
-}
-
-func TestStopEngramProcessesUsesPowerShellResolver(t *testing.T) {
-	dir := t.TempDir()
-	host := "pwsh"
-	if runtime.GOOS == "windows" {
-		host += ".exe"
-	}
-	if err := os.WriteFile(filepath.Join(dir, host), nil, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
-	runner := system.NewPowerShellRunner()
-	var used string
-	runner.RunCommand = func(_ context.Context, name string, _ ...string) ([]byte, error) { used = name; return nil, nil }
-	if err := stopEngramProcessesWith(runner); err != nil {
-		t.Fatalf("stopEngramProcesses() error = %v", err)
-	}
-	if !strings.HasPrefix(filepath.Base(used), "pwsh") {
-		t.Fatalf("stopEngramProcesses() host = %q, want pwsh", used)
 	}
 }
 

@@ -109,12 +109,10 @@ func TestInjectClaudeWritesUserConfigAndIsIdempotent(t *testing.T) {
 	// Loosen the mode: the byte-identical run must still re-tighten 0600, and
 	// that mode-only repair is a change (#5022).
 	loosened := false
-	if runtime.GOOS != "windows" {
-		if err := os.Chmod(userConfigPath, 0o644); err != nil {
-			t.Fatalf("Chmod(loosen) error = %v", err)
-		}
-		loosened = true
+	if err := os.Chmod(userConfigPath, 0o644); err != nil {
+		t.Fatalf("Chmod(loosen) error = %v", err)
 	}
+	loosened = true
 	second, err := Inject(home, home, claudeAdapter())
 	if err != nil {
 		t.Fatalf("Inject() second error = %v", err)
@@ -603,9 +601,6 @@ func TestInjectClaudeRefusesCorruptUserConfig(t *testing.T) {
 // injection, and rewriting a pre-seeded private settings file must never
 // widen it.
 func TestMergeJSONFilePreservesExistingModeOnRewrite(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX permission bits are not meaningful on Windows")
-	}
 	path := filepath.Join(t.TempDir(), "settings.json")
 	if err := os.WriteFile(path, []byte(`{"already":"set"}`), 0o600); err != nil {
 		t.Fatal(err)

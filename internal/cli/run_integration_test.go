@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -234,26 +233,6 @@ func (failingPersonaInstallStep) Run() error {
 	return errors.New("forced failure after persona cleanup")
 }
 
-// --- Batch D: Linux profile runtime wiring integration tests ---
-
-// linuxDetectionResult builds a DetectionResult with a Linux profile for integration tests.
-func linuxDetectionResult(distro, pkgMgr string) system.DetectionResult {
-	return system.DetectionResult{
-		System: system.SystemInfo{
-			OS:        "linux",
-			Arch:      "amd64",
-			Shell:     "/bin/bash",
-			Supported: true,
-			Profile: system.PlatformProfile{
-				OS:             "linux",
-				LinuxDistro:    distro,
-				PackageManager: pkgMgr,
-				Supported:      true,
-			},
-		},
-	}
-}
-
 // commandRecorder captures all external commands invoked during a pipeline run.
 type commandRecorder struct {
 	mu       sync.Mutex
@@ -275,222 +254,6 @@ func (r *commandRecorder) get() []string {
 	return cp
 }
 
-func TestRunInstallLinuxUbuntuResolvesAptCommands(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = missingBinaryLookPath
-	recorder := &commandRecorder{}
-	runCommand = recorder.record
-
-	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
-	result, err := RunInstall(
-		[]string{"--agent", "claude-code", "--component", "permissions"},
-		detection,
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false, report = %#v", result.Verify)
-	}
-
-	// Verify platform decision was resolved from the Linux profile.
-	if result.Resolved.PlatformDecision.OS != "linux" {
-		t.Fatalf("platform decision OS = %q, want linux", result.Resolved.PlatformDecision.OS)
-	}
-	if result.Resolved.PlatformDecision.PackageManager != "apt" {
-		t.Fatalf("platform decision package manager = %q, want apt", result.Resolved.PlatformDecision.PackageManager)
-	}
-}
-
-func TestRunInstallLinuxArchResolvesPacmanCommands(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = missingBinaryLookPath
-	recorder := &commandRecorder{}
-	runCommand = recorder.record
-
-	detection := linuxDetectionResult(system.LinuxDistroArch, "pacman")
-	result, err := RunInstall(
-		[]string{"--agent", "claude-code", "--component", "permissions"},
-		detection,
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false, report = %#v", result.Verify)
-	}
-
-	if result.Resolved.PlatformDecision.PackageManager != "pacman" {
-		t.Fatalf("platform decision package manager = %q, want pacman", result.Resolved.PlatformDecision.PackageManager)
-	}
-}
-
-func TestRunInstallLinuxUbuntuWithEngramUsesDirectDownload(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = missingBinaryLookPath
-	recorder := &commandRecorder{}
-	runCommand = recorder.record
-
-	// Override engramDownloadFn to avoid real HTTP calls.
-	origDownloadFn := engramDownloadFn
-	engramDownloadFn = func(profile system.PlatformProfile) (string, error) {
-		return "/tmp/fake-engram", nil
-	}
-	t.Cleanup(func() { engramDownloadFn = origDownloadFn })
-
-	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
-	result, err := RunInstall(
-		[]string{"--agent", "claude-code", "--component", "engram"},
-		detection,
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false, report = %#v", result.Verify)
-	}
-
-	// Must NOT use go install for engram on Linux.
-	for _, cmd := range recorder.get() {
-		if strings.Contains(cmd, "go install") && strings.Contains(cmd, "engram") {
-			t.Fatalf("Linux engram install should NOT use go install, got command: %s", cmd)
-		}
-	}
-}
-
-func TestRunInstallLinuxArchWithEngramUsesDirectDownload(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = missingBinaryLookPath
-	recorder := &commandRecorder{}
-	runCommand = recorder.record
-
-	origDownloadFn := engramDownloadFn
-	engramDownloadFn = func(profile system.PlatformProfile) (string, error) {
-		return "/tmp/fake-engram", nil
-	}
-	t.Cleanup(func() { engramDownloadFn = origDownloadFn })
-
-	detection := linuxDetectionResult(system.LinuxDistroArch, "pacman")
-	result, err := RunInstall(
-		[]string{"--agent", "claude-code", "--component", "engram"},
-		detection,
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false, report = %#v", result.Verify)
-	}
-
-	// Must NOT use go install for engram on Arch Linux.
-	for _, cmd := range recorder.get() {
-		if strings.Contains(cmd, "go install") && strings.Contains(cmd, "engram") {
-			t.Fatalf("Arch Linux engram install should NOT use go install, got command: %s", cmd)
-		}
-	}
-}
-
-func TestRunInstallLinuxRollsBackOnComponentFailure(t *testing.T) {
-	home := t.TempDir()
-	settingsPath := filepath.Join(home, ".claude", "settings.json")
-	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-
-	before := []byte("{\n  \"linux-original\": true\n}\n")
-	if err := os.WriteFile(settingsPath, before, 0o644); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-	cmdLookPath = missingBinaryLookPath
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	runCommand = func(name string, args ...string) error { return nil }
-
-	// Fail the engram download to trigger rollback.
-	origDownloadFn := engramDownloadFn
-	engramDownloadFn = func(profile system.PlatformProfile) (string, error) {
-		return "", os.ErrPermission
-	}
-	t.Cleanup(func() { engramDownloadFn = origDownloadFn })
-
-	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
-	// Exclude context7 — it has no rollback and taints the settings file.
-	_, err := RunInstall(
-		[]string{"--agent", "claude-code", "--component", "engram"},
-		detection,
-	)
-	if err == nil {
-		t.Fatalf("RunInstall() expected error")
-	}
-
-	if !strings.Contains(err.Error(), "execute install pipeline") {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	// Verify rollback restored the original file.
-	after, err := os.ReadFile(settingsPath)
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-
-	if string(after) != string(before) {
-		t.Fatalf("settings content changed after rollback on Linux\nafter=%s\nbefore=%s", after, before)
-	}
-}
-
 // TestRunInstallWorkspaceScopeRollback_SurfacesRealError reproduces issue #2451:
 // a workspace-scoped install (--scope workspace) legitimately writes files whose
 // OriginalPath resolves outside the user home directory. When the backup snapshot
@@ -499,6 +262,7 @@ func TestRunInstallLinuxRollsBackOnComponentFailure(t *testing.T) {
 // entry — not refuse it and mask the real download failure with a validation
 // error claiming the path must be "under the user home directory".
 func TestRunInstallWorkspaceScopeRollback_SurfacesRealError(t *testing.T) {
+	useMissingStandardExecutablePaths(t)
 	home := t.TempDir()
 	workspace := t.TempDir()
 
@@ -535,7 +299,7 @@ func TestRunInstallWorkspaceScopeRollback_SurfacesRealError(t *testing.T) {
 	}
 	t.Cleanup(func() { engramDownloadFn = origDownloadFn })
 
-	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
+	detection := macOSDetectionResult()
 	_, err = RunInstall(
 		[]string{"--scope", "workspace", "--agent", "claude-code", "--component", "engram"},
 		detection,
@@ -552,71 +316,10 @@ func TestRunInstallWorkspaceScopeRollback_SurfacesRealError(t *testing.T) {
 	}
 }
 
-// --- Batch E: Linux verification and macOS parity matrix ---
+// --- macOS verification and parity matrix ---
 
-func TestRunInstallLinuxVerificationReportsReadyOnSuccess(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	runCommand = func(string, ...string) error { return nil }
-	cmdLookPath = missingBinaryLookPath
-
-	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
-	result, err := RunInstall(
-		[]string{"--agent", "claude-code", "--component", "permissions"},
-		detection,
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	if !result.Verify.Ready {
-		t.Fatalf("Verify.Ready = false, want true for successful Linux install")
-	}
-	if result.Verify.Failed != 0 {
-		t.Fatalf("Verify.Failed = %d, want 0", result.Verify.Failed)
-	}
-}
-
-func TestRunInstallLinuxArchVerificationReportsReadyOnSuccess(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	runCommand = func(string, ...string) error { return nil }
-	cmdLookPath = missingBinaryLookPath
-
-	detection := linuxDetectionResult(system.LinuxDistroArch, "pacman")
-	result, err := RunInstall(
-		[]string{"--agent", "claude-code", "--component", "permissions"},
-		detection,
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	if !result.Verify.Ready {
-		t.Fatalf("Verify.Ready = false, want true for successful Arch install")
-	}
-}
-
-func TestRunInstallLinuxDryRunSkipsVerification(t *testing.T) {
-	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
+func TestRunInstallMacOSDryRunSkipsVerification(t *testing.T) {
+	detection := macOSDetectionResult()
 	result, err := RunInstall([]string{"--dry-run"}, detection)
 	if err != nil {
 		t.Fatalf("RunInstall() error = %v", err)
@@ -631,15 +334,15 @@ func TestRunInstallLinuxDryRunSkipsVerification(t *testing.T) {
 	}
 }
 
-func TestRunInstallLinuxDryRunPlatformDecisionRendersCorrectly(t *testing.T) {
-	detection := linuxDetectionResult(system.LinuxDistroArch, "pacman")
+func TestRunInstallMacOSDryRunPlatformDecisionRendersCorrectly(t *testing.T) {
+	detection := macOSDetectionResult()
 	result, err := RunInstall([]string{"--dry-run"}, detection)
 	if err != nil {
 		t.Fatalf("RunInstall() error = %v", err)
 	}
 
 	output := RenderDryRun(result)
-	want := "os=linux distro=arch package-manager=pacman status=supported"
+	want := "os=darwin distro=n/a package-manager=n/a status=supported"
 	if !strings.Contains(output, want) {
 		t.Fatalf("RenderDryRun() missing platform decision\noutput=%s\nwant contains=%s", output, want)
 	}
@@ -672,15 +375,12 @@ func TestRunInstallMacOSDryRunPlatformDecision(t *testing.T) {
 	if result.Resolved.PlatformDecision.OS != "darwin" {
 		t.Fatalf("macOS platform decision OS = %q, want darwin", result.Resolved.PlatformDecision.OS)
 	}
-	if result.Resolved.PlatformDecision.PackageManager != "" {
-		t.Fatalf("macOS platform decision PM = %q, want none", result.Resolved.PlatformDecision.PackageManager)
-	}
 	if !result.Resolved.PlatformDecision.Supported {
 		t.Fatalf("macOS platform decision Supported = false, want true")
 	}
 }
 
-func TestRunInstallMacOSVerificationMatchesPreLinuxBehavior(t *testing.T) {
+func TestRunInstallMacOSVerificationReportsReadyOnSuccess(t *testing.T) {
 	home := t.TempDir()
 	restoreHome := osUserHomeDir
 	restoreCommand := runCommand
@@ -1018,7 +718,8 @@ func TestRunInstallGGASkipsInstallWhenAlreadyOnPath(t *testing.T) {
 	}
 }
 
-func TestRunInstallGGALinuxIncludesTempCleanupBeforeClone(t *testing.T) {
+func TestRunInstallGGAIncludesTempCleanupBeforeClone(t *testing.T) {
+	useMissingStandardExecutablePaths(t)
 	home := t.TempDir()
 	restoreHome := osUserHomeDir
 	restoreCommand := runCommand
@@ -1041,7 +742,7 @@ func TestRunInstallGGALinuxIncludesTempCleanupBeforeClone(t *testing.T) {
 
 	result, err := RunInstall(
 		[]string{"--agent", "claude-code", "--component", "gga"},
-		linuxDetectionResult(system.LinuxDistroUbuntu, "apt"),
+		macOSDetectionResult(),
 	)
 	if err != nil {
 		t.Fatalf("RunInstall() error = %v", err)
@@ -1081,9 +782,9 @@ func TestRunInstallGGALinuxIncludesTempCleanupBeforeClone(t *testing.T) {
 	}
 }
 
-// TestRunInstallEngramLinuxUsesDirectDownloadNoGoRequired verifies that on Linux,
+// TestRunInstallEngramUsesDirectDownloadNoGoRequired verifies that on Linux,
 // engram is now installed via pre-built binary download — Go is NOT required.
-func TestRunInstallEngramLinuxUsesDirectDownloadNoGoRequired(t *testing.T) {
+func TestRunInstallEngramUsesDirectDownloadNoGoRequired(t *testing.T) {
 	home := t.TempDir()
 	restoreHome := osUserHomeDir
 	restoreCommand := runCommand
@@ -1109,7 +810,7 @@ func TestRunInstallEngramLinuxUsesDirectDownloadNoGoRequired(t *testing.T) {
 	}
 	t.Cleanup(func() { engramDownloadFn = origDownloadFn })
 
-	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
+	detection := macOSDetectionResult()
 	result, err := RunInstall(
 		[]string{"--agent", "claude-code", "--component", "engram"},
 		detection,
@@ -1133,9 +834,9 @@ func TestRunInstallEngramLinuxUsesDirectDownloadNoGoRequired(t *testing.T) {
 	}
 }
 
-// TestRunInstallEngramLinuxNeverInstallsGo verifies that even if Go is present,
+// TestRunInstallEngramNeverInstallsGo verifies that even if Go is present,
 // we never install Go as a prerequisite for engram (direct download path).
-func TestRunInstallEngramLinuxNeverInstallsGo(t *testing.T) {
+func TestRunInstallEngramNeverInstallsGo(t *testing.T) {
 	home := t.TempDir()
 	restoreHome := osUserHomeDir
 	restoreCommand := runCommand
@@ -1157,7 +858,7 @@ func TestRunInstallEngramLinuxNeverInstallsGo(t *testing.T) {
 	}
 	t.Cleanup(func() { engramDownloadFn = origDownloadFn })
 
-	detection := linuxDetectionResult(system.LinuxDistroUbuntu, "apt")
+	detection := macOSDetectionResult()
 	result, err := RunInstall(
 		[]string{"--agent", "claude-code", "--component", "engram"},
 		detection,
@@ -1253,63 +954,6 @@ func TestRunInstallDryRunMatchesActualInstall(t *testing.T) {
 		}
 	}
 }
-
-func TestEnsureGoAvailableAfterInstallWindowsRefreshesPath(t *testing.T) {
-	restoreLookPath := cmdLookPath
-	restoreStat := osStat
-	restoreSetenv := osSetenv
-	oldPath := os.Getenv("PATH")
-	oldProgramFiles := os.Getenv("ProgramFiles")
-	t.Cleanup(func() {
-		cmdLookPath = restoreLookPath
-		osStat = restoreStat
-		osSetenv = restoreSetenv
-		_ = os.Setenv("PATH", oldPath)
-		_ = os.Setenv("ProgramFiles", oldProgramFiles)
-	})
-
-	programFiles := `C:\Program Files`
-	if err := os.Setenv("ProgramFiles", programFiles); err != nil {
-		t.Fatalf("Setenv(ProgramFiles) error = %v", err)
-	}
-	if err := os.Setenv("PATH", `C:\Windows\System32`); err != nil {
-		t.Fatalf("Setenv(PATH) error = %v", err)
-	}
-
-	cmdLookPath = func(name string) (string, error) {
-		if name == "go" {
-			return "", exec.ErrNotFound
-		}
-		return name, nil
-	}
-	osStat = func(name string) (os.FileInfo, error) {
-		want := filepath.Join(programFiles, "Go", "bin", "go.exe")
-		if name == want {
-			return fakeFileInfo{name: "go.exe"}, nil
-		}
-		return nil, os.ErrNotExist
-	}
-	osSetenv = os.Setenv
-
-	if err := ensureGoAvailableAfterInstall(system.PlatformProfile{OS: "windows", PackageManager: "winget"}); err != nil {
-		t.Fatalf("ensureGoAvailableAfterInstall() error = %v", err)
-	}
-
-	updatedPath := os.Getenv("PATH")
-	expectedPrefix := filepath.Join(programFiles, "Go", "bin") + string(os.PathListSeparator)
-	if !strings.HasPrefix(updatedPath, expectedPrefix) {
-		t.Fatalf("PATH = %q, want prefix %q", updatedPath, expectedPrefix)
-	}
-}
-
-type fakeFileInfo struct{ name string }
-
-func (f fakeFileInfo) Name() string     { return f.name }
-func (fakeFileInfo) Size() int64        { return 0 }
-func (fakeFileInfo) Mode() os.FileMode  { return 0 }
-func (fakeFileInfo) ModTime() time.Time { return time.Time{} }
-func (fakeFileInfo) IsDir() bool        { return false }
-func (fakeFileInfo) Sys() any           { return nil }
 
 // TestRunInstallUpgradeIdempotency verifies that running install twice with the
 // same configuration does NOT duplicate any content.  The second run must be a

@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -291,12 +290,6 @@ type reviewModeUnsafePathError struct {
 func (err *reviewModeUnsafePathError) Unwrap() error { return err.Cause }
 
 func (err *reviewModeUnsafePathError) Error() string {
-	if runtime.GOOS == "windows" {
-		return fmt.Sprintf(
-			"the clone-local review mode path %s is unsafe; run `%s` in a NON-ELEVATED Windows PowerShell 5.1 shell because an elevated TokenOwner can differ from the current user, then rerun the original command",
-			pathquote.Quote(err.Path), err.repairCommand(),
-		)
-	}
 	return fmt.Sprintf(
 		"the clone-local review mode path %s is unsafe; run `%s`, then rerun the original command",
 		pathquote.Quote(err.Path), err.repairCommand(),
@@ -304,35 +297,11 @@ func (err *reviewModeUnsafePathError) Error() string {
 }
 
 func (err *reviewModeUnsafePathError) repairCommand() string {
-	if runtime.GOOS != "windows" {
-		mode := "600"
-		if err.Directory {
-			mode = "700"
-		}
-		return "chmod " + mode + " " + quotePOSIXShellToken(err.Path)
-	}
-	securityType := "FileSecurity"
-	inheritance := "'None'"
-	setAccessControl := "[System.IO.File]::SetAccessControl($p, $acl)"
+	mode := "600"
 	if err.Directory {
-		securityType = "DirectorySecurity"
-		inheritance = "'ContainerInherit, ObjectInherit'"
-		setAccessControl = "[System.IO.Directory]::SetAccessControl($p, $acl)"
+		mode = "700"
 	}
-	return strings.Join([]string{
-		"$p = " + quotePowerShellLiteral(err.Path),
-		"$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User",
-		"$acl = New-Object System.Security.AccessControl." + securityType,
-		"$acl.SetOwner($sid)",
-		"$acl.SetAccessRuleProtection($true, $false)",
-		"$rule = New-Object -TypeName System.Security.AccessControl.FileSystemAccessRule -ArgumentList @($sid, 'FullControl', " + inheritance + ", 'None', 'Allow')",
-		"$acl.SetAccessRule($rule)",
-		setAccessControl,
-	}, "; ")
-}
-
-func quotePowerShellLiteral(path string) string {
-	return "'" + strings.ReplaceAll(path, "'", "''") + "'"
+	return "chmod " + mode + " " + quotePOSIXShellToken(err.Path)
 }
 
 func quotePOSIXShellToken(path string) string {

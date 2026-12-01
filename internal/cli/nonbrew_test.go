@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -37,13 +36,6 @@ func captureStderr(t *testing.T) func() string {
 		data, _ := io.ReadAll(r)
 		_ = r.Close()
 		return string(data)
-	}
-}
-
-func TestResolveInstallProfileDefaultHasNoBrew(t *testing.T) {
-	p := ResolveInstallProfile(system.DetectionResult{})
-	if p.PackageManager == "brew" {
-		t.Fatalf("default profile = %+v, must not default to brew", p)
 	}
 }
 
@@ -112,24 +104,20 @@ func TestDarwinGGAInstallUsesGitCloneAndInstallScript(t *testing.T) {
 func stubGGAEnv(t *testing.T, run func(name string, args ...string) error) string {
 	t.Helper()
 	home := t.TempDir()
-	origHome, origLook, origStat, origRun, origAvail, origClean := osUserHomeDir, cmdLookPath, osStat, runCommand, ggaAvailableCheck, cleanupGGAInstallDir
+	origHome, origLook, origStat, origRun, origAvail := osUserHomeDir, cmdLookPath, osStat, runCommand, ggaAvailableCheck
 	t.Cleanup(func() {
-		osUserHomeDir, cmdLookPath, osStat, runCommand, ggaAvailableCheck, cleanupGGAInstallDir = origHome, origLook, origStat, origRun, origAvail, origClean
+		osUserHomeDir, cmdLookPath, osStat, runCommand, ggaAvailableCheck = origHome, origLook, origStat, origRun, origAvail
 	})
 	osUserHomeDir = func() (string, error) { return home, nil }
 	cmdLookPath = missingBinaryLookPath
 	useMissingStandardExecutablePaths(t)
 	t.Cleanup(installcmd.OverrideLookPath(missingBinaryLookPath))
 	ggaAvailableCheck = nil
-	cleanupGGAInstallDir = func() error { return nil }
 	runCommand = run
 	return home
 }
 
 func TestHomebrewManagedEngramWarnsAndSkipsInstall(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Homebrew prefixes are POSIX paths")
-	}
 	home := t.TempDir()
 	restoreHome, restoreCmd, restoreLook, restoreDL := osUserHomeDir, runCommand, cmdLookPath, engramDownloadFn
 	t.Cleanup(func() {
@@ -164,9 +152,6 @@ func TestHomebrewManagedEngramWarnsAndSkipsInstall(t *testing.T) {
 }
 
 func TestHomebrewManagedGGAWarnsAndSkipsInstall(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Homebrew prefixes are POSIX paths")
-	}
 	var commands []string
 	home := stubGGAEnv(t, func(name string, args ...string) error {
 		commands = append(commands, strings.Join(append([]string{name}, args...), " "))

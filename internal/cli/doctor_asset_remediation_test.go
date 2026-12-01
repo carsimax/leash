@@ -17,11 +17,9 @@ func TestRunDoctor_AssetVersionRemediation(t *testing.T) {
 	t.Setenv(engramHealthEnvVar, "")
 	origExec, origLook := osExecutableDoctor, lookPathFn
 	origHome, origDirs, origAvail := osUserHomeDirDoctor, pathDirsFn, availableBytesFn
-	origGOOS := reviewManagedAssetsGOOS
 	t.Cleanup(func() {
 		osExecutableDoctor, lookPathFn = origExec, origLook
 		osUserHomeDirDoctor, pathDirsFn, availableBytesFn = origHome, origDirs, origAvail
-		reviewManagedAssetsGOOS = origGOOS
 	})
 
 	home := t.TempDir()
@@ -49,15 +47,14 @@ func TestRunDoctor_AssetVersionRemediation(t *testing.T) {
 		execErr                             error
 		matching                            bool
 	}{
-		{name: "different PATH build", invoked: simple, pathCopy: other, goos: "linux", want: simpleWord + " sync"},
-		{name: "same PATH build", invoked: simple, pathCopy: simple, goos: "linux", want: simpleWord + " sync"},
-		{name: "POSIX spaces", invoked: spaces, pathCopy: other, goos: "linux", want: "'" + spaces + "' sync"},
-		{name: "POSIX apostrophe", invoked: apostrophe, pathCopy: other, goos: "linux", want: "'" + strings.ReplaceAll(apostrophe, "'", `'\''`) + "' sync"},
-		{name: "Windows spaces", invoked: spaces, pathCopy: other, goos: "windows", want: "\"" + spaces + "\" sync"},
-		{name: "lookup failure", pathCopy: other, execErr: errors.New("unavailable"), goos: "linux"},
-		{name: "relative identity", invoked: "gentle-ai", pathCopy: other, goos: "linux"},
-		{name: "multiline identity", invoked: simple + "\nunsafe", pathCopy: other, goos: "linux"},
-		{name: "matching assets", invoked: simple, pathCopy: simple, goos: "linux", matching: true},
+		{name: "different PATH build", invoked: simple, pathCopy: other, want: simpleWord + " sync"},
+		{name: "same PATH build", invoked: simple, pathCopy: simple, want: simpleWord + " sync"},
+		{name: "POSIX spaces", invoked: spaces, pathCopy: other, want: "'" + spaces + "' sync"},
+		{name: "POSIX apostrophe", invoked: apostrophe, pathCopy: other, want: "'" + strings.ReplaceAll(apostrophe, "'", `'\''`) + "' sync"},
+		{name: "lookup failure", pathCopy: other, execErr: errors.New("unavailable")},
+		{name: "relative identity", invoked: "gentle-ai", pathCopy: other},
+		{name: "multiline identity", invoked: simple + "\nunsafe", pathCopy: other},
+		{name: "matching assets", invoked: simple, pathCopy: simple, matching: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			version := "v0.9.0"
@@ -75,7 +72,6 @@ func TestRunDoctor_AssetVersionRemediation(t *testing.T) {
 				}
 				return filepath.Join(home, name), nil
 			}
-			reviewManagedAssetsGOOS = tc.goos
 			var output bytes.Buffer
 			if err := RunDoctor(context.Background(), &output); err != nil {
 				t.Fatalf("RunDoctor: %v", err)

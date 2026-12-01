@@ -40,7 +40,7 @@ func TestResolveEngramInstallDarwinUsesReleaseDownload(t *testing.T) {
 }
 
 func TestResolveDependencyInstallNeverBrew(t *testing.T) {
-	seq, err := NewResolver().ResolveDependencyInstall(system.PlatformProfile{OS: "darwin", PackageManager: "brew"}, "git")
+	seq, err := NewResolver().ResolveDependencyInstall(system.PlatformProfile{OS: "darwin"}, "git")
 	if seq != nil || err == nil {
 		t.Fatalf("ResolveDependencyInstall(brew) = (%v, %v), want unsupported error", seq, err)
 	}

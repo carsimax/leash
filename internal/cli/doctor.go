@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -62,8 +61,6 @@ var (
 	lookPathFn          = exec.LookPath
 	availableBytesFn    = storage.AvailableBytes
 	osUserHomeDirDoctor = os.UserHomeDir
-	doctorGOOS          = runtime.GOOS
-	executableExtsFn    = executableExtensions
 	pathDirsFn          = func() []string {
 		return filepath.SplitList(os.Getenv("PATH"))
 	}
@@ -248,14 +245,7 @@ func resolveDoctorTool(tool string) (string, string, error) {
 	if err == nil {
 		return resolved, "", nil
 	}
-	if doctorGOOS != "windows" {
-		return "", "", err
-	}
-	resolved, ps1Err := lookPathFn(tool + ".ps1")
-	if ps1Err != nil {
-		return "", "", err
-	}
-	return resolved, "PowerShell shim", nil
+	return "", "", err
 }
 
 func doctorToolCopies(tool string, pathDirs []string) []string {
@@ -277,80 +267,17 @@ func doctorToolCopies(tool string, pathDirs []string) []string {
 	return copies
 }
 
-// executableExtensions returns the filename suffixes to probe when scanning a
-// PATH directory for a tool binary. On Windows it mirrors exec.LookPath, which
-// resolves a bare name like "gentle-ai" to "gentle-ai.exe"/".cmd" via PATHEXT;
-// on other platforms the bare name is used as-is. Without this, the duplicate
-// scan never matches real Windows binaries and PATH shadowing goes unreported.
-func executableExtensions() []string {
-	return executableExtensionsFor(doctorGOOS, os.Getenv("PATHEXT"))
-}
-
-func executableExtensionsFor(goos, pathext string) []string {
-	if goos != "windows" {
-		return []string{""}
-	}
-	if pathext == "" {
-		return []string{".com", ".exe", ".bat", ".cmd"}
-	}
-	var exts []string
-	for _, e := range strings.Split(pathext, ";") {
-		e = strings.ToLower(strings.TrimSpace(e))
-		if e == "" {
-			continue
-		}
-		if !strings.HasPrefix(e, ".") {
-			e = "." + e
-		}
-		exts = append(exts, e)
-	}
-	return exts
-}
-
 // toolInDir returns the path to tool's executable inside dir, or "" if absent.
-// It honors Windows executable extensions so the duplicate scan agrees with
-// exec.LookPath (used for the resolved path). On non-Windows platforms the
-// candidate must also have at least one execute bit set — files without the
+// The candidate must have at least one execute bit set — files without the
 // execute bit (or directories whose name happens to match a tool, e.g. a
 // PATH entry named "gentle-ai") are not counted as binaries (#709).
-//
-// Windows executable resolution (#177, PATHEXT gaps) is intentionally out of
-// scope here; an extension match is treated as sufficient on Windows because
-// LookPath already enforces PATHEXT when reporting the resolved path.
 func toolInDir(dir, tool string) string {
-	for _, ext := range doctorToolExecutableExts() {
-		candidate := filepath.Join(dir, tool+ext)
-		info, err := os.Stat(candidate)
-		if err != nil {
-			continue
-		}
-		if !info.Mode().IsRegular() {
-			continue
-		}
-		if doctorGOOS != "windows" && info.Mode().Perm()&0o111 == 0 {
-			continue
-		}
-		return candidate
+	candidate := filepath.Join(dir, tool)
+	info, err := os.Stat(candidate)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+		return ""
 	}
-	return ""
-}
-
-func doctorToolExecutableExts() []string {
-	exts := append([]string(nil), executableExtsFn()...)
-	if doctorGOOS == "windows" {
-		exts = appendUniqueExt(exts, "")
-		exts = appendUniqueExt(exts, ".ps1")
-	}
-	return exts
-}
-
-func appendUniqueExt(exts []string, ext string) []string {
-	for _, existing := range exts {
-		if strings.EqualFold(existing, ext) {
-			return exts
-		}
-	}
-	return append(exts, ext)
+	return candidate
 }
 
 // checkStateJSON validates ~/.gentle-ai/state.json and agent config dirs.

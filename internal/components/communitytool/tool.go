@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -86,7 +84,6 @@ var (
 	codeGraphPackageLookPath = exec.LookPath
 	codeGraphPnpmGlobalBin   = defaultPnpmGlobalBin
 	codeGraphCLIUsable       = defaultCodeGraphCLIUsable
-	codeGraphWSL             = defaultCodeGraphWSL
 )
 
 var definitions = []Definition{
@@ -371,32 +368,11 @@ func DetectStatus(id model.CommunityToolID, homeDir string, detector Detector) S
 	return status
 }
 
-// defaultCodeGraphCLIUsable rejects only the Windows npm launcher namespace
-// exposed to WSL. Admission intentionally does not inspect or execute the
-// detector result: callers may supply a valid injected path that is absent on
-// this machine, and a status read must not run an unbounded subprocess.
-func defaultCodeGraphCLIUsable(path string) bool {
-	if !codeGraphWSL() {
-		return true
-	}
-	return !isWSLWindowsNpmShim(path)
-}
-
-func isWSLWindowsNpmShim(path string) bool {
-	normalized := strings.ToLower(strings.ReplaceAll(filepath.Clean(path), "\\", "/"))
-	mountedPath := strings.TrimPrefix(normalized, "/mnt/")
-	drive, _, mounted := strings.Cut(mountedPath, "/")
-	if !mounted || len(drive) != 1 || drive[0] < 'a' || drive[0] > 'z' {
-		return false
-	}
-	return strings.HasSuffix(normalized, "/appdata/roaming/npm/codegraph") ||
-		strings.HasSuffix(normalized, "/appdata/roaming/npm/codegraph.cmd") ||
-		strings.HasSuffix(normalized, "/appdata/roaming/npm/codegraph.ps1")
-}
-
-func defaultCodeGraphWSL() bool {
-	return runtime.GOOS == "linux" && (strings.TrimSpace(os.Getenv("WSL_INTEROP")) != "" || strings.TrimSpace(os.Getenv("WSL_DISTRO_NAME")) != "")
-}
+// defaultCodeGraphCLIUsable admits every detected path: a status read must not
+// inspect or run the detector result, since callers may supply a valid injected
+// path that is absent on this machine and a status read must not run an
+// unbounded subprocess.
+func defaultCodeGraphCLIUsable(string) bool { return true }
 
 func (s Status) CodeGraphReconcileSatisfied() bool {
 	if s.Tool != model.CommunityToolCodeGraph || s.CLI != AvailabilityAvailable {

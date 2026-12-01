@@ -3,7 +3,6 @@ package upgrade
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
 
@@ -19,9 +18,6 @@ import (
 // On Windows, os.Symlink requires elevated privileges or developer mode enabled.
 // We skip on Windows since the fix uses a platform-safe check.
 func TestEnumerateFilesInDir_SkipsSymlinks(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("os.Symlink requires elevated privileges on Windows — skipping symlink traversal test")
-	}
 
 	home := t.TempDir()
 
@@ -83,9 +79,6 @@ func TestEnumerateFilesInDir_SkipsSymlinks(t *testing.T) {
 // (stow, chezmoi, bare git) where config files like CLAUDE.md are symlinks to
 // files in a dotfiles repository.
 func TestEnumerateFilesInDir_SymlinkToFileIsIncluded(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("os.Symlink requires elevated privileges on Windows")
-	}
 
 	home := t.TempDir()
 
@@ -139,9 +132,6 @@ func TestEnumerateFilesInDir_SymlinkToFileIsIncluded(t *testing.T) {
 // TestEnumerateFilesInDir_BrokenSymlinkIsSkipped verifies that broken symlinks
 // (pointing to a nonexistent target) are silently skipped without error.
 func TestEnumerateFilesInDir_BrokenSymlinkIsSkipped(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("os.Symlink requires elevated privileges on Windows")
-	}
 
 	home := t.TempDir()
 
@@ -179,9 +169,6 @@ func TestEnumerateFilesInDir_BrokenSymlinkIsSkipped(t *testing.T) {
 // subdirectory contains a symlink to another directory (common with skill directories
 // junctioned on Windows), enumerateFilesInDir succeeds and the real files are found.
 func TestEnumerateFilesInDir_SymlinkInSubdirDoesNotBreakBackup(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("os.Symlink requires elevated privileges on Windows — skipping symlink traversal test")
-	}
 
 	home := t.TempDir()
 

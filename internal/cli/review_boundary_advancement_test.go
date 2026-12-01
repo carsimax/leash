@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -346,9 +345,6 @@ func TestReviewCommittedRangeBoundaryOverlapsFromBranchPoint(t *testing.T) {
 }
 
 func TestReviewStatusAncestryDoesNotRepeatGitIdentityResolution(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Git latency shim requires a POSIX shell")
-	}
 	repo := committedBoundaryRepo(t)
 	writeReviewStartCandidate(t, repo, "runtime/README.md", "# Runtime\n", 0o644)
 	runReviewCLIGit(t, repo, "commit", "-qm", "acknowledged slice")

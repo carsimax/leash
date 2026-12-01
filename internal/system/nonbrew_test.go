@@ -7,25 +7,10 @@ import (
 	"testing"
 )
 
-func TestDarwinProfileHasNoPackageManager(t *testing.T) {
-	profile := resolvePlatformProfile("darwin", "", map[string]ToolStatus{"brew": {Name: "brew", Installed: true}})
+func TestDarwinProfileIgnoresHomebrew(t *testing.T) {
+	profile := resolvePlatformProfile("darwin", map[string]ToolStatus{"brew": {Name: "brew", Installed: true}})
 	if !profile.Supported || profile.OS != "darwin" {
 		t.Fatalf("darwin profile = %+v, want supported darwin", profile)
-	}
-	if profile.PackageManager != "" {
-		t.Fatalf("darwin PackageManager = %q, want none (no Homebrew)", profile.PackageManager)
-	}
-}
-
-func TestLinuxWithOnlyBrewIsUnsupported(t *testing.T) {
-	profile := resolvePlatformProfile("linux", "ID=debian\n", map[string]ToolStatus{"brew": {Name: "brew", Installed: true}})
-	if profile.Supported || profile.PackageManager != "" {
-		t.Fatalf("linux with only brew = %+v, want unsupported with no manager", profile)
-	}
-	for _, m := range linuxPackageManagers {
-		if m == "brew" {
-			t.Fatal("linuxPackageManagers still lists brew")
-		}
 	}
 }
 
@@ -43,9 +28,6 @@ func TestDarwinDependencyHintsNeverMentionBrew(t *testing.T) {
 		}
 		if strings.Contains(strings.ToLower(hint), "brew") {
 			t.Errorf("InstallHintForDep(%q) = %q mentions brew", dep, hint)
-		}
-		if cmds := InstallCommandsForDep(dep, profile); cmds != nil {
-			t.Errorf("InstallCommandsForDep(%q) = %v on darwin, want hint only", dep, cmds)
 		}
 	}
 	if hint := InstallHintForDep("curl", profile); strings.Contains(strings.ToLower(hint), "brew") {
@@ -87,7 +69,6 @@ func TestIsHomebrewManagedPath(t *testing.T) {
 		{"/opt/homebrew/bin/engram", true},
 		{"/usr/local/Cellar/gga/1.2.3/bin/gga", true},
 		{"/usr/local/Homebrew/bin/gga", true},
-		{"/home/linuxbrew/.linuxbrew/bin/gga", true},
 		{link, true},
 		{plain, false},
 		{"/usr/local/bin/gga", false},

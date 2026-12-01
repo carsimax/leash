@@ -202,9 +202,6 @@ func TestBuiltBinaryClosedStdinRefusesBeforeBubbleTea(t *testing.T) {
 	if testing.Short() {
 		t.Skip("built-binary process coverage is not run in short mode")
 	}
-	if runtime.GOOS == "windows" {
-		t.Skip("closed-stdin process coverage is compile-only on Windows")
-	}
 
 	_, sourceFile, _, ok := runtime.Caller(0)
 	if !ok {

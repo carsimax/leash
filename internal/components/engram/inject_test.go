@@ -157,26 +157,6 @@ func TestInjectClaudeIsIdempotent(t *testing.T) {
 	}
 }
 
-func TestStableEngramCommandRecognizesLinuxbrewPath(t *testing.T) {
-	SetLookPathForTest(t, "/home/linuxbrew/.linuxbrew/bin/engram", "")
-
-	if !isStableHomebrewEngramPath("/home/linuxbrew/.linuxbrew/bin/engram") {
-		t.Fatalf("Linuxbrew stable path must be recognized as a stable Homebrew engram path")
-	}
-	if got := preferredStableEngramCommand(); got != "/home/linuxbrew/.linuxbrew/bin/engram" {
-		t.Fatalf("preferredStableEngramCommand() = %q, want the Linuxbrew stable path", got)
-	}
-
-	// The stable command resolves through stableEngramCommandForMergedConfig
-	// when no prior config exists — the Linuxbrew stable path must be
-	// preserved there too.
-	home := t.TempDir()
-	got := stableEngramCommandForMergedConfig(filepath.Join(home, "missing", "mcp.json"), model.AgentClaudeCode)
-	if got != "/home/linuxbrew/.linuxbrew/bin/engram" {
-		t.Fatalf("stableEngramCommandForMergedConfig(claude-code) = %q, want the Linuxbrew stable path", got)
-	}
-}
-
 // ─── Engram setup absolute path preservation tests ────────────────────────────
 
 // TestInjectClaudePreservesAbsoluteCommandFromEngramSetup verifies that when
@@ -428,9 +408,6 @@ func TestInjectClaudePreservesManagedLegacyParentLayouts(t *testing.T) {
 // parent directory cannot be pruned: the file is already gone, so the repair
 // must not be reported as a no-op mutation.
 func TestInjectClaudeReportsLegacyRemovalWhenParentPruneFails(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("directory permission failures are not portable to Windows")
-	}
 	if os.Geteuid() == 0 {
 		t.Skip("root bypasses directory permissions")
 	}

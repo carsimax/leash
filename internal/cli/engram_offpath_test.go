@@ -66,9 +66,6 @@ func TestIsExecutableFile(t *testing.T) {
 }
 
 func TestResolveEngramInstalledPathUsesExecutableHomebrewFallback(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Homebrew's standard install prefixes are macOS/Linux-only; this fallback never runs on Windows")
-	}
 	restoreLookPath := cmdLookPath
 	cmdLookPath = missingBinaryLookPath
 	t.Cleanup(func() { cmdLookPath = restoreLookPath })
@@ -96,9 +93,6 @@ func TestResolveEngramInstalledPathRejectsNonExecutableFile(t *testing.T) {
 }
 
 func TestRepro4020RunInstallUsesOffPathEngram(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Homebrew's standard install prefixes are macOS/Linux-only; this fallback never runs on Windows")
-	}
 	home := t.TempDir()
 	restoreHome := osUserHomeDir
 	restoreCommand := runCommand

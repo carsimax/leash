@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -16,7 +15,7 @@ import (
 
 // windowsProfile is a convenience profile for Windows tests that exercise the
 // npm preflight (scoop is the package manager reported by Windows scoop users).
-var windowsProfile = system.PlatformProfile{OS: "windows", PackageManager: "winget", Supported: true}
+var windowsProfile = system.PlatformProfile{OS: "windows", Supported: true}
 
 func TestInstallPreflightRequiresGoOnlyForResolvedBetaEngram(t *testing.T) {
 	originalLookPath := cmdLookPath
@@ -85,9 +84,6 @@ func TestInstallPreflightRequiresGoOnlyForResolvedBetaEngram(t *testing.T) {
 func TestInstallPreflightFindsGoOnPath(t *testing.T) {
 	binDir := t.TempDir()
 	goName := "go"
-	if runtime.GOOS == "windows" {
-		goName += ".exe"
-	}
 	goPath := filepath.Join(binDir, goName)
 	if err := os.WriteFile(goPath, nil, 0o755); err != nil {
 		t.Fatalf("create PATH Go fixture: %v", err)

@@ -21,7 +21,7 @@ func IsHomebrewManagedPath(path string) bool {
 	if strings.Contains(p, "/Cellar/") {
 		return true
 	}
-	for _, prefix := range []string{"/opt/homebrew/", "/usr/local/Homebrew/", "/home/linuxbrew/.linuxbrew/"} {
+	for _, prefix := range []string{"/opt/homebrew/", "/usr/local/Homebrew/"} {
 		if strings.HasPrefix(p, prefix) {
 			return true
 		}

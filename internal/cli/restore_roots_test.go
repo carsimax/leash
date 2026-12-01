@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"bytes"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,19 +26,14 @@ func isolatedCLIHome(t *testing.T) string {
 	return home
 }
 
-// redirectedAppDataCLIHome isolates the restore home and redirects %APPDATA%
-// and %LOCALAPPDATA% outside it, as Windows folder redirection does (#6024).
-func redirectedAppDataCLIHome(t *testing.T, goos string) (home, appData string) {
+// redirectedAppDataCLIHome isolates the restore home and points %APPDATA% and
+// %LOCALAPPDATA% outside it; neither may ever extend the restore roots.
+func redirectedAppDataCLIHome(t *testing.T) (home, appData string) {
 	t.Helper()
 	home = isolatedCLIHome(t)
 	originalHome := backup.UserHomeDirFn
 	backup.UserHomeDirFn = func() (string, error) { return home, nil }
-	originalGOOS := backup.ConfigRootsGOOS
-	backup.ConfigRootsGOOS = goos
-	t.Cleanup(func() {
-		backup.UserHomeDirFn = originalHome
-		backup.ConfigRootsGOOS = originalGOOS
-	})
+	t.Cleanup(func() { backup.UserHomeDirFn = originalHome })
 	redirected := t.TempDir()
 	appData = filepath.Join(redirected, "Roaming")
 	t.Setenv("APPDATA", appData)
@@ -67,44 +60,11 @@ func readCLIRestoreFile(t *testing.T, path string) string {
 	return string(data)
 }
 
-// TestRestoreManagedBackupRestoresRedirectedAppData: `gentle-ai restore` of a
-// manifest whose gga entries live under a redirected %APPDATA% restores them.
-func TestRestoreManagedBackupRestoresRedirectedAppData(t *testing.T) {
-	home, appData := redirectedAppDataCLIHome(t, "windows")
-	homeFile := filepath.Join(home, ".claude", "CLAUDE.md")
-	ggaAgents := filepath.Join(appData, "gga", "AGENTS.md")
-	writeCLIRestoreFile(t, homeFile, "home original")
-	writeCLIRestoreFile(t, ggaAgents, "gga original")
-	manifest, err := backup.NewSnapshotter().Create(filepath.Join(t.TempDir(), "snapshot"), []string{homeFile, ggaAgents})
-	if err != nil {
-		t.Fatalf("Create() error = %v", err)
-	}
-	writeCLIRestoreFile(t, homeFile, "home changed")
-	writeCLIRestoreFile(t, ggaAgents, "gga changed")
-
-	if err := RestoreManagedBackup(manifest); err != nil {
-		t.Fatalf("RestoreManagedBackup() error = %v", err)
-	}
-	roots, err := StandaloneRestoreRoots(manifest)
-	if err != nil {
-		t.Fatalf("StandaloneRestoreRoots() error = %v", err)
-	}
-	if want := []string{home, filepath.Join(appData, "gga")}; !slices.Equal(roots, want) {
-		t.Fatalf("StandaloneRestoreRoots() = %v, want %v", roots, want)
-	}
-	if got := readCLIRestoreFile(t, homeFile); got != "home original" {
-		t.Fatalf("home file = %q, want %q", got, "home original")
-	}
-	if got := readCLIRestoreFile(t, ggaAgents); got != "gga original" {
-		t.Fatalf("gga AGENTS.md = %q, want %q", got, "gga original")
-	}
-}
-
 // TestRestoreManagedBackupRefusesEntryOutsideEveryRoot: a manifest entry in the
 // redirected %APPDATA% but outside %APPDATA%\gga is still refused, and nothing
 // is written.
 func TestRestoreManagedBackupRefusesEntryOutsideEveryRoot(t *testing.T) {
-	_, appData := redirectedAppDataCLIHome(t, "windows")
+	_, appData := redirectedAppDataCLIHome(t)
 	sibling := filepath.Join(appData, "Other", "file.txt")
 	ggaAgents := filepath.Join(appData, "gga", "AGENTS.md")
 	writeCLIRestoreFile(t, sibling, "sibling original")
@@ -128,44 +88,10 @@ func TestRestoreManagedBackupRefusesEntryOutsideEveryRoot(t *testing.T) {
 	}
 }
 
-// TestStandaloneRestoreRefusesTempEntryUnderLocalAppData reproduces the
-// real-Windows runner: the temp directory lives under %LOCALAPPDATA%, outside a
-// temp HOME, and `gentle-ai restore` refuses an entry there with the home-only
-// message, exactly like TestStandaloneRestoreRefusesEntryOutsideWorkspaceAndHome.
-func TestStandaloneRestoreRefusesTempEntryUnderLocalAppData(t *testing.T) {
-	home := standaloneRestoreHome(t)
-	original := backup.ConfigRootsGOOS
-	backup.ConfigRootsGOOS = "windows"
-	t.Cleanup(func() { backup.ConfigRootsGOOS = original })
-	profile := canonicalDir(t)
-	t.Setenv("APPDATA", filepath.Join(profile, "AppData", "Roaming"))
-	t.Setenv("LOCALAPPDATA", filepath.Join(profile, "AppData", "Local"))
-	t.Chdir(canonicalDir(t))
-
-	path := filepath.Join(profile, "AppData", "Local", "Temp", "003", "outside.json")
-	writeCLIRestoreFile(t, path, "before")
-	if _, err := backup.NewSnapshotter().Create(filepath.Join(home, ".gentle-ai", "backups", "local-temp"), []string{path}); err != nil {
-		t.Fatal(err)
-	}
-	writeCLIRestoreFile(t, path, "after")
-
-	var output bytes.Buffer
-	wantError := fmt.Sprintf("restore failed: manifest entry has invalid OriginalPath %q: must be an absolute path under an allowed root (%s)", path, home)
-	if err := RunRestore([]string{"local-temp", "--yes"}, &output); err == nil || err.Error() != wantError {
-		t.Fatalf("restore error = %v, want %q", err, wantError)
-	}
-	if output.Len() != 0 {
-		t.Fatalf("rejected restore output = %q, want empty", output.String())
-	}
-	if got := readCLIRestoreFile(t, path); got != "after" {
-		t.Fatalf("refused entry changed = %q", got)
-	}
-}
-
-// TestStandaloneRestoreRootsNonWindowsMatchesBase: off Windows a stray
+// TestStandaloneRestoreRootsMatchBase: a stray
 // %APPDATA% outside the home never extends the standalone roots.
-func TestStandaloneRestoreRootsNonWindowsMatchesBase(t *testing.T) {
-	home, appData := redirectedAppDataCLIHome(t, "linux")
+func TestStandaloneRestoreRootsMatchBase(t *testing.T) {
+	home, appData := redirectedAppDataCLIHome(t)
 	manifest := backup.Manifest{Entries: []backup.ManifestEntry{
 		{OriginalPath: filepath.Join(home, ".config", "gga", "AGENTS.md")},
 		{OriginalPath: filepath.Join(appData, "gga", "AGENTS.md")},
@@ -183,7 +109,7 @@ func TestStandaloneRestoreRootsNonWindowsMatchesBase(t *testing.T) {
 // ~/.config symlinked outside the home stays refused, as before #6024, and
 // nothing is written through the link.
 func TestRestoreManagedBackupRefusesConfigSymlinkedOutsideHome(t *testing.T) {
-	_, _ = redirectedAppDataCLIHome(t, "darwin")
+	_, _ = redirectedAppDataCLIHome(t)
 	base := t.TempDir()
 	home := filepath.Join(base, "home")
 	outside := filepath.Join(base, "outside", "config")

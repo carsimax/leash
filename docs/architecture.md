@@ -16,10 +16,10 @@ internal/
   app/                     Command dispatch + runtime wiring
   model/                   Domain types (agents, components, skills, presets, personas)
   catalog/                 Registry definitions (agents, skills, components)
-  system/                  OS/distro detection, dependency checks, platform guards
+  system/                  macOS detection, dependency checks, platform guards
   cli/                     Install flags, validation, orchestration, dry-run
   planner/                 Dependency graph, resolution, ordering, review payloads
-  installcmd/              Profile-aware command resolver (apt/pacman/dnf/winget; engram release download, gga git clone + install.sh)
+  installcmd/              Command resolver (macOS: engram release download, gga git clone + install.sh)
   pipeline/                Staged execution + rollback orchestration
   backup/                  Config snapshot + restore
   assets/                  Embedded skill files + persona templates
@@ -56,7 +56,7 @@ testdata/                  Golden test fixtures
 # Unit tests
 go test ./...
 
-# Dry-run smoke test (macOS/Linux)
+# Dry-run smoke test (macOS)
 gentle-ai install --dry-run --agent claude-code --preset minimal
 ```
 

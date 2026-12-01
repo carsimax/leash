@@ -631,9 +631,7 @@ func (s *Service) executePlan(p plan, agentsToRemove []model.AgentID) (Result, e
 // The workspace root is added so the workspace files a workspace-scoped
 // uninstall rewrites (<workspace>/.mcp.json and .claude/settings.json, issue
 // #2213) validate on restore, and it is skipped whenever the workspace is
-// unset or is the home directory itself. The product config directories a target
-// lives under (%APPDATA%\gga, redirected outside the profile) come
-// from backup.WithConfigRoots, shared with the standalone restore. Everything is
+// unset or is the home directory itself. Everything is
 // derived from the plan's inputs and targets rather than from the manifest, so
 // the restore guard keeps refusing arbitrary paths.
 func restoreRootsForPlan(homeDir, workspaceDir string, backupTargets []string) []string {
@@ -646,7 +644,7 @@ func restoreRootsForPlan(homeDir, workspaceDir string, backupTargets []string) [
 			}
 		}
 	}
-	return backup.WithConfigRoots(roots, homeDir, backupTargets)
+	return roots
 }
 
 // isPathWithinDir reports lexical containment: path must sit strictly inside

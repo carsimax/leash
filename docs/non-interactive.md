@@ -35,16 +35,9 @@ go run ./cmd/gentle-ai install [flags]
 
 ## Platform behavior
 
-The installer detects the platform automatically at runtime — there is no flag to override platform selection. The detected platform profile determines which package manager is used for install commands:
+gentle-ai supports macOS only; the installer refuses to run on any other OS. It drives no package manager on macOS (hints only), and the example Claude Code install command is `npm install -g @anthropic-ai/claude-code`.
 
-| Platform | Package manager | Example install command |
-|---|---|---|
-| macOS | none (hints only) | `npm install -g @anthropic-ai/claude-code` |
-| Ubuntu/Debian | `apt` | `sudo npm install -g @anthropic-ai/claude-code` |
-| Arch | `pacman` | `sudo npm install -g @anthropic-ai/claude-code` |
-| Fedora/RHEL family | `dnf` | `sudo npm install -g @anthropic-ai/claude-code` |
-
-The `--dry-run` output includes a `Platform decision` line showing `os`, `distro`, `package-manager`, and `status`.
+The `--dry-run` output includes a `Platform decision` line showing `os` and `status`.
 
 ## Examples
 

@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -139,9 +138,7 @@ func TestClaudeModuleDeliveryInjectsCoreModulesAndLedger(t *testing.T) {
 
 // #5336 exercises the production binding with an isolated native Windows home.
 func TestClaudeModuleDeliveryWindowsHomeBinding(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("requires native Windows path semantics")
-	}
+	t.Skip("requires native Windows path semantics")
 	home := t.TempDir()
 	configDir := filepath.Join(home, ".claude")
 	corePath := filepath.Join(configDir, "CLAUDE.md")

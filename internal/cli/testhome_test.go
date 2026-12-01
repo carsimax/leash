@@ -4,7 +4,6 @@ import (
 	"io"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
@@ -32,9 +31,6 @@ func installTestHome(t *testing.T) string {
 func setTestHome(t *testing.T, home string) {
 	t.Helper()
 	t.Setenv("HOME", home)
-	if runtime.GOOS == "windows" {
-		t.Setenv("USERPROFILE", home)
-	}
 }
 
 // noInputRead fails the test if anything reads from it: it stands for a stdin

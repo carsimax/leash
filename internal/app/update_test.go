@@ -355,7 +355,7 @@ func TestRunUpgradeGentleAIIsManualOnly(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 
 	var buf bytes.Buffer
-	err := runUpgrade(context.Background(), upgradeArgs{toolFilter: []string{"gentle-ai"}, dryRun: true}, system.DetectionResult{System: system.SystemInfo{Profile: system.PlatformProfile{OS: "linux", PackageManager: "apt", Supported: true}}}, &buf)
+	err := runUpgrade(context.Background(), upgradeArgs{toolFilter: []string{"gentle-ai"}, dryRun: true}, system.DetectionResult{System: system.SystemInfo{Profile: system.PlatformProfile{OS: "linux", Supported: true}}}, &buf)
 	if err != nil {
 		t.Fatalf("runUpgrade() error = %v", err)
 	}

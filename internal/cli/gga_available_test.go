@@ -49,7 +49,7 @@ func TestGGAAvailableDetectsViaLocalBin(t *testing.T) {
 		osStat = origStat
 	})
 
-	if !ggaAvailable(system.PlatformProfile{OS: "linux", PackageManager: "apt"}) {
+	if !ggaAvailable(system.PlatformProfile{OS: "linux"}) {
 		t.Fatal("ggaAvailable() = false, want true when gga is at ~/.local/bin/gga")
 	}
 }
@@ -168,7 +168,7 @@ func TestGGAAvailableBrewPathsSkippedOnLinux(t *testing.T) {
 		osStat = origStat
 	})
 
-	ggaAvailable(system.PlatformProfile{OS: "linux", PackageManager: "apt"})
+	ggaAvailable(system.PlatformProfile{OS: "linux"})
 	if statCallCount > 0 {
 		t.Fatalf("ggaAvailable() checked Homebrew paths on Linux (%d calls), expected 0", statCallCount)
 	}

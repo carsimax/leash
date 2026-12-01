@@ -62,20 +62,12 @@ func formatPlatformDecision(decision planner.PlatformDecision) string {
 		osName = "unknown"
 	}
 
-	distro := decision.LinuxDistro
-	if strings.TrimSpace(distro) == "" {
-		distro = "n/a"
-	}
-
-	manager := decision.PackageManager
-	if strings.TrimSpace(manager) == "" {
-		manager = "n/a"
-	}
-
 	status := "unsupported"
 	if decision.Supported {
 		status = "supported"
 	}
 
-	return fmt.Sprintf("os=%s distro=%s package-manager=%s status=%s", osName, distro, manager, status)
+	// distro and package-manager stay in the line so the dry-run format is stable;
+	// gentle-ai drives no package manager on macOS.
+	return fmt.Sprintf("os=%s distro=n/a package-manager=n/a status=%s", osName, status)
 }

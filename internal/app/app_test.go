@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -730,9 +729,6 @@ func TestTUIExecutePreservesConcurrentCLIStateMutation(t *testing.T) {
 func buildAppCandidateBinary(t *testing.T) string {
 	t.Helper()
 	binary := filepath.Join(t.TempDir(), "gentle-ai")
-	if runtime.GOOS == "windows" {
-		binary += ".exe"
-	}
 	// A cold build of the whole binary on a shared CI runner can exceed
 	// 30s; the cap only guards against a hung toolchain, not build speed.
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)

@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/cli"
@@ -75,8 +74,7 @@ func runStrategyWithOutcome(ctx context.Context, r update.UpdateResult, profile 
 // It honors GENTLE_AI_CHANNEL: when the channel is beta, engram is installed
 // from source via `go install @main`. For stable (the default when the env var
 // is unset or unknown), the pre-built release binary is downloaded via
-// engramDownloadFn. On Windows, PATH changes are persisted to the user registry
-// via PowerShell.
+// engramDownloadFn.
 func engramBinaryUpgrade(profile system.PlatformProfile) error {
 	// Resolve the install channel from the environment. Unknown values fall back
 	// to stable (ResolveInstallChannel returns an error for truly unrecognized
@@ -107,7 +105,7 @@ func engramBinaryUpgrade(profile system.PlatformProfile) error {
 		}
 	}
 
-	// Add install dir to PATH. On Windows this also persists via PowerShell (user registry).
+	// Add install dir to PATH.
 	binDir := filepath.Dir(binaryPath)
 	if err := system.AddToUserPath(binDir); err != nil {
 		// Non-fatal: the binary was downloaded or installed successfully. Warn and continue.
@@ -127,30 +125,7 @@ var ggaMkdirTemp = func() (string, error) {
 //
 // This is required because GGA's install.sh references $SCRIPT_DIR/bin/gga and
 // $SCRIPT_DIR/lib/*.sh (relative to the cloned repo).
-//
-// On Windows, bash is not available — returns ManualFallbackError.
 func ggaScriptUpgrade(ctx context.Context, r update.UpdateResult) error {
-	return ggaScriptUpgradeForOS(ctx, r, detectOS())
-}
-
-// detectOS returns the current runtime OS name. Package-level var for testability.
-var detectOS = func() string {
-	return runtime.GOOS
-}
-
-// ggaScriptUpgradeForOS is the testable version of ggaScriptUpgrade that accepts
-// an explicit OS string so tests can simulate Windows without actually running on it.
-func ggaScriptUpgradeForOS(ctx context.Context, r update.UpdateResult, osName string) error {
-	if osName == "windows" {
-		hint := r.UpdateHint
-		if hint == "" {
-			hint = fmt.Sprintf("Download manually from https://github.com/%s/%s/releases", r.Tool.Owner, r.Tool.Repo)
-		}
-		return &ManualFallbackError{
-			Hint: fmt.Sprintf("upgrade %q on Windows requires manual update: %s", r.Tool.Name, hint),
-		}
-	}
-
 	// Use an unpredictable temp directory to avoid TOCTOU races on the fixed path.
 	tmpDir, err := ggaMkdirTemp()
 	if err != nil {

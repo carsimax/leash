@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -848,11 +847,9 @@ func TestRunSyncRollbackRestoresClaudeEngramMigrationSource(t *testing.T) {
 			if err != nil || !bytes.Equal(got, file.data) {
 				t.Fatalf("rollback attempt %d did not restore %q bytes: got=%q error=%v", attempt, file.path, got, err)
 			}
-			if runtime.GOOS != "windows" {
-				info, err := os.Stat(file.path)
-				if err != nil || info.Mode().Perm() != file.mode {
-					t.Fatalf("rollback attempt %d did not restore %q mode: got=%v error=%v want=%v", attempt, file.path, info, err, file.mode)
-				}
+			info, err := os.Stat(file.path)
+			if err != nil || info.Mode().Perm() != file.mode {
+				t.Fatalf("rollback attempt %d did not restore %q mode: got=%v error=%v want=%v", attempt, file.path, info, err, file.mode)
 			}
 		}
 	}
@@ -978,9 +975,6 @@ func TestCodeGraphGuidanceSyncStepRollbackRestoresSuccessfulReconcile(t *testing
 }
 
 func TestRestoreSyncFilesNeverWidensZeroMode(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("exact zero-mode restoration is a POSIX permission contract")
-	}
 	tests := []struct {
 		name  string
 		setup func(t *testing.T) (string, syncFileSnapshot)

@@ -82,7 +82,7 @@ func TestWithGoInstallPathNoteAddsNoteWhenNotInPATH(t *testing.T) {
 	report := verify.Report{Ready: true, FinalNote: "You're ready."}
 	resolved := planner.ResolvedPlan{
 		OrderedComponents: []model.ComponentID{model.ComponentEngram},
-		PlatformDecision:  planner.PlatformDecision{PackageManager: "apt"},
+		PlatformDecision:  planner.PlatformDecision{OS: "darwin"},
 	}
 
 	updated := withGoInstallPathNote(report, resolved)
@@ -105,7 +105,7 @@ func TestWithGoInstallPathNoteSkipsWhenInPATH(t *testing.T) {
 	report := verify.Report{Ready: true, FinalNote: "You're ready."}
 	resolved := planner.ResolvedPlan{
 		OrderedComponents: []model.ComponentID{model.ComponentEngram},
-		PlatformDecision:  planner.PlatformDecision{PackageManager: "apt"},
+		PlatformDecision:  planner.PlatformDecision{OS: "darwin"},
 	}
 
 	updated := withGoInstallPathNote(report, resolved)
@@ -118,7 +118,7 @@ func TestWithGoInstallPathNoteSkipsWithoutEngram(t *testing.T) {
 	report := verify.Report{Ready: true, FinalNote: "You're ready."}
 	resolved := planner.ResolvedPlan{
 		OrderedComponents: []model.ComponentID{model.ComponentGGA},
-		PlatformDecision:  planner.PlatformDecision{PackageManager: "apt"},
+		PlatformDecision:  planner.PlatformDecision{OS: "darwin"},
 	}
 
 	updated := withGoInstallPathNote(report, resolved)

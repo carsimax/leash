@@ -2,7 +2,6 @@ package upgrade
 
 import (
 	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"testing"
@@ -42,7 +41,7 @@ func TestRunStrategy_UnsupportedMethodManualFallback(t *testing.T) {
 		},
 		LatestVersion: "1.0.0",
 	}
-	profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
+	profile := system.PlatformProfile{OS: "darwin"}
 
 	_, err := runStrategy(context.Background(), r, profile)
 	// Unsupported method → manual fallback error.
@@ -76,8 +75,6 @@ func containsAny(s string, subs ...string) bool {
 
 // --- TestRunStrategy_ScriptUpgradeDownloadFailure ---
 
-// --- TestRunStrategy_ScriptUpgradeWindowsManualFallback ---
-
 // --- TestGGAScriptUpgradeUsesGitClone ---
 
 // TestGGAScriptUpgradeUsesGitClone verifies that ggaScriptUpgrade:
@@ -88,12 +85,9 @@ func containsAny(s string, subs ...string) bool {
 // version being upgraded to, not whatever is on main at upgrade time.
 func TestGGAScriptUpgradeUsesGitClone(t *testing.T) {
 	origExecCommand := execCommand
-	origDetectOS := detectOS
 	t.Cleanup(func() {
 		execCommand = origExecCommand
-		detectOS = origDetectOS
 	})
-	detectOS = func() string { return "linux" }
 
 	type call struct {
 		name string
@@ -179,43 +173,6 @@ func TestGGAScriptUpgradeUsesGitClone(t *testing.T) {
 	}
 }
 
-// --- TestGGAScriptUpgradeWindowsManualFallback ---
-
-// TestGGAScriptUpgradeWindowsManualFallback verifies that on Windows,
-// ggaScriptUpgrade returns a ManualFallbackError without calling exec.
-func TestGGAScriptUpgradeWindowsManualFallback(t *testing.T) {
-	origExecCommand := execCommand
-	t.Cleanup(func() { execCommand = origExecCommand })
-
-	execCalled := false
-	execCommand = func(name string, args ...string) *exec.Cmd {
-		execCalled = true
-		return mockCmd("echo", "should not run")
-	}
-
-	r := update.UpdateResult{
-		Tool: update.ToolInfo{
-			Name:          "gga",
-			Owner:         "Gentleman-Programming",
-			Repo:          "gentleman-guardian-angel",
-			InstallMethod: update.InstallScript,
-		},
-		LatestVersion: "2.8.0",
-	}
-
-	err := ggaScriptUpgradeForOS(context.Background(), r, "windows")
-	if err == nil {
-		t.Errorf("expected ManualFallbackError for Windows, got nil")
-	}
-	var mfe *ManualFallbackError
-	if !errors.As(err, &mfe) {
-		t.Errorf("expected *ManualFallbackError, got %T: %v", err, err)
-	}
-	if execCalled {
-		t.Errorf("exec should NOT be called on Windows for ggaScriptUpgrade")
-	}
-}
-
 // --- TestRunStrategy_GGAUsesGitClone ---
 
 // TestRunStrategy_GGAUsesGitClone verifies that when runStrategy is called with
@@ -223,12 +180,9 @@ func TestGGAScriptUpgradeWindowsManualFallback(t *testing.T) {
 // rather than the generic scriptUpgrade (bash -c <content>).
 func TestRunStrategy_GGAUsesGitClone(t *testing.T) {
 	origExecCommand := execCommand
-	origDetectOS := detectOS
 	t.Cleanup(func() {
 		execCommand = origExecCommand
-		detectOS = origDetectOS
 	})
-	detectOS = func() string { return "linux" }
 
 	type call struct {
 		name string
@@ -250,7 +204,7 @@ func TestRunStrategy_GGAUsesGitClone(t *testing.T) {
 		},
 		LatestVersion: "2.8.0",
 	}
-	profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
+	profile := system.PlatformProfile{OS: "darwin"}
 
 	_, err := runStrategy(context.Background(), r, profile)
 	if err != nil {
@@ -268,61 +222,11 @@ func TestRunStrategy_GGAUsesGitClone(t *testing.T) {
 
 // --- TestInstallScriptURL ---
 
-// --- TestEngramUpgradeUsesDownloadNotGoInstall ---
+// --- TestEngramUpgradeDarwinUsesDownload ---
 
-// TestEngramUpgradeUsesDownloadNotGoInstall verifies that on Windows (non-brew),
-// engram upgrade calls the binary download function, NOT go install.
-// This is the regression test for issue #160.
-func TestEngramUpgradeUsesDownloadNotGoInstall(t *testing.T) {
-	origExecCommand := execCommand
-	origEngramDownloadFn := engramDownloadFn
-	t.Cleanup(func() {
-		execCommand = origExecCommand
-		engramDownloadFn = origEngramDownloadFn
-	})
-
-	execCalled := false
-	execCommand = func(name string, args ...string) *exec.Cmd {
-		execCalled = true
-		return mockCmd("echo", "should not be called")
-	}
-
-	downloadCalled := false
-	engramDownloadFn = func(profile system.PlatformProfile) (string, error) {
-		downloadCalled = true
-		return "/fake/path/engram.exe", nil
-	}
-
-	r := update.UpdateResult{
-		Tool: update.ToolInfo{
-			Name:          "engram",
-			Owner:         "Gentleman-Programming",
-			Repo:          "engram",
-			InstallMethod: update.InstallBinary, // should be InstallBinary after fix
-		},
-		LatestVersion: "0.5.0",
-	}
-	profile := system.PlatformProfile{OS: "windows", PackageManager: "winget"}
-
-	_, err := runStrategy(context.Background(), r, profile)
-	if err != nil {
-		t.Fatalf("runStrategy engram windows: unexpected error: %v", err)
-	}
-
-	// Must call binary download, NOT go install.
-	if !downloadCalled {
-		t.Errorf("expected engramDownloadFn to be called, but it was not")
-	}
-	if execCalled {
-		t.Errorf("exec (go install) should NOT be called for engram on Windows — use binary download")
-	}
-}
-
-// --- TestEngramUpgradeLinuxUsesDownload ---
-
-// TestEngramUpgradeLinuxUsesDownload verifies that on Linux (non-brew),
+// TestEngramUpgradeDarwinUsesDownload verifies that on macOS (non-brew),
 // engram upgrade uses the binary download function, not go install.
-func TestEngramUpgradeLinuxUsesDownload(t *testing.T) {
+func TestEngramUpgradeDarwinUsesDownload(t *testing.T) {
 	origExecCommand := execCommand
 	origEngramDownloadFn := engramDownloadFn
 	t.Cleanup(func() {
@@ -351,18 +255,18 @@ func TestEngramUpgradeLinuxUsesDownload(t *testing.T) {
 		},
 		LatestVersion: "0.5.0",
 	}
-	profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
+	profile := system.PlatformProfile{OS: "darwin"}
 
 	_, err := runStrategy(context.Background(), r, profile)
 	if err != nil {
-		t.Fatalf("runStrategy engram linux: unexpected error: %v", err)
+		t.Fatalf("runStrategy engram darwin: unexpected error: %v", err)
 	}
 
 	if !downloadCalled {
-		t.Errorf("expected engramDownloadFn to be called for engram on Linux, but it was not")
+		t.Errorf("expected engramDownloadFn to be called for engram on macOS, but it was not")
 	}
 	if execCalled {
-		t.Errorf("exec (go install) should NOT be called for engram on Linux — use binary download")
+		t.Errorf("exec (go install) should NOT be called for engram on macOS — use binary download")
 	}
 }
 
@@ -405,7 +309,7 @@ func TestEngramBinaryUpgrade_StableChannelCallsDownloadFn(t *testing.T) {
 				return mockCmd("echo", "unexpected")
 			}
 
-			profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
+			profile := system.PlatformProfile{OS: "darwin"}
 			err := engramBinaryUpgrade(profile)
 			if err != nil {
 				t.Fatalf("engramBinaryUpgrade stable: unexpected error: %v", err)
@@ -443,7 +347,7 @@ func TestEngramBinaryUpgrade_BetaChannelUsesGoInstallMain(t *testing.T) {
 		return "/tmp/engram-beta", nil
 	}
 
-	profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
+	profile := system.PlatformProfile{OS: "darwin"}
 	err := engramBinaryUpgrade(profile)
 	if err != nil {
 		t.Fatalf("engramBinaryUpgrade beta: unexpected error: %v", err)

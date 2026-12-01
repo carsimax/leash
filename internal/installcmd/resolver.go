@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
+
 	"strconv"
 	"strings"
 
@@ -13,9 +13,8 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/versions"
 )
 
-// cmdLookPath, osStat, osGetenv, and cmdGoVersion are package-level vars for testability.
+// cmdLookPath, osGetenv, and cmdGoVersion are package-level vars for testability.
 var cmdLookPath = exec.LookPath
-var osStat = os.Stat
 var osGetenv = os.Getenv
 
 var cmdGoVersion = func() ([]byte, error) {
@@ -50,20 +49,15 @@ func (profileResolver) ResolveAgentInstall(profile system.PlatformProfile, agent
 
 // resolveClaudeCodeInstall returns the npm install command sequence gentle-ai
 // shows for Claude Code — display text only, never executed by gentle-ai
-// (see agentInstallStep in internal/cli/run.go). On Linux with system npm,
-// sudo is required. With nvm/fnm/volta, it is not. On Windows and macOS,
-// sudo is never needed.
+// (see agentInstallStep in internal/cli/run.go). On macOS sudo is never needed.
 //
 // --ignore-scripts blocks postinstall hooks, the primary supply-chain attack
 // vector for npm packages. The version advises "latest" rather than a pin:
 // a pin only guarded against a tampered "latest" tag when gentle-ai itself
 // ran the command unattended. Now a human reads and runs it, and a stale
 // hardcoded version goes wrong the moment a newer release ships.
-func resolveClaudeCodeInstall(profile system.PlatformProfile) CommandSequence {
+func resolveClaudeCodeInstall(_ system.PlatformProfile) CommandSequence {
 	const pkg = "@anthropic-ai/claude-code@latest"
-	if profile.OS == "linux" && !profile.NpmWritable {
-		return CommandSequence{{"sudo", "npm", "install", "-g", "--ignore-scripts", pkg}}
-	}
 	return CommandSequence{{"npm", "install", "-g", "--ignore-scripts", pkg}}
 }
 
@@ -92,16 +86,12 @@ func ValidateAgentInstallPreflight(profile system.PlatformProfile, agent model.A
 func validateNpmInstallPreflight(profile system.PlatformProfile) error {
 	if _, err := cmdLookPath("npm"); err != nil {
 		hint := system.InstallHintForDep("node", profile)
-		msg := fmt.Sprintf(
+		return fmt.Errorf(
 			"Node.js / npm is required but `npm` was not found in PATH.\n"+
 				"Install Node.js (npm is included) and retry:\n"+
 				"  %s",
 			hint,
 		)
-		if profile.PackageManager == "rpm-ostree" {
-			msg += "\nIf a pending deployment prevents --apply-live, stage without it and reboot:\n  rpm-ostree install -y nodejs npm && systemctl reboot"
-		}
-		return fmt.Errorf("%s", msg)
 	}
 	return nil
 }
@@ -122,126 +112,31 @@ func (profileResolver) ResolveDependencyInstall(profile system.PlatformProfile, 
 		return nil, fmt.Errorf("dependency name is required")
 	}
 
-	switch profile.PackageManager {
-	case "apt":
-		return CommandSequence{{"sudo", "apt-get", "install", "-y", dependency}}, nil
-	case "pacman":
-		return CommandSequence{{"sudo", "pacman", "-S", "--noconfirm", dependency}}, nil
-	case "dnf":
-		return CommandSequence{{"sudo", "dnf", "install", "-y", dependency}}, nil
-	case "rpm-ostree":
-		return CommandSequence{{"rpm-ostree", "install", "-y", "--apply-live", dependency}}, nil
-	case "winget":
-		return CommandSequence{{"winget", "install", "--id", dependency, "-e", "--accept-source-agreements", "--accept-package-agreements"}}, nil
-	default:
-		return nil, fmt.Errorf(
-			"unsupported package manager %q for os=%q distro=%q",
-			profile.PackageManager,
-			profile.OS,
-			profile.LinuxDistro,
-		)
-	}
+	// gentle-ai never installs system dependencies on macOS: hints only.
+	return nil, fmt.Errorf("unsupported package manager for os=%q", profile.OS)
 }
 
-// resolveGGAInstall returns the correct install command sequence for GGA per platform.
-// - linux and darwin: git clone + install.sh (GGA is a pure Bash project, NOT a Go module)
+// resolveGGAInstall returns the install command sequence for GGA on macOS:
+// git clone + install.sh (GGA is a pure Bash project, NOT a Go module).
 func resolveGGAInstall(profile system.PlatformProfile) (CommandSequence, error) {
-	switch profile.PackageManager {
-	case "winget":
-		// On Windows, use Git Bash explicitly to avoid bare "bash" resolving to
-		// C:\Windows\System32\bash.exe (WSL), which cannot run the script.
-		// Runtime cleanup is handled through system.PowerShellRunner before this
-		// sequence so pwsh launch failures can safely fall back.
-		cloneDst := filepath.Join(os.TempDir(), "gentleman-guardian-angel")
-		bash := gitBashPath()
-		return CommandSequence{
-			{"git", "clone", "--depth=1", "--branch", "v" + versions.GGAVersion, "https://github.com/Gentleman-Programming/gentleman-guardian-angel.git", cloneDst},
-			{bash, bashScriptPath(profile, filepath.Join(cloneDst, "install.sh"))},
-		}, nil
-	default:
-		// Any package manager the system probe accepted is enough here: the
-		// Linux install is git clone + install.sh and never touches the
-		// manager, so re-enumerating managers would silently narrow the
-		// probe's list (issue #2499). The gate keeps a probe-rejected Linux
-		// profile (empty PackageManager) on the unsupported arm. macOS has no
-		// manager and uses the same script, which installs without sudo.
-		if (profile.OS == "linux" && profile.PackageManager != "") || profile.OS == "darwin" {
-			const tmpDir = "/tmp/gentleman-guardian-angel"
-			tagRef := "refs/tags/v" + versions.GGAVersion
-			return CommandSequence{
-				{"rm", "-rf", tmpDir},
-				{"mkdir", "-p", tmpDir},
-				{"git", "init", tmpDir},
-				{"git", "-C", tmpDir, "fetch", "--depth=1", "https://github.com/Gentleman-Programming/gentleman-guardian-angel.git", tagRef + ":" + tagRef},
-				{"git", "-C", tmpDir, "checkout", "-f", tagRef},
-				{"bash", tmpDir + "/install.sh"},
-			}, nil
-		}
-		return nil, fmt.Errorf(
-			"unsupported platform for gga: os=%q distro=%q pm=%q",
-			profile.OS, profile.LinuxDistro, profile.PackageManager,
-		)
+	if profile.OS != "darwin" {
+		return nil, fmt.Errorf("unsupported platform for gga: os=%q", profile.OS)
 	}
-}
-
-func bashScriptPath(profile system.PlatformProfile, path string) string {
-	if profile.OS == "windows" {
-		return strings.ReplaceAll(path, `\`, "/")
-	}
-	return path
-}
-
-// GitBashPath is the exported wrapper so other packages (e.g. cli) can
-// resolve the Git Bash binary without duplicating the detection logic.
-func GitBashPath() string { return gitBashPath() }
-
-// gitBashPath returns the path to Git Bash on Windows.
-// It resolves git on PATH, then finds bash.exe relative to it
-// (Git for Windows always installs both in the same bin/ directory).
-// Falls back to well-known locations, then to bare "bash" as last resort.
-func gitBashPath() string {
-	// Strategy 1: find git on PATH and derive bash.exe from it.
-	if gitPath, err := cmdLookPath("git"); err == nil {
-		// gitPath is e.g. "C:\Program Files\Git\cmd\git.exe"
-		// bash.exe lives in the sibling bin/ directory.
-		gitDir := filepath.Dir(gitPath) // .../cmd or .../bin
-		parent := filepath.Dir(gitDir)  // .../Git
-
-		candidate := filepath.Join(parent, "bin", "bash.exe")
-		if _, err := osStat(candidate); err == nil {
-			return candidate
-		}
-
-		// git might already be in bin/ (not cmd/).
-		candidate = filepath.Join(gitDir, "bash.exe")
-		if _, err := osStat(candidate); err == nil {
-			return candidate
-		}
-	}
-
-	// Strategy 2: well-known locations.
-	candidates := []string{
-		filepath.Join(os.Getenv("ProgramFiles"), "Git", "bin", "bash.exe"),
-		filepath.Join(os.Getenv("ProgramFiles(x86)"), "Git", "bin", "bash.exe"),
-		`C:\Program Files\Git\bin\bash.exe`,
-	}
-
-	for _, c := range candidates {
-		if c == "" {
-			continue
-		}
-		if _, err := osStat(c); err == nil {
-			return c
-		}
-	}
-
-	// Last resort — bare "bash" and hope it's Git Bash, not WSL.
-	return "bash"
+	const tmpDir = "/tmp/gentleman-guardian-angel"
+	tagRef := "refs/tags/v" + versions.GGAVersion
+	return CommandSequence{
+		{"rm", "-rf", tmpDir},
+		{"mkdir", "-p", tmpDir},
+		{"git", "init", tmpDir},
+		{"git", "-C", tmpDir, "fetch", "--depth=1", "https://github.com/Gentleman-Programming/gentleman-guardian-angel.git", tagRef + ":" + tagRef},
+		{"git", "-C", tmpDir, "checkout", "-f", tagRef},
+		{"bash", tmpDir + "/install.sh"},
+	}, nil
 }
 
 // validateGoForModuleInstall checks that Go ≥1.24 is installed and GO111MODULE is not
 // disabled before attempting `go install`. Returns an actionable error if any check fails.
-func validateGoForModuleInstall(profile system.PlatformProfile) error {
+func validateGoForModuleInstall(_ system.PlatformProfile) error {
 	if _, err := cmdLookPath("go"); err != nil {
 		return fmt.Errorf(
 			"Go 1.24+ is required to install Engram but was not found in PATH.\n" +
@@ -272,25 +167,21 @@ func validateGoForModuleInstall(profile system.PlatformProfile) error {
 	}
 
 	if osGetenv("GO111MODULE") == "off" {
-		fix := "export GO111MODULE=on  # then retry"
-		if profile.OS == "windows" {
-			fix = `$env:GO111MODULE = "on"  # PowerShell, then retry`
-		}
-		return fmt.Errorf("Go modules are disabled (GO111MODULE=off).\nRun: %s", fix)
+		return fmt.Errorf("Go modules are disabled (GO111MODULE=off).\nRun: %s", "export GO111MODULE=on  # then retry")
 	}
 
 	return nil
 }
 
 // resolveEngramInstall returns the correct install command sequence for Engram per platform.
-// Every platform returns an error — callers must use engram.DownloadLatestBinary() instead.
+// It returns an error — callers must use engram.DownloadLatestBinary() instead.
 //
-// The go install method has been removed because it required Go 1.24+ which most
-// users on Linux/Windows don't have. Pre-built binaries are available at:
+// The go install method has been removed because it required Go 1.24+. Pre-built
+// binaries are available at:
 // https://github.com/Gentleman-Programming/engram/releases
 func resolveEngramInstall(profile system.PlatformProfile) (CommandSequence, error) {
 	return nil, fmt.Errorf(
-		"engram on %q/%q uses direct binary download — use engram.DownloadLatestBinary() instead of CommandSequence",
-		profile.OS, profile.PackageManager,
+		"engram on %q uses direct binary download — use engram.DownloadLatestBinary() instead of CommandSequence",
+		profile.OS,
 	)
 }

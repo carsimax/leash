@@ -7,27 +7,6 @@
 - No package manager is needed. Engram comes from the GitHub release download and GGA from a git clone plus `install.sh`.
 - `git` available (`xcode-select --install` if missing). When Node.js or Go is missing, `gentle-ai install` prints a hint only (<https://nodejs.org/> or nvm; <https://go.dev/dl/>).
 
-### Ubuntu/Debian (and derivatives like Linux Mint, Pop!\_OS)
-
-- `apt-get` available (standard on these distros).
-- `sudo` access for package installs.
-- `git` available.
-- If Node.js is missing, `gentle-ai install` prints this install hint: NodeSource LTS setup + `apt-get install -y nodejs` (npm comes bundled).
-
-### Arch Linux (and derivatives like Manjaro, EndeavourOS)
-
-- `pacman` available (standard on these distros).
-- `sudo` access for package installs.
-- `git` available.
-- If Node.js is missing, `gentle-ai install` prints this install hint: `pacman -S --noconfirm nodejs npm`.
-
-### Fedora / RHEL family (Fedora, CentOS Stream, Rocky Linux, AlmaLinux)
-
-- `dnf` available (standard on these distros).
-- `sudo` access for package installs.
-- `git` available.
-- If Node.js is missing, `gentle-ai install` prints this install hint: NodeSource LTS setup + `dnf install -y nodejs` (npm comes bundled).
-
 ### Existing Homebrew copies of Engram or GGA
 
 Gentle AI never runs `brew`. If `engram` or `gga` already resolves to a
@@ -36,19 +15,11 @@ warning containing `brew uninstall engram gga` (naming the affected tool). Run
 that yourself, then rerun `gentle-ai install` to switch to the release download
 (Engram) or git clone plus `install.sh` (GGA).
 
-### All platforms
+### Requirements
 
 - Git.
 - Go 1.25.10+ (for building from source).
-- Node.js 18+ and npm: `gentle-ai install` checks these as required prerequisites on every platform and prints a warning with an install hint if either is missing (the Node.js hints for the distros above are listed there; npm's hint asks you to install Node.js first) — regardless of which agents/components you select. It does not install them for you, and it does not install Claude Code either: install it yourself. Node.js/npm are strictly required if you select the CodeGraph community tool, which gentle-ai does install via `npm install -g`.
-
-### Windows
-
-- Go 1.25.10+, to build from source. `gentle-ai upgrade` does not update `gentle-ai` itself: run `git pull && go build -o gentle-ai ./cmd/gentle-ai` from your checkout. See [platforms.md](platforms.md).
-
-```powershell
-git clone https://github.com/carsimax/leash.git && cd leash && go build -o gentle-ai ./cmd/gentle-ai
-```
+- Node.js 18+ and npm: `gentle-ai install` checks these as required prerequisites and prints a warning with an install hint if either is missing (npm's hint asks you to install Node.js first) — regardless of which agents/components you select. It does not install them for you, and it does not install Claude Code either: install it yourself. Node.js/npm are strictly required if you select the CodeGraph community tool, which gentle-ai does install via `npm install -g`.
 
 ## Version Policy
 
@@ -69,7 +40,7 @@ To update, run `git pull && go build -o gentle-ai ./cmd/gentle-ai`, then `gentle
 gentle-ai install --dry-run
 ```
 
-Use `--dry-run` first to validate selections and execution plan without applying changes. The dry-run output includes a `Platform decision` line showing the detected OS, distro, package manager, and support status.
+Use `--dry-run` first to validate selections and execution plan without applying changes. The dry-run output includes a `Platform decision` line showing the detected OS and support status.
 
 From a source clone, run `go run ./cmd/gentle-ai install` (with or without `--dry-run`) instead.
 
@@ -79,9 +50,9 @@ From a source clone, run `go run ./cmd/gentle-ai install` (with or without `--dr
 gentle-ai install
 ```
 
-The installer detects your platform automatically — no flags needed to select macOS vs Linux. On Linux, it uses the first supported package manager it finds on `PATH`; see [Supported Platforms](platforms.md) for the full list and detection order.
+The installer detects your platform automatically; see [Supported Platforms](platforms.md).
 
-For a beta install that selects Engram, Go must be on `PATH`. If it is missing, dependency preflight stops before the backup snapshot or component apply and prints a platform-specific installation hint.
+For a beta install that selects Engram, Go must be on `PATH`. If it is missing, dependency preflight stops before the backup snapshot or component apply and prints an installation hint.
 
 Stable Engram installs and beta plans without Engram do not gain a Go requirement.
 
@@ -130,7 +101,6 @@ Optional wrapper tools for extra defense:
 
 ## Unsupported platforms
 
-If you run the installer on an unsupported OS or Linux distro, it exits immediately with an error:
+gentle-ai supports macOS only. If you run the installer on any other OS, it exits immediately with an error:
 
-- `unsupported operating system: only macOS, Linux, and Windows are supported (detected <os>)`
-- `unsupported linux distro: no package manager found on PATH (detected distro <distro>).` The full error lists the package managers it searched, in order, and a command to check which ones your machine has.
+- `unsupported operating system: only macOS is supported (detected <os>)`

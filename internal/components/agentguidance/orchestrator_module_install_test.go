@@ -88,15 +88,6 @@ func assertModuleFile(t *testing.T, path, want string, mode fs.FileMode) {
 	if err != nil {
 		t.Fatalf("stat %s: %v", path, err)
 	}
-	if runtime.GOOS == "windows" {
-		// Go exposes the Windows read-only attribute, not POSIX permission bits.
-		// Keep checking file type and whether the owner-write bit was requested.
-		writable := mode&0o200 != 0
-		mode = mode.Type() | 0o444
-		if writable {
-			mode |= 0o222
-		}
-	}
 	if string(data) != want || info.Mode() != mode {
 		t.Fatalf("%s = %q mode %v, want %q mode %v", path, data, info.Mode(), want, mode)
 	}

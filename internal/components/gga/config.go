@@ -12,30 +12,12 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// ConfigDir returns the platform-appropriate directory that GGA reads its
-// global config from.
+// ConfigDir returns the directory that GGA reads its global config from:
+// ~/.config/gga (XDG convention).
 //
-// On Windows, GGA reads from %APPDATA%\gga (i.e. AppData\Roaming\gga).
-// On Linux and macOS, GGA follows the XDG convention and reads from
-// ~/.config/gga.
-//
-// gentle-ai must write to the same location that GGA reads from; using
-// %USERPROFILE%\.config on Windows is incorrect and results in `gga config`
-// reporting no provider even when the config file was generated.
-//
-// goos is injected so unit tests can override runtime.GOOS without build tags.
-// backup.WithConfigRoots reuses it to admit this directory as a restore root
-// when %APPDATA% is redirected outside the profile (issue #6024).
-func ConfigDir(homeDir string, goos string) string {
-	if goos == "windows" {
-		appData := os.Getenv("APPDATA")
-		if appData == "" {
-			// Fallback: APPDATA should always be set on Windows, but guard
-			// defensively so we never produce an empty path.
-			appData = filepath.Join(homeDir, "AppData", "Roaming")
-		}
-		return filepath.Join(appData, "gga")
-	}
+// goos is kept so callers and tests stay explicit about the platform; every
+// supported platform (macOS) resolves to the same path.
+func ConfigDir(homeDir string, _ string) string {
 	return filepath.Join(homeDir, ".config", "gga")
 }
 

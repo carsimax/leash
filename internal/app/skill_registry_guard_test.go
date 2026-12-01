@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -20,9 +19,6 @@ func setFakeHome(t *testing.T, dir string) {
 // filesystemRoot returns the platform filesystem root ("/" on POSIX, the
 // volume root on Windows).
 func filesystemRoot() string {
-	if runtime.GOOS == "windows" {
-		return filepath.VolumeName(os.Getenv("SystemDrive")) + `\`
-	}
 	return "/"
 }
 
