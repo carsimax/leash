@@ -12,11 +12,13 @@ Branch: `chore/remove-telemetry`. Test runner: `go build ./... && go vet ./... &
 
 ## Tasks
 
-- T1 — S1 — writer — pending
-- T2 — S2 — writer — pending
-- T3 — S3 — writer + verifier (Risk item 1: rewrites user settings) — pending
+- T1 — S1 — writer — done (commit a491973c)
+- T2 — S2 — writer — done (commit 7165949c)
+- T3 — S3 — writer + verifier (Risk item 1: rewrites user settings) — done (commit: `fix(hooks): drop retired telemetry hooks on sync`)
 
 ## Log
 
 - L1 (user): "Vamos a inventariar todo lo relacionado a telemetria, no lo necesito y es eliminarlo por completo"
 - L2 (user decisions): hooks antiguos — "Sync los quita automáticamente (recomendado)"; telemetry.json — "Lo borro yo a mano (recomendado)".
+- L3 (evidence): T1+T2 removed ~22.3k lines (137 files); go build/vet OK; app, cli, agenthooks, uninstall, bench module tests OK; go mod tidy dropped 8 go.mod / 46 go.sum lines. Slice boundary: T1 and T2 are deletion-only commits far past 400 lines (pure removals).
+- L4 (evidence): T3 verifier found a blocker: shared `changed` flag deleted pre-existing empty user events depending on map order. Fixed with per-event flag; regression test (30 iterations) RED -> GREEN. Nested comments inside JSONC hooks are refused with the file unchanged (sync errors until the user moves them).

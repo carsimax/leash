@@ -44,3 +44,30 @@ func TestRunSyncAddsClaudeHooksToJSONCSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestRunSyncRemovesLegacyTelemetryHooksFromJSONCSettings(t *testing.T) {
+	home := installTestHome(t)
+	restoreBackupHome := backup.UserHomeDirFn
+	backup.UserHomeDirFn = func() (string, error) { return home, nil }
+	t.Cleanup(func() { backup.UserHomeDirFn = restoreBackupHome })
+	if err := state.Write(home, state.InstallState{
+		InstalledAgents:     []string{string(model.AgentClaudeCode)},
+		SelectionConfigured: true,
+		Persona:             "neutral",
+	}); err != nil {
+		t.Fatalf("state.Write() error = %v", err)
+	}
+	settings := filepath.Join(home, ".claude", "settings.json")
+	mustWriteFile(t, settings, []byte("{\n  // mine\n  \"hooks\": {\"SubagentStop\": [{\"matcher\":\"\",\"hooks\":[{\"type\":\"command\",\"command\":\"gentle-ai telemetry runtime claude --json\"}]}]}\n}\n"))
+
+	if _, err := RunSync([]string{"--agents", "claude-code"}); err != nil {
+		t.Fatalf("RunSync() error = %v", err)
+	}
+	data, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "telemetry") || !strings.Contains(string(data), "// mine") {
+		t.Fatalf("sync did not remove legacy hook or lost comment:\n%s", data)
+	}
+}
