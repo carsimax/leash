@@ -115,100 +115,36 @@ func reviewExecutionContract(agent model.AgentID, source ReviewContractSource) (
 // sharedOrchestratorSectionPlaceholder matches one {{GENTLE_AI_ODD_SECTION:<name>}}.
 var sharedOrchestratorSectionPlaceholder = regexp.MustCompile(`\{\{GENTLE_AI_ODD_SECTION:([^}]*)\}\}`)
 
-// orchestratorAsset selects the embedded orchestrator for one runtime. It
-// mirrors the v3.7.0 selection exactly: runtime-specific assets win, Kilo shares
-// the former OpenCode asset, and every other runtime receives the generic asset.
+// orchestratorAsset selects the embedded orchestrator for one runtime; it is
+// empty for a runtime that has none.
 func orchestratorAsset(agent model.AgentID) string {
-	switch agent {
-	case model.AgentClaudeCode:
+	if agent == model.AgentClaudeCode {
 		return "claude/orchestrator.md"
-	case model.AgentWindsurf:
-		return "windsurf/orchestrator.md"
-	case model.AgentCursor:
-		return "cursor/orchestrator.md"
-	case model.AgentKimi:
-		return "kimi/orchestrator.md"
-	case model.AgentQwenCode:
-		return "qwen/orchestrator.md"
-	case model.AgentKiroIDE:
-		return "kiro/orchestrator.md"
-	case model.AgentHermes:
-		return "hermes/orchestrator.md"
-	case model.AgentKilocode:
-		return "opencode/orchestrator.md"
-	default:
-		return "generic/orchestrator.md"
 	}
-}
-
-// selectGenericOrchestrator selects instruction text, never an execution model.
-// Validate both shipped sections before replacing either so malformed assets
-// fail closed rather than silently losing common surrounding content.
-func selectGenericOrchestrator(content, capability string) (string, error) {
-	selected := "capable"
-	if capability == "small" {
-		selected = "small"
-	}
-	type section struct {
-		start, end int
-		body, name string
-	}
-	var sections []section
-	for _, name := range []string{"capable", "small"} {
-		open := "<!-- section:model-" + name + " -->"
-		close := "<!-- /section:model-" + name + " -->"
-		start, end := strings.Index(content, open), strings.Index(content, close)
-		if strings.Count(content, open) != 1 || strings.Count(content, close) != 1 || end < start+len(open) {
-			return "", fmt.Errorf("invalid generic orchestrator model-%s section", name)
-		}
-		sections = append(sections, section{start, end + len(close), content[start+len(open) : end], name})
-	}
-	if sections[0].end > sections[1].start {
-		return "", fmt.Errorf("generic orchestrator model sections overlap or are out of order")
-	}
-	for i := len(sections) - 1; i >= 0; i-- {
-		s := sections[i]
-		body := ""
-		if s.name == selected {
-			body = s.body
-		}
-		content = content[:s.start] + body + content[s.end:]
-	}
-	return content, nil
+	return ""
 }
 
 // RenderOrchestratorWithSource is RenderOrchestrator with an explicit review
 // contract source, which takes precedence over the package-level fallback.
-// capability selects the generic instruction variant: "small" selects the
-// small-model text and any other value, including empty, selects capable.
-func RenderOrchestratorWithSource(agent model.AgentID, source ReviewContractSource, capability string) (string, error) {
-	return renderOrchestrator(agent, source, capability, false)
+func RenderOrchestratorWithSource(agent model.AgentID, source ReviewContractSource) (string, error) {
+	return renderOrchestrator(agent, source, false)
 }
 
 // renderOrchestrator is the single render path. annotate keeps the shared
 // module fragment markers for the internal core/module construction; the
 // public render always strips those exact marker lines.
-func renderOrchestrator(agent model.AgentID, source ReviewContractSource, capability string, annotate bool) (string, error) {
+func renderOrchestrator(agent model.AgentID, source ReviewContractSource, annotate bool) (string, error) {
 	path := orchestratorAsset(agent)
+	if path == "" {
+		return "", fmt.Errorf("render orchestrator for %q: runtime has no orchestrator", agent)
+	}
 	content, err := assets.Read(path)
 	if err != nil {
 		return "", fmt.Errorf("render orchestrator for %q: %w", agent, err)
 	}
 
-	if path == "generic/orchestrator.md" {
-		content, err = selectGenericOrchestrator(content, capability)
-		if err != nil {
-			return "", fmt.Errorf("render orchestrator for %q: %w", agent, err)
-		}
-	}
-
 	rdd := model.SupportsReceiptDrivenDevelopment(agent)
 	content, err = expandSharedOrchestratorSections(content, rdd, annotate)
-	if err != nil {
-		return "", fmt.Errorf("render orchestrator for %q: %w", agent, err)
-	}
-
-	content, err = replaceKiloNativeDelegationRoute(content, agent)
 	if err != nil {
 		return "", fmt.Errorf("render orchestrator for %q: %w", agent, err)
 	}
@@ -401,23 +337,6 @@ func removeSection(content, heading, nextHeading string) string {
 		return content
 	}
 	return strings.TrimRight(content[:start], "\n") + "\n\n" + strings.TrimLeft(content[end:], "\n")
-}
-
-const openCodeInstalledAgentRoute = "Route read-only mapping to the installed `gentle-ai-explore` agent, implementation or command execution to the installed `gentle-ai-worker` agent, and read-only technical verification to the installed `gentle-ai-verify` agent."
-
-const kiloNativeDelegationRoute = "Use Kilo's native subagent delegation for delegated-direct work. Summarize any needed handoff explicitly."
-
-// replaceKiloNativeDelegationRoute routes Kilo's delegated-direct work to its
-// native subagents: Kilo shares the OpenCode asset but never installs the
-// gentle-ai-* agents that asset names (#5254).
-func replaceKiloNativeDelegationRoute(content string, agent model.AgentID) (string, error) {
-	if agent != model.AgentKilocode {
-		return content, nil
-	}
-	if count := strings.Count(content, openCodeInstalledAgentRoute); count != 1 {
-		return "", fmt.Errorf("OpenCode installed-agent route clause count = %d, want 1", count)
-	}
-	return strings.Replace(content, openCodeInstalledAgentRoute, kiloNativeDelegationRoute, 1), nil
 }
 
 // injectOrchestratorSection merges the orchestrator block into existing

@@ -7,10 +7,10 @@ import (
 )
 
 // TestComputeSlugSlimVerdictsSkipsAgentsWithoutSetupSlug ensures agents
-// without an engram setup slug (e.g. Cursor, VS Code Copilot) are excluded
+// without an engram setup slug are excluded
 // from the verdict map entirely, matching the pre-extraction inline loop.
 func TestComputeSlugSlimVerdictsSkipsAgentsWithoutSetupSlug(t *testing.T) {
-	agentIDs := []model.AgentID{model.AgentCursor}
+	agentIDs := []model.AgentID{model.AgentID("no-setup-slug-agent")}
 
 	verdicts := computeSlugSlimVerdicts(agentIDs, func(model.AgentID) bool {
 		return true

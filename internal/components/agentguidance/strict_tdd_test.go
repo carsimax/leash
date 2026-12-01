@@ -11,7 +11,7 @@ import (
 )
 
 func TestStrictTDDCarrierLifecycle(t *testing.T) {
-	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentOpenClaw, model.AgentKimi, model.AgentCursor, model.AgentWindsurf, model.AgentKiroIDE, model.AgentVSCodeCopilot, model.AgentQwenCode, model.AgentTrae, model.AgentHermes} {
+	for _, agent := range []model.AgentID{model.AgentClaudeCode} {
 		t.Run(string(agent), func(t *testing.T) {
 			home := t.TempDir()
 			adapter, err := agents.NewAdapter(agent)
@@ -19,19 +19,14 @@ func TestStrictTDDCarrierLifecycle(t *testing.T) {
 				t.Fatal(err)
 			}
 			path := adapter.SystemPromptFile(home)
-			if got := StrictTDDPath(home, agent); got != path && agent != model.AgentKimi {
+			if got := StrictTDDPath(home, agent); got != path {
 				t.Fatalf("carrier = %q, want %q", got, path)
-			}
-			if agent == model.AgentKimi {
-				path = filepath.Join(adapter.GlobalConfigDir(home), "strict-tdd-mode.md")
 			}
 			if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 				t.Fatal(err)
 			}
-			if agent != model.AgentKimi {
-				if err := os.WriteFile(path, []byte("user before\nuser after\n"), 0644); err != nil {
-					t.Fatal(err)
-				}
+			if err := os.WriteFile(path, []byte("user before\nuser after\n"), 0644); err != nil {
+				t.Fatal(err)
 			}
 			first, err := InjectStrictTDDWithOptions(home, agent, true, RoutingOptions{})
 			if err != nil || !first.Changed {
@@ -51,12 +46,6 @@ func TestStrictTDDCarrierLifecycle(t *testing.T) {
 			}
 			if againOff, err := InjectStrictTDDWithOptions(home, agent, false, RoutingOptions{}); err != nil || againOff.Changed {
 				t.Fatalf("repeat disable: %+v %v", againOff, err)
-			}
-			if agent == model.AgentKimi {
-				if _, err := os.Stat(path); !os.IsNotExist(err) {
-					t.Fatalf("module remains: %v", err)
-				}
-				return
 			}
 			raw, err = os.ReadFile(path)
 			if err != nil || string(raw) != "user before\nuser after\n" {
@@ -80,29 +69,5 @@ func TestStrictTDDUnsupportedCarrier(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestStrictTDDModifiedKimiModuleFailsClosed(t *testing.T) {
-	home := t.TempDir()
-	adapter, err := agents.NewAdapter(model.AgentKimi)
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(adapter.GlobalConfigDir(home), "strict-tdd-mode.md")
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("user module"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	for _, enabled := range []bool{true, false} {
-		if _, err := InjectStrictTDDWithOptions(home, model.AgentKimi, enabled, RoutingOptions{}); err == nil {
-			t.Fatalf("enabled=%v: expected ownership error", enabled)
-		}
-		raw, err := os.ReadFile(path)
-		if err != nil || string(raw) != "user module" {
-			t.Fatalf("modified module lost: %q %v", raw, err)
-		}
 	}
 }

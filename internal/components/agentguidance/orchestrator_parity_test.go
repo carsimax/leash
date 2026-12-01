@@ -80,7 +80,6 @@ func TestInstalledApprovalContinuity(t *testing.T) {
 	for _, agent := range orchestratorRuntimes(t) {
 		carriers = append(carriers, carrier{string(agent), agent, RoutingOptions{}})
 	}
-	carriers = append(carriers, carrier{"small-generic", model.AgentVSCodeCopilot, RoutingOptions{OrchestratorCapability: "small"}})
 
 	for _, carrier := range carriers {
 		t.Run(carrier.name, func(t *testing.T) {
@@ -96,9 +95,6 @@ func TestInstalledApprovalContinuity(t *testing.T) {
 					first = prompt
 				} else if prompt != first {
 					t.Error("identical sync changed guidance")
-				}
-				if carrier.name == "small-generic" && !strings.Contains(prompt, "Orchestrator Instructions (Small Model)") {
-					t.Error("small capability did not select the small-model variant")
 				}
 				for _, want := range []string{
 					"Interpret short replies such as \"yes\", \"go ahead\", or \"eso mismo\" against the immediately preceding proposal.",
@@ -139,7 +135,6 @@ func TestInstalledNativeCheckingPointsAtDeliveredClose(t *testing.T) {
 		carriers = append(carriers, carrier{string(agent), agent, RoutingOptions{}})
 	}
 	carriers = append(carriers,
-		carrier{"small-generic", model.AgentVSCodeCopilot, RoutingOptions{OrchestratorCapability: "small"}},
 		carrier{"claude-global-modules", model.AgentClaudeCode, RoutingOptions{ClaudeGlobalModules: true}},
 	)
 
@@ -352,52 +347,5 @@ func TestInstalledOrchestratorDelegatesForReason(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TestInstalledSmallGenericOrchestratorCarriesVerificationDiscipline pins the
-// small-model generic variant, which replaces the capable sections and would
-// otherwise ship without the verification gate.
-func TestInstalledSmallGenericOrchestratorCarriesVerificationDiscipline(t *testing.T) {
-	t.Parallel()
-
-	home := t.TempDir()
-	result, err := InjectRoutingWithOptions(home, model.AgentVSCodeCopilot, RoutingOptions{OrchestratorCapability: "small"})
-	if err != nil {
-		t.Fatalf("InjectRouting(small) error = %v", err)
-	}
-	prompt := deliveredGuidance(t, result.Files[0])
-	if !strings.Contains(prompt, "_shared/verify-method.md") {
-		t.Fatal("missing installed method pointer")
-	}
-	prompt += "\n" + installedVerifierMethod(t, home, model.AgentVSCodeCopilot)
-	if !strings.Contains(prompt, "Orchestrator Instructions (Small Model)") {
-		t.Fatal("small capability did not select the small-model variant")
-	}
-	for _, want := range []string{
-		// S1 the parent works inline unless a named reason fires.
-		"You work inline by default, following your logbook",
-		// S6 test discipline.
-		"Write one RED test per requested rule",
-		"the applicable test-first policy and runner from `## Implementation Routing`",
-		// S7 verify handoff.
-		"**Verify handoff**",
-		"mktemp -d",
-		"never inside the workspace",
-		"Silently ignoring an option or value the user passed explicitly",
-		// S8 timing and bounds; pain-point-iteration S9 C1 dropped "the same
-		// model" because the writer's model no longer decides verification.
-		"**Verification timing**: when several deliveries of one feature were written inline, run one independent verifier at the feature's end",
-		"**Correction bounds**: verifier blockers get one correction batch that fixes every reported blocker, then one recheck limited to those blockers",
-		"A second correction runs only when the recheck shows the same blocker still failing; a new finding never earns one.",
-	} {
-		if !strings.Contains(prompt, want) {
-			t.Errorf("small generic orchestrator is missing %q", want)
-		}
-	}
-	for _, retired := range []string{"COORDINATOR, not an executor", "configured TDD mode", "strict TDD is active"} {
-		if strings.Contains(prompt, retired) {
-			t.Errorf("small generic orchestrator keeps retired %q", retired)
-		}
 	}
 }

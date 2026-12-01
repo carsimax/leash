@@ -20,7 +20,7 @@ func TestCrossRepositoryLifecycleRootConformance(t *testing.T) {
 		supported bool
 	}{
 		{name: "Claude Code", runtime: model.AgentClaudeCode, supported: true},
-		{name: "unsupported Kilo", runtime: model.AgentKilocode},
+		{name: "unsupported runtime", runtime: model.AgentID("unsupported-runtime")},
 	}
 
 	supported := 0

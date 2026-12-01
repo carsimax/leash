@@ -93,7 +93,7 @@ func TestAgentSelectionToggleAndContinue(t *testing.T) {
 		t.Fatalf("screen changed with no selected agents: %v", state.Screen)
 	}
 
-	state.Selection.Agents = []model.AgentID{model.AgentWindsurf}
+	state.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	state = updated.(Model)
 
@@ -616,14 +616,13 @@ func TestBackupRestoreMsgHandledGracefully(t *testing.T) {
 
 func TestModelConfigPickerPredicatesDoNotDependOnInstallerSDD(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE}
+	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 	m.ModelConfigMode = true
 	for _, check := range []struct {
 		name string
 		show func() bool
 	}{
 		{"Claude", m.shouldShowClaudeModelPickerScreen},
-		{"Kiro", m.shouldShowKiroModelPickerScreen},
 	} {
 		if !check.show() {
 			t.Errorf("Configure models must retain %s picker without installer SDD", check.name)
@@ -646,7 +645,7 @@ func TestShouldShowClaudeModelPickerScreen(t *testing.T) {
 		},
 		{
 			name:       "OpenCode + SDD = false",
-			agents:     []model.AgentID{model.AgentWindsurf},
+			agents:     []model.AgentID{model.AgentClaudeCode},
 			components: []model.ComponentID{model.ComponentEngram, model.ComponentSDD},
 			want:       false,
 		},
@@ -1165,7 +1164,7 @@ func TestStandaloneCommunityToolsLoadsStatusBeforeInstall(t *testing.T) {
 			CLI:  communitytool.AvailabilityAvailable,
 			Agents: []communitytool.AgentStatus{
 				{Agent: model.AgentClaudeCode, Name: "Claude Code", Detected: true, Configured: true, Status: communitytool.AgentStatusConfigured},
-				{Agent: model.AgentWindsurf, Name: "Windsurf", Detected: true, Configured: false, Status: communitytool.AgentStatusMissing},
+				{Agent: model.AgentClaudeCode, Name: "Windsurf", Detected: true, Configured: false, Status: communitytool.AgentStatusMissing},
 			},
 		}
 	}
@@ -1379,7 +1378,7 @@ func TestUninstallModeScreen_CleanInstallNavigatesToConfirm(t *testing.T) {
 }
 
 func TestUninstallModeScreen_FullSkipsEngramScopeSelection(t *testing.T) {
-	m := NewModel(system.DetectionResult{Configs: []system.ConfigState{{Agent: string(model.AgentWindsurf), Exists: true}}}, "dev")
+	m := NewModel(system.DetectionResult{Configs: []system.ConfigState{{Agent: string(model.AgentClaudeCode), Exists: true}}}, "dev")
 	m.Screen = ScreenUninstallMode
 	m.Cursor = 1 // Full Uninstall option
 
@@ -1398,7 +1397,7 @@ func TestUninstallScreen_ContinueNavigatesToComponents(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenUninstall
 	m.UninstallMode = model.UninstallModePartial
-	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
+	m.UninstallAgents = []model.AgentID{model.AgentClaudeCode}
 	m.Cursor = len(screens.UninstallAgentOptions())
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -1425,10 +1424,10 @@ func TestUninstallComponents_ContinueNavigatesToConfirm(t *testing.T) {
 }
 
 func TestUninstallComponents_ContinueWithoutEngramSkipsScopeSelection(t *testing.T) {
-	m := NewModel(system.DetectionResult{Configs: []system.ConfigState{{Agent: string(model.AgentWindsurf), Exists: true}}}, "dev")
+	m := NewModel(system.DetectionResult{Configs: []system.ConfigState{{Agent: string(model.AgentClaudeCode), Exists: true}}}, "dev")
 	m.Screen = ScreenUninstallComponents
 	m.UninstallMode = model.UninstallModePartial
-	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
+	m.UninstallAgents = []model.AgentID{model.AgentClaudeCode}
 	m.UninstallComponents = []model.ComponentID{model.ComponentSDD}
 	m.Cursor = len(screens.UninstallComponentOptions())
 
@@ -1460,12 +1459,12 @@ func TestUninstallConfirm_EnterExecutesAndNavigatesToResult(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenUninstallConfirm
 	m.UninstallMode = model.UninstallModePartial
-	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
+	m.UninstallAgents = []model.AgentID{model.AgentClaudeCode}
 	m.UninstallComponents = []model.ComponentID{model.ComponentSDD, model.ComponentPersona}
 	m.Cursor = 0
 	m.UninstallFn = func(agentIDs []model.AgentID, componentIDs []model.ComponentID) (componentuninstall.Result, error) {
-		if len(agentIDs) != 1 || agentIDs[0] != model.AgentWindsurf {
-			t.Fatalf("agentIDs = %v, want [%s]", agentIDs, model.AgentWindsurf)
+		if len(agentIDs) != 1 || agentIDs[0] != model.AgentClaudeCode {
+			t.Fatalf("agentIDs = %v, want [%s]", agentIDs, model.AgentClaudeCode)
 		}
 		if len(componentIDs) != 2 || componentIDs[0] != model.ComponentSDD || componentIDs[1] != model.ComponentPersona {
 			t.Fatalf("componentIDs = %v, want [%s %s]", componentIDs, model.ComponentSDD, model.ComponentPersona)
@@ -1527,7 +1526,7 @@ func TestUninstallConfirm_CleanInstallRunsSyncAfterUninstall(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenUninstallConfirm
 	m.UninstallMode = model.UninstallModeCleanInstall
-	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
+	m.UninstallAgents = []model.AgentID{model.AgentClaudeCode}
 	m.UninstallComponents = []model.ComponentID{model.ComponentSDD}
 	m.Cursor = 0
 
@@ -1588,7 +1587,7 @@ func TestUninstallConfirm_CleanInstallRunsSyncAfterUninstall(t *testing.T) {
 func TestStartUninstall_FullRemoveHomebrewManagedBinaryAddsManualAction(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.UninstallMode = model.UninstallModeFullRemove
-	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
+	m.UninstallAgents = []model.AgentID{model.AgentClaudeCode}
 	m.UninstallComponents = []model.ComponentID{model.ComponentSDD}
 	m.UninstallFn = func(agentIDs []model.AgentID, componentIDs []model.ComponentID) (componentuninstall.Result, error) {
 		return componentuninstall.Result{}, nil
@@ -1622,7 +1621,7 @@ func TestStartUninstall_FullRemoveHomebrewManagedBinaryAddsManualAction(t *testi
 func TestStartUninstall_FullRemoveNonBrewRemovesBinary(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.UninstallMode = model.UninstallModeFullRemove
-	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
+	m.UninstallAgents = []model.AgentID{model.AgentClaudeCode}
 	m.UninstallComponents = []model.ComponentID{model.ComponentSDD}
 	m.UninstallFn = func(agentIDs []model.AgentID, componentIDs []model.ComponentID) (componentuninstall.Result, error) {
 		return componentuninstall.Result{}, nil
@@ -1650,7 +1649,7 @@ func TestStartUninstall_FullRemoveNonBrewRemovesBinary(t *testing.T) {
 func TestStartUninstall_UsesEngramScopeUninstallWhenSelected(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.UninstallMode = model.UninstallModePartial
-	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
+	m.UninstallAgents = []model.AgentID{model.AgentClaudeCode}
 	m.UninstallComponents = []model.ComponentID{model.ComponentEngram}
 	m.UninstallEngramScopeSelected = true
 	m.UninstallEngramScope = model.EngramUninstallScopeProject
@@ -1688,7 +1687,7 @@ func TestUninstallComponents_ContinueWithEngramProjectScopeNavigatesToSubSelecti
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenUninstallComponents
 	m.UninstallMode = model.UninstallModePartial
-	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
+	m.UninstallAgents = []model.AgentID{model.AgentClaudeCode}
 	m.UninstallComponents = []model.ComponentID{model.ComponentEngram}
 	m.Cursor = len(screens.UninstallComponentOptions())
 
@@ -1753,76 +1752,13 @@ func TestModelConfig_ClaudePickerNavigation(t *testing.T) {
 	}
 }
 
-// TestModelConfig_KiroPickerNavigation verifies that selecting cursor 2
-// from ScreenModelConfig transitions to ScreenKiroModelPicker with ModelConfigMode set.
-func TestModelConfig_KiroPickerNavigation(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenModelConfig
-	m.Cursor = 1
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenKiroModelPicker {
-		t.Fatalf("ModelConfig cursor=1 (Kiro): screen = %v, want %v", state.Screen, ScreenKiroModelPicker)
-	}
-	if !state.ModelConfigMode {
-		t.Fatalf("ModelConfigMode should be true after entering Kiro picker from ModelConfig")
-	}
-}
-
-func TestNewModelHydratesKiroAssignmentsFromInstallState(t *testing.T) {
-	installState := state.InstallState{
-		KiroModelAssignments: map[string]string{
-			"sdd-design":  string(model.KiroModelGLM),
-			"sdd-archive": string(model.KiroModelQwen),
-			"default":     string(model.KiroModelAuto),
-		},
-	}
-
-	m := NewModel(system.DetectionResult{}, "dev", installState)
-
-	if got := m.Selection.KiroModelAssignments["sdd-design"]; got != model.KiroModelGLM {
-		t.Fatalf("Selection.KiroModelAssignments[sdd-design] = %q, want %q", got, model.KiroModelGLM)
-	}
-	if got := m.Selection.KiroModelAssignments["sdd-archive"]; got != model.KiroModelQwen {
-		t.Fatalf("Selection.KiroModelAssignments[sdd-archive] = %q, want %q", got, model.KiroModelQwen)
-	}
-	if got := m.Selection.KiroModelAssignments["default"]; got != model.KiroModelAuto {
-		t.Fatalf("Selection.KiroModelAssignments[default] = %q, want %q", got, model.KiroModelAuto)
-	}
-}
-
-func TestModelConfigKiroPickerPreloadsPersistedAssignments(t *testing.T) {
-	installState := state.InstallState{
-		KiroModelAssignments: map[string]string{
-			"sdd-design":  string(model.KiroModelGLM),
-			"sdd-archive": string(model.KiroModelQwen),
-			"default":     string(model.KiroModelAuto),
-		},
-	}
-	m := NewModel(system.DetectionResult{}, "dev", installState)
-	m.Screen = ScreenModelConfig
-	m.Cursor = 1
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.KiroModelPicker.Preset != screens.KiroPresetCustom {
-		t.Fatalf("KiroModelPicker.Preset = %q, want custom for non-preset persisted assignments", state.KiroModelPicker.Preset)
-	}
-	if got := state.KiroModelPicker.CustomAssignments["sdd-design"]; got != model.KiroModelGLM {
-		t.Fatalf("KiroModelPicker.CustomAssignments[sdd-design] = %q, want %q", got, model.KiroModelGLM)
-	}
-}
-
-// TestModelConfig_BackNavigation verifies that selecting cursor 2 (Back) from
+// TestModelConfig_BackNavigation verifies that selecting cursor 1 (Back) from
 // ScreenModelConfig returns to ScreenWelcome.
-// Index 0 is Claude, 1 is Kiro; Back is at index 2.
+// Index 0 is Claude; Back is at index 1.
 func TestModelConfig_BackNavigation(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenModelConfig
-	m.Cursor = 2 // Back is at index 2
+	m.Cursor = 1 // Back is at index 1
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	state := updated.(Model)
@@ -1863,22 +1799,6 @@ func TestModelConfig_ClaudePickerBackReturnsToModelConfig(t *testing.T) {
 	}
 }
 
-// TestModelConfig_KiroPickerBackReturnsToModelConfig verifies that pressing
-// Esc from ScreenKiroModelPicker when in ModelConfigMode returns to ScreenModelConfig.
-func TestModelConfig_KiroPickerBackReturnsToModelConfig(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenKiroModelPicker
-	m.ModelConfigMode = true
-	m.KiroModelPicker = screens.NewKiroModelPickerState()
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	state := updated.(Model)
-
-	if state.Screen != ScreenModelConfig {
-		t.Fatalf("KiroModelPicker esc (ModelConfigMode): screen = %v, want %v", state.Screen, ScreenModelConfig)
-	}
-}
-
 // The install plan returns to Preset without an intermediate choice.
 func TestInstallerPlanBackReturnsToPreset(t *testing.T) {
 	for _, key := range []tea.KeyType{tea.KeyEnter, tea.KeyEsc} {
@@ -1886,43 +1806,11 @@ func TestInstallerPlanBackReturnsToPreset(t *testing.T) {
 			m := NewModel(system.DetectionResult{}, "dev")
 			m.Screen = ScreenDependencyTree
 			m.Selection.Preset = model.PresetFullGentleman
-			m.Selection.Agents = []model.AgentID{model.AgentWindsurf, model.AgentKiroIDE, model.AgentClaudeCode}
+			m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 			m.Cursor = 1 // Back
 			updated, _ := m.Update(tea.KeyMsg{Type: key})
 			if got := updated.(Model).Screen; got != ScreenPreset {
 				t.Fatalf("screen = %v, want Preset", got)
-			}
-		})
-	}
-}
-
-// TestPresetConfirmEntersDependencyTreeForPickerAgents ensures the ODD installer
-// bypasses retired phase-model pickers for Kiro.
-func TestPresetConfirmEntersDependencyTreeForPickerAgents(t *testing.T) {
-	tests := []struct {
-		name       string
-		agents     []model.AgentID
-		wantScreen Screen
-	}{
-		{
-			name:       "Kiro enters component review",
-			agents:     []model.AgentID{model.AgentKiroIDE},
-			wantScreen: ScreenDependencyTree,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := NewModel(system.DetectionResult{}, "dev")
-			m.Screen = ScreenPreset
-			m.Selection.Agents = tt.agents
-			m.Cursor = presetCursor(t, model.PresetFullGentleman)
-
-			updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-			state := updated.(Model)
-
-			if state.Screen != tt.wantScreen {
-				t.Fatalf("Preset confirm: screen = %v, want %v", state.Screen, tt.wantScreen)
 			}
 		})
 	}
@@ -1951,49 +1839,12 @@ func TestPresetConfirmCustomEntersDependencyTreeComponentPicker(t *testing.T) {
 	}
 }
 
-// TestKiroPickerEscNonCustomWithClaudeGoesToClaudePicker protects the generic
-// Configure models escape route even when multiple agents are selected.
-func TestKiroPickerEscNonCustomWithClaudeGoesToClaudePicker(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenKiroModelPicker
-	m.ModelConfigMode = true
-	m.Selection.Preset = model.PresetFullGentleman
-	m.Selection.Agents = []model.AgentID{model.AgentKiroIDE, model.AgentClaudeCode}
-	m.KiroModelPicker = screens.NewKiroModelPickerState()
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if state := updated.(Model); state.Screen != ScreenModelConfig {
-		t.Fatalf("Configure models Kiro Esc: screen = %v, want ModelConfig", state.Screen)
-	}
-}
-
-// TestKiroPickerEscNonCustomWithoutClaudeGoesToPreset verifies that Esc from
-// ScreenKiroModelPicker in a non-custom preset returns to ScreenPreset when
-// Claude is NOT in the flow.
-func TestKiroPickerEscNonCustomWithoutClaudeGoesToPreset(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenKiroModelPicker
-	m.ModelConfigMode = false
-	m.Selection.Preset = model.PresetFullGentleman
-	// Only Kiro — no Claude.
-	m.Selection.Agents = []model.AgentID{model.AgentKiroIDE}
-	m.Selection.Components = componentsForPreset(model.PresetFullGentleman, model.PersonaGentleman)
-	m.KiroModelPicker = screens.NewKiroModelPickerState()
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	state := updated.(Model)
-
-	if state.Screen != ScreenPreset {
-		t.Fatalf("KiroModelPicker esc (non-custom, no Claude): screen = %v, want %v",
-			state.Screen, ScreenPreset)
-	}
-}
-
 // ─── Detection-default consumer regression tests ───────────────────────────
 
 // makeDetectionWithAgents builds a DetectionResult with the specified agents
 // marked as Exists=true. All other agents are absent.
 func makeDetectionWithAgents(present ...string) system.DetectionResult {
-	known := []string{"claude-code", "opencode", "cursor", "vscode-copilot", "windsurf", "qwen-code", "hermes", "github-copilot-cli"}
+	known := []string{"claude-code", "cursor", "vscode-copilot", "windsurf", "hermes", "github-copilot-cli"}
 	presentSet := make(map[string]bool, len(present))
 	for _, p := range present {
 		presentSet[p] = true
@@ -2316,50 +2167,6 @@ func TestModelConfig_ClaudePickerTriggersSyncScreen(t *testing.T) {
 	}
 }
 
-func TestModelConfig_KiroPickerTriggersSyncScreen(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenModelConfig
-	m.Cursor = 1
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenKiroModelPicker {
-		t.Fatalf("step1: screen = %v, want ScreenKiroModelPicker", state.Screen)
-	}
-	if !state.ModelConfigMode {
-		t.Fatalf("step1: ModelConfigMode should be true after entering Kiro picker from ModelConfig")
-	}
-
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state = updated.(Model)
-
-	if state.Screen != ScreenSync {
-		t.Fatalf("step2: screen = %v, want ScreenSync", state.Screen)
-	}
-	if state.ModelConfigMode {
-		t.Fatalf("step2: ModelConfigMode should be cleared after routing to ScreenSync")
-	}
-	if state.PendingSyncOverrides == nil {
-		t.Fatalf("step2: PendingSyncOverrides should be non-nil after Kiro model selection")
-	}
-	if got := state.PendingSyncOverrides.TargetAgents; len(got) != 1 || got[0] != model.AgentKiroIDE {
-		t.Fatalf("step2: TargetAgents = %v, want [%s]", got, model.AgentKiroIDE)
-	}
-	if got := state.PendingSyncOverrides.KiroModelAssignments["default"]; got != model.KiroModelAuto {
-		t.Errorf("step2: default = %q, want %q", got, model.KiroModelAuto)
-	}
-	if got := state.PendingSyncOverrides.KiroModelAssignments["risk"]; got != model.KiroModelAuto {
-		t.Errorf("step2: risk = %q, want %q", got, model.KiroModelAuto)
-	}
-	if _, ok := state.PendingSyncOverrides.KiroModelAssignments["odd-explorer"]; ok {
-		t.Error("step2: Kiro preset must not assign unconsumed ODD roles")
-	}
-	if _, ok := state.PendingSyncOverrides.KiroModelAssignments["sdd-design"]; ok {
-		t.Error("step2: new preset must not introduce SDD assignments")
-	}
-}
-
 // TestModelConfig_SyncPassesOverridesToSyncFn verifies that when ScreenSync is
 // entered with PendingSyncOverrides set, pressing enter launches the sync and the
 // SyncFn receives the pending overrides (not nil).
@@ -2578,40 +2385,19 @@ func TestSyncDoneMsg_ClearsPendingOverridesWithoutProfileRefresh(t *testing.T) {
 // This prevents silent drops when new agents are added to ScanConfigs without
 // updating the TUI switch statement.
 func TestPreselectedAgents_AllKnownAgentsMappedCorrectly(t *testing.T) {
-	tests := []struct {
-		configAgent string
-		wantID      model.AgentID
-	}{
-		{"claude-code", model.AgentClaudeCode},
-		{"windsurf", model.AgentWindsurf},
-		{"cursor", model.AgentCursor},
-		{"vscode-copilot", model.AgentVSCodeCopilot},
-		{"hermes", model.AgentHermes},
-		{"github-copilot-cli", model.AgentGitHubCopilotCLI},
+	selected := preselectedAgents(makeDetectionWithAgents("claude-code"), state.InstallState{})
+	if len(selected) != 1 || selected[0] != model.AgentClaudeCode {
+		t.Fatalf("preselectedAgents(claude-code) = %v, want [claude-code]", selected)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.configAgent, func(t *testing.T) {
-			detection := makeDetectionWithAgents(tt.configAgent)
-			selected := preselectedAgents(detection, state.InstallState{})
-
-			found := false
-			for _, id := range selected {
-				if id == tt.wantID {
-					found = true
-					break
-				}
-			}
-			if !found {
-				t.Errorf("preselectedAgents() missing %q → %q mapping; got %v",
-					tt.configAgent, tt.wantID, selected)
-			}
-			// Exactly one agent should be in the result (only one dir exists).
-			if len(selected) != 1 {
-				t.Errorf("preselectedAgents() returned %d agents, want 1 (only %q detected); got %v",
-					len(selected), tt.configAgent, selected)
-			}
-		})
+	// Config directories of agents this build no longer manages are not
+	// detected: the selection falls back to the catalog default, as for no
+	// detection at all.
+	for _, retired := range []string{"cursor", "vscode-copilot", "windsurf", "hermes", "github-copilot-cli"} {
+		got := preselectedAgents(makeDetectionWithAgents(retired), state.InstallState{})
+		if len(got) != 1 || got[0] != model.AgentClaudeCode {
+			t.Errorf("preselectedAgents(%s) = %v, want the catalog default [claude-code]", retired, got)
+		}
 	}
 }
 
@@ -2631,34 +2417,34 @@ func TestAgentsToManage_StateTakesPriorityOverDetection(t *testing.T) {
 		{
 			name:        "empty state falls back to filesystem detection",
 			stateAgents: nil,
-			detectedIDs: []model.AgentID{model.AgentClaudeCode, model.AgentWindsurf},
-			want:        []model.AgentID{model.AgentClaudeCode, model.AgentWindsurf},
+			detectedIDs: []model.AgentID{model.AgentClaudeCode, model.AgentClaudeCode},
+			want:        []model.AgentID{model.AgentClaudeCode, model.AgentClaudeCode},
 			desc:        "first-time install: state.json absent, filesystem detection is the source",
 		},
 		{
 			name:        "state with 2 agents wins when filesystem has 4",
-			stateAgents: []string{string(model.AgentClaudeCode), string(model.AgentWindsurf)},
+			stateAgents: []string{string(model.AgentClaudeCode), string(model.AgentClaudeCode)},
 			detectedIDs: []model.AgentID{
 				model.AgentClaudeCode,
-				model.AgentWindsurf,
-				model.AgentWindsurf,
-				model.AgentCursor,
+				model.AgentClaudeCode,
+				model.AgentClaudeCode,
+				model.AgentClaudeCode,
 			},
-			want: []model.AgentID{model.AgentClaudeCode, model.AgentWindsurf},
+			want: []model.AgentID{model.AgentClaudeCode, model.AgentClaudeCode},
 			desc: "state.json wins: only persisted agents are returned, not all 4 detected",
 		},
 		{
 			name:        "unconfigured empty state falls back to filesystem detection",
 			stateAgents: []string{},
-			detectedIDs: []model.AgentID{model.AgentClaudeCode, model.AgentWindsurf},
-			want:        []model.AgentID{model.AgentClaudeCode, model.AgentWindsurf},
+			detectedIDs: []model.AgentID{model.AgentClaudeCode, model.AgentClaudeCode},
+			want:        []model.AgentID{model.AgentClaudeCode, model.AgentClaudeCode},
 			desc:        "cooldown-like state is not an installation selection and falls back to detection",
 		},
 		{
 			name:                "configured empty selection is authoritative",
 			stateAgents:         []string{},
 			selectionConfigured: true,
-			detectedIDs:         []model.AgentID{model.AgentClaudeCode, model.AgentWindsurf},
+			detectedIDs:         []model.AgentID{model.AgentClaudeCode, model.AgentClaudeCode},
 			want:                nil,
 			desc:                "a saved empty selection must not reselect detected agents",
 		},
@@ -2717,16 +2503,16 @@ func TestNewModel_StateAgentsArePreselected(t *testing.T) {
 
 	// state.json: only 1 agent.
 	installState := state.InstallState{
-		InstalledAgents: []string{string(model.AgentWindsurf)},
+		InstalledAgents: []string{string(model.AgentClaudeCode)},
 	}
 
 	m := NewModel(detection, "dev", installState)
 
 	if len(m.Selection.Agents) != 1 {
-		t.Fatalf("NewModel Selection.Agents = %v, want [%s]", m.Selection.Agents, model.AgentWindsurf)
+		t.Fatalf("NewModel Selection.Agents = %v, want [%s]", m.Selection.Agents, model.AgentClaudeCode)
 	}
-	if m.Selection.Agents[0] != model.AgentWindsurf {
-		t.Errorf("Selection.Agents[0] = %q, want %q", m.Selection.Agents[0], model.AgentWindsurf)
+	if m.Selection.Agents[0] != model.AgentClaudeCode {
+		t.Errorf("Selection.Agents[0] = %q, want %q", m.Selection.Agents[0], model.AgentClaudeCode)
 	}
 }
 
@@ -2737,7 +2523,7 @@ func TestDependencyTreeEnterBackNavigatesToPreset(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenDependencyTree
 	m.Selection.Preset = model.PresetFullGentleman // non-custom
-	m.Selection.Agents = []model.AgentID{model.AgentWindsurf}
+	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 	m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
 	m.Selection.SDDMode = model.SDDModeSingle
 	// cursor == 1 → the "Back" option in DependencyTreeOptions() = ["Continue", "Back"]
@@ -2762,24 +2548,13 @@ func TestPresetClaudeSkipsInstallerPhasePickers(t *testing.T) {
 	}
 }
 
-func TestPresetCursorGoesToDependencyTree(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPreset
-	m.Selection.Agents = []model.AgentID{model.AgentCursor}
-	m.Cursor = presetCursor(t, model.PresetFullGentleman)
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if got := updated.(Model).Screen; got != ScreenDependencyTree {
-		t.Fatalf("screen = %v, want DependencyTree", got)
-	}
-}
-
 // Custom components advance to the next applicable installer screen.
 func TestCustomPresetSkillsAfterComponentSelection(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenDependencyTree
 	m.Selection.Preset = model.PresetCustom
 	// Cursor agent: no SDDMode, no ClaudeModelPicker.
-	m.Selection.Agents = []model.AgentID{model.AgentCursor}
+	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 	// Skills is selected, so Continue opens its picker.
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
 	// cursor == len(allComps) → "Continue"
@@ -2812,7 +2587,7 @@ func TestCustomPresetContinueGoesToSkillPickerOrReview(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenDependencyTree
 	m.Selection.Preset = model.PresetCustom
-	m.Selection.Agents = []model.AgentID{model.AgentCursor}
+	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
 	m.Cursor = len(screens.AllComponents())
 
@@ -2827,7 +2602,7 @@ func TestCustomPresetContinueGoesToSkillPickerOrReview(t *testing.T) {
 	m2 := installReviewModeTestModel(t, NewModel(system.DetectionResult{}, "dev"))
 	m2.Screen = ScreenDependencyTree
 	m2.Selection.Preset = model.PresetCustom
-	m2.Selection.Agents = []model.AgentID{model.AgentCursor}
+	m2.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 	m2.Selection.Components = []model.ComponentID{model.ComponentSDD} // no Skills
 	m2.Cursor = len(screens.AllComponents())
 
@@ -2861,7 +2636,7 @@ func TestCustomPresetSkillPickerBackGoesToComponents(t *testing.T) {
 	m.Screen = ScreenSkillPicker
 	m.Selection.Preset = model.PresetCustom
 	// Cursor agent: no SDDMode, no ClaudeModelPicker.
-	m.Selection.Agents = []model.AgentID{model.AgentCursor}
+	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
@@ -2889,7 +2664,7 @@ func TestCustomPresetReviewBackGoesToComponents(t *testing.T) {
 	m.Screen = ScreenReview
 	m.Selection.Preset = model.PresetCustom
 	// Cursor agent: no SDDMode, no ClaudeModelPicker.
-	m.Selection.Agents = []model.AgentID{model.AgentCursor}
+	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 	// No Skills component → shouldShowSkillPickerScreen() = false.
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD}
 	// cursor == 1 → "Back" option on ScreenReview.
@@ -2908,7 +2683,7 @@ func TestCustomReviewBackWithLegacySingleMode(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenReview
 	m.Selection.Preset = model.PresetCustom
-	m.Selection.Agents = []model.AgentID{model.AgentWindsurf}
+	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 	// No Skills → shouldShowSkillPickerScreen() = false.
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD}
 	m.Selection.SDDMode = model.SDDModeSingle
@@ -2929,7 +2704,7 @@ func TestCustomReviewBackWithLegacyMultiMode(t *testing.T) {
 	m.Screen = ScreenReview
 	m.Selection.Preset = model.PresetCustom
 	// OpenCode + SDD Multi → shouldShowSDDModeScreen()=true.
-	m.Selection.Agents = []model.AgentID{model.AgentWindsurf}
+	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 	// No Skills → shouldShowSkillPickerScreen() = false.
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD}
 	m.Selection.SDDMode = model.SDDModeMulti
@@ -3120,7 +2895,7 @@ func TestCustomSkillPickerBackGoesToComponents(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenSkillPicker
 	m.Selection.Preset = model.PresetCustom
-	m.Selection.Agents = []model.AgentID{model.AgentWindsurf}
+	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
 	m.Selection.SDDMode = model.SDDModeSingle
 	// cursor > len(allSkills)+1 → the "Back" option (default case in switch).
@@ -4985,8 +4760,6 @@ func TestUpdatePromptScreen_UpdateNow_NoDuplicateUpgrade(t *testing.T) {
 func TestPickerFlowSlice(t *testing.T) {
 	allPickerAgents := []model.AgentID{
 		model.AgentClaudeCode,
-		model.AgentKiroIDE,
-		model.AgentWindsurf,
 	}
 
 	tests := []struct {
@@ -5021,7 +4794,7 @@ func TestPickerFlowSlice(t *testing.T) {
 			setup: func(t *testing.T) Model {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentWindsurf}
+				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 				return m
 			},
 			wantSlice: []Screen{ScreenPreset, ScreenDependencyTree},
@@ -5031,7 +4804,7 @@ func TestPickerFlowSlice(t *testing.T) {
 			setup: func(t *testing.T) Model {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentCursor}
+				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 				return m
 			},
 			wantSlice: []Screen{ScreenPreset, ScreenDependencyTree},
@@ -5055,7 +4828,7 @@ func TestPickerFlowSlice(t *testing.T) {
 				m.ModelConfigMode = true
 				return m
 			},
-			wantSlice: []Screen{ScreenPreset, ScreenClaudeModelPicker, ScreenKiroModelPicker, ScreenDependencyTree},
+			wantSlice: []Screen{ScreenPreset, ScreenClaudeModelPicker, ScreenDependencyTree},
 		},
 	}
 
@@ -5080,11 +4853,7 @@ func TestPickerPreviousScreen(t *testing.T) {
 		t.Helper()
 		m := NewModel(system.DetectionResult{}, "dev")
 		m.Selection.Preset = model.PresetFullGentleman
-		m.Selection.Agents = []model.AgentID{
-			model.AgentClaudeCode,
-			model.AgentKiroIDE,
-			model.AgentWindsurf,
-		}
+		m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 		m.Selection.Components = []model.ComponentID{model.ComponentEngram}
 		return m
 	}
@@ -5111,10 +4880,6 @@ func TestPickerPreviousScreen(t *testing.T) {
 				return m
 			},
 			screen: ScreenDependencyTree, wantScreen: ScreenPreset, wantOK: true,
-		},
-		{
-			name:  "retired Kiro installer picker is not a member",
-			setup: newFullChainModel, screen: ScreenKiroModelPicker, wantOK: false,
 		},
 		{
 			name:  "retired Claude installer picker is not a member",
@@ -5181,24 +4946,11 @@ func TestPickerBackRowRegression(t *testing.T) {
 		wantScreen Screen
 	}{
 		{
-			name: "DependencyTree Back Kiro-only returns to Preset",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Screen = ScreenDependencyTree
-				m.Selection.Agents = []model.AgentID{model.AgentKiroIDE}
-				m.Selection.Components = components
-				m.Selection.Preset = model.PresetFullGentleman
-				m.Cursor = depTreeBackRow
-				return m
-			},
-			wantScreen: ScreenPreset,
-		},
-		{
 			name: "DependencyTree Back OpenCode returns to Preset",
 			setup: func(t *testing.T) Model {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Screen = ScreenDependencyTree
-				m.Selection.Agents = []model.AgentID{model.AgentWindsurf}
+				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 				m.Selection.Components = components
 				m.Selection.Preset = model.PresetMinimal
 				m.Cursor = depTreeBackRow
@@ -5207,12 +4959,12 @@ func TestPickerBackRowRegression(t *testing.T) {
 			wantScreen: ScreenPreset,
 		},
 		{
-			name: "custom Kiro-only DependencyTree Continue loads RDD",
+			name: "custom Claude-only DependencyTree Continue loads RDD",
 			setup: func(t *testing.T) Model {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Screen = ScreenDependencyTree
 				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentKiroIDE}
+				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 				m.Selection.Components = components
 				m.Cursor = len(screens.AllComponents()) // "Continue" row
 				return m
@@ -5239,7 +4991,7 @@ func TestPickerBackRowRegression(t *testing.T) {
 func TestGoBackCustomSkipsRetiredModelPicker(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen, m.Selection.Preset, m.Selection.SDDMode = ScreenInstallReviewMode, model.PresetCustom, model.SDDModeMulti
-	m.Selection.Agents = []model.AgentID{model.AgentWindsurf}
+	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 	m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if got := updated.(Model); got.Screen != ScreenDependencyTree || cmd != nil {
@@ -5261,7 +5013,7 @@ func TestDependencyTreeForward(t *testing.T) {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Screen = ScreenPreset
 				m.Selection.Preset = model.PresetFullGentleman
-				m.Selection.Agents = []model.AgentID{model.AgentCursor}
+				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 				m.Selection.Components = []model.ComponentID{model.ComponentSDD}
 				m.Cursor = presetCursor(t, model.PresetFullGentleman)
 				return m
@@ -5274,7 +5026,7 @@ func TestDependencyTreeForward(t *testing.T) {
 				m := installReviewModeTestModel(t, NewModel(system.DetectionResult{}, "dev"))
 				m.Screen = ScreenDependencyTree
 				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentCursor}
+				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 				m.Selection.Components = []model.ComponentID{model.ComponentSDD} // no Skills
 				m.Cursor = len(screens.AllComponents())
 				return m
@@ -5288,7 +5040,7 @@ func TestDependencyTreeForward(t *testing.T) {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Screen = ScreenDependencyTree
 				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentCursor}
+				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 				m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
 				m.Cursor = len(screens.AllComponents())
 				return m
@@ -5301,7 +5053,7 @@ func TestDependencyTreeForward(t *testing.T) {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Screen = ScreenDependencyTree
 				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentWindsurf}
+				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 				m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
 				m.Selection.SDDMode = model.SDDModeSingle
 				m.Cursor = len(screens.AllComponents())
@@ -5530,7 +5282,7 @@ func TestMultiAgentTUIInstallKeepsAllAgentsInPlan(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenAgents
 	m.InstallFlowActive = true
-	m.Selection.Agents = []model.AgentID{model.AgentWindsurf, model.AgentClaudeCode}
+	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentClaudeCode}
 	m.Cursor = len(screensAgentOptions())
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -5566,7 +5318,7 @@ func TestMultiAgentTUIInstallKeepsAllAgentsInPlan(t *testing.T) {
 		t.Fatalf("after community tools screen = %v, want %v", state.Screen, ScreenDependencyTree)
 	}
 
-	wantAgents := []model.AgentID{model.AgentWindsurf, model.AgentClaudeCode}
+	wantAgents := []model.AgentID{model.AgentClaudeCode, model.AgentClaudeCode}
 	if !reflect.DeepEqual(state.DependencyPlan.Agents, wantAgents) {
 		t.Fatalf("dependency agents = %v, want %v", state.DependencyPlan.Agents, wantAgents)
 	}
@@ -5739,7 +5491,7 @@ func TestPickerNextScreen(t *testing.T) {
 		t.Helper()
 		m := NewModel(system.DetectionResult{}, "dev")
 		m.Selection.Preset = model.PresetFullGentleman
-		m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentWindsurf}
+		m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 		return m
 	}
 
@@ -5854,26 +5606,6 @@ func TestApplyPickerEntry(t *testing.T) {
 			},
 		},
 		{
-			name: "KiroModelPicker initializes KiroModelPicker state",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Selection.Agents = []model.AgentID{model.AgentKiroIDE}
-				m.Selection.Components = sddComponents
-				return m
-			},
-			target: ScreenKiroModelPicker,
-			assertFn: func(t *testing.T, got Model) {
-				t.Helper()
-				if got.Screen != ScreenKiroModelPicker {
-					t.Fatalf("Screen = %v, want ScreenKiroModelPicker", got.Screen)
-				}
-				// NewKiroModelPickerStateFromAssignments produces a non-empty Preset.
-				if got.KiroModelPicker.Preset == "" {
-					t.Fatalf("KiroModelPicker.Preset is empty — state not initialized")
-				}
-			},
-		},
-		{
 			name: "DependencyTree sets screen only",
 			setup: func(t *testing.T) Model {
 				return NewModel(system.DetectionResult{}, "dev")
@@ -5883,27 +5615,6 @@ func TestApplyPickerEntry(t *testing.T) {
 				t.Helper()
 				if got.Screen != ScreenDependencyTree {
 					t.Fatalf("Screen = %v, want ScreenDependencyTree", got.Screen)
-				}
-			},
-		},
-		{
-			name: "custom Kiro-only: applyPickerEntry to KiroModelPicker initializes state",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentKiroIDE}
-				m.Selection.Components = sddComponents
-				m.Screen = ScreenDependencyTree
-				return m
-			},
-			target: ScreenKiroModelPicker,
-			assertFn: func(t *testing.T, got Model) {
-				t.Helper()
-				if got.Screen != ScreenKiroModelPicker {
-					t.Fatalf("Screen = %v, want ScreenKiroModelPicker", got.Screen)
-				}
-				if got.KiroModelPicker.Preset == "" {
-					t.Fatalf("KiroModelPicker.Preset is empty — state not initialized for Kiro-first entry")
 				}
 			},
 		},

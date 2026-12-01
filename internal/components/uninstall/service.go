@@ -632,8 +632,7 @@ func (s *Service) executePlan(p plan, agentsToRemove []model.AgentID) (Result, e
 // uninstall rewrites (<workspace>/.mcp.json and .claude/settings.json, issue
 // #2213) validate on restore, and it is skipped whenever the workspace is
 // unset or is the home directory itself. The product config directories a target
-// lives under (%APPDATA%\gga and the kiro, Windsurf, VS Code and Trae User
-// folders redirected outside the profile, issues #6024 and #6029) come
+// lives under (%APPDATA%\gga, redirected outside the profile) come
 // from backup.WithConfigRoots, shared with the standalone restore. Everything is
 // derived from the plan's inputs and targets rather than from the manifest, so
 // the restore guard keeps refusing arbitrary paths.
@@ -888,11 +887,8 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 	case model.ComponentPermission:
 		for _, path := range settingsTargets(homeDir, adapter) {
 			targets = append(targets, path)
-			switch adapter.Agent() {
-			case model.AgentClaudeCode:
+			if adapter.Agent() == model.AgentClaudeCode {
 				ops = append(ops, rewriteJSONFile(path, jsonPath{"permissions"}))
-			case model.AgentVSCodeCopilot:
-				ops = append(ops, rewriteJSONFile(path, jsonPath{"chat.tools.autoApprove"}))
 			}
 		}
 	case model.ComponentTheme:
@@ -922,14 +918,6 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 		}
 		ops = append(ops, skillOps...)
 		targets = append(targets, skillTargets...)
-		commands, err := skills.AllSkillCommandPaths(homeDir, adapter)
-		if err != nil {
-			return nil, nil, err
-		}
-		for _, path := range commands {
-			targets = append(targets, path)
-			ops = append(ops, removeFile(path), removeDirIfEmpty(filepath.Dir(path)))
-		}
 	case model.ComponentGGA:
 		for _, path := range globalBackupTargets(homeDir) {
 			targets = append(targets, path)
@@ -1010,8 +998,6 @@ func context7Targets(adapter agents.Adapter, homeDir string) []string {
 			return []string{claude.UserConfigPath(homeDir), adapter.SettingsPath(homeDir), adapter.MCPConfigPath(homeDir, "context7")}
 		}
 		return []string{adapter.MCPConfigPath(homeDir, "context7")}
-	case model.StrategyMergeIntoSettings, model.StrategyMCPConfigFile:
-		return []string{adapter.MCPConfigPath(homeDir, "context7")}
 	default:
 		return nil
 	}
@@ -1026,17 +1012,6 @@ func context7Operations(adapter agents.Adapter, homeDir string) []operation {
 		}
 		path := adapter.MCPConfigPath(homeDir, "context7")
 		return []operation{removeFile(path), removeDirIfEmpty(filepath.Dir(path))}
-	case model.StrategyMergeIntoSettings:
-		path := adapter.SettingsPath(homeDir)
-		return []operation{rewriteJSONFile(path, jsonPath{"mcpServers", "context7"})}
-	case model.StrategyMCPConfigFile:
-		path := adapter.MCPConfigPath(homeDir, "context7")
-		switch adapter.Agent() {
-		case model.AgentVSCodeCopilot:
-			return []operation{rewriteJSONFile(path, jsonPath{"servers", "context7"})}
-		default:
-			return []operation{rewriteJSONFile(path, jsonPath{"mcpServers", "context7"})}
-		}
 	default:
 		return nil
 	}
@@ -1050,10 +1025,6 @@ func engramTargets(adapter agents.Adapter, homeDir string) []string {
 			return []string{claude.UserConfigPath(homeDir), adapter.MCPConfigPath(homeDir, "engram")}
 		}
 		targets = append(targets, adapter.MCPConfigPath(homeDir, "engram"))
-	case model.StrategyMergeIntoSettings:
-		targets = append(targets, settingsTargets(homeDir, adapter)...)
-	case model.StrategyMCPConfigFile:
-		targets = append(targets, adapter.MCPConfigPath(homeDir, "engram"))
 	}
 	return targets
 }
@@ -1066,15 +1037,6 @@ func engramOperations(adapter agents.Adapter, homeDir string) []operation {
 			return []operation{rewriteClaudeUserConfig(homeDir, jsonPath{"mcpServers", "engram"}), removeManagedEngramFile(path)}
 		}
 		return []operation{removeFile(path), removeDirIfEmpty(filepath.Dir(path))}
-	case model.StrategyMergeIntoSettings:
-		path := adapter.SettingsPath(homeDir)
-		return []operation{rewriteJSONFile(path, jsonPath{"mcpServers", "engram"})}
-	case model.StrategyMCPConfigFile:
-		path := adapter.MCPConfigPath(homeDir, "engram")
-		if adapter.Agent() == model.AgentVSCodeCopilot {
-			return []operation{rewriteJSONFile(path, jsonPath{"servers", "engram"})}
-		}
-		return []operation{rewriteJSONFile(path, jsonPath{"mcpServers", "engram"})}
 	default:
 		return nil
 	}

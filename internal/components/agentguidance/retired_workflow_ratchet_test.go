@@ -32,18 +32,13 @@ func TestRenderedGuidanceHasNoRetiredWorkflowReferences(t *testing.T) {
 	assertNoRetiredWorkflowReference(t, "CodeGraphGuidanceMarkdown", codeGraph)
 
 	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentConductor {
-			continue // Catalog-only: no standalone guidance target.
-		}
 		t.Run(string(agent.ID), func(t *testing.T) {
 			adapter, err := agents.NewAdapter(agent.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, capability := range []string{"", "small"} {
-				options := agentguidance.RoutingOptions{
-					OrchestratorCapability: capability,
-				}
+				options := agentguidance.RoutingOptions{}
 				home := t.TempDir()
 				routing, err := agentguidance.InjectRoutingWithOptions(home, agent.ID, options)
 				if err != nil {
@@ -55,7 +50,7 @@ func TestRenderedGuidanceHasNoRetiredWorkflowReferences(t *testing.T) {
 				}
 				files := append(routing.Files, tdd.Files...)
 				assertRenderedFilesClean(t, files)
-				rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor, capability)
+				rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor)
 				if err != nil {
 					t.Fatalf("RenderOrchestratorWithSource(capability=%q): %v", capability, err)
 				}

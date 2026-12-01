@@ -75,8 +75,8 @@ func TestAuthorizeReviewTransportCapabilityMatrix(t *testing.T) {
 			return manifest, nil
 		}
 		defer func() { reviewTransportCapabilityForAgent = previous }()
-		if err := authorizeReviewTransportCapability(string(model.AgentCursor)); err == nil {
-			t.Fatal("authorizeReviewTransportCapability(cursor) with a self-inconsistent injected manifest = nil, want a refusal")
+		if err := authorizeReviewTransportCapability("inconsistent-runtime"); err == nil {
+			t.Fatal("authorizeReviewTransportCapability(inconsistent-runtime) with a self-inconsistent injected manifest = nil, want a refusal")
 		}
 	})
 }

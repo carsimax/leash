@@ -5,9 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/trae"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 func TestRegenerateWritesRegistryAndCacheThenHitsCache(t *testing.T) {
@@ -167,14 +164,14 @@ description: Claude copy
 
 - Claude rule.
 `)
-	writeSkill(t, filepath.Join(home, ".cursor", "skills", "dup", "SKILL.md"), `---
+	writeSkill(t, filepath.Join(home, ".agents", "skills", "dup", "SKILL.md"), `---
 name: dup
-description: Cursor copy
+description: Shared copy
 ---
 
 ## Hard Rules
 
-- Cursor rule.
+- Shared rule.
 `)
 
 	result, err := Regenerate(cwd, home, false)
@@ -185,34 +182,10 @@ description: Cursor copy
 		t.Fatalf("SkillCount = %d, want 1", result.SkillCount)
 	}
 	registry := readFile(t, filepath.Join(cwd, RegistryRelPath))
-	cursorPath := filepath.Join(home, ".cursor", "skills", "dup", "SKILL.md")
+	sharedPath := filepath.Join(home, ".agents", "skills", "dup", "SKILL.md")
 	claudePath := filepath.Join(home, ".claude", "skills", "dup", "SKILL.md")
-	if !strings.Contains(registry, claudePath) || strings.Contains(registry, cursorPath) || strings.Contains(registry, "Cursor rule") || strings.Contains(registry, "Claude rule") {
+	if !strings.Contains(registry, sharedPath) || strings.Contains(registry, claudePath) || strings.Contains(registry, "Claude rule") || strings.Contains(registry, "Shared rule") {
 		t.Fatalf("user duplicate should respect UserSkillDirs source order:\n%s", registry)
-	}
-}
-
-func TestTraeInstalledSkillDiscoveryPreservesExistingPrecedenceAndExclusions(t *testing.T) {
-	cwd := t.TempDir()
-	home := t.TempDir()
-	traeDir := trae.NewAdapter().SkillsDir(home)
-	writeSkill(t, filepath.Join(traeDir, "trae-only", "SKILL.md"), "---\nname: trae-only\ndescription: Trae installed\n---\n")
-	writeSkill(t, filepath.Join(traeDir, "dup", "SKILL.md"), "---\nname: dup\ndescription: Trae copy\n---\n")
-	writeSkill(t, filepath.Join(home, ".claude", "skills", "dup", "SKILL.md"), "---\nname: dup\ndescription: Claude copy\n---\n")
-	writeSkill(t, filepath.Join(traeDir, "sdd-apply", "SKILL.md"), "---\nname: sdd-apply\ndescription: retired\n---\n")
-
-	entries := List(cwd, home)
-	want := []SkillEntry{
-		{Name: "dup", Path: filepath.Join(home, ".claude", "skills", "dup", "SKILL.md"), Description: "Claude copy"},
-		{Name: "trae-only", Path: filepath.Join(traeDir, "trae-only", "SKILL.md"), Description: "Trae installed"},
-	}
-	assertSkillEntries(t, entries, want)
-	result, err := Regenerate(cwd, home, false)
-	if err != nil {
-		t.Fatalf("Regenerate() error = %v", err)
-	}
-	if result.SkillCount != len(want) {
-		t.Fatalf("Regenerate() skill count = %d, want %d", result.SkillCount, len(want))
 	}
 }
 
@@ -221,35 +194,14 @@ func TestUserSkillDirsIncludesSupportedAgentSkillLocations(t *testing.T) {
 	dirs := UserSkillDirs(home)
 
 	for _, want := range []string{
-		filepath.Join(home, ".config", "kilo", "skills"),
 		filepath.Join(home, ".claude", "skills"),
-		filepath.Join(home, ".cursor", "skills"),
-		filepath.Join(home, ".cursor", "skills"),
-		filepath.Join(home, ".copilot", "skills"),
-		filepath.Join(home, ".codeium", "windsurf", "skills"),
 		filepath.Join(home, ".config", "agents", "skills"),
-		filepath.Join(home, ".kimi-code", "skills"),
-		filepath.Join(home, ".kimi", "skills"),
-		filepath.Join(home, ".qwen", "skills"),
-		filepath.Join(home, ".kiro", "skills"),
-		filepath.Join(home, ".openclaw", "skills"),
 		filepath.Join(home, ".pi", "agent", "skills"),
 		filepath.Join(home, ".agents", "skills"),
-		filepath.Join(system.HermesConfigDir(home), "skills"),
-		trae.NewAdapter().SkillsDir(home),
 	} {
 		if !containsPath(dirs, want) {
 			t.Fatalf("UserSkillDirs() missing %q in %#v", want, dirs)
 		}
-	}
-}
-
-func TestProjectSkillDirsIncludesHermesSkillLocation(t *testing.T) {
-	cwd := t.TempDir()
-	dirs := ProjectSkillDirs(cwd)
-	want := filepath.Join(cwd, ".hermes", "skills")
-	if !containsPath(dirs, want) {
-		t.Fatalf("ProjectSkillDirs() missing Hermes skill location %q", want)
 	}
 }
 
@@ -260,12 +212,6 @@ func TestProjectSkillDirsIncludesWorkspaceSkillLocations(t *testing.T) {
 	for _, want := range []string{
 		filepath.Join(cwd, "skills"),
 		filepath.Join(cwd, ".claude", "skills"),
-		filepath.Join(cwd, ".cursor", "skills"),
-		filepath.Join(cwd, ".cursor", "skills"),
-		filepath.Join(cwd, ".github", "skills"),
-		filepath.Join(cwd, ".qwen", "skills"),
-		filepath.Join(cwd, ".kiro", "skills"),
-		filepath.Join(cwd, ".openclaw", "skills"),
 		filepath.Join(cwd, ".pi", "skills"),
 		filepath.Join(cwd, ".agent", "skills"),
 		filepath.Join(cwd, ".agents", "skills"),

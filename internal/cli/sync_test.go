@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -458,87 +457,6 @@ func TestDiscoverAgentsReturnsEmptyWhenNoConfigDirsPresent(t *testing.T) {
 	}
 }
 
-func TestDiscoverAgentsDoesNotReturnAgentsWithMissingConfigDir(t *testing.T) {
-	home := t.TempDir()
-
-	// Only the Windsurf dir
-	windsurfDir := filepath.Join(home, ".codeium", "windsurf")
-	if err := os.MkdirAll(windsurfDir, 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-
-	discovered := DiscoverAgents(home)
-
-	// claude-code should NOT be returned since ~/.claude/ doesn't exist
-	for _, id := range discovered {
-		if id == model.AgentClaudeCode {
-			t.Errorf("DiscoverAgents() should not return claude-code when ~/.claude/ is absent, got %v", discovered)
-		}
-	}
-
-	// windsurf SHOULD be returned
-	if !slices.Contains(discovered, model.AgentWindsurf) {
-		t.Errorf("DiscoverAgents() expected windsurf when ~/.codeium/windsurf exists, got %v", discovered)
-	}
-}
-
-func TestDiscoverAgentsMultiplePresent(t *testing.T) {
-	home := t.TempDir()
-
-	// Create both Claude and Windsurf config dirs
-	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	if err := os.MkdirAll(filepath.Join(home, ".codeium", "windsurf"), 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-
-	discovered := DiscoverAgents(home)
-
-	if len(discovered) < 2 {
-		t.Errorf("DiscoverAgents() expected at least 2 agents when both config dirs exist, got %v", discovered)
-	}
-}
-
-// TestDiscoverAgentsDelegatesCanonicalDiscovery proves that DiscoverAgents
-// derives results from canonical adapter-driven discovery rather than a stale
-// hardcoded list. After the Phase 2 rewire, the wrapper must:
-//   - return agents whose adapter.GlobalConfigDir exists on disk
-//   - not return agents whose config dir is absent
-//   - produce the same set as agents.DiscoverInstalled for the same homeDir
-func TestDiscoverAgentsDelegatesCanonicalDiscovery(t *testing.T) {
-	home := t.TempDir()
-
-	// Create only the cursor config dir — a less-common agent that would be
-	// absent from a minimal stale hardcoded list if someone forgot to update it.
-	// This verifies the wrapper consults the registry, not a frozen snapshot.
-	cursorDir := filepath.Join(home, ".cursor")
-	if err := os.MkdirAll(cursorDir, 0o755); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
-
-	discovered := DiscoverAgents(home)
-
-	// cursor MUST be discovered because its config dir exists.
-	found := false
-	for _, id := range discovered {
-		if id == model.AgentCursor {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Errorf("DiscoverAgents() did not return cursor even though ~/.cursor/ exists; got %v — wrapper must delegate to canonical registry discovery", discovered)
-	}
-
-	// No other agents should appear — their dirs don't exist.
-	for _, id := range discovered {
-		if id != model.AgentCursor {
-			t.Errorf("DiscoverAgents() returned unexpected agent %q — no other config dirs were created", id)
-		}
-	}
-}
-
 // ─── Phase 3: componentSyncStep ───────────────────────────────────────────
 
 func TestComponentSyncStepSkipsEngramBinaryInstall(t *testing.T) {
@@ -945,76 +863,6 @@ func TestRunSyncRollbackRestoresClaudeEngramMigrationSource(t *testing.T) {
 		t.Fatalf("persistent backup count = %d, want 1 after duplicate transaction", len(backups))
 	}
 }
-func TestSyncSkillBackupRollsBackOpenClawGlobalSkills(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-	currentProject := t.TempDir()
-	writeOpenClawConfigWithWorkspace(t, home, workspace)
-	t.Chdir(currentProject)
-	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentOpenClaw},
-		Components: []model.ComponentID{model.ComponentSkills},
-		Skills:     []model.SkillID{model.SkillGoTesting},
-	}
-
-	openClawGlobalSkills := filepath.Join(home, ".openclaw", "skills")
-	openClawWorkspaceSkills := filepath.Join(workspace, ".openclaw", "skills")
-	globalSkill := filepath.Join(openClawGlobalSkills, "go-testing", "SKILL.md")
-	globalReference := filepath.Join(openClawGlobalSkills, "go-testing", "references", "examples.md")
-	writeStale(t, globalSkill)
-	writeStale(t, globalReference)
-
-	runtime, err := newSyncRuntimeWithScope(home, selection, ScopeGlobal)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan := runtime.stagePlan()
-	plan.Apply = append(plan.Apply, failingCompatibilityStep{})
-	result := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy()).Execute(plan)
-	if result.Err == nil {
-		t.Fatal("injected later failure did not trigger sync rollback")
-	}
-	for _, path := range []string{globalSkill, globalReference} {
-		content, readErr := os.ReadFile(path)
-		if readErr != nil || string(content) != "stale" {
-			t.Errorf("sync rollback did not restore %q: content=%q error=%v", path, content, readErr)
-		}
-	}
-	for _, path := range []string{
-		filepath.Join(openClawWorkspaceSkills, "go-testing", "SKILL.md"),
-		filepath.Join(openClawWorkspaceSkills, "go-testing", "references", "examples.md"),
-	} {
-		if _, statErr := os.Stat(path); !os.IsNotExist(statErr) {
-			t.Errorf("OpenClaw sync must not write configured workspace skill path %q: %v", path, statErr)
-		}
-	}
-}
-
-func TestSyncBackupTargetsOpenClawSkillsUseGlobalRoot(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentOpenClaw},
-		Components: []model.ComponentID{model.ComponentSkills},
-		Skills:     []model.SkillID{model.SkillGoTesting},
-	}
-
-	targets, err := syncBackupTargetsScoped(home, workspace, ScopeGlobal, selection, resolveAdapters(selection.Agents))
-	if err != nil {
-		t.Fatalf("syncBackupTargets() error = %v", err)
-	}
-
-	workspaceReference := filepath.Join(workspace, ".openclaw", "skills", "go-testing", "references", "examples.md")
-	if containsPath(targets, workspaceReference) {
-		t.Errorf("sync backup targets include OpenClaw workspace skill path %q\ntargets = %v", workspaceReference, targets)
-	}
-
-	homeReference := filepath.Join(home, ".openclaw", "skills", "go-testing", "references", "examples.md")
-	if !containsPath(targets, homeReference) {
-		t.Errorf("sync backup targets missing OpenClaw home-root skill path %q\ntargets = %v", homeReference, targets)
-	}
-}
-
 func TestCodeGraphGuidanceSyncStepSkipsPinnedNativePath(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", "")
@@ -1718,7 +1566,7 @@ func TestRunSyncNoOpWhenNoAgentsDiscovered(t *testing.T) {
 // reports the managed actions that were executed, not just verification results.
 func TestNativeReviewSyncPipelineRollbackRestoresLedgerAndAgent(t *testing.T) {
 	home := t.TempDir()
-	adapter, err := agents.NewAdapter(model.AgentKiroIDE)
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1736,7 +1584,7 @@ func TestNativeReviewSyncPipelineRollbackRestoresLedgerAndAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selection := model.Selection{Agents: []model.AgentID{model.AgentKiroIDE}}
+	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}
 	runtime, err := newSyncRuntimeWithScope(home, selection, ScopeGlobal)
 	if err != nil {
 		t.Fatal(err)
@@ -1768,11 +1616,11 @@ func TestNativeReviewSyncPipelineRollbackRestoresLedgerAndAgent(t *testing.T) {
 
 func TestNativeReviewSyncPreservesUnknownAndSnapshotsLedger(t *testing.T) {
 	home, workspace := t.TempDir(), t.TempDir()
-	adapter, err := agents.NewAdapter(model.AgentKiroIDE)
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
 	if err != nil {
 		t.Fatal(err)
 	}
-	selection := model.Selection{Agents: []model.AgentID{model.AgentKiroIDE}}
+	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}
 	path := filepath.Join(adapter.SubAgentsDir(home), "jd-judge-a.md")
 	ledger := filepath.Join(adapter.SubAgentsDir(home), reviewassets.OwnershipLedgerFilename)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -1794,7 +1642,7 @@ func TestNativeReviewSyncPreservesUnknownAndSnapshotsLedger(t *testing.T) {
 	}
 	state := &runtimeState{}
 	changed := []string{}
-	step := nativeReviewAgentStep{id: "sync-test", agent: model.AgentKiroIDE, homeDir: home, workspaceDir: workspace, scope: ScopeGlobal, selection: selection, changedFiles: &changed, state: state}
+	step := nativeReviewAgentStep{id: "sync-test", agent: model.AgentClaudeCode, homeDir: home, workspaceDir: workspace, scope: ScopeGlobal, selection: selection, changedFiles: &changed, state: state}
 	if err := step.Run(); err != nil {
 		t.Fatal(err)
 	}
@@ -1837,7 +1685,7 @@ func TestNativeReviewSyncPreservesUnknownAndSnapshotsLedger(t *testing.T) {
 		runCommand, cmdLookPath = originalCommand, originalLookPath
 	})
 	for i := 0; i < 2; i++ {
-		result, err := RunSync([]string{"--agent", "kiro-ide", "--scope", "global"})
+		result, err := RunSync([]string{"--agent", "claude-code", "--scope", "global"})
 		if err != nil {
 			t.Fatalf("recovery sync %d: %v", i, err)
 		}
@@ -2251,28 +2099,6 @@ func TestDiscoverAgentsFallsBackToFSDiscoveryWhenStateEmpty(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("DiscoverAgents() empty-state fallback did not return claude-code; got %v", discovered)
-	}
-}
-
-// TestDiscoverAgentsStateMultipleAgents verifies that multiple agents persisted
-// in state.json are all returned, in order.
-func TestDiscoverAgentsStateMultipleAgents(t *testing.T) {
-	home := t.TempDir()
-
-	agents := []string{"claude-code", "cursor", "windsurf"}
-	if err := state.Write(home, state.InstallState{InstalledAgents: agents}); err != nil {
-		t.Fatalf("state.Write() error = %v", err)
-	}
-
-	discovered := DiscoverAgents(home)
-
-	want := []model.AgentID{
-		model.AgentClaudeCode,
-		model.AgentCursor,
-		model.AgentWindsurf,
-	}
-	if !reflect.DeepEqual(discovered, want) {
-		t.Errorf("DiscoverAgents() multi-state = %v, want %v", discovered, want)
 	}
 }
 
@@ -3448,9 +3274,6 @@ func TestRunSyncDryRunResolvesPersonaFromState(t *testing.T) {
 		ClaudeModelAssignments: map[string]string{
 			"sdd-apply": "sonnet",
 		},
-		KiroModelAssignments: map[string]string{
-			"default": "auto",
-		},
 		ModelAssignments: map[string]state.ModelAssignmentState{
 			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
 		},
@@ -3486,9 +3309,6 @@ func TestRunSyncDryRunFallsBackToNeutralWhenStateLacksPersona(t *testing.T) {
 		// No Persona field — pre-persona-persistence install.
 		ClaudeModelAssignments: map[string]string{
 			"sdd-apply": "sonnet",
-		},
-		KiroModelAssignments: map[string]string{
-			"default": "auto",
 		},
 		ModelAssignments: map[string]state.ModelAssignmentState{
 			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
@@ -3542,7 +3362,6 @@ func TestRunSyncPreservesCompletePersistedState(t *testing.T) {
 		ClaudePhaseAssignments: map[string]state.ClaudePhaseAssignmentState{
 			"sdd-verify": {Model: "opus", Effort: "high"},
 		},
-		KiroModelAssignments: map[string]string{"sdd-design": "sonnet"},
 		ModelAssignments: map[string]state.ModelAssignmentState{
 			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4", Effort: "medium"},
 		},
@@ -3772,7 +3591,7 @@ func TestSyncBackupTargetsIncludeRoutingGuidancePathsWithoutAnyComponent(t *test
 func TestSyncBackupTargetsContainNoDuplicatePaths(t *testing.T) {
 	home := t.TempDir()
 	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentClaudeCode, model.AgentKimi},
+		Agents:     []model.AgentID{model.AgentClaudeCode},
 		Components: []model.ComponentID{model.ComponentSDD, model.ComponentEngram, model.ComponentPersona},
 		SDDMode:    model.SDDModeSingle,
 	}

@@ -85,23 +85,3 @@ func TestAsyncCompletionCannotReenterAbandonedFlow(t *testing.T) {
 		t.Fatalf("late restore changed abandoned flow: screen=%v err=%v", got.Screen, got.RestoreErr)
 	}
 }
-
-func TestConditionalPickerNavigationResetsState(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		screen Screen
-	}{
-		{"Kiro", ScreenKiroModelPicker},
-	} {
-		t.Run(tc.name+" custom starts at first phase", func(t *testing.T) {
-			m := NewModel(system.DetectionResult{}, "dev")
-			m.Screen, m.Cursor = tc.screen, 3
-			m.Cursor = 4 // Kiro has an additional Open Weight preset before Custom.
-			m.KiroModelPicker = screens.NewKiroModelPickerState()
-			updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-			if got := updated.(Model).Cursor; got != 0 {
-				t.Fatalf("cursor = %d, want 0", got)
-			}
-		})
-	}
-}

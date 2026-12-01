@@ -14,8 +14,6 @@ func InjectCodeGraphToolGrant(prompt string, agentID model.AgentID, guidance str
 	switch agentID {
 	case model.AgentClaudeCode:
 		grant = "mcp__codegraph__codegraph_explore"
-	case model.AgentKiroIDE:
-		grant = "@codegraph"
 	default:
 		return prompt
 	}
@@ -34,13 +32,7 @@ func InjectCodeGraphToolGrant(prompt string, agentID model.AgentID, guidance str
 		if value := strings.TrimSpace(strings.TrimPrefix(line, "tools:")); value == "" || value == "[]" {
 			return prompt
 		}
-		if agentID == model.AgentClaudeCode {
-			lines[i] = line + ", " + grant
-		} else if strings.HasSuffix(line, "]") {
-			lines[i] = strings.TrimSuffix(line, "]") + `, "` + grant + `"]`
-		} else {
-			return prompt
-		}
+		lines[i] = line + ", " + grant
 		return strings.Join(lines, "\n") + prompt[end:]
 	}
 	return prompt

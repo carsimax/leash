@@ -39,26 +39,14 @@ var coreTools = []string{"gentle-ai", "gga", "engram"}
 
 // agentToolBinaries maps an agent ID from state.json's InstalledAgents to the
 // CLI binary name exec.LookPath should resolve. An empty string means "no CLI
-// binary to check" — typically IDE-only agents like cursor or windsurf
-// that do not ship a standalone executable on PATH.
+// binary to check" — agents that ship no standalone executable on PATH.
 //
 // Keep this map in sync with the agentID → binary convention used by the
 // adapters under internal/agents/*/adapter.go. Unknown agent IDs are ignored
 // by the doctor so legacy or custom state files do not cause spurious
 // failures.
 var agentToolBinaries = map[string]string{
-	"claude-code":    "claude",
-	"kilocode":       "kilo",
-	"kiro-ide":       "kiro",
-	"kimi":           "kimi",
-	"qwen-code":      "qwen",
-	"vscode-copilot": "code",
-	"openclaw":       "openclaw",
-	"hermes":         "hermes",
-}
-
-func init() {
-	agentToolBinaries["github-copilot-cli"] = "copilot"
+	"claude-code": "claude",
 }
 
 const (

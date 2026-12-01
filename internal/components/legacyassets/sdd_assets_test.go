@@ -59,12 +59,7 @@ func TestRetiredSDDAssetInventoryMatchesRegistry(t *testing.T) {
 	if !slices.Equal(registered, enumerated) {
 		t.Fatalf("registry commands %v differ from enumerated %v", registered, enumerated)
 	}
-	paths := inventoryPaths(model.AgentCursor, SDDAssetDirs{Skills: "skills", Commands: "commands"})
-	for _, path := range paths {
-		if strings.HasPrefix(filepath.Base(path), "gentle-") {
-			t.Errorf("Non-Claude inventory lists Claude-only command %s", path)
-		}
-	}
+	paths := inventoryPaths(model.AgentClaudeCode, SDDAssetDirs{Skills: "skills", Commands: "commands"})
 	for _, want := range []string{
 		filepath.Join("skills", "sdd-apply", "SKILL.md"),
 		filepath.Join("skills", "_shared", "openspec-convention.md"),
@@ -107,7 +102,7 @@ func TestRetireSDDAssetsRemovesOnlyOwnedFiles(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	res, err := RetireSDDAssets(model.AgentCursor, dirs)
+	res, err := RetireSDDAssets(model.AgentClaudeCode, dirs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +131,7 @@ func TestRetireSDDAssetsRemovesOnlyOwnedFiles(t *testing.T) {
 		t.Errorf("ManualActions = %v", actions)
 	}
 
-	again, err := RetireSDDAssets(model.AgentCursor, dirs)
+	again, err := RetireSDDAssets(model.AgentClaudeCode, dirs)
 	if err != nil || len(again.Removed) != 0 || !slices.Equal(again.Preserved, res.Preserved) {
 		t.Fatalf("second retirement = %+v, %v", again, err)
 	}
@@ -202,7 +197,7 @@ func TestRetireSDDAssetsRetiresReplayedClaudeWorkflow(t *testing.T) {
 			if !slices.Contains(inventoryPaths(model.AgentClaudeCode, dirs), workflow) {
 				t.Fatal("Claude Code inventory omits the lazy SDD workflow")
 			}
-			if slices.Contains(inventoryPaths(model.AgentQwenCode, dirs), workflow) || slices.Contains(inventoryPaths("", dirs), workflow) {
+			if slices.Contains(inventoryPaths("", dirs), workflow) {
 				t.Fatal("only Claude Code received the lazy SDD workflow")
 			}
 			res, err := RetireSDDAssets(model.AgentClaudeCode, dirs)

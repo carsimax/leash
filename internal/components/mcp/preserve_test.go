@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/versions"
 )
 
@@ -67,10 +66,6 @@ func TestInjectContext7PreservesConfiguredServers(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := "@upstash/context7-mcp@" + versions.Context7MCP
-				switch id {
-				case model.AgentKilocode, model.AgentVSCodeCopilot, model.AgentKimi:
-					want = "https://mcp.context7.com/mcp"
-				}
 				if !bytes.Contains(installed, []byte(want)) {
 					t.Fatalf("managed default missing %q: %s", want, installed)
 				}
@@ -81,19 +76,7 @@ func TestInjectContext7PreservesConfiguredServers(t *testing.T) {
 				pinned := customization == "version pin" || customization == "near-miss pin"
 				managed := customization == "managed legacy"
 				var custom []byte
-				switch adapter.MCPStrategy() {
-				case model.StrategyMergeIntoYAML:
-					custom = []byte("# user config\nmcp_servers:\n  context7:\n    command: /custom/launcher\n    args: ['--custom']\n    env: {TOKEN_SOURCE: keychain}\n")
-					if customization == "remote" {
-						custom = []byte("mcp_servers: {context7: {url: 'https://example.com/mcp'}}\n")
-					}
-					if pinned {
-						custom = []byte("mcp_servers:\n  context7:\n    command: npx\n    args: ['-y', '--package=@upstash/context7-mcp@" + pin + "', '--', 'context7-mcp']\n")
-					}
-					if managed {
-						custom = []byte("mcp_servers:\n  context7:\n    args: ['-y', '@upstash/context7-mcp']\n    command: npx\n")
-					}
-				default:
+				{
 					var root map[string]any
 					if err := json.Unmarshal(installed, &root); err != nil {
 						t.Fatal(err)
@@ -128,9 +111,6 @@ func TestInjectContext7PreservesConfiguredServers(t *testing.T) {
 						t.Fatal(err)
 					}
 					custom = append(custom, '\n')
-					if id == model.AgentOpenClaw && customization == "remote" {
-						custom = append(custom, []byte(" \t\n")...)
-					}
 				}
 				if err := os.WriteFile(path, custom, 0o600); err != nil {
 					t.Fatal(err)

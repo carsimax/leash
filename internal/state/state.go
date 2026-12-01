@@ -63,11 +63,6 @@ type InstallState struct {
 	// It supersedes ClaudeModelAssignments while preserving backward compatibility.
 	ClaudePhaseAssignments map[string]ClaudePhaseAssignmentState `json:"claude_phase_assignments,omitempty"`
 
-	// KiroModelAssignments maps SDD phase names to a Kiro-native model alias.
-	// Values like "opus", "sonnet", and "haiku" remain valid for state files
-	// written before Kiro had its own picker options.
-	KiroModelAssignments map[string]string `json:"kiro_model_assignments,omitempty"`
-
 	// ModelAssignments maps sub-agent names to provider/model pairs (OpenCode).
 	ModelAssignments map[string]ModelAssignmentState `json:"model_assignments,omitempty"`
 
@@ -267,7 +262,6 @@ func MergeAgents(existing InstallState, newAgents []string) InstallState {
 		ModelAssignments:         existing.ModelAssignments,
 		ClaudeModelAssignments:   existing.ClaudeModelAssignments,
 		ClaudePhaseAssignments:   existing.ClaudePhaseAssignments,
-		KiroModelAssignments:     existing.KiroModelAssignments,
 		Persona:                  existing.Persona,
 		PersonaPresent:           existing.PersonaPresent,
 		LastUpdateCheck:          existing.LastUpdateCheck,

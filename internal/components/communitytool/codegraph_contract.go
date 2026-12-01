@@ -32,26 +32,7 @@ type codeGraphCompatibility struct {
 // codeGraphCompatibilityTable is deliberately exhaustive. Tests compare its
 // keys with the registry so a newly added agent cannot silently enter setup.
 var codeGraphCompatibilityTable = map[model.AgentID]codeGraphCompatibility{
-	model.AgentClaudeCode:    nativeCompatibility(model.AgentClaudeCode, "claude"),
-	model.AgentKilocode:      excludedCompatibility(model.AgentKilocode),
-	model.AgentCursor:        nativeCompatibility(model.AgentCursor, "cursor"),
-	model.AgentVSCodeCopilot: excludedCompatibility(model.AgentVSCodeCopilot),
-	model.AgentWindsurf:      excludedCompatibility(model.AgentWindsurf),
-	model.AgentKimi:          excludedCompatibility(model.AgentKimi),
-	model.AgentQwenCode:      excludedCompatibility(model.AgentQwenCode),
-	model.AgentKiroIDE:       nativeCompatibility(model.AgentKiroIDE, "kiro"),
-	model.AgentOpenClaw:      excludedCompatibility(model.AgentOpenClaw),
-	model.AgentTrae:          excludedCompatibility(model.AgentTrae),
-	model.AgentHermes:        nativeCompatibility(model.AgentHermes, "hermes"),
-	// Conductor is detection/catalog-only and inherits Claude Code
-	// configuration for its workspaces, so it owns no direct CodeGraph wiring;
-	// it stays in the table so a future capability claim cannot silently
-	// bypass the exhaustive compatibility contract.
-	model.AgentConductor: excludedCompatibility(model.AgentConductor),
-}
-
-func init() {
-	codeGraphCompatibilityTable[model.AgentGitHubCopilotCLI] = nativeCompatibility(model.AgentGitHubCopilotCLI, "copilot-cli")
+	model.AgentClaudeCode: nativeCompatibility(model.AgentClaudeCode, "claude"),
 }
 
 func nativeCompatibility(id model.AgentID, target string) codeGraphCompatibility {
@@ -88,8 +69,6 @@ func codeGraphToolWiringPaths(homeDir string, adapter agents.Adapter) []string {
 	switch adapter.Agent() {
 	case model.AgentClaudeCode:
 		return []string{filepath.Join(homeDir, ".claude.json")}
-	case model.AgentKiroIDE:
-		return []string{filepath.Join(homeDir, ".kiro", "settings", "mcp.json")}
 	default:
 		paths := []string{adapter.MCPConfigPath(homeDir, "codegraph"), adapter.SettingsPath(homeDir)}
 		if _, ok := adapter.(agents.EffectiveCodeGraphWiringDetector); ok && strings.HasSuffix(adapter.SettingsPath(homeDir), ".json") {

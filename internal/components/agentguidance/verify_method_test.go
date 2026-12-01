@@ -52,7 +52,7 @@ func TestInstalledVerifierMethodHandoff(t *testing.T) {
 				return // Unsupported adapters do not gain a skill installation route.
 			}
 			for _, capability := range []string{"", "small"} {
-				result, err := InjectRoutingWithOptions(home, agent, RoutingOptions{OrchestratorCapability: capability})
+				result, err := InjectRoutingWithOptions(home, agent, RoutingOptions{})
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -4,65 +4,17 @@ import (
 	"fmt"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/conductor"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/copilotcli"
-	cursoradapter "github.com/gentleman-programming/gentle-ai/v5/internal/agents/cursor"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/hermes"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kilocode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kimi"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kiro"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/openclaw"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/qwen"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/trae"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/vscode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/windsurf"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
 var defaultAgentIDs = []model.AgentID{
 	model.AgentClaudeCode,
-	model.AgentKilocode,
-	model.AgentCursor,
-	model.AgentVSCodeCopilot,
-	model.AgentWindsurf,
-	model.AgentKimi,
-	model.AgentQwenCode,
-	model.AgentKiroIDE,
-	model.AgentOpenClaw,
-	model.AgentTrae,
-	model.AgentHermes,
-	model.AgentConductor,
-	model.AgentGitHubCopilotCLI,
 }
 
 func NewAdapter(agent model.AgentID) (Adapter, error) {
 	switch agent {
 	case model.AgentClaudeCode:
 		return claude.NewAdapter(), nil
-	case model.AgentKilocode:
-		return kilocode.NewAdapter(), nil
-	case model.AgentCursor:
-		return cursoradapter.NewAdapter(), nil
-	case model.AgentVSCodeCopilot:
-		return vscode.NewAdapter(), nil
-	case model.AgentWindsurf:
-		return windsurf.NewAdapter(), nil
-	case model.AgentKimi:
-		return kimi.NewAdapter(), nil
-	case model.AgentQwenCode:
-		return qwen.NewAdapter(), nil
-	case model.AgentKiroIDE:
-		return kiro.NewAdapter(), nil
-	case model.AgentOpenClaw:
-		return openclaw.NewAdapter(), nil
-	case model.AgentTrae:
-		return trae.NewAdapter(), nil
-	case model.AgentHermes:
-		return hermes.NewAdapter(), nil
-	case model.AgentConductor:
-		return conductor.NewAdapter(), nil
-	case model.AgentGitHubCopilotCLI:
-		return copilotcli.NewAdapter(), nil
 	default:
 		return nil, AgentNotSupportedError{Agent: agent}
 	}

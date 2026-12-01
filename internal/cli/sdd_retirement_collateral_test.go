@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
@@ -22,14 +21,8 @@ import (
 // orchestrator, guidance, or skill text.
 var sharedReferencePattern = regexp.MustCompile(`_shared/([A-Za-z0-9_.-]+\.md)`)
 
-// skillRuntimes are the runtimes that installed skills/_shared references in
-// v3.7.0. Pi has no adapter skills directory and is intentionally excluded.
-var skillRuntimes = []model.AgentID{
-	model.AgentClaudeCode, model.AgentKilocode,
-	model.AgentCursor, model.AgentVSCodeCopilot,
-	model.AgentWindsurf, model.AgentKimi, model.AgentQwenCode, model.AgentKiroIDE,
-	model.AgentOpenClaw, model.AgentTrae, model.AgentHermes,
-}
+// skillRuntimes are the runtimes that install skills/_shared references.
+var skillRuntimes = []model.AgentID{model.AgentClaudeCode}
 
 // v370SharedReferences is the exact non-SDD skills/_shared set v3.7.0
 // installed. odd-orchestrator-sections.md is embedded source material only.
@@ -124,30 +117,6 @@ func TestInstallLeavesNoDanglingSharedReferences(t *testing.T) {
 	}
 }
 
-// TestInstallRestoresSkillSlashCommands pins the OpenCode-compatible slash
-// commands that the SDD component used to own for skill-creator and
-// skill-registry.
-func TestInstallRestoresSkillSlashCommands(t *testing.T) {
-	for _, agent := range []model.AgentID{model.AgentKilocode, model.AgentQwenCode} {
-		t.Run(string(agent), func(t *testing.T) {
-			home := installFullGentleman(t, agent)
-			adapter, err := agents.NewAdapter(agent)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, name := range []string{"skill-creator.md", "skill-registry.md"} {
-				got, err := os.ReadFile(filepath.Join(adapter.CommandsDir(home), name))
-				if err != nil {
-					t.Fatalf("command %s missing: %v", name, err)
-				}
-				if string(got) != assets.MustRead("opencode/commands/"+name) {
-					t.Fatalf("command %s differs from embedded asset", name)
-				}
-			}
-		})
-	}
-}
-
 func readJSONObject(t *testing.T, path string) map[string]any {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -162,22 +131,21 @@ func readJSONObject(t *testing.T, path string) map[string]any {
 }
 
 // TestUninstallRemovesRestoredSharedAndCommandFiles proves uninstall removes
-// only the restored files gentle-ai owns and keeps user-authored neighbors.
+// only the shared files gentle-ai owns and keeps user-authored neighbors.
 func TestUninstallRemovesRestoredSharedAndCommandFiles(t *testing.T) {
-	home := installFullGentleman(t, model.AgentQwenCode)
-	adapter, err := agents.NewAdapter(model.AgentQwenCode)
+	home := installFullGentleman(t, model.AgentClaudeCode)
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sharedDir := filepath.Join(adapter.SkillsDir(home), "_shared")
 	userShared := filepath.Join(sharedDir, "my-notes.md")
-	userCommand := filepath.Join(adapter.CommandsDir(home), "my-command.md")
-	for _, path := range []string{userShared, userCommand} {
+	for _, path := range []string{userShared} {
 		if err := os.WriteFile(path, []byte("user"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := RunUninstallWithSelection(home, "", []model.AgentID{model.AgentQwenCode}, nil); err != nil {
+	if _, err := RunUninstallWithSelection(home, "", []model.AgentID{model.AgentClaudeCode}, nil); err != nil {
 		t.Fatalf("uninstall: %v", err)
 	}
 	for _, name := range v370SharedReferences {
@@ -185,12 +153,7 @@ func TestUninstallRemovesRestoredSharedAndCommandFiles(t *testing.T) {
 			t.Errorf("owned _shared/%s survived uninstall: %v", name, err)
 		}
 	}
-	for _, name := range []string{"skill-creator.md", "skill-registry.md"} {
-		if _, err := os.Stat(filepath.Join(adapter.CommandsDir(home), name)); !os.IsNotExist(err) {
-			t.Errorf("owned command %s survived uninstall: %v", name, err)
-		}
-	}
-	for _, path := range []string{userShared, userCommand} {
+	for _, path := range []string{userShared} {
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("user file %s removed: %v", path, err)
 		}
@@ -245,8 +208,8 @@ func TestInstallRefreshesSharedReferencesInCompatibilityRoot(t *testing.T) {
 func TestUninstallRemovesEmptiedSkillsDirectory(t *testing.T) {
 	for _, keepUserFile := range []bool{false, true} {
 		t.Run(fmt.Sprintf("user file %v", keepUserFile), func(t *testing.T) {
-			home := installFullGentleman(t, model.AgentQwenCode)
-			adapter, err := agents.NewAdapter(model.AgentQwenCode)
+			home := installFullGentleman(t, model.AgentClaudeCode)
+			adapter, err := agents.NewAdapter(model.AgentClaudeCode)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -256,7 +219,7 @@ func TestUninstallRemovesEmptiedSkillsDirectory(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := RunUninstallWithSelection(home, "", []model.AgentID{model.AgentQwenCode}, nil); err != nil {
+			if _, err := RunUninstallWithSelection(home, "", []model.AgentID{model.AgentClaudeCode}, nil); err != nil {
 				t.Fatalf("uninstall: %v", err)
 			}
 			_, statErr := os.Stat(skillDir)

@@ -51,15 +51,7 @@ const providerDefectHandoffCanonicalPath = "skills/_shared/provider-defect-repor
 const providerDefectStubPointer = "When a Gentle AI invocation produced it, read `_shared/provider-defect-report.md` from the runtime's installed skills directory and follow it before any report, consent prompt, or GitHub operation."
 
 var blockingPromptRoutes = map[string]blockingPromptRoute{
-	"claude/orchestrator.md":   {nativeTool: "`AskUserQuestion`"},
-	"cursor/orchestrator.md":   {},
-	"generic/orchestrator.md":  {},
-	"hermes/orchestrator.md":   {},
-	"kimi/orchestrator.md":     {},
-	"kiro/orchestrator.md":     {},
-	"opencode/orchestrator.md": {nativeTool: "`question`"},
-	"qwen/orchestrator.md":     {},
-	"windsurf/orchestrator.md": {},
+	"claude/orchestrator.md": {nativeTool: "`AskUserQuestion`"},
 }
 
 func TestCoordinatorOrchestratorsCarryLosslessBlockingPromptRule(t *testing.T) {
@@ -166,23 +158,6 @@ func TestCoordinatorOrchestratorsCarryClosedSingleSelectDomainContract(t *testin
 	}
 }
 
-func TestBlockingPromptFallbackCoversWindsurfToolResults(t *testing.T) {
-	content := MustRead("windsurf/orchestrator.md")
-	if !strings.Contains(content, "There are no sub-agents") {
-		t.Fatal("Windsurf must still identify its solo-agent execution model")
-	}
-	contract := blockingPromptContractSection(t, "windsurf/orchestrator.md")
-	for _, required := range []string{
-		"sub-agent or tool",
-		"always use the plain chat or terminal fallback",
-		"Then STOP",
-	} {
-		if !strings.Contains(contract, required) {
-			t.Errorf("Windsurf tool-result fallback missing %q", required)
-		}
-	}
-}
-
 func TestNativeBlockingPromptRulesRetainInteractiveUIWithFailClosedFallback(t *testing.T) {
 	tests := []struct {
 		name string
@@ -190,7 +165,6 @@ func TestNativeBlockingPromptRulesRetainInteractiveUIWithFailClosedFallback(t *t
 		tool string
 	}{
 		{name: "Claude", path: "claude/orchestrator.md", tool: "`AskUserQuestion`"},
-		{name: "OpenCode", path: "opencode/orchestrator.md", tool: "`question`"},
 	}
 
 	for _, tt := range tests {

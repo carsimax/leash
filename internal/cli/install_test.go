@@ -90,7 +90,7 @@ func TestNormalizeInstallFlagsDefaults(t *testing.T) {
 	}
 
 	want := model.Selection{
-		Agents:  []model.AgentID{model.AgentClaudeCode, model.AgentKilocode, model.AgentCursor, model.AgentVSCodeCopilot, model.AgentWindsurf, model.AgentKimi, model.AgentQwenCode, model.AgentKiroIDE, model.AgentOpenClaw, model.AgentTrae, model.AgentHermes, model.AgentGitHubCopilotCLI, model.AgentConductor},
+		Agents:  []model.AgentID{model.AgentClaudeCode},
 		Persona: model.PersonaGentleman,
 		Preset:  model.PresetFullGentleman,
 		Components: []model.ComponentID{
@@ -344,45 +344,18 @@ func makeDetectionWithAgents(present ...string) system.DetectionResult {
 // silent drops when new agents are added to ScanConfigs without updating the
 // consumer switch.
 func TestDefaultAgentsFromDetection_AllAgentsMappedCorrectly(t *testing.T) {
-	tests := []struct {
-		configAgent string
-		wantID      model.AgentID
-	}{
-		{"claude-code", model.AgentClaudeCode},
-		{"kilocode", model.AgentKilocode},
-		{"cursor", model.AgentCursor},
-		{"vscode-copilot", model.AgentVSCodeCopilot},
-		{"windsurf", model.AgentWindsurf},
-		{"kimi", model.AgentKimi},
-		{"qwen-code", model.AgentQwenCode},
-		{"kiro-ide", model.AgentKiroIDE},
-		{"openclaw", model.AgentOpenClaw},
-		{"trae-ide", model.AgentTrae},
-		{"hermes", model.AgentHermes},
-		{"github-copilot-cli", model.AgentGitHubCopilotCLI},
+	agents := defaultAgentsFromDetection(makeDetectionWithAgents("claude-code"))
+	if len(agents) != 1 || agents[0] != model.AgentClaudeCode {
+		t.Fatalf("defaultAgentsFromDetection(claude-code) = %v, want [claude-code]", agents)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.configAgent, func(t *testing.T) {
-			detection := makeDetectionWithAgents(tt.configAgent)
-			agents := defaultAgentsFromDetection(detection)
-
-			found := false
-			for _, id := range agents {
-				if id == tt.wantID {
-					found = true
-					break
-				}
-			}
-			if !found {
-				t.Errorf("defaultAgentsFromDetection() missing %q → %q mapping; got %v",
-					tt.configAgent, tt.wantID, agents)
-			}
-			// Exactly one agent should be in the result (only one dir exists).
-			if len(agents) != 1 {
-				t.Errorf("defaultAgentsFromDetection() returned %d agents, want 1; got %v", len(agents), agents)
-			}
-		})
+	// Config directories of agents this build no longer manages are not
+	// detected: the default falls back to the catalog, as for no detection.
+	for _, retired := range []string{"kilocode", "cursor", "vscode-copilot", "windsurf", "kimi", "qwen-code", "kiro-ide", "openclaw", "trae-ide", "hermes", "github-copilot-cli"} {
+		got := defaultAgentsFromDetection(makeDetectionWithAgents(retired))
+		if len(got) != 1 || got[0] != model.AgentClaudeCode {
+			t.Errorf("defaultAgentsFromDetection(%s) = %v, want the catalog default [claude-code]", retired, got)
+		}
 	}
 }
 

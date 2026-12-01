@@ -306,8 +306,8 @@ func (result ReviewIntegrationConsentResult) Validate() error {
 	// from it. This accepts every declared runtime proven eligible at START
 	// (claude-code today), and fail-closed rejects an empty
 	// identity, an unknown string, and a runtime that is eligible under the
-	// RDD policy but still dormant for this contract (e.g. Kilocode has no
-	// proven fresh-reviewer boundary yet), because none of those can ever
+	// RDD policy but still dormant for this contract (a runtime with no
+	// proven fresh-reviewer boundary), because none of those can ever
 	// legitimately reach this envelope.
 	currentNativeGitContract := result.Schema == ReviewIntegrationConsentSchemaV3 && result.Contract == ReviewIntegrationContractV2 &&
 		reviewImmutableRuntimeCapability(model.AgentID(result.Agent)).supportsImmutableReceiptReview()

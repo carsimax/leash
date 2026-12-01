@@ -1116,12 +1116,11 @@ func TestInstallReinstallsWhenReconcileSatisfiedButCodeGraphIsOlderThanContract(
 // again. The rollback path keeps the install hint (see
 // TestInstallPreservesVersionGapAdvisoryAcrossUpgradeAttempt).
 func TestInstallSuccessfulStaleUpgradeDoesNotAskForTheUpgradeAgain(t *testing.T) {
-	home := installHomeWithTwoNativeTargets(t)
+	home := installHomeWithNativeTarget(t)
 	stubCodeGraphVersion(t, "0.9.3", true)
 
 	result, err := InstallWithHome(model.CommunityToolCodeGraph, "/work/project", home, RunnerFunc(func(string, ...string) error {
 		mustWrite(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{"codegraph":{"command":"codegraph","args":["serve","--mcp"]}}}`)
-		mustWrite(t, filepath.Join(home, ".cursor", "mcp.json"), `{"mcpServers":{"codegraph":{"command":"codegraph"}}}`)
 		return nil
 	}), DetectorFunc(func(string) (string, error) { return "/bin/codegraph", nil }))
 	if err != nil {
@@ -1168,7 +1167,7 @@ func TestInstallKeepsReconcileSatisfiedNoOpWhenCodeGraphVersionMeetsContract(t *
 // an upgrade attempt that leaves the detected version still older than the
 // contract, the dropped-blind-targets advisory must still reach the user.
 func TestInstallPreservesVersionGapAdvisoryAcrossUpgradeAttempt(t *testing.T) {
-	home := installHomeWithTwoNativeTargets(t)
+	home := installHomeWithNativeTarget(t)
 	stubCodeGraphVersion(t, "0.9.3", true)
 
 	result, err := InstallWithHome(model.CommunityToolCodeGraph, "/work/project", home, RunnerFunc(func(string, ...string) error {

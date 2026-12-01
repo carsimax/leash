@@ -18,10 +18,7 @@ const (
 )
 
 // uninstallSDDAgents are the runtimes the uninstall retirement tests remove.
-var uninstallSDDAgents = []model.AgentID{
-	model.AgentClaudeCode, model.AgentQwenCode, model.AgentKimi,
-	model.AgentKiroIDE, model.AgentCursor,
-}
+var uninstallSDDAgents = []model.AgentID{model.AgentClaudeCode}
 
 func uninstallSDDTestHome(t *testing.T) string {
 	t.Helper()
@@ -40,17 +37,10 @@ func uninstallSDDTestHome(t *testing.T) string {
 func TestUninstallRetiresOwnedSDDInventoryForEveryRuntime(t *testing.T) {
 	home := uninstallSDDTestHome(t)
 	owned, edited := seedRetiredSDDAssets(t, home)
-	runtimeFiles := seedRetiredRuntimeFiles(t, home)
-	for path, data := range runtimeFiles.owned {
-		owned[path] = data
-	}
 	owned[filepath.Join(home, ".claude", "agents", "sdd-apply.md")] = releasedSDDRender(t, "claude-sdd-apply.md")
-	owned[filepath.Join(home, ".kiro", "agents", "sdd-apply.md")] = releasedSDDRender(t, "kiro-sdd-apply.md")
-	owned[filepath.Join(home, ".cursor", "agents", "sdd-apply.md")] = releasedSDDRender(t, "cursor-sdd-apply.md")
 	kept := map[string][]byte{
 		filepath.Join(home, ".claude", "commands", "gentle-sdd-verify.md"): edited[filepath.Join(home, ".claude", "commands", "gentle-sdd-verify.md")],
-		filepath.Join(home, ".qwen", "skills", "sdd-apply", "SKILL.md"):    edited[filepath.Join(home, ".qwen", "skills", "sdd-apply", "SKILL.md")],
-		filepath.Join(home, ".kiro", "agents", "sdd-verify.md"):            []byte("my own verifier\n"),
+		filepath.Join(home, ".claude", "agents", "sdd-verify.md"):          []byte("my own verifier\n"),
 	}
 	untouched := map[string][]byte{}
 	for _, group := range []map[string][]byte{owned, kept, untouched} {
@@ -63,9 +53,6 @@ func TestUninstallRetiresOwnedSDDInventoryForEveryRuntime(t *testing.T) {
 	rewritten := map[string][]byte{
 		filepath.Join(home, ".claude", "settings.json"): []byte(claudeSettingsWithSDDHook),
 		claudePrompt: []byte(legacySDDPromptUser + legacySDDPromptBlock),
-	}
-	for path, data := range runtimeFiles.rewritten {
-		rewritten[path] = data
 	}
 
 	result, err := RunUninstallWithSelection(home, t.TempDir(), uninstallSDDAgents, nil)
@@ -107,9 +94,6 @@ func TestUninstallRetiresOwnedSDDInventoryForEveryRuntime(t *testing.T) {
 	if got, _ := os.ReadFile(claudePrompt); string(got) != legacySDDPromptUser {
 		t.Errorf("CLAUDE.md = %q, want only the user's notes: no routing guidance migrates its SDD block", got)
 	}
-	if got, _ := os.ReadFile(runtimeFiles.hub); strings.Contains(string(got), kimiSDDInclude) {
-		t.Errorf("legacy KIMI.md kept the SDD include: %q", got)
-	}
 	if got, _ := os.ReadFile(filepath.Join(home, ".claude", "settings.json")); strings.Contains(string(got), "sdd-preflight-hook") {
 		t.Errorf("Claude settings kept the SDD preflight hook: %s", got)
 	}
@@ -144,15 +128,15 @@ func TestUninstallNeverEntersSymlinkedSDDDirectories(t *testing.T) {
 	home := uninstallSDDTestHome(t)
 	outside := t.TempDir()
 	targets := map[string][]byte{
-		filepath.Join(outside, "agents", "sdd-apply.md"):         releasedSDDRender(t, "cursor-sdd-apply.md"),
+		filepath.Join(outside, "agents", "sdd-apply.md"):         releasedSDDRender(t, "claude-sdd-apply.md"),
 		filepath.Join(outside, "skills", "sdd-init", "SKILL.md"): releasedSDDAsset(t, "v3.7.0", "skill-sdd-init.md"),
 	}
 	for path, data := range targets {
 		mustWriteFile(t, path, data)
 	}
 	links := map[string]string{
-		filepath.Join(home, ".cursor", "agents"): filepath.Join(outside, "agents"),
-		filepath.Join(home, ".qwen", "skills"):   filepath.Join(outside, "skills"),
+		filepath.Join(home, ".claude", "agents"): filepath.Join(outside, "agents"),
+		filepath.Join(home, ".claude", "skills"): filepath.Join(outside, "skills"),
 	}
 	for link, target := range links {
 		if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
@@ -163,7 +147,7 @@ func TestUninstallNeverEntersSymlinkedSDDDirectories(t *testing.T) {
 		}
 	}
 
-	result, err := RunUninstallWithSelection(home, t.TempDir(), []model.AgentID{model.AgentCursor, model.AgentQwenCode}, nil)
+	result, err := RunUninstallWithSelection(home, t.TempDir(), []model.AgentID{model.AgentClaudeCode}, nil)
 	if err != nil {
 		t.Fatalf("RunUninstallWithSelection() error = %v", err)
 	}

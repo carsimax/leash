@@ -4,41 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// SDDRuntimeFiles locates what releases wrote for one runtime outside its
-// skill, command, and workflow directories.
-type SDDRuntimeFiles struct {
-	// Dirs holds the legacy Kimi root (SDD module); install, sync, and
-	// snapshots list it with PresentRetiredSDDAssetPaths.
-	Dirs SDDAssetDirs
-	// Hub is the legacy Kimi router that included the SDD module.
-	Hub string
-}
-
-// RetiredSDDRuntimeFiles returns the SDDRuntimeFiles of agent under root, the
-// home or workspace directory releases resolved them from: a workspace-scoped
-// install of v1.31.0 to v3.7.0 wrote the same files under the workspace
-// (<ws>/.kimi). The prompt edits are confined to the Kimi root, like the module.
-func RetiredSDDRuntimeFiles(agent model.AgentID, root string) SDDRuntimeFiles {
-	switch agent {
-	case model.AgentKimi:
-		home := filepath.Join(root, ".kimi")
-		return SDDRuntimeFiles{Dirs: SDDAssetDirs{KimiHome: home}, Hub: filepath.Join(home, "KIMI.md")}
-	}
-	return SDDRuntimeFiles{}
-}
-
 const (
-	// kimiSDDIncludeLine is the line every release's KIMI.md router loaded
-	// the retired SDD orchestrator module with.
-	kimiSDDIncludeLine = `{% include "sdd-orchestrator.md" ignore missing %}`
 	// sddOrchestratorOpen and sddOrchestratorClose delimit the managed
 	// section the SDD component wrote into system prompt files.
 	sddOrchestratorOpen  = "<!-- gentle-ai:sdd-orchestrator -->"
@@ -59,23 +31,6 @@ type TextRetireResult struct {
 	Ambiguous string
 	// text names what was retired, for the manual action.
 	text string
-}
-
-// RetireKimiSDDInclude removes from a legacy Kimi KIMI.md router under root
-// every line that is exactly the include releases wrote for the retired SDD
-// module. Every other byte, including any other include of that module, is
-// kept.
-func RetireKimiSDDInclude(root, hub string) (TextRetireResult, error) {
-	return retirePromptText(root, hub, "the line `"+kimiSDDIncludeLine+"`", func(content string) (string, string) {
-		lines := strings.SplitAfter(content, "\n")
-		kept := lines[:0]
-		for _, line := range lines {
-			if strings.TrimSuffix(line, "\n") != kimiSDDIncludeLine {
-				kept = append(kept, line)
-			}
-		}
-		return strings.Join(kept, ""), ""
-	})
 }
 
 // RetireSDDOrchestratorBlock removes the `<!-- gentle-ai:sdd-orchestrator -->`

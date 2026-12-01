@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -39,10 +38,10 @@ func TestNativeReviewPostApplyErrorsRestoreDeduplicatedSnapshot(t *testing.T) {
 			runCommand = func(string, ...string) error { return nil }
 			cmdLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 			t.Cleanup(func() { osUserHomeDir, runCommand, cmdLookPath = originalHome, originalCommand, originalLookPath })
-			if _, err := RunInstall([]string{"--agent", "kiro-ide"}, system.DetectionResult{}); err != nil {
+			if _, err := RunInstall([]string{"--agent", "claude-code"}, system.DetectionResult{}); err != nil {
 				t.Fatalf("seed install: %v", err)
 			}
-			adapter, err := agents.NewAdapter(model.AgentKiroIDE)
+			adapter, err := agents.NewAdapter(model.AgentClaudeCode)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -92,10 +91,10 @@ func TestNativeReviewPostApplyErrorsRestoreDeduplicatedSnapshot(t *testing.T) {
 				snapshotDir := filepath.Join(backupRoot, "next")
 				return pipeline.StagePlan{
 					Prepare: []pipeline.Step{prepareBackupStep{id: "backup", snapshotter: backup.NewSnapshotter(), snapshotDir: snapshotDir, targets: targets, state: state, backupRoot: backupRoot}},
-					Apply:   []pipeline.Step{rollbackRestoreStep{id: "restore", state: state, homeDir: home, workspaceDir: workspace}, nativeReviewAgentStep{id: "native", agent: model.AgentKiroIDE, homeDir: home, workspaceDir: workspace, scope: ScopeGlobal, selection: selection, changedFiles: changed, state: state}},
+					Apply:   []pipeline.Step{rollbackRestoreStep{id: "restore", state: state, homeDir: home, workspaceDir: workspace}, nativeReviewAgentStep{id: "native", agent: model.AgentClaudeCode, homeDir: home, workspaceDir: workspace, scope: ScopeGlobal, selection: selection, changedFiles: changed, state: state}},
 				}
 			}
-			selection := model.Selection{Agents: []model.AgentID{model.AgentKiroIDE}}
+			selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}
 			var runErr error
 			if branch == "install digest" {
 				installStagePlan = func(rt *installRuntime) pipeline.StagePlan {
@@ -111,7 +110,7 @@ func TestNativeReviewPostApplyErrorsRestoreDeduplicatedSnapshot(t *testing.T) {
 					t.Fatal("normal install plan has no GGA apply step")
 					return plan
 				}
-				_, runErr = RunInstall([]string{"--agent", "kiro-ide"}, system.DetectionResult{})
+				_, runErr = RunInstall([]string{"--agent", "claude-code"}, system.DetectionResult{})
 			} else {
 				syncStagePlan = func(rt *syncRuntime) pipeline.StagePlan {
 					plan := planFor(rt.backupRoot, rt.workspaceDir, rt.state, selection, &rt.changedFiles)
@@ -161,7 +160,7 @@ func TestTUIDeduplicatedNativeReviewSnapshotSurvivesPostApplyRollback(t *testing
 	for _, outcome := range []string{"post-apply rollback", "persisted success"} {
 		t.Run(outcome, func(t *testing.T) {
 			home := t.TempDir()
-			adapter, err := agents.NewAdapter(model.AgentKiroIDE)
+			adapter, err := agents.NewAdapter(model.AgentClaudeCode)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -178,7 +177,7 @@ func TestTUIDeduplicatedNativeReviewSnapshotSurvivesPostApplyRollback(t *testing
 					t.Fatal(err)
 				}
 			}
-			selection := model.Selection{Agents: []model.AgentID{model.AgentKiroIDE}}
+			selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}
 			resolved := planner.ResolvedPlan{Agents: selection.Agents}
 			var transaction *runtimeState
 			original := tuiInstallStagePlan
@@ -191,7 +190,7 @@ func TestTUIDeduplicatedNativeReviewSnapshotSurvivesPostApplyRollback(t *testing
 					Prepare: []pipeline.Step{prepareBackupStep{id: "backup", snapshotter: backup.NewSnapshotter(), snapshotDir: filepath.Join(rt.backupRoot, "next"), targets: targets, state: rt.state, backupRoot: rt.backupRoot}},
 					Apply: []pipeline.Step{
 						rollbackRestoreStep{id: "restore", state: rt.state, homeDir: home, workspaceDir: rt.workspaceDir},
-						nativeReviewAgentStep{id: "native", agent: model.AgentKiroIDE, homeDir: home, workspaceDir: rt.workspaceDir, scope: ScopeGlobal, selection: selection, state: rt.state},
+						nativeReviewAgentStep{id: "native", agent: model.AgentClaudeCode, homeDir: home, workspaceDir: rt.workspaceDir, scope: ScopeGlobal, selection: selection, state: rt.state},
 					},
 				}
 			}
@@ -240,12 +239,12 @@ func TestTUIDeduplicatedNativeReviewSnapshotSurvivesPostApplyRollback(t *testing
 
 func TestNativeReviewLedgerInstallBackupAndManualActions(t *testing.T) {
 	home, workspace := t.TempDir(), t.TempDir()
-	adapter, err := agents.NewAdapter(model.AgentKiroIDE)
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ledger := filepath.Join(adapter.SubAgentsDir(home), reviewassets.OwnershipLedgerFilename)
-	selection := model.Selection{Agents: []model.AgentID{model.AgentKiroIDE}}
+	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}
 	targets, err := backupTargets(home, workspace, ScopeGlobal, selection, planner.ResolvedPlan{Agents: selection.Agents})
 	if err != nil {
 		t.Fatal(err)
@@ -261,7 +260,7 @@ func TestNativeReviewLedgerInstallBackupAndManualActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := &runtimeState{}
-	step := nativeReviewAgentStep{id: "test", agent: model.AgentKiroIDE, homeDir: home, workspaceDir: workspace, scope: ScopeGlobal, selection: selection, state: state}
+	step := nativeReviewAgentStep{id: "test", agent: model.AgentClaudeCode, homeDir: home, workspaceDir: workspace, scope: ScopeGlobal, selection: selection, state: state}
 	if err := step.Run(); err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +275,7 @@ func TestNativeReviewLedgerInstallBackupAndManualActions(t *testing.T) {
 
 func TestNativeReviewPreservedAction(t *testing.T) {
 	// Recovery examples must use supported parser syntax, with scope explicit.
-	for _, runtime := range []string{"claude-code", "kiro-ide", "kimi"} {
+	for _, runtime := range []string{"claude-code"} {
 		for _, scope := range []string{"global", "workspace"} {
 			t.Run(runtime+"/"+scope, func(t *testing.T) {
 				flags, err := ParseSyncFlags([]string{"--agent", runtime, "--scope", scope})
@@ -328,11 +327,7 @@ func TestNativeReviewPreservedAction(t *testing.T) {
 
 func TestComponentPathsSDDIncludesSystemPromptForPromptFileAdapters(t *testing.T) {
 	home := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{
-		model.AgentClaudeCode,
-		model.AgentCursor,
-		model.AgentVSCodeCopilot,
-	})
+	adapters := resolveAdapters([]model.AgentID{model.AgentClaudeCode})
 
 	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentSDD)
 
@@ -390,54 +385,11 @@ func TestComponentPathsClaudeRetainsReviewAndRouting(t *testing.T) {
 func TestComponentPathsSDDIncludesSkillsAndSharedConventions(t *testing.T) {
 	home := t.TempDir()
 	selection := model.Selection{Skills: []model.SkillID{model.SkillGoTesting, model.SkillJudgmentDay}}
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, selection, resolveAdapters([]model.AgentID{model.AgentCursor}), model.ComponentSkills)
+	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, selection, resolveAdapters([]model.AgentID{model.AgentClaudeCode}), model.ComponentSkills)
 	for _, skill := range []string{"go-testing", "judgment-day"} {
-		want := filepath.Join(home, ".cursor", "skills", skill, "SKILL.md")
+		want := filepath.Join(home, ".claude", "skills", skill, "SKILL.md")
 		if !containsPath(paths, want) {
 			t.Errorf("retained skill missing: %s", want)
-		}
-	}
-}
-
-func TestComponentPathsWithWorkspaceOpenClawSDDUsesWorkspaceScopedSkills(t *testing.T) {
-	home, workspace := t.TempDir(), t.TempDir()
-	selection := model.Selection{Skills: []model.SkillID{model.SkillGoTesting}}
-	adapters := resolveAdapters([]model.AgentID{model.AgentOpenClaw})
-	paths := componentPathsWithWorkspaceScoped(home, workspace, ScopeWorkspace, selection, adapters, model.ComponentSkills)
-	want := filepath.Join(workspace, ".openclaw", "skills", "go-testing", "SKILL.md")
-	if !containsPath(paths, want) {
-		t.Fatalf("workspace skill missing: %v", paths)
-	}
-	if containsPath(paths, filepath.Join(home, ".openclaw", "skills", "go-testing", "SKILL.md")) {
-		t.Fatalf("home skill leaked: %v", paths)
-	}
-}
-
-func TestComponentPathsOpenClawSkillsSkipsSDDPhaseSkills(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentOpenClaw})
-	selection := model.Selection{
-		Skills: []model.SkillID{
-			model.SkillSDDInit,
-			model.SkillGoTesting,
-			model.SkillSDDOnboard,
-		},
-	}
-
-	paths := componentPathsWithWorkspaceScoped(home, workspace, ScopeWorkspace, selection, adapters, model.ComponentSkills)
-
-	want := filepath.Join(workspace, ".openclaw", "skills", "go-testing", "SKILL.md")
-	if !containsPath(paths, want) {
-		t.Fatalf("componentPaths(skills,openclaw) missing portable skill path %q\npaths=%v", want, paths)
-	}
-
-	for _, unwanted := range []string{
-		filepath.Join(workspace, ".openclaw", "skills", "sdd-init", "SKILL.md"),
-		filepath.Join(workspace, ".openclaw", "skills", "sdd-onboard", "SKILL.md"),
-	} {
-		if containsPath(paths, unwanted) {
-			t.Fatalf("componentPaths(skills,openclaw) must not verify SDD phase skill path %q\npaths=%v", unwanted, paths)
 		}
 	}
 }
@@ -513,87 +465,6 @@ func TestInstallWorkspaceScopeVerificationWithNoGlobalSkills(t *testing.T) {
 		if containsPath(paths, unwanted) {
 			t.Fatalf("workspace-scoped verification must not check home path %q when scope=workspace\npaths=%v", unwanted, paths)
 		}
-	}
-}
-
-func TestComponentPathsSDDKimiIncludesAgentFilesAndGlobalSkills(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentKimi}, Components: []model.ComponentID{model.ComponentSkills}, Skills: []model.SkillID{model.SkillGoTesting}}
-	targets, err := backupTargets(home, "", ScopeGlobal, selection, planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: selection.Components})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, relative := range []string{".kimi/KIMI.md", ".kimi/agents/gentleman.yaml", ".kimi/agents/review-risk.yaml", ".config/agents/skills/go-testing/SKILL.md"} {
-		if !containsPath(targets, filepath.Join(home, relative)) {
-			t.Errorf("retained Kimi path missing: %s", relative)
-		}
-	}
-}
-
-// TestComponentPathsSDDKimiCurrentLayoutPrefersKimiCode verifies that when
-// the current kimi-code v0.11+ root (~/.kimi-code directory) exists, SDD
-// component paths resolve under it (with the AGENTS.md hub) and skills go to
-// the native skills root instead of the legacy shared path. YAML agents are
-// only discoverable by the legacy CLI, so they stay on ~/.kimi/agents
-// (issue #782).
-func TestComponentPathsSDDKimiCurrentLayoutPrefersKimiCode(t *testing.T) {
-	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, ".kimi-code"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	selection := model.Selection{Agents: []model.AgentID{model.AgentKimi}, Components: []model.ComponentID{model.ComponentSkills}, Skills: []model.SkillID{model.SkillGoTesting}}
-	targets, err := backupTargets(home, "", ScopeGlobal, selection, planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: selection.Components})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, relative := range []string{
-		".kimi-code/AGENTS.md",
-		".kimi/agents/gentleman.yaml",
-		".kimi-code/skills/go-testing/SKILL.md",
-	} {
-		if !containsPath(targets, filepath.Join(home, relative)) {
-			t.Errorf("current-layout Kimi path missing: %s", relative)
-		}
-	}
-	for _, unwanted := range []string{
-		".kimi-code/KIMI.md",
-		".kimi-code/agents/gentleman.yaml",
-		".kimi/KIMI.md",
-		".config/agents/skills/go-testing/SKILL.md",
-	} {
-		if containsPath(targets, filepath.Join(home, unwanted)) {
-			t.Errorf("current-layout Kimi targets must not include path %s", unwanted)
-		}
-	}
-}
-
-func TestComponentPathsContext7KimiIncludesMCPConfig(t *testing.T) {
-	home := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentKimi})
-
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentContext7)
-
-	want := filepath.Join(home, ".kimi", "mcp.json")
-	if !containsPath(paths, want) {
-		t.Fatalf("componentPaths(context7,kimi) missing %q\npaths=%v", want, paths)
-	}
-}
-
-// TestComponentPathsContext7KimiCurrentLayoutUsesKimiCodeMCP verifies that
-// MCP config paths resolve under ~/.kimi-code for the current kimi-code
-// v0.11+ layout (issue #782).
-func TestComponentPathsContext7KimiCurrentLayoutUsesKimiCodeMCP(t *testing.T) {
-	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, ".kimi-code"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	adapters := resolveAdapters([]model.AgentID{model.AgentKimi})
-
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentContext7)
-
-	want := filepath.Join(home, ".kimi-code", "mcp.json")
-	if !containsPath(paths, want) {
-		t.Fatalf("componentPaths(context7,kimi) missing current-layout %q\npaths=%v", want, paths)
 	}
 }
 
@@ -677,34 +548,10 @@ func TestComponentPathsSDDDeclaresNoHooksJSONForClaude(t *testing.T) {
 	}
 }
 
-func TestComponentPathsPermissionsSkipsAgentsWithoutInjectionTarget(t *testing.T) {
-	home := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{
-		model.AgentCursor,
-		model.AgentHermes,
-	})
-
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentPermission)
-
-	for _, adapter := range adapters {
-		unwanted := adapter.SettingsPath(home)
-		if unwanted == "" {
-			continue
-		}
-		if containsPath(paths, unwanted) {
-			t.Fatalf("componentPaths(permissions) must not include unsupported injection path %q\npaths=%v", unwanted, paths)
-		}
-	}
-}
-
 func TestComponentPathsPermissionsIncludesAgentsWithInjectionTarget(t *testing.T) {
 	home := t.TempDir()
 	adapters := resolveAdapters([]model.AgentID{
 		model.AgentClaudeCode,
-		model.AgentClaudeCode,
-		model.AgentKilocode,
-		model.AgentQwenCode,
-		model.AgentVSCodeCopilot,
 	})
 
 	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentPermission)
@@ -714,32 +561,6 @@ func TestComponentPathsPermissionsIncludesAgentsWithInjectionTarget(t *testing.T
 		if !containsPath(paths, want) {
 			t.Fatalf("componentPaths(permissions) missing supported injection path %q\npaths=%v", want, paths)
 		}
-	}
-}
-
-// TestComponentPathsEngramOpenClawUsesCanonicalSettingsPath asserts that the
-// engram component path for OpenClaw always resolves to the canonical
-// ~/.openclaw/openclaw.json and never to a workspace-scoped copy.
-//
-// This is a regression test for issue #522: the verifier used to call
-// SettingsPath(workspaceDir) which produced
-// <workspace>/.openclaw/openclaw.json, causing post-sync verification to
-// fail even when the file at the canonical path existed.
-func TestComponentPathsEngramOpenClawUsesCanonicalSettingsPath(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentOpenClaw})
-
-	paths := componentPathsWithWorkspaceScoped(home, workspace, ScopeGlobal, model.Selection{}, adapters, model.ComponentEngram)
-
-	canonical := filepath.Join(home, ".openclaw", "openclaw.json")
-	if !containsPath(paths, canonical) {
-		t.Fatalf("componentPathsWithWorkspace(engram,openclaw) missing canonical path %q\npaths=%v", canonical, paths)
-	}
-
-	wrongPath := filepath.Join(workspace, ".openclaw", "openclaw.json")
-	if containsPath(paths, wrongPath) {
-		t.Fatalf("componentPathsWithWorkspace(engram,openclaw) must not include workspace-scoped path %q\npaths=%v", wrongPath, paths)
 	}
 }
 
@@ -862,7 +683,7 @@ func TestInstallDeliversRoutingGuidanceWithoutSDDComponent(t *testing.T) {
 }
 
 func TestInstallRetainedAgentsWithoutSDD(t *testing.T) {
-	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentCursor, model.AgentKimi, model.AgentKiroIDE} {
+	for _, agent := range []model.AgentID{model.AgentClaudeCode} {
 		t.Run(string(agent), func(t *testing.T) {
 			home := t.TempDir()
 			selection := model.Selection{Agents: []model.AgentID{agent}}
@@ -968,77 +789,6 @@ func TestInstallRoutingGuidanceSecondRunIsByteIdentical(t *testing.T) {
 // root writes a file the agent never reads (issue #1825). Guidance for these
 // agents therefore resolves against the home directory in every scope, while
 // every other agent keeps its workspace-scoped delivery.
-
-// TestRoutingLegacyTriggerCleanupStripsKilocodeSettings covers the Kilocode
-// branch of the legacy trigger-rule cleanup: Kilo keeps its orchestrator prompt
-// in its own settings document, not in a system prompt file.
-func TestRoutingLegacyTriggerCleanupStripsKilocodeSettings(t *testing.T) {
-	home := t.TempDir()
-	settingsPath := filepath.Join(home, ".config", "kilo", "opencode.json")
-	seeded := filemerge.InjectMarkdownSection("# My own notes\n", "trigger-rules", "Retired WorkRun ceremony\n")
-	payload, err := json.Marshal(map[string]any{
-		"agent": map[string]any{"gentle-orchestrator": map[string]any{"prompt": seeded}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	mustWriteFile(t, settingsPath, payload)
-
-	step := agentRoutingGuidanceStep{
-		id:      "agent-guidance:" + string(model.AgentKilocode),
-		agent:   model.AgentKilocode,
-		homeDir: home,
-		scope:   ScopeGlobal,
-	}
-	if err := step.Run(); err != nil {
-		t.Fatalf("Run() error = %v", err)
-	}
-
-	var settings struct {
-		Agent map[string]struct {
-			Prompt string `json:"prompt"`
-		} `json:"agent"`
-	}
-	if err := json.Unmarshal([]byte(readTextFile(t, settingsPath)), &settings); err != nil {
-		t.Fatalf("decode Kilo settings error = %v", err)
-	}
-	prompt := settings.Agent["gentle-orchestrator"].Prompt
-	if strings.Contains(prompt, "Retired WorkRun ceremony") {
-		t.Fatalf("legacy trigger-rules content survived in the Kilo settings:\n%s", prompt)
-	}
-	if !strings.Contains(prompt, "# My own notes") {
-		t.Fatalf("stripping the legacy section destroyed unmanaged user content:\n%s", prompt)
-	}
-}
-
-func TestRoutingGuidancePathsWorkspaceScopeReportOrchestratorPromptAgentsAtHome(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentClaudeCode, model.AgentKilocode})
-
-	paths := routingGuidancePaths(home, workspace, ScopeWorkspace, adapters)
-
-	for _, want := range []string{
-		filepath.Join(home, ".config", "kilo", "opencode.json"),
-	} {
-		if !containsPath(paths, want) {
-			t.Fatalf("routingGuidancePaths(workspace) missing home settings path %q\npaths=%v", want, paths)
-		}
-	}
-	for _, unwanted := range []string{
-		filepath.Join(workspace, ".config", "kilo", "opencode.json"),
-	} {
-		if containsPath(paths, unwanted) {
-			t.Fatalf("routingGuidancePaths(workspace) reported %q, a path the agent never loads\npaths=%v", unwanted, paths)
-		}
-	}
-
-	// Every other agent keeps its workspace-scoped delivery.
-	claudePrompt := systemPromptFileFor(t, workspace, model.AgentClaudeCode)
-	if !containsPath(paths, claudePrompt) {
-		t.Fatalf("routingGuidancePaths(workspace) lost the workspace-scoped path %q for prompt-file agents\npaths=%v", claudePrompt, paths)
-	}
-}
 
 // ─── Routing guidance is part of the rollback contract ─────────────────────
 //
@@ -1169,7 +919,7 @@ func TestComponentPathsVisualThemesMatchSelectedAdapter(t *testing.T) {
 
 func TestBackupTargetsContainNoDuplicatePaths(t *testing.T) {
 	home := t.TempDir()
-	agentIDs := []model.AgentID{model.AgentClaudeCode, model.AgentKimi}
+	agentIDs := []model.AgentID{model.AgentClaudeCode}
 	selection := model.Selection{
 		Agents:     agentIDs,
 		Components: []model.ComponentID{model.ComponentSDD, model.ComponentEngram, model.ComponentPersona},
@@ -1194,106 +944,6 @@ func assertNoDuplicatePaths(t *testing.T, label string, paths []string) {
 			t.Fatalf("%s returned duplicate path %q\npaths = %v", label, path, paths)
 		}
 		seen[path] = struct{}{}
-	}
-}
-
-// ─── JSONC settings stay JSONC through the legacy trigger-rule cleanup ─────
-//
-// Issue #5035 slice A: cleanup must reuse the JSONC-preserving merge for
-// opencode.jsonc instead of normalizing the whole settings document. Comments
-// and trailing commas around untouched members survive, and documents the
-// JSONC rewrite cannot safely touch are a silent no-op: the cleanup is
-// best-effort and the routing injector that runs immediately after is the
-// fail-closed authority on the same conditions.
-func TestLegacyTriggerCleanupPreservesJSONCCommentsAndTrailingCommas(t *testing.T) {
-	home := t.TempDir()
-	settingsPath := filepath.Join(home, ".config", "opencode", "opencode.jsonc")
-
-	seeded := filemerge.InjectMarkdownSection("# Existing orchestrator policy\n\nHand-written rules that must survive.\n", legacyTriggerRulesSection, "Retired WorkRun ceremony\n")
-	promptJSON, err := json.Marshal(map[string]any{"prompt": seeded})
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := "{\n  // user provider note\n  \"provider\": {\n    \"local\": {\"models\": {\"m\": {},},},\n  },\n  \"theme\": \"default\",\n  \"agent\": {\n    \"gentle-orchestrator\": " + string(promptJSON) + ",\n  },\n}\n"
-	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll(%q) error = %v", filepath.Dir(settingsPath), err)
-	}
-	if err := os.WriteFile(settingsPath, []byte(before), 0o644); err != nil {
-		t.Fatalf("WriteFile(%q) error = %v", settingsPath, err)
-	}
-
-	result, err := stripLegacyTriggerRulesFromOrchestrator(settingsPath)
-	if err != nil {
-		t.Fatalf("stripLegacyTriggerRulesFromOrchestrator error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("cleanup reported no change for a seeded legacy section")
-	}
-
-	after := readTextFile(t, settingsPath)
-	for _, want := range []string{
-		"// user provider note",
-		`"m": {},`,
-		`"theme": "default",`,
-		",\n}",
-	} {
-		if !strings.Contains(after, want) {
-			t.Fatalf("JSONC comment or trailing comma %q was destroyed:\n%s", want, after)
-		}
-	}
-
-	settings, err := filemerge.UnmarshalJSONObject([]byte(after))
-	if err != nil {
-		t.Fatalf("cleaned JSONC no longer parses: %v\n%s", err, after)
-	}
-	prompt := settings["agent"].(map[string]any)["gentle-orchestrator"].(map[string]any)["prompt"].(string)
-	if strings.Contains(prompt, legacyTriggerRulesSection) || strings.Contains(prompt, "Retired WorkRun ceremony") {
-		t.Fatalf("legacy trigger-rules content survived the cleanup:\n%s", prompt)
-	}
-	if !strings.Contains(prompt, "# Existing orchestrator policy") {
-		t.Fatalf("cleanup destroyed unmanaged prompt content:\n%s", prompt)
-	}
-	if provider, ok := settings["provider"].(map[string]any); !ok || provider["local"] == nil {
-		t.Fatalf("untouched provider member was altered: %#v", settings["provider"])
-	}
-}
-
-func TestLegacyTriggerCleanupFailsClosedOnUnsafeJSONC(t *testing.T) {
-	seeded := filemerge.InjectMarkdownSection("# Existing orchestrator policy\n", legacyTriggerRulesSection, "Retired WorkRun ceremony\n")
-	promptJSON, err := json.Marshal(map[string]any{"prompt": seeded})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, tc := range []struct {
-		name, content string
-	}{
-		{"escaped touched key", `{"\u0061gent": {"gentle-orchestrator": ` + string(promptJSON) + `}}`},
-		{"comment inside touched value", `{"agent": {/* user note */ "gentle-orchestrator": ` + string(promptJSON) + `}}`},
-		{"duplicate top-level keys", `{"agent": {"gentle-orchestrator": ` + string(promptJSON) + `}, "theme": 1, "theme": 2}`},
-		{"malformed document", "// interrupted user edit\n{\n  \"agent\": {\n"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
-			settingsPath := filepath.Join(home, ".config", "opencode", "opencode.jsonc")
-			if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-				t.Fatalf("MkdirAll(%q) error = %v", filepath.Dir(settingsPath), err)
-			}
-			if err := os.WriteFile(settingsPath, []byte(tc.content), 0o644); err != nil {
-				t.Fatalf("WriteFile(%q) error = %v", settingsPath, err)
-			}
-
-			result, err := stripLegacyTriggerRulesFromOrchestrator(settingsPath)
-			if err != nil {
-				t.Fatalf("best-effort cleanup returned an error: %v", err)
-			}
-			if result.Changed || len(result.Files) != 0 {
-				t.Fatalf("cleanup reported work for unsafe JSONC: %+v", result)
-			}
-			if got := readTextFile(t, settingsPath); got != tc.content {
-				t.Fatalf("cleanup rewrote unsafe JSONC settings:\n got: %s\nwant: %s", got, tc.content)
-			}
-		})
 	}
 }
 

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
@@ -190,26 +189,14 @@ func TestClaudeModuleDeliveryWindowsHomeBinding(t *testing.T) {
 	}
 }
 
-func TestClaudeModuleDeliveryLeavesDefaultAndOtherAgentsMonolithic(t *testing.T) {
-	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentConductor || agent.ID == model.AgentClaudeCode {
-			continue
-		}
-		home := t.TempDir()
-		plain, err := RoutingPaths(home, agent.ID)
-		opted, optedErr := RoutingPathsWithOptions(home, agent.ID, claudeModuleOptions)
-		if err != nil || optedErr != nil || !reflect.DeepEqual(opted, plain) {
-			t.Fatalf("%s paths with option = %v, %v; want %v, %v", agent.ID, opted, optedErr, plain, err)
-		}
-	}
-
+func TestClaudeModuleDeliveryLeavesDefaultMonolithic(t *testing.T) {
 	home := t.TempDir()
 	corePath := filepath.Join(home, ".claude", "CLAUDE.md")
 	result, err := InjectRoutingWithOptions(home, model.AgentClaudeCode, RoutingOptions{ReviewContract: fakeModuleContract})
 	if err != nil || !reflect.DeepEqual(result.Files, []string{corePath}) {
 		t.Fatalf("default inject = %+v, %v; want only %s", result, err, corePath)
 	}
-	public, err := RenderOrchestratorWithSource(model.AgentClaudeCode, fakeModuleContract, "")
+	public, err := RenderOrchestratorWithSource(model.AgentClaudeCode, fakeModuleContract)
 	if err != nil {
 		t.Fatal(err)
 	}

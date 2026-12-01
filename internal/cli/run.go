@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,8 +17,6 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/cursor"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kimi"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
@@ -267,7 +264,6 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 		CommunityToolsConfigured: true,
 		ClaudeModelAssignments:   claudeLegacyAssignmentsForState(input.Selection.ClaudeModelAssignments, claudePhaseState),
 		ClaudePhaseAssignments:   claudePhaseState,
-		KiroModelAssignments:     kiroAliasesToStrings(input.Selection.KiroModelAssignments),
 		ModelAssignments:         modelAssignmentsToState(input.Selection.ModelAssignments),
 		Persona:                  string(input.Selection.Persona),
 	}
@@ -326,7 +322,6 @@ func mergeFullInstallState(existing, fresh state.InstallState) state.InstallStat
 	merged.Preset, merged.SDDMode, merged.StrictTDD = fresh.Preset, fresh.SDDMode, false
 	merged.CommunityTools, merged.CommunityToolsConfigured = fresh.CommunityTools, fresh.CommunityToolsConfigured
 	merged.ClaudeModelAssignments, merged.ClaudePhaseAssignments = fresh.ClaudeModelAssignments, fresh.ClaudePhaseAssignments
-	merged.KiroModelAssignments = fresh.KiroModelAssignments
 	merged.ModelAssignments, merged.Persona = fresh.ModelAssignments, fresh.Persona
 	return merged
 }
@@ -363,9 +358,6 @@ func mergeExplicitAgentInstallState(homeDir string, newState state.InstallState,
 	if newState.ClaudePhaseAssignments != nil {
 		merged.ClaudePhaseAssignments = newState.ClaudePhaseAssignments
 		merged.ClaudeModelAssignments = nil
-	}
-	if newState.KiroModelAssignments != nil {
-		merged.KiroModelAssignments = newState.KiroModelAssignments
 	}
 	if !merged.SelectionConfigured && newState.SelectionConfigured {
 		// A metadata-only or legacy state has no selection to preserve.
@@ -792,13 +784,6 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 	apply = append(apply, rollbackRestoreStep{id: "apply:rollback-restore", state: r.state, homeDir: r.homeDir, workspaceDir: r.workspaceDir})
 	// Before every prompt writer.
 
-	// Before installing components, ensure modular agents have their system prompt hub.
-	// This ensures that SDD or Engram can inject their modules even if Persona is skipped.
-	for _, agent := range r.resolved.Agents {
-		if agent == model.AgentKimi {
-			apply = append(apply, kimiSystemPromptHubStep{id: "agent:kimi-prompt-hub", homeDir: r.homeDir})
-		}
-	}
 	// One progress step per selected agent; agent config is written by the
 	// component steps below, so the step itself has nothing left to do.
 	for _, agent := range r.resolved.Agents {
@@ -829,8 +814,6 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 		}
 	}
 	apply = append(apply, retiredSDDAssetStepList(retiredSDDAssetSteps("agent:retire-sdd-assets:", r.homeDir, r.workspaceDir, r.scope, r.resolved.Agents, nil, r.state))...)
-	// After the native installer: it rewrites a Gentle-owned v3 Kimi
-	// gentleman.yaml, so the SDD subagents it declared can be retired now.
 	apply = append(apply, retiredSDDAgentSteps("agent:retire-sdd:", r.homeDir, r.scope, r.resolved.Agents, nil, r.state)...)
 
 	// Routing guidance is scheduled per agent and outside the component loop:
@@ -894,7 +877,6 @@ func (s nativeReviewAgentStep) Run() error {
 	res, err := reviewassets.InstallNativeAgents(target, adapter, reviewassets.InstallOptions{
 		ClaudeModelAssignments:    s.selection.ClaudeModelAssignments,
 		ClaudePhaseAssignments:    s.selection.ClaudePhaseAssignments,
-		KiroModelAssignments:      s.selection.KiroModelAssignments,
 		CodeGraphGuidanceMarkdown: nativeReviewCodeGraphGuidanceMarkdown(s.homeDir, s.selection.CommunityTools),
 	})
 	if err != nil {
@@ -911,8 +893,8 @@ func (s nativeReviewAgentStep) Run() error {
 	return nil
 }
 
-// retiredSDDAssetsStep removes the SDD skills, slash commands, workflow,
-// Kimi module, and Claude Code preflight hook earlier
+// retiredSDDAssetsStep removes the SDD skills, slash commands, and Claude Code
+// preflight hook earlier
 // releases installed for one runtime, and the SDD text they left in prompt
 // files routing guidance does not migrate. It reports what it cannot prove it
 // wrote (#5157). The pipeline snapshot captures the same inventory first
@@ -943,8 +925,7 @@ func (s retiredSDDAssetsStep) Run() error {
 
 // retiredSDDAssetSteps resolves where releases installed retired SDD files
 // for the selected runtimes in this scope: the legacyassets inventory under
-// the scoped config root, the Windsurf workflow only in a workspace-scoped
-// run (releases wrote it into the project), and the shared ~/.agents/skills
+// the scoped config root, and the shared ~/.agents/skills
 // root only in a global run on platforms where the generic snapshot owns it.
 func retiredSDDAssetSteps(prefix, homeDir, workspaceDir string, scope InstallScope, agentIDs []model.AgentID, changedFiles *[]string, state *runtimeState) []retiredSDDAssetsStep {
 	var steps []retiredSDDAssetsStep
@@ -952,13 +933,9 @@ func retiredSDDAssetSteps(prefix, homeDir, workspaceDir string, scope InstallSco
 		// A workspace-scoped install wrote these under the workspace too.
 		root := componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)
 		inventory := legacyassets.RetiredSDDInventory(adapter, root)
-		if flows, ok := adapter.(interface{ WorkflowsDir(string) string }); ok && scope == ScopeWorkspace {
-			inventory.Dirs.Workflows = flows.WorkflowsDir(workspaceDir)
-		}
 		// A workspace sync delivers no routing guidance to these runtimes, so
 		// nothing migrates the v3.7.0 SDD block of their project prompt.
-		if scope == ScopeWorkspace && workspaceRoutingGuidanceGlobalOnly(adapter.Agent()) &&
-			!agentguidance.DeliversThroughOrchestratorPrompt(adapter.Agent()) && adapter.SupportsSystemPrompt() {
+		if scope == ScopeWorkspace && workspaceRoutingGuidanceGlobalOnly(adapter.Agent()) && adapter.SupportsSystemPrompt() {
 			prompt := adapter.SystemPromptFile(root)
 			inventory.Blocks = append(inventory.Blocks, legacyassets.SDDPromptFile{Root: filepath.Dir(prompt), Path: prompt})
 		}
@@ -1139,7 +1116,7 @@ func (s agentRoutingGuidanceStep) applyGuidance(adapter agents.Adapter, options 
 	// Strip first: an installation upgraded from an older release still carries
 	// the retired block, and leaving it beside fresh guidance would hand the
 	// agent two conflicting sets of instructions.
-	stripped, err := stripLegacyTriggerRules(targetDir, adapter, options.SettingsPath)
+	stripped, err := stripLegacyTriggerRules(targetDir, adapter)
 	if err != nil {
 		return err
 	}
@@ -1176,22 +1153,8 @@ func (s agentRoutingGuidanceStep) recordChanged(result agentguidance.Result) {
 // Removal reuses filemerge.InjectMarkdownSection with empty content, which is
 // already the defined "delete this section" operation, so no second merge
 // implementation exists that could drift from the injector.
-//
-// settingsPath is the caller-resolved settings authority the routing injector
-// writes (OpenCode's effective loaded file); when empty, orchestrator-prompt
-// adapters keep their targetDir-derived settings path.
-func stripLegacyTriggerRules(targetDir string, adapter agents.Adapter, settingsPath string) (agentguidance.Result, error) {
-	switch {
-	case adapter.Agent() == model.AgentKilocode:
-		if settingsPath == "" {
-			settingsPath = adapter.SettingsPath(targetDir)
-		}
-		return stripLegacyTriggerRulesFromOrchestrator(settingsPath)
-	case adapter.SystemPromptStrategy() == model.StrategyJinjaModules:
-		return removeLegacyTriggerRulesModule(filepath.Join(adapter.GlobalConfigDir(targetDir), legacyTriggerRulesSection+".md"))
-	default:
-		return stripLegacyTriggerRulesFromPrompt(adapter.SystemPromptFile(targetDir))
-	}
+func stripLegacyTriggerRules(targetDir string, adapter agents.Adapter) (agentguidance.Result, error) {
+	return stripLegacyTriggerRulesFromPrompt(adapter.SystemPromptFile(targetDir))
 }
 
 func stripLegacyTriggerRulesFromPrompt(promptPath string) (agentguidance.Result, error) {
@@ -1217,101 +1180,6 @@ func stripLegacyTriggerRulesFromPrompt(promptPath string) (agentguidance.Result,
 		return agentguidance.Result{}, err
 	}
 	return agentguidance.Result{Changed: writeResult.Changed, Files: []string{promptPath}}, nil
-}
-
-// removeLegacyTriggerRulesModule deletes the standalone include module used by
-// Jinja adapters. Their router template includes it with "ignore missing", so
-// deleting the file is exactly the section removal for that strategy.
-func removeLegacyTriggerRulesModule(modulePath string) (agentguidance.Result, error) {
-	if strings.TrimSpace(modulePath) == "" {
-		return agentguidance.Result{}, nil
-	}
-
-	if err := os.Remove(modulePath); err != nil {
-		if os.IsNotExist(err) {
-			return agentguidance.Result{}, nil
-		}
-		return agentguidance.Result{}, fmt.Errorf("remove legacy %q module %q: %w", legacyTriggerRulesSection, modulePath, err)
-	}
-	return agentguidance.Result{Changed: true, Files: []string{modulePath}}, nil
-}
-
-// stripLegacyTriggerRulesFromOrchestrator removes the section from the managed
-// orchestrator prompt inside an agent settings document.
-//
-// Every unexpected shape yields a silent no-op rather than an error: this is
-// best-effort cleanup, and the routing injector that runs immediately after is
-// the fail-closed authority on an unreadable settings document. JSONC settings
-// (opencode.jsonc) are rewritten with the JSONC-preserving merge, so comments
-// and trailing commas around untouched members survive; a JSONC refusal is the
-// same silent no-op, because the injector fails closed on identical conditions.
-func stripLegacyTriggerRulesFromOrchestrator(settingsPath string) (agentguidance.Result, error) {
-	if strings.TrimSpace(settingsPath) == "" {
-		return agentguidance.Result{}, nil
-	}
-
-	raw, err := os.ReadFile(settingsPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return agentguidance.Result{}, nil
-		}
-		return agentguidance.Result{}, fmt.Errorf("read agent settings %q: %w", settingsPath, err)
-	}
-
-	prompt, ok := managedOrchestratorPromptFromSettings(raw)
-	if !ok {
-		return agentguidance.Result{}, nil
-	}
-
-	updated := filemerge.InjectMarkdownSection(prompt, legacyTriggerRulesSection, "")
-	if updated == prompt {
-		return agentguidance.Result{}, nil
-	}
-
-	overlay, err := json.Marshal(map[string]any{
-		"agent": map[string]any{
-			"gentle-orchestrator": map[string]any{"prompt": updated},
-		},
-	})
-	if err != nil {
-		return agentguidance.Result{}, fmt.Errorf("encode legacy %q removal for %q: %w", legacyTriggerRulesSection, settingsPath, err)
-	}
-
-	merged, err := filemerge.MergeJSONObjectsForPath(settingsPath, raw, overlay)
-	if err != nil {
-		if strings.HasSuffix(settingsPath, ".jsonc") {
-			// A JSONC refusal (duplicate keys, an escaped spelling of a touched
-			// key, or comments inside the touched agent value) must leave the
-			// user's document byte-for-byte intact. Cleanup stays best-effort:
-			// the routing injector that runs immediately after fails closed on
-			// the same conditions, so a silent no-op loses nothing.
-			return agentguidance.Result{}, nil
-		}
-		return agentguidance.Result{}, fmt.Errorf("merge legacy %q removal into %q: %w", legacyTriggerRulesSection, settingsPath, err)
-	}
-
-	writeResult, err := filemerge.WriteFileAtomic(settingsPath, merged, filemerge.ExistingFileMode(settingsPath, 0o644))
-	if err != nil {
-		return agentguidance.Result{}, err
-	}
-	return agentguidance.Result{Changed: writeResult.Changed, Files: []string{settingsPath}}, nil
-}
-
-func managedOrchestratorPromptFromSettings(raw []byte) (string, bool) {
-	settings, err := filemerge.UnmarshalJSONObject(raw)
-	if err != nil {
-		return "", false
-	}
-	agentsMap, ok := settings["agent"].(map[string]any)
-	if !ok {
-		return "", false
-	}
-	orchestrator, ok := agentsMap["gentle-orchestrator"].(map[string]any)
-	if !ok {
-		return "", false
-	}
-	prompt, ok := orchestrator["prompt"].(string)
-	return prompt, ok
 }
 
 // publishedGuidanceStep runs a publisher whose output file names depend on
@@ -1527,19 +1395,6 @@ func rollbackRoots(homeDir, workspaceDir string, targets []string) []string {
 	return backup.WithConfigRoots(roots, homeDir, targets)
 }
 
-type kimiSystemPromptHubStep struct {
-	id      string
-	homeDir string
-}
-
-func (s kimiSystemPromptHubStep) ID() string {
-	return s.id
-}
-
-func (s kimiSystemPromptHubStep) Run() error {
-	return kimi.NewAdapter().BootstrapTemplate(s.homeDir)
-}
-
 type componentApplyStep struct {
 	id           string
 	component    model.ComponentID
@@ -1746,7 +1601,7 @@ func (s componentApplyStep) Run() error {
 				installErr = fmt.Errorf("download engram binary: %w", err)
 			} else {
 				// Add the install directory to PATH so subsequent commands
-				// (engram setup, engram.Inject → resolveEngramCommand) can find it.
+				// (engram setup, engram.Inject → preferredStableEngramCommand) can find it.
 				// On Windows this also persists the change to the user registry via PowerShell.
 				binDir := filepath.Dir(binaryPath)
 				if err := addUserPath(binDir); err != nil {
@@ -1864,15 +1719,11 @@ func (s componentApplyStep) Run() error {
 				Version: engramVersion,
 			}
 			var err error
-			if adapter.Agent() == model.AgentOpenClaw {
-				_, err = engram.InjectWithPromptDir(s.homeDir, componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter), adapter)
+			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
+			if s.scope == ScopeWorkspace {
+				_, err = engram.InjectWorkspaceWithOptions(targetDir, adapter, engramOpts)
 			} else {
-				targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
-				if s.scope == ScopeWorkspace {
-					_, err = engram.InjectWorkspaceWithOptions(targetDir, adapter, engramOpts)
-				} else {
-					_, err = engram.InjectWithOptions(targetDir, adapter, engramOpts)
-				}
+				_, err = engram.InjectWithOptions(targetDir, adapter, engramOpts)
 			}
 			if err != nil {
 				return fmt.Errorf("inject engram for %q: %w", adapter.Agent(), err)
@@ -2364,15 +2215,6 @@ func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, sele
 		if component == model.ComponentPersona {
 			plan := persona.ResourcePlanFor(selection.Persona)
 			for _, adapter := range adapters {
-				if adapter.Agent() == model.AgentKilocode {
-					// Persona can merge or clean a managed agent in settings during
-					// install. This is backup-only: ComponentPersona verification
-					// does not promise a settings write for every persona path.
-					path := adapter.SettingsPath(componentPathDirScoped(homeDir, workspaceDir, scope, adapter, model.ComponentPersona))
-					if path != "" {
-						paths[path] = struct{}{}
-					}
-				}
 				if !adapter.SupportsOutputStyles() {
 					continue
 				}
@@ -2565,32 +2407,12 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 				} else {
 					paths = append(paths, adapter.MCPConfigPath(targetDir, "engram"))
 				}
-			case model.StrategyMergeIntoSettings:
-				// MCP settings are always merged into the global config file, not the
-				// workspace-scoped directory. For OpenClaw, SettingsPath(targetDir)
-				// would yield <workspace>/.openclaw/openclaw.json, but engram injection
-				// writes to the canonical ~/.openclaw/openclaw.json (homeDir). Use
-				// homeDir here so the verification path matches the actual write target.
-				if p := adapter.SettingsPath(homeDir); p != "" {
-					paths = append(paths, p)
-				}
-			case model.StrategyMCPConfigFile:
-				if p := adapter.MCPConfigPath(targetDir, "engram"); p != "" {
-					paths = append(paths, p)
-				}
-			case model.StrategyMergeIntoYAML:
-				if p := adapter.MCPConfigPath(targetDir, "engram"); p != "" {
-					paths = append(paths, p)
-				}
 			}
 			if adapter.SystemPromptStrategy() == model.StrategyMarkdownSections {
 				paths = append(paths, adapter.SystemPromptFile(targetDir))
 			}
 		case model.ComponentSDD:
-			// Jinja modular hubs (e.g. Kimi KIMI.md) are appended once below so SDD+Persona
-			// do not duplicate the same system prompt path.
-			if adapter.SupportsSystemPrompt() &&
-				adapter.SystemPromptStrategy() != model.StrategyJinjaModules {
+			if adapter.SupportsSystemPrompt() {
 				paths = append(paths, adapter.SystemPromptFile(targetDir))
 			}
 			if adapter.SupportsSlashCommands() {
@@ -2630,29 +2452,12 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 					break
 				}
 				paths = append(paths, adapter.MCPConfigPath(targetDir, "context7"))
-			case model.StrategyMergeIntoSettings:
-				p := adapter.SettingsPath(targetDir)
-				if p != "" {
-					paths = append(paths, p)
-				}
-			case model.StrategyMCPConfigFile:
-				if p := adapter.MCPConfigPath(targetDir, "context7"); p != "" {
-					paths = append(paths, p)
-				}
-			case model.StrategyMergeIntoYAML:
-				if p := adapter.MCPConfigPath(targetDir, "context7"); p != "" {
-					paths = append(paths, p)
-				}
 			}
 		case model.ComponentPersona:
 			if selection.Persona == model.PersonaCustom {
 				break
 			}
-			if adapter.Agent() == model.AgentOpenClaw {
-				paths = append(paths, filepath.Join(targetDir, "SOUL.md"))
-				break
-			}
-			if adapter.SupportsSystemPrompt() && adapter.SystemPromptStrategy() != model.StrategyJinjaModules {
+			if adapter.SupportsSystemPrompt() {
 				paths = append(paths, adapter.SystemPromptFile(targetDir))
 			}
 			if adapter.SupportsOutputStyles() {
@@ -2678,16 +2483,6 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 			}
 		case model.ComponentClaudeTheme:
 			paths = append(paths, theme.VisualThemePaths(homeDir, adapter)...)
-		}
-	}
-
-	// Always ensure the main system prompt file is included for verification if the agent
-	// supports modular system prompts (like Kimi), even if no specific component
-	// (like Persona) was selected. This prevents false negatives when the skeleton
-	// is bootstrapped but not explicitly owned by any other component path list.
-	for _, adapter := range adapters {
-		if adapter.SystemPromptStrategy() == model.StrategyJinjaModules {
-			paths = append(paths, adapter.SystemPromptFile(homeDir))
 		}
 	}
 
@@ -2727,15 +2522,9 @@ func scopedRoutingGuidanceOptions(homeDir, workspaceDir string, scope InstallSco
 }
 
 // routingGuidanceDir resolves the installation root routing guidance is
-// delivered under. Orchestrator-prompt adapters retain their home-level adapter
-// root for legacy cleanup and ordinary delivery. Every other agent keeps the
-// ordinary scoped resolution. The guidance step and the backup
-// contract both resolve through here so the snapshot cannot drift from what
-// the injector writes.
+// delivered under. The guidance step and the backup contract both resolve
+// through here so the snapshot cannot drift from what the injector writes.
 func routingGuidanceDir(homeDir, workspaceDir string, scope InstallScope, adapter agents.Adapter) string {
-	if agentguidance.DeliversThroughOrchestratorPrompt(adapter.Agent()) {
-		return homeDir
-	}
 	return componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)
 }
 
@@ -2870,26 +2659,6 @@ func runPostApplyVerification(input postApplyVerificationInput) verify.Report {
 				return nil
 			},
 		})
-	}
-
-	if hasComponent(input.Resolved.OrderedComponents, model.ComponentPersona) && input.Selection.Persona != model.PersonaCustom {
-		for _, adapter := range adapters {
-			if adapter.Agent() != model.AgentCursor {
-				continue
-			}
-			targetDir := componentPathDirScoped(input.HomeDir, input.WorkspaceDir, input.Scope, adapter, model.ComponentPersona)
-			path := adapter.SystemPromptFile(targetDir)
-			checks = append(checks, verify.Check{
-				ID: "verify:cursor:rule-activation:" + path, Description: "Cursor rule activates in every conversation",
-				Run: func(context.Context) error {
-					content, err := os.ReadFile(path)
-					if err != nil {
-						return err
-					}
-					return cursor.ValidateRule(content)
-				},
-			})
-		}
 	}
 
 	if hasComponent(input.Resolved.OrderedComponents, model.ComponentEngram) {
@@ -3062,19 +2831,6 @@ func claudePhaseAssignmentsToState(m map[string]model.ClaudePhaseAssignment) map
 			continue
 		}
 		out[k] = state.ClaudePhaseAssignmentState{Model: string(v.Model), Effort: string(v.Effort)}
-	}
-	return out
-}
-
-// kiroAliasesToStrings converts a typed KiroModelAlias map to plain strings
-// for JSON serialisation in state.json.
-func kiroAliasesToStrings(m map[string]model.KiroModelAlias) map[string]string {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make(map[string]string, len(m))
-	for k, v := range m {
-		out[k] = string(v)
 	}
 	return out
 }

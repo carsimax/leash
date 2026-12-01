@@ -9,9 +9,6 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kilocode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/openclaw"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/qwen"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/testenv"
 )
@@ -56,13 +53,10 @@ func TestMain(m *testing.M) {
 	if os.Getenv("GENTLE_AI_TEST_BREW_FIXTURE") == "1" {
 		os.Exit(runPortableBrewFixture())
 	}
-	// Neutralize ambient agent runtime-dir overrides (PI_CODING_AGENT_DIR,
-	// XDG_CONFIG_HOME) before anything else, including before the
-	// stand-in re-exec branch below: this package's catalog.AllAgents() loops
-	// and RunInstall/RunSync calls resolve Pi's config path directly from the
-	// environment, and a developer shell exporting PI_CODING_AGENT_DIR
-	// (Gentle Shell does) would otherwise redirect these tests into the real
-	// ~/.pi regardless of the sandboxed HOME set up below.
+	// Neutralize ambient runtime-dir overrides (XDG_CONFIG_HOME) before
+	// anything else, including before the stand-in re-exec branch below: a
+	// developer shell exporting them would otherwise redirect these tests into
+	// real configuration regardless of the sandboxed HOME set up below.
 	testenv.Isolate()
 	// Subprocess stand-in (#4434 regression): re-executed with the CLI
 	// arguments of an emitted continuation command, this test binary must
@@ -77,9 +71,6 @@ func TestMain(m *testing.M) {
 		}
 		agentPresent := func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
 		claude.LookPathOverride = agentPresent
-		qwen.LookPathOverride = agentPresent
-		kilocode.LookPathOverride = agentPresent
-		openclaw.LookPathOverride = agentPresent
 		// The same routing app.RunArgs performs for the sync subcommand
 		// (internal/app/app.go: cli.RunSync(args[1:]) -- it cannot be imported
 		// here without an import cycle): strip the verb, reject anything else,
@@ -126,9 +117,6 @@ func TestMain(m *testing.M) {
 
 	agentPresent := func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
 	claude.LookPathOverride = agentPresent
-	qwen.LookPathOverride = agentPresent
-	kilocode.LookPathOverride = agentPresent
-	openclaw.LookPathOverride = agentPresent
 
 	// Telemetry hermeticity for the whole binary: countless tests in this
 	// package exercise install/sync/review-outcome code paths that now call

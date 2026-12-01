@@ -10,10 +10,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kiro"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/trae"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/vscode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/windsurf"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 )
@@ -130,10 +126,8 @@ func WithConfigRoots(roots []string, homeDir string, targets []string) []string 
 
 // productConfigDirs returns the product-owned directories Windows backup
 // targets resolve to outside the profile: %APPDATA%\gga (globalBackupTargets
-// records it in every uninstall manifest) and the kiro, Windsurf, VS Code and
-// Trae User folders, each from the GOOS-injectable resolver its adapter writes
-// through. VS Code and Trae honor %APPDATA% only for the real user home, so for
-// any other home their folder resolves inside it and WithConfigRoots skips it.
+// records it in every uninstall manifest), from the GOOS-injectable resolver
+// its writer uses.
 // Elsewhere every target lives under the home root, so there are none and the
 // restore roots stay exactly the caller's.
 func productConfigDirs(homeDir string) []string {
@@ -142,10 +136,6 @@ func productConfigDirs(homeDir string) []string {
 	}
 	dirs := []string{
 		gga.ConfigDir(homeDir, ConfigRootsGOOS),
-		kiro.UserDir(homeDir, ConfigRootsGOOS),
-		windsurf.UserDir(homeDir, ConfigRootsGOOS),
-		vscode.UserDir(homeDir, ConfigRootsGOOS),
-		trae.UserDir(homeDir, ConfigRootsGOOS),
 	}
 	for i, dir := range dirs {
 		dirs[i] = filepath.Clean(dir)

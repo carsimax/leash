@@ -68,7 +68,7 @@ func TestVerifierReviewDueCarriers(t *testing.T) {
 			}
 			snapshots["routing/"+string(a.ID)] = route
 			for _, capability := range []string{"capable", "small"} {
-				body, err := agentguidance.RenderOrchestratorWithSource(a.ID, reviewassets.ReviewExecutionContractFor, capability)
+				body, err := agentguidance.RenderOrchestratorWithSource(a.ID, reviewassets.ReviewExecutionContractFor)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -114,12 +114,6 @@ func TestVerifierReviewDueCarriers(t *testing.T) {
 						variant = "modules"
 					}
 					snapshots["installed/"+string(a.ID)+"/"+variant+"/"+rel] = strings.ReplaceAll(body, root, "<ROOT>")
-				}
-				if a.ID == model.AgentConductor {
-					if len(result.Files) != 0 {
-						t.Fatal("catalog-only runtime wrote guidance")
-					}
-					continue
 				}
 				if !strings.Contains(carrier, route) {
 					t.Fatal("actual carrier does not contain exact public routing output")

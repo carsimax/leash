@@ -1,113 +1,37 @@
 package catalog
 
 import (
-	"strings"
+	"reflect"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-func TestAllAgentsIncludesHermes(t *testing.T) {
+func TestAllAgentsIsClaudeCodeOnly(t *testing.T) {
 	agents := AllAgents()
-
-	for _, agent := range agents {
-		if agent.ID != model.AgentHermes {
-			continue
-		}
-
-		if agent.Name != "Hermes" {
-			t.Fatalf("Hermes Name = %q, want Hermes", agent.Name)
-		}
-
-		if agent.Tier != model.TierFull {
-			t.Fatalf("Hermes Tier = %q, want %q", agent.Tier, model.TierFull)
-		}
-
-		if agent.ConfigPath != "~/.hermes" {
-			t.Fatalf("Hermes ConfigPath = %q, want ~/.hermes", agent.ConfigPath)
-		}
-
-		return
+	if len(agents) != 1 {
+		t.Fatalf("AllAgents() = %v, want only claude-code", agents)
 	}
 
-	t.Fatalf("AllAgents() missing %s", model.AgentHermes)
-}
-
-func TestIsSupportedAgentAcceptsHermes(t *testing.T) {
-	if !IsSupportedAgent(model.AgentHermes) {
-		t.Fatalf("IsSupportedAgent(%q) = false, want true", model.AgentHermes)
+	claude := agents[0]
+	if claude.ID != model.AgentClaudeCode || claude.Name != "Claude Code" || claude.Tier != model.TierFull || claude.ConfigPath != "~/.claude" {
+		t.Fatalf("AllAgents()[0] = %+v, want the Claude Code entry", claude)
+	}
+	if got := MVPAgents(); !reflect.DeepEqual(got, agents) {
+		t.Fatalf("MVPAgents() = %v, want %v", got, agents)
 	}
 }
 
-func TestIsSupportedAgentAcceptsGitHubCopilotCLI(t *testing.T) {
-	if !IsSupportedAgent(model.AgentGitHubCopilotCLI) {
-		t.Fatalf("IsSupportedAgent(%q) = false, want true", model.AgentGitHubCopilotCLI)
+func TestIsSupportedAgentRejectsRetiredAgents(t *testing.T) {
+	if !IsSupportedAgent(model.AgentClaudeCode) {
+		t.Fatalf("IsSupportedAgent(%q) = false, want true", model.AgentClaudeCode)
 	}
-}
-
-func TestAllAgentsIncludesConductor(t *testing.T) {
-	agents := AllAgents()
-
-	for _, agent := range agents {
-		if agent.ID != model.AgentConductor {
-			continue
-		}
-
-		if agent.Name != "Conductor" {
-			t.Fatalf("Conductor Name = %q, want Conductor", agent.Name)
-		}
-
-		if agent.Tier != model.TierFull {
-			t.Fatalf("Conductor Tier = %q, want %q", agent.Tier, model.TierFull)
-		}
-
-		if agent.ConfigPath != "~/.conductor" {
-			t.Fatalf("Conductor ConfigPath = %q, want ~/.conductor", agent.ConfigPath)
-		}
-
-		return
-	}
-
-	t.Fatalf("AllAgents() missing %s", model.AgentConductor)
-}
-
-func TestIsSupportedAgentAcceptsConductor(t *testing.T) {
-	if !IsSupportedAgent(model.AgentConductor) {
-		t.Fatalf("IsSupportedAgent(%q) = false, want true", model.AgentConductor)
-	}
-}
-
-// TestConductorReviewNoteDocumentsInheritance pins the review-screen note for
-// Conductor: the note must say Conductor workspaces inherit Claude Code
-// configuration and that no Conductor-specific files are written.
-func TestConductorReviewNoteDocumentsInheritance(t *testing.T) {
-	for _, agent := range AllAgents() {
-		if agent.ID != model.AgentConductor {
-			continue
-		}
-		for _, required := range []string{
-			"inherit Claude Code configuration",
-			"no Conductor-specific files",
-		} {
-			if !strings.Contains(agent.ReviewNote, required) {
-				t.Fatalf("Conductor ReviewNote = %q, want it to mention %q", agent.ReviewNote, required)
-			}
-		}
-		return
-	}
-	t.Fatalf("AllAgents() missing %s", model.AgentConductor)
-}
-
-// TestOnlyConductorCarriesAReviewNote guards the review screen against
-// surfacing notes for unrelated agents: every writable agent must ship
-// without one.
-func TestOnlyConductorCarriesAReviewNote(t *testing.T) {
-	for _, agent := range AllAgents() {
-		if agent.ID == model.AgentConductor {
-			continue
-		}
-		if agent.ReviewNote != "" {
-			t.Fatalf("agent %q carries an unexpected review note %q", agent.ID, agent.ReviewNote)
+	for _, id := range []string{
+		"cursor", "kiro-ide", "kimi", "qwen-code", "windsurf", "kilocode",
+		"vscode-copilot", "github-copilot-cli", "openclaw", "trae-ide", "hermes", "conductor",
+	} {
+		if IsSupportedAgent(model.AgentID(id)) {
+			t.Fatalf("IsSupportedAgent(%q) = true, want false", id)
 		}
 	}
 }

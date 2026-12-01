@@ -40,30 +40,11 @@ type moduleVariantInput struct {
 	id         string
 	agent      model.AgentID
 	capability string
-	// kimiCurrent pre-creates ~/.kimi-code so install selects the flattened
-	// AGENTS.md hub instead of the legacy Jinja router.
-	kimiCurrent bool
-	asset       string
+	asset      string
 }
 
 var moduleVariantInputs = []moduleVariantInput{
 	{id: "claude-code", agent: model.AgentClaudeCode, asset: "claude/orchestrator.md"},
-	{id: "kilocode", agent: model.AgentKilocode, asset: "opencode/orchestrator.md"},
-	{id: "cursor", agent: model.AgentCursor, asset: "cursor/orchestrator.md"},
-	{id: "windsurf", agent: model.AgentWindsurf, asset: "windsurf/orchestrator.md"},
-	{id: "kimi/legacy", agent: model.AgentKimi, asset: "kimi/orchestrator.md"},
-	{id: "kimi/current", agent: model.AgentKimi, kimiCurrent: true, asset: "kimi/orchestrator.md"},
-	{id: "qwen-code", agent: model.AgentQwenCode, asset: "qwen/orchestrator.md"},
-	{id: "kiro-ide", agent: model.AgentKiroIDE, asset: "kiro/orchestrator.md"},
-	{id: "hermes", agent: model.AgentHermes, asset: "hermes/orchestrator.md"},
-	{id: "vscode-copilot/capable", agent: model.AgentVSCodeCopilot, asset: "generic/orchestrator.md"},
-	{id: "vscode-copilot/small", agent: model.AgentVSCodeCopilot, capability: "small", asset: "generic/orchestrator.md"},
-	{id: "openclaw/capable", agent: model.AgentOpenClaw, asset: "generic/orchestrator.md"},
-	{id: "openclaw/small", agent: model.AgentOpenClaw, capability: "small", asset: "generic/orchestrator.md"},
-	{id: "trae-ide/capable", agent: model.AgentTrae, asset: "generic/orchestrator.md"},
-	{id: "trae-ide/small", agent: model.AgentTrae, capability: "small", asset: "generic/orchestrator.md"},
-	{id: "github-copilot-cli/capable", agent: model.AgentGitHubCopilotCLI, asset: "generic/orchestrator.md"},
-	{id: "github-copilot-cli/small", agent: model.AgentGitHubCopilotCLI, capability: "small", asset: "generic/orchestrator.md"},
 }
 
 type moduleVariant struct {
@@ -97,14 +78,8 @@ func sha256Hex(content string) string {
 func installedFiles(t *testing.T, input moduleVariantInput) []installedGuidance {
 	t.Helper()
 	root := t.TempDir()
-	if input.kimiCurrent {
-		if err := os.MkdirAll(filepath.Join(root, ".kimi-code"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
 	result, err := agentguidance.InjectRoutingWithOptions(root, input.agent, agentguidance.RoutingOptions{
-		OrchestratorCapability: input.capability,
-		ReviewContract:         reviewassets.ReviewExecutionContractFor,
+		ReviewContract: reviewassets.ReviewExecutionContractFor,
 	})
 	if err != nil {
 		t.Fatalf("InjectRoutingWithOptions(%s) error = %v", input.id, err)
@@ -116,18 +91,6 @@ func installedFiles(t *testing.T, input moduleVariantInput) []installedGuidance 
 			t.Fatal(err)
 		}
 		content, rel := string(raw), filepath.ToSlash(strings.TrimPrefix(file, root))
-		if agentguidance.DeliversThroughOrchestratorPrompt(input.agent) {
-			var settings struct {
-				Agent map[string]struct {
-					Prompt string `json:"prompt"`
-				} `json:"agent"`
-			}
-			if err := json.Unmarshal(raw, &settings); err != nil {
-				t.Fatalf("decode %s settings: %v", input.id, err)
-			}
-			content = settings.Agent["gentle-orchestrator"].Prompt
-			rel += "#agent." + "gentle-orchestrator" + ".prompt"
-		}
 		content = strings.ReplaceAll(content, root, "~")
 		files = append(files, installedGuidance{Path: "~" + rel, Bytes: len(content), SHA256: sha256Hex(content)})
 	}
@@ -148,7 +111,7 @@ func TestOrchestratorModuleBaseline(t *testing.T) {
 	var order []string
 	for _, input := range moduleVariantInputs {
 		t.Run(input.id, func(t *testing.T) {
-			rendered, err := agentguidance.RenderOrchestratorWithSource(input.agent, reviewassets.ReviewExecutionContractFor, input.capability)
+			rendered, err := agentguidance.RenderOrchestratorWithSource(input.agent, reviewassets.ReviewExecutionContractFor)
 			if err != nil {
 				t.Fatalf("RenderOrchestratorWithSource(%s) error = %v", input.id, err)
 			}
@@ -199,15 +162,13 @@ func TestOrchestratorModuleBaseline(t *testing.T) {
 		t.Fatalf("partial matrix: %d of %d variants ran; run the whole TestOrchestratorModuleBaseline without a subtest filter", len(order), len(moduleVariantInputs))
 	}
 
-	// Every non-Pi runtime with a guidance target and every orchestrator asset
-	// is characterized. Pi's prompt is owned by Gentle Shell and Conductor is
-	// catalog-only, so neither renders an orchestrator here.
+	// Every runtime and every orchestrator asset is characterized.
 	agentsSeen, assetsSeen := map[model.AgentID]bool{}, map[string]bool{}
 	for _, input := range moduleVariantInputs {
 		agentsSeen[input.agent], assetsSeen[input.asset] = true, true
 	}
 	for _, agent := range catalog.AllAgents() {
-		if agent.ID != model.AgentConductor && !agentsSeen[agent.ID] {
+		if !agentsSeen[agent.ID] {
 			t.Errorf("runtime %q has no baseline variant", agent.ID)
 		}
 	}
@@ -218,20 +179,6 @@ func TestOrchestratorModuleBaseline(t *testing.T) {
 		return err
 	}); err != nil {
 		t.Fatal(err)
-	}
-
-	// Variant relationships the module split must keep observable.
-	if renders["opencode/unknown"] != renders["opencode/v1"] {
-		t.Error("an unknown OpenCode version no longer renders the v1 contract")
-	}
-	if renders["opencode/v2"] == renders["opencode/v1"] || !strings.Contains(renders["opencode/v2"], "`subagent`") {
-		t.Error("OpenCode v2 no longer binds the review contract to its own tool names")
-	}
-	for _, agent := range []string{"vscode-copilot", "openclaw", "trae-ide", "github-copilot-cli"} {
-		capable, small := renders[agent+"/capable"], renders[agent+"/small"]
-		if capable == small || strings.Contains(capable, "(Small Model)") || !strings.Contains(small, "(Small Model)") {
-			t.Errorf("%s does not keep distinct capable and small generic variants", agent)
-		}
 	}
 
 	if t.Failed() {

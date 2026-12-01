@@ -5,13 +5,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 )
 
-// The docs inventory includes every catalog agent, Conductor too: docs/agents.md
-// lists it as detection/catalog-only, and the README badge counts it.
+// The docs inventory includes every catalog agent.
 
 func readRepoDoc(t *testing.T, name string) string {
 	t.Helper()
@@ -77,28 +75,6 @@ func TestAgentsDocMatchesCatalog(t *testing.T) {
 
 	if len(missing) > 0 || len(extra) > 0 {
 		t.Errorf("docs/agents.md agent table drifted from catalog allAgents\nmissing from docs: %v\nnot in catalog: %v", missing, extra)
-	}
-}
-
-func TestReadmeAgentsBadgeMatchesCatalog(t *testing.T) {
-	readme := readRepoDoc(t, "README.md")
-	want := len(AllAgents())
-
-	for _, check := range []struct {
-		label string
-		re    *regexp.Regexp
-	}{
-		{"badge URL", regexp.MustCompile(`img\.shields\.io/badge/agents-(\d+)-`)},
-		{"badge alt text", regexp.MustCompile(`alt="(\d+) agents"`)},
-	} {
-		match := check.re.FindStringSubmatch(readme)
-		if match == nil {
-			t.Errorf("README.md: agents %s not found (pattern %s)", check.label, check.re)
-			continue
-		}
-		if got, _ := strconv.Atoi(match[1]); got != want {
-			t.Errorf("README.md: agents %s says %d, catalog has %d agents", check.label, got, want)
-		}
 	}
 }
 

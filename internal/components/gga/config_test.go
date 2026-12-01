@@ -34,8 +34,8 @@ func TestProviderForAgents(t *testing.T) {
 			want:   "",
 		},
 		{
-			name:   "cursor only has no mapping",
-			agents: []model.AgentID{model.AgentCursor},
+			name:   "unmapped agent only has no mapping",
+			agents: []model.AgentID{unmappedAgent},
 			want:   "",
 		},
 	}
@@ -416,3 +416,6 @@ func TestPostInstallMessages(t *testing.T) {
 		t.Error("second message should mention AGENTS.md")
 	}
 }
+
+// unmappedAgent stands for any agent with no GGA provider mapping.
+const unmappedAgent model.AgentID = "unmapped-agent"

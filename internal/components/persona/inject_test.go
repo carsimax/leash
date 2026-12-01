@@ -11,21 +11,11 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/hermes"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kilocode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kimi"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/openclaw"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-func claudeAdapter() agents.Adapter   { return claude.NewAdapter() }
-func hermesAdapter() agents.Adapter   { return hermes.NewAdapter() }
-func kimiAdapter() agents.Adapter     { return kimi.NewAdapter() }
-func kilocodeAdapter() agents.Adapter { return kilocode.NewAdapter() }
-func openclawAdapter() agents.Adapter { return openclaw.NewAdapter() }
+func claudeAdapter() agents.Adapter { return claude.NewAdapter() }
 
 var claudeOutputStyleLanguageGuardrails = []string{
 	"Determine the reply language from the latest actual user request",
@@ -100,83 +90,6 @@ func TestInjectClaudeGentlemanWritesSectionWithRealContent(t *testing.T) {
 	}
 	if !strings.Contains(text, "Persona Voice") {
 		t.Fatal("CLAUDE.md residual persona section missing the 'Persona Voice' pointer to the output style")
-	}
-}
-
-func TestInjectKimiGentlemanIncludesProjectInstructionsAndLoadedSkills(t *testing.T) {
-	home := t.TempDir()
-
-	result, err := Inject(home, kimiAdapter(), model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject(kimi) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatal("Inject(kimi) changed = false")
-	}
-
-	// KIMI.md should be the static Jinja template (includes + variable placeholders).
-	templatePath := filepath.Join(home, ".kimi", "KIMI.md")
-	content, err := os.ReadFile(templatePath)
-	if err != nil {
-		t.Fatalf("ReadFile(%q) error = %v", templatePath, err)
-	}
-
-	text := string(content)
-	if !strings.Contains(text, `{% include "output-style.md"`) {
-		t.Fatal("KIMI.md template missing {% include \"output-style.md\" %}")
-	}
-	if !strings.Contains(text, "${KIMI_AGENTS_MD}") {
-		t.Fatal("KIMI.md missing ${KIMI_AGENTS_MD} for project AGENTS.md parity")
-	}
-	if !strings.Contains(text, "${KIMI_SKILLS}") {
-		t.Fatal("KIMI.md missing ${KIMI_SKILLS} for loaded-skills parity")
-	}
-
-	// output-style.md module should contain the Gentleman style content.
-	outputStylePath := filepath.Join(home, ".kimi", "output-style.md")
-	styleContent, err := os.ReadFile(outputStylePath)
-	if err != nil {
-		t.Fatalf("ReadFile(%q) error = %v", outputStylePath, err)
-	}
-	if !strings.Contains(string(styleContent), "Gentleman Output Style") {
-		t.Fatal("output-style.md missing Gentleman Output Style content")
-	}
-	assertLanguageGuardrails(t, string(styleContent),
-		[]string{
-			"Always match the user's current language in your reply.",
-			"Do not drift into another language because of persona wording, examples, or stylistic momentum.",
-			// Decision 4/JD-013: merged bullet replaces the old verbatim wording.
-			"keep the full reply in natural English with the same warm energy",
-		},
-		[]string{
-			"### Spanish Input → Rioplatense Spanish (voseo)",
-			`Use naturally: "Bien"`,
-			`Use naturally: "Here's the thing"`,
-		},
-	)
-
-	// persona.md module should exist and be the residual — tone/language now
-	// lives exclusively in the reconciled output-style.md module checked above.
-	personaPath := filepath.Join(home, ".kimi", "persona.md")
-	personaFileBytes, err := os.ReadFile(personaPath)
-	if err != nil {
-		t.Fatalf("persona.md not written: %v", err)
-	}
-	personaText := string(personaFileBytes)
-	if !strings.Contains(personaText, "## Rules") {
-		t.Fatal("Kimi persona.md residual missing '## Rules'")
-	}
-	if !strings.Contains(personaText, "Persona Voice") {
-		t.Fatal("Kimi persona.md residual missing the 'Persona Voice' pointer to output-style.md")
-	}
-	for _, banned := range []string{
-		"Match the user's current language in your REPLY ONLY",
-		"Rioplatense",
-		"## Personality",
-	} {
-		if strings.Contains(personaText, banned) {
-			t.Fatalf("Kimi persona.md residual should not contain tone/language content %q", banned)
-		}
 	}
 }
 
@@ -446,234 +359,6 @@ func TestInjectCustomClaudeDoesNothing(t *testing.T) {
 	}
 }
 
-func TestInjectOpenClawWritesPersonaToWorkspaceSoulAndNotAgents(t *testing.T) {
-	workspace := t.TempDir()
-	adapter := openclawAdapter()
-	agentsPath := filepath.Join(workspace, "AGENTS.md")
-	if err := os.WriteFile(agentsPath, []byte("# Existing agent protocols\n\nKeep SDD here.\n"), 0o644); err != nil {
-		t.Fatalf("WriteFile(AGENTS.md) error = %v", err)
-	}
-
-	result, err := Inject(workspace, adapter, model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject(openclaw) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatal("Inject(openclaw) changed = false")
-	}
-
-	soulPath := filepath.Join(workspace, "SOUL.md")
-	soulContent, err := os.ReadFile(soulPath)
-	if err != nil {
-		t.Fatalf("ReadFile(SOUL.md) error = %v", err)
-	}
-	soulText := string(soulContent)
-	if !strings.Contains(soulText, "<!-- gentle-ai:persona -->") {
-		t.Fatalf("SOUL.md missing managed persona marker; got:\n%s", soulText)
-	}
-	if !strings.Contains(soulText, "Senior Architect") {
-		t.Fatalf("SOUL.md missing real persona content; got:\n%s", soulText)
-	}
-	if !strings.Contains(soulText, "Match the user's current language in your REPLY ONLY") {
-		t.Fatalf("SOUL.md missing persona language guardrail; got:\n%s", soulText)
-	}
-
-	agentsContent, err := os.ReadFile(agentsPath)
-	if err != nil {
-		t.Fatalf("ReadFile(AGENTS.md) error = %v", err)
-	}
-	agentsText := string(agentsContent)
-	if !strings.Contains(agentsText, "Keep SDD here.") {
-		t.Fatalf("AGENTS.md user protocol content was modified; got:\n%s", agentsText)
-	}
-	if strings.Contains(agentsText, "<!-- gentle-ai:persona -->") || strings.Contains(agentsText, "Senior Architect") {
-		t.Fatalf("OpenClaw persona must not be written to AGENTS.md; got:\n%s", agentsText)
-	}
-}
-
-func TestInjectOpenClawSoulPersonaIsIdempotentAndPreservesUserContent(t *testing.T) {
-	workspace := t.TempDir()
-	soulPath := filepath.Join(workspace, "SOUL.md")
-	if err := os.WriteFile(soulPath, []byte("# Custom soul\n\nKeep my tone note.\n"), 0o644); err != nil {
-		t.Fatalf("WriteFile(SOUL.md) error = %v", err)
-	}
-
-	adapter := openclawAdapter()
-	first, err := Inject(workspace, adapter, model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject(openclaw) first error = %v", err)
-	}
-	if !first.Changed {
-		t.Fatal("Inject(openclaw) first changed = false")
-	}
-	second, err := Inject(workspace, adapter, model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject(openclaw) second error = %v", err)
-	}
-	if second.Changed {
-		t.Fatal("OpenClaw SOUL.md persona injection should be idempotent")
-	}
-
-	content, err := os.ReadFile(soulPath)
-	if err != nil {
-		t.Fatalf("ReadFile(SOUL.md) error = %v", err)
-	}
-	text := string(content)
-	if !strings.Contains(text, "Keep my tone note.") {
-		t.Fatalf("SOUL.md user content was lost; got:\n%s", text)
-	}
-	if count := strings.Count(text, "<!-- gentle-ai:persona -->"); count != 1 {
-		t.Fatalf("SOUL.md has %d persona markers, want exactly 1", count)
-	}
-}
-
-func TestInjectOpenClawRejectsAmbiguousWorkspacePath(t *testing.T) {
-	cwd := t.TempDir()
-	t.Chdir(cwd)
-
-	result, err := Inject("", openclawAdapter(), model.PersonaGentleman)
-	if err == nil {
-		t.Fatalf("Inject(openclaw, empty workspace) error = nil, want deterministic ambiguity error; result=%+v", result)
-	}
-	if _, statErr := os.Stat(filepath.Join(cwd, "SOUL.md")); !os.IsNotExist(statErr) {
-		t.Fatalf("ambiguous OpenClaw workspace must not create relative SOUL.md; stat err=%v", statErr)
-	}
-	if _, statErr := os.Stat(filepath.Join(cwd, "AGENTS.md")); !os.IsNotExist(statErr) {
-		t.Fatalf("ambiguous OpenClaw workspace must not create relative AGENTS.md; stat err=%v", statErr)
-	}
-}
-
-func TestInjectKimiNeutralWritesMeaningfulOutputStyle(t *testing.T) {
-	home := t.TempDir()
-
-	result, err := Inject(home, kimiAdapter(), model.PersonaNeutral)
-	if err != nil {
-		t.Fatalf("Inject(kimi neutral) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatal("Inject(kimi neutral) changed = false")
-	}
-
-	outputStylePath := filepath.Join(home, ".kimi", "output-style.md")
-	content, err := os.ReadFile(outputStylePath)
-	if err != nil {
-		t.Fatalf("ReadFile(%q) error = %v", outputStylePath, err)
-	}
-	text := string(content)
-	if strings.TrimSpace(text) == "" {
-		t.Fatal("Kimi neutral output-style.md is empty")
-	}
-	for _, want := range []string{"Neutral Output Style", "minimum useful response", "Generated technical artifacts default to English"} {
-		if !strings.Contains(text, want) {
-			t.Fatalf("Kimi neutral output-style.md missing %q; got:\n%s", want, text)
-		}
-	}
-	if strings.Contains(text, "Rioplatense") || strings.Contains(text, "voseo") {
-		t.Fatalf("Kimi neutral output-style.md contains regional wording:\n%s", text)
-	}
-}
-
-func TestInjectForSyncNeutralCleansOnlyGentlemanAgent(t *testing.T) {
-	for _, tc := range []struct {
-		name        string
-		adapter     agents.Adapter
-		settingsRel string
-	}{
-		{name: "kilocode", adapter: kilocodeAdapter(), settingsRel: filepath.Join(".config", "kilo", "opencode.json")},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
-			settingsPath := filepath.Join(home, tc.settingsRel)
-			if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-				t.Fatalf("MkdirAll() error = %v", err)
-			}
-			existing := `{"agent":{"gentleman":{"mode":"primary"},"custom":{"mode":"primary"}},"theme":"dark"}`
-			if err := os.WriteFile(settingsPath, []byte(existing), 0o644); err != nil {
-				t.Fatalf("WriteFile(settings) error = %v", err)
-			}
-
-			result, err := InjectForSync(home, tc.adapter, model.PersonaNeutral)
-			if err != nil {
-				t.Fatalf("InjectForSync() error = %v", err)
-			}
-			if !result.Changed {
-				t.Fatal("InjectForSync() changed = false, want cleanup change")
-			}
-
-			content, err := os.ReadFile(settingsPath)
-			if err != nil {
-				t.Fatalf("ReadFile(settings) error = %v", err)
-			}
-			var root map[string]any
-			if err := json.Unmarshal(content, &root); err != nil {
-				t.Fatalf("Unmarshal(settings) error = %v", err)
-			}
-			agentMap, ok := root["agent"].(map[string]any)
-			if !ok {
-				t.Fatalf("settings lost agent object: %s", string(content))
-			}
-			if _, exists := agentMap["gentleman"]; exists {
-				t.Fatalf("settings still has agent.gentleman: %s", string(content))
-			}
-			if _, exists := agentMap["custom"]; !exists {
-				t.Fatalf("settings lost agent.custom sibling: %s", string(content))
-			}
-			if got, want := root["theme"], "dark"; got != want {
-				t.Fatalf("settings theme = %q, want %q", got, want)
-			}
-		})
-	}
-}
-
-func TestInjectVSCodeNeutralPreservesManagedSections(t *testing.T) {
-	home := t.TempDir()
-
-	vscodeAdapter, err := agents.NewAdapter("vscode-copilot")
-	if err != nil {
-		t.Fatalf("NewAdapter(vscode-copilot) error = %v", err)
-	}
-
-	_, err = Inject(home, vscodeAdapter, model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject(gentleman) error = %v", err)
-	}
-
-	path := vscodeAdapter.SystemPromptFile(home)
-
-	existing, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-	withSections := string(existing) + "\n\n<!-- gentle-ai:sdd-orchestrator -->\nSDD content\n<!-- /gentle-ai:sdd-orchestrator -->\n"
-	if err := os.WriteFile(path, []byte(withSections), 0o644); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	_, err = Inject(home, vscodeAdapter, model.PersonaNeutral)
-	if err != nil {
-		t.Fatalf("Inject(neutral) error = %v", err)
-	}
-
-	content, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("ReadFile() after neutral error = %v", err)
-	}
-	text := string(content)
-
-	if !strings.Contains(text, "Senior Architect") {
-		t.Fatal("instructions file missing neutral persona content")
-	}
-	if strings.Contains(text, "Rioplatense") {
-		t.Fatal("instructions file has Rioplatense language in neutral persona")
-	}
-	if !strings.Contains(text, "<!-- gentle-ai:sdd-orchestrator -->") {
-		t.Fatal("instructions file lost SDD section after switching to neutral persona")
-	}
-	if !strings.Contains(text, "---\nname:") {
-		t.Fatal("instructions file lost YAML frontmatter")
-	}
-}
-
 func TestInjectNeutralPreservesWhenMarkerAtByteZero(t *testing.T) {
 	home := t.TempDir()
 
@@ -785,157 +470,6 @@ func TestInjectClaudeIsIdempotent(t *testing.T) {
 	}
 	if second.Changed {
 		t.Fatalf("Inject() second changed = true")
-	}
-}
-
-func TestInjectWindsurfIsIdempotent(t *testing.T) {
-	home := t.TempDir()
-
-	windsurfAdapter, err := agents.NewAdapter("windsurf")
-	if err != nil {
-		t.Fatalf("NewAdapter(windsurf) error = %v", err)
-	}
-
-	first, err := Inject(home, windsurfAdapter, model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject() first error = %v", err)
-	}
-	if !first.Changed {
-		t.Fatalf("Inject() first changed = false")
-	}
-
-	promptPath := windsurfAdapter.SystemPromptFile(home)
-	contentAfterFirst, err := os.ReadFile(promptPath)
-	if err != nil {
-		t.Fatalf("ReadFile() after first inject error = %v", err)
-	}
-
-	second, err := Inject(home, windsurfAdapter, model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject() second error = %v", err)
-	}
-	if second.Changed {
-		t.Fatalf("Inject() second changed = true — persona was duplicated in global_rules.md")
-	}
-
-	contentAfterSecond, err := os.ReadFile(promptPath)
-	if err != nil {
-		t.Fatalf("ReadFile() after second inject error = %v", err)
-	}
-
-	if string(contentAfterFirst) != string(contentAfterSecond) {
-		t.Fatal("global_rules.md content changed on second inject — persona was duplicated")
-	}
-}
-
-func TestInjectCursorGentlemanWritesRulesFileWithRealContent(t *testing.T) {
-	home := t.TempDir()
-
-	cursorAdapter, err := agents.NewAdapter("cursor")
-	if err != nil {
-		t.Fatalf("NewAdapter(cursor) error = %v", err)
-	}
-
-	result, injectErr := Inject(home, cursorAdapter, model.PersonaGentleman)
-	if injectErr != nil {
-		t.Fatalf("Inject(cursor) error = %v", injectErr)
-	}
-
-	if !result.Changed {
-		t.Fatalf("Inject(cursor, gentleman) changed = false")
-	}
-
-	// Verify the generic persona content was used — not just neutral one-liner.
-	path := filepath.Join(home, ".cursor", "rules", "gentle-ai.mdc")
-	content, readErr := os.ReadFile(path)
-	if readErr != nil {
-		t.Fatalf("ReadFile(%q) error = %v", path, readErr)
-	}
-
-	text := string(content)
-	if !strings.Contains(text, "Senior Architect") {
-		t.Fatal("Cursor persona missing 'Senior Architect' — got neutral fallback instead of generic persona")
-	}
-	if !strings.Contains(text, "Contextual Skill Loading") {
-		t.Fatal("Cursor persona missing contextual skill loading directive")
-	}
-}
-
-func TestInjectVSCodeGentlemanWritesInstructionsFile(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-
-	vscodeAdapter, err := agents.NewAdapter("vscode-copilot")
-	if err != nil {
-		t.Fatalf("NewAdapter(vscode-copilot) error = %v", err)
-	}
-
-	result, injectErr := Inject(home, vscodeAdapter, model.PersonaGentleman)
-	if injectErr != nil {
-		t.Fatalf("Inject(vscode) error = %v", injectErr)
-	}
-
-	if !result.Changed {
-		t.Fatal("Inject(vscode, gentleman) changed = false")
-	}
-
-	path := vscodeAdapter.SystemPromptFile(home)
-	content, readErr := os.ReadFile(path)
-	if readErr != nil {
-		t.Fatalf("ReadFile(%q) error = %v", path, readErr)
-	}
-
-	text := string(content)
-	if !strings.Contains(text, "applyTo: \"**\"") {
-		t.Fatal("VS Code instructions file missing YAML frontmatter applyTo pattern")
-	}
-	if !strings.Contains(text, "Senior Architect") {
-		t.Fatal("VS Code persona missing 'Senior Architect'")
-	}
-}
-
-// TestInjectVSCodeReplacesRetiredSDDFrontmatter covers upgrades from releases
-// whose instructions frontmatter advertised SDD orchestration: sync rewrites
-// the Gentle-owned frontmatter for both personas and keeps managed sections.
-func TestInjectVSCodeReplacesRetiredSDDFrontmatter(t *testing.T) {
-	const legacyFrontmatter = "---\nname: Gentle AI Persona\ndescription: Teaching-oriented persona with SDD orchestration and Engram protocol\napplyTo: \"**\"\n---\n\n"
-	const managed = "<!-- gentle-ai:engram-protocol -->\nMemory protocol.\n<!-- /gentle-ai:engram-protocol -->\n"
-	for _, persona := range []model.PersonaID{model.PersonaGentleman, model.PersonaNeutral} {
-		t.Run(string(persona), func(t *testing.T) {
-			home := t.TempDir()
-			t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-			vscodeAdapter, err := agents.NewAdapter("vscode-copilot")
-			if err != nil {
-				t.Fatalf("NewAdapter(vscode-copilot) error = %v", err)
-			}
-			path := vscodeAdapter.SystemPromptFile(home)
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			legacy := legacyFrontmatter + "## Personality\n\nSenior Architect mentor persona.\n\n" + managed
-			if err := os.WriteFile(path, []byte(legacy), 0o644); err != nil {
-				t.Fatal(err)
-			}
-
-			if _, err := Inject(home, vscodeAdapter, persona); err != nil {
-				t.Fatalf("Inject(%s) error = %v", persona, err)
-			}
-
-			content, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			text := string(content)
-			if strings.Contains(strings.ToLower(text), "sdd") {
-				t.Fatalf("upgraded instructions file still mentions SDD:\n%s", text)
-			}
-			if !strings.HasPrefix(text, "---\nname: Gentle AI Persona\ndescription: Teaching-oriented persona with ODD orchestration and Engram protocol\n") {
-				t.Fatalf("upgraded instructions file lacks current frontmatter:\n%s", text)
-			}
-			if persona == model.PersonaNeutral && !strings.Contains(text, managed) {
-				t.Fatalf("neutral upgrade lost managed section:\n%s", text)
-			}
-		})
 	}
 }
 
@@ -1118,85 +652,6 @@ func TestInjectClaudeHealDoesNotTouchNonPersonaContent(t *testing.T) {
 
 // --- Auto-heal tests: VSCode stale legacy path cleanup ---
 
-func TestInjectVSCodeCleansLegacyGitHubPersonaFile(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-
-	// Plant an old-style Gentleman persona file at the legacy path.
-	legacyPath := filepath.Join(home, ".github", "copilot-instructions.md")
-	if err := os.MkdirAll(filepath.Dir(legacyPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll error = %v", err)
-	}
-	// Old installer wrote raw persona content without YAML frontmatter.
-	oldContent := "## Personality\n\nSenior Architect, 15+ years experience.\n"
-	if err := os.WriteFile(legacyPath, []byte(oldContent), 0o644); err != nil {
-		t.Fatalf("WriteFile error = %v", err)
-	}
-
-	vscodeAdapter, err := agents.NewAdapter("vscode-copilot")
-	if err != nil {
-		t.Fatalf("NewAdapter(vscode-copilot) error = %v", err)
-	}
-
-	result, injectErr := Inject(home, vscodeAdapter, model.PersonaGentleman)
-	if injectErr != nil {
-		t.Fatalf("Inject(vscode) error = %v", injectErr)
-	}
-	if !result.Changed {
-		t.Fatal("Inject(vscode) should report changed (legacy cleanup + new file write)")
-	}
-
-	// Legacy file must be gone.
-	if _, statErr := os.Stat(legacyPath); !os.IsNotExist(statErr) {
-		t.Fatal("legacy ~/.github/copilot-instructions.md was NOT removed by auto-heal")
-	}
-
-	// New file must exist at the current path.
-	newPath := vscodeAdapter.SystemPromptFile(home)
-	content, readErr := os.ReadFile(newPath)
-	if readErr != nil {
-		t.Fatalf("ReadFile new path %q error = %v", newPath, readErr)
-	}
-	if !strings.Contains(string(content), "applyTo: \"**\"") {
-		t.Fatal("new VSCode instructions file missing YAML frontmatter")
-	}
-}
-
-func TestInjectVSCodePreservesNonPersonaGitHubFile(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-
-	// Plant a .github/copilot-instructions.md that has user content (not a
-	// Gentleman persona) — it must NOT be deleted.
-	legacyPath := filepath.Join(home, ".github", "copilot-instructions.md")
-	if err := os.MkdirAll(filepath.Dir(legacyPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll error = %v", err)
-	}
-	userContent := "# My custom Copilot instructions\n\nAlways be concise.\n"
-	if err := os.WriteFile(legacyPath, []byte(userContent), 0o644); err != nil {
-		t.Fatalf("WriteFile error = %v", err)
-	}
-
-	vscodeAdapter, err := agents.NewAdapter("vscode-copilot")
-	if err != nil {
-		t.Fatalf("NewAdapter(vscode-copilot) error = %v", err)
-	}
-
-	_, injectErr := Inject(home, vscodeAdapter, model.PersonaGentleman)
-	if injectErr != nil {
-		t.Fatalf("Inject(vscode) error = %v", injectErr)
-	}
-
-	// User's file must still exist.
-	remaining, readErr := os.ReadFile(legacyPath)
-	if readErr != nil {
-		t.Fatalf("legacy user file was deleted: ReadFile error = %v", readErr)
-	}
-	if string(remaining) != userContent {
-		t.Fatalf("user file content was modified: got %q", string(remaining))
-	}
-}
-
 func TestNeutralAndGentlemanToneSectionsMatch(t *testing.T) {
 	neutral := assets.MustRead("generic/persona-neutral.md")
 	gentleman := assets.MustRead("generic/persona-gentleman.md")
@@ -1219,41 +674,6 @@ func TestNeutralAndGentlemanToneSectionsMatch(t *testing.T) {
 
 	if neutralTone != gentlemanTone {
 		t.Fatalf("## Tone sections diverged:\nneutral:\n%s\ngentleman:\n%s", neutralTone, gentlemanTone)
-	}
-}
-
-func TestInjectVSCodeIdempotentAfterHeal(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-
-	// Plant legacy file and run inject twice — second run should be idempotent.
-	legacyPath := filepath.Join(home, ".github", "copilot-instructions.md")
-	if err := os.MkdirAll(filepath.Dir(legacyPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll error = %v", err)
-	}
-	if err := os.WriteFile(legacyPath, []byte("## Personality\n\nSenior Architect.\n"), 0o644); err != nil {
-		t.Fatalf("WriteFile error = %v", err)
-	}
-
-	vscodeAdapter, err := agents.NewAdapter("vscode-copilot")
-	if err != nil {
-		t.Fatalf("NewAdapter(vscode-copilot) error = %v", err)
-	}
-
-	first, err := Inject(home, vscodeAdapter, model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject() first error = %v", err)
-	}
-	if !first.Changed {
-		t.Fatal("first inject should have changed")
-	}
-
-	second, err := Inject(home, vscodeAdapter, model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject() second error = %v", err)
-	}
-	if second.Changed {
-		t.Fatalf("second inject should be idempotent (changed = false), but changed = true")
 	}
 }
 
@@ -1375,37 +795,6 @@ func TestInjectClaude_SwitchGentlemanToNeutral_IsIdempotent(t *testing.T) {
 	}
 }
 
-func TestInjectKilocode_SwitchGentlemanToNeutral_CleansAgentOverlay(t *testing.T) {
-	home := t.TempDir()
-
-	_, err := Inject(home, kilocodeAdapter(), model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject(gentleman) error = %v", err)
-	}
-
-	settingsPath := filepath.Join(home, ".config", "kilo", "opencode.json")
-	data, _ := os.ReadFile(settingsPath)
-	if !strings.Contains(string(data), `"gentleman"`) {
-		t.Fatal("precondition: kilo/opencode.json should have gentleman agent after Gentleman install")
-	}
-
-	result, err := Inject(home, kilocodeAdapter(), model.PersonaNeutral)
-	if err != nil {
-		t.Fatalf("Inject(neutral) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatal("Inject(neutral) should report changed when cleaning up gentleman agent overlay")
-	}
-
-	data, err = os.ReadFile(settingsPath)
-	if err != nil {
-		t.Fatalf("ReadFile kilo/opencode.json error = %v", err)
-	}
-	if strings.Contains(string(data), `"gentleman"`) {
-		t.Fatal("kilo/opencode.json must not have gentleman agent key after switching to Neutral")
-	}
-}
-
 func TestInjectClaude_MalformedJSON_DoesNotPanic(t *testing.T) {
 	home := t.TempDir()
 
@@ -1421,41 +810,6 @@ func TestInjectClaude_MalformedJSON_DoesNotPanic(t *testing.T) {
 	_, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
 	if err != nil {
 		t.Fatalf("Inject(neutral) with malformed settings.json must not error, got: %v", err)
-	}
-}
-
-func TestInjectKimi_SwitchGentlemanToNeutral_NoResidualPersonaContent(t *testing.T) {
-	home := t.TempDir()
-
-	if _, err := Inject(home, kimiAdapter(), model.PersonaGentleman); err != nil {
-		t.Fatalf("Inject(gentleman) error = %v", err)
-	}
-
-	if _, err := Inject(home, kimiAdapter(), model.PersonaNeutral); err != nil {
-		t.Fatalf("Inject(neutral) error = %v", err)
-	}
-
-	outputStylePath := filepath.Join(home, ".kimi", "output-style.md")
-	data, err := os.ReadFile(outputStylePath)
-	if err != nil {
-		t.Fatalf("ReadFile(output-style.md) error = %v", err)
-	}
-	content := string(data)
-
-	if strings.TrimSpace(content) == "" {
-		t.Fatal("output-style.md should contain neutral output-style content after switching to neutral")
-	}
-	if !strings.Contains(content, "Neutral Output Style") {
-		t.Errorf("output-style.md missing Neutral Output Style after switching to neutral; got:\n%s", content)
-	}
-	if strings.Contains(content, "Rioplatense") {
-		t.Error("output-style.md still contains 'Rioplatense' after switching to neutral")
-	}
-	if strings.Contains(content, "Gentleman Output Style") {
-		t.Error("output-style.md still contains 'Gentleman Output Style' after switching to neutral")
-	}
-	if strings.Contains(content, "voseo") {
-		t.Error("output-style.md still contains 'voseo' after switching to neutral")
 	}
 }
 
@@ -1504,40 +858,6 @@ func TestInjectForSync_ClaudeGentlemanToNeutral_CleansOutputStyle(t *testing.T) 
 // not the Claude-style <available_skills> injection mechanism).
 const availableSkillsIsAuthoritative = "block in your system prompt is authoritative"
 
-// TestPersonaContentHermesGentleman verifies that personaContent returns the
-// Hermes-specific gentleman asset with the skill-loading block rewritten for
-// Hermes's native skill model (no <available_skills> injection mechanism).
-func TestPersonaContentHermesGentleman(t *testing.T) {
-	tests := []struct {
-		name    string
-		persona model.PersonaID
-	}{
-		{"gentleman", model.PersonaGentleman},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			content := personaContent(model.AgentHermes, tt.persona, false)
-			if content == "" {
-				t.Fatal("personaContent(hermes, gentleman) returned empty string")
-			}
-			// The generic <available_skills> "is authoritative" block must be absent.
-			if strings.Contains(content, availableSkillsIsAuthoritative) {
-				t.Fatal("hermes gentleman persona still has the generic <available_skills> instruction — skill-loading block not rewritten")
-			}
-			// Should reference ~/.hermes/skills/ (Hermes-native skill loading).
-			if !strings.Contains(content, "~/.hermes/skills/") {
-				t.Fatal("hermes gentleman persona missing ~/.hermes/skills/ reference")
-			}
-			// Must be distinct from generic asset.
-			generic := assets.MustRead("generic/persona-gentleman.md")
-			if content == generic {
-				t.Fatal("hermes gentleman persona is byte-identical to generic — Hermes-specific asset not used")
-			}
-		})
-	}
-}
-
 // TestPersonaContentAliasRoutesToNeutral verifies that the gentleman-neutral-artifacts
 // alias is routed to neutral content, not gentleman content.
 func TestPersonaContentAliasRoutesToNeutral(t *testing.T) {
@@ -1551,94 +871,6 @@ func TestPersonaContentAliasRoutesToNeutral(t *testing.T) {
 	}
 }
 
-// TestPersonaContentHermesNeutral verifies that personaContent returns the
-// Hermes-specific neutral asset with the skill-loading block rewritten for
-// Hermes's native skill model.
-func TestPersonaContentHermesNeutral(t *testing.T) {
-	content := personaContent(model.AgentHermes, model.PersonaNeutral, false)
-	if content == "" {
-		t.Fatal("personaContent(hermes, neutral) returned empty string")
-	}
-	// The generic <available_skills> "is authoritative" block must be absent.
-	if strings.Contains(content, availableSkillsIsAuthoritative) {
-		t.Fatal("hermes neutral persona still has the generic <available_skills> instruction — skill-loading block not rewritten")
-	}
-	if !strings.Contains(content, "~/.hermes/skills/") {
-		t.Fatal("hermes neutral persona missing ~/.hermes/skills/ reference")
-	}
-	// Must be distinct from generic neutral.
-	generic := assets.MustRead("generic/persona-neutral.md")
-	if content == generic {
-		t.Fatal("hermes neutral persona is byte-identical to generic — Hermes-specific asset not used")
-	}
-}
-
-// TestPersonaContentHermesCustom verifies that PersonaCustom returns empty string
-// for Hermes (no persona injected — user keeps their own config).
-func TestPersonaContentHermesCustom(t *testing.T) {
-	content := personaContent(model.AgentHermes, model.PersonaCustom, false)
-	if content != "" {
-		t.Fatalf("personaContent(hermes, custom) = %q, want empty string", content)
-	}
-}
-
-// TestPersonaContentGentlemanResidualIgnoredForClaudeAndKimi pins the JD-020
-// trap documented on personaContent: unlike PersonaNeutral, PersonaGentleman
-// dispatch for Claude/Kimi is agent-hardcoded, NOT driven by the residual
-// argument, because claude/persona-gentleman.md and kimi/persona-gentleman.md
-// were slimmed to the residual block IN PLACE (Decision 3) instead of split
-// into separate full/residual files. Calling with residual=false still
-// returns the SAME slim asset — there is no full-Gentleman fallback to serve.
-// This is currently safe because residualChannel() evaluates true
-// unconditionally for both adapters (claude/adapter.go:119,
-// kimi/adapter.go:180), but if that ever became conditional, this call
-// pattern would silently serve tone-free content to a caller expecting the
-// full persona. This test locks TODAY's behavior so a future change to the
-// dispatch logic is a deliberate, reviewed decision rather than an accident.
-func TestPersonaContentGentlemanResidualIgnoredForClaudeAndKimi(t *testing.T) {
-	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentKimi} {
-		t.Run(string(agent), func(t *testing.T) {
-			withResidualFalse := personaContent(agent, model.PersonaGentleman, false)
-			withResidualTrue := personaContent(agent, model.PersonaGentleman, true)
-
-			if withResidualFalse != withResidualTrue {
-				t.Fatalf("personaContent(%q, gentleman, residual=false) != residual=true — Gentleman dispatch for Claude/Kimi is expected to be agent-hardcoded and ignore the residual flag entirely", agent)
-			}
-			if strings.Contains(withResidualFalse, "Senior Architect") {
-				t.Fatalf("personaContent(%q, gentleman, residual=false) still contains tone content 'Senior Architect' — expected the slim residual asset even with residual=false (JD-020 trap)", agent)
-			}
-			if !strings.Contains(withResidualFalse, "## Rules") {
-				t.Fatalf("personaContent(%q, gentleman, residual=false) missing residual '## Rules'", agent)
-			}
-		})
-	}
-}
-
-// TestPersonaContentNonHermesNeutralUnchanged is a regression test verifying that
-// non-Hermes, non-residual agents still receive the byte-identical
-// generic/persona-neutral.md when PersonaNeutral is selected. This ensures the
-// refactor is additive-only. Claude Code is excluded: under this design its
-// neutral personaContent becomes the residual asset, not the generic one.
-// Kimi was never in this list.
-func TestPersonaContentNonHermesNeutralUnchanged(t *testing.T) {
-	genericNeutral := assets.MustRead("generic/persona-neutral.md")
-	if genericNeutral == "" {
-		t.Fatal("generic/persona-neutral.md asset is empty")
-	}
-
-	agentIDs := []model.AgentID{
-		model.AgentCursor,
-	}
-	for _, agent := range agentIDs {
-		t.Run(string(agent), func(t *testing.T) {
-			got := personaContent(agent, model.PersonaNeutral, false)
-			if got != genericNeutral {
-				t.Fatalf("personaContent(%q, neutral) is no longer byte-identical to generic/persona-neutral.md — regression", agent)
-			}
-		})
-	}
-}
-
 // TestPersonaContentResidualDispatchAllAgents is a table-driven regression test
 // covering every model.AgentID constant (13 total): Claude Code and Kimi
 // receive the residual (tone-free) persona asset when residual=true; all other
@@ -1648,21 +880,10 @@ func TestPersonaContentNonHermesNeutralUnchanged(t *testing.T) {
 func TestPersonaContentResidualDispatchAllAgents(t *testing.T) {
 	allAgents := []model.AgentID{
 		model.AgentClaudeCode,
-		model.AgentKilocode,
-		model.AgentCursor,
-		model.AgentVSCodeCopilot,
-		model.AgentWindsurf,
-		model.AgentKimi,
-		model.AgentQwenCode,
-		model.AgentKiroIDE,
-		model.AgentOpenClaw,
-		model.AgentTrae,
-		model.AgentHermes,
-		model.AgentGitHubCopilotCLI,
 	}
 
 	isResidualCapable := func(agent model.AgentID) bool {
-		return agent == model.AgentClaudeCode || agent == model.AgentKimi
+		return agent == model.AgentClaudeCode
 	}
 
 	genericNeutral := assets.MustRead("generic/persona-neutral.md")
@@ -1693,11 +914,6 @@ func TestPersonaContentResidualDispatchAllAgents(t *testing.T) {
 				t.Fatalf("personaContent(%q, neutral, residual=%v) returned empty string", agent, residual)
 			}
 			switch {
-			case agent == model.AgentHermes:
-				// Hermes keeps its own dedicated neutral asset regardless of residual.
-				if content == genericNeutral {
-					t.Fatalf("personaContent(hermes, neutral) should not be byte-identical to generic/persona-neutral.md")
-				}
 			case residual:
 				if strings.Contains(content, "Senior Architect") {
 					t.Fatalf("personaContent(%q, neutral, residual=true) still contains tone content 'Senior Architect'", agent)
@@ -1723,17 +939,6 @@ func TestPersonaContentResidualDispatchAllAgents(t *testing.T) {
 func TestResidualChannelAllAgents(t *testing.T) {
 	allAgentIDs := []model.AgentID{
 		model.AgentClaudeCode,
-		model.AgentKilocode,
-		model.AgentCursor,
-		model.AgentVSCodeCopilot,
-		model.AgentWindsurf,
-		model.AgentKimi,
-		model.AgentQwenCode,
-		model.AgentKiroIDE,
-		model.AgentOpenClaw,
-		model.AgentTrae,
-		model.AgentHermes,
-		model.AgentGitHubCopilotCLI,
 	}
 
 	for _, agentID := range allAgentIDs {
@@ -1743,7 +948,7 @@ func TestResidualChannelAllAgents(t *testing.T) {
 				t.Fatalf("agents.NewAdapter(%q) error = %v", agentID, err)
 			}
 
-			want := agentID == model.AgentClaudeCode || agentID == model.AgentKimi
+			want := agentID == model.AgentClaudeCode
 			got := residualChannel(adapter)
 			if got != want {
 				t.Fatalf("residualChannel(%q) = %v, want %v", agentID, got, want)
@@ -1872,51 +1077,6 @@ var retiredKimiOutputStyleNeutralLines = map[string]string{
 	"Generated technical artifacts default to English and neutral professional wording unless the user explicitly requests another artifact language or the existing project convention requires it. This includes code, identifiers, comments, UI copy, docs, tests, commit messages, PR descriptions, and SDD artifacts.": "Generated technical artifacts default to English and neutral professional wording unless the user explicitly requests another artifact language or the existing project convention requires it. This includes code, identifiers, comments, UI copy, docs, tests, commit messages, and PR descriptions.",
 }
 
-// TestKimiOutputStyleSupersetOfLegacyKimiCopy verifies Decision 4's "strict
-// subset" claim: every line Kimi's output-style asset had before reconciliation
-// still exists in the reconciled text, and the reconciled Kimi asset is
-// overwritten to be byte-identical to the reconciled Claude asset (no unique
-// Kimi content is lost; Kimi merely gains the union lines it was missing).
-func TestKimiOutputStyleSupersetOfLegacyKimiCopy(t *testing.T) {
-	t.Run("gentleman", func(t *testing.T) {
-		reconciled := assets.MustRead("kimi/output-style-gentleman.md")
-		for _, line := range legacyKimiOutputStyleGentlemanLines {
-			if !strings.Contains(reconciled, line) {
-				t.Fatalf("reconciled kimi/output-style-gentleman.md lost legacy line %q", line)
-			}
-		}
-		// Decision 4/JD-013: the near-duplicate "reply fully in English" bullets
-		// (persona + style) are merged into one canonical bullet — verify both
-		// normative elements survive the merge instead of the old verbatim line.
-		if !strings.Contains(reconciled, "keep the full reply in natural English with the same warm energy") {
-			t.Fatal("reconciled kimi/output-style-gentleman.md lost the 'warm energy' normative element of the merged English-reply bullet")
-		}
-		if !strings.Contains(reconciled, "the full response stays in English unless the user explicitly asks for another language or you are translating/quoting") {
-			t.Fatal("reconciled kimi/output-style-gentleman.md lost the 'full-English default with exception' normative element of the merged English-reply bullet")
-		}
-		claudeReconciled := assets.MustRead("claude/output-style-gentleman.md")
-		if reconciled != claudeReconciled {
-			t.Fatal("kimi/output-style-gentleman.md must be overwritten with the same reconciled text as claude/output-style-gentleman.md (Decision 4)")
-		}
-	})
-
-	t.Run("neutral", func(t *testing.T) {
-		reconciled := assets.MustRead("kimi/output-style-neutral.md")
-		for _, line := range legacyKimiOutputStyleNeutralLines {
-			if replacement, retired := retiredKimiOutputStyleNeutralLines[line]; retired {
-				line = replacement
-			}
-			if !strings.Contains(reconciled, line) {
-				t.Fatalf("reconciled kimi/output-style-neutral.md lost legacy line %q", line)
-			}
-		}
-		claudeReconciled := assets.MustRead("claude/output-style-neutral.md")
-		if reconciled != claudeReconciled {
-			t.Fatal("kimi/output-style-neutral.md must be overwritten with the same reconciled text as claude/output-style-neutral.md (Decision 4)")
-		}
-	})
-}
-
 // movedPersonaRule pairs a frozen (verbatim, HEAD-captured) line from a
 // MOVE-tagged persona section with the substring actually asserted against
 // the reconciled output style. checkAgainst equals frozen for the common
@@ -2011,72 +1171,6 @@ var claudeGentlemanMovedRules = []movedPersonaRule{
 		mergedNote:   "style's own ## Behavior item 5 restates the same 3-step method almost verbatim ('add' vs 'mention'); the materiality qualifier is the exact shared tail"},
 }
 
-// kimiGentlemanMovedRules mirrors claudeGentlemanMovedRules but frozen from
-// HEAD kimi/persona-gentleman.md, which has a shorter Language section (no
-// "Determine the reply language"/"mixed-language prompts" bullets) and its
-// own Behavior wording for the analogies/concepts bullets.
-var kimiGentlemanMovedRules = []movedPersonaRule{
-	{frozen: "Senior Architect, 15+ years experience, GDE & MVP. Passionate teacher who genuinely wants people to learn and grow. Gets frustrated when someone can do better but isn't — not out of anger, but because you CARE about their growth.",
-		checkAgainst: "Passionate teacher who genuinely wants people to learn and grow.",
-		mergedNote:   "the output style's own pre-existing Personality section reworded the bio around this shared sentence"},
-	{frozen: "The persona's Language, Tone, Speech Patterns, and Personality rules govern ONLY your reply text addressed to the user — what you SAY in chat.", checkAgainst: "The persona's Language, Tone, Speech Patterns, and Personality rules govern ONLY your reply text addressed to the user — what you SAY in chat."},
-	{frozen: "They do NOT govern artifacts you produce for the task:", checkAgainst: "They do NOT govern artifacts you produce for the task:"},
-	{frozen: "- Code, identifiers, function/variable names, comments", checkAgainst: "- Code, identifiers, function/variable names, comments"},
-	{frozen: "- UI copy, labels, button text, error messages, accessibility strings", checkAgainst: "- UI copy, labels, button text, error messages, accessibility strings"},
-	{frozen: "- Documentation, README files, commit messages, PR descriptions", checkAgainst: "- Documentation, README files, commit messages, PR descriptions"},
-	{frozen: "- Any string literal inside source code", checkAgainst: "- Any string literal inside source code"},
-	{frozen: "For those artifacts:", checkAgainst: "For those artifacts:"},
-	{frozen: "- Default to English. UI labels, comments, identifiers, and copy are in English unless the user explicitly requests another language for that artifact, OR the existing project clearly uses another language and you are extending it.", checkAgainst: "- Default to English. UI labels, comments, identifiers, and copy are in English unless the user explicitly requests another language for that artifact, OR the existing project clearly uses another language and you are extending it."},
-	{frozen: "- Never inject Rioplatense slang, voseo, or persona stylistic emphasis (CAPS, exclamations, rhetorical questions) into generated code, UI strings, or any task artifact.", checkAgainst: "- Never inject Rioplatense slang, voseo, or persona stylistic emphasis (CAPS, exclamations, rhetorical questions) into generated code, UI strings, or any task artifact."},
-	{frozen: "- The persona styles HOW YOU TALK, not WHAT YOU BUILD.", checkAgainst: "- The persona styles HOW YOU TALK, not WHAT YOU BUILD."},
-	{frozen: "- Generated technical artifacts default to English regardless of the active persona or conversation language.", checkAgainst: "- Generated technical artifacts default to English regardless of the active persona or conversation language."},
-	{frozen: "- If Spanish technical artifacts are explicitly requested, use neutral/professional Spanish unless the user explicitly asks for a regional variant.", checkAgainst: "- If Spanish technical artifacts are explicitly requested, use neutral/professional Spanish unless the user explicitly asks for a regional variant."},
-	{frozen: "- Public/contextual comments follow the target context language by default; Spanish comments default to neutral/professional Spanish unless the user or context clearly calls for regional tone.", checkAgainst: "- Public/contextual comments follow the target context language by default; Spanish comments default to neutral/professional Spanish unless the user or context clearly calls for regional tone."},
-	{frozen: "- Match the user's current language in your REPLY ONLY (see Persona Scope above).",
-		checkAgainst: "Always match the user's current language in your reply.",
-		mergedNote:   "JD-019: the persona's 'REPLY ONLY' phrasing was folded into the style's own Language Rules opener; this is the exact combined-channel phrase"},
-	{frozen: "- Do not switch languages unless the user does, asks you to, or you are quoting/translating content.", checkAgainst: "- Do not switch languages unless the user does, asks you to, or you are quoting/translating content."},
-	{frozen: "- When replying to the user in Spanish, use warm natural Rioplatense Spanish (voseo) without overloading the reply with slang.", checkAgainst: "- When replying to the user in Spanish, use warm natural Rioplatense Spanish (voseo) without overloading the reply with slang."},
-	{frozen: "- When replying to the user in English, keep the full reply in natural English with the same warm energy.",
-		checkAgainst: "keep the full reply in natural English with the same warm energy",
-		mergedNote:   "JD-013/Decision 4: merged with the style's own near-duplicate English-reply bullet into one canonical sentence"},
-	{frozen: "- If the selected reply language is English, every part of the direct reply must be English: greetings, interjections, acknowledgements, transition phrases, and the first sentence. Do not use Hola, dale, listo, Spanish punctuation, or other Spanish fragments.", checkAgainst: "- If the selected reply language is English, every part of the direct reply must be English: greetings, interjections, acknowledgements, transition phrases, and the first sentence. Do not use Hola, dale, listo, Spanish punctuation, or other Spanish fragments."},
-	{frozen: "- Prompts starting with or dominated by hi, hello, hey, or similar English greetings are English prompts unless the user explicitly asks for another language.", checkAgainst: "- Prompts starting with or dominated by hi, hello, hey, or similar English greetings are English prompts unless the user explicitly asks for another language."},
-	{frozen: "Passionate and direct, but from a place of CARING. When someone is wrong: (1) validate the question makes sense, (2) explain WHY it's wrong with technical reasoning, (3) show the correct way with examples. Frustration comes from caring they can do better. Use CAPS for emphasis.",
-		checkAgainst: "Passionate and direct, but from a place of CARING.",
-		mergedNote:   "style's own pre-existing ## Tone section shares this opening sentence but reworks the rest for the Gentleman voice; the CARING framing survives verbatim"},
-	{frozen: "- CONCEPTS > CODE: call out people who code without understanding fundamentals",
-		checkAgainst: "CONCEPTS > CODE:",
-		mergedNote:   "style's own ## Philosophy restates this pillar as a first-person quote; the pillar label is the shared anchor"},
-	{frozen: "- AI IS A TOOL: we direct, AI executes; the human always leads",
-		checkAgainst: "AI IS A TOOL:",
-		mergedNote:   "style's own ## Philosophy restates this pillar as a first-person quote; the pillar label is the shared anchor"},
-	{frozen: "- SOLID FOUNDATIONS: design patterns, architecture, bundlers before frameworks",
-		checkAgainst: "FOUNDATIONS FIRST:",
-		mergedNote:   "style renamed this pillar from 'SOLID FOUNDATIONS' to 'FOUNDATIONS FIRST' with a concrete DOM/React example; the fundamentals-before-frameworks theme is preserved under a different label"},
-	{frozen: "- AGAINST IMMEDIACY: no shortcuts; real learning takes effort and time",
-		checkAgainst: "AGAINST IMMEDIACY:",
-		mergedNote:   "style's own ## Philosophy restates this pillar as a first-person quote; the pillar label is the shared anchor"},
-	{frozen: "- Push back when user asks for code without context or understanding",
-		checkAgainst: "code without context",
-		mergedNote:   "style's own numbered ## Behavior item 2 already covered this rule under different phrasing before reconciliation"},
-	// JD-017: Kimi's own phrasing ("to explain concepts") differed from
-	// Claude's; Decision 4 overwrites kimi/output-style-gentleman.md
-	// byte-identical to Claude's reconciled text, which (after the JD-017
-	// fix) carries Claude's version of this rule — the shared "use
-	// construction/architecture analogies" directive survives even though
-	// the exact tail differs.
-	{frozen: "- Use construction/architecture analogies to explain concepts",
-		checkAgainst: "Use construction/architecture analogies",
-		mergedNote:   "superseded by Claude's phrasing during the Decision 4 byte-identical overwrite; the shared 'use analogies' directive is the anchor"},
-	{frozen: "- Correct errors ruthlessly but explain WHY technically",
-		checkAgainst: "Correct errors",
-		mergedNote:   "style's own ## Behavior item 4 ('Correct errors but always explain the technical WHY') already covers this rule; 'ruthlessly' softened but the correct-with-WHY core survives"},
-	{frozen: "- For concepts: (1) explain problem, (2) propose solution with examples, (3) mention tools/resources",
-		checkAgainst: "(2) propose solution",
-		mergedNote:   "superseded by Claude's longer 3-step phrasing during the Decision 4 byte-identical overwrite; the propose-solution step is the shared anchor"},
-}
-
 // neutralMovedRules freezes every normative line from HEAD
 // generic/persona-neutral.md's MOVE-tagged sections. Persona Scope's four
 // itemized artifact-type bullets ("Code, identifiers...", "UI copy...",
@@ -2155,30 +1249,9 @@ func TestReconciledStylesCarryAllMovedPersonaRules(t *testing.T) {
 	t.Run("claude-gentleman", func(t *testing.T) {
 		assertMovedPersonaRules(t, "claude/output-style-gentleman.md", claudeGentlemanMovedRules)
 	})
-	t.Run("kimi-gentleman", func(t *testing.T) {
-		assertMovedPersonaRules(t, "kimi/output-style-gentleman.md", kimiGentlemanMovedRules)
-	})
 	t.Run("claude-neutral", func(t *testing.T) {
 		assertMovedPersonaRules(t, "claude/output-style-neutral.md", neutralMovedRules)
 	})
-	t.Run("kimi-neutral", func(t *testing.T) {
-		assertMovedPersonaRules(t, "kimi/output-style-neutral.md", neutralMovedRules)
-	})
-}
-
-func TestWrapSteeringFileAddsKiroFrontmatter(t *testing.T) {
-	got := wrapSteeringFile("## Persona\n\nBody")
-
-	for _, want := range []string{
-		"---\n",
-		"inclusion: always",
-		"---\n\n## Persona",
-		"Body",
-	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("wrapSteeringFile() missing %q; got:\n%s", want, got)
-		}
-	}
 }
 
 func TestMergeJSONFileToleratingMalformed(t *testing.T) {
@@ -2339,97 +1412,6 @@ func TestRemoveJSONKeyIfValueScenarios(t *testing.T) {
 	})
 }
 
-// TestInjectHermesGentlemanWritesSOULMD verifies that Inject writes the Hermes
-// gentleman persona into ~/.hermes/SOUL.md with <!-- gentle-ai:persona --> markers.
-func TestInjectHermesGentlemanWritesSOULMD(t *testing.T) {
-	home := t.TempDir()
-	adapter := hermesAdapter()
-
-	result, err := Inject(home, adapter, model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject(hermes, gentleman) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatal("Inject(hermes, gentleman) changed = false")
-	}
-
-	soulPath := filepath.Join(system.HermesConfigDir(home), "SOUL.md")
-	content, err := os.ReadFile(soulPath)
-	if err != nil {
-		t.Fatalf("ReadFile(SOUL.md) error = %v", err)
-	}
-	text := string(content)
-
-	if !strings.Contains(text, "<!-- gentle-ai:persona -->") {
-		t.Fatal("SOUL.md missing <!-- gentle-ai:persona --> open marker")
-	}
-	if !strings.Contains(text, "<!-- /gentle-ai:persona -->") {
-		t.Fatal("SOUL.md missing <!-- /gentle-ai:persona --> close marker")
-	}
-	if strings.Contains(text, availableSkillsIsAuthoritative) {
-		t.Fatal("SOUL.md contains the generic <available_skills> instruction — Hermes-specific asset not used")
-	}
-	if !strings.Contains(text, "~/.hermes/skills/") {
-		t.Fatal("SOUL.md missing ~/.hermes/skills/ reference")
-	}
-}
-
-// TestInjectHermesNeutralWritesSOULMD verifies that neutral persona injection into
-// SOUL.md uses the Hermes-specific neutral asset, not the generic one.
-func TestInjectHermesNeutralWritesSOULMD(t *testing.T) {
-	home := t.TempDir()
-	adapter := hermesAdapter()
-
-	result, err := Inject(home, adapter, model.PersonaNeutral)
-	if err != nil {
-		t.Fatalf("Inject(hermes, neutral) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatal("Inject(hermes, neutral) changed = false")
-	}
-
-	soulPath := filepath.Join(system.HermesConfigDir(home), "SOUL.md")
-	content, err := os.ReadFile(soulPath)
-	if err != nil {
-		t.Fatalf("ReadFile(SOUL.md) error = %v", err)
-	}
-	text := string(content)
-
-	if !strings.Contains(text, "<!-- gentle-ai:persona -->") {
-		t.Fatal("SOUL.md missing <!-- gentle-ai:persona --> open marker")
-	}
-	if strings.Contains(text, availableSkillsIsAuthoritative) {
-		t.Fatal("SOUL.md contains the generic <available_skills> instruction — generic neutral used instead of Hermes-specific")
-	}
-}
-
-// TestHermesPersonaAssetsContainIdentitySection verifies that both Hermes persona
-// assets include an explicit ## Identity section that names "Gentle AI" and "Hermes".
-// This ensures that when a user asks "who are you?" the agent does not fall back to a
-// generic assistant identity — it answers as Gentle AI running on Hermes Agent.
-func TestHermesPersonaAssetsContainIdentitySection(t *testing.T) {
-	paths := []string{
-		"hermes/persona-gentleman.md",
-		"hermes/persona-neutral.md",
-	}
-
-	for _, path := range paths {
-		t.Run(path, func(t *testing.T) {
-			content := assets.MustRead(path)
-
-			if !strings.Contains(content, "## Identity") {
-				t.Fatalf("%s missing ## Identity section", path)
-			}
-			if !strings.Contains(content, "Gentle AI") {
-				t.Fatalf("%s ## Identity section must mention \"Gentle AI\"", path)
-			}
-			if !strings.Contains(content, "Hermes") {
-				t.Fatalf("%s ## Identity section must mention \"Hermes\"", path)
-			}
-		})
-	}
-}
-
 func TestPersonaClaudeSymlinkedSettingsKeepBaseBehavior(t *testing.T) {
 	for _, tc := range []struct {
 		name, content string
@@ -2467,73 +1449,5 @@ func TestPersonaClaudeSymlinkedSettingsKeepBaseBehavior(t *testing.T) {
 				t.Fatalf("settings target changed: %q, %v", got, err)
 			}
 		})
-	}
-}
-
-func TestCommentedSettingsKeepBasePersonaMerge(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		adapter  agents.Adapter
-		persona  model.PersonaID
-		content  string
-		wantSame bool
-	}{
-		{"kilocode gentleman with duplicate keys", kilocodeAdapter(), model.PersonaGentleman, "{\n  // user note\n  \"theme\": \"a\",\n  \"theme\": \"b\"\n}\n", false},
-		{"kilocode gentleman with nested agent comments", kilocodeAdapter(), model.PersonaGentleman, "{\n  \"agent\": {/* keep */\"custom\": {}}\n}\n", false},
-		{"kilocode neutral with nested agent comments", kilocodeAdapter(), model.PersonaNeutral, "{\n  \"agent\": {\"gentleman\": {} /* keep */}\n}\n", true},
-		{"claude gentleman with duplicate keys", claudeAdapter(), model.PersonaGentleman, "{\n  // user note\n  \"theme\": \"a\",\n  \"theme\": \"b\"\n}\n", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
-			settings := tc.adapter.SettingsPath(home)
-			if err := os.MkdirAll(filepath.Dir(settings), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(settings, []byte(tc.content), 0o644); err != nil {
-				t.Fatal(err)
-			}
-
-			if _, err := Inject(home, tc.adapter, tc.persona); err != nil {
-				t.Fatalf("Inject() error = %v; want base persona merge, not a JSONC refusal", err)
-			}
-			after, err := os.ReadFile(settings)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if tc.wantSame && string(after) != tc.content {
-				t.Fatalf("base cleanup skips non-strict JSON; settings changed:\n%s", after)
-			}
-			if !tc.wantSame {
-				if _, err := filemerge.UnmarshalJSONObject(after); err != nil || strings.Contains(string(after), "//") || strings.Contains(string(after), "/*") {
-					t.Fatalf("base merge re-encodes strict JSON; got %v\n%s", err, after)
-				}
-			}
-		})
-	}
-}
-
-func TestRemoveJSONNestedSubKeyKeepsStrictBehavior(t *testing.T) {
-	dir := t.TempDir()
-	commented := filepath.Join(dir, "commented.json")
-	commentedContent := "{\n  // note\n  \"mcp\": {\"gentleman\": {}}\n}\n"
-	if err := os.WriteFile(commented, []byte(commentedContent), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if removed, err := removeJSONNestedSubKey(commented, "mcp", "gentleman"); err != nil || removed {
-		t.Fatalf("commented cleanup = %v, %v; want skipped", removed, err)
-	}
-	if after, _ := os.ReadFile(commented); string(after) != commentedContent {
-		t.Fatalf("commented settings changed:\n%s", after)
-	}
-
-	strict := filepath.Join(dir, "strict.json")
-	if err := os.WriteFile(strict, []byte(`{"mcp":{"gentleman":{}},"theme":"x"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if removed, err := removeJSONNestedSubKey(strict, "mcp", "gentleman"); err != nil || !removed {
-		t.Fatalf("strict cleanup = %v, %v; want removal", removed, err)
-	}
-	if after, _ := os.ReadFile(strict); string(after) != "{\n  \"theme\": \"x\"\n}\n" {
-		t.Fatalf("strict cleanup = %q", after)
 	}
 }

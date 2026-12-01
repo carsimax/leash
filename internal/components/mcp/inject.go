@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
@@ -35,24 +33,13 @@ func Inject(homeDir, targetDir string, adapter agents.Adapter) (InjectionResult,
 		return InjectionResult{}, nil
 	}
 
-	switch adapter.MCPStrategy() {
-	case model.StrategySeparateMCPFiles:
-		if adapter.Agent() == model.AgentClaudeCode {
-			if targetDir == homeDir {
-				return injectClaudeUserConfig(homeDir, adapter)
-			}
-			return injectClaudeWorkspaceMCPJSON(targetDir, adapter)
+	if adapter.MCPStrategy() == model.StrategySeparateMCPFiles && adapter.Agent() == model.AgentClaudeCode {
+		if targetDir == homeDir {
+			return injectClaudeUserConfig(homeDir, adapter)
 		}
-		return injectSeparateFile(targetDir, adapter)
-	case model.StrategyMergeIntoSettings:
-		return injectMergeIntoSettings(targetDir, adapter)
-	case model.StrategyMCPConfigFile:
-		return injectMCPConfigFile(targetDir, adapter)
-	case model.StrategyMergeIntoYAML:
-		return injectYAMLFile(targetDir, adapter)
-	default:
-		return InjectionResult{}, fmt.Errorf("mcp injector does not support MCP strategy %d for agent %q", adapter.MCPStrategy(), adapter.Agent())
+		return injectClaudeWorkspaceMCPJSON(targetDir, adapter)
 	}
+	return InjectionResult{}, fmt.Errorf("mcp injector does not support MCP strategy %d for agent %q", adapter.MCPStrategy(), adapter.Agent())
 }
 
 // context7Args returns the pinned args slice for the Context7 MCP server.
@@ -60,177 +47,8 @@ func context7Args() []string {
 	return []string{"-y", "--package=@upstash/context7-mcp@" + versions.Context7MCP, "--", "context7-mcp"}
 }
 
-// injectYAMLFile upserts the context7 MCP server block into a YAML-based agent
-// config file (e.g. ~/.hermes/config.yaml) via the filemerge YAML helpers.
-// The file is created if it does not yet exist. The upsert is idempotent and
-// comment-preserving — user content outside the managed block is untouched.
-func injectYAMLFile(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
-	configPath := adapter.MCPConfigPath(homeDir, "context7")
-
-	raw, err := os.ReadFile(configPath)
-	var existingBytes []byte
-	switch {
-	case err == nil:
-		existingBytes = raw
-	case os.IsNotExist(err):
-		existingBytes = nil
-	default:
-		return InjectionResult{}, fmt.Errorf("read YAML config %q: %w", configPath, err)
-	}
-
-	var config map[string]any
-	if err := yaml.Unmarshal(existingBytes, &config); err != nil {
-		return InjectionResult{}, fmt.Errorf("parse YAML config %q: %w", configPath, err)
-	}
-	if entry, exists := context7Entry(config, "mcp_servers"); exists && !isManagedContext7Entry(entry) {
-		return InjectionResult{Files: []string{configPath}}, nil
-	}
-	existing := string(existingBytes)
-	updated := filemerge.UpsertHermesContext7Block(existing)
-
-	writeResult, err := filemerge.WriteFileAtomic(configPath, []byte(updated), 0o644)
-	if err != nil {
-		return InjectionResult{}, fmt.Errorf("write YAML config %q: %w", configPath, err)
-	}
-
-	return InjectionResult{Changed: writeResult.Changed, Files: []string{configPath}}, nil
-}
-
-// injectSeparateFile writes a standalone JSON file per MCP server.
-func injectSeparateFile(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
-	path := adapter.MCPConfigPath(homeDir, "context7")
-	base, err := osReadFile(path)
-	if err != nil {
-		return InjectionResult{}, err
-	}
-	if entry, parseErr := filemerge.UnmarshalJSONObject(base); len(base) > 0 && (parseErr != nil || !isManagedContext7Entry(entry)) {
-		return InjectionResult{Files: []string{path}}, nil
-	}
-	writeResult, err := filemerge.WriteFileAtomic(path, DefaultContext7ServerJSON(), 0o644)
-	if err != nil {
-		return InjectionResult{}, err
-	}
-
-	return InjectionResult{Changed: writeResult.Changed, Files: []string{path}}, nil
-}
-
-// injectMergeIntoSettings merges MCP servers into a config file.
-func injectMergeIntoSettings(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
-	settingsPath := adapter.SettingsPath(homeDir)
-	if settingsPath == "" {
-		return InjectionResult{}, nil
-	}
-
-	overlay := DefaultContext7OverlayJSON()
-	if adapter.Agent() == model.AgentKilocode {
-		return injectOpenCodeMergeIntoSettings(settingsPath)
-	}
-	if adapter.Agent() == model.AgentOpenClaw {
-		return injectOpenClawMergeIntoSettings(settingsPath)
-	}
-
-	settingsWrite, err := mergeJSONFile(settingsPath, overlay)
-	if err != nil {
-		return InjectionResult{}, err
-	}
-
-	return InjectionResult{Changed: settingsWrite.Changed, Files: []string{settingsPath}}, nil
-}
-
-// injectOpenCodeMergeIntoSettings serves the Kilocode fork of OpenCode.
-func injectOpenCodeMergeIntoSettings(settingsPath string) (InjectionResult, error) {
-	baseJSON, err := osReadFile(settingsPath)
-	if err != nil {
-		return InjectionResult{}, err
-	}
-
-	merged, err := mergeContext7JSON(settingsPath, baseJSON, OpenCodeContext7OverlayJSON())
-	if err != nil {
-		return InjectionResult{}, err
-	}
-
-	settingsWrite, err := filemerge.WriteFileAtomic(settingsPath, merged, filemerge.ExistingFileMode(settingsPath, 0o644))
-	if err != nil {
-		return InjectionResult{}, err
-	}
-
-	return InjectionResult{Changed: settingsWrite.Changed, Files: []string{settingsPath}}, nil
-}
-
 func mergeSettingsJSON(path string, baseJSON, overlay []byte) ([]byte, error) {
 	return filemerge.MergeJSONObjectsForPath(path, baseJSON, overlay)
-}
-
-func injectOpenClawMergeIntoSettings(settingsPath string) (InjectionResult, error) {
-	baseJSON, err := osReadFile(settingsPath)
-	if err != nil {
-		return InjectionResult{}, err
-	}
-
-	root, _ := filemerge.UnmarshalJSONObject(baseJSON)
-	_, legacy := root["mcpServers"]
-	if entry, exists := context7Entry(root, "mcp", "servers"); exists && !legacy && !isManagedContext7Entry(entry) {
-		return InjectionResult{Files: []string{settingsPath}}, nil
-	}
-	normalized, err := migrateOpenClawLegacyMCPServers(baseJSON)
-	if err != nil {
-		return InjectionResult{}, err
-	}
-
-	merged, err := mergeContext7JSON(settingsPath, normalized, OpenClawContext7OverlayJSON())
-	if err != nil {
-		return InjectionResult{}, err
-	}
-
-	settingsWrite, err := filemerge.WriteFileAtomic(settingsPath, merged, filemerge.ExistingFileMode(settingsPath, 0o644))
-	if err != nil {
-		return InjectionResult{}, err
-	}
-
-	return InjectionResult{Changed: settingsWrite.Changed, Files: []string{settingsPath}}, nil
-}
-
-func migrateOpenClawLegacyMCPServers(baseJSON []byte) ([]byte, error) {
-	normalized, err := filemerge.MergeJSONObjects(baseJSON, []byte("{}"))
-	if err != nil {
-		return nil, err
-	}
-
-	root, err := filemerge.UnmarshalJSONObject(normalized)
-	if err != nil {
-		return nil, fmt.Errorf("unmarshal openclaw settings json: %w", err)
-	}
-
-	legacyServers, ok := root["mcpServers"].(map[string]any)
-	if !ok {
-		return normalized, nil
-	}
-
-	mcp, ok := root["mcp"].(map[string]any)
-	if !ok {
-		mcp = map[string]any{}
-		root["mcp"] = mcp
-	}
-
-	servers, ok := mcp["servers"].(map[string]any)
-	if !ok {
-		servers = map[string]any{}
-		mcp["servers"] = servers
-	}
-
-	for name, server := range legacyServers {
-		if _, exists := servers[name]; !exists {
-			servers[name] = server
-		}
-	}
-	delete(root, "mcpServers")
-
-	migrated, err := json.MarshalIndent(root, "", "  ")
-	if err != nil {
-		return nil, fmt.Errorf("marshal migrated openclaw settings json: %w", err)
-	}
-
-	return append(migrated, '\n'), nil
 }
 
 // injectClaudeUserConfig registers Context7 in ~/.claude.json, the only
@@ -286,11 +104,7 @@ func injectClaudeWorkspaceMCPJSON(workspaceDir string, adapter agents.Adapter) (
 // JSON key order, not overlay directives. Extra fields or different pins never match.
 var releasedContext7ManagedDefaults = []string{
 	`{"args":["-y","@upstash/context7-mcp"],"command":"npx"}`,                                     // v1.0.0: mcp/context7.go
-	`{"args":["-y","--package=@upstash/context7-mcp@2.2.5","--","context7-mcp"],"command":"npx"}`, // v1.30.0: mcp/context7.go + versions.Context7MCP; Codex v1.36.0, Hermes v3.7.0
-	`{"enabled":true,"type":"remote","url":"https://mcp.context7.com/mcp"}`,                       // v1.6.0: mcp/context7.go (OpenCode)
-	`{"type":"http","url":"https://mcp.context7.com/mcp"}`,                                        // v1.6.0: mcp/context7.go (VS Code)
-	`{"transport":"http","url":"https://mcp.context7.com/mcp"}`,                                   // v1.30.0: mcp/context7.go (Kimi)
-	`{"url":"https://mcp.context7.com/mcp"}`,                                                      // v1.37.0: mcp/inject.go (Codex)
+	`{"args":["-y","--package=@upstash/context7-mcp@2.2.5","--","context7-mcp"],"command":"npx"}`, // v1.30.0: mcp/context7.go + versions.Context7MCP
 }
 
 func isManagedContext7Entry(entry any) bool {
@@ -333,30 +147,6 @@ func removeInertSettingsMCPServers(settingsPath string) (bool, error) {
 	}
 
 	return writeResult.Changed, nil
-}
-
-// injectMCPConfigFile writes to a dedicated mcp.json config file (Cursor pattern).
-func injectMCPConfigFile(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
-	path := adapter.MCPConfigPath(homeDir, "context7")
-	if path == "" {
-		return InjectionResult{}, nil
-	}
-
-	overlay := DefaultContext7OverlayJSON()
-	if adapter.Agent() == model.AgentVSCodeCopilot {
-		overlay = VSCodeContext7OverlayJSON()
-	}
-	if adapter.Agent() == model.AgentKimi {
-		overlay = KimiContext7OverlayJSON()
-	}
-
-	// For mcp.json pattern, merge the server config as a named entry.
-	settingsWrite, err := mergeJSONFile(path, overlay)
-	if err != nil {
-		return InjectionResult{}, err
-	}
-
-	return InjectionResult{Changed: settingsWrite.Changed, Files: []string{path}}, nil
 }
 
 func mergeJSONFile(path string, overlay []byte) (filemerge.WriteResult, error) {

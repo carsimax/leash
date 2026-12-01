@@ -80,11 +80,11 @@ func TestNewEngine_Unknown_ReturnsNil(t *testing.T) {
 	}
 }
 
-func TestNewEngine_Cursor_ReturnsNil(t *testing.T) {
-	// cursor, vscode-copilot, etc. are not supported generation engines.
-	engine := NewEngine(model.AgentCursor)
+func TestNewEngine_NonEngineAgent_ReturnsNil(t *testing.T) {
+	// Only Claude Code is a supported generation engine.
+	engine := NewEngine(secondTargetAgent)
 	if engine != nil {
-		t.Errorf("expected nil engine for cursor (not a generation engine), got %v", engine)
+		t.Errorf("expected nil engine for a non-engine agent, got %v", engine)
 	}
 }
 

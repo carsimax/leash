@@ -7,7 +7,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
 // harness-continuity S3/C6: missing proof forbids a completion claim, never
@@ -26,10 +25,6 @@ func TestRenderedOrchestratorNeverStopsForUnavailableProof(t *testing.T) {
 	)
 
 	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentConductor {
-			// Conductor is catalog-only.
-			continue
-		}
 		for _, capability := range []string{"", "small"} {
 			name := string(agent.ID) + "/capable"
 			if capability != "" {
@@ -38,7 +33,7 @@ func TestRenderedOrchestratorNeverStopsForUnavailableProof(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 
-				rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor, capability)
+				rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor)
 				if err != nil {
 					t.Fatalf("RenderOrchestratorWithSource(%q, %q) error = %v", agent.ID, capability, err)
 				}

@@ -102,13 +102,17 @@ type SelectionScope struct {
 // non-empty installed_agents list is always authoritative for backward
 // compatibility. An empty list becomes authoritative only after installation
 // recorded SelectionConfigured; otherwise it may be incidental state created by
-// non-install flows such as the update cooldown.
+// non-install flows such as the update cooldown. Agent IDs this build does not
+// support, such as the agents older versions managed, are ignored.
 func SelectionScopeFromInstallState(s state.InstallState) SelectionScope {
 	ids := make([]model.AgentID, 0, len(s.InstalledAgents))
 	for _, id := range s.InstalledAgents {
+		if _, err := NewAdapter(model.AgentID(id)); err != nil {
+			continue
+		}
 		ids = append(ids, model.AgentID(id))
 	}
-	if len(ids) > 0 || s.SelectionConfigured {
+	if len(s.InstalledAgents) > 0 || s.SelectionConfigured {
 		return SelectionScope{Mode: SelectionScopeConfigured, AgentIDs: ids}
 	}
 	return SelectionScope{Mode: SelectionScopeFilesystemFallback}

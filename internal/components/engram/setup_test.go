@@ -54,13 +54,7 @@ func TestSetupAgentSlug(t *testing.T) {
 		ok    bool
 	}{
 		{model.AgentClaudeCode, "claude-code", true},
-		{model.AgentWindsurf, "windsurf", true},
-		{model.AgentQwenCode, "", false},
-		{model.AgentCursor, "", false},
-		{model.AgentVSCodeCopilot, "", false},
-		{model.AgentGitHubCopilotCLI, "", false},
-		// Hermes MCP is injected directly via YAML helpers — no engram setup slug.
-		{model.AgentHermes, "", false},
+		{model.AgentID("cursor"), "", false},
 	}
 
 	for _, tt := range tests {
@@ -78,10 +72,7 @@ func TestShouldAttemptSetup(t *testing.T) {
 	if !ShouldAttemptSetup(SetupModeSupported, model.AgentClaudeCode) {
 		t.Fatal("ShouldAttemptSetup(supported, claude-code) = false, want true")
 	}
-	if ShouldAttemptSetup(SetupModeSupported, model.AgentQwenCode) {
-		t.Fatal("ShouldAttemptSetup(supported, qwen-code) = true, want false")
-	}
-	if ShouldAttemptSetup(SetupModeSupported, model.AgentCursor) {
+	if ShouldAttemptSetup(SetupModeSupported, model.AgentID("cursor")) {
 		t.Fatal("ShouldAttemptSetup(supported, cursor) = true, want false")
 	}
 }

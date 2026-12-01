@@ -1,10 +1,7 @@
 package agentguidance
 
 import (
-	"encoding/json"
-	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
@@ -21,67 +18,16 @@ func StrictTDDPath(targetDir string, agent model.AgentID) string {
 		return ""
 	}
 	switch adapter.SystemPromptStrategy() {
-	case model.StrategyJinjaModules:
-		return filepath.Join(adapter.GlobalConfigDir(targetDir), "strict-tdd-mode.md")
-	case model.StrategyMarkdownSections, model.StrategyFileReplace, model.StrategyAppendToFile,
-		model.StrategyInstructionsFile, model.StrategySteeringFile:
-		if agent == model.AgentKilocode {
-			return "" // Their managed prompt lives in settings, not this file.
-		}
+	case model.StrategyMarkdownSections:
 		return adapter.SystemPromptFile(targetDir)
 	default:
 		return ""
 	}
 }
 
-// InjectStrictTDDWithOptions manages only its owned Markdown section or Kimi
-// include module, using the same settings authority as routing for
-// OpenCode-family agents. Unsupported carriers are left untouched; their
-// integration belongs to another slice.
+// InjectStrictTDDWithOptions manages only its owned Markdown section.
+// Unsupported carriers are left untouched.
 func InjectStrictTDDWithOptions(targetDir string, agent model.AgentID, enabled bool, options RoutingOptions) (Result, error) {
-	if DeliversThroughOrchestratorPrompt(agent) {
-		delivery, err := resolveRoutingDelivery(targetDir, agent, options)
-		if err != nil {
-			return Result{}, err
-		}
-		path := delivery.paths[0]
-		raw, err := readBytesOrEmpty(path)
-		if err != nil {
-			return Result{}, err
-		}
-		settings, err := filemerge.UnmarshalJSONObject(raw)
-		if err != nil {
-			return Result{}, fmt.Errorf("%w %q: %w", ErrUnreadableSettings, path, err)
-		}
-		prompt, err := managedOrchestratorPrompt(settings, path)
-		if err != nil {
-			return Result{}, err
-		}
-		if !enabled && !strings.Contains(prompt, "<!-- gentle-ai:strict-tdd-mode -->") {
-			return Result{}, nil
-		}
-		content := strictTDDContent
-		if !enabled {
-			content = ""
-		}
-		updated := filemerge.InjectMarkdownSection(prompt, "strict-tdd-mode", content)
-		if updated == prompt {
-			return Result{}, nil
-		}
-		overlay, err := json.Marshal(map[string]any{"agent": map[string]any{managedOrchestratorAgent: map[string]any{"prompt": updated}}})
-		if err != nil {
-			return Result{}, err
-		}
-		merged, err := filemerge.MergeJSONObjectsForPath(path, raw, overlay)
-		if err != nil {
-			return Result{}, err
-		}
-		written, err := filemerge.WriteFileAtomic(path, merged, 0o644)
-		if err != nil {
-			return Result{}, err
-		}
-		return Result{Changed: written.Changed, Files: []string{path}}, nil
-	}
 	path := StrictTDDPath(targetDir, agent)
 	if path == "" {
 		return Result{}, nil
@@ -91,25 +37,6 @@ func InjectStrictTDDWithOptions(targetDir string, agent model.AgentID, enabled b
 		return Result{}, err
 	}
 	exists := err == nil
-	if agent == model.AgentKimi {
-		if exists && string(current) != strictTDDContent {
-			return Result{}, fmt.Errorf("strict TDD module %q is modified; refusing to overwrite or remove", path)
-		}
-		if !enabled {
-			if !exists {
-				return Result{}, nil
-			}
-			if err := os.Remove(path); err != nil {
-				return Result{}, err
-			}
-			return Result{Changed: true, Files: []string{path}}, nil
-		}
-		written, err := filemerge.WriteFileAtomic(path, []byte(strictTDDContent), 0o644)
-		if err != nil {
-			return Result{}, err
-		}
-		return Result{Changed: written.Changed, Files: []string{path}}, nil
-	}
 	if !enabled && (!exists || !strings.Contains(string(current), "<!-- gentle-ai:strict-tdd-mode -->")) {
 		return Result{}, nil
 	}

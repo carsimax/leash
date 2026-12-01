@@ -128,13 +128,6 @@ func TestClaudeInstalledModulePilotLeavesOtherRoutingUnchanged(t *testing.T) {
 			scope:  ScopeWorkspace,
 			want:   func(t *testing.T, _, workspace string) []string { return prompt(t, workspace, model.AgentClaudeCode) },
 		},
-		{
-			name:   "other agents beside an installed Claude pilot",
-			pilot:  true,
-			agents: []model.AgentID{model.AgentWindsurf},
-			scope:  ScopeGlobal,
-			want:   func(t *testing.T, home, _ string) []string { return prompt(t, home, model.AgentWindsurf) },
-		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()

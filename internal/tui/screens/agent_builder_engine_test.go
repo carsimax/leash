@@ -8,7 +8,7 @@ import (
 )
 
 func TestRenderABEngine_NonEmpty(t *testing.T) {
-	engines := []model.AgentID{model.AgentClaudeCode, model.AgentCursor}
+	engines := []model.AgentID{model.AgentClaudeCode, model.AgentClaudeCode}
 	out := RenderABEngine(engines, 0)
 	if out == "" {
 		t.Fatal("RenderABEngine returned empty string")
@@ -24,12 +24,12 @@ func TestRenderABEngine_HeadingPresent(t *testing.T) {
 }
 
 func TestRenderABEngine_EngineLabelsPresent(t *testing.T) {
-	engines := []model.AgentID{model.AgentClaudeCode, model.AgentCursor}
+	engines := []model.AgentID{model.AgentClaudeCode, model.AgentClaudeCode}
 	out := RenderABEngine(engines, 0)
 	if !strings.Contains(out, string(model.AgentClaudeCode)) {
 		t.Errorf("claude-code label not found; output:\n%s", out)
 	}
-	if !strings.Contains(out, string(model.AgentCursor)) {
+	if !strings.Contains(out, string(model.AgentClaudeCode)) {
 		t.Errorf("cursor label not found; output:\n%s", out)
 	}
 }
@@ -50,7 +50,7 @@ func TestRenderABEngine_EmptyEngines_ShowsWarning(t *testing.T) {
 }
 
 func TestABEngineOptions_IncludesBack(t *testing.T) {
-	engines := []model.AgentID{model.AgentClaudeCode, model.AgentCursor}
+	engines := []model.AgentID{model.AgentClaudeCode, model.AgentClaudeCode}
 	opts := ABEngineOptions(engines)
 	if len(opts) != 3 { // 2 engines + Back
 		t.Errorf("len(opts) = %d, want 3", len(opts))

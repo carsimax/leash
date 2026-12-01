@@ -11,7 +11,6 @@ type Selection struct {
 	ModelAssignments       map[string]ModelAssignment       // key = sub-agent name (e.g., "sdd-init")
 	ClaudeModelAssignments map[string]ClaudeModelAlias      // key = phase name; value = fable|opus|sonnet|haiku
 	ClaudePhaseAssignments map[string]ClaudePhaseAssignment // key = phase name; value = Claude model+effort
-	KiroModelAssignments   map[string]KiroModelAlias        // key = phase name; value = Kiro-native model alias
 	CommunityTools         []CommunityToolID                // optional cross-agent community tools/plugins
 }
 
@@ -87,7 +86,6 @@ type SyncOverrides struct {
 	ModelAssignments       map[string]ModelAssignment       // nil = no override; empty map = reset to defaults
 	ClaudeModelAssignments map[string]ClaudeModelAlias      // nil = no override; empty map = reset to defaults
 	ClaudePhaseAssignments map[string]ClaudePhaseAssignment // nil = no override; empty map = reset to defaults
-	KiroModelAssignments   map[string]KiroModelAlias        // nil = no override; empty map = reset to defaults
 	SDDMode                SDDModeID                        // "" = no override; when non-empty, overrides the sync's default SDD mode
 	StrictTDD              *bool                            // nil = no override; non-nil = override strict TDD mode
 }

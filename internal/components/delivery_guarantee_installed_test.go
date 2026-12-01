@@ -85,7 +85,7 @@ func assertRejectsOppositeFailureContract(t *testing.T, surface string, content 
 // installed outputs, one per protocol variant:
 //   - Claude Code CLAUDE.md — slim section (engram version above the
 //     Decision 1 floor, the surface where the bug was reproduced)
-//   - Cursor rules file — full section
+//   - Claude Code CLAUDE.md with an engram below the floor — full section
 func TestDeliveryGuarantee_InstalledOutputs(t *testing.T) {
 	t.Run("claude-slim", func(t *testing.T) {
 		home := t.TempDir()
@@ -104,20 +104,21 @@ func TestDeliveryGuarantee_InstalledOutputs(t *testing.T) {
 		assertRejectsOppositeFailureContract(t, "claude CLAUDE.md (slim)", claudeMD, installedSlimFailureContract, slimPositiveFailureContract, slimOppositeFailureContract)
 	})
 
-	t.Run("cursor-full", func(t *testing.T) {
+	t.Run("claude-full", func(t *testing.T) {
 		home := t.TempDir()
 		engram.SetLookPathForTest(t, "/opt/homebrew/bin/engram", "")
 
-		result, err := engram.Inject(home, cursorAdapter())
+		// An engram below the Decision 1 floor falls back to the full section.
+		result, err := engram.InjectWithOptions(home, claudeAdapter(), engram.InjectOptions{Version: "1.3.0"})
 		if err != nil {
-			t.Fatalf("engram.Inject(cursor) error = %v", err)
+			t.Fatalf("engram.InjectWithOptions(claude, below floor) error = %v", err)
 		}
 		if !result.Changed {
-			t.Fatal("engram.Inject(cursor) changed = false")
+			t.Fatal("engram.InjectWithOptions(claude, below floor) changed = false")
 		}
 
-		rulesFile := readTestFile(t, cursorAdapter().SystemPromptFile(home))
-		assertDeliveryGuarantee(t, "cursor rules file (full)", rulesFile, installedFullFailureContract)
-		assertRejectsOppositeFailureContract(t, "cursor rules file (full)", rulesFile, installedFullFailureContract, fullPositiveFailureContract, fullOppositeFailureContract)
+		claudeMD := readTestFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
+		assertDeliveryGuarantee(t, "claude CLAUDE.md (full)", claudeMD, installedFullFailureContract)
+		assertRejectsOppositeFailureContract(t, "claude CLAUDE.md (full)", claudeMD, installedFullFailureContract, fullPositiveFailureContract, fullOppositeFailureContract)
 	})
 }

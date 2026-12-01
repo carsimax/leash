@@ -71,11 +71,6 @@ func TestConsentValidateRejectsUnknownOrEmptyRuntimeIdentity(t *testing.T) {
 		agent string
 	}{
 		{name: "unknown runtime", agent: "not-a-real-runtime"},
-		// Kilocode is eligible under the fixed RDD policy but dormant for the
-		// immutable-review-executor contract (no proven fresh-reviewer
-		// boundary yet), so it can never legitimately reach negotiated START
-		// consent; the v3 envelope must not name it either.
-		{name: "eligible but unsupported runtime", agent: "kilocode"},
 		{name: "empty runtime", agent: ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

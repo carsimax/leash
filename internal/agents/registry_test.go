@@ -57,20 +57,6 @@ func (m mockAdapter) SupportsMCP() bool {
 	return m.CapabilityManifest().Features.MCP
 }
 
-func TestRegistrySupportedAgentsSorted(t *testing.T) {
-	r, err := NewRegistry(
-		mockAdapter{agent: model.AgentKilocode},
-		mockAdapter{agent: model.AgentClaudeCode},
-	)
-	if err != nil {
-		t.Fatalf("NewRegistry() returned error: %v", err)
-	}
-
-	if !reflect.DeepEqual(r.SupportedAgents(), []model.AgentID{model.AgentClaudeCode, model.AgentKilocode}) {
-		t.Fatalf("SupportedAgents() = %v", r.SupportedAgents())
-	}
-}
-
 func TestRegistryRejectsDuplicateAgent(t *testing.T) {
 	_, err := NewRegistry(
 		mockAdapter{agent: model.AgentClaudeCode},
@@ -108,13 +94,6 @@ func TestDefaultRegistryIncludesAllAgents(t *testing.T) {
 
 	for _, agent := range []model.AgentID{
 		model.AgentClaudeCode,
-		model.AgentKilocode,
-		model.AgentCursor,
-		model.AgentVSCodeCopilot,
-		model.AgentWindsurf,
-		model.AgentQwenCode,
-		model.AgentHermes,
-		model.AgentConductor,
 	} {
 		if _, ok := registry.Get(agent); !ok {
 			t.Fatalf("registry missing %s adapter", agent)

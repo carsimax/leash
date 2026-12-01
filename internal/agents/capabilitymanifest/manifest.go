@@ -173,7 +173,7 @@ var reviewTransportExposureByAgent = func() map[model.AgentID]ContractExposure {
 // with no live tools and receives only the native prompt-carried evidence.
 // Capability advertisement records the provider contract that can reach
 // Go-owned admission; organic runtime proof is recorded by the
-// provider's own execution tests. Kilo and every other runtime remain explicitly dormant until they own an
+// provider's own execution tests. Every other runtime would remain explicitly dormant until it owns an
 // equivalent native boundary.
 var immutableReviewExecutorExposureByAgent = func() map[model.AgentID]ContractExposure {
 	exposure := make(map[model.AgentID]ContractExposure, len(featureClaimsByAgent))
@@ -293,45 +293,8 @@ func digest(domain string, payload []byte) string {
 }
 
 var featureClaimsByAgent = map[model.AgentID]AgentFeatureClaims{
-	// Conductor inherits Claude Code configuration and is managed through Claude
-	// Code's own adapter surface, so Gentle AI claims no write capabilities for
-	// it: no skills, MCP, system prompt, or other managed file writes.
-	model.AgentConductor: {},
 	model.AgentClaudeCode: {
 		OutputStyles: true, SlashCommands: true,
 		FileSubAgents: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentCursor: {
-		FileSubAgents: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentGitHubCopilotCLI: {
-		Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentHermes: {
-		Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentKilocode: {
-		SlashCommands: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentKimi: {
-		FileSubAgents: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentKiroIDE: {
-		FileSubAgents: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentOpenClaw: {
-		Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentQwenCode: {
-		SlashCommands: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentTrae: {
-		Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentVSCodeCopilot: {
-		Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentWindsurf: {
-		Skills: true, SystemPrompt: true, MCP: true, Workflows: true,
 	},
 }

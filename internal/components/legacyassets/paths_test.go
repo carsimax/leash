@@ -14,7 +14,7 @@ func TestLegacyCommandPaths(t *testing.T) {
 		agent  model.AgentID
 		prefix string
 		legacy bool
-	}{{model.AgentClaudeCode, "gentle-", true}, {model.AgentCursor, "", false}} {
+	}{{model.AgentClaudeCode, "gentle-", true}} {
 		dir := filepath.Join(t.TempDir(), "commands")
 		want := []string{}
 		for _, name := range names {

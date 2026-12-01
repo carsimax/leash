@@ -217,14 +217,10 @@ func TestInstalledNativeCheckingContinuesAuthorizedWork(t *testing.T) {
 	t.Parallel()
 
 	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentConductor {
-			// Conductor is catalog-only.
-			continue
-		}
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor, "")
+			rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor)
 			if err != nil {
 				t.Fatalf("RenderOrchestratorWithSource(%q) error = %v", agent.ID, err)
 			}

@@ -14,11 +14,10 @@ import (
 
 // TestFreshSyncWritesNoRetiredWorkflowReferences extends the embedded-asset
 // and rendered-guidance ratchets to every byte a sync writes for each agent:
-// skills, MCP and runtime configs, and agent YAML at any nesting level (Kimi
-// agent specs included). The home starts empty, so any match was written by
-// Gentle AI itself. Backup snapshots are excluded because they copy prior
-// bytes rather than produce new ones. OpenCode runs against both runtime
-// majors because each writes a different settings shape.
+// skills, MCP and runtime configs, and agent YAML at any nesting level. The
+// home starts empty, so any match was written by Gentle AI itself. Backup
+// snapshots are excluded because they copy prior bytes rather than produce new
+// ones.
 func TestFreshSyncWritesNoRetiredWorkflowReferences(t *testing.T) {
 	components := []model.ComponentID{}
 	for _, component := range catalog.MVPComponents() {
@@ -26,9 +25,6 @@ func TestFreshSyncWritesNoRetiredWorkflowReferences(t *testing.T) {
 	}
 	var cases []model.AgentID
 	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentConductor {
-			continue // Catalog-only: sync has no target for it.
-		}
 		cases = append(cases, agent.ID)
 	}
 	for _, agentID := range cases {

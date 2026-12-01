@@ -24,9 +24,9 @@ import (
 // can move to a shared package without changing bytes, errors, or the files a
 // rejected install leaves behind.
 
-func kiroOwnershipDir(t *testing.T) (string, agents.Adapter, string) {
+func claudeOwnershipDir(t *testing.T) (string, agents.Adapter, string) {
 	t.Helper()
-	adapter, err := agents.NewAdapter(model.AgentKiroIDE)
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,11 +81,11 @@ func sha(data string) string {
 }
 
 func TestOwnershipReuseFreshLedgerBytes(t *testing.T) {
-	home, adapter, dir := kiroOwnershipDir(t)
+	home, adapter, dir := claudeOwnershipDir(t)
 	if _, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	names := append([]string(nil), reviewassets.NativeAgentManifest[model.AgentKiroIDE]...)
+	names := append([]string(nil), reviewassets.NativeAgentManifest[model.AgentClaudeCode]...)
 	sort.Strings(names)
 	entries := make([]string, 0, len(names))
 	for _, name := range names {
@@ -162,10 +162,10 @@ func TestOwnershipReuseRejectsLedgerWithoutMutation(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			home, adapter, dir := kiroOwnershipDir(t)
+			home, adapter, dir := claudeOwnershipDir(t)
 			ledger := filepath.Join(dir, reviewassets.OwnershipLedgerFilename)
-			// A user file and a managed-looking retired agent must both survive.
-			for name, body := range map[string]string{"jd-judge-b.md": "user content\n", "review-risk.md": "retired agent\n"} {
+			// A user file and a managed-looking agent must both survive.
+			for name, body := range map[string]string{"jd-judge-b.md": "user content\n", "review-risk.md": "managed-looking agent\n"} {
 				if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o640); err != nil {
 					t.Fatal(err)
 				}
@@ -200,14 +200,14 @@ func TestOwnershipReuseRejectsLedgerWithoutMutation(t *testing.T) {
 }
 
 func TestOwnershipReuseKeepsCurrentLedgerAcceptance(t *testing.T) {
-	home, adapter, dir := kiroOwnershipDir(t)
+	home, adapter, dir := claudeOwnershipDir(t)
 	modified := filepath.Join(dir, "jd-judge-a.md")
 	if err := os.WriteFile(modified, []byte("user modified\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	stale := sha("an earlier render\n")
-	// Unknown top-level fields and entries for retired names stay accepted.
-	body := `{"version":1,"files":{"jd-judge-a.md":"` + stale + `","review-risk.md":"` + stale + `"},"extra":true}`
+	// Unknown top-level fields stay accepted.
+	body := `{"version":1,"files":{"jd-judge-a.md":"` + stale + `"},"extra":true}`
 	ledger := filepath.Join(dir, reviewassets.OwnershipLedgerFilename)
 	if err := os.WriteFile(ledger, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
@@ -222,9 +222,6 @@ func TestOwnershipReuseKeepsCurrentLedgerAcceptance(t *testing.T) {
 	recorded := readOwnershipLedger(t, ledger).Files
 	if recorded["jd-judge-a.md"] != stale {
 		t.Fatalf("skipped agent lost its recorded hash: %v", recorded)
-	}
-	if _, ok := recorded["review-risk.md"]; ok {
-		t.Fatalf("retired entry kept: %v", recorded)
 	}
 	if data, _ := os.ReadFile(ledger); strings.Contains(string(data), "extra") {
 		t.Fatalf("rewritten ledger kept unknown field: %s", data)

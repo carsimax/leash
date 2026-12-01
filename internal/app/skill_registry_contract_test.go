@@ -12,8 +12,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 // Run the public dispatcher in a separate process with an isolated home. This
@@ -288,12 +286,12 @@ func TestSkillRegistryFollowsOnlyDirectSymlinks(t *testing.T) {
 	}
 }
 
-func TestSkillRegistryParserAndProjectTraeRoot(t *testing.T) {
+func TestSkillRegistryParserAndProjectClaudeRoot(t *testing.T) {
 	project, home := registryFixture(t)
-	root := filepath.Join(project, ".trae", "skills")
+	root := filepath.Join(project, ".claude", "skills")
 	writeSkillFile(t, filepath.Join(root, "fallback", "SKILL.md"), "---\rname: first\rname: ''\rdescription: >-\r  first\u00a0 line\r  second\u2028part\r---\r")
 	writeSkillFile(t, filepath.Join(root, "quotes", "SKILL.md"), "---\nname: \"'edge'\"\ndescription: \"quoted\"\n---\n")
-	writeSkillFile(t, filepath.Join(home, ".trae", "skills", "dup", "SKILL.md"), "---\nname: fallback\ndescription: global loses\n---\n")
+	writeSkillFile(t, filepath.Join(home, ".claude", "skills", "dup", "SKILL.md"), "---\nname: fallback\ndescription: global loses\n---\n")
 	want := []registryRow{
 		{"'edge'", "project", "quoted", filepath.Join(root, "quotes", "SKILL.md")},
 		{"fallback", "project", "first line second part", filepath.Join(root, "fallback", "SKILL.md")},
@@ -304,22 +302,15 @@ func TestSkillRegistryParserAndProjectTraeRoot(t *testing.T) {
 	registry := filepath.Join(project, ".atl", "skill-registry.md")
 	assertRegistryCommand(t, registryCommand(t, home, "refresh", "--no-gitignore", "--cwd", project), 0,
 		fmt.Sprintf("Skill registry refreshed (2 skills): %s\n", registry), "")
-	if got := registryRead(t, registry); !strings.Contains(got, filepath.FromSlash("- .trae/skills\n")) {
-		t.Fatalf("project Trae source missing: %s", got)
+	if got := registryRead(t, registry); !strings.Contains(got, filepath.FromSlash("- .claude/skills\n")) {
+		t.Fatalf("project Claude source missing: %s", got)
 	}
-}
-
-func TestSkillRegistryTraeDirectoryIsProjectMarker(t *testing.T) {
-	project, home := t.TempDir(), t.TempDir()
-	writeSkillFile(t, filepath.Join(project, ".trae", "skills", "demo", "SKILL.md"), "---\nname: demo\n---\n")
-	assertRegistryCommand(t, registryCommand(t, home, "refresh", "--no-gitignore", "--cwd", project), 0,
-		fmt.Sprintf("Skill registry refreshed (1 skills): %s\n", filepath.Join(project, ".atl", "skill-registry.md")), "")
 }
 
 func TestSkillRegistrySourceUnionOrderAndEmptyRows(t *testing.T) {
 	project, home := registryFixture(t)
-	projectRoots := []string{"skills", ".claude/skills", ".trae/skills", ".cursor/skills", ".github/skills", ".qwen/skills", ".kiro/skills", ".openclaw/skills", ".pi/skills", ".agent/skills", ".agents/skills", ".atl/skills", ".hermes/skills"}
-	userRoots := []string{".pi/agent/skills", ".config/agents/skills", ".agents/skills", ".kimi-code/skills", ".kimi/skills", ".config/kilo/skills", ".claude/skills", ".cursor/skills", ".copilot/skills", ".codeium/windsurf/skills", ".qwen/skills", ".kiro/skills", ".openclaw/skills", ".hermes/skills", ".trae/skills"}
+	projectRoots := []string{"skills", ".claude/skills", ".pi/skills", ".agent/skills", ".agents/skills", ".atl/skills"}
+	userRoots := []string{".pi/agent/skills", ".config/agents/skills", ".agents/skills", ".claude/skills"}
 	var sources []string
 	for _, root := range projectRoots {
 		path := filepath.FromSlash(root)
@@ -330,9 +321,6 @@ func TestSkillRegistrySourceUnionOrderAndEmptyRows(t *testing.T) {
 	}
 	for _, root := range userRoots {
 		path := filepath.Join(home, filepath.FromSlash(root))
-		if root == ".hermes/skills" {
-			path = filepath.Join(system.HermesConfigDir(home), "skills")
-		}
 		if err := os.MkdirAll(path, 0o755); err != nil {
 			t.Fatal(err)
 		}

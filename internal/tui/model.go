@@ -396,7 +396,6 @@ const (
 	ScreenPersona
 	ScreenPreset
 	ScreenClaudeModelPicker
-	ScreenKiroModelPicker
 	ScreenCommunityTools
 	ScreenCommunityToolInstalling
 	ScreenCommunityToolResult
@@ -466,7 +465,6 @@ type Model struct {
 	Execution         pipeline.ExecutionResult
 	Backups           []backup.Manifest
 	ClaudeModelPicker screens.ClaudeModelPickerState
-	KiroModelPicker   screens.KiroModelPickerState
 	SkillPicker       []model.SkillID
 	Err               error
 
@@ -683,7 +681,6 @@ func NewModel(detection system.DetectionResult, version string, installState ...
 		Components:             components,
 		ClaudeModelAssignments: installStateClaudeAssignments(s.ClaudeModelAssignments),
 		ClaudePhaseAssignments: installStateClaudePhaseAssignments(s.ClaudePhaseAssignments),
-		KiroModelAssignments:   installStateKiroAssignments(s.KiroModelAssignments),
 		ModelAssignments:       installStateModelAssignments(s.ModelAssignments),
 	}
 
@@ -748,17 +745,6 @@ func claudePhaseAssignmentsToLegacy(assignments map[string]model.ClaudePhaseAssi
 		if assignment.Model.Valid() {
 			out[phase] = assignment.Model
 		}
-	}
-	return out
-}
-
-func installStateKiroAssignments(assignments map[string]string) map[string]model.KiroModelAlias {
-	if len(assignments) == 0 {
-		return nil
-	}
-	out := make(map[string]model.KiroModelAlias, len(assignments))
-	for phase, alias := range assignments {
-		out[phase] = model.KiroModelAlias(alias)
 	}
 	return out
 }
@@ -1269,8 +1255,6 @@ func (m Model) View() string {
 		return screens.RenderPreset(m.Selection.Preset, m.Cursor)
 	case ScreenClaudeModelPicker:
 		return screens.RenderClaudeModelPicker(m.ClaudeModelPicker, m.Cursor, m.Height)
-	case ScreenKiroModelPicker:
-		return screens.RenderKiroModelPicker(m.KiroModelPicker, m.Cursor)
 	case ScreenCommunityTools:
 		return screens.RenderCommunityTools(m.Selection.CommunityTools, m.Cursor, m.CommunityToolStatuses, m.CommunityToolStatusLoading, m.CommunityToolStatusErr)
 	case ScreenCommunityToolInstalling:
@@ -1383,31 +1367,6 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 						TargetAgents:           []model.AgentID{model.AgentClaudeCode},
 						ClaudeModelAssignments: claudePhaseAssignmentsToLegacy(updated),
 						ClaudePhaseAssignments: updated,
-					}
-					m = m.withResetSyncState()
-					m.setScreen(ScreenSync)
-				} else if next, ok := m.pickerNextScreen(); ok {
-					return m, m.advanceToNextPickerScreen(next)
-				}
-			}
-			return m, nil
-		}
-	}
-
-	if m.Screen == ScreenKiroModelPicker {
-		wasInCustomMode := m.KiroModelPicker.InCustomMode
-		handled, updated := screens.HandleKiroModelPickerNav(keyStr, &m.KiroModelPicker, m.Cursor)
-		if handled {
-			if wasInCustomMode != m.KiroModelPicker.InCustomMode {
-				m.Cursor = 0
-			}
-			if updated != nil {
-				m.Selection.KiroModelAssignments = updated
-				if m.ModelConfigMode {
-					m.ModelConfigMode = false
-					m.PendingSyncOverrides = &model.SyncOverrides{
-						TargetAgents:         []model.AgentID{model.AgentKiroIDE},
-						KiroModelAssignments: updated,
 					}
 					m = m.withResetSyncState()
 					m.setScreen(ScreenSync)
@@ -1873,11 +1832,7 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			m.ModelConfigMode = true
 			m.ClaudeModelPicker = screens.NewClaudeModelPickerStateFromPhaseAssignments(claudePickerAssignments(m.Selection.ClaudeModelAssignments, m.Selection.ClaudePhaseAssignments))
 			m.setScreen(ScreenClaudeModelPicker)
-		case 1: // Configure Kiro models
-			m.ModelConfigMode = true
-			m.KiroModelPicker = screens.NewKiroModelPickerStateFromAssignments(m.Selection.KiroModelAssignments)
-			m.setScreen(ScreenKiroModelPicker)
-		case 2: // Back
+		case 1: // Back
 			m.setScreen(ScreenWelcome)
 		}
 		return m, nil
@@ -1972,7 +1927,7 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			m.Selection.Components = componentsForPreset(options[m.Cursor], m.Selection.Persona)
 			// Enter the conditional picker chain through the single source of
 			// truth. pickerNextScreen(ScreenPreset) returns the first chain member
-			// for the current selection (Claude → Kiro);
+			// for the current selection;
 			// applyPickerEntry initializes picker state.
 			// DependencyTree is the initial component picker for Custom and the
 			// terminal anchor for every other preset.
@@ -1993,18 +1948,6 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 		if !m.ClaudeModelPicker.InCustomMode && m.Cursor == screens.ClaudeModelPickerOptionCount(m.ClaudeModelPicker)-1 {
 			// "Back" option: in ModelConfigMode return to the config menu,
 			// otherwise use pickerPreviousScreen for unified reverse navigation.
-			if m.ModelConfigMode {
-				m.ModelConfigMode = false
-				m.setScreen(ScreenModelConfig)
-				return m, nil
-			}
-			if prev, ok := m.pickerPreviousScreen(); ok {
-				m.applyPickerEntry(prev)
-			}
-			return m, nil
-		}
-	case ScreenKiroModelPicker:
-		if !m.KiroModelPicker.InCustomMode && m.Cursor == screens.KiroModelPickerOptionCount(m.KiroModelPicker)-1 {
 			if m.ModelConfigMode {
 				m.ModelConfigMode = false
 				m.setScreen(ScreenModelConfig)
@@ -2036,8 +1979,7 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			case m.Cursor == len(allComps):
 				m.buildDependencyPlan()
 				// Advance to the next screen in the picker slice.
-				// applyPickerEntry handles Claude/Kiro-first paths correctly,
-				// initializing each picker's state regardless of which agent is first.
+				// applyPickerEntry initializes each picker's state.
 				if next, ok := m.pickerNextScreen(); ok {
 					m.applyPickerEntry(next)
 					return m, nil
@@ -3044,7 +2986,7 @@ func (m Model) goBack(cmd *tea.Cmd) Model {
 	}
 
 	// ModelConfigMode: pickers reached via Model Config shortcut return to ScreenModelConfig.
-	if m.ModelConfigMode && (m.Screen == ScreenClaudeModelPicker || m.Screen == ScreenKiroModelPicker) {
+	if m.ModelConfigMode && m.Screen == ScreenClaudeModelPicker {
 		m.ModelConfigMode = false
 		m.setScreen(ScreenModelConfig)
 		return m
@@ -3054,9 +2996,7 @@ func (m Model) goBack(cmd *tea.Cmd) Model {
 	// In custom preset, agent pickers precede SkillPicker.
 	if m.Screen == ScreenSkillPicker {
 		if m.Selection.Preset == model.PresetCustom {
-			if m.shouldShowKiroModelPickerScreen() {
-				m.setScreen(ScreenKiroModelPicker)
-			} else if m.shouldShowClaudeModelPickerScreen() {
+			if m.shouldShowClaudeModelPickerScreen() {
 				m.setScreen(ScreenClaudeModelPicker)
 			} else {
 				m.setScreen(ScreenDependencyTree)
@@ -3089,13 +3029,6 @@ func (m Model) goBack(cmd *tea.Cmd) Model {
 	}
 
 	if m.Screen == ScreenClaudeModelPicker {
-		if prev, ok := m.pickerPreviousScreen(); ok {
-			m.applyPickerEntry(prev)
-			return m
-		}
-	}
-
-	if m.Screen == ScreenKiroModelPicker {
 		if prev, ok := m.pickerPreviousScreen(); ok {
 			m.applyPickerEntry(prev)
 			return m
@@ -3266,8 +3199,6 @@ func (m Model) optionCount() int {
 		return len(screens.PresetOptions()) + 1
 	case ScreenClaudeModelPicker:
 		return screens.ClaudeModelPickerOptionCount(m.ClaudeModelPicker)
-	case ScreenKiroModelPicker:
-		return screens.KiroModelPickerOptionCount(m.KiroModelPicker)
 	case ScreenCommunityTools:
 		return screens.CommunityToolsOptionCount()
 	case ScreenCommunityToolInstalling:
@@ -3533,10 +3464,6 @@ func (m Model) goBackFromCommunityTools() Model {
 		m.setScreen(ScreenWelcome)
 		return m
 	}
-	if m.shouldShowKiroModelPickerScreen() {
-		m.setScreen(ScreenKiroModelPicker)
-		return m
-	}
 	if m.shouldShowClaudeModelPickerScreen() {
 		m.setScreen(ScreenClaudeModelPicker)
 		return m
@@ -3628,18 +3555,6 @@ func detectedAgentIDs(detection system.DetectionResult) []model.AgentID {
 		switch strings.TrimSpace(cfg.Agent) {
 		case string(model.AgentClaudeCode):
 			selected = append(selected, model.AgentClaudeCode)
-		case string(model.AgentCursor):
-			selected = append(selected, model.AgentCursor)
-		case string(model.AgentVSCodeCopilot):
-			selected = append(selected, model.AgentVSCodeCopilot)
-		case string(model.AgentGitHubCopilotCLI):
-			selected = append(selected, model.AgentGitHubCopilotCLI)
-		case string(model.AgentWindsurf):
-			selected = append(selected, model.AgentWindsurf)
-		case string(model.AgentQwenCode):
-			selected = append(selected, model.AgentQwenCode)
-		case string(model.AgentHermes):
-			selected = append(selected, model.AgentHermes)
 		}
 	}
 	return selected
@@ -3714,10 +3629,6 @@ func (m Model) shouldShowClaudeModelPickerScreen() bool {
 	return m.ModelConfigMode // Never include phase pickers in the installer route.
 }
 
-func (m Model) shouldShowKiroModelPickerScreen() bool {
-	return m.ModelConfigMode
-}
-
 // pickerFlowSlice returns the ordered conditional picker chain for the current
 // Selection, filtered by shouldShow* predicates. ScreenPreset is always the
 // first anchor. In non-custom mode ScreenDependencyTree is always the last
@@ -3735,9 +3646,6 @@ func (m Model) pickerFlowSlice() []Screen {
 	}
 	if m.shouldShowClaudeModelPickerScreen() {
 		s = append(s, ScreenClaudeModelPicker)
-	}
-	if m.shouldShowKiroModelPickerScreen() {
-		s = append(s, ScreenKiroModelPicker)
 	}
 	if !custom {
 		// Non-custom: DependencyTree is the last anchor.
@@ -3786,8 +3694,7 @@ func (m *Model) advanceToNextPickerScreen(next Screen) tea.Cmd {
 // applyPickerEntry initializes the target picker's state and transitions to it.
 // This is the single place that sets up picker-specific state (model selections,
 // presets) before calling setScreen. It handles every target a caller may
-// navigate to, including the Kiro-first custom path where Claude is
-// absent and navigation comes directly from ScreenDependencyTree.
+// navigate to.
 func (m *Model) applyPickerEntry(next Screen) tea.Cmd {
 	var discoveryCmd tea.Cmd
 	switch next {
@@ -3795,8 +3702,6 @@ func (m *Model) applyPickerEntry(next Screen) tea.Cmd {
 		m.ClaudeModelPicker = screens.NewClaudeModelPickerStateFromPhaseAssignments(
 			claudePickerAssignments(m.Selection.ClaudeModelAssignments, m.Selection.ClaudePhaseAssignments),
 		)
-	case ScreenKiroModelPicker:
-		m.KiroModelPicker = screens.NewKiroModelPickerStateFromAssignments(m.Selection.KiroModelAssignments)
 	}
 	m.setScreen(next)
 	return discoveryCmd
@@ -3955,28 +3860,12 @@ func agentBuilderSkillsDir(agentID model.AgentID) (string, bool) {
 }
 
 // agentBuilderSkillsDirIn resolves the skills directory for agentID under the
-// given home directory. Kimi prefers the current kimi-code v0.11+ native
-// skills root (~/.kimi-code/skills) when the ~/.kimi-code directory exists,
-// and falls back to the shared legacy skills path. Only ENOENT/ENOTDIR mean
-// the current root is absent; any other stat failure leaves the layout
-// undeterminable and Kimi is omitted (ok=false) instead of silently being
-// routed to the legacy path.
+// given home directory; ok=false when the agent has no skills directory.
 func agentBuilderSkillsDirIn(home string, agentID model.AgentID) (string, bool) {
-	switch agentID {
-	case model.AgentClaudeCode:
+	if agentID == model.AgentClaudeCode {
 		return filepath.Join(home, ".claude", "skills"), true
-	case model.AgentKimi:
-		if info, err := osStatPathFn(filepath.Join(home, ".kimi-code")); err != nil {
-			if !os.IsNotExist(err) {
-				return "", false
-			}
-		} else if info.IsDir() {
-			return filepath.Join(home, ".kimi-code", "skills"), true
-		}
-		return filepath.Join(home, ".config", "agents", "skills"), true
-	default:
-		return "", false
 	}
+	return "", false
 }
 
 // startGeneration launches the AI generation goroutine and transitions to the

@@ -5,15 +5,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/hermes"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kimi"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
 func claudeAdapter() agents.Adapter { return claude.NewAdapter() }
@@ -101,128 +97,6 @@ func TestInjectCreatesAdapterSettingsWhenMissing(t *testing.T) {
 	}
 }
 
-// TestInjectLeavesNonJSONNativeSettingsUntouched covers #1829: valid native
-// TOML/YAML settings are not JSON targets, so Inject neither rewrites them nor
-// creates a JSON fixture when they are missing.
-func TestInjectLeavesNonJSONNativeSettingsUntouched(t *testing.T) {
-	tests := []struct {
-		name     string
-		adapter  agents.Adapter
-		settings string
-		content  string
-	}{
-		{name: "kimi legacy", adapter: kimi.NewAdapter(), settings: ".kimi/config.toml", content: "default_model = \"k2\"\n"},
-		{name: "kimi current", adapter: kimi.NewAdapter(), settings: ".kimi-code/config.toml", content: "[models.k2]\nprovider = \"moonshot\"\n"},
-		{name: "hermes", adapter: hermes.NewAdapter(), settings: ".hermes/config.yaml", content: "providers:\n  - name: hermes\n"},
-		{name: "hermes missing", adapter: hermes.NewAdapter(), settings: ".hermes/config.yaml"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			home := t.TempDir()
-			settingsPath := filepath.Join(home, tt.settings)
-			if tt.content != "" {
-				if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(settingsPath, []byte(tt.content), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-
-			result, err := Inject(home, tt.adapter)
-			if err != nil || result.Changed || len(result.Files) != 0 {
-				t.Fatalf("Inject() = %#v, %v; want a no-op without reported files", result, err)
-			}
-			if tt.content == "" {
-				if _, err := os.Stat(settingsPath); !os.IsNotExist(err) {
-					t.Fatalf("Inject() created %s; stat error = %v", settingsPath, err)
-				}
-				return
-			}
-			got, err := os.ReadFile(settingsPath)
-			if err != nil || string(got) != tt.content {
-				t.Fatalf("native settings = %q, %v; want bytes preserved", got, err)
-			}
-			wantMode := os.FileMode(0o600)
-			if runtime.GOOS == "windows" {
-				wantMode = 0o666 // Windows reports only the read-only attribute.
-			}
-			if info, err := os.Stat(settingsPath); err != nil || info.Mode().Perm() != wantMode {
-				t.Fatalf("native settings mode = %v, %v; want %v", info, err, wantMode)
-			}
-		})
-	}
-}
-
-// TestInjectSkipsAdapterWithoutGentlemanTheme covers #4775: the overlay selects
-// a theme by name, so it only belongs on adapters that register "gentleman"
-// (Claude Code and OpenCode). Sync still owns
-// one contract for every adapter: the settings file exists afterwards, so a
-// missing file is created without a theme key while an existing one is left
-// byte-for-byte untouched. Kimi reads TOML settings, which stay untouched too.
-func TestInjectSkipsAdapterWithoutGentlemanTheme(t *testing.T) {
-	tests := []struct {
-		name        string
-		adapter     agents.Adapter
-		seed        string
-		wantCreated bool
-	}{
-		{name: "kimi toml", adapter: kimi.NewAdapter(), seed: "[settings]\ntheme = \"user-theme\"\n"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			home := t.TempDir()
-			jsonPath := agents.JSONSettingsPath(home, tt.adapter)
-			if tt.seed != "" {
-				seedPath := tt.adapter.SettingsPath(home)
-				if err := os.MkdirAll(filepath.Dir(seedPath), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(seedPath, []byte(tt.seed), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-
-			first, err := Inject(home, tt.adapter)
-			if err != nil {
-				t.Fatalf("Inject() error = %v", err)
-			}
-			if tt.wantCreated {
-				// Sync verification requires the adapter's settings file to exist
-				// after a sync even when the adapter has no theme assets.
-				if !first.Changed || len(first.Files) != 1 || first.Files[0] != jsonPath {
-					t.Fatalf("Inject() = %#v, want the created settings file %q reported", first, jsonPath)
-				}
-				got, err := os.ReadFile(jsonPath)
-				if err != nil {
-					t.Fatalf("ReadFile(%s) error = %v", jsonPath, err)
-				}
-				if strings.Contains(string(got), "theme") {
-					t.Fatalf("created settings contain a theme key: %q", got)
-				}
-				if strings.TrimSpace(string(got)) != "{}" {
-					t.Fatalf("created settings = %q, want an empty JSON object", got)
-				}
-			} else {
-				if first.Changed || len(first.Files) != 0 {
-					t.Fatalf("Inject() = %#v, want a no-op without reported files", first)
-				}
-			}
-			if tt.seed != "" {
-				seedPath := tt.adapter.SettingsPath(home)
-				if got, err := os.ReadFile(seedPath); err != nil || string(got) != tt.seed {
-					t.Fatalf("settings = %q, %v; want bytes preserved as %q", got, err, tt.seed)
-				}
-			}
-
-			second, err := Inject(home, tt.adapter)
-			if err != nil || second.Changed || len(second.Files) != 0 {
-				t.Fatalf("Inject() second = %#v, %v; want a no-op on re-run", second, err)
-			}
-		})
-	}
-}
-
 func TestInjectVisualThemesIsIdempotentForClaude(t *testing.T) {
 	home := t.TempDir()
 
@@ -245,22 +119,6 @@ func TestInjectVisualThemesIsIdempotentForClaude(t *testing.T) {
 	path := filepath.Join(home, ".claude", "themes", "gentleman.json")
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("expected Claude theme file %q: %v", path, err)
-	}
-}
-
-func TestInjectVisualThemesSkipsUnsupportedAdapter(t *testing.T) {
-	home := t.TempDir()
-	adapter, _ := agents.NewAdapter(model.AgentCursor)
-
-	result, err := InjectVisualThemes(home, adapter)
-	if err != nil {
-		t.Fatalf("InjectVisualThemes() error = %v", err)
-	}
-	if result.Changed || len(result.Files) != 0 {
-		t.Fatalf("InjectVisualThemes() = %#v, want no-op for unsupported adapter", result)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".claude", "themes", "gentleman.json")); !os.IsNotExist(err) {
-		t.Fatalf("InjectVisualThemes() should not write Claude files for Cursor; stat error = %v", err)
 	}
 }
 

@@ -12,11 +12,7 @@
 // instead of installing a missing runtime (agentInstallStep in
 // internal/cli/run.go), so without the real binary these cases fail with a
 // refusal, not a skip. `go test ./...` at the repo root (the Unit Tests CI
-// job) never installs agent runtimes and must not silently pass this file's
-// absence off as full coverage — Cursor's equivalent case, which needs no
-// real binary, still runs there unconditionally
-// (TestOrganicConfiguredAgentReceivesRoutingGuidanceCursor in
-// organic_runtime_test.go).
+// job) never installs agent runtimes, so this case does not compile into it.
 //
 // The organic-runtime-e2e job in .github/workflows/ci.yml installs Claude
 // Code before running `go test -tags real_agent_e2e ./e2e/organicruntime`,
@@ -33,10 +29,8 @@ import (
 )
 
 // TestOrganicConfiguredAgentReceivesRoutingGuidanceRealAgents proves the
-// markdown-section delivery strategy for Claude Code — the row of
-// TestOrganicConfiguredAgentReceivesRoutingGuidanceCursor's original table
-// that needs a real installed agent binary. See this file's package comment
-// for why it moved here.
+// markdown-section delivery strategy for Claude Code, which needs a real
+// installed agent binary. See this file's package comment.
 func TestOrganicConfiguredAgentReceivesRoutingGuidanceRealAgents(t *testing.T) {
 	t.Parallel()
 	agents := []struct {

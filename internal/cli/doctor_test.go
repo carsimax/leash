@@ -358,49 +358,6 @@ func TestCheckStateJSON_AgentConfigDirMissing(t *testing.T) {
 	}
 }
 
-func TestCheckStateJSON_ManagedConfigPathUnreadable(t *testing.T) {
-	homeDir := t.TempDir()
-	stateDir := filepath.Join(homeDir, ".gentle-ai")
-	if err := os.MkdirAll(stateDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	configRoot := filepath.Join(homeDir, ".config")
-	if err := os.WriteFile(configRoot, []byte("not a directory"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(stateDir, "state.json"), []byte(`{"installed_agents":["kilocode"]}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	configPath := filepath.Join(configRoot, "kilo")
-	_, statErr := os.Lstat(configPath)
-	if statErr == nil {
-		t.Fatal("unreadable managed config path unexpectedly exists")
-	}
-
-	got := checkStateJSON(homeDir)
-
-	if got.Status != CheckStatusWarn {
-		t.Fatalf("expected warn for unreadable managed config path, got %s: %s", got.Status, got.Detail)
-	}
-	wants := []string{configPath, "inspect or repair", "gentle-ai doctor"}
-	if runtime.GOOS == "windows" {
-		// Windows reports a file-blocked path as not-exist, so the warn is
-		// produced by the ancestor walk naming the blocking file rather than
-		// by forwarding the final lstat error.
-		wants = append(wants, configRoot)
-	} else {
-		wants = append(wants, statErr.Error())
-	}
-	for _, want := range wants {
-		if !strings.Contains(got.Detail, want) {
-			t.Fatalf("unreadable path result missing %q: %s", want, got.Detail)
-		}
-	}
-	if got.Remedy != nil && got.Remedy.ID == doctor.RemedySync {
-		t.Fatalf("unreadable managed config path must not recommend sync: %+v", got.Remedy)
-	}
-}
-
 func setupDanglingClaudeFixture(t *testing.T, statePayload, symlinkTarget string) (homeDir, configDir, targetPath string) {
 	t.Helper()
 	homeDir = t.TempDir()
@@ -454,97 +411,6 @@ func TestCheckStateJSON_AgentConfigDirSymlinkLoop(t *testing.T) {
 	homeDir, _, _ := setupDanglingClaudeFixture(t, `{"installed_agents":["claude-code"]}`, ".claude")
 	if got := checkStateJSON(homeDir); got.Status != CheckStatusWarn || !strings.Contains(got.Detail, "could not be inspected") || strings.Contains(got.Detail, "dangling symlinks") {
 		t.Fatalf("expected inspection warning for config symlink loop, got %s: %s", got.Status, got.Detail)
-	}
-}
-
-func TestCheckStateJSON_DanglingAndAbsentConfigDirsSuppressSync(t *testing.T) {
-	homeDir, configDir, _ := setupDanglingClaudeFixture(t, `{"installed_agents":["claude-code","windsurf"]}`, "")
-
-	got := checkStateJSON(homeDir)
-
-	if got.Status != CheckStatusWarn {
-		t.Fatalf("expected warn for mixed dangling/absent config dirs, got %s: %s", got.Status, got.Detail)
-	}
-	if got.Remedy != nil {
-		t.Fatalf("mixed dangling/absent config dirs must suppress sync, got %+v", got.Remedy)
-	}
-	for _, want := range []string{configDir, "genuinely absent config dirs: windsurf", "inspect or repair", "gentle-ai doctor"} {
-		if !strings.Contains(got.Detail, want) {
-			t.Fatalf("mixed result missing %q: %s", want, got.Detail)
-		}
-	}
-	if strings.Contains(got.Detail, "gentle-ai sync") {
-		t.Fatalf("mixed dangling/absent result must not recommend sync: %s", got.Detail)
-	}
-}
-
-func TestCheckStateJSON_DanglingAncestorSymlinkSuppressesSync(t *testing.T) {
-	homeDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(homeDir, ".gentle-ai"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	ancestor := filepath.Join(homeDir, ".config")
-	missingTarget := filepath.Join(t.TempDir(), "missing-config-root")
-	if err := os.Symlink(missingTarget, ancestor); err != nil {
-		t.Skipf("symlink creation unavailable: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(homeDir, ".gentle-ai", "state.json"), []byte(`{"installed_agents":["kilocode"]}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	configDir := filepath.Join(ancestor, "kilo")
-	if _, err := os.Lstat(configDir); !os.IsNotExist(err) {
-		t.Fatalf("managed path under dangling ancestor: lstat err = %v, want not-exist", err)
-	}
-
-	got := checkStateJSON(homeDir)
-
-	if got.Status != CheckStatusWarn {
-		t.Fatalf("expected warn for dangling ancestor symlink, got %s: %s", got.Status, got.Detail)
-	}
-	if got.Remedy != nil && got.Remedy.ID == doctor.RemedySync {
-		t.Fatalf("dangling ancestor symlink must not recommend sync: %+v", got.Remedy)
-	}
-	for _, want := range []string{configDir, "dangling ancestor symlink " + ancestor, "inspect", "gentle-ai doctor"} {
-		if !strings.Contains(got.Detail, want) {
-			t.Fatalf("dangling ancestor result missing %q: %s", want, got.Detail)
-		}
-	}
-	if strings.Contains(got.Detail, "gentle-ai sync") || strings.Contains(got.Detail, "config dirs are missing") {
-		t.Fatalf("dangling ancestor must not be classified as missing: %s", got.Detail)
-	}
-	info, err := os.Lstat(ancestor)
-	if err != nil {
-		t.Fatalf("Lstat dangling ancestor symlink after doctor: %v", err)
-	}
-	if info.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("doctor changed dangling ancestor into non-symlink: mode %v", info.Mode())
-	}
-	if _, err := os.Lstat(missingTarget); !os.IsNotExist(err) {
-		t.Fatalf("doctor touched the missing ancestor target %q: err = %v", missingTarget, err)
-	}
-}
-
-func TestCheckStateJSON_AbsentAncestorChainKeepsSyncRemedy(t *testing.T) {
-	homeDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(homeDir, ".gentle-ai"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	// windsurf lives two levels below home (~/.codeium/windsurf); neither
-	// level exists, so the path is genuinely missing and sync must stay.
-	if err := os.WriteFile(filepath.Join(homeDir, ".gentle-ai", "state.json"), []byte(`{"installed_agents":["windsurf"]}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	got := checkStateJSON(homeDir)
-
-	if got.Status != CheckStatusWarn {
-		t.Fatalf("expected warn for absent config dir, got %s: %s", got.Status, got.Detail)
-	}
-	if !strings.Contains(got.Detail, "config dirs are missing") {
-		t.Fatalf("absent ancestor chain must classify as missing, got %s", got.Detail)
-	}
-	if got.Remedy == nil || got.Remedy.ID != doctor.RemedySync {
-		t.Fatalf("absent ancestor chain must retain sync remedy, got %+v", got.Remedy)
 	}
 }
 
@@ -1217,8 +1083,8 @@ func TestCheckToolBinaries_DerivesAgentsFromInstalled(t *testing.T) {
 
 // TestCheckToolBinaries_AgentNotInState_NotReported verifies that agents NOT
 // in state.json's InstalledAgents are not added to the required set, so a
-// user with only pi installed is not flagged as unhealthy because opencode
-// is missing (#709).
+// user with an unrecognized agent installed is not flagged as unhealthy
+// because claude is missing (#709).
 func TestCheckToolBinaries_AgentNotInState_NotReported(t *testing.T) {
 	stubDoctorToolProbe(t)
 	orig := lookPathFn
@@ -1227,31 +1093,29 @@ func TestCheckToolBinaries_AgentNotInState_NotReported(t *testing.T) {
 	// appear in the report.
 	lookPathFn = func(string) (string, error) { return "", errors.New("not found") }
 
-	results := checkToolBinaries([]string{"/usr/local/bin"}, []string{"hermes"})
+	results := checkToolBinaries([]string{"/usr/local/bin"}, []string{"future-agent"})
 
 	for _, r := range results {
 		if r.Name == "tool:opencode" {
-			t.Errorf("did not expect tool:opencode to appear when state lists only hermes; got %+v", r)
+			t.Errorf("did not expect tool:opencode to appear when state lists only an unknown agent; got %+v", r)
 		}
 		if r.Name == "tool:claude" {
-			t.Errorf("did not expect tool:claude to appear when state lists only hermes; got %+v", r)
+			t.Errorf("did not expect tool:claude to appear when state lists only an unknown agent; got %+v", r)
 		}
 	}
 
 	// Core tools must still be required.
-	var sawGentleAI, sawEngram, sawHermes bool
+	var sawGentleAI, sawEngram bool
 	for _, r := range results {
 		switch r.Name {
 		case "tool:gentle-ai":
 			sawGentleAI = true
 		case "tool:engram":
 			sawEngram = true
-		case "tool:hermes":
-			sawHermes = true
 		}
 	}
-	if !sawGentleAI || !sawEngram || !sawHermes {
-		t.Errorf("expected core+hermes checks present; got sawGentleAI=%v sawEngram=%v sawHermes=%v", sawGentleAI, sawEngram, sawHermes)
+	if !sawGentleAI || !sawEngram {
+		t.Errorf("expected core checks present; got sawGentleAI=%v sawEngram=%v", sawGentleAI, sawEngram)
 	}
 }
 

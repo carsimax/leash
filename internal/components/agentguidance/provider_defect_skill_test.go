@@ -46,11 +46,8 @@ func providerDefectCarriers(t *testing.T) []model.AgentID {
 	t.Helper()
 	var carriers []model.AgentID
 	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentConductor {
-			continue
-		}
 		for _, capability := range []string{"", "small"} {
-			rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor, capability)
+			rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor)
 			if err != nil {
 				t.Fatalf("RenderOrchestratorWithSource(%q, %q) error = %v", agent.ID, capability, err)
 			}

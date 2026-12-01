@@ -64,7 +64,7 @@ func TestRunInstallLinuxEngramUsesDownloadNotGoInstall(t *testing.T) {
 
 // TestRunInstallEngramDownloadAddsBinDirToPath verifies that after downloading
 // the engram binary, its directory is prepended to PATH so that subsequent
-// commands (engram setup, resolveEngramCommand) can find it.
+// commands (engram setup, preferredStableEngramCommand) can find it.
 func TestRunInstallEngramDownloadAddsBinDirToPath(t *testing.T) {
 	home := t.TempDir()
 	restoreHome := osUserHomeDir

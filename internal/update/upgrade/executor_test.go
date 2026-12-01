@@ -548,8 +548,6 @@ func TestConfigPathsForBackup_CoversManagedAgentPaths(t *testing.T) {
 		".claude/CLAUDE.md":                  "# Claude",
 		".claude/themes/gentleman.json":      `{"name":"gentleman"}`,
 		".claude/themes/gentleman-cute.json": `{"name":"Gentleman Cute"}`,
-		".cursor/rules/gentle-ai.mdc":        "# Cursor rules",
-		".kimi/agent-routing.md":             "# Kimi orchestrator and routing",
 	}
 	unmanagedFile := filepath.Join(homeDir, ".claude", "conversation-transcript.md")
 
@@ -800,34 +798,6 @@ func TestExecute_SuccessfulSnapshotHasNoWarning(t *testing.T) {
 }
 
 // --- Phase 3: Adapter-driven configPathsForBackup ---
-
-// TestConfigPathsForBackup_CoversRegistryAgentsNotInOldList verifies that
-// configPathsForBackup covers managed paths for agents from the full registry,
-// not just the previous hardcoded 4-agent list (claude,
-// cursor). qwen-code (~/.qwen) was NOT in the old hardcoded list.
-func TestConfigPathsForBackup_CoversRegistryAgentsNotInOldList(t *testing.T) {
-	homeDir := t.TempDir()
-
-	// Create a file under the qwen-code config dir — not in old hardcoded list.
-	qwenFile := filepath.Join(homeDir, ".qwen", "QWEN.md")
-	if err := os.MkdirAll(filepath.Dir(qwenFile), 0o755); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
-	if err := os.WriteFile(qwenFile, []byte("# Qwen config"), 0o644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	paths := configPathsForBackup(homeDir)
-
-	pathSet := make(map[string]struct{}, len(paths))
-	for _, p := range paths {
-		pathSet[p] = struct{}{}
-	}
-
-	if _, ok := pathSet[qwenFile]; !ok {
-		t.Errorf("configPathsForBackup() missing qwen-code managed file %q — must cover registry agents, not just old hardcoded 4; got paths: %v", qwenFile, paths)
-	}
-}
 
 // TestConfigPathsForBackup_GGAExtrasAreIncluded verifies that GGA-specific
 // paths (config file, runtime lib dir) are included in the backup paths even
@@ -1410,7 +1380,7 @@ func TestManagedAgentBackupPathsIncludeRetiredSDDAgents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentCursor, model.AgentKimi} {
+	for _, agent := range []model.AgentID{model.AgentClaudeCode} {
 		adapter, ok := reg.Get(agent)
 		if !ok {
 			t.Fatalf("default registry does not contain %s", agent)
@@ -1453,7 +1423,6 @@ func TestManagedAgentBackupPathsIncludeRetiredSDDSkillsAndCommands(t *testing.T)
 			filepath.Join(homeDir, ".claude", "commands", "gentle-sdd-apply.md"),
 			filepath.Join(homeDir, ".claude", "commands", "sdd-apply.md"),
 		},
-		model.AgentQwenCode: {filepath.Join(homeDir, ".qwen", "commands", "sdd-init.md")},
 	} {
 		adapter, ok := reg.Get(agent)
 		if !ok {
@@ -1506,98 +1475,6 @@ func TestManagedAgentBackupPathsOmitAbsentRetiredSDDPaths(t *testing.T) {
 	} {
 		if slices.Contains(paths, path) {
 			t.Errorf("snapshot records absent retired path %s", path)
-		}
-	}
-}
-
-// The upgraded binary's sync retires Kimi's SDD module and its legacy include
-// (#5157), so the snapshot holds every one of them that exists.
-func TestManagedAgentBackupPathsIncludeRetiredKimiSDDFiles(t *testing.T) {
-	homeDir := t.TempDir()
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for agent, want := range map[model.AgentID][]string{
-		// The current kimi-code root does not hide the legacy files.
-		model.AgentKimi: {
-			filepath.Join(homeDir, ".kimi", "sdd-orchestrator.md"),
-			filepath.Join(homeDir, ".kimi", "KIMI.md"),
-		},
-	} {
-		for _, path := range want {
-			writeRetiredFixture(t, path)
-		}
-		if err := os.MkdirAll(filepath.Join(homeDir, ".kimi-code"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		adapter, ok := reg.Get(agent)
-		if !ok {
-			t.Fatalf("default registry does not contain %s", agent)
-		}
-		paths := managedAgentBackupPaths(homeDir, adapter, &bytes.Buffer{})
-		for _, path := range want {
-			if !slices.Contains(paths, path) {
-				t.Errorf("%s upgrade snapshot omits %s", agent, path)
-			}
-		}
-	}
-}
-
-// Absent retired files never enter the upgrade snapshot: a restore would
-// delete a file the user created there later. Prompts behind a symlinked
-// directory are not declared either; retirement never enters it.
-func TestManagedAgentBackupPathsOmitAbsentRetiredRuntimeFiles(t *testing.T) {
-	homeDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", "")
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	absent := map[model.AgentID][]string{
-		model.AgentKimi: {filepath.Join(homeDir, ".kimi", "sdd-orchestrator.md")},
-	}
-	for agent, paths := range absent {
-		adapter, ok := reg.Get(agent)
-		if !ok {
-			t.Fatalf("default registry does not contain %s", agent)
-		}
-		got := managedAgentBackupPaths(homeDir, adapter, &bytes.Buffer{})
-		for _, path := range paths {
-			if slices.Contains(got, path) {
-				t.Errorf("%s snapshot records absent retired path %s", agent, path)
-			}
-		}
-	}
-}
-
-// Retirement never enters a symlinked ~/.kimi, so the snapshot never declares
-// a prompt behind one.
-func TestManagedAgentBackupPathsOmitPromptsBehindSymlinkedRuntimeDirs(t *testing.T) {
-	homeDir := t.TempDir()
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	dotfiles := t.TempDir()
-	writeRetiredFixture(t, filepath.Join(dotfiles, "kimi", "KIMI.md"))
-	for name, target := range map[string]string{".kimi": "kimi"} {
-		if err := os.Symlink(filepath.Join(dotfiles, target), filepath.Join(homeDir, name)); err != nil {
-			t.Skipf("symlinks unavailable: %v", err)
-		}
-	}
-	if err := os.MkdirAll(filepath.Join(homeDir, ".kimi-code"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for agent, path := range map[model.AgentID]string{
-		model.AgentKimi: filepath.Join(homeDir, ".kimi", "KIMI.md"),
-	} {
-		adapter, ok := reg.Get(agent)
-		if !ok {
-			t.Fatalf("default registry does not contain %s", agent)
-		}
-		if slices.Contains(managedAgentBackupPaths(homeDir, adapter, &bytes.Buffer{}), path) {
-			t.Errorf("%s snapshot declares %s behind a symlinked directory", agent, path)
 		}
 	}
 }

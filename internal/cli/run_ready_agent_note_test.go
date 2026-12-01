@@ -37,22 +37,6 @@ func TestWithPostInstallNotesNamesOnlyTheInstalledRunnableAgents(t *testing.T) {
 	}
 }
 
-// TestWithPostInstallNotesFallsBackWhenNoRunnableAgentSelected proves an
-// install that selected neither of the two named runnable agents (e.g. an
-// IDE-integrated agent only) gets the generic ready message instead of naming
-// an agent that was never installed.
-func TestWithPostInstallNotesFallsBackWhenNoRunnableAgentSelected(t *testing.T) {
-	t.Parallel()
-
-	report := verify.Report{Ready: true, FinalNote: verify.ReadyMessage}
-	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentCursor}}
-
-	updated := withPostInstallNotes(report, resolved, false)
-	if strings.Contains(updated.FinalNote, "claude") || strings.Contains(updated.FinalNote, "opencode") {
-		t.Fatalf("FinalNote names an agent that was never installed: %q", updated.FinalNote)
-	}
-}
-
 // TestWithPostInstallNotesDoesNotOverrideAnAlreadyCustomizedFinalNote proves
 // the override is scoped to exactly the generic production ready message and
 // never clobbers a FinalNote a test (or another note-builder) constructed by

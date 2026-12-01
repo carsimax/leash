@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -20,7 +19,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"gopkg.in/yaml.v3"
 )
 
 // ErrNotInstalled reports that the supported bare Engram command could not be
@@ -404,7 +402,7 @@ func ReadPersistedStdioCommands(homeDir string, installedAgentIDs []string) ([]S
 			}
 			seenPaths[path] = struct{}{}
 
-			command, found, err := readPersistedStdioCommand(path, adapter.Agent())
+			command, found, err := readPersistedStdioCommand(path)
 			if err != nil {
 				return nil, err
 			}
@@ -424,7 +422,7 @@ func ReadPersistedStdioCommands(homeDir string, installedAgentIDs []string) ([]S
 	return commands, nil
 }
 
-func readPersistedStdioCommand(path string, agentID model.AgentID) (StdioCommand, bool, error) {
+func readPersistedStdioCommand(path string) (StdioCommand, bool, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -433,46 +431,27 @@ func readPersistedStdioCommand(path string, agentID model.AgentID) (StdioCommand
 		return StdioCommand{}, false, fmt.Errorf("read persisted engram MCP configuration %q: %w", path, err)
 	}
 
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".yaml", ".yml":
-		command, found, err := readYAMLEngramCommand(raw)
-		if err != nil {
-			return StdioCommand{}, false, fmt.Errorf("parse persisted engram MCP configuration %q: %w", path, err)
-		}
-		return command, found, nil
-	default:
-		root, err := filemerge.UnmarshalJSONObject(raw)
-		if err != nil {
-			return StdioCommand{}, false, fmt.Errorf("parse persisted engram MCP configuration %q: %w", path, err)
-		}
-		server, found := engramServerFromJSON(root, agentID)
-		if !found {
-			return StdioCommand{}, false, nil
-		}
-		command, err := stdioCommandFromServer(server)
-		if err != nil {
-			return StdioCommand{}, false, fmt.Errorf("parse persisted engram MCP configuration %q: %w", path, err)
-		}
-		return command, true, nil
+	root, err := filemerge.UnmarshalJSONObject(raw)
+	if err != nil {
+		return StdioCommand{}, false, fmt.Errorf("parse persisted engram MCP configuration %q: %w", path, err)
 	}
+	server, found := engramServerFromJSON(root)
+	if !found {
+		return StdioCommand{}, false, nil
+	}
+	command, err := stdioCommandFromServer(server)
+	if err != nil {
+		return StdioCommand{}, false, fmt.Errorf("parse persisted engram MCP configuration %q: %w", path, err)
+	}
+	return command, true, nil
 }
 
-func engramServerFromJSON(root map[string]any, agentID model.AgentID) (map[string]any, bool) {
+func engramServerFromJSON(root map[string]any) (map[string]any, bool) {
 	if _, directCommand := root["command"]; directCommand {
 		return root, true
 	}
 
-	var server any
-	switch agentID {
-	case model.AgentKilocode:
-		server = nestedJSONObject(root["mcp"])["engram"]
-	case model.AgentOpenClaw:
-		server = nestedJSONObject(nestedJSONObject(root["mcp"])["servers"])["engram"]
-	case model.AgentVSCodeCopilot:
-		server = nestedJSONObject(root["servers"])["engram"]
-	default:
-		server = nestedJSONObject(root["mcpServers"])["engram"]
-	}
+	server := nestedJSONObject(root["mcpServers"])["engram"]
 
 	entry, ok := server.(map[string]any)
 	return entry, ok
@@ -481,22 +460,6 @@ func engramServerFromJSON(root map[string]any, agentID model.AgentID) (map[strin
 func nestedJSONObject(value any) map[string]any {
 	object, _ := value.(map[string]any)
 	return object
-}
-
-func readYAMLEngramCommand(raw []byte) (StdioCommand, bool, error) {
-	var root map[string]any
-	if err := yaml.Unmarshal(raw, &root); err != nil {
-		return StdioCommand{}, false, err
-	}
-	server := nestedJSONObject(nestedJSONObject(root["mcp_servers"])["engram"])
-	if server == nil {
-		return StdioCommand{}, false, nil
-	}
-	command, err := stdioCommandFromServer(server)
-	if err != nil {
-		return StdioCommand{}, false, err
-	}
-	return command, true, nil
 }
 
 func stdioCommandFromServer(server map[string]any) (StdioCommand, error) {

@@ -77,22 +77,3 @@ func orchestratorSectionVariants(t *testing.T) map[string]map[string]struct{} {
 	}
 	return variants
 }
-
-// TestOrchestratorSectionDriftDoesNotGrow fails when a shared subsection gains
-// a new per-runtime variant.
-func TestOrchestratorSectionDriftDoesNotGrow(t *testing.T) {
-	variants := orchestratorSectionVariants(t)
-	for _, pinned := range orchestratorSectionDriftRatchet {
-		got := len(variants[pinned.name])
-		if got == 0 {
-			t.Errorf("section %q vanished from every runtime orchestrator; remove its ratchet entry deliberately", pinned.name)
-			continue
-		}
-		if got > pinned.maxVariants {
-			t.Errorf("section %q drifted to %d variants, ratchet allows %d — edit every runtime or move the section to the shared asset", pinned.name, got, pinned.maxVariants)
-		}
-		if got < pinned.maxVariants {
-			t.Logf("section %q converged to %d variants (historical ceiling %d); consider lowering the ratchet", pinned.name, got, pinned.maxVariants)
-		}
-	}
-}

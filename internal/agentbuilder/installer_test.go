@@ -17,6 +17,9 @@ func makeAgent(name, content string) *GeneratedAgent {
 	}
 }
 
+// secondTargetAgent stands for any second installation target in tests.
+const secondTargetAgent model.AgentID = "second-target-agent"
+
 func TestInstall_HappyPath_WritesFilesToBothDirs(t *testing.T) {
 	dir1 := t.TempDir()
 	dir2 := t.TempDir()
@@ -24,7 +27,7 @@ func TestInstall_HappyPath_WritesFilesToBothDirs(t *testing.T) {
 
 	adapters := []AdapterInfo{
 		{AgentID: model.AgentClaudeCode, SkillsDir: dir1},
-		{AgentID: model.AgentCursor, SkillsDir: dir2},
+		{AgentID: secondTargetAgent, SkillsDir: dir2},
 	}
 
 	results, err := Install(agent, adapters, "")
@@ -112,7 +115,7 @@ func TestInstall_RollbackOnSecondWriteFailure(t *testing.T) {
 	agent := makeAgent("my-agent", "# Agent\n")
 	adapters := []AdapterInfo{
 		{AgentID: model.AgentClaudeCode, SkillsDir: dir1},
-		{AgentID: model.AgentCursor, SkillsDir: dir2},
+		{AgentID: secondTargetAgent, SkillsDir: dir2},
 	}
 
 	_, err := Install(agent, adapters, "")

@@ -5,17 +5,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kiro"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/trae"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/vscode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/windsurf"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 )
 
 // TestProductConfigDirsMatchAdapterResolvers pins that the restore candidates
-// are exactly the directories the gga and adapter resolvers write to on
-// Windows, for the real home and any other home, whatever %APPDATA% holds. The
-// per-GOOS resolver results are pinned by each adapter's TestUserDirPerGOOS.
+// are exactly the directories the gga resolver writes to on Windows, for the
+// real home and any other home, whatever %APPDATA% holds.
 func TestProductConfigDirsMatchAdapterResolvers(t *testing.T) {
 	useConfigRootsGOOS(t, "windows")
 	base := t.TempDir()
@@ -29,10 +24,6 @@ func TestProductConfigDirsMatchAdapterResolvers(t *testing.T) {
 				t.Setenv("APPDATA", appData)
 				want := []string{
 					gga.ConfigDir(home, "windows"),
-					kiro.UserDir(home, "windows"),
-					windsurf.UserDir(home, "windows"),
-					vscode.UserDir(home, "windows"),
-					trae.UserDir(home, "windows"),
 				}
 				if got := productConfigDirs(home); !slices.Equal(got, want) {
 					t.Fatalf("productConfigDirs() = %v, want %v", got, want)

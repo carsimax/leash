@@ -55,9 +55,9 @@ func MVPGraph() Graph {
 // the second when BOTH are present in the resolved plan. These are NOT hard
 // dependencies — selecting one does not force-install the other.
 //
-// This exists because StrategyFileReplace agents (OpenCode, Cursor,
-// Codex) have Persona write the base file and SDD/Engram append to it. If
-// SDD ran before Persona, Persona would overwrite the SDD sections.
+// This exists because Persona writes the base prompt file and SDD/Engram
+// append to it. If SDD ran before Persona, Persona could overwrite the SDD
+// sections.
 //
 // INVARIANT: the `first` element in every pair must have nil deps in MVPGraph.
 // See applySoftOrdering() safety contract in order.go.

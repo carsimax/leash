@@ -479,8 +479,6 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 		}
 	}
 	apply = append(apply, retiredSDDAssetStepList(retiredSDDAssetSteps("sync:agent:retire-sdd-assets:", r.homeDir, r.workspaceDir, r.scope, r.agentIDs, &r.changedFiles, r.state))...)
-	// After the native installer: it rewrites a Gentle-owned v3 Kimi
-	// gentleman.yaml, so the SDD subagents it declared can be retired now.
 	apply = append(apply, retiredSDDAgentSteps("sync:agent:retire-sdd:", r.homeDir, r.scope, r.agentIDs, &r.changedFiles, r.state)...)
 
 	// Routing guidance is refreshed per agent and outside the component loop, for
@@ -575,15 +573,6 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 		if component == model.ComponentPersona {
 			plan := persona.ResourcePlanFor(selection.Persona)
 			for _, adapter := range componentAdapters {
-				if adapter.Agent() == model.AgentKilocode {
-					// Persona sync can remove stale managed agent state from settings.
-					// This target is backup-only: syncPersonaPaths intentionally does
-					// not make best-effort cleanup a post-sync verification target.
-					path := adapter.SettingsPath(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))
-					if path != "" {
-						paths[path] = struct{}{}
-					}
-				}
 				if !adapter.SupportsOutputStyles() {
 					continue
 				}
@@ -756,10 +745,6 @@ func workspaceGlobalOnlyComponent(component model.ComponentID) bool {
 // a workspace sync must skip that adapter instead of leaking (issue #1074).
 func workspaceAdapterManagedGlobally(component model.ComponentID, agent model.AgentID) bool {
 	switch component {
-	case model.ComponentEngram, model.ComponentContext7:
-		// OpenClaw MCP settings are always merged into the canonical global
-		// ~/.openclaw/openclaw.json.
-		return agent == model.AgentOpenClaw
 	case model.ComponentPermission, model.ComponentTheme:
 		// Every agent writes its global settings file.
 		return true
@@ -768,15 +753,11 @@ func workspaceAdapterManagedGlobally(component model.ComponentID, agent model.Ag
 }
 
 // workspaceRoutingGuidanceGlobalOnly reports whether an agent's routing
-// guidance step mutates home-level state regardless of scope: orchestrator
-// settings (Kilocode), home-targeted hook installation (Claude Code
-// review hooks). The step couples those global writes with prompt guidance and
+// guidance step mutates home-level state regardless of scope: home-targeted hook
+// installation (Claude Code review hooks). The step couples those global writes with prompt guidance and
 // lives outside this file's scope, so a workspace sync skips the whole step
 // instead of leaking (issue #1074).
 func workspaceRoutingGuidanceGlobalOnly(agent model.AgentID) bool {
-	if agentguidance.DeliversThroughOrchestratorPrompt(agent) {
-		return true
-	}
 	return agent == model.AgentClaudeCode
 }
 
@@ -820,16 +801,10 @@ func syncPersonaPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Ins
 	paths := []string{}
 	for _, adapter := range adapters {
 		targetDir := componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)
-		if adapter.Agent() == model.AgentOpenClaw {
-			paths = append(paths, filepath.Join(targetDir, "SOUL.md"))
-			continue
-		}
 		if !adapter.SupportsSystemPrompt() {
 			continue
 		}
-		if adapter.SystemPromptStrategy() != model.StrategyJinjaModules {
-			paths = append(paths, adapter.SystemPromptFile(targetDir))
-		}
+		paths = append(paths, adapter.SystemPromptFile(targetDir))
 		if adapter.SupportsOutputStyles() {
 			if stylePaths := persona.ResourcePlanFor(selection.Persona).OutputStylePaths(adapter.OutputStyleDir(targetDir)); stylePaths.Write != "" {
 				paths = append(paths, stylePaths.Write)
@@ -1011,20 +986,16 @@ func (s componentSyncStep) Run() error {
 		for _, adapter := range adapters {
 			var res engram.InjectionResult
 			var err error
-			if adapter.Agent() == model.AgentOpenClaw {
-				res, err = engram.InjectWithPromptDir(s.homeDir, componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter), adapter)
+			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
+			if s.scope == ScopeWorkspace {
+				// The workspace delivery is the purpose-built scoped API
+				// (userScope=false): it writes the adapter's workspace MCP
+				// config — Claude Code: <workspace>/.claude/mcp/engram.json —
+				// while the user-scope API would write the user registry
+				// (<workspace>/.claude.json). Mirrors install (issue #1074).
+				res, err = engram.InjectWorkspaceWithOptions(targetDir, adapter, engramOpts)
 			} else {
-				targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
-				if s.scope == ScopeWorkspace {
-					// The workspace delivery is the purpose-built scoped API
-					// (userScope=false): it writes the adapter's workspace MCP
-					// config — Claude Code: <workspace>/.claude/mcp/engram.json —
-					// while the user-scope API would write the user registry
-					// (<workspace>/.claude.json). Mirrors install (issue #1074).
-					res, err = engram.InjectWorkspaceWithOptions(targetDir, adapter, engramOpts)
-				} else {
-					res, err = engram.InjectWithOptions(targetDir, adapter, engramOpts)
-				}
+				res, err = engram.InjectWithOptions(targetDir, adapter, engramOpts)
 			}
 			if err != nil {
 				return fmt.Errorf("sync engram for %q: %w", adapter.Agent(), err)
@@ -1107,9 +1078,7 @@ func (s componentSyncStep) Run() error {
 	case model.ComponentPersona:
 		// Sync regenerates the persona block between
 		// <!-- gentle-ai:persona --> markers and (when supported) refreshes
-		// the Gentleman output-style overlay. We deliberately skip the
-		// Kilocode agent definition in its settings JSON, which remains an
-		// install-only concern.
+		// the Gentleman output-style overlay.
 		for _, adapter := range adapters {
 			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
 			res, err := injectSyncPersona(targetDir, adapter, s.selection.Persona)
@@ -1682,13 +1651,6 @@ func RunSync(args []string) (SyncResult, error) {
 			m[k] = model.ClaudeModelAlias(v)
 		}
 		selection.ClaudeModelAssignments = m
-	}
-	if len(selection.KiroModelAssignments) == 0 && len(persistedState.KiroModelAssignments) > 0 {
-		m := make(map[string]model.KiroModelAlias, len(persistedState.KiroModelAssignments))
-		for k, v := range persistedState.KiroModelAssignments {
-			m[k] = model.KiroModelAlias(v)
-		}
-		selection.KiroModelAssignments = m
 	}
 
 	// Resolve persona from the already-read state. This covers both the dry-run

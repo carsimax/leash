@@ -23,7 +23,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/statecoord"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 func TestRetiredSDDDefaultUninstallSkipsLegacyCleanup(t *testing.T) {
@@ -159,67 +158,13 @@ func TestCompleteUninstallPreservesNativeReviewAndJudgmentDayAgents(t *testing.T
 
 type stubSnapshotter struct{}
 
-// TestPartialUninstallKeepsSharedGGAWhileOtherAgentInstalled covers #3534:
-// uninstalling one agent must not wipe the shared GGA config that another
-// still-installed agent depends on, while agent-scoped assets (here,
-// OpenCode's gentle-logo TUI plugin) are still removed as before.
-func TestPartialUninstallKeepsSharedGGAWhileOtherAgentInstalled(t *testing.T) {
-	homeDir := t.TempDir()
-	if err := state.Write(homeDir, state.InstallState{
-		InstalledAgents: []string{"claude-code", "qwen-code"},
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	configPath := gga.ConfigPath(homeDir)
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(configPath, []byte("shared gga config"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	svc, err := NewService(homeDir, t.TempDir(), "dev")
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc.snapshotter = stubSnapshotter{}
-
-	result, err := svc.PartialUninstall([]model.AgentID{model.AgentQwenCode}, allManagedComponents)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := os.Stat(configPath); err != nil {
-		t.Fatalf("shared GGA config = %v, want it to survive because claude-code is still installed", err)
-	}
-
-	foundNote := false
-	for _, action := range result.ManualActions {
-		if strings.Contains(action, "GGA") && strings.Contains(action, "claude-code") {
-			foundNote = true
-		}
-	}
-	if !foundNote {
-		t.Fatalf("manual actions = %v, want a note explaining the kept shared GGA config", result.ManualActions)
-	}
-
-	got, err := state.Read(homeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(got.InstalledAgents, []string{"claude-code"}) {
-		t.Fatalf("installed agents after uninstall = %v, want [claude-code]", got.InstalledAgents)
-	}
-}
-
 // TestPartialUninstallRemovesSharedGGAOnLastAgent covers the other half of
 // #3534: once the last agent that depends on GGA is uninstalled, the shared
 // config is removed like any other managed component.
 func TestPartialUninstallRemovesSharedGGAOnLastAgent(t *testing.T) {
 	homeDir := t.TempDir()
 	if err := state.Write(homeDir, state.InstallState{
-		InstalledAgents: []string{"qwen-code"},
+		InstalledAgents: []string{"claude-code"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +183,7 @@ func TestPartialUninstallRemovesSharedGGAOnLastAgent(t *testing.T) {
 	}
 	svc.snapshotter = stubSnapshotter{}
 
-	result, err := svc.PartialUninstall([]model.AgentID{model.AgentQwenCode}, allManagedComponents)
+	result, err := svc.PartialUninstall([]model.AgentID{model.AgentClaudeCode}, allManagedComponents)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,52 +198,6 @@ func TestPartialUninstallRemovesSharedGGAOnLastAgent(t *testing.T) {
 		if strings.Contains(action, "GGA") {
 			t.Fatalf("manual actions = %v, want no kept-GGA note on last-agent removal", result.ManualActions)
 		}
-	}
-}
-
-// TestPartialUninstallExplicitGGARequestSkippedWhileSharedWithAnotherAgent
-// covers requesting `--components gga` explicitly for one agent while
-// another installed agent still relies on it: the safer behavior is to skip
-// the shared removal (rather than fail the whole command) and say why,
-// instead of silently deleting a config another agent still needs.
-func TestPartialUninstallExplicitGGARequestSkippedWhileSharedWithAnotherAgent(t *testing.T) {
-	homeDir := t.TempDir()
-	if err := state.Write(homeDir, state.InstallState{
-		InstalledAgents: []string{"claude-code", "qwen-code"},
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	configPath := gga.ConfigPath(homeDir)
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(configPath, []byte("shared gga config"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	svc, err := NewService(homeDir, t.TempDir(), "dev")
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc.snapshotter = stubSnapshotter{}
-
-	result, err := svc.PartialUninstall([]model.AgentID{model.AgentQwenCode}, []model.ComponentID{model.ComponentGGA})
-	if err != nil {
-		t.Fatalf("explicit --components gga while shared should be skipped, not fail: %v", err)
-	}
-
-	if _, err := os.Stat(configPath); err != nil {
-		t.Fatalf("shared GGA config = %v, want it to survive an explicit but unsafe removal request", err)
-	}
-	foundNote := false
-	for _, action := range result.ManualActions {
-		if strings.Contains(action, "GGA") && strings.Contains(action, "claude-code") {
-			foundNote = true
-		}
-	}
-	if !foundNote {
-		t.Fatalf("manual actions = %v, want a note explaining why the explicit gga removal was skipped", result.ManualActions)
 	}
 }
 
@@ -341,7 +240,7 @@ func TestReconcileSharedComponentsWithUnreadableState(t *testing.T) {
 
 	t.Run("default components keep GGA and continue", func(t *testing.T) {
 		components, note, err := svc.reconcileSharedComponents(
-			[]model.AgentID{model.AgentQwenCode}, slices.Clone(allManagedComponents), false)
+			[]model.AgentID{model.AgentClaudeCode}, slices.Clone(allManagedComponents), false)
 		if err != nil {
 			t.Fatalf("reconcileSharedComponents() error = %v, want nil (fail closed, don't abort)", err)
 		}
@@ -358,7 +257,7 @@ func TestReconcileSharedComponentsWithUnreadableState(t *testing.T) {
 
 	t.Run("explicit gga request fails instead of silently skipping", func(t *testing.T) {
 		_, _, err := svc.reconcileSharedComponents(
-			[]model.AgentID{model.AgentQwenCode}, []model.ComponentID{model.ComponentGGA}, true)
+			[]model.AgentID{model.AgentClaudeCode}, []model.ComponentID{model.ComponentGGA}, true)
 		if err == nil {
 			t.Fatal("reconcileSharedComponents() error = nil, want an error for an explicit --components gga request when state is unreadable")
 		}
@@ -997,12 +896,12 @@ func TestComponentOperationsEngram_ProjectScopeRemovesWorkspaceDataOnly(t *testi
 		t.Fatalf("NewService() error = %v", err)
 	}
 
-	adapter, ok := svc.registry.Get(model.AgentQwenCode)
+	adapter, ok := svc.registry.Get(model.AgentClaudeCode)
 	if !ok {
-		t.Fatal("qwen adapter not found in registry")
+		t.Fatal("claude adapter not found in registry")
 	}
 
-	settingsPath := adapter.SettingsPath(homeDir)
+	settingsPath := claude.UserConfigPath(homeDir)
 	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
 		t.Fatalf("MkdirAll(settings dir) error = %v", err)
 	}
@@ -1053,12 +952,12 @@ func TestComponentOperationsEngram_GlobalScopeKeepsWorkspaceProjectData(t *testi
 		t.Fatalf("NewService() error = %v", err)
 	}
 
-	adapter, ok := svc.registry.Get(model.AgentQwenCode)
+	adapter, ok := svc.registry.Get(model.AgentClaudeCode)
 	if !ok {
-		t.Fatal("qwen adapter not found in registry")
+		t.Fatal("claude adapter not found in registry")
 	}
 
-	settingsPath := adapter.SettingsPath(homeDir)
+	settingsPath := claude.UserConfigPath(homeDir)
 	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
 		t.Fatalf("MkdirAll(settings dir) error = %v", err)
 	}
@@ -1358,35 +1257,35 @@ func TestUpdateStateAfterUninstallReReadsLatestStateAfterLockContention(t *testi
 		t.Fatal(err)
 	}
 	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{string(model.AgentQwenCode), "claude-code"},
+		InstalledAgents: []string{string(model.AgentClaudeCode)},
 		RDDMode:         string(reviewtransaction.RDDModeOn),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := updateStateAfterUninstall(home, []model.AgentID{model.AgentQwenCode}); err == nil || !strings.Contains(err.Error(), "acquire install state lock") {
+	if _, err := updateStateAfterUninstall(home, []model.AgentID{model.AgentClaudeCode}); err == nil || !strings.Contains(err.Error(), "acquire install state lock") {
 		t.Fatalf("contended uninstall state update error = %v", err)
 	}
 	contended, err := state.Read(home)
-	if err != nil || len(contended.InstalledAgents) != 2 || contended.RDDMode != string(reviewtransaction.RDDModeOn) {
+	if err != nil || len(contended.InstalledAgents) != 1 || contended.RDDMode != string(reviewtransaction.RDDModeOn) {
 		t.Fatalf("state after contended run = %#v, err = %v", contended, err)
 	}
 	if err := held.Release(); err != nil {
 		t.Fatal(err)
 	}
 
-	removed, err := updateStateAfterUninstall(home, []model.AgentID{model.AgentQwenCode})
+	removed, err := updateStateAfterUninstall(home, []model.AgentID{model.AgentClaudeCode})
 	if err != nil {
 		t.Fatalf("updateStateAfterUninstall() error = %v", err)
 	}
-	if len(removed) != 1 || removed[0] != model.AgentQwenCode {
-		t.Fatalf("removed = %v, want [qwen-code]", removed)
+	if len(removed) != 1 || removed[0] != model.AgentClaudeCode {
+		t.Fatalf("removed = %v, want [claude-code]", removed)
 	}
 	got, err := state.Read(home)
 	if err != nil {
 		t.Fatalf("re-read state: %v", err)
 	}
-	if len(got.InstalledAgents) != 1 || got.InstalledAgents[0] != "claude-code" {
-		t.Fatalf("InstalledAgents = %v, want [claude-code]", got.InstalledAgents)
+	if len(got.InstalledAgents) != 0 {
+		t.Fatalf("InstalledAgents = %v, want none after removing claude-code", got.InstalledAgents)
 	}
 	if got.RDDMode != string(reviewtransaction.RDDModeOn) {
 		t.Fatalf("concurrent RDDMode clobbered: got %q, want %q", got.RDDMode, reviewtransaction.RDDModeOn)
@@ -1445,80 +1344,6 @@ func TestUninstallSkillsRemovesLegacySharedMarkerAfterUpgrade(t *testing.T) {
 			}
 			if _, err := os.Stat(filepath.Dir(marker)); (err == nil) != tt.wantSharedDir {
 				t.Fatalf("_shared present = %v, want %v (err %v)", err == nil, tt.wantSharedDir, err)
-			}
-		})
-	}
-}
-
-// TestPartialUninstallLeavesNonJSONNativeSettingsUntouched covers #1828: Kimi
-// (TOML) and Hermes (YAML) native settings must never reach the generic JSON
-// cleaner, while managed persona text and Kimi's separate JSON MCP file are
-// still cleaned.
-func TestPartialUninstallLeavesNonJSONNativeSettingsUntouched(t *testing.T) {
-	tests := []struct {
-		name     string
-		agent    model.AgentID
-		settings string
-		content  string
-		prompt   string
-		mcp      string
-	}{
-		{name: "kimi legacy", agent: model.AgentKimi, settings: ".kimi/config.toml", content: "default_model = \"k2\"\n[models.k2]\nprovider = \"moonshot\"\n", prompt: ".kimi/KIMI.md", mcp: ".kimi/mcp.json"},
-		{name: "kimi current", agent: model.AgentKimi, settings: ".kimi-code/config.toml", content: "default_model = \"k2\"\n", prompt: ".kimi-code/AGENTS.md", mcp: ".kimi-code/mcp.json"},
-		{name: "hermes", agent: model.AgentHermes, settings: ".hermes/config.yaml", content: "providers:\n  - name: hermes\n", prompt: ".hermes/SOUL.md"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			home := t.TempDir()
-			settingsPath := filepath.Join(home, tt.settings)
-			promptPath := filepath.Join(home, tt.prompt)
-			if tt.agent == model.AgentHermes {
-				settingsPath = filepath.Join(system.HermesConfigDir(home), "config.yaml")
-				promptPath = filepath.Join(system.HermesConfigDir(home), "SOUL.md")
-			}
-			writeBatchFile(t, settingsPath, tt.content)
-			if err := os.Chmod(settingsPath, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			writeBatchFile(t, promptPath, "My own rules.\n\n<!-- gentle-ai:persona -->\nmanaged\n<!-- /gentle-ai:persona -->\n")
-			if tt.mcp != "" {
-				writeBatchFile(t, filepath.Join(home, tt.mcp), `{"mcpServers":{"engram":{"command":"engram"},"context7":{"url":"x"},"mine":{"command":"mine"}}}`)
-			}
-			if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(tt.agent), "claude-code"}}); err != nil {
-				t.Fatal(err)
-			}
-			svc, err := NewService(home, t.TempDir(), "dev")
-			if err != nil {
-				t.Fatal(err)
-			}
-			svc.snapshotter = stubSnapshotter{}
-
-			result, err := svc.PartialUninstall([]model.AgentID{tt.agent}, nil)
-			if err != nil {
-				t.Fatalf("PartialUninstall() error = %v, want native %s left to its owner", err, filepath.Base(settingsPath))
-			}
-			if !slices.Equal(result.AgentsRemovedFromState, []model.AgentID{tt.agent}) || len(result.FailedAgents) != 0 {
-				t.Fatalf("removed = %v, failed = %v, want only %s removed", result.AgentsRemovedFromState, result.FailedAgents, tt.agent)
-			}
-			if got := string(mustReadServiceFile(t, settingsPath)); got != tt.content {
-				t.Fatalf("native settings = %q, want bytes preserved %q", got, tt.content)
-			}
-			wantMode := os.FileMode(0o600)
-			if runtime.GOOS == "windows" {
-				wantMode = 0o666 // Windows reports only the read-only attribute.
-			}
-			if info, err := os.Stat(settingsPath); err != nil || info.Mode().Perm() != wantMode {
-				t.Fatalf("native settings mode = %v, %v; want %v", info, err, wantMode)
-			}
-			prompt := string(mustReadServiceFile(t, promptPath))
-			if strings.Contains(prompt, "gentle-ai:persona") || !strings.Contains(prompt, "My own rules.") {
-				t.Fatalf("prompt = %q, want managed persona removed and user text kept", prompt)
-			}
-			if tt.mcp != "" {
-				servers, _ := readJSONFileForTest(t, filepath.Join(home, tt.mcp))["mcpServers"].(map[string]any)
-				if _, ok := servers["engram"]; ok || servers["mine"] == nil || servers["context7"] != nil {
-					t.Fatalf("mcpServers = %v, want owned servers removed and custom server kept", servers)
-				}
 			}
 		})
 	}

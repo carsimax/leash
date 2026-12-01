@@ -70,10 +70,10 @@ func TestRenderABComplete_FailedInstallResult(t *testing.T) {
 		Title: "My Agent",
 	}
 	results := []agentbuilder.InstallResult{
-		{AgentID: model.AgentCursor, Path: "/path/SKILL.md", Success: false},
+		{AgentID: model.AgentClaudeCode, Path: "/path/SKILL.md", Success: false},
 	}
 	out := RenderABComplete(agent, results)
-	if !strings.Contains(out, string(model.AgentCursor)) {
+	if !strings.Contains(out, string(model.AgentClaudeCode)) {
 		t.Errorf("failed agent ID not found; output:\n%s", out)
 	}
 }

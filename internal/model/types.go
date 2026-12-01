@@ -3,21 +3,8 @@ package model
 type AgentID string
 
 const (
-	AgentClaudeCode    AgentID = "claude-code"
-	AgentKilocode      AgentID = "kilocode"
-	AgentCursor        AgentID = "cursor"
-	AgentVSCodeCopilot AgentID = "vscode-copilot"
-	AgentWindsurf      AgentID = "windsurf"
-	AgentKimi          AgentID = "kimi"
-	AgentQwenCode      AgentID = "qwen-code"
-	AgentKiroIDE       AgentID = "kiro-ide"
-	AgentOpenClaw      AgentID = "openclaw"
-	AgentTrae          AgentID = "trae-ide"
-	AgentHermes        AgentID = "hermes"
-	AgentConductor     AgentID = "conductor"
+	AgentClaudeCode AgentID = "claude-code"
 )
-
-const AgentGitHubCopilotCLI AgentID = "github-copilot-cli"
 
 // SupportTier indicates how fully an agent supports the Gentleman AI ecosystem.
 // All current agents receive the full SDD orchestrator, skill files, MCP config,

@@ -2,7 +2,7 @@ package assets
 
 import "embed"
 
-//go:embed all:claude all:opencode all:generic all:skills all:gga all:windsurf all:cursor all:kimi all:qwen all:kiro all:hermes all:engram
+//go:embed all:claude all:generic all:skills all:gga all:engram
 var FS embed.FS
 
 // MustRead returns the content of an embedded file or panics.

@@ -19,7 +19,7 @@ func TestResolverSkillsAloneResolvesWithoutSDDOrEngram(t *testing.T) {
 	resolver := NewResolver(MVPGraph())
 
 	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentClaudeCode, model.AgentCursor},
+		Agents:     []model.AgentID{model.AgentClaudeCode},
 		Components: []model.ComponentID{model.ComponentSkills},
 	}
 
@@ -28,7 +28,7 @@ func TestResolverSkillsAloneResolvesWithoutSDDOrEngram(t *testing.T) {
 		t.Fatalf("Resolve() returned error: %v", err)
 	}
 
-	if !reflect.DeepEqual(plan.Agents, []model.AgentID{model.AgentClaudeCode, model.AgentCursor}) {
+	if !reflect.DeepEqual(plan.Agents, []model.AgentID{model.AgentClaudeCode}) {
 		t.Fatalf("Resolve() agents = %v", plan.Agents)
 	}
 
@@ -170,7 +170,7 @@ func TestResolverExcludesUnsupportedAgents(t *testing.T) {
 	resolver := NewResolver(MVPGraph())
 
 	selection := model.Selection{
-		Agents: []model.AgentID{model.AgentClaudeCode, model.AgentCursor, model.AgentID("unknown-agent")},
+		Agents: []model.AgentID{model.AgentClaudeCode, model.AgentID("cursor"), model.AgentID("unknown-agent")},
 	}
 
 	plan, err := resolver.Resolve(selection)
@@ -178,11 +178,11 @@ func TestResolverExcludesUnsupportedAgents(t *testing.T) {
 		t.Fatalf("Resolve() returned error: %v", err)
 	}
 
-	if !reflect.DeepEqual(plan.Agents, []model.AgentID{model.AgentClaudeCode, model.AgentCursor}) {
+	if !reflect.DeepEqual(plan.Agents, []model.AgentID{model.AgentClaudeCode}) {
 		t.Fatalf("Resolve() agents = %v", plan.Agents)
 	}
 
-	if !reflect.DeepEqual(plan.UnsupportedAgents, []model.AgentID{model.AgentID("unknown-agent")}) {
+	if !reflect.DeepEqual(plan.UnsupportedAgents, []model.AgentID{model.AgentID("cursor"), model.AgentID("unknown-agent")}) {
 		t.Fatalf("Resolve() unsupported agents = %v", plan.UnsupportedAgents)
 	}
 }
