@@ -18,7 +18,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/shellinstaller"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/skillregistry"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/statecoord"
@@ -40,11 +39,7 @@ var (
 	selfUpdateFn              = selfUpdate
 	ensureCurrentOSSupported  = system.EnsureCurrentOSSupported
 	detectSystem              = system.Detect
-	runShellInstallSelection  = cli.RunShellInstallSelectionProcess
-	runInlineShellInstall     = func(ctx context.Context, request shellinstaller.UserInstallRequest, report func(shellinstaller.UserInstallProgress)) error {
-		return cli.RunShellInstallInline(ctx, cli.ShellInstallSelection{Request: request, Confirmed: true, Executed: true}, report, io.Discard)
-	}
-	runTUI = func(m tea.Model, opts ...tea.ProgramOption) (tea.Model, error) {
+	runTUI                    = func(m tea.Model, opts ...tea.ProgramOption) (tea.Model, error) {
 		p := tea.NewProgram(m, opts...)
 		return p.Run()
 	}
@@ -89,12 +84,6 @@ func clearPendingSyncAfterDeferredSync(homeDir string, fallback state.InstallSta
 }
 
 func RunArgs(args []string, stdout io.Writer) error {
-	// Shell installation and ordinary owned launches bypass generic setup,
-	// detection, self-update and gates; each platform backend (Linux supervisor,
-	// Windows worker) validates its own physical limits.
-	if len(args) > 0 && args[0] == "shell" {
-		return cli.RunShell(args[1:], stdout)
-	}
 	if len(args) == 0 && (!isattyFn(os.Stdin.Fd()) || !isattyFn(os.Stdout.Fd())) {
 		return errors.New(nonInteractiveTUIError)
 	}
@@ -275,7 +264,7 @@ func RunArgs(args []string, stdout io.Writer) error {
 			printPostUpgradeDoctorAdvisory(stdout)
 		}
 
-		m := tui.NewModel(result, Version, installedState).WithShellInstaller().WithShellInstallRunner(runInlineShellInstall)
+		m := tui.NewModel(result, Version, installedState)
 		m.ExecuteFn = tuiExecuteWithBackground
 		m.ExecuteSDKFn = tuiExecuteWithSDK
 		m.RestoreFn = tuiRestore
@@ -305,14 +294,6 @@ func RunArgs(args []string, stdout io.Writer) error {
 		finalModel, err := runTUI(m, tea.WithAltScreen())
 		if err != nil {
 			return err
-		}
-		// Bubble Tea has restored the terminal before any installer runs.
-		if selector, ok := finalModel.(interface {
-			ShellInstallSelection() cli.ShellInstallSelection
-		}); ok {
-			if selection := selector.ShellInstallSelection(); selection.Confirmed && !selection.Executed {
-				return runShellInstallSelection(selection, stdout)
-			}
 		}
 		if latestVersion, ok := gentleAIUpgradeVersionFromTUI(finalModel); ok {
 			return restartAfterGentleAIUpgrade(latestVersion, stdout)

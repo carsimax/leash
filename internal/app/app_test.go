@@ -373,6 +373,18 @@ func TestRunArgsNativeSDDCommandsNoLongerDispatch(t *testing.T) {
 	}
 }
 
+func TestRunArgsShellCommandIsRetired(t *testing.T) {
+	for _, args := range [][]string{{"shell"}, {"shell", "install"}, {"shell", "--help"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			var output bytes.Buffer
+			err := RunArgs(args, &output)
+			if err == nil || !strings.Contains(err.Error(), `unknown command "shell"`) {
+				t.Fatalf("RunArgs(%v) error = %v, want unknown command \"shell\"; output = %q", args, err, output.String())
+			}
+		})
+	}
+}
+
 func TestRunArgsDispatchesNativeReviewOperationsBeforePlatformValidation(t *testing.T) {
 	origEnsure := ensureCurrentOSSupported
 	t.Cleanup(func() { ensureCurrentOSSupported = origEnsure })
