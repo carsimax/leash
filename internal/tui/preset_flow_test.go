@@ -266,15 +266,11 @@ Foundation Skills
   [x] Gentle AI Bench
   [x] Skill Creator
   [x] Skill Improver
-  [x] Branch & PR
-  [x] Issue Creation
   [x] Skill Registry
   [x] Chained PR
   [x] Cognitive Doc Design
-  [x] Comment Writer
   [x] Work Unit Commits
   [x] RDD Defect Workflow
-  [x] Systemic Issue Triage
 
   Continue
   Back

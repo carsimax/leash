@@ -1596,7 +1596,7 @@ func TestRunInstallCustomPresetExplicitSkillsFlagPopulatesSelection(t *testing.T
 			"--agent", "claude-code",
 			"--preset", "custom",
 			"--component", "skills",
-			"--skills", "go-testing,branch-pr",
+			"--skills", "go-testing,work-unit-commits",
 		},
 		system.DetectionResult{},
 	)
@@ -1610,12 +1610,12 @@ func TestRunInstallCustomPresetExplicitSkillsFlagPopulatesSelection(t *testing.T
 
 	// Verify the explicitly requested skills were installed.
 	goTestingPath := filepath.Join(home, ".claude", "skills", "go-testing", "SKILL.md")
-	branchPRPath := filepath.Join(home, ".claude", "skills", "branch-pr", "SKILL.md")
+	workUnitPath := filepath.Join(home, ".claude", "skills", "work-unit-commits", "SKILL.md")
 	if _, err := os.Stat(goTestingPath); err != nil {
 		t.Fatalf("expected go-testing skill file %q: %v", goTestingPath, err)
 	}
-	if _, err := os.Stat(branchPRPath); err != nil {
-		t.Fatalf("expected branch-pr skill file %q: %v", branchPRPath, err)
+	if _, err := os.Stat(workUnitPath); err != nil {
+		t.Fatalf("expected work-unit-commits skill file %q: %v", workUnitPath, err)
 	}
 
 	// Regression guard for #3554: `skills` no longer has a hard dependency on
@@ -1645,7 +1645,7 @@ func TestRunInstallCustomPresetExplicitSkillsFlagPopulatesSelection(t *testing.T
 		}
 	}
 	if skillCount != 2 {
-		t.Fatalf("expected 2 skill files (go-testing + branch-pr only, no SDD), got %d", skillCount)
+		t.Fatalf("expected 2 skill files (go-testing + work-unit-commits only, no SDD), got %d", skillCount)
 	}
 }
 
@@ -1713,7 +1713,7 @@ func TestRunInstallRepeatedOrdinarySkillsNoDuplicateSkillFiles(t *testing.T) {
 	osUserHomeDir = func() (string, error) { return home, nil }
 	runCommand = func(string, ...string) error { return nil }
 	cmdLookPath = func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
-	args := []string{"--agent", "claude-code", "--preset", "custom", "--component", "skills", "--skills", "go-testing,branch-pr"}
+	args := []string{"--agent", "claude-code", "--preset", "custom", "--component", "skills", "--skills", "go-testing,work-unit-commits"}
 	for i := 0; i < 2; i++ {
 		result, err := RunInstall(args, system.DetectionResult{})
 		if err != nil || !result.Verify.Ready {
@@ -1835,7 +1835,7 @@ func TestRunInstallWorkspaceScopeVerification(t *testing.T) {
 		"--agent", "claude-code",
 		"--component", "skills",
 		"--preset", "custom",
-		"--skill", "go-testing,branch-pr",
+		"--skill", "go-testing,work-unit-commits",
 	}
 
 	result, err := RunInstall(args, system.DetectionResult{})

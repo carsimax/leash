@@ -532,14 +532,13 @@ test_cc_skills_full() {
         local skills_dir="$HOME/.claude/skills"
         assert_dir_exists "$skills_dir" "Claude skills directory"
 
-        # #4669: the six contributor workflow skills are selectable, never default.
+        # #4669: the two contributor workflow skills are selectable, never default.
         assert_file_count "$skills_dir" "SKILL.md" 8 "Full preset (skills alone): 8 skill files"
 
         # Verify foundation skills exist
         assert_file_exists "$skills_dir/go-testing/SKILL.md" "go-testing SKILL.md"
         assert_file_exists "$skills_dir/skill-creator/SKILL.md" "skill-creator SKILL.md"
-        assert_file_not_exists "$skills_dir/branch-pr/SKILL.md" "branch-pr NOT installed by default"
-        assert_file_not_exists "$skills_dir/issue-creation/SKILL.md" "issue-creation NOT installed by default"
+        assert_file_not_exists "$skills_dir/rdd-defect-workflow/SKILL.md" "rdd-defect-workflow NOT installed by default"
         assert_file_exists "$skills_dir/skill-registry/SKILL.md" "skill-registry SKILL.md"
 
         # Real content check
@@ -566,8 +565,7 @@ test_cc_skills_ecosystem() {
         # Foundation skills present
         assert_file_exists "$skills_dir/go-testing/SKILL.md" "Foundation skills present"
         assert_file_exists "$skills_dir/skill-creator/SKILL.md" "skill-creator present"
-        assert_file_not_exists "$skills_dir/branch-pr/SKILL.md" "branch-pr NOT in ecosystem default"
-        assert_file_not_exists "$skills_dir/issue-creation/SKILL.md" "issue-creation NOT in ecosystem default"
+        assert_file_not_exists "$skills_dir/rdd-defect-workflow/SKILL.md" "rdd-defect-workflow NOT in ecosystem default"
         # Stack-specific skills NOT present
         if [ -f "$skills_dir/react-19/SKILL.md" ]; then
             log_fail "Ecosystem preset should NOT include react-19"
@@ -583,13 +581,13 @@ test_cc_custom_skills_with_flag() {
     log_test "Claude Code: custom preset + explicit --skills flag installs specified skills"
     cleanup_test_env
 
-    if $BINARY install --agent claude-code --preset custom --component skills --skills go-testing,branch-pr 2>&1; then
+    if $BINARY install --agent claude-code --preset custom --component skills --skills go-testing,work-unit-commits 2>&1; then
         local skills_dir="$HOME/.claude/skills"
         assert_dir_exists "$skills_dir" "Claude skills directory"
 
         # The explicitly requested skills must be present
         assert_file_exists "$skills_dir/go-testing/SKILL.md" "go-testing SKILL.md"
-        assert_file_exists "$skills_dir/branch-pr/SKILL.md" "branch-pr SKILL.md"
+        assert_file_exists "$skills_dir/work-unit-commits/SKILL.md" "work-unit-commits SKILL.md"
 
         assert_file_count "$skills_dir" "SKILL.md" 2 "Custom + explicit skills: 2 files"
     else

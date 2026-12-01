@@ -68,8 +68,6 @@ func TestSkillFrontmatterIsLintClean(t *testing.T) {
 			// These public sources are deliberately copied byte-for-byte from their
 			// canonical external locations, including their longer trigger text.
 			switch path {
-			case "skills/systemic-issue-triage/SKILL.md":
-				budget = 205
 			case "skills/gentle-ai-bench/SKILL.md":
 				budget = 194
 			}

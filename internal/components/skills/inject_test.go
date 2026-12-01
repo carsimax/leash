@@ -249,7 +249,6 @@ func TestInjectRequiredBundledSkillsForEverySkillsCapableDefaultAdapter(t *testi
 func TestInjectBundledSkillsAreRegistryDiscoverable(t *testing.T) {
 	for _, skill := range []model.SkillID{
 		model.SkillRDDDefectWorkflow,
-		model.SkillSystemicIssueTriage,
 		model.SkillGentleAIBench,
 	} {
 		t.Run(string(skill), func(t *testing.T) {
@@ -398,13 +397,11 @@ func requiredBundledSkillIDs() []model.SkillID {
 		model.SkillCreator,
 		model.SkillSkillRegistry,
 		model.SkillCognitiveDoc,
-		model.SkillCommentWriter,
 		model.SkillJudgmentDay,
 		model.SkillWorkUnitCommits,
 		model.SkillGoTesting,
 		model.SkillImprover,
 		model.SkillRDDDefectWorkflow,
-		model.SkillSystemicIssueTriage,
 		model.SkillGentleAIBench,
 	}
 }

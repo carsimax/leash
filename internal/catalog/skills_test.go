@@ -38,17 +38,15 @@ func TestMVPSkillsNoDuplicates(t *testing.T) {
 
 func TestMVPSkillsIncludeRequestedBundledSkillsWithCanonicalNames(t *testing.T) {
 	required := map[model.SkillID]string{
-		model.SkillCreator:             "skill-creator",
-		model.SkillSkillRegistry:       "skill-registry",
-		model.SkillCognitiveDoc:        "cognitive-doc-design",
-		model.SkillCommentWriter:       "comment-writer",
-		model.SkillJudgmentDay:         "judgment-day",
-		model.SkillSDDInit:             "sdd-init",
-		model.SkillSDDResearch:         "sdd-research",
-		model.SkillImprover:            "skill-improver",
-		model.SkillRDDDefectWorkflow:   "rdd-defect-workflow",
-		model.SkillSystemicIssueTriage: "systemic-issue-triage",
-		model.SkillGentleAIBench:       "gentle-ai-bench",
+		model.SkillCreator:           "skill-creator",
+		model.SkillSkillRegistry:     "skill-registry",
+		model.SkillCognitiveDoc:      "cognitive-doc-design",
+		model.SkillJudgmentDay:       "judgment-day",
+		model.SkillSDDInit:           "sdd-init",
+		model.SkillSDDResearch:       "sdd-research",
+		model.SkillImprover:          "skill-improver",
+		model.SkillRDDDefectWorkflow: "rdd-defect-workflow",
+		model.SkillGentleAIBench:     "gentle-ai-bench",
 	}
 
 	found := make(map[model.SkillID]string)
@@ -66,6 +64,15 @@ func TestMVPSkillsIncludeRequestedBundledSkillsWithCanonicalNames(t *testing.T) 
 		}
 		if name != wantName {
 			t.Fatalf("MVPSkills() name for %q = %q, want %q", id, name, wantName)
+		}
+	}
+}
+
+func TestMVPSkillsExcludeRetiredCollaborationSkills(t *testing.T) {
+	retired := map[string]bool{"branch-pr": true, "issue-creation": true, "comment-writer": true, "systemic-issue-triage": true}
+	for _, skill := range MVPSkills() {
+		if retired[skill.Name] || retired[string(skill.ID)] {
+			t.Errorf("catalog still lists retired skill %q", skill.Name)
 		}
 	}
 }

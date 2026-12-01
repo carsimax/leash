@@ -21,8 +21,8 @@ Objective: strip collaboration/contribution code and non-contributing markdown; 
 
 - T1 — S1 — delegated writer — done (commit: see git log, `chore: remove historical and process markdown`)
 - T2 — S2 — delegated writer + verifier — done (commit `chore: remove repository collaboration tooling`)
-- T3 — S3 — delegated writer + verifier — in progress
-- T4 — S4 — explore, then delegated writer + verifier — pending
+- T3 — S3 — delegated writer + verifier — done (commit `feat(skills)!: drop collaboration skills from catalog`)
+- T4 — S4 — explore, then delegated writer + verifier — in progress
 
 ## Log
 
@@ -33,3 +33,4 @@ Objective: strip collaboration/contribution code and non-contributing markdown; 
 - L5 (user decisions): Fase 2 — "Todo el grupo A (recomendado)"; Fase 3 — "Conservar work-unit-commits y chained-pr"; Releases y CI — "Solo compilo en local".
 - L6 (user decisions for S4): Instaladores — "Borrarlos (recomendado)"; Windows CI — "Borrarla (recomendado)"; Self-upgrade — "Conservarlo por ahora (recomendado)".
 - L7 (evidence): T2 verifier PASS on all 5 checks. Full `go test ./internal/... ./cmd/...` fails only the two known pre-existing packages (internal/update, internal/components/reviewassets).
+- L8 (evidence): T3 removed 4 catalog skills. Verifier PASS on catalog/assets/tests/e2e, found blocker: sync failed when state.json listed a retired skill whose dir was gone. Fixed in internal/cli/run.go selectedSkillIDs (filters IDs not in catalog.MVPSkills()), RED->GREEN via TestRunSyncIgnoresPersistedSkillsRemovedFromCatalog. No retired-skill cleanup exists: already-installed copies stay on disk.

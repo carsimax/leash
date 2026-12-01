@@ -44,10 +44,10 @@ func TestMergeExplicitAgentInstallStatePreservesExistingAssignmentsWhenFreshStat
 }
 
 func TestMergeExplicitAgentInstallStateMergesOnlyExplicitSelectionField(t *testing.T) {
-	original := state.InstallState{InstalledAgents: []string{"claude-code"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentEngram}, Skills: []model.SkillID{model.SkillCommentWriter}, Preset: model.PresetCustom, SDDMode: model.SDDModeSingle, Persona: "neutral"}
+	original := state.InstallState{InstalledAgents: []string{"claude-code"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentEngram}, Skills: []model.SkillID{model.SkillCognitiveDoc}, Preset: model.PresetCustom, SDDMode: model.SDDModeSingle, Persona: "neutral"}
 	fresh := state.InstallState{InstalledAgents: []string{"codex"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentSDD}, Skills: []model.SkillID{model.SkillSDDInit}, Preset: model.PresetFullGentleman, SDDMode: model.SDDModeMulti, Persona: "gentleman"}
 	cases := []InstallFlags{{Components: []string{"sdd"}}, {Skills: []string{"sdd-init"}}, {Preset: "full-gentleman"}, {SDDMode: "multi"}, {Persona: "gentleman"}}
-	wants := []string{"[sdd]|[comment-writer]|custom|single|neutral", "[engram]|[sdd-init]|custom|single|neutral", "[engram]|[comment-writer]|full-gentleman|single|neutral", "[engram]|[comment-writer]|custom|multi|neutral", "[engram]|[comment-writer]|custom|single|gentleman"}
+	wants := []string{"[sdd]|[cognitive-doc-design]|custom|single|neutral", "[engram]|[sdd-init]|custom|single|neutral", "[engram]|[cognitive-doc-design]|full-gentleman|single|neutral", "[engram]|[cognitive-doc-design]|custom|multi|neutral", "[engram]|[cognitive-doc-design]|custom|single|gentleman"}
 	for i, flags := range cases {
 		home := t.TempDir()
 		if err := state.Write(home, original); err != nil {
@@ -159,7 +159,7 @@ func TestRunInstallIncrementalSelectionPreservesUnspecifiedFields(t *testing.T) 
 	if err := state.Write(home, state.InstallState{
 		InstalledAgents: []string{"cursor"}, SelectionConfigured: true,
 		Components: []model.ComponentID{model.ComponentSkills, model.ComponentContext7},
-		Skills:     []model.SkillID{model.SkillCommentWriter}, Preset: model.PresetCustom, Persona: "neutral",
+		Skills:     []model.SkillID{model.SkillCognitiveDoc}, Preset: model.PresetCustom, Persona: "neutral",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestRunInstallIncrementalSelectionPreservesUnspecifiedFields(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.SelectionConfigured || !slices.Equal(got.Components, []model.ComponentID{model.ComponentPersona}) || !slices.Equal(got.Skills, []model.SkillID{model.SkillCommentWriter}) || got.Preset != model.PresetCustom || got.Persona != "neutral" || !slices.Equal(got.InstalledAgents, []string{"cursor", "claude-code"}) {
+	if !got.SelectionConfigured || !slices.Equal(got.Components, []model.ComponentID{model.ComponentPersona}) || !slices.Equal(got.Skills, []model.SkillID{model.SkillCognitiveDoc}) || got.Preset != model.PresetCustom || got.Persona != "neutral" || !slices.Equal(got.InstalledAgents, []string{"cursor", "claude-code"}) {
 		t.Fatalf("incremental selection = %#v, want explicit components with existing skills, preset, persona and agents preserved", got)
 	}
 }

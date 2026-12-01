@@ -67,12 +67,8 @@ func TestSkillsForPresetFullIncludesAll(t *testing.T) {
 	}
 
 	contributorOnly := map[model.SkillID]bool{
-		model.SkillGentleAIBench:       true,
-		model.SkillBranchPR:            true,
-		model.SkillIssueCreation:       true,
-		model.SkillCommentWriter:       true,
-		model.SkillRDDDefectWorkflow:   true,
-		model.SkillSystemicIssueTriage: true,
+		model.SkillGentleAIBench:     true,
+		model.SkillRDDDefectWorkflow: true,
 	}
 	if len(selectableOnly) != len(contributorOnly) {
 		t.Fatalf("selectable inventory has %d skills outside the full preset (%v), want exactly the %d contributor skills", len(selectableOnly), selectableOnly, len(contributorOnly))
@@ -86,12 +82,8 @@ func TestSkillsForPresetFullIncludesAll(t *testing.T) {
 
 func TestSkillsForPresetExcludesContributorSkills(t *testing.T) {
 	excluded := []model.SkillID{
-		model.SkillBranchPR,
-		model.SkillIssueCreation,
-		model.SkillSystemicIssueTriage,
 		model.SkillRDDDefectWorkflow,
 		model.SkillGentleAIBench,
-		model.SkillCommentWriter,
 	}
 	required := []model.SkillID{
 		model.SkillChainedPR,
@@ -133,11 +125,9 @@ func TestAllSkillIDsIncludesEveryKnownSkill(t *testing.T) {
 		model.SkillCreator,
 		model.SkillSkillRegistry,
 		model.SkillCognitiveDoc,
-		model.SkillCommentWriter,
 		model.SkillJudgmentDay,
 		model.SkillImprover,
 		model.SkillGoTesting,
-		model.SkillSystemicIssueTriage,
 		model.SkillGentleAIBench,
 	}
 

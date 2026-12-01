@@ -165,7 +165,7 @@ gentle-ai install \
 gentle-ai install \
   --agent claude-code \
   --component engram,skills,context7,persona,permissions \
-  --skill go-testing,skill-creator,branch-pr,issue-creation \
+  --skill go-testing,skill-creator,work-unit-commits \
   --persona gentleman
 
 # Dry-run first (preview plan without applying changes)

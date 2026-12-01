@@ -10,11 +10,7 @@ var orchestrationSkills = []model.SkillID{model.SkillJudgmentDay}
 // but no default preset installs them.
 var contributorSkills = []model.SkillID{
 	model.SkillGentleAIBench,
-	model.SkillBranchPR,
-	model.SkillIssueCreation,
-	model.SkillCommentWriter,
 	model.SkillRDDDefectWorkflow,
-	model.SkillSystemicIssueTriage,
 }
 
 // selectableFoundationSkills is the canonical display order of the retained
@@ -24,15 +20,11 @@ var selectableFoundationSkills = []model.SkillID{
 	model.SkillGentleAIBench,
 	model.SkillCreator,
 	model.SkillImprover,
-	model.SkillBranchPR,
-	model.SkillIssueCreation,
 	model.SkillSkillRegistry,
 	model.SkillChainedPR,
 	model.SkillCognitiveDoc,
-	model.SkillCommentWriter,
 	model.SkillWorkUnitCommits,
 	model.SkillRDDDefectWorkflow,
-	model.SkillSystemicIssueTriage,
 }
 
 var foundationSkills = excludeSkills(selectableFoundationSkills, contributorSkills)

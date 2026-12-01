@@ -152,40 +152,6 @@ func TestShippedReviewAssetsDoNotInstructFixTouchedLineDiscovery(t *testing.T) {
 	}
 }
 
-func TestCommentWriterLanguageContractSources(t *testing.T) {
-	tests := []struct {
-		name    string
-		content string
-	}{
-		{name: "embedded", content: MustRead("skills/comment-writer/SKILL.md")},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			for _, required := range []string{
-				"target context language",
-				"explicitly requests a language",
-				"neutral/professional Spanish by default",
-			} {
-				if !strings.Contains(tc.content, required) {
-					t.Fatalf("%s comment-writer source missing %q", tc.name, required)
-				}
-			}
-
-			for _, forcedDefault := range []string{
-				"If writing in Spanish, use Rioplatense Spanish/voseo",
-				"use Rioplatense Spanish/voseo: `podés`, `tenés`, `fijate`, `dale`",
-				"agregá",
-				"separaría este cambio",
-			} {
-				if strings.Contains(tc.content, forcedDefault) {
-					t.Fatalf("%s comment-writer source demonstrates regional Spanish as the default via %q", tc.name, forcedDefault)
-				}
-			}
-		})
-	}
-}
-
 func TestGentlemanPersonaKeepsDirectConversationVoice(t *testing.T) {
 	// Claude and Kimi personas are residuals (Decision 1) — the direct-
 	// conversation voice now lives exclusively in the output style; evaluate

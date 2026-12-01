@@ -11,23 +11,19 @@ import (
 
 // skillLabels maps each SkillID to a human-readable display label.
 var skillLabels = map[model.SkillID]string{
-	model.SkillJudgmentDay:   "Judgment Day",
-	model.SkillGoTesting:     "Go Testing",
-	model.SkillCreator:       "Skill Creator",
-	model.SkillBranchPR:      "Branch & PR",
-	model.SkillIssueCreation: "Issue Creation",
+	model.SkillJudgmentDay: "Judgment Day",
+	model.SkillGoTesting:   "Go Testing",
+	model.SkillCreator:     "Skill Creator",
 }
 
 var additionalSkillLabels = map[model.SkillID]string{
-	model.SkillImprover:            "Skill Improver",
-	model.SkillSkillRegistry:       "Skill Registry",
-	model.SkillChainedPR:           "Chained PR",
-	model.SkillCognitiveDoc:        "Cognitive Doc Design",
-	model.SkillCommentWriter:       "Comment Writer",
-	model.SkillWorkUnitCommits:     "Work Unit Commits",
-	model.SkillRDDDefectWorkflow:   "RDD Defect Workflow",
-	model.SkillSystemicIssueTriage: "Systemic Issue Triage",
-	model.SkillGentleAIBench:       "Gentle AI Bench",
+	model.SkillImprover:          "Skill Improver",
+	model.SkillSkillRegistry:     "Skill Registry",
+	model.SkillChainedPR:         "Chained PR",
+	model.SkillCognitiveDoc:      "Cognitive Doc Design",
+	model.SkillWorkUnitCommits:   "Work Unit Commits",
+	model.SkillRDDDefectWorkflow: "RDD Defect Workflow",
+	model.SkillGentleAIBench:     "Gentle AI Bench",
 }
 
 // SkillPickerOptions returns the action buttons shown after the skill checkboxes.

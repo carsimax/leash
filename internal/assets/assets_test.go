@@ -859,8 +859,8 @@ func TestEmbeddedAssetCount(t *testing.T) {
 
 	// Only retained skills with embedded files count; deleted SDD directories
 	// contain no embedded assets.
-	if skillDirs != 15 {
-		t.Fatalf("expected 15 retained skill directories, got %d", skillDirs)
+	if skillDirs != 11 {
+		t.Fatalf("expected 11 retained skill directories, got %d", skillDirs)
 	}
 
 	// Verify each skill directory has a SKILL.md.
@@ -1081,6 +1081,14 @@ func TestVerifierChecksByChangeKind(t *testing.T) {
 			if !strings.Contains(gate, want) {
 				t.Errorf("shared section %q lost pinned sentence %q", name, want)
 			}
+		}
+	}
+}
+
+func TestRetiredCollaborationSkillAssetsAbsent(t *testing.T) {
+	for _, name := range []string{"branch-pr", "issue-creation", "comment-writer", "systemic-issue-triage"} {
+		if _, err := fs.ReadDir(FS, "skills/"+name); err == nil {
+			t.Errorf("embedded skills/%s still present", name)
 		}
 	}
 }

@@ -33,20 +33,6 @@ func TestWorkUnitCommitsTriggerOmitsBareImplementation(t *testing.T) {
 	}
 }
 
-// The size example defers to the target repository's size policy instead of
-// presenting a 400-line budget and size:exception as universal.
-func TestCommentWriterSplitExampleDefersToRepoSizePolicy(t *testing.T) {
-	skill := MustRead("skills/comment-writer/SKILL.md")
-	if !strings.Contains(skill, "This PR is large for one review (about 600 changed lines). Could we split it, or follow the repo's size policy if it allows one PR?") {
-		t.Error("comment-writer split example does not defer to the repo's size policy")
-	}
-	for _, old := range []string{"exceeds the 400-line budget", "justify `size:exception`"} {
-		if strings.Contains(skill, old) {
-			t.Errorf("comment-writer still contains %q", old)
-		}
-	}
-}
-
 // rdd-defect-workflow is for fixing RDD defects, not for using or toggling RDD.
 func TestRDDDefectWorkflowDescriptionIsNarrow(t *testing.T) {
 	skill := MustRead("skills/rdd-defect-workflow/SKILL.md")

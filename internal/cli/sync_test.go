@@ -2213,14 +2213,14 @@ func TestBuildSyncSelectionStrictTDD(t *testing.T) {
 
 func TestRunSyncRestoresConfiguredSelectionAndExplicitOverrides(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"cursor"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentEngram}, Skills: []model.SkillID{model.SkillCommentWriter}, Preset: model.PresetCustom}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"cursor"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentEngram}, Skills: []model.SkillID{model.SkillCognitiveDoc}, Preset: model.PresetCustom}); err != nil {
 		t.Fatal(err)
 	}
 	original := osUserHomeDir
 	osUserHomeDir = func() (string, error) { return home, nil }
 	t.Cleanup(func() { osUserHomeDir = original })
 	plain, err := RunSync([]string{"--dry-run"})
-	if err != nil || !reflect.DeepEqual(plain.Selection.Components, []model.ComponentID{model.ComponentEngram}) || !reflect.DeepEqual(plain.Selection.Skills, []model.SkillID{model.SkillCommentWriter}) || plain.Selection.Preset != model.PresetCustom {
+	if err != nil || !reflect.DeepEqual(plain.Selection.Components, []model.ComponentID{model.ComponentEngram}) || !reflect.DeepEqual(plain.Selection.Skills, []model.SkillID{model.SkillCognitiveDoc}) || plain.Selection.Preset != model.PresetCustom {
 		t.Fatalf("plain sync selection = %#v, err = %v", plain.Selection, err)
 	}
 	overridden, err := RunSync([]string{"--dry-run", "--skill", "go-testing"})
@@ -3651,5 +3651,43 @@ func TestSyncIgnoresRetiredComponentInLegacyState(t *testing.T) {
 	}
 	if !bytes.Equal(got, want) || gotRes.NoOp != wantRes.NoOp || gotRes.FilesChanged != wantRes.FilesChanged {
 		t.Fatalf("legacy-state sync differs from clean sync:\n got %s (NoOp=%v files=%d)\nwant %s (NoOp=%v files=%d)", got, gotRes.NoOp, gotRes.FilesChanged, want, wantRes.NoOp, wantRes.FilesChanged)
+	}
+}
+
+// A state.json left by an older install may still list skills that were removed
+// from the catalog; sync must ignore them instead of failing verification.
+func TestRunSyncIgnoresPersistedSkillsRemovedFromCatalog(t *testing.T) {
+	workspace, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(workspace)
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Write(home, state.InstallState{
+		InstalledAgents:     []string{"claude-code"},
+		SelectionConfigured: true,
+		Components:          []model.ComponentID{model.ComponentSkills},
+		Skills:              []model.SkillID{"comment-writer", model.SkillCognitiveDoc},
+		Preset:              model.PresetCustom,
+		Persona:             "neutral",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	restoreHome, restoreBackupHome := osUserHomeDir, backup.UserHomeDirFn
+	osUserHomeDir = func() (string, error) { return home, nil }
+	backup.UserHomeDirFn = func() (string, error) { return home, nil }
+	t.Cleanup(func() { osUserHomeDir, backup.UserHomeDirFn = restoreHome, restoreBackupHome })
+
+	if _, err := RunSync([]string{"--agents", "claude-code"}); err != nil {
+		t.Fatalf("RunSync() error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "skills", "cognitive-doc-design", "SKILL.md")); err != nil {
+		t.Fatalf("cognitive-doc-design was not synced: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "skills", "comment-writer")); !os.IsNotExist(err) {
+		t.Fatalf("removed skill must not be written, stat err = %v", err)
 	}
 }

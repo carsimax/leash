@@ -19,6 +19,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agenthooks"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
@@ -2138,7 +2139,19 @@ func executeCommand(name string, args ...string) error {
 // has explicit skills, those are used; otherwise skills are derived from the preset.
 func selectedSkillIDs(selection model.Selection) []model.SkillID {
 	if len(selection.Skills) > 0 {
-		return selection.Skills
+		// Persisted state may name skills removed from the catalog; drop them so
+		// inject and verification agree (an all-retired list installs nothing).
+		known := map[model.SkillID]bool{}
+		for _, s := range catalog.MVPSkills() {
+			known[s.ID] = true
+		}
+		var kept []model.SkillID
+		for _, id := range selection.Skills {
+			if known[id] {
+				kept = append(kept, id)
+			}
+		}
+		return kept
 	}
 
 	return skills.SkillsForPreset(selection.Preset)
