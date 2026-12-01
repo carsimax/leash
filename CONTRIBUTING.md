@@ -163,6 +163,12 @@ Run with verbose output:
 go test -v ./...
 ```
 
+### Running tests
+
+- `scripts/test.sh` — fast full run: `internal/cli` and `internal/reviewtransaction` are compiled once and run as parallel shard processes (default: one per CPU, `TEST_SHARDS=N` to change), the rest via plain `go test`. Accepts `-count=1`, `-race`, `-short`, `-tags ...`; `-run` is not supported for the sharded packages. Set `KEEP_TEST_LOGS=1` to keep per-shard logs.
+- `go test ./internal/<pkg> -run X` — focused work on one package or test.
+- Plain `go test ./...` is still valid (and what CI runs), just slower.
+
 ### E2E Tests
 
 E2E tests are Docker-based shell scripts. Docker must be running.
