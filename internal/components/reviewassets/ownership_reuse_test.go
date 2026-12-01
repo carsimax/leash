@@ -177,11 +177,13 @@ func TestOwnershipReuseRejectsLedgerWithoutMutation(t *testing.T) {
 			}
 			before := snapshotTree(t, home)
 			result, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{})
-			if err == nil || err.Error() != want {
+			// Newer Go appends the map key to the field path; normalize so older and newer Go agree.
+			const keyedField = "files.jd-judge-a.md"
+			if err == nil || strings.ReplaceAll(err.Error(), keyedField, "files") != want {
 				t.Fatalf("error = %v, want %q", err, want)
 			}
 			var typeErr *json.UnmarshalTypeError
-			if tc.typeErr != "" && (!errors.As(err, &typeErr) || fmt.Sprintf("%s %v %q %d %s.%s", typeErr.Value, typeErr.Type, typeErr.Type.PkgPath(), typeErr.Offset, typeErr.Struct, typeErr.Field) != tc.typeErr) {
+			if tc.typeErr != "" && (!errors.As(err, &typeErr) || fmt.Sprintf("%s %v %q %d %s.%s", typeErr.Value, typeErr.Type, typeErr.Type.PkgPath(), typeErr.Offset, typeErr.Struct, strings.ReplaceAll(typeErr.Field, keyedField, "files")) != tc.typeErr) {
 				t.Fatalf("type error metadata = %+v, want %s", typeErr, tc.typeErr)
 			}
 			if !reflect.DeepEqual(result, reviewassets.InstallResult{}) {
