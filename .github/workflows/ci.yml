@@ -77,7 +77,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Run unit tests
-        run: go test ./...
+        run: bash scripts/test.sh
 
       - name: Build, vet, and test benchmark module
         working-directory: bench
