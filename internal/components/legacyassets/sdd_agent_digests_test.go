@@ -5,10 +5,17 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/gentleman-programming/gentle-ai/v5/internal/testsupport"
 )
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	testsupport.Cleanup()
+	os.Exit(code)
+}
 
 // The SDD release set closed with v4.0.0, so regenerating from the full local
 // tag set must reproduce the committed registry exactly. Shallow clones skip.
@@ -71,8 +78,8 @@ func requireReleaseTags(t *testing.T) {
 // runs it into dir with env added.
 func runDigestGenerator(t *testing.T, dir string, env ...string) ([]byte, error) {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "gen-sdd-agent-digests")
-	if output, err := exec.Command("go", "build", "-o", bin, "../../../scripts/gen-sdd-agent-digests").CombinedOutput(); err != nil {
+	bin, output, err := testsupport.Build(".", "../../../scripts/gen-sdd-agent-digests")
+	if err != nil {
 		t.Fatalf("build generator: %v\n%s", err, output)
 	}
 	cmd := exec.Command(bin, filepath.Join(dir, "sdd_agent_digests.go"), filepath.Join(dir, "sdd_asset_digests.go"))
@@ -133,11 +140,8 @@ func TestSDDAgentDigestGeneratorRefusesMissingIntermediateTags(t *testing.T) {
 			t.Skipf("%s unavailable: %v", tool, err)
 		}
 	}
-	generator := filepath.Join(t.TempDir(), "gen")
-	if runtime.GOOS == "windows" {
-		generator += ".exe"
-	}
-	if out, err := exec.Command("go", "build", "-o", generator, "../../../scripts/gen-sdd-agent-digests").CombinedOutput(); err != nil {
+	generator, out, err := testsupport.Build(".", "../../../scripts/gen-sdd-agent-digests")
+	if err != nil {
 		t.Fatalf("build generator: %v\n%s", err, out)
 	}
 	repo := genSDDRepo{t: t, dir: t.TempDir(), env: append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")}

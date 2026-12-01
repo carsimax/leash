@@ -11,6 +11,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/testenv"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/testsupport"
 )
 
 // telemetryTestSpawnRecorder is the RecordingSpawner installed as
@@ -138,6 +139,7 @@ func TestMain(m *testing.M) {
 	telemetry.DefaultSpawn = telemetryTestSpawnRecorder.Spawn
 
 	code := m.Run()
+	testsupport.Cleanup()
 	_ = os.RemoveAll(testHome)
 	os.Exit(code)
 }

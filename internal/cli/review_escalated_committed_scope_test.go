@@ -6,22 +6,17 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/testsupport"
 )
 
 func buildReviewProbeBinary(t *testing.T) string {
 	t.Helper()
-	binary := filepath.Join(t.TempDir(), "gentle-ai")
-	if runtime.GOOS == "windows" {
-		binary += ".exe"
-	}
-	build := exec.CommandContext(t.Context(), "go", "build", "-buildvcs=false", "-o", binary, "./cmd/gentle-ai")
-	build.Dir = filepath.Join("..", "..")
-	if out, err := build.CombinedOutput(); err != nil {
+	binary, out, err := testsupport.Build(filepath.Join("..", ".."), "./cmd/gentle-ai", "-buildvcs=false")
+	if err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, out)
 	}
 	return binary

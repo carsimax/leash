@@ -13,6 +13,7 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/testsupport"
 )
 
 func TestCheckAllWithCooldown_ConcurrentReviewModeDisablePreservesMode(t *testing.T) {
@@ -210,23 +211,9 @@ func awaitSignal(t *testing.T, ctx context.Context, signal <-chan struct{}, mess
 
 func buildCandidateBinary(t *testing.T) string {
 	t.Helper()
-	binaryName := "gentle-ai"
-	if runtime.GOOS == "windows" {
-		binaryName += ".exe"
-	}
-	binary := filepath.Join(t.TempDir(), binaryName)
-	// Building the CLI can approach 30 seconds even with a warm cache on
-	// Windows. Keep a bounded build budget separate from actor deadlines.
-	const buildTimeout = 2 * time.Minute
-	ctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
-	defer cancel()
-	command := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/gentle-ai")
-	command.Dir = repositoryRoot(t)
 	started := time.Now()
-	if output, err := command.CombinedOutput(); err != nil {
-		if ctx.Err() != nil {
-			t.Fatalf("build candidate gentle-ai binary timed out (budget %s, elapsed %s): %v; command error: %v\n%s", buildTimeout, time.Since(started), ctx.Err(), err, output)
-		}
+	binary, output, err := testsupport.Build(repositoryRoot(t), "./cmd/gentle-ai")
+	if err != nil {
 		t.Fatalf("build candidate gentle-ai binary failed after %s: %v\n%s", time.Since(started), err, output)
 	}
 	return binary

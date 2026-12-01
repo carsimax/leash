@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/testsupport"
 )
 
 func TestMain(m *testing.M) {
@@ -31,7 +32,9 @@ func TestMain(m *testing.M) {
 	if err := os.Setenv("GH_TOKEN", ""); err != nil {
 		panic(err)
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	testsupport.Cleanup()
+	os.Exit(code)
 }
 
 // --- TestDetectInstalledVersion ---
