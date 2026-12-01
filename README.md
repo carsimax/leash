@@ -87,25 +87,6 @@ https://github.com/user-attachments/assets/6d2bc422-a4dd-4ecf-a04b-fcd3bea7fea9
 
 <div align="center"><img src="docs/assets/brand/rose.png" width="28" alt="" /></div>
 
-## Support the project
-
-<div align="center">
-
-<a href="https://github.com/sponsors/Gentleman-Programming"><img width="100%" src="docs/assets/brand/sponsor-banner.svg" alt="Free forever, independent by choice. No investors, no paywalls: Gentle AI and Engram are funded by the people who use them. Sponsor on GitHub, monthly or one-time."></a>
-
-<p>
-We deliberately don't depend on investors: no outside agenda deciding the roadmap and no features locked behind paywalls.<br/>
-Donations through <a href="https://github.com/sponsors/Gentleman-Programming"><strong>GitHub Sponsors</strong></a> go straight into maintenance, new features and keeping everything free and ours.
-</p>
-
-<p>Can't donate? A ⭐, a bug report or a pull request helps too.</p>
-
-<sub>Sponsorship never buys rankings, default selections or endorsements.</sub>
-
-</div>
-
-<div align="center"><img src="docs/assets/brand/rose.png" width="28" alt="" /></div>
-
 ## Features
 
 ---
@@ -267,28 +248,12 @@ Then use your agent normally. Your configs are snapshotted before every write, a
 | **[ODD](docs/usage.md#organic-driven-development-odd)** · **[Routing](docs/trigger-rules.md)** | Everyday direct and delegated work |
 | **[Review](docs/review-integration.md)** | The RDD contract, lifecycle and threat model |
 | **[Engram](docs/engram.md)** · **[Components](docs/components.md)** | Memory commands, skills, presets and personas |
-| **[Contributing](CONTRIBUTING.md)** · **[Codebase Guide](docs/CODEBASE-GUIDE.md)** | Extend or contribute |
+| **[Codebase Guide](docs/CODEBASE-GUIDE.md)** | Extend the codebase |
 | **[Telemetry](docs/telemetry.md)** | What we count, and how to turn it off |
 
 <div align="right"><a href="#top">Back to top</a></div>
 
 <div align="center"><img src="docs/assets/brand/rose.png" width="28" alt="" /></div>
-
-## Community
-
-Everything labelled [`up-for-grabs`](https://github.com/Gentleman-Programming/gentle-ai/issues?q=is%3Aissue+is%3Aopen+label%3Aup-for-grabs) is scoped, approved and unclaimed — pick one and it's yours.
-
-<div align="center">
-
-<a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/Contributing%20Guide-F095C8?style=for-the-badge&labelColor=1A1218&logo=git&logoColor=F095C8" alt="Contributing Guide"></a>
-
-<br/><br/>
-
-<img width="100%" src="https://contrib.rocks/image?repo=Gentleman-Programming/gentle-ai&columns=16" alt="Gentle-AI contributors" />
-
-<p><sub>This project exists because of these people.</sub></p>
-
-</div>
 
 <div align="right"><a href="#top">Back to top</a></div>
 

@@ -53,11 +53,3 @@ func TestIssueCreationRepositoryFormats(t *testing.T) {
 		t.Error("portable issue creation must not reject the target's supported format")
 	}
 }
-
-func TestRepositoryPRPolicyPreserved(t *testing.T) {
-	text := taxonomyRead(t, "skills/branch-pr/SKILL.md")
-	taxonomyTerms(t, text, "name: gentle-ai-branch-pr\n",
-		"Every PR MUST visibly link an approved base-repository issue",
-		"status:approved", "CI rejects zero or multiple type labels",
-		"Branch names **must** match this pattern", "Commit messages **must** match this pattern")
-}

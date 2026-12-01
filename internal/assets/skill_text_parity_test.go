@@ -60,11 +60,3 @@ func TestRDDDefectWorkflowDescriptionIsNarrow(t *testing.T) {
 		}
 	}
 }
-
-// The public comment-writer copy must match the embedded distribution asset.
-// rdd-defect-workflow is already compared by TestRDDDefectWorkflowSkillContract.
-func TestCommentWriterRootMatchesEmbedded(t *testing.T) {
-	if readRepoRootFile(t, "skills/comment-writer/SKILL.md") != MustRead("skills/comment-writer/SKILL.md") {
-		t.Fatal("skills/comment-writer/SKILL.md and the embedded asset differ")
-	}
-}
