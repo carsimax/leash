@@ -52,11 +52,6 @@
     },
     {
       "context": "ACI",
-      "disposition": "REGENERATE",
-      "path": "internal/assets/antigravity/orchestrator.md"
-    },
-    {
-      "context": "ACI",
       "disposition": "KEEP",
       "path": "internal/assets/assets_test.go"
     },
@@ -67,58 +62,8 @@
     },
     {
       "context": "ACI",
-      "disposition": "REGENERATE",
-      "path": "internal/assets/codex/orchestrator.md"
-    },
-    {
-      "context": "ACI",
-      "disposition": "REGENERATE",
-      "path": "internal/assets/cursor/orchestrator.md"
-    },
-    {
-      "context": "ACI",
-      "disposition": "REGENERATE",
-      "path": "internal/assets/gemini/orchestrator.md"
-    },
-    {
-      "context": "ACI",
-      "disposition": "REGENERATE",
-      "path": "internal/assets/generic/orchestrator.md"
-    },
-    {
-      "context": "ACI",
-      "disposition": "REGENERATE",
-      "path": "internal/assets/hermes/orchestrator.md"
-    },
-    {
-      "context": "ACI",
-      "disposition": "REGENERATE",
-      "path": "internal/assets/kimi/orchestrator.md"
-    },
-    {
-      "context": "ACI",
-      "disposition": "REGENERATE",
-      "path": "internal/assets/kiro/orchestrator.md"
-    },
-    {
-      "context": "ACI",
-      "disposition": "REGENERATE",
-      "path": "internal/assets/opencode/orchestrator.md"
-    },
-    {
-      "context": "ACI",
-      "disposition": "REGENERATE",
-      "path": "internal/assets/qwen/orchestrator.md"
-    },
-    {
-      "context": "ACI",
       "disposition": "KEEP",
       "path": "internal/assets/skills/_shared/review-ledger-contract.md"
-    },
-    {
-      "context": "ACI",
-      "disposition": "REGENERATE",
-      "path": "internal/assets/windsurf/orchestrator.md"
     },
     {
       "context": "ACI",

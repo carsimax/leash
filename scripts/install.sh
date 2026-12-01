@@ -574,9 +574,7 @@ install_binary() {
 # ============================================================================
 # Shell PATH setup
 #
-# Mirrors the Gentle Shell web installer (gentle-pi scripts/bundled-install.mjs
-# profileFor/profileState/pathEntryPlan): when the install dir is not on the
-# terminal's PATH, append one marked line to the startup file the user's shell
+# When the install dir is not on the terminal's PATH, append one marked line to the startup file the user's shell
 # reads for new terminals. The line is never duplicated and never written
 # through a symlink (stow, chezmoi and home-manager lay dotfiles out as links).
 # ============================================================================

@@ -157,8 +157,8 @@ var storeResetRemovableTargets = []storeResetTarget{
 	},
 	{
 		name: "reviews", parts: []string{"reviews"}, optIn: true,
-		reason: "review graph store written by the gentle-pi adapter, outside this command's lease and in-flight coverage; removed only because --include-adapter-reviews was given",
-		withheldReason: "review graph store the gentle-pi adapter writes and this command cannot vouch for: " +
+		reason: "review graph store written by a host adapter, outside this command's lease and in-flight coverage; removed only because --include-adapter-reviews was given",
+		withheldReason: "review graph store a host adapter writes and this command cannot vouch for: " +
 			"REVIEW-MAINTENANCE.lock does not cover it and the in-flight refusal never reads it, so a default run cannot tell a dead graph from a live review; pass --include-adapter-reviews to remove it anyway",
 	},
 }

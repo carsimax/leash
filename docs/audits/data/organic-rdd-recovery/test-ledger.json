@@ -43,12 +43,6 @@
       ]
     },
     {
-      "path": "internal/assets/antigravity/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
       "path": "internal/assets/assets_test.go",
       "proof": [
         "internal/assets/assets_test.go"
@@ -61,70 +55,10 @@
       ]
     },
     {
-      "path": "internal/assets/codex/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "path": "internal/assets/cursor/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "path": "internal/assets/gemini/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "path": "internal/assets/generic/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "path": "internal/assets/hermes/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "path": "internal/assets/kimi/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "path": "internal/assets/kiro/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "path": "internal/assets/opencode/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "path": "internal/assets/qwen/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
       "path": "internal/assets/skills/_shared/review-ledger-contract.md",
       "proof": [
         "internal/assets/shared_skill_files_test.go",
         "internal/cli/review_next_transition_docs_test.go"
-      ]
-    },
-    {
-      "path": "internal/assets/windsurf/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
       ]
     },
     {

@@ -1268,8 +1268,8 @@ func reviewManagedAssetsStopTransition(agent model.AgentID, staleAssets []string
 
 // reviewCorrectionContextBudgetStopTransition follows the managed-assets
 // precedent above for the one other stop that has a runnable follow-up: the
-// release this refusal requires travels with the stop, because the shipped Pi
-// ledger row points at the stop's continuation and the Pi facade contract may
+// release this refusal requires travels with the stop, because the shipped
+// ledger row points at the stop's continuation and a host facade contract may
 // not name the raw `gentle-ai review ` route itself.
 func reviewCorrectionContextBudgetStopTransition(repo string, agent model.AgentID, eligibility *reviewtransaction.CompactAbandonEligibility) ReviewNextTransition {
 	// The literal mirrors reviewManagedAssetsStopTransition: the shipped

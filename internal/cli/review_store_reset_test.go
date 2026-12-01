@@ -367,7 +367,7 @@ func TestReviewStoreResetKeepsTheUntouchedPromiseForAnOrdinaryPartialRun(t *test
 }
 
 // TestReviewStoreResetSparesTheAdapterReviewStoreByDefault is the coverage rule
-// at the surface the user types. reviews/ is written by the gentle-pi adapter,
+// at the surface the user types. reviews/ is written by a host adapter,
 // which this command's maintenance lease does not exclude and whose reviews its
 // in-flight refusal cannot see, so a default run has to leave it alone and say
 // why.

@@ -692,7 +692,7 @@ func (result ReviewTargetStatusResult) validateNextTransitionTargets() error {
 				return fmt.Errorf("invalid managed-assets STATUS continuation: %w", err)
 			}
 		case reviewCorrectionContextBudgetCode, "correction_request_unavailable":
-			// #4680: the release route may not appear in the Pi facade
+			// #4680: the release route may not appear in a host facade
 			// contract's prose, so the stop is the only channel carrying it.
 			// Its shape is checked as strictly as the sync one.
 			if err := validateCorrectionReleaseContinuation(continuation); err != nil {

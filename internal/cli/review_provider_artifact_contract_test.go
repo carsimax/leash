@@ -102,12 +102,10 @@ func TestReviewProviderArtifactV21ContractsArePinned(t *testing.T) {
 		// invocations to `--agent claude-code`, but the live emitter omits the
 		// agent token when the caller declared no runtime (the pinned fixture
 		// itself carries no --agent), and #2676 binds the declared runtime
-		// (claude-code, opencode, codex) when there is one. The schema now
-		// follows the emitter. The agent enum also admits "pi": the Pi host
-		// relay drives consent with its own declared runtime identity, which
-		// the emitter legitimately publishes once the relay handshake is
-		// declared. Deliberate, not drift.
-		"schemas/consent-v3.schema.json": "f56b1809c1bff21713795ef37a095c6ecfdbbb3cf928bcf604b8d5f33be3dea5",
+		// (claude-code) when there is one. The schema now follows the emitter.
+		// The agent enum is narrowed to claude-code, the only supported agent.
+		// Deliberate, not drift.
+		"schemas/consent-v3.schema.json": "6723a0d94e2e64515b489d0e6636eed5ee4aac6078c666d51ee39fa2f4dc0df9",
 		"schemas/status.schema.json":     "3b257b417270744061dc943a97537e253e36e34de4591b0400e3c38ea3efde80",
 	}
 	for name, expected := range want {
@@ -239,9 +237,7 @@ func TestReviewProviderArtifactV24IntendedUntrackedContractsArePinned(t *testing
 
 // TestReviewProviderArtifactConformanceSchemasArePinned pins the schemas the
 // cross-lane battery conformance work first published: the delivery gate
-// result (gentle-ai.review-gate-result/v1) and the OpenCode provider-role
-// capture acknowledgement (gentle-ai.opencode-review-provider-role/v1). Both
-// envelopes already shipped on the wire; only their published schemas are new.
+// result (gentle-ai.review-gate-result/v1), among others.
 func TestReviewProviderArtifactConformanceSchemasArePinned(t *testing.T) {
 	root := filepath.Join("..", "..", "contracts", "review-integration", "v2")
 	want := map[string]string{
@@ -256,9 +252,8 @@ func TestReviewProviderArtifactConformanceSchemasArePinned(t *testing.T) {
 		// issue #3932: start_status_execution carries the opaque
 		// repository-context row, so a foreign process cwd fails closed.
 		// issues #5136/#4516: the repository-context row also admits the
-		// sealed rctx3 shape OpenCode hosts receive.
-		"schemas/transition-execution.schema.json":   "fcddf353a243d0e6d6553742e8c180c71a110465d9676f74b149f26b9e3cffd8",
-		"schemas/opencode-provider-role.schema.json": "c6b9f216f89c044f8e844b55e7200114850cfbc16642bca0677f30a399d8aa9b",
+		// sealed rctx3 shape.
+		"schemas/transition-execution.schema.json": "fcddf353a243d0e6d6553742e8c180c71a110465d9676f74b149f26b9e3cffd8",
 	}
 	for name, expected := range want {
 		payload, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
@@ -563,7 +558,6 @@ func TestReviewProviderArtifactSchemasAreStrictAndBound(t *testing.T) {
 		{name: "repair.schema.json", id: ReviewIntegrationRepairSchemaIDV2},
 		{name: "gate-result.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v2/schemas/gate-result.schema.json"},
 		{name: "last-event-closure.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v2/schemas/last-event-closure.schema.json"},
-		{name: "opencode-provider-role.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v2/schemas/opencode-provider-role.schema.json"},
 	}
 	v2Documents := make(map[string]map[string]any, len(v2Schemas))
 	for _, tt := range v2Schemas {

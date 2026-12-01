@@ -17,7 +17,7 @@ import (
 // now grants exactly one corrective re-invocation whose prompt is the original
 // materialized prompt plus the exact admission error, so the model can see the
 // census of what it left open. The bound is a named constant, the retry lives
-// only here, and it never applies to --input submissions or the OpenCode host
+// only here, and it never applies to --input submissions or a host
 // relay: those hosts own their reviewer and receive the same preserved
 // payload instead.
 const (

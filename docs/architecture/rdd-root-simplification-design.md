@@ -401,13 +401,12 @@ This ordering is intentional. A leaf quarantine proves classification, authoriza
 
 Unknown, mixed, ambiguous, or unsupported anomaly shapes remain `blocked`. There is no generic quarantine fallback.
 
-## Provider, OpenCode, Pi, and SDD boundaries
+## Provider, Claude Code, and SDD boundaries
 
 | Boundary | Target responsibility |
 |---|---|
 | Native provider | Resolve candidate, issue opaque transitions, validate evidence, mutate authority, issue receipt, classify repair |
-| OpenCode | Present consent, execute provider-issued reviewer work when capability exists, submit immutable result reference |
-| Pi | Same thin adapter role: invoke provider, execute issued work, render result; no lifecycle routing |
+| Claude Code | Present consent, execute provider-issued reviewer work when capability exists, submit immutable result reference |
 | Other providers | Declare one capability: can or cannot transport immutable candidate inspection and result submission |
 | SDD | Store its own work-unit attempts and a terminal `ReceiptRef`; request receipt validation when needed |
 
@@ -504,7 +503,7 @@ Historical receipts, journals, bundles, and quarantined residue remain forensic 
 | Risk | Unsafe simplification | Required mitigation |
 |---|---|---|
 | Stale approval | Reuse a receipt after candidate or policy drift | Bind every receipt to canonical candidate identity; relation must be `exact`, `compatible_base_advance`, or proven contraction |
-| Bypass through adapters | Let Pi or OpenCode reconstruct flags, revisions, or recovery choices | Provider issues opaque transitions; adapters cannot author lifecycle authority |
+| Bypass through adapters | Let an adapter reconstruct flags, revisions, or recovery choices | Provider issues opaque transitions; adapters cannot author lifecycle authority |
 | Data loss during repair | Delete or rewrite malformed authority | Byte-preserving quarantine, closure derivation, CAS reinspection, retained-graph validation |
 | Nondeterministic selector | Choose newest or first matching lineage | Return the complete ambiguity set and require explicit selection |
 | Incompatible base advance | Treat any rebase as compatible | Compare normalized patch/path/mode semantics and merge-safety proof per `deriveBaseAdvanceCompatibility` (`internal/reviewtransaction/prepr.go:73`); otherwise require a new candidate |

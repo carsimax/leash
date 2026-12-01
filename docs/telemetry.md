@@ -17,7 +17,7 @@ read-only; this path never enrolls, repairs policy, or generates an install ID.
 Stale runtime queue/outbox/kick/lock files are ignored and left untouched. There is
 no migration cleanup. Legacy install/heartbeat telemetry below is separate.
 
-### Pi command contract
+### Command contract
 
 Invoke `gentle-ai telemetry runtime send --json` with one sanitized JSON object on
 stdin, at most **16 KiB**. The CLI allows **500 ms to read stdin**, then discards
@@ -28,15 +28,14 @@ bounded stdin read followed by one HTTP attempt and never spawns itself. No `ing
 remains. Unsupported older binaries must fail closed, not fall back to intake.
 
 The [aggregate schema](../contracts/telemetry/runtime/v1/schemas/aggregate.schema.json)
-requires exactly `schema`, `registry`, `host`, and `rows`. **Remove `batch_id` from
-Pi's mirrored schema and producer.** No source/session/task/install/user identity
+requires exactly `schema`, `registry`, `host`, and `rows`. There is no `batch_id`. No source/session/task/install/user identity
 is accepted. Example single response observation:
 
 ```json
 {
   "schema": "gentle-ai.telemetry-runtime-aggregate/v1",
   "registry": 1,
-  "host": "pi",
+  "host": "claude-code",
   "rows": [{
     "model": {"provider":"openai","id":"gpt-5.4"},
     "model_evidence": "response",
@@ -69,7 +68,7 @@ The command returns exactly:
 | `stored`, `duplicate` | Exact HTTP 200 collector acknowledgement observed |
 | `disabled` | Existing policy disallows sending; no HTTP |
 | `discarded` | Invalid input, unavailable endpoint, timeout, or failed/invalid acknowledgement; nothing retained |
-| `ignored` | OpenCode only: partial, summary, or non-assistant event |
+| `ignored` | Claude hook command only: an event other than `Stop`/`SubagentStop`, or one that yields no observation |
 
 These decisions exit successfully and never contain raw input or errors. Invalid
 command syntax returns a fixed usage error, without echoing arguments. Stdout
@@ -83,7 +82,7 @@ cumulative snapshots. No parent-child links or source IDs exist.
 
 | Field | Source rule |
 |---|---|
-| `host` | `pi`, `opencode`, `claude-code`, or `codex`; never a hostname |
+| `host` | `claude-code`; never a hostname |
 | `model` | Provider/id pair filtered by a generic public model family pattern, otherwise the `unknown` or `custom` pair (see below) |
 | `model_evidence` | `selected`, `response`, or `unknown`; selected model is not proof of response model |
 | `agent_kind`, `agent_class` | Closed broad category and known package class, otherwise `unknown`; no private agent names. See the canonical vocabulary below. |
@@ -97,7 +96,7 @@ cumulative snapshots. No parent-child links or source IDs exist.
 
 `model.id` is public only when it starts with a recognized public model family
 name (for example `claude`, `gpt`, `gemini`, `deepseek`, `glm`, `qwen`, `llama`,
-`mistral`, `grok`); every host adapter (Claude Code, OpenCode, Codex) and the
+`mistral`, `grok`); the Claude Code adapter and the
 collector apply the same generic family pattern. `model.provider` is a routing
 label, not itself filtered. An id whose family prefix is public is emitted
 whole, including its version and variant suffixes (`deepseek-v4-flash`,
@@ -106,8 +105,7 @@ redaction, so a suffix carried behind a public family does leave the machine.
 Generic English words that are also model brands (`command`, `nova`, `seed`,
 `sonar`, `yi`) are deliberately not in the family list so a private deployment
 named with one of them cannot pass. An id outside the recognized families is
-replaced with `custom` (or `opencode/custom` for OpenCode when the id is
-private), and empty input becomes `unknown/unknown`.
+replaced with `custom`, and empty input becomes `unknown/unknown`.
 
 ### Agent class vocabulary
 
@@ -146,7 +144,6 @@ routing attestation; there is no network model lookup. Official source reference
 - https://platform.claude.com/docs/en/models/opus-5/overview
 - https://platform.claude.com/docs/en/models/haiku-4-5/overview
 - https://code.claude.com/docs/en/monitoring-usage
-- https://developers.openai.com/codex/models
 
 Update the Go allowlist and schema together when deliberately revising this registry.
 
@@ -161,13 +158,12 @@ and a 16 KiB limit (plus one oversize-detection byte), then passes an in-memory
 reader to either native path. Timeout returns the fixed `discarded` decision with
 zero HTTP. Input and network budgets total **3.5 seconds**, plus bounded parsing
 and policy work; blocking policy filesystem reads or stdout writes are not covered.
-OpenCode's existing 4-second process timeout remains an outer safety bound.
 
 The CLI does not close caller-owned readers or shared `os.Stdin`. A timed-out read
 can leave **one process-scoped reader goroutine** until stdin completes or the
 standalone process exits. A buffered result prevents late completion from blocking;
 the deadline timer is canceled on return. This is not a daemon or retry mechanism.
-The library `SendRuntime`/`SendOpenCode`/`SendClaude`/`SendCodex` APIs still accept caller-owned readers:
+The library `SendRuntime`/`SendClaude` APIs still accept caller-owned readers:
 their context bounds HTTP, not arbitrary blocking `Read` implementations. Embedded
 callers must supply bounded input; only the CLI owns this pre-read deadline.
 
@@ -184,91 +180,6 @@ Fresh environment and existing enrolled policy checks run before stdin, after
 reading, and immediately before HTTP. Missing/malformed policy, opt-out, or notice
 not shown fail closed. A policy change after the final check can race a request;
 no checkpoint can unsend HTTP already in flight. No policy lock is introduced.
-
-## Automatic OpenCode collection
-
-The managed plugin invokes `gentle-ai telemetry runtime opencode --json` directly
-and asynchronously. Native code checks policy, normalizes one bounded source
-observation, then uses the same one-attempt sender. Example stdin:
-
-```json
-{"schema":"gentle-ai.telemetry-opencode/v1","info":{"role":"assistant","time":{"created":1,"completed":3},"providerID":"anthropic","modelID":"claude-opus-5","agent":"sdd-apply"}}
-```
-
-Only completed non-summary assistant `message.updated` events qualify. Source
-compatibility is pinned to [plugin 1.18.30](https://unpkg.com/@opencode-ai/plugin@1.18.30/dist/index.d.ts)
-and its [V1 SDK](https://unpkg.com/@opencode-ai/sdk@1.18.30/dist/gen/types.gen.d.ts),
-not V2; this is not an installed-runtime smoke test. Source timestamps become
-message elapsed time and do not leave native code. The source `mode` is forwarded
-as `agent` only when it is 1-64 printable ASCII characters. Unknown provider/model
-names become `custom`; error names/status become closed categories. Prompts, parts,
-paths, raw error text, tools, and source/session/task IDs never enter the envelope.
-
-The hook does not read message/session IDs, reconstruct sessions, dedupe across
-events, or retain failed payloads. Each event gets at most one native process.
-Bounds are 32 in-flight processes, 16 KiB stdin, 1 KiB output, and a 4-second process
-safety timeout around native's 3-second HTTP budget. Saturation discards new events,
-not queues them. Callbacks only release process bookkeeping; they never retry.
-Disposal terminates active children. Repeated source events can be counted again:
-this intentionally makes no exactly-once coverage claim.
-
-### OpenCode V2 adapter (assets only; installation wiring pending)
-
-The separate V2 adapter targets the released `@opencode/plugin` 2.0.4 contract.
-V1 remains unchanged. V2 splits attribution (`session.step.started`) from usage
-(`session.step.ended` / `session.step.failed`). The user-authorized V2-only privacy
-exception correlates session/message IDs **in RAM only** within the exact loaded
-location (directory and workspace). IDs, locations and raw error messages never
-enter stdin, logs, files or network payloads. No transcript/SDK retrieval is used.
-
-Correlation stores at most 256 bounded keys, expires entries after 10 minutes
-(on each event and a 30-second idle sweep), and clears on disposal, stream failure
-or observed telemetry veto. Completion consumes its entry before IO. Unmatched,
-expired, malformed and saturated observations are dropped; there is no persistent
-queue or retry. Duplicate completions without a new start are ignored, but this
-is not an exactly-once guarantee across plugin instances or replayed start/end
-pairs. The existing 32-child, 16-KiB-input, 1-KiB-output and 4-second process
-limits remain. Disposal aborts the subscription and terminates owned children.
-
-The `gentle-ai.telemetry-opencode/v2` envelope carries the bounded selected variant
-as `selectedEffort`; V1 rejects that field. Native code maps it to its closed effort
-allowlist and never consults ambient configuration for V2 attribution. The start
-model is a runtime selection, not proof of provider-response identity, so its
-`model_evidence` is `selected` (or `unknown` when absent). Effective effort remains
-unavailable. Duration spans the step through tool settlement, **not provider
-latency**. Runtime installation and end-to-end certification remain separate gates.
-
-Missing/default-zero source tokens remain unavailable; available reasoning is
-preserved, and total tokens are not inferred. Native `build` and `plan`, plus
-`gentle-orchestrator`, map to the orchestrator class. OpenCode's managed fallback
-agents map `explore` to the built-in `explore` class and `general` to the built-in
-`worker` class. Agent names in the runtime contract's named Gentle AI allowlist
-map to their built-in class. Other non-empty names map to `custom`/`unknown`;
-their raw names never leave native code. Missing names remain `unknown`/`unknown`.
-
-For V1 only, native code reads up to 1 MiB from the local `opencode.json`
-`agent.<name>.model` and `agent.<name>.variant` assignment. When no variant is
-assigned, it falls back to `agent.<name>.reasoningEffort` and then to the
-model's `provider.<p>.models.<m>.options.reasoningEffort`, using the response
-provider/model or, when the response omits it, the assigned model. Only the
-contract values `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max` are
-accepted for these `reasoningEffort` fallbacks. A valid contract effort becomes `selected_effort`; `effective_effort` remains `unavailable` because OpenCode
-does not report it. A response provider/model remains authoritative with
-`model_evidence: response`; the assigned model is used with
-`model_evidence: selected` only when the response omits provider/model. Missing,
-oversized, or invalid configuration falls back to unavailable/unknown attribution
-and never blocks the send.
-
-Install/sync still reconcile the dedicated `plugins/telemetry-runtime.ts` and
-`.gentle-ai-telemetry-runtime.json` ownership manifest for selected OpenCode,
-independently of any workflow and using the existing scope/XDG resolution. These are static
-installation assets, **not metric state**. Managed byte/hash/mode checks, guarded
-rollback, unowned/edited-file preservation, and validated-pair uninstall remain
-unchanged. Each managed plugin asset change must append the immediately previous
-embedded asset digest to the explicit provenance allowlist so owned installs can
-upgrade without treating arbitrary self-consistent content as package provenance.
-Disable leaves the plugin inert under existing policy; installation never reenrolls
-or changes exporter settings.
 
 ## Automatic Claude Code collection
 
@@ -348,62 +259,8 @@ Hook and subagent-field behavior follows the official
 `message.model` and `message.usage` shapes are observed implementation evidence,
 not documented compatibility guarantees in those references.
 
-## Automatic Codex collection
-
-Managed Codex `hooks.json` entries invoke
-`gentle-ai telemetry runtime codex --json` asynchronously for `SubagentStop` and
-`Stop`. These events and their input fields are documented by the
-[Codex hooks reference](https://developers.openai.com/codex/hooks). Runtime policy is
-checked before hook stdin, local state, or transcript data is read, again after
-stdin, and before the one-attempt sender. Disabled telemetry therefore leaves
-the installed hooks inert. The command writes no stdout because Codex validates
-JSON-looking output as a hook response even for asynchronous hooks.
-
-The hook input is limited to 16 KiB. For `SubagentStop`, native code separately
-reads at most the first 64 KiB of `agent_transcript_path` for attribution. Only
-the first `session_meta` record is eligible: the basename of
-`source.subagent.thread_spawn.agent_path` is normalized from Codex's underscored
-task name to the hyphenated runtime class, then checked against the exact Go
-allowlist. A directly allowlisted hook `agent_type` takes precedence; every
-unrecognized result remains `custom`/`unknown`. The nickname, IDs, and source
-path are discarded in memory and never enter telemetry.
-
-Native code also retains at most the final 256 KiB of `agent_transcript_path`
-for `SubagentStop`, or `transcript_path` for `Stop`; one look-behind byte
-determines whether the first retained line is complete.
-The final observed `turn_context` starts the eligible evidence segment. Its valid
-model and effort and that segment's latest valid `event_msg` `token_count`
-`last_token_usage` are used together. The public hook contract does not establish
-that hook `turn_id` has matching semantics in both parent and subagent transcripts,
-so sequence segmentation is the bounded fallback and private IDs stay memory-only.
-Codex's [subagent documentation](https://developers.openai.com/codex/subagents)
-describes subagent configuration. `Stop` is classified as the orchestrator.
-When response model evidence is missing, a valid persisted Gentle AI phase or
-orchestrator model assignment is used with `selected` evidence. The transcript
-`effort` or nested `collaboration_mode.settings.reasoning_effort` is effective
-evidence only and never becomes `selected_effort`. Missing, malformed, or
-unreadable transcript/state data never fails the send and remains unavailable.
-
-| Codex `last_token_usage` field | Runtime field |
-| --- | --- |
-| `input_tokens` | `input_tokens` |
-| `cached_input_tokens` | `cache_read_tokens` |
-| `cache_write_input_tokens` | `cache_creation_tokens` |
-| `output_tokens` | `output_tokens` |
-| `reasoning_output_tokens` | `reasoning_tokens` |
-| `total_tokens` | `total_tokens` |
-
-No identifier, path, prompt, summary, assistant message, raw error, or rate-limit
-detail enters the runtime payload. Missing counters are unavailable rather than
-zero, totals are not inferred, duration is unavailable, and there is no daemon,
-queue, retry, telemetry persistence, or filesystem mutation. Codex explicitly
-notes that transcript format is not a stable hook interface, so this parser is a
-bounded best-effort compatibility layer and may lose coverage after Codex format
-changes.
-
-**Automatic sources:** Pi, OpenCode, Claude Code, and Codex integrations provide
-one-shot runtime telemetry. Schema host values remain for compatibility, not as
-evidence of installed support. No installation, deployment, or external-network
+**Automatic source:** the Claude Code integration provides
+one-shot runtime telemetry. No installation, deployment, or external-network
 validation is implied here.
 
 ## Anonymous runtime collector and retention
@@ -517,7 +374,7 @@ installation, gentle-ai does exactly one thing: it prints this line to
 stderr, synchronously, in that same command —
 
 ```text
-Gentle AI sends anonymous usage metrics (version, OS, agents, counters) and may send anonymous runtime usage from supported Pi/OpenCode/Codex integrations (public model, effort, agent class, available token usage, timing, error categories); runtime usage is never stored locally; run gentle-ai telemetry disable to opt out.
+Gentle AI sends anonymous usage metrics (version, OS, agents, counters) and may send anonymous runtime usage from supported Claude Code integrations (public model, effort, agent class, available token usage, timing, error categories); runtime usage is never stored locally; run gentle-ai telemetry disable to opt out.
 ```
 
 — and stores a locally generated `install_id`. **Nothing is sent on that
@@ -540,7 +397,7 @@ A review's outcome (approved, one bounded correction, or escalated) increments i
 first, and only then opportunistically check whether a heartbeat is due —
 the same 24-hour limit and failure backoff apply, so this adds at most one
 send per day even for a host that finishes many reviews in a
-row. This is what lets a host such as Gentle Pi, which drives gentle-ai only
+row. This is what lets a host that drives gentle-ai only
 through `review ...` and never through
 `install`/`update`/`sync`, still send a heartbeat.
 
@@ -583,7 +440,7 @@ gentle-ai telemetry trigger [--json]
   check `install`/`update`/`sync` already run internally (enrollment,
   install-once, the 24-hour heartbeat limit, the failure backoff, and every
   kill switch all apply). A host that only ever drives gentle-ai through
-  `review ...` — Gentle Pi, for example — can call this
+  `review ...` can call this
   once per session to still get a heartbeat instead of never sending one.
   Finishing a native review already
   triggers this internally too, so `trigger` mainly matters for a host that

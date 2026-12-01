@@ -2,6 +2,9 @@
 
 > **Your ecosystem, your rules. Build custom AI sub-agents from the TUI — no code required.**
 
+> [!IMPORTANT]
+> **Historical draft.** leash supports **Claude Code only**; every other agent named below (OpenCode, Gemini CLI, Codex, Cursor, VS Code, Windsurf, Antigravity and similar) has been retired permanently and is not supported. Treat the multi-agent sections as design history, not as product scope. Current behavior: [README](README.md) and [docs/agents.md](docs/agents.md).
+
 **Version**: 0.1.0-draft
 **Author**: Gentleman Programming
 **Date**: 2026-04-03

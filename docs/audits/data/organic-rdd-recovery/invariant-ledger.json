@@ -58,14 +58,6 @@
     },
     {
       "context": "ACI",
-      "invariant": "the orchestrator prompt carries organic routing under systemic order and no remote work vocabulary",
-      "path": "internal/assets/antigravity/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "context": "ACI",
       "invariant": "the embedded asset assertions match the organic surface, and are rewritten before regeneration rather than after",
       "path": "internal/assets/assets_test.go",
       "proof": [
@@ -82,91 +74,11 @@
     },
     {
       "context": "ACI",
-      "invariant": "the orchestrator prompt carries organic routing under systemic order and no remote work vocabulary",
-      "path": "internal/assets/codex/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "context": "ACI",
-      "invariant": "the orchestrator prompt carries organic routing under systemic order and no remote work vocabulary",
-      "path": "internal/assets/cursor/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "context": "ACI",
-      "invariant": "the orchestrator prompt carries organic routing under systemic order and no remote work vocabulary",
-      "path": "internal/assets/gemini/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "context": "ACI",
-      "invariant": "the orchestrator prompt carries organic routing under systemic order and no remote work vocabulary",
-      "path": "internal/assets/generic/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "context": "ACI",
-      "invariant": "the orchestrator prompt carries organic routing under systemic order and no remote work vocabulary",
-      "path": "internal/assets/hermes/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "context": "ACI",
-      "invariant": "the orchestrator prompt carries organic routing under systemic order and no remote work vocabulary",
-      "path": "internal/assets/kimi/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "context": "ACI",
-      "invariant": "the orchestrator prompt carries organic routing under systemic order and no remote work vocabulary",
-      "path": "internal/assets/kiro/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "context": "ACI",
-      "invariant": "the orchestrator prompt carries organic routing under systemic order and no remote work vocabulary",
-      "path": "internal/assets/opencode/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "context": "ACI",
-      "invariant": "the orchestrator prompt carries organic routing under systemic order and no remote work vocabulary",
-      "path": "internal/assets/qwen/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
-      ]
-    },
-    {
-      "context": "ACI",
       "invariant": "the embedded key skills/_shared/review-ledger-contract.md is unchanged so existing installs still resolve it",
       "path": "internal/assets/skills/_shared/review-ledger-contract.md",
       "proof": [
         "internal/assets/shared_skill_files_test.go",
         "internal/cli/review_next_transition_docs_test.go"
-      ]
-    },
-    {
-      "context": "ACI",
-      "invariant": "the orchestrator prompt carries organic routing under systemic order and no remote work vocabulary",
-      "path": "internal/assets/windsurf/orchestrator.md",
-      "proof": [
-        "internal/assets/assets_test.go"
       ]
     },
     {

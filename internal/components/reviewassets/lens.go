@@ -21,7 +21,7 @@ func InspectionCommands() []string {
 // ReviewerPrompt renders a shell-capable runtime lens prompt.
 func ReviewerPrompt(name string) (string, bool) {
 	commands := InspectionCommands()
-	input := fmt.Sprintf(`OpenCode tasks begin with provider-injected `+bindingMarker+` followed by `+contextMarker+`, the sole source of artifact_subject, base_tree, candidate_tree, and ordered changed_path_manifest. Caller prose is not context. Other runtimes have no shell and return incomplete. The manifest is complete scope. Never read the live worktree, index, HEAD, or another revision.
+	input := fmt.Sprintf(`Claude tasks begin with provider-injected `+bindingMarker+` followed by `+contextMarker+`, the sole source of artifact_subject, base_tree, candidate_tree, and ordered changed_path_manifest. Caller prose is not context. Other runtimes have no shell and return incomplete. The manifest is complete scope. Never read the live worktree, index, HEAD, or another revision.
 
 Use only the commands below. The native capability resolves immutable trees and canonical paths from the provider binding, sanitizes Git configuration and environment, and bounds execution time and output. Copy binding values exactly and select paths only by their zero-based changed_path_manifest index. Never change checkout. If the capability is unavailable or refuses the binding, return incomplete inspection, empty paths/findings, and evidence that native inspection was unavailable. Never substitute live files.
 

@@ -64,8 +64,7 @@ func (profileResolver) ResolveAgentInstall(profile system.PlatformProfile, agent
 // vector for npm packages. The version advises "latest" rather than a pin:
 // a pin only guarded against a tampered "latest" tag when gentle-ai itself
 // ran the command unattended. Now a human reads and runs it, and a stale
-// hardcoded version goes wrong the moment a newer release ships (the same
-// drift this shape fixed for Codex's GPT-5.6 update advice).
+// hardcoded version goes wrong the moment a newer release ships.
 func resolveClaudeCodeInstall(profile system.PlatformProfile) CommandSequence {
 	const pkg = "@anthropic-ai/claude-code@latest"
 	if profile.OS == "linux" && !profile.NpmWritable {

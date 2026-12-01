@@ -603,10 +603,10 @@ func TestCorrectionWithinBudgetStillOffersTargetedValidation(t *testing.T) {
 	}
 }
 
-// TestOverBudgetCorrectionStopCarriesTheReleaseContinuation closes the Pi dead
-// end. The shipped Pi ledger row for correction_context_budget_exceeded tells
+// TestOverBudgetCorrectionStopCarriesTheReleaseContinuation closes a dead
+// end. The shipped ledger row for correction_context_budget_exceeded tells
 // the maintainer to run "the release command the stop's `continuation` names",
-// and the Pi facade contract may not name a raw `gentle-ai review ` route at
+// and a host facade contract may not name a raw `gentle-ai review ` route at
 // all, so the continuation is the only channel that route can travel. This
 // asserts the stop actually carries it, that the command is the executable
 // -anchored abandon route bound to this repository, and that it is runnable
@@ -614,10 +614,6 @@ func TestCorrectionWithinBudgetStillOffersTargetedValidation(t *testing.T) {
 // template every remaining value is read from.
 func TestOverBudgetCorrectionStopCarriesTheReleaseContinuation(t *testing.T) {
 	reviewEnabledHome(t)
-	// Pi is eligible for immutable receipt-review transport only while its
-	// host relay contract is exported; the gentle-pi host exports it on every
-	// invocation it relays.
-	t.Setenv("GENTLE_PI_REVIEW_RELAY_CONTRACT", "gentle-pi.review-relay/v1")
 	repo, record := driveReviewToOpenTargetedValidationWithCorrection(t,
 		"correction-budget-continuation", reviewCorrectionBudgetOverBudgetCorrection(t))
 

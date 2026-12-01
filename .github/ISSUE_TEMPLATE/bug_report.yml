@@ -95,14 +95,9 @@ body:
     id: agent
     attributes:
       label: AI Agent / Client
-      description: Which AI agent or client are you using?
+      description: Which AI client are you using? leash supports Claude Code only.
       options:
         - Claude Code
-        - OpenCode
-        - Gemini CLI
-        - Cursor
-        - Windsurf
-        - Other
     validations:
       required: true
 

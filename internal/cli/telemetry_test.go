@@ -110,7 +110,7 @@ func TestTelemetryPolicyFlagsAndHelp(t *testing.T) {
 func TestTelemetryContractsArePinned(t *testing.T) {
 	root := filepath.Join("..", "..", "contracts", "telemetry", "v1", "schemas")
 	want := map[string]string{
-		"event.schema.json":   "fa0aafba3314fea4b9a17a7df75fa53559c43f42963bd7a1783884c51caec20d",
+		"event.schema.json":   "7abdf6ec59ba7cbce670c2c2b0484ee160231000f96b3c6da24798e51141f7c7",
 		"status.schema.json":  "1ae7ee2f80b1cc51e66093e2a3ab6f10a85a940966c1e84451b44e9456dca822",
 		"trigger.schema.json": "0e810811c5a673bc21f06a9fb0c5ce03841d46e3b35fc436b25860c2f0fded58",
 	}

@@ -9,7 +9,7 @@ import "os"
 // a test's temporary home during agent-path resolution:
 //   - XDG_CONFIG_HOME (config resolution when homeDir is the OS home)
 //   - GENTLE_AI_HOME, GENTLE_AI_ENGRAM_BIN (isolated
-//     installs: a bundled Gentle Shell exports them to its agent, so a test run
+//     installs: a bundling host exports them to its agent, so a test run
 //     from there would otherwise write into that real prefix)
 //
 // Inherited overrides can redirect tests into external configuration instead

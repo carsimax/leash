@@ -66,12 +66,6 @@ large task without a writer reason stays inline, following its logbook. When rec
 decides native review and the agent may only raise it; it never adds an
 independent verifier by itself.
 
-Pi measures two of these limits itself, so its routing names the measured
-values: a one-shot exploration notice past 3 lookups or 40,000 output bytes,
-and a context backstop at the lower of approximately 150k parent-context tokens
-or 15% of the context window. Every other runtime keeps the approximate,
-unmeasured wording; no threshold changes.
-
 A delegation trigger holds only when its condition truly holds; none holds by
 default, and when in doubt the parent works inline. A writer unit is one
 independent piece of behavior with its code, tests, and docs together: one
@@ -173,7 +167,7 @@ It **preserves** the receipt-driven-development kill switch in both the
 allowlist, so any path the command does not recognize -- including one a future
 release adds -- is reported and left in place rather than guessed at.
 
-It **withholds** `reviews/`, the review graph store the gentle-pi adapter
+It **withholds** `reviews/`, the review graph store a host adapter
 writes, and removes it only when `--include-adapter-reviews` is given. Both
 safeties described below stop at the edge of that directory:
 `REVIEW-MAINTENANCE.lock` does not cover any path under it, so the exclusive
@@ -206,14 +200,10 @@ in-flight work is never one keystroke away.
 ## Installation and refresh
 
 `gentle-ai install` and `gentle-ai sync` project the same canonical rules into
-every supported adapter:
+the supported adapter:
 
-- Standard adapters receive the managed `agent-routing` marker in their
+- Claude Code receives the managed `agent-routing` marker in its
   adapter-owned system-prompt file.
-- OpenCode and Kilocode receive it inside
-  `agent.gentle-orchestrator.prompt` in their adapter-owned `opencode.json`.
-- Jinja-backed adapters receive an `agent-routing.md` module included by their
-  managed router template.
 
 ```bash
 gentle-ai install   # full install
@@ -235,9 +225,3 @@ Review mode is implemented in
 authority and recovery behavior is documented in the
 [Organic RDD architecture](architecture/organic-rdd.md).
 
-Pi is the one runtime whose ODD steps differ: it renders Gentle Shell's own
-steps (the visible `todo` projection, routing through its orchestrator's
-Mechanisms, phase reporting, and its asset pointers) in place of the canonical
-ones, and the rest of its block stays canonical. Gentle AI installs nothing
-into Pi's prompt; it publishes the rendered Pi block as `routing/pi.md` in the
-provider contract bundle (contract 1.4.0), for gentle-pi to mirror in a follow-up change.

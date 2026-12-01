@@ -1244,7 +1244,7 @@ func removeSkillRegistryHook(raw []byte) ([]byte, bool, error) {
 		if err != nil {
 			return nil, false, err
 		}
-		updated, err := filemerge.MergeOpenCodeJSONCObjects(raw, overlay)
+		updated, err := filemerge.MergeJSONCObjects(raw, overlay)
 		if err != nil {
 			return nil, false, err
 		}

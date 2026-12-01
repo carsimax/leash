@@ -76,10 +76,6 @@ At most one target is accepted. For example, `restore -- latest` still requires
 confirmation, while `restore latest -- --yes=true` returns a usage error without
 restoring because it supplies two targets.
 
-### Codex configuration outside the user home
-
-For CLI restore of a backup written to an external `CODEX_HOME`, keep `CODEX_HOME` pointing to that same existing directory. CLI restore authorizes that validated directory and its current `CODEX_HOME` symlink spelling, not their parents; unrelated destinations and symlink escapes remain refused. Automatic install and sync rollback also authorize that `CODEX_HOME` directory when Codex is selected, because the run snapshotted Codex files there. TUI restore still uses its existing scope.
-
 ### Restored files
 
 - If `existed=true`: restores the file from the snapshot to its original path
@@ -122,14 +118,6 @@ Restoring one of these snapshots with `gentle-ai restore` or the **Backups** scr
 - Other files in the module directory are kept.
 - Snapshots taken before this layout existed do not record module or ledger paths. Of the nine paths, restoring them changes only `CLAUDE.md` (other files they recorded, such as settings, are restored as usual); module files and the ledger stay, and a remaining ledger keeps the pilot on the next global sync.
 
-## Codex orchestrator modules
-
-User-global Codex install and sync use an always-loaded core in `~/.codex/AGENTS.md` plus reachable on-demand modules in `~/.codex/gentle-ai/orchestrator/`. The ownership ledger in that directory records only the module bytes Gentle AI installed. Workspace Codex stays monolithic in `<workspace>/.codex/AGENTS.md`.
-
-Install, sync, and upgrade snapshots plan nine fixed paths before writing: `AGENTS.md`, all seven known module filenames, and the ledger. A failed install or sync restores that snapshot. Restore has the same concurrency limitation described above: a path recorded as absent is deleted even if it appeared while the operation was running.
-
-A modified referenced module or malformed ledger rejects the module update without changing the Codex core or module data. The delegation module is no longer installed; an owned copy from an earlier release is retired on the next install or sync, and a modified one stays. A complete Codex uninstall publishes the monolithic core before removing ledger-owned modules and the ledger; modified or unowned modules remain for manual review. Component-only uninstall preserves the modular layout.
-
 ## If verification fails
 
 1. Review failed checks in verification report
@@ -152,8 +140,6 @@ Examples for already configured runtimes in **global** scope (choose only the ru
 | Runtime | Recovery command |
 |---------|------------------|
 | Claude Code | `gentle-ai sync --agent claude-code --scope global` |
-| Kiro IDE | `gentle-ai sync --agent kiro-ide --scope global` |
-| Kimi | `gentle-ai sync --agent kimi --scope global` |
 
 For workspace installations, use `--scope workspace` instead, from the original project directory. If reinstalling rather than syncing, follow the [install examples](usage.md#install) and retain your original agent, component/preset, scope, and model choices; do not substitute a fresh preset blindly. Sync/install can refresh other managed assets in the selected runtime and scope, not just this file.
 

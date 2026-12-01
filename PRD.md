@@ -1,6 +1,9 @@
 # PRD: Gentleman AI Installer
 
-> **One command. Any agent. Any OS. The Gentleman AI ecosystem — configured and ready.**
+> **One command. Claude Code. Any OS. The Gentleman AI ecosystem — configured and ready.**
+
+> [!IMPORTANT]
+> **Historical draft.** leash supports **Claude Code only**; every other agent named below (OpenCode, Gemini CLI, Codex, Cursor, VS Code, Windsurf, Antigravity and similar) has been retired permanently and is not supported. Treat the multi-agent sections as design history, not as product scope. Current behavior: [README](README.md) and [docs/agents.md](docs/agents.md).
 
 **Version**: 0.1.0-draft
 **Author**: Gentleman Programming

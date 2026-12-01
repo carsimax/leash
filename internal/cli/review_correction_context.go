@@ -155,10 +155,9 @@ const reviewCorrectionContextBudgetPreamble = "This candidate's correction evide
 // managed-assets precedent: the stop itself carries the exact command, so no
 // caller has to recover it from prose.
 //
-// It exists because the Pi facade contract may not name a raw
-// `gentle-ai review ` route at all (validPiFacadeLifecycle), so the shipped Pi
-// ledger row's "the release command the stop's `continuation` names" is the
-// only channel through which that route can reach a Pi maintainer.
+// It exists because a host facade contract may not name a raw
+// `gentle-ai review ` route at all, so the stop's `continuation` is the
+// only channel through which that route can reach a maintainer.
 //
 // The command is the FLAGLESS abandon form, deliberately. The complete
 // abandonment needs an actor and an eight-line maintainer binding that no

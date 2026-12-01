@@ -887,7 +887,7 @@ func TestResetReviewStoreCountsWorktreeAdminBytesAsFreed(t *testing.T) {
 
 // TestSurveyReviewStoreWithholdsTheAdapterReviewStore is the coverage rule.
 //
-// reviews/ is written by the gentle-pi adapter, and neither guarantee this
+// reviews/ is written by a host adapter, and neither guarantee this
 // command advertises reaches it: maintenanceLockPathForStoreLock returns no
 // lease path for anything under it, so the exclusive lease excludes no writer
 // there, and storeResetLineages reads only review-transactions/v2, so no review

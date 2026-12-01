@@ -66,25 +66,24 @@ func mergeJSONObjects(baseJSON []byte, overlayJSON []byte) ([]byte, error) {
 // path. JSONC files preserve comments and formatting around untouched values;
 // strict JSON files are normalized through standard JSON encoding.
 //
-// Only the OpenCode adapter resolves a .jsonc settings path, so the JSONC branch
-// is the OpenCode merge (see MergeOpenCodeJSONCObjects); every .json path keeps
-// the shared merge behavior for all agents.
+// A .jsonc path uses the comment-preserving merge (see MergeJSONCObjects);
+// every .json path keeps the shared merge behavior.
 func MergeJSONObjectsForPath(path string, baseJSON []byte, overlayJSON []byte) ([]byte, error) {
 	if strings.HasSuffix(path, ".jsonc") {
-		return MergeOpenCodeJSONCObjects(baseJSON, overlayJSON)
+		return MergeJSONCObjects(baseJSON, overlayJSON)
 	}
 	return MergeJSONObjects(baseJSON, overlayJSON)
 }
 
-// MergeOpenCodeJSONCObjects merges JSON object overlays into OpenCode settings
+// MergeJSONCObjects merges JSON object overlays into settings
 // while preserving the surrounding JSONC document text. It rewrites only
 // top-level values touched by the overlay, keeping unrelated comments and
 // trailing commas intact. It refuses duplicate keys at any depth, escaped
 // spellings of touched keys and comments inside touched values, all of which
 // the map-based rewrite would silently collapse or discard.
-func MergeOpenCodeJSONCObjects(baseJSON []byte, overlayJSON []byte) ([]byte, error) {
+func MergeJSONCObjects(baseJSON []byte, overlayJSON []byte) ([]byte, error) {
 	_, body := splitJSONBOM(baseJSON)
-	merged, err := mergeOpenCodeJSONCObjects(body, overlayJSON)
+	merged, err := mergeJSONCObjects(body, overlayJSON)
 	if err != nil {
 		if merged != nil {
 			// Refusals return the unchanged base document.
@@ -95,7 +94,7 @@ func MergeOpenCodeJSONCObjects(baseJSON []byte, overlayJSON []byte) ([]byte, err
 	return withJSONBOMOf(baseJSON, merged), nil
 }
 
-func mergeOpenCodeJSONCObjects(baseJSON []byte, overlayJSON []byte) ([]byte, error) {
+func mergeJSONCObjects(baseJSON []byte, overlayJSON []byte) ([]byte, error) {
 	if len(bytes.TrimSpace(baseJSON)) == 0 {
 		return mergeJSONObjects(baseJSON, overlayJSON)
 	}
@@ -142,8 +141,8 @@ func mergeOpenCodeJSONCObjects(baseJSON []byte, overlayJSON []byte) ([]byte, err
 }
 
 // MarshalJSONPreservingPermissions retains existing rule order when a settings
-// writer changes unrelated fields. Permission objects are order-sensitive in
-// OpenCode; ordinary objects keep the existing sorted encoding convention.
+// writer changes unrelated fields. Permission objects are order-sensitive;
+// ordinary objects keep the existing sorted encoding convention.
 func MarshalJSONPreservingPermissions(base []byte, value any) ([]byte, error) {
 	return marshalPermissionOrder(normalizeJSON(base), value, false)
 }

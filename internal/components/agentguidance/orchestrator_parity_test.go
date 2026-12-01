@@ -8,12 +8,8 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// gentleShellParityHeadings lists every orchestrator section each non-Pi
-// runtime must install exactly once. It mirrors the runtime-agnostic contract
-// of Gentle Shell's orchestrator prompt (gentle-pi `assets/orchestrator.md`,
-// `assets/orchestrator-delegation.md`, `assets/orchestrator-memory.md`, and
-// `assets/orchestrator-skills.md` at 89b8de3b5). When Gentle Shell adds a
-// runtime-agnostic section, port it into
+// gentleShellParityHeadings lists every orchestrator section the runtime must
+// install exactly once. When a runtime-agnostic section is added, port it into
 // `internal/assets/skills/_shared/odd-orchestrator-sections.md` and add its
 // heading here deliberately. harness-continuity S8 retired the Key Learnings
 // closing block on both sides; TestRenderedOrchestratorsCarryNoKeyLearningsRitual
