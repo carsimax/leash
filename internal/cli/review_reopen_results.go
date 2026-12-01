@@ -61,7 +61,7 @@ func RunReviewReopenResults(args []string, stdout io.Writer) error {
 		Reason: *reason, Actor: *actor, QuarantineLenses: quarantineLenses,
 		MaintainerAuthorization: *authorization,
 	}
-	ctx := context.Background()
+	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
 	if _, err := resolveReviewMutationRoot(ctx, *cwd); err != nil {
 		return err
 	}

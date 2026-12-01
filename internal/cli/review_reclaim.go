@@ -33,11 +33,12 @@ func RunReviewReclaim(args []string, stdout io.Writer) error {
 	if strings.TrimSpace(*lineage) == "" || strings.TrimSpace(*reason) == "" || strings.TrimSpace(*actor) == "" {
 		return errors.New("review reclaim requires --lineage, --reason, and --actor")
 	}
-	root, err := resolveReviewMutationRoot(context.Background(), *cwd)
+	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
+	root, err := resolveReviewMutationRoot(ctx, *cwd)
 	if err != nil {
 		return fmt.Errorf("resolve review repository root: %w", err)
 	}
-	record, err := reviewtransaction.ReclaimIncompleteCompactStore(context.Background(), root, reviewtransaction.CompactReclaimRequest{
+	record, err := reviewtransaction.ReclaimIncompleteCompactStore(ctx, root, reviewtransaction.CompactReclaimRequest{
 		LineageID: *lineage, Reason: *reason, Actor: *actor,
 	})
 	if err != nil {

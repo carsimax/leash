@@ -53,7 +53,7 @@ func RunReviewStoreReset(args []string, stdout io.Writer) error {
 		return fmt.Errorf("unexpected review store-reset argument %q", flags.Arg(0))
 	}
 
-	ctx := context.Background()
+	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
 	// The preview is the preview of the run these same flags would make, so
 	// the request is built once and both paths get it.
 	request := reviewtransaction.StoreResetRequest{

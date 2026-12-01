@@ -77,7 +77,7 @@ func RunReviewAcknowledgeApproved(args []string, stdout io.Writer) error {
 	if *lineage == "" || *target == "" || *expectedRevision == "" || *token == "" {
 		return errors.New("review acknowledge-approved requires --lineage, --target, --expected-revision, and --token") // refusal:by-design operator-knowledge: run the exact v2 acknowledgement continuation emitted by STATUS or terminal closure
 	}
-	if err := reviewtransaction.AcknowledgeApprovedCompactAuthority(context.Background(), *cwd, *lineage, *target, *expectedRevision, *token); err != nil {
+	if err := reviewtransaction.AcknowledgeApprovedCompactAuthority(reviewtransaction.WithGitIdentityMemo(context.Background()), *cwd, *lineage, *target, *expectedRevision, *token); err != nil {
 		return err
 	}
 	return encodeReviewJSON(stdout, reviewAcknowledgedResult{

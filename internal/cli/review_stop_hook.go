@@ -128,7 +128,7 @@ func runReviewStopHook(args []string, stdin io.Reader, stdout, stderr io.Writer)
 		repo = strings.TrimSpace(payload.Cwd)
 	}
 
-	ctx := context.Background()
+	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
 
 	switch payload.HookEventName {
 	case "SessionStart":

@@ -89,7 +89,7 @@ func RunReviewCaptureUnachievable(args []string, stdout io.Writer) error {
 		return reviewPreflightError(fmt.Errorf("review capture-unachievable --detail exceeds %d bytes", reviewUnachievableLensDetailLimit)) // refusal:by-design operator-knowledge: only the caller knows what evidence it intended to attach; the product only enforces the bound
 	}
 	contextHandle := strings.TrimSpace(*repositoryContext)
-	ctx := context.Background()
+	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
 	var root string
 	var err error
 	if contextHandle != "" {

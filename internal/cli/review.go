@@ -410,7 +410,7 @@ func RunReviewResume(args []string, stdout io.Writer) error {
 	if strings.TrimSpace(*cwd) == "" || strings.TrimSpace(*lineage) == "" {
 		return errors.New("review-resume requires --cwd and --lineage")
 	}
-	store, err := reviewtransaction.AuthoritativeStore(context.Background(), *cwd, *lineage)
+	store, err := reviewtransaction.AuthoritativeStore(reviewtransaction.WithGitIdentityMemo(context.Background()), *cwd, *lineage)
 	if err != nil {
 		return fmt.Errorf("derive authoritative review store: %w", err)
 	}
@@ -448,7 +448,7 @@ func RunReviewBundleExport(args []string, stdout io.Writer) error {
 	if strings.TrimSpace(*cwd) == "" || strings.TrimSpace(*lineage) == "" || strings.TrimSpace(*out) == "" {
 		return errors.New("review-bundle-export requires --cwd, --lineage, and --out")
 	}
-	compact, compactErr := reviewtransaction.CompactAuthoritativeStore(context.Background(), *cwd, *lineage)
+	compact, compactErr := reviewtransaction.CompactAuthoritativeStore(reviewtransaction.WithGitIdentityMemo(context.Background()), *cwd, *lineage)
 	if compactErr == nil {
 		transport, loadErr := compact.ExportTransport()
 		if errors.Is(loadErr, reviewtransaction.ErrHistoricalCompatReadOnly) {
@@ -467,7 +467,7 @@ func RunReviewBundleExport(args []string, stdout io.Writer) error {
 			})
 		}
 	}
-	store, err := reviewtransaction.AuthoritativeStore(context.Background(), *cwd, *lineage)
+	store, err := reviewtransaction.AuthoritativeStore(reviewtransaction.WithGitIdentityMemo(context.Background()), *cwd, *lineage)
 	if err != nil {
 		return fmt.Errorf("derive authoritative review store: %w", err)
 	}
@@ -524,7 +524,7 @@ func RunReviewBundleImport(args []string, stdout io.Writer) error {
 		if err != nil {
 			return fmt.Errorf("parse compact review transport: %w", err)
 		}
-		record, err := reviewtransaction.ImportCompactTransport(context.Background(), *cwd, transport)
+		record, err := reviewtransaction.ImportCompactTransport(reviewtransaction.WithGitIdentityMemo(context.Background()), *cwd, transport)
 		if err != nil {
 			return fmt.Errorf("recover compact review authority: %w", err)
 		}
@@ -565,7 +565,7 @@ func RunReviewBundleImport(args []string, stdout io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("parse review gate request: %w", err)
 	}
-	snapshot, err := (reviewtransaction.SnapshotBuilder{Repo: *cwd}).Build(context.Background(), request.Target)
+	snapshot, err := (reviewtransaction.SnapshotBuilder{Repo: *cwd}).Build(reviewtransaction.WithGitIdentityMemo(context.Background()), request.Target)
 	if err != nil {
 		return fmt.Errorf("derive current repository target: %w", err)
 	}
@@ -585,7 +585,7 @@ func RunReviewBundleImport(args []string, stdout io.Writer) error {
 		}
 	}
 	fixDeltaHash := ""
-	chain, err := reviewtransaction.ImportBundle(context.Background(), *cwd, bundle, reviewtransaction.BundleImportExpectation{
+	chain, err := reviewtransaction.ImportBundle(reviewtransaction.WithGitIdentityMemo(context.Background()), *cwd, bundle, reviewtransaction.BundleImportExpectation{
 		LineageID: bundle.LineageID, Snapshot: snapshot,
 		PolicyHash: policyHash, LedgerHash: ledgerHash, EvidenceHash: evidenceHash, FixDeltaHash: fixDeltaHash, Receipt: receipt,
 		GenesisRevision: request.GenesisRevision, HeadRevision: request.StoreRevision,
@@ -658,7 +658,7 @@ func RunReviewValidateNonDeciding(args []string, stdout io.Writer) error {
 	if !validReviewIntegrationGate(selectedGate) {
 		return fmt.Errorf("review-validate requires --gate, or --request containing one of %s", strings.Join(reviewIntegrationGateNames(), ", ")) // refusal:by-design operator-knowledge: only the caller knows the intended delivery gate
 	}
-	return runNonDecidingReviewGate(context.Background(), *cwd, selectedGate, false, "", stdout)
+	return runNonDecidingReviewGate(reviewtransaction.WithGitIdentityMemo(context.Background()), *cwd, selectedGate, false, "", stdout)
 }
 
 func reviewGateAction(result reviewtransaction.GateResult) string {

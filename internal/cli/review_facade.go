@@ -614,7 +614,7 @@ func RunReview(args []string, stdout io.Writer) error {
 		if capture, collectCapture := reviewCollectCaptureOperationByCommand(args[0]); collectCapture {
 			return runReviewCollectCaptureCommand(capture.Operation, args, stdout)
 		}
-		if err := runReviewCommandContext(context.Background(), args, stdout); err != nil {
+		if err := runReviewCommandContext(reviewtransaction.WithGitIdentityMemo(context.Background()), args, stdout); err != nil {
 			// The plain form has no envelope contract, but an unanticipated
 			// internal fault on a mutating operation is the same product defect
 			// there (issue #1881 crashed exactly this way): attach the saved
@@ -625,6 +625,7 @@ func RunReview(args []string, stdout io.Writer) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), reviewFacadeOperationDeadline(operation, args[1:]))
 	defer cancel()
+	ctx = reviewtransaction.WithGitIdentityMemo(ctx)
 	var statusTimings *reviewtransaction.StatusPhaseTimings
 	if operation == "review.status" && reviewStatusPhaseTimingsEnabled(args[1:]) {
 		statusTimings = reviewtransaction.NewStatusPhaseTimings()
@@ -1909,11 +1910,12 @@ func RunReviewRecover(args []string, stdout io.Writer) error {
 		return errors.New("review recover requires --reason and --actor when --maintainer-authorization is supplied")
 	}
 	builder := reviewtransaction.SnapshotBuilder{Repo: *cwd}
-	root, err := resolveReviewMutationRoot(context.Background(), *cwd)
+	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
+	root, err := resolveReviewMutationRoot(ctx, *cwd)
 	if err != nil {
 		return err
 	}
-	predecessorStore, err := reviewtransaction.CompactAuthoritativeStore(context.Background(), root, *predecessor)
+	predecessorStore, err := reviewtransaction.CompactAuthoritativeStore(ctx, root, *predecessor)
 	if err != nil {
 		return err
 	}
@@ -1971,7 +1973,7 @@ func RunReviewRecover(args []string, stdout io.Writer) error {
 	intended := []string{}
 	switch {
 	case declaredSelection:
-		scope, scopeErr := reviewIntendedUntrackedScopeForTarget(context.Background(), reviewtransaction.SnapshotBuilder{Repo: root}, untrackedScope, intendedUntracked, expectedUntrackedInventory)
+		scope, scopeErr := reviewIntendedUntrackedScopeForTarget(ctx, reviewtransaction.SnapshotBuilder{Repo: root}, untrackedScope, intendedUntracked, expectedUntrackedInventory)
 		if scopeErr != nil {
 			return scopeErr
 		}
@@ -1980,7 +1982,7 @@ func RunReviewRecover(args []string, stdout io.Writer) error {
 		// Issue #3759: a declared path committed since the predecessor froze
 		// is tracked now and already inside the current-changes target, so
 		// replaying it would only refuse as "already tracked".
-		remaining, inheritErr := builder.StillUntracked(context.Background(), predecessorRecord.State.InitialSnapshot.IntendedUntracked)
+		remaining, inheritErr := builder.StillUntracked(ctx, predecessorRecord.State.InitialSnapshot.IntendedUntracked)
 		if inheritErr != nil {
 			return inheritErr
 		}
@@ -2003,11 +2005,11 @@ func RunReviewRecover(args []string, stdout io.Writer) error {
 	}
 	var snapshot reviewtransaction.Snapshot
 	if *releaseScope {
-		snapshot, err = reviewtransaction.BuildReleaseScopeSnapshot(context.Background(), root)
+		snapshot, err = reviewtransaction.BuildReleaseScopeSnapshot(ctx, root)
 	} else if stagedScopeOverlay {
-		snapshot, err = builder.BuildStagedWorkspaceOverlayRecovery(context.Background(), target)
+		snapshot, err = builder.BuildStagedWorkspaceOverlayRecovery(ctx, target)
 	} else {
-		snapshot, err = builder.Build(context.Background(), target)
+		snapshot, err = builder.Build(ctx, target)
 	}
 	if err != nil {
 		return err
@@ -2019,7 +2021,7 @@ func RunReviewRecover(args []string, stdout io.Writer) error {
 	if !*releaseScope && (baseDiff || overlay) && snapshot.Identity == predecessorRecord.State.InitialSnapshot.Identity {
 		return errors.New("recovery scope has not changed")
 	}
-	assessment, err := (reviewtransaction.SnapshotBuilder{Repo: root}).AssessSnapshotRisk(context.Background(), snapshot)
+	assessment, err := (reviewtransaction.SnapshotBuilder{Repo: root}).AssessSnapshotRisk(ctx, snapshot)
 	if err != nil {
 		return err
 	}
@@ -2109,7 +2111,7 @@ func RunReviewRecover(args []string, stdout io.Writer) error {
 		if !derivable {
 			return errors.New("review recover requires --reason, --actor, and --maintainer-authorization for this predecessor state")
 		}
-		*actor = reviewAuditActor(context.Background(), root)
+		*actor = reviewAuditActor(ctx, root)
 		*reason = reviewSelfRecoveryReason(shape)
 		successorForBinding := ""
 		if stagedScopeOverlay && (predecessorRecord.State.State == reviewtransaction.StateApproved || predecessorRecord.State.State == reviewtransaction.StateCorrectionRequired) {
@@ -2123,7 +2125,7 @@ func RunReviewRecover(args []string, stdout io.Writer) error {
 		*authorization = reviewTransitionRecoveryAuthorization(ReviewTransitionBinding{LineageID: *predecessor, Revision: *expected, TargetIdentity: snapshot.Identity}, "", *actor, *reason)
 	}
 	reviewRecoverBeforePersist()
-	record, err := reviewtransaction.RecoverCompactAuthority(context.Background(), root, reviewtransaction.CompactRecoveryRequest{
+	record, err := reviewtransaction.RecoverCompactAuthority(ctx, root, reviewtransaction.CompactRecoveryRequest{
 		PredecessorLineageID: *predecessor, ExpectedPredecessorRevision: *expected, Successor: state,
 		Disposition: reviewtransaction.RecoveryDisposition(*disposition), Reason: *reason, Actor: *actor, MaintainerAuthorization: *authorization,
 	})
@@ -2296,11 +2298,12 @@ func RunReviewInvalidate(args []string, stdout io.Writer) error {
 	if strings.TrimSpace(*cwd) == "" || strings.TrimSpace(*lineage) == "" || strings.TrimSpace(*expected) == "" {
 		return errors.New("review invalidate requires --cwd, --lineage, and --expected-revision")
 	}
-	root, err := resolveReviewMutationRoot(context.Background(), *cwd)
+	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
+	root, err := resolveReviewMutationRoot(ctx, *cwd)
 	if err != nil {
 		return err
 	}
-	compact, err := reviewtransaction.CompactAuthoritativeStore(context.Background(), root, *lineage)
+	compact, err := reviewtransaction.CompactAuthoritativeStore(ctx, root, *lineage)
 	if err != nil {
 		return err
 	}

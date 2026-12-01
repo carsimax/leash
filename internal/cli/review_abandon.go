@@ -80,11 +80,12 @@ func RunReviewAbandon(args []string, stdout io.Writer) error {
 			return reviewAbandonInputsRefusal(*cwd)
 		}
 	}
-	root, err := resolveReviewOperationRoot(context.Background(), *cwd, reviewtransaction.RDDOperationAbandon)
+	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
+	root, err := resolveReviewOperationRoot(ctx, *cwd, reviewtransaction.RDDOperationAbandon)
 	if err != nil {
 		return withPlainReviewContinuation(fmt.Errorf("resolve review repository root: %w", err))
 	}
-	result, err := reviewtransaction.AbandonCompactStore(context.Background(), root, reviewtransaction.CompactAbandonRequest{
+	result, err := reviewtransaction.AbandonCompactStore(ctx, root, reviewtransaction.CompactAbandonRequest{
 		LineageID: *lineage, ExpectedRevision: *expected,
 		Reason: *reason, Actor: *actor, MaintainerAuthorization: *authorization,
 	})

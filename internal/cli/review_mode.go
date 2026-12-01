@@ -88,7 +88,7 @@ func RunReviewMode(args []string, stdout io.Writer) error {
 		return errors.New("--global-only requires --scope global (the default) and cannot be combined with --expected-revision; run `gentle-ai review mode help` for supported combinations")
 	}
 
-	ctx := context.Background()
+	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
 	result := ReviewModeResult{Schema: ReviewModeSchema, Operation: operation, Scope: selectedScope}
 	var err error
 	if *globalOnly {

@@ -1952,6 +1952,18 @@ const (
 )
 
 func runGit(ctx context.Context, repo string, extraEnv []string, stdin []byte, args ...string) ([]byte, error) {
+	if memo := gitIdentityMemoFrom(ctx); memo != nil && extraEnv == nil && stdin == nil {
+		if key := gitIdentityProbeKey(repo, args); key != "" {
+			if answer, ok := memo.load(key); ok {
+				return answer, nil
+			}
+			output, err := runGitCaptured(ctx, repo, extraEnv, stdin, defaultGitOutputLimit, false, false, args...)
+			if err == nil {
+				memo.store(key, output)
+			}
+			return output, err
+		}
+	}
 	return runGitCaptured(ctx, repo, extraEnv, stdin, defaultGitOutputLimit, false, false, args...)
 }
 
@@ -2000,6 +2012,11 @@ func runGitCapturedRange(ctx context.Context, repo string, extraEnv []string, st
 // positive timeout replaces it, zero keeps the existing selection unchanged
 // for every other caller.
 func runGitCapturedRangeWithTimeout(ctx context.Context, repo string, extraEnv []string, stdin []byte, outputOffset, outputLimit int, isolateConfig, rejectStderr, rejectOverflow bool, timeoutOverride time.Duration, args ...string) ([]byte, int, error) {
+	if memo := gitIdentityMemoFrom(ctx); memo != nil {
+		// Before and after: the command may fail halfway having changed the layout.
+		memo.invalidateFor(args)
+		defer memo.invalidateFor(args)
+	}
 	remote := len(args) > 0 && args[0] == "ls-remote"
 	timeout := LocalGitCommandTimeout
 	if timeoutOverride > 0 {

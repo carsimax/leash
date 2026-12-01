@@ -268,7 +268,7 @@ func reviewFlagProvided(args []string, flag string) bool {
 // failure). Hosts that cannot resolve the named continuation should treat the
 // failure exactly as they would treat a "high" result.
 func RunReviewAssess(args []string, stdout io.Writer) error {
-	ctx := context.Background()
+	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
 	jsonRequested := reviewFlagProvided(args, "--json")
 	var failClosedCandidate ReviewAssessmentCandidate
 	failClosedCandidate.Kind = string(reviewtransaction.TargetCurrentChanges)

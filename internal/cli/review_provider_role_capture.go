@@ -98,7 +98,7 @@ func parseReviewProviderRoleCapture(command string, args []string, stdout io.Wri
 	if _, err := reviewRuntimeWithImmutableTransport(string(binding.runtime)); err != nil {
 		return nil, reviewPreflightError(err)
 	}
-	ctx := context.Background()
+	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
 	var err error
 	if binding.repositoryContext != "" {
 		binding.root, err = resolveOpaqueReviewRepositoryRoot(ctx, *cwd, binding.repositoryContext, reviewtransaction.ReviewRepositoryContextBinding{
@@ -142,7 +142,7 @@ func RunReviewCaptureRefuter(args []string, stdout io.Writer) error {
 	if err != nil || binding == nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), reviewProviderRoleCaptureTimeout)
+	ctx, cancel := context.WithTimeout(reviewtransaction.WithGitIdentityMemo(context.Background()), reviewProviderRoleCaptureTimeout)
 	defer cancel()
 	store, record, err := binding.discover(ctx)
 	if err != nil {
@@ -189,7 +189,7 @@ func RunReviewCaptureValidation(args []string, stdout io.Writer) error {
 	if err != nil || binding == nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), reviewProviderRoleCaptureTimeout)
+	ctx, cancel := context.WithTimeout(reviewtransaction.WithGitIdentityMemo(context.Background()), reviewProviderRoleCaptureTimeout)
 	defer cancel()
 	store, record, err := binding.discover(ctx)
 	if err != nil {

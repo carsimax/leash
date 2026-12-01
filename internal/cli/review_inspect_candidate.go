@@ -53,7 +53,7 @@ func RunReviewInspectCandidate(args []string, stdout io.Writer) error {
 }
 
 func runReviewInspectCandidate(args []string, help io.Writer, deps reviewInspectCandidateDeps) ([]byte, error) {
-	ctx, cancel := deps.operationContext(context.Background(), deps.timeout)
+	ctx, cancel := deps.operationContext(reviewtransaction.WithGitIdentityMemo(context.Background()), deps.timeout)
 	defer cancel()
 	flags := newReviewFlagSet("review inspect-candidate", help, "Inspect a provider-bound frozen candidate without reading mutable repository state.\n\nGlobal form: --operation name-status|numstat\nPath form: --operation stat|patch --path-index <n>\nObject form: --operation object --path-index <n> --side base|candidate")
 	cwd := flags.String("cwd", ".", "repository path the provider-issued context is verified against")

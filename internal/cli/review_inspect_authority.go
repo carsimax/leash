@@ -29,7 +29,7 @@ type ReviewInspectAuthorityResult struct {
 var inspectCompactRecoveryEdges = reviewtransaction.InspectCompactRecoveryEdges
 
 func RunReviewInspectAuthority(args []string, stdout io.Writer) error {
-	return runReviewInspectAuthority(context.Background(), args, stdout)
+	return runReviewInspectAuthority(reviewtransaction.WithGitIdentityMemo(context.Background()), args, stdout)
 }
 
 func runReviewInspectAuthority(ctx context.Context, args []string, stdout io.Writer) error {

@@ -216,7 +216,7 @@ func reviewLensContextDependencies() reviewLensContextDeps {
 }
 
 func runReviewLensContext(args []string, help io.Writer, deps reviewLensContextDeps) (payload []byte, err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), deps.timeout)
+	ctx, cancel := context.WithTimeout(reviewtransaction.WithGitIdentityMemo(context.Background()), deps.timeout)
 	defer cancel()
 	flags := newReviewFlagSet("review lens-context", help,
 		"Emit the finished reviewer lens context for one selected lens.\n\nForm: --cwd <repo> --repository-context <handle> --lineage <id> --target <sha256> --expected-revision <sha256> --lens <lens> [--delivery provider_command|runtime_interception]\n\nEvery token is carried verbatim by the collect transition; nothing else is accepted, and nothing is left for the caller to assemble.")
