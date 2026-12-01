@@ -272,9 +272,6 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 		return result, persistErr
 	}
 
-	if verificationErr == nil {
-		TelemetryTrigger(homeDir)
-	}
 	return result, verificationErr
 }
 

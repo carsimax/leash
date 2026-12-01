@@ -50,7 +50,6 @@ func journeySources() []journeySource {
 		{"journeys_issue3587.go", issue3587Journeys()},
 		{"journeys_issue3772.go", issue3772Journeys()},
 		{"journeys_issue3776.go", issue3776Journeys()},
-		{"journeys_issue4395.go", issue4395Journeys()},
 		{"journeys_issue3813.go", issue3813Journeys()},
 		{"journeys_issue2995.go", issue2995Journeys()},
 	}

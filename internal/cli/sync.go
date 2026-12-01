@@ -33,7 +33,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/verify"
 )
 
@@ -199,7 +198,7 @@ FLAGS
   --include-permissions              Include permissions component
   --include-theme                    Include theme component
   --scope global|workspace           Sync scope (env: GENTLE_AI_INSTALL_SCOPE)
-                                     workspace refreshes only workspace-scoped files and never mutates global state, telemetry, backups, plugins, or routing guidance; components managed only globally are skipped
+                                     workspace refreshes only workspace-scoped files and never mutates global state, backups, plugins, or routing guidance; components managed only globally are skipped
   --dry-run                          Preview plan without executing
   --help, -h                         Show this help
 `)
@@ -612,7 +611,7 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 		paths[path] = struct{}{}
 	}
 	for _, adapter := range guidanceAdapters {
-		// The routing step installs the retained review/telemetry and
+		// The routing step installs the retained review and
 		// skill-registry hooks into the home Claude settings, whatever
 		// optional components were selected. A workspace sync installs none.
 		if adapter.Agent() == model.AgentClaudeCode && !workspace {
@@ -1680,12 +1679,6 @@ func RunSync(args []string) (SyncResult, error) {
 		return finishPartialSync(result, err, nil)
 	}
 	result.DryRun = false
-	// A workspace sync never mutates the global tree: usage counters and the
-	// telemetry trigger are global-owned, so they are global-scope only.
-	if scope == ScopeGlobal {
-		_ = telemetry.IncrementSyncs(homeDir)
-		TelemetryTrigger(homeDir)
-	}
 	return finishPartialSync(result, nil, nil)
 }
 

@@ -895,7 +895,6 @@ func Journeys() []Journey {
 	journeys = append(journeys, issue3587Journeys()...)
 	journeys = append(journeys, issue3772Journeys()...)
 	journeys = append(journeys, issue3776Journeys()...)
-	journeys = append(journeys, issue4395Journeys()...)
 	journeys = append(journeys, issue3813Journeys()...)
 	journeys = append(journeys, stopHookJourneys()...)
 	journeys = append(journeys, issue2995Journeys()...)

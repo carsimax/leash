@@ -11,7 +11,6 @@
 
 ```
 cmd/gentle-ai/             CLI entrypoint
-cmd/gentle-telemetry/      Self-hosted telemetry collector (see telemetry-collector.md)
 internal/
   app/                     Command dispatch + runtime wiring
   model/                   Domain types (agents, components, skills, presets, personas)
@@ -27,7 +26,6 @@ internal/
     engram/  skills/  mcp/  persona/  theme/  permissions/  gga/
     agentguidance/         Always-installed routing guidance projected into every agent
     agenthooks/            Runtime hook installation independent of optional components
-    telemetryruntime/      Native runtime telemetry event adapters and managed hooks
     reviewassets/          Runtime review contract rendering for each agent
     communitytool/         Community tool install/guidance/config orchestration
     uninstall/             Managed uninstall cleanup service

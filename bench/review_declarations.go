@@ -76,7 +76,6 @@ var coreJourneyReviewModes = map[string]ReviewPrecondition{
 	"j99-issue-2906-finalize-missing-contract":                             reviewOptedIn,
 	"j119-global-review-mode-status-reports-persisted-source":              reviewUntouched,
 	"j120-welcome-tui-runs-under-a-real-tty":                               reviewUntouched,
-	"j4395-telemetry-trigger-resolves-rdd-repository":                      reviewUntouched,
 	"j122-global-review-mode-from-non-git-cwd":                             reviewUntouched,
 	"j125-claude-code-stop-hook-reminds-once-per-candidate":                reviewOptedIn,
 	"j2995-selector-scoped-historical-disposition-quarantine":              reviewOptedIn,

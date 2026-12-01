@@ -30,11 +30,3 @@ func TestRetiredCodexAgentIsRejectedLikeAnyUnsupportedAgent(t *testing.T) {
 		t.Fatalf("RunInstall(--agent codex) error = %v, want %q", err, want)
 	}
 }
-
-func TestRetiredCodexTelemetryRuntimeVerbIsRejected(t *testing.T) {
-	err := runTelemetryRuntimeInput([]string{"codex", "--json"}, &strings.Builder{}, strings.NewReader("{}"))
-	want := "usage: gentle-ai telemetry runtime <send|claude> --json (bounded aggregate or hook on stdin)"
-	if err == nil || err.Error() != want {
-		t.Fatalf("runTelemetryRuntimeInput(codex) error = %v, want %q", err, want)
-	}
-}

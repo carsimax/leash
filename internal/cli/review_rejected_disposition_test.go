@@ -89,7 +89,6 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 		t.Helper()
 		cmd := exec.CommandContext(ctx, binary, append([]string{"review"}, args...)...)
 		cmd.Dir = repo
-		cmd.Env = append(os.Environ(), "DO_NOT_TRACK=1", "GENTLE_AI_TELEMETRY=0")
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		err := cmd.Run()
@@ -229,8 +228,7 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 		for _, printed := range []string{command, statusCommand} {
 			shell := exec.CommandContext(ctx, "/bin/sh", "-c", printed)
 			shell.Dir = t.TempDir() // The printed --cwd must be sufficient.
-			shell.Env = append(shell.Environ(), "PATH="+filepath.Dir(binary)+string(os.PathListSeparator)+filepath.Dir(git),
-				"DO_NOT_TRACK=1", "GENTLE_AI_TELEMETRY=0")
+			shell.Env = append(shell.Environ(), "PATH="+filepath.Dir(binary)+string(os.PathListSeparator)+filepath.Dir(git))
 			var stderr bytes.Buffer
 			shell.Stderr = &stderr
 			out, err := shell.Output()

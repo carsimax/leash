@@ -184,11 +184,6 @@ internal/storage/bytes.go	FormatBytes
 internal/system/path.go	RemoveFromUserPath
 internal/system/path.go	RollbackUserPathAddition
 internal/system/path.go	removeFromProcessPath
-internal/telemetry/recording_spawn.go	NewRecordingSpawner
-internal/telemetry/recording_spawn.go	RecordingSpawner.Calls
-internal/telemetry/recording_spawn.go	RecordingSpawner.Reset
-internal/telemetry/recording_spawn.go	RecordingSpawner.Spawn
-internal/telemetry/runtime_event.go	ParseRuntimeEvent
 internal/tui/model.go	containsString
 internal/tui/model.go	setOSExecutableForTest
 internal/tui/model.go	setOSGetwdForTest

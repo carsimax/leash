@@ -19,6 +19,6 @@ Delegated work stays focused: the parent supplies task context and exact relevan
 
 ## Client-specific details
 
-- **Claude Code:** native Task subagents, skill-registry startup hook, and managed review/telemetry hooks. Review authority remains native, not a hook-generated approval.
+- **Claude Code:** native Task subagents, skill-registry startup hook, and managed review hooks. Review authority remains native, not a hook-generated approval.
 
 Model assignment is client-specific and applies to supported generic and review roles, not a formal development-phase matrix. Use the TUI **Configure Models** screen to inspect available roles, including Judgment Day review roles. Strict TDD is an independently configured ODD mode, not inferred from the presence of tests. ODD Explorer, Worker, and Verify are worker classes, not installed agents: Claude Code receives their model and effort as a routing table for the Agent tool `model` and `effort` parameters (effort needs Claude Code 2.1.292 or later). General delegation applies only to roles without their own assignment. For example, with General delegation set to `opus`/`low`, unassigned `odd-verify` gets `opus`/`low`; `odd-explorer` set to `haiku`/`default` keeps `haiku` and omits `effort`. Also omit `effort` if the Agent tool doesn't offer it. Run `gentle-ai doctor` for read-only installation diagnostics and `gentle-ai sync --dry-run` to preview managed updates. Uninstall previews and backs up managed configuration; it must preserve unrelated user files. [Full CLI guidance](usage.md#cli-commands).

@@ -228,7 +228,6 @@ Then use your agent normally. Your configs are snapshotted before every write, a
 | **[Review](docs/review-integration.md)** | The RDD contract, lifecycle and threat model |
 | **[Engram](docs/engram.md)** · **[Components](docs/components.md)** | Memory commands, skills, presets and personas |
 | **[Codebase Guide](docs/CODEBASE-GUIDE.md)** | Extend the codebase |
-| **[Telemetry](docs/telemetry.md)** | What we count, and how to turn it off |
 
 <div align="right"><a href="#top">Back to top</a></div>
 
