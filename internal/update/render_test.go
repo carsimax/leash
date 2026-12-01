@@ -25,6 +25,8 @@ func TestRenderCLI_IncompleteCheckDoesNotClaimUpToDate(t *testing.T) {
 	}
 }
 
+const manualFooter = "gentle-ai is updated manually: git pull && go build -o gentle-ai ./cmd/gentle-ai\n"
+
 func TestRenderCLI_UnknownStateIsReported(t *testing.T) {
 	unknown := UpdateResult{Tool: ToolInfo{Name: "gentle-ai"}, InstalledVersion: "4.6.0", Status: VersionUnknown}
 	available := UpdateResult{Tool: ToolInfo{Name: "engram"}, InstalledVersion: "1.0.0", LatestVersion: "1.1.0", Status: UpdateAvailable}
@@ -49,7 +51,7 @@ func TestRenderCLI_UnknownStateIsReported(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got, want := RenderCLI(tc.results), "Update Check\n============\n\n"+tc.want; got != want {
+			if got, want := RenderCLI(tc.results), "Update Check\n============\n\n"+tc.want+manualFooter; got != want {
 				t.Errorf("output = %q, want %q", got, want)
 			}
 		})
@@ -58,7 +60,7 @@ func TestRenderCLI_UnknownStateIsReported(t *testing.T) {
 
 func TestRenderCLI_AllUpToDateSummaryIsPreserved(t *testing.T) {
 	results := []UpdateResult{{Tool: ToolInfo{Name: "gentle-ai"}, InstalledVersion: "4.6.0", LatestVersion: "4.6.0", Status: UpToDate}}
-	want := "Update Check\n============\n\n  [ok] gentle-ai     installed: 4.6.0       latest: 4.6.0     \n\nAll tools are up to date!\n"
+	want := "Update Check\n============\n\n  [ok] gentle-ai     installed: 4.6.0       latest: 4.6.0     \n\nAll tools are up to date!\n" + manualFooter
 	if got := RenderCLI(results); got != want {
 		t.Errorf("output = %q, want %q", got, want)
 	}

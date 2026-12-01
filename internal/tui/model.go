@@ -29,7 +29,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/statecoord"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/screens"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
@@ -1467,9 +1466,6 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if (m.Screen == ScreenInstalling && (m.pipelineRunning || m.InstallReviewModePersisting)) || m.Screen == ScreenCommunityToolInstalling {
 			return m, nil
 		}
-		if _, ok := m.GentleAIUpgradeVersion(); ok {
-			return m, tea.Quit
-		}
 		var cmd tea.Cmd
 		m = m.goBack(&cmd)
 		return m, cmd
@@ -1748,11 +1744,6 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 		if m.OperationRunning {
 			return m, nil
 		}
-		// If gentle-ai itself was upgraded, leave the TUI so the app layer can restart
-		// or ask for restart using the platform-specific restart helper.
-		if _, ok := m.GentleAIUpgradeVersion(); ok {
-			return m, tea.Quit
-		}
 		// If showing results (UpgradeReport != nil or UpgradeErr != nil), return to welcome.
 		if m.UpgradeReport != nil || m.UpgradeErr != nil {
 			m = m.withResetOperationState()
@@ -1791,11 +1782,6 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 		// Guard: don't re-launch while running.
 		if m.OperationRunning {
 			return m, nil
-		}
-		// If gentle-ai itself was upgraded, leave the TUI so the app layer can restart
-		// or ask for restart using the platform-specific restart helper.
-		if _, ok := m.GentleAIUpgradeVersion(); ok {
-			return m, tea.Quit
 		}
 		// If operations are done, return to welcome.
 		if m.HasSyncRun || m.UpgradeReport != nil || m.UpgradeErr != nil {
@@ -2732,9 +2718,6 @@ func (m Model) detectProjectEngramData() bool {
 // startUpgradeSync runs upgrade then sync sequentially via tea.Sequence.
 // Design decision: sync normally runs regardless of tool-level upgrade outcome.
 // Tool-level upgrade failures are per-tool (in UpgradeReport.Results), not fatal.
-// Exception: if gentle-ai itself was upgraded, sync is skipped so the old
-// running binary cannot rewrite configs after installing a newer binary.
-//
 // The first command runs the upgrade and sends UpgradePhaseCompletedMsg
 // (so the UI can show State 2: sync running). The second command runs sync
 // and sends SyncDoneMsg.
@@ -2743,7 +2726,6 @@ func (m Model) startUpgradeSync() tea.Cmd {
 	syncFn := m.SyncFn
 	detailed := m.SyncDetailedFn
 	updateResults := m.UpdateResults
-	gentleAIUpdated := false
 
 	upgradeCmd := func() tea.Msg {
 		if upgradeFn == nil {
@@ -2751,26 +2733,10 @@ func (m Model) startUpgradeSync() tea.Cmd {
 		}
 		ctx := context.Background()
 		report := upgradeFn(ctx, updateResults)
-		gentleAIUpdated = reportUpgradedGentleAI(report)
 		return UpgradePhaseCompletedMsg{Report: report}
 	}
 
 	syncCmd := func() tea.Msg {
-		if gentleAIUpdated {
-			// Deferred sync (task 4.8): gentle-ai was upgraded in this session.
-			// Set PendingSync=true so the new binary runs sync on next launch
-			// instead of silently skipping it. Non-fatal if state write fails.
-			//
-			// No-clobber guard: only fall back to a fresh InstallState{} when
-			// the file is genuinely missing (ErrNotExist). Any other read error
-			// (e.g. corrupt JSON, permission denied) means an existing file is
-			// present — skip writing to avoid dropping installed_agents, model
-			// assignments, and other persisted fields.
-			if h := homeDir(); h != "" {
-				markPendingSyncUnderLock(h)
-			}
-			return SyncDoneMsg{}
-		}
 		if detailed != nil {
 			files, actions, err := detailed(nil)
 			return SyncDoneMsg{Files: files, ManualActions: actions, Err: err}
@@ -2786,46 +2752,6 @@ func (m Model) startUpgradeSync() tea.Cmd {
 	}
 
 	return tea.Sequence(upgradeCmd, syncCmd)
-}
-
-// markPendingSyncUnderLock flags PendingSync under the canonical install-state
-// lock. It re-reads the latest state inside the lock so a concurrent writer's
-// change is not clobbered, and preserves the no-clobber guard: when the read
-// fails with anything other than os.ErrNotExist, nothing is written. Lock and
-// write failures stay non-fatal, as before this helper existed.
-func markPendingSyncUnderLock(h string) {
-	_ = statecoord.WithLock(h, func() error {
-		s, readErr := state.Read(h)
-		if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
-			// File exists but unreadable/corrupt — skip to avoid clobber.
-			return nil
-		}
-		s.PendingSync = true
-		return state.Write(h, s)
-	})
-}
-
-func reportUpgradedGentleAI(report upgrade.UpgradeReport) bool {
-	for _, result := range report.Results {
-		if result.ToolName == "gentle-ai" && result.Status == upgrade.UpgradeSucceeded {
-			return true
-		}
-	}
-	return false
-}
-
-// GentleAIUpgradeVersion returns the upgraded gentle-ai version when the current
-// TUI result requires restarting the app before continuing with config sync.
-func (m Model) GentleAIUpgradeVersion() (string, bool) {
-	if m.UpgradeReport == nil {
-		return "", false
-	}
-	for _, result := range m.UpgradeReport.Results {
-		if result.ToolName == "gentle-ai" && result.Status == upgrade.UpgradeSucceeded {
-			return strings.TrimPrefix(result.NewVersion, "v"), true
-		}
-	}
-	return "", false
 }
 
 // restoreBackup triggers a backup restore in a goroutine.

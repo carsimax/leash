@@ -10,7 +10,6 @@
 <p><strong>The deterministic engineering environment for the AI agent you already use.</strong></p>
 
 <p>
-<a href="https://github.com/Gentleman-Programming/gentle-ai/releases"><img src="https://img.shields.io/github/v/release/Gentleman-Programming/gentle-ai?style=for-the-badge&labelColor=1A1218&color=F095C8" alt="Release"></a>
 <a href="https://github.com/Gentleman-Programming/gentle-ai/stargazers"><img src="https://img.shields.io/github/stars/Gentleman-Programming/gentle-ai?style=for-the-badge&labelColor=1A1218&color=F095C8" alt="Stars"></a>
 <img src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-D7A0B8?style=for-the-badge&labelColor=1A1218" alt="Platform">
 <a href="LICENSE"><img src="https://img.shields.io/badge/MIT-D7A0B8?style=for-the-badge&labelColor=1A1218" alt="License: MIT"></a>
@@ -197,22 +196,11 @@ Gentle-AI brings its shared workflow to Claude Code and uses its native capabili
 ## Get started
 
 ```bash
-# Source install, needs Go 1.25.10+ (macOS / Linux / Windows)
-go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@v5.0.0
-
-# Or build from a local checkout
-go build -o gentle-ai ./cmd/gentle-ai
+# Needs Go 1.25.10+ (macOS / Linux / Windows)
+git clone https://github.com/carsimax/leash.git && cd leash && go build -o gentle-ai ./cmd/gentle-ai
 ```
 
-Until v5.0.0 is published, use `go install github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-ai@v4.6.0`.
-
-`go install` never changes your `PATH`. It puts `gentle-ai` in `$(go env GOBIN)` or, when that is unset, in `$(go env GOPATH)/bin` (usually `~/go/bin`), and Go's Linux and macOS setups do not add that directory for you. If `gentle-ai` is not found after `go install`, add it once and open a new terminal (use your `GOBIN` directory instead when it is set, and `~/.zshrc` for zsh):
-
-```bash
-echo "export PATH=\"$(go env GOPATH)/bin:\$PATH\"" >> ~/.bashrc
-```
-
-To install `main`, run `go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@main`.
+To update, run `git pull && go build -o gentle-ai ./cmd/gentle-ai` from the clone. `go install ./cmd/gentle-ai` also works; it puts `gentle-ai` in `$(go env GOBIN)` or `$(go env GOPATH)/bin`, which you may need to add to your `PATH`.
 
 ```bash
 gentle-ai          # pick your agents, components and persona

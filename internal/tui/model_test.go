@@ -23,7 +23,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/statecoord"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/screens"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
@@ -960,21 +959,6 @@ func TestUpgradePhaseCompletedClearsUpdateResults(t *testing.T) {
 	}
 	if state.UpdateCheckDone {
 		t.Fatalf("expected UpdateCheckDone=false after UpgradePhaseCompletedMsg, got true")
-	}
-}
-
-func TestReportUpgradedGentleAI(t *testing.T) {
-	report := upgrade.UpgradeReport{Results: []upgrade.ToolUpgradeResult{
-		{ToolName: "engram", Status: upgrade.UpgradeSucceeded},
-		{ToolName: "gentle-ai", Status: upgrade.UpgradeSucceeded},
-	}}
-	if !reportUpgradedGentleAI(report) {
-		t.Fatal("reportUpgradedGentleAI() = false, want true")
-	}
-
-	report.Results[1].Status = upgrade.UpgradeFailed
-	if reportUpgradedGentleAI(report) {
-		t.Fatal("reportUpgradedGentleAI() = true for failed gentle-ai upgrade")
 	}
 }
 
@@ -3310,49 +3294,6 @@ func TestCustomPersonaCustomPresetCanSelectEngramWithoutPersonaOrPolish(t *testi
 
 // ─── FIX W-2: CustomConfirmed reset on preset selection ──────────────────────
 
-func TestGentleAIUpgradeVersionDetectsSucceededGentleAI(t *testing.T) {
-	report := upgrade.UpgradeReport{Results: []upgrade.ToolUpgradeResult{
-		{ToolName: "engram", Status: upgrade.UpgradeSucceeded, NewVersion: "1.0.0"},
-		{ToolName: "gentle-ai", Status: upgrade.UpgradeSucceeded, NewVersion: "v1.40.0"},
-	}}
-	m := Model{UpgradeReport: &report}
-	got, ok := m.GentleAIUpgradeVersion()
-	if !ok {
-		t.Fatal("GentleAIUpgradeVersion() ok = false, want true")
-	}
-	if got != "1.40.0" {
-		t.Fatalf("GentleAIUpgradeVersion() = %q, want %q", got, "1.40.0")
-	}
-}
-
-func TestUpgradeResultEnterQuitsWhenGentleAIWasUpgraded(t *testing.T) {
-	report := upgrade.UpgradeReport{Results: []upgrade.ToolUpgradeResult{
-		{ToolName: "gentle-ai", Status: upgrade.UpgradeSucceeded, NewVersion: "v1.40.0"},
-	}}
-	m := Model{Screen: ScreenUpgrade, UpgradeReport: &report}
-	_, cmd := m.confirmSelection()
-	if cmd == nil {
-		t.Fatal("confirmSelection() cmd = nil, want tea.Quit")
-	}
-	if _, ok := cmd().(tea.QuitMsg); !ok {
-		t.Fatalf("confirmSelection() command returned %T, want tea.QuitMsg", cmd())
-	}
-}
-
-func TestUpgradeSyncResultEscQuitsWhenGentleAIWasUpgraded(t *testing.T) {
-	report := upgrade.UpgradeReport{Results: []upgrade.ToolUpgradeResult{
-		{ToolName: "gentle-ai", Status: upgrade.UpgradeSucceeded, NewVersion: "v1.40.0"},
-	}}
-	m := Model{Screen: ScreenUpgradeSync, UpgradeReport: &report, HasSyncRun: true}
-	_, cmd := m.handleKeyPress(tea.KeyMsg{Type: tea.KeyEsc})
-	if cmd == nil {
-		t.Fatal("handleKeyPress(esc) cmd = nil, want tea.Quit")
-	}
-	if _, ok := cmd().(tea.QuitMsg); !ok {
-		t.Fatalf("handleKeyPress(esc) command returned %T, want tea.QuitMsg", cmd())
-	}
-}
-
 // ─── TUI-path PendingSync (task 4.8) ────────────────────────────────────────
 
 // executeUpgradeSyncSequence runs the tea.Sequence returned by startUpgradeSync
@@ -3398,59 +3339,6 @@ func executeUpgradeSyncSequence(t *testing.T, m Model) []tea.Msg {
 		msgs = append(msgs, innerCmd())
 	}
 	return msgs
-}
-
-// TestStartUpgradeSync_SetsPendingSyncWhenGentleAIUpgraded verifies that when
-// the UpgradeFn reports gentle-ai as upgraded, the syncCmd branch of
-// startUpgradeSync writes PendingSync=true to state.json before returning
-// SyncDoneMsg. This is the TUI-path equivalent of the selfupdate.go path tested
-// in TestSelfUpdate_SetsPendingSyncOnSuccess.
-func TestStartUpgradeSync_SetsPendingSyncWhenGentleAIUpgraded(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenUpgradeSync
-	m.OperationRunning = true
-
-	// UpgradeFn reports gentle-ai as successfully upgraded.
-	m.UpgradeFn = func(_ context.Context, _ []update.UpdateResult) upgrade.UpgradeReport {
-		return upgrade.UpgradeReport{
-			Results: []upgrade.ToolUpgradeResult{
-				{ToolName: "gentle-ai", Status: upgrade.UpgradeSucceeded, NewVersion: "1.8.0"},
-			},
-		}
-	}
-
-	msgs := executeUpgradeSyncSequence(t, m)
-
-	// Verify the sequence produced both expected messages.
-	var gotUpgradePhase bool
-	var gotSyncDone bool
-	for _, msg := range msgs {
-		if _, ok := msg.(UpgradePhaseCompletedMsg); ok {
-			gotUpgradePhase = true
-		}
-		if _, ok := msg.(SyncDoneMsg); ok {
-			gotSyncDone = true
-		}
-	}
-	if !gotUpgradePhase {
-		t.Errorf("sequence did not produce UpgradePhaseCompletedMsg; msgs = %v", msgs)
-	}
-	if !gotSyncDone {
-		t.Errorf("sequence did not produce SyncDoneMsg; msgs = %v", msgs)
-	}
-
-	// The key assertion: PendingSync=true must be written to state.json on disk.
-	s, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("state.Read(%q) error = %v (PendingSync was not written)", home, err)
-	}
-	if !s.PendingSync {
-		t.Errorf("PendingSync = false after gentle-ai self-upgrade in TUI flow, want true")
-	}
 }
 
 // TestStartUpgradeSync_DoesNotSetPendingSyncWhenGentleAINotUpgraded verifies
@@ -3513,51 +3401,6 @@ func TestStartUpgradeSync_DoesNotSetPendingSyncWhenGentleAINotUpgraded(t *testin
 	}
 	if !gotSyncDone {
 		t.Errorf("sequence did not produce SyncDoneMsg; msgs = %v", msgs)
-	}
-}
-
-// TestStartUpgradeSync_NoClobberOnCorruptStateFile verifies that when the HOME
-// directory has a corrupt (non-missing) state.json, the TUI syncCmd branch does
-// NOT overwrite it when setting PendingSync=true — matching the no-clobber
-// pattern in internal/update/cooldown.go.
-func TestStartUpgradeSync_NoClobberOnCorruptStateFile(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-
-	// Write a corrupt state file so state.Read returns a non-ErrNotExist error.
-	stateDir := filepath.Join(home, ".gentle-ai")
-	if err := os.MkdirAll(stateDir, 0o755); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
-	corruptPayload := []byte("this is not valid JSON {{{")
-	stateFilePath := filepath.Join(stateDir, "state.json")
-	if err := os.WriteFile(stateFilePath, corruptPayload, 0o644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenUpgradeSync
-	m.OperationRunning = true
-
-	// UpgradeFn reports gentle-ai as successfully upgraded.
-	m.UpgradeFn = func(_ context.Context, _ []update.UpdateResult) upgrade.UpgradeReport {
-		return upgrade.UpgradeReport{
-			Results: []upgrade.ToolUpgradeResult{
-				{ToolName: "gentle-ai", Status: upgrade.UpgradeSucceeded, NewVersion: "1.8.0"},
-			},
-		}
-	}
-
-	executeUpgradeSyncSequence(t, m)
-
-	// The corrupt state file must NOT have been overwritten.
-	got, readErr := os.ReadFile(stateFilePath)
-	if readErr != nil {
-		t.Fatalf("os.ReadFile after startUpgradeSync: %v", readErr)
-	}
-	if string(got) != string(corruptPayload) {
-		t.Errorf("state file was overwritten on corrupt-read error\ngot:  %q\nwant: %q", got, corruptPayload)
 	}
 }
 
@@ -5192,54 +5035,6 @@ func TestNoAnimationPreservesSyncOperationCommand(t *testing.T) {
 	}
 	if !called {
 		t.Fatal("sync operation command was not executed")
-	}
-}
-
-// TestMarkPendingSyncUnderLockReReadsLatestStateAfterLockContention is the
-// #1809 preservation proof for the deferred-sync PendingSync flag. The helper
-// re-reads the latest state inside the canonical install-state lock, so a
-// concurrent writer's change survives. A contended lock must fail fast
-// without writing anything.
-func TestMarkPendingSyncUnderLockReReadsLatestStateAfterLockContention(t *testing.T) {
-	home := t.TempDir()
-	lockPath, err := statecoord.LockPath(home)
-	if err != nil {
-		t.Fatalf("install state lock path: %v", err)
-	}
-	held, err := reviewtransaction.AcquireAuthorityFileLock(lockPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{"opencode"},
-		RDDMode:         string(reviewtransaction.RDDModeOn),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	// Contended run: the helper must fail fast and leave the state untouched.
-	markPendingSyncUnderLock(home)
-	contended, err := state.Read(home)
-	if err != nil || contended.PendingSync || contended.RDDMode != string(reviewtransaction.RDDModeOn) {
-		t.Fatalf("state after contended run = %#v, err = %v", contended, err)
-	}
-	if err := held.Release(); err != nil {
-		t.Fatal(err)
-	}
-
-	// Uncontended run: PendingSync is set and the concurrent fields survive.
-	markPendingSyncUnderLock(home)
-	got, err := state.Read(home)
-	if err != nil {
-		t.Fatalf("re-read state: %v", err)
-	}
-	if !got.PendingSync {
-		t.Fatal("PendingSync = false after markPendingSyncUnderLock, want true")
-	}
-	if len(got.InstalledAgents) != 1 || got.InstalledAgents[0] != "opencode" {
-		t.Fatalf("InstalledAgents = %v, want [opencode]", got.InstalledAgents)
-	}
-	if got.RDDMode != string(reviewtransaction.RDDModeOn) {
-		t.Fatalf("concurrent RDDMode clobbered: got %q, want %q", got.RDDMode, reviewtransaction.RDDModeOn)
 	}
 }
 

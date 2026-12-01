@@ -3,7 +3,6 @@ package app
 import (
 	"bytes"
 	"context"
-	"io"
 	"reflect"
 	"testing"
 	"time"
@@ -39,20 +38,13 @@ func TestRunArgsOrphanInstallModifiersBeforeSelfUpdate(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				oldSelf, oldDetect, oldEnsure := selfUpdateFn, detectSystem, ensureCurrentOSSupported
-				t.Cleanup(func() { selfUpdateFn, detectSystem, ensureCurrentOSSupported = oldSelf, oldDetect, oldEnsure })
+				oldDetect, oldEnsure := detectSystem, ensureCurrentOSSupported
+				t.Cleanup(func() { detectSystem, ensureCurrentOSSupported = oldDetect, oldEnsure })
 				ensureCurrentOSSupported = func() error { return nil }
 				detectSystem = func(context.Context) (system.DetectionResult, error) {
 					return system.DetectionResult{System: system.SystemInfo{Supported: true, Profile: system.PlatformProfile{OS: "windows", Supported: true}}}, nil
 				}
 				updates := 0
-				selfUpdateFn = func(context.Context, string, system.PlatformProfile, io.Writer) error {
-					updates++
-					next := before
-					now := timestamp.Add(time.Hour)
-					next.LastUpdateCheck = &now
-					return state.Write(home, next)
-				}
 				args := append([]string{"install", "--agent", "claude-code", "--component", "theme"}, tc.args...)
 				if dryRun {
 					args = append(args, "--dry-run")

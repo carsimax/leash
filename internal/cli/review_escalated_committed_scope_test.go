@@ -26,7 +26,7 @@ func invokeReviewProbe(t *testing.T, binary, repo string, args ...string) ([]byt
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), binary, append([]string{"review"}, args...)...)
 	cmd.Dir = repo
-	cmd.Env = append(os.Environ(), "DO_NOT_TRACK=1", "GENTLE_AI_TELEMETRY=0", "GENTLE_AI_NO_SELF_UPDATE=1")
+	cmd.Env = append(os.Environ(), "DO_NOT_TRACK=1", "GENTLE_AI_TELEMETRY=0")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); cmd.ProcessState == nil {

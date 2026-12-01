@@ -42,9 +42,6 @@ func RenderCLI(results []UpdateResult) string {
 			}
 			checksFailed++
 		} else if r.Status == VersionUnknown {
-			if hint := BetaReleaseUnknownHint(r); hint != "" {
-				fmt.Fprintf(&b, "  %s", hint)
-			}
 			unknownVersions++
 		}
 
@@ -65,6 +62,7 @@ func RenderCLI(results []UpdateResult) string {
 	if unknownVersions > 0 {
 		fmt.Fprintf(&b, "Update state could not be determined for %d tool(s).\n", unknownVersions)
 	}
+	fmt.Fprintf(&b, "gentle-ai is updated manually: %s\n", GentleAIManualUpdateHint)
 
 	return b.String()
 }

@@ -35,10 +35,11 @@ func TestCheckAllWithCooldown_FreshCacheSkipsNetwork(t *testing.T) {
 		return []UpdateResult{{Status: UpdateAvailable}}
 	}
 
-	results := CheckAllWithCooldown(context.Background(), "1.0.0", profile, home, 6*time.Hour,
+	report := CheckAllWithCooldownReport(context.Background(), "1.0.0", profile, home, 6*time.Hour,
 		func() time.Time { return now },
 		stubCheckAll,
 	)
+	results := report.Results
 
 	if checkCalled != 0 {
 		t.Errorf("network check called %d times, want 0 (cache is fresh)", checkCalled)
@@ -73,10 +74,11 @@ func TestCheckAllWithCooldown_StaleCacheRefreshes(t *testing.T) {
 		return stubResults
 	}
 
-	results := CheckAllWithCooldown(context.Background(), "1.0.0", profile, home, 6*time.Hour,
+	report := CheckAllWithCooldownReport(context.Background(), "1.0.0", profile, home, 6*time.Hour,
 		func() time.Time { return now },
 		stubCheckAll,
 	)
+	results := report.Results
 
 	if checkCalled != 1 {
 		t.Errorf("network check called %d times, want 1 (cache is stale)", checkCalled)
@@ -109,7 +111,7 @@ func TestCheckAllWithCooldown_MissingCache(t *testing.T) {
 		return nil
 	}
 
-	CheckAllWithCooldown(context.Background(), "1.0.0", profile, home, 6*time.Hour,
+	CheckAllWithCooldownReport(context.Background(), "1.0.0", profile, home, 6*time.Hour,
 		func() time.Time { return now },
 		stubCheckAll,
 	)
@@ -145,7 +147,7 @@ func TestCheckAllWithCooldown_FailedCheckDoesNotAdvanceTimestamp(t *testing.T) {
 		return failedResults
 	}
 
-	CheckAllWithCooldown(context.Background(), "1.0.0", profile, home, 6*time.Hour,
+	CheckAllWithCooldownReport(context.Background(), "1.0.0", profile, home, 6*time.Hour,
 		func() time.Time { return now },
 		stubCheckAll,
 	)
@@ -184,10 +186,11 @@ func TestCheckAllWithCooldown_EmptyHomeDirAlwaysChecks(t *testing.T) {
 		return []UpdateResult{{Tool: ToolInfo{Name: "gentle-ai"}, Status: UpToDate}}
 	}
 
-	results := CheckAllWithCooldown(context.Background(), "1.0.0", profile, "", 6*time.Hour,
+	report := CheckAllWithCooldownReport(context.Background(), "1.0.0", profile, "", 6*time.Hour,
 		func() time.Time { return now },
 		stubCheckAll,
 	)
+	results := report.Results
 
 	if checkCalled != 1 {
 		t.Errorf("network check called %d times with empty homeDir, want 1 (always-check)", checkCalled)
@@ -220,7 +223,7 @@ func TestCheckAllWithCooldown_EmptyHomeDirNoStateRead(t *testing.T) {
 	// never read state so the cooldown cannot engage — check must run.
 	_ = recent // intentionally unused: we cannot write to homeDir="" safely
 
-	CheckAllWithCooldown(context.Background(), "1.0.0", profile, "", 6*time.Hour,
+	CheckAllWithCooldownReport(context.Background(), "1.0.0", profile, "", 6*time.Hour,
 		func() time.Time { return now },
 		stubCheckAll,
 	)
@@ -254,7 +257,7 @@ func TestCheckAllWithCooldown_FutureTimestampAlwaysChecks(t *testing.T) {
 		return nil
 	}
 
-	CheckAllWithCooldown(context.Background(), "1.0.0", profile, home, 6*time.Hour,
+	CheckAllWithCooldownReport(context.Background(), "1.0.0", profile, home, 6*time.Hour,
 		func() time.Time { return now },
 		stubCheckAll,
 	)
@@ -290,7 +293,7 @@ func TestCheckAllWithCooldown_NonMissingReadErrorSkipsWrite(t *testing.T) {
 
 	// stale first read: corrupt file → read error → always-check (skip cooldown).
 	// After check, re-read for write: corrupt → non-missing error → must skip write.
-	CheckAllWithCooldown(context.Background(), "1.0.0", profile, home, 6*time.Hour,
+	CheckAllWithCooldownReport(context.Background(), "1.0.0", profile, home, 6*time.Hour,
 		func() time.Time { return now },
 		stubCheckAll,
 	)

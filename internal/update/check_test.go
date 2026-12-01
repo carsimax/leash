@@ -247,537 +247,6 @@ func TestDetectInstalledVersionFallbackPathsNoFallbackDefined(t *testing.T) {
 	}
 }
 
-func TestBetaTargetBindsModuleAndFullCommit(t *testing.T) {
-	t.Setenv("GENTLE_AI_CHANNEL", "beta")
-	const sha = "972997650b51abcdef0123456789abcdef012345"
-	var mainRequests atomic.Int32
-	orig := httpClient
-	t.Cleanup(func() { httpClient = orig })
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/repos/Gentleman-Programming/gentle-ai/commits/main":
-			next := sha
-			if mainRequests.Add(1) > 1 {
-				next = "6eff4a1ba110abcdef0123456789abcdef012345"
-			}
-			json.NewEncoder(w).Encode(githubCommit{SHA: next})
-		case "/Gentleman-Programming/gentle-ai/" + sha + "/go.mod":
-			fmt.Fprint(w, "module github.com/gentleman-programming/gentle-ai/v4\n")
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
-	httpClient = server.Client()
-	httpClient.Transport = &testTransport{server: server, forwardRaw: true}
-	result := checkSingleTool(context.Background(), Tools[0], "3.0.0-0.20260614151827-6eff4a1ba110", system.PlatformProfile{})
-	want := "go install github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-ai@" + sha
-	if result.Status != UpdateAvailable || result.UpdateHint != want || result.BetaCommit != sha || result.BetaModulePath != "github.com/gentleman-programming/gentle-ai/v4" {
-		t.Fatalf("beta result = %+v; want %s", result, want)
-	}
-	moved, err := fetchMainCommit(context.Background(), "Gentleman-Programming", "gentle-ai")
-	if err != nil || moved.SHA == sha {
-		t.Fatalf("main did not move: %+v, %v", moved, err)
-	}
-	pinned, err := ValidatedBetaSourceInstallCommand(result)
-	if err != nil || pinned != want {
-		t.Fatalf("main moved but checked target changed: %q, %v", pinned, err)
-	}
-}
-
-func TestBetaCheckRejectsUntrustedMetadata(t *testing.T) {
-	const sha = "972997650b51abcdef0123456789abcdef012345"
-	cases := []struct {
-		name, sha, module string
-		status            int
-	}{
-		{name: "missing go.mod", sha: sha, status: http.StatusNotFound},
-		{name: "wrong repository", sha: sha, module: "github.com/other/gentle-ai/v4"},
-		{name: "invalid semantic major", sha: sha, module: "github.com/gentleman-programming/gentle-ai/v1"},
-		{name: "malformed major", sha: sha, module: "github.com/gentleman-programming/gentle-ai/v04"},
-		{name: "malformed module directive", sha: sha, module: "github.com/gentleman-programming/gentle-ai/v4 extra"},
-		{name: "truncated commit", sha: "972997650b51", module: "github.com/gentleman-programming/gentle-ai/v4"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("GENTLE_AI_CHANNEL", "beta")
-			original := httpClient
-			t.Cleanup(func() { httpClient = original })
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path == "/repos/Gentleman-Programming/gentle-ai/commits/main" {
-					json.NewEncoder(w).Encode(githubCommit{SHA: tc.sha})
-					return
-				}
-				http.NotFound(w, r)
-			}))
-			defer server.Close()
-			httpClient = server.Client()
-			httpClient.Transport = &testTransport{server: server, module: tc.module, rawStatus: tc.status}
-			got := checkSingleTool(context.Background(), Tools[0], "3.0.0-0.20260614151827-6eff4a1ba110", system.PlatformProfile{})
-			if got.Status != CheckFailed || got.Err == nil || strings.HasPrefix(got.LatestVersion, "main@") || got.BetaCommit != "" || got.BetaModulePath != "" || strings.Contains(got.UpdateHint, "go install") {
-				t.Fatalf("unchecked beta metadata advertised: %+v", got)
-			}
-		})
-	}
-}
-
-func TestCheckSingleToolGentleAIBetaComparesMainHead(t *testing.T) {
-	t.Setenv("GENTLE_AI_CHANNEL", "beta")
-
-	origClient := httpClient
-	t.Cleanup(func() { httpClient = origClient })
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/repos/Gentleman-Programming/gentle-ai/releases/latest":
-			json.NewEncoder(w).Encode(githubRelease{TagName: "v1.40.3", HTMLURL: "https://github.com/Gentleman-Programming/gentle-ai/releases/tag/v1.40.3"})
-		case "/repos/Gentleman-Programming/gentle-ai/commits/main":
-			json.NewEncoder(w).Encode(githubCommit{SHA: "972997650b51abcdef0123456789abcdef012345", HTMLURL: "https://github.com/Gentleman-Programming/gentle-ai/commit/972997650b51abcdef0123456789abcdef012345"})
-		default:
-			// Stray or misdirected request: reply 404 and let the test's
-			// main-goroutine assertions decide (see simulateStrayForeignRequest).
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
-	httpClient = server.Client()
-	httpClient.Transport = &testTransport{server: server}
-
-	result := checkSingleTool(context.Background(), Tools[0], "1.40.3-0.20260614151827-6eff4a1ba110", system.PlatformProfile{})
-
-	if result.Status != UpdateAvailable {
-		t.Fatalf("status = %q, want %q", result.Status, UpdateAvailable)
-	}
-	if result.LatestVersion != "main@972997650b51" {
-		t.Fatalf("LatestVersion = %q, want main@972997650b51", result.LatestVersion)
-	}
-	if !strings.Contains(result.ReleaseURL, "/compare/6eff4a1ba110...972997650b51") {
-		t.Fatalf("ReleaseURL = %q, want compare URL with local and remote commits", result.ReleaseURL)
-	}
-}
-
-func TestCheckSingleToolGentleAIPseudoVersionComparesMainHeadWithoutChannel(t *testing.T) {
-	unsetUpdateChannelEnv(t)
-
-	origClient := httpClient
-	t.Cleanup(func() { httpClient = origClient })
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/repos/Gentleman-Programming/gentle-ai/releases/latest":
-			json.NewEncoder(w).Encode(githubRelease{TagName: "v1.40.3", HTMLURL: "https://github.com/Gentleman-Programming/gentle-ai/releases/tag/v1.40.3"})
-		case "/repos/Gentleman-Programming/gentle-ai/commits/main":
-			json.NewEncoder(w).Encode(githubCommit{SHA: "b6872c69e3e4abcdef0123456789abcdef012345", HTMLURL: "https://github.com/Gentleman-Programming/gentle-ai/commit/b6872c69e3e4abcdef0123456789abcdef012345"})
-		default:
-			// Stray or misdirected request: reply 404 and let the test's
-			// main-goroutine assertions decide (see simulateStrayForeignRequest).
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
-	httpClient = server.Client()
-	httpClient.Transport = &testTransport{server: server}
-
-	result := checkSingleTool(context.Background(), Tools[0], "1.40.3-0.20260614211459-6eff4a1ba110", system.PlatformProfile{})
-
-	if result.Status != UpdateAvailable {
-		t.Fatalf("status = %q, want %q", result.Status, UpdateAvailable)
-	}
-	if result.LatestVersion != "main@b6872c69e3e4" {
-		t.Fatalf("LatestVersion = %q, want main@b6872c69e3e4", result.LatestVersion)
-	}
-	if !strings.Contains(result.ReleaseURL, "/compare/6eff4a1ba110...b6872c69e3e4") {
-		t.Fatalf("ReleaseURL = %q, want compare URL with local and remote commits", result.ReleaseURL)
-	}
-}
-
-func TestCheckFilteredGentleAIResolvesOnlyPlainBetaReleaseTags(t *testing.T) {
-	const sha = "972997650b51abcdef0123456789abcdef012345"
-	for _, tc := range []struct {
-		name, channel, version, wantLatest string
-		brew, wantTag                      bool
-		wantStatus                         UpdateStatus
-	}{
-		{name: "prefixed beta release", channel: "beta", version: "v4.6.0", wantTag: true, wantStatus: UpToDate, wantLatest: "main@972997650b51"},
-		{name: "beta pseudo-version", channel: "beta", version: "v4.6.1-0.20261121151827-972997650b51", wantStatus: UpToDate, wantLatest: "main@972997650b51"},
-		{name: "stable release", channel: "stable", version: "4.6.0", wantStatus: UpdateAvailable, wantLatest: "4.6.1"},
-		{name: "Homebrew on beta", channel: "beta", version: "4.6.0", brew: true, wantStatus: UpdateAvailable, wantLatest: "4.6.1"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("GENTLE_AI_CHANNEL", tc.channel)
-			profile := system.PlatformProfile{OS: "darwin"}
-			if tc.brew {
-				profile.PackageManager = "brew"
-				original := homebrewOwnershipDetector
-				t.Cleanup(func() { homebrewOwnershipDetector = original })
-				homebrewOwnershipDetector = func(string) (HomebrewOwnership, error) { return HomebrewFormula, nil }
-			}
-
-			var tagRequests, mainRequests, releaseRequests atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				switch r.URL.Path {
-				case "/repos/Gentleman-Programming/gentle-ai/commits/refs/tags/v4.6.0":
-					tagRequests.Add(1)
-					json.NewEncoder(w).Encode(githubCommit{SHA: sha})
-				case "/repos/Gentleman-Programming/gentle-ai/commits/main":
-					mainRequests.Add(1)
-					json.NewEncoder(w).Encode(githubCommit{SHA: sha})
-				case "/repos/Gentleman-Programming/gentle-ai/releases/latest":
-					releaseRequests.Add(1)
-					json.NewEncoder(w).Encode(githubRelease{TagName: "v4.6.1"})
-				default:
-					t.Errorf("unexpected request: %s", r.URL.Path)
-					http.NotFound(w, r)
-				}
-			}))
-			t.Cleanup(server.Close)
-			original := httpClient
-			t.Cleanup(func() { httpClient = original })
-			httpClient = server.Client()
-			httpClient.Transport = &testTransport{server: server}
-
-			results := CheckFiltered(context.Background(), tc.version, profile, []string{"gentle-ai"})
-			if len(results) != 1 {
-				t.Fatalf("check returned %d results, want one", len(results))
-			}
-			assertResult(t, results[0], "gentle-ai", tc.wantStatus, tc.version, tc.wantLatest)
-			if got := tagRequests.Load(); got > 1 || (got == 1) != tc.wantTag {
-				t.Errorf("tag requests = %d, want tag request = %v", got, tc.wantTag)
-			}
-			if wantMain := tc.channel == "beta" && !tc.brew; (mainRequests.Load() == 1) != wantMain || (releaseRequests.Load() == 1) == wantMain {
-				t.Errorf("main requests = %d, release requests = %d; want only one request, main = %v", mainRequests.Load(), releaseRequests.Load(), wantMain)
-			}
-			if tc.brew && results[0].UpdateHint != "brew upgrade --formula gentle-ai" {
-				t.Errorf("Homebrew hint = %q", results[0].UpdateHint)
-			}
-		})
-	}
-}
-
-func TestUsesBetaMainHeadCheck(t *testing.T) {
-	tests := []struct {
-		name           string
-		channel        string
-		channelSet     bool
-		tool           ToolInfo
-		currentVersion string
-		want           bool
-	}{
-		{
-			name:           "explicit beta channel uses main head for stable version",
-			channel:        "beta",
-			channelSet:     true,
-			tool:           Tools[0],
-			currentVersion: "1.40.3",
-			want:           true,
-		},
-		{
-			name:           "pseudo-version uses main head without channel",
-			tool:           Tools[0],
-			currentVersion: "1.40.3-0.20260614211459-b6872c69e3e4",
-			want:           true,
-		},
-		{
-			name:           "stable semver without channel uses latest release",
-			tool:           Tools[0],
-			currentVersion: "1.40.3",
-			want:           false,
-		},
-		{
-			name:           "invalid version without channel uses latest release",
-			tool:           Tools[0],
-			currentVersion: "1.40.3-local",
-			want:           false,
-		},
-		{
-			name:           "timestamp and sha shaped invalid version uses latest release",
-			tool:           Tools[0],
-			currentVersion: "not-a-go-version-20260614211459-deadbee",
-			want:           false,
-		},
-		{
-			name:           "other tool pseudo-version still uses latest release",
-			tool:           ToolInfo{Name: "engram", Owner: "Gentleman-Programming", Repo: "engram"},
-			currentVersion: "1.40.3-0.20260614211459-b6872c69e3e4",
-			want:           false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if tt.channelSet {
-				t.Setenv("GENTLE_AI_CHANNEL", tt.channel)
-			} else {
-				unsetUpdateChannelEnv(t)
-			}
-
-			got := usesBetaMainHeadCheck(tt.tool, tt.currentVersion)
-			if got != tt.want {
-				t.Fatalf("usesBetaMainHeadCheck() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestCheckSingleToolGentleAIStableVersionWithoutChannelComparesLatestRelease(t *testing.T) {
-	unsetUpdateChannelEnv(t)
-
-	origClient := httpClient
-	t.Cleanup(func() { httpClient = origClient })
-
-	var moduleRequested atomic.Bool
-	var mainHeadRequested atomic.Bool
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/repos/Gentleman-Programming/gentle-ai/releases/latest":
-			json.NewEncoder(w).Encode(githubRelease{TagName: "v1.40.4", HTMLURL: "https://github.com/Gentleman-Programming/gentle-ai/releases/tag/v1.40.4"})
-		case "/repos/Gentleman-Programming/gentle-ai/commits/main":
-			// Record the prohibited request; the assertion runs on the
-			// main goroutine after the check completes.
-			mainHeadRequested.Store(true)
-			http.NotFound(w, r)
-		default:
-			// Stray or misdirected request: reply 404 and let the test's
-			// main-goroutine assertions decide (see simulateStrayForeignRequest).
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
-	httpClient = server.Client()
-	httpClient.Transport = &testTransport{server: server, moduleRequested: &moduleRequested}
-
-	simulateStrayForeignRequest(t, server)
-
-	result := checkSingleTool(context.Background(), Tools[0], "1.40.3", system.PlatformProfile{})
-
-	if mainHeadRequested.Load() || moduleRequested.Load() {
-		t.Fatal("stable channel must not request main HEAD or beta go.mod")
-	}
-	if result.Status != UpdateAvailable {
-		t.Fatalf("status = %q, want %q", result.Status, UpdateAvailable)
-	}
-	if result.LatestVersion != "1.40.4" {
-		t.Fatalf("LatestVersion = %q, want 1.40.4", result.LatestVersion)
-	}
-	if result.ReleaseURL != "https://github.com/Gentleman-Programming/gentle-ai/releases/tag/v1.40.4" {
-		t.Fatalf("ReleaseURL = %q, want latest release URL", result.ReleaseURL)
-	}
-}
-
-func TestCheckSingleToolGentleAIBetaAcceptsLocalCommitPrefix(t *testing.T) {
-	t.Setenv("GENTLE_AI_CHANNEL", "beta")
-
-	origClient := httpClient
-	t.Cleanup(func() { httpClient = origClient })
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/repos/Gentleman-Programming/gentle-ai/releases/latest":
-			json.NewEncoder(w).Encode(githubRelease{TagName: "v1.40.3", HTMLURL: "https://github.com/Gentleman-Programming/gentle-ai/releases/tag/v1.40.3"})
-		case "/repos/Gentleman-Programming/gentle-ai/commits/main":
-			json.NewEncoder(w).Encode(githubCommit{SHA: "6eff4a1ba110abcdef0123456789abcdef012345", HTMLURL: "https://github.com/Gentleman-Programming/gentle-ai/commit/6eff4a1ba110abcdef0123456789abcdef012345"})
-		default:
-			// Stray or misdirected request: reply 404 and let the test's
-			// main-goroutine assertions decide (see simulateStrayForeignRequest).
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
-	httpClient = server.Client()
-	httpClient.Transport = &testTransport{server: server}
-
-	result := checkSingleTool(context.Background(), Tools[0], "1.40.3-0.20260614151827-6eff4a1ba110", system.PlatformProfile{})
-
-	if result.Status != UpToDate {
-		t.Fatalf("status = %q, want %q", result.Status, UpToDate)
-	}
-	if result.LatestVersion != "main@6eff4a1ba110" {
-		t.Fatalf("LatestVersion = %q, want main@6eff4a1ba110", result.LatestVersion)
-	}
-}
-
-func TestCheckSingleToolBrewOwnedGentleAIAdvertisesStableChannel(t *testing.T) {
-	// A brew-owned install can only ever receive the tap's stable formula, so
-	// the checker must not advertise a main-head beta target it cannot deliver
-	// (issue #2323 / #2319 offer half: advertisement derived from the installer's
-	// actual resolution).
-	unsetUpdateChannelEnv(t)
-
-	origDetector := homebrewOwnershipDetector
-	homebrewOwnershipDetector = func(string) (HomebrewOwnership, error) { return HomebrewFormula, nil }
-	t.Cleanup(func() { homebrewOwnershipDetector = origDetector })
-
-	origClient := httpClient
-	t.Cleanup(func() { httpClient = origClient })
-
-	var mainHeadRequested atomic.Bool
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/repos/Gentleman-Programming/gentle-ai/releases/latest":
-			json.NewEncoder(w).Encode(githubRelease{TagName: "v1.40.4", HTMLURL: "https://github.com/Gentleman-Programming/gentle-ai/releases/tag/v1.40.4"})
-		case "/repos/Gentleman-Programming/gentle-ai/commits/main":
-			// Record the prohibited request; the assertion runs on the
-			// main goroutine after the check completes.
-			mainHeadRequested.Store(true)
-			http.NotFound(w, r)
-		default:
-			// Stray or misdirected request: reply 404 and let the test's
-			// main-goroutine assertions decide (see simulateStrayForeignRequest).
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
-	httpClient = server.Client()
-	httpClient.Transport = &testTransport{server: server}
-
-	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew"}
-	result := checkSingleTool(context.Background(), Tools[0], "1.40.3-0.20260614151827-6eff4a1ba110", profile)
-
-	if mainHeadRequested.Load() {
-		t.Fatal("brew-owned gentle-ai must not request main HEAD: brew cannot deliver a main@sha target")
-	}
-	if strings.HasPrefix(result.LatestVersion, "main@") {
-		t.Fatalf("LatestVersion = %q, want the stable release brew would deliver, not a main-head advertisement", result.LatestVersion)
-	}
-	if result.LatestVersion != "1.40.4" {
-		t.Fatalf("LatestVersion = %q, want 1.40.4", result.LatestVersion)
-	}
-	if result.Status != UpdateAvailable {
-		t.Fatalf("status = %q, want %q", result.Status, UpdateAvailable)
-	}
-	if result.UpdateHint != "brew upgrade --formula gentle-ai" {
-		t.Fatalf("UpdateHint = %q, want the brew instruction that delivers the advertised target", result.UpdateHint)
-	}
-}
-
-func TestCheckSingleToolGentleAIBetaHintNamesAdvertisedTarget(t *testing.T) {
-	// When the checker advertises main@<sha>, the printed instruction must
-	// install that channel. The stable install.sh hint silently replaces a beta
-	// build with the latest stable release (issue #2323).
-	unsetUpdateChannelEnv(t)
-
-	origClient := httpClient
-	t.Cleanup(func() { httpClient = origClient })
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/repos/Gentleman-Programming/gentle-ai/releases/latest":
-			json.NewEncoder(w).Encode(githubRelease{TagName: "v1.40.3", HTMLURL: "https://github.com/Gentleman-Programming/gentle-ai/releases/tag/v1.40.3"})
-		case "/repos/Gentleman-Programming/gentle-ai/commits/main":
-			json.NewEncoder(w).Encode(githubCommit{SHA: "972997650b51abcdef0123456789abcdef012345", HTMLURL: "https://github.com/Gentleman-Programming/gentle-ai/commit/972997650b51abcdef0123456789abcdef012345"})
-		default:
-			// Stray or misdirected request: reply 404 and let the test's
-			// main-goroutine assertions decide (see simulateStrayForeignRequest).
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
-	httpClient = server.Client()
-	httpClient.Transport = &testTransport{server: server}
-
-	profile := system.PlatformProfile{OS: "linux", PackageManager: "apt"}
-	result := checkSingleTool(context.Background(), Tools[0], "1.40.3-0.20260614151827-6eff4a1ba110", profile)
-
-	if result.Status != UpdateAvailable {
-		t.Fatalf("status = %q, want %q", result.Status, UpdateAvailable)
-	}
-	if result.LatestVersion != "main@972997650b51" {
-		t.Fatalf("LatestVersion = %q, want main@972997650b51", result.LatestVersion)
-	}
-	derived, err := ValidatedBetaSourceInstallCommand(result)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.UpdateHint != derived {
-		t.Fatalf("UpdateHint = %q, want the instruction derived from the advertised target: %q", result.UpdateHint, derived)
-	}
-	if result.UpdateHint != "go install github.com/gentleman-programming/gentle-ai/v3/cmd/gentle-ai@972997650b51abcdef0123456789abcdef012345" {
-		t.Fatalf("UpdateHint = %q, want the pinned go install command", result.UpdateHint)
-	}
-}
-
-func TestCheckSingleToolGentleAIBetaNewerLocalPseudoVersionIsNotOffered(t *testing.T) {
-	// A local build whose pseudo-version timestamp is newer than the remote
-	// main-head commit date is not behind main: offering "update available" on
-	// a bare prefix mismatch advertises a downgrade as an upgrade (issue #2319
-	// offer half).
-	unsetUpdateChannelEnv(t)
-
-	origClient := httpClient
-	t.Cleanup(func() { httpClient = origClient })
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/repos/Gentleman-Programming/gentle-ai/releases/latest":
-			json.NewEncoder(w).Encode(githubRelease{TagName: "v1.40.3", HTMLURL: "https://github.com/Gentleman-Programming/gentle-ai/releases/tag/v1.40.3"})
-		case "/repos/Gentleman-Programming/gentle-ai/commits/main":
-			// Real API shape: the commit date rides inside commit.committer.date.
-			fmt.Fprint(w, `{"sha":"aaaabbbbcccc0123456789abcdef0123456789ab","html_url":"https://github.com/Gentleman-Programming/gentle-ai/commit/aaaabbbbcccc0123456789abcdef0123456789ab","commit":{"committer":{"date":"2026-07-25T10:00:00Z"}}}`)
-		default:
-			// Stray or misdirected request: reply 404 and let the test's
-			// main-goroutine assertions decide (see simulateStrayForeignRequest).
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
-	httpClient = server.Client()
-	httpClient.Transport = &testTransport{server: server}
-
-	// Local pseudo-version timestamp 2026-08-01 15:26:09 UTC is newer than the
-	// remote commit date 2026-07-25.
-	result := checkSingleTool(context.Background(), Tools[0], "1.40.3-0.20260801152609-6eff4a1ba110", system.PlatformProfile{})
-
-	if result.Status != UpToDate {
-		t.Fatalf("status = %q, want %q: local build is newer than remote main HEAD", result.Status, UpToDate)
-	}
-}
-
-func TestCheckSingleToolGentleAIBetaOlderLocalPseudoVersionStillOffered(t *testing.T) {
-	// The ordering guard must not suppress the genuine offer: a local build
-	// older than the remote main-head commit keeps UpdateAvailable.
-	unsetUpdateChannelEnv(t)
-
-	origClient := httpClient
-	t.Cleanup(func() { httpClient = origClient })
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/repos/Gentleman-Programming/gentle-ai/releases/latest":
-			json.NewEncoder(w).Encode(githubRelease{TagName: "v1.40.3", HTMLURL: "https://github.com/Gentleman-Programming/gentle-ai/releases/tag/v1.40.3"})
-		case "/repos/Gentleman-Programming/gentle-ai/commits/main":
-			fmt.Fprint(w, `{"sha":"aaaabbbbcccc0123456789abcdef0123456789ab","html_url":"https://github.com/Gentleman-Programming/gentle-ai/commit/aaaabbbbcccc0123456789abcdef0123456789ab","commit":{"committer":{"date":"2026-08-01T00:00:00Z"}}}`)
-		default:
-			// Stray or misdirected request: reply 404 and let the test's
-			// main-goroutine assertions decide (see simulateStrayForeignRequest).
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
-	httpClient = server.Client()
-	httpClient.Transport = &testTransport{server: server}
-
-	// Local pseudo-version timestamp 2026-06-14 predates the remote commit.
-	result := checkSingleTool(context.Background(), Tools[0], "1.40.3-0.20260614151827-6eff4a1ba110", system.PlatformProfile{})
-
-	if result.Status != UpdateAvailable {
-		t.Fatalf("status = %q, want %q", result.Status, UpdateAvailable)
-	}
-	if result.LatestVersion != "main@aaaabbbbcccc" {
-		t.Fatalf("LatestVersion = %q, want main@aaaabbbbcccc", result.LatestVersion)
-	}
-	if !strings.Contains(result.ReleaseURL, "/compare/6eff4a1ba110...aaaabbbbcccc") {
-		t.Fatalf("ReleaseURL = %q, want compare URL with local and remote commits", result.ReleaseURL)
-	}
-}
-
 func TestParseVersionFromOutput_DevSentinel(t *testing.T) {
 	if got := parseVersionFromOutput("engram dev"); got != "dev" {
 		t.Fatalf("parseVersionFromOutput(engram dev) = %q, want %q", got, "dev")
@@ -1096,18 +565,15 @@ func TestCheckAll(t *testing.T) {
 	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}
 	results := CheckAll(context.Background(), "1.5.0", profile)
 
-	if len(results) != 3 {
-		t.Fatalf("len(results) = %d, want 3", len(results))
+	if len(results) != 2 {
+		t.Fatalf("len(results) = %d, want 2", len(results))
 	}
 
-	// gentle-ai: 1.5.0 local == 1.5.0 remote → UpToDate
-	assertResult(t, results[0], "gentle-ai", UpToDate, "1.5.0", "1.5.0")
-
 	// engram: 0.3.2 local < 0.4.0 remote → UpdateAvailable
-	assertResult(t, results[1], "engram", UpdateAvailable, "0.3.2", "0.4.0")
+	assertResult(t, results[0], "engram", UpdateAvailable, "0.3.2", "0.4.0")
 
 	// gga: not installed
-	assertResult(t, results[2], "gga", NotInstalled, "", "2.0.0")
+	assertResult(t, results[1], "gga", NotInstalled, "", "2.0.0")
 }
 
 func TestCheckSingleTool_EngramUsesBinaryReleaseChannel(t *testing.T) {
@@ -1152,7 +618,7 @@ func TestCheckSingleTool_EngramUsesBinaryReleaseChannel(t *testing.T) {
 		return exec.Command("false")
 	}
 
-	result := checkSingleTool(context.Background(), Tools[1], "dev", system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true})
+	result := checkSingleTool(context.Background(), Tools[0], "dev", system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true})
 	assertResult(t, result, "engram", UpToDate, "1.15.13", "1.15.13")
 	if result.ReleaseURL != "https://github.com/Gentleman-Programming/engram/releases/tag/v1.15.13" {
 		t.Fatalf("ReleaseURL = %q, want binary channel release", result.ReleaseURL)
@@ -1191,20 +657,11 @@ func TestCheckAll_NetworkError(t *testing.T) {
 	profile := system.PlatformProfile{OS: "linux", LinuxDistro: "ubuntu", PackageManager: "apt", Supported: true}
 	results := CheckAll(context.Background(), "1.0.0", profile)
 
-	// gentle-ai has no DetectCmd, so it gets currentBuildVersion "1.0.0" as local
-	// but fetch fails → CheckFailed (it has a local version).
 	if results[0].Status != CheckFailed {
-		t.Fatalf("gentle-ai status = %q, want %q", results[0].Status, CheckFailed)
+		t.Fatalf("engram status = %q, want %q", results[0].Status, CheckFailed)
 	}
-	if results[0].Err == nil {
-		t.Fatalf("gentle-ai expected error, got nil")
-	}
-
 	if results[1].Status != CheckFailed {
-		t.Fatalf("engram status = %q, want %q", results[1].Status, CheckFailed)
-	}
-	if results[2].Status != CheckFailed {
-		t.Fatalf("gga status = %q, want %q", results[2].Status, CheckFailed)
+		t.Fatalf("gga status = %q, want %q", results[1].Status, CheckFailed)
 	}
 }
 
@@ -1245,76 +702,6 @@ func TestCheckFiltered_FetchErrorPreservesCheckFailedForMissingTool(t *testing.T
 	}
 }
 
-func TestCheckFilteredWindowsGentleAIRequiresExactStableSourceTag(t *testing.T) {
-	t.Setenv("GENTLE_AI_CHANNEL", "stable")
-	originalMajor := runningGoMajor
-	t.Cleanup(func() { runningGoMajor = originalMajor })
-	runningGoMajor = func() int { return 5 }
-
-	for _, tc := range []struct {
-		name, tag, wantLatest, wantCommand string
-		httpStatus                         int
-	}{
-		{
-			name: "before v5 publication", tag: "v4.6.0", wantLatest: "4.6.0",
-			wantCommand: "go install github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-ai@v4.6.0",
-		},
-		{
-			name: "after v5 publication", tag: "v5.0.0", wantLatest: "5.0.0",
-			wantCommand: "go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@v5.0.0",
-		},
-		{name: "missing tag"},
-		{name: "prerelease is not a stable tag", tag: "v5.0.0-rc.1"},
-		{name: "noncanonical tag", tag: "5.0.0"},
-		{name: "invalid major", tag: "v999999999999999999999.0.0"},
-		{name: "release is unavailable", httpStatus: http.StatusNotFound},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path != "/repos/Gentleman-Programming/gentle-ai/releases/latest" {
-					t.Errorf("unexpected release request: %s", r.URL.Path)
-					http.NotFound(w, r)
-					return
-				}
-				if tc.httpStatus != 0 {
-					w.WriteHeader(tc.httpStatus)
-					return
-				}
-				json.NewEncoder(w).Encode(githubRelease{TagName: tc.tag})
-			}))
-			t.Cleanup(server.Close)
-			originalClient := httpClient
-			t.Cleanup(func() { httpClient = originalClient })
-			httpClient = server.Client()
-			httpClient.Transport = &testTransport{server: server}
-
-			profile := system.PlatformProfile{OS: "windows", PackageManager: "winget"}
-			const installed = "4.5.0"
-			results := CheckFiltered(context.Background(), installed, profile, []string{"gentle-ai"})
-			if len(results) != 1 {
-				t.Fatalf("CheckFiltered returned %d results, want one", len(results))
-			}
-			result := results[0]
-			rendered := RenderCLI(results)
-			if tc.wantCommand != "" {
-				assertResult(t, result, "gentle-ai", UpdateAvailable, installed, tc.wantLatest)
-				wantHint := WindowsDistributionHoldMessage + " Install/update from source with Go 1.25.10+: " + tc.wantCommand
-				if result.Err != nil || result.UpdateHint != wantHint || !strings.Contains(rendered, wantHint) || strings.Contains(rendered, "@latest") {
-					t.Fatalf("stable target %q: hint=%q error=%v output=%q; want %q", tc.tag, result.UpdateHint, result.Err, rendered, wantHint)
-				}
-				return
-			}
-			assertResult(t, result, "gentle-ai", CheckFailed, installed, "")
-			if result.Err == nil || !strings.Contains(rendered, "check failed") || strings.Contains(result.UpdateHint+rendered, "go install") {
-				t.Fatalf("invalid stable target %q must not suggest a source install: hint=%q error=%v output=%q", tc.tag, result.UpdateHint, result.Err, rendered)
-			}
-			if tc.httpStatus == 0 && result.Err.Error() != "stable release tag is missing or invalid; rerun the update check" {
-				t.Fatalf("invalid stable tag error = %q", result.Err)
-			}
-		})
-	}
-}
-
 // --- TestUpdateHint ---
 
 func TestUpdateHint(t *testing.T) {
@@ -1328,31 +715,6 @@ func TestUpdateHint(t *testing.T) {
 		brewInstalled bool
 		want          string
 	}{
-		{
-			name:          "gentle-ai macOS brew-owned",
-			tool:          ToolInfo{Name: "gentle-ai"},
-			profile:       system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
-			brewInstalled: true,
-			want:          "brew upgrade gentle-ai",
-		},
-		{
-			name:    "gentle-ai macOS non-brew",
-			tool:    ToolInfo{Name: "gentle-ai"},
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
-			want:    "gentle-ai upgrade (downloads pre-built binary)",
-		},
-		{
-			name:    "gentle-ai linux",
-			tool:    ToolInfo{Name: "gentle-ai"},
-			profile: system.PlatformProfile{OS: "linux", PackageManager: "apt"},
-			want:    "curl -fsSL https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/scripts/install.sh | bash",
-		},
-		{
-			name:    "gentle-ai windows",
-			tool:    ToolInfo{Name: "gentle-ai"},
-			profile: system.PlatformProfile{OS: "windows", PackageManager: "winget"},
-			want:    "Windows binary distribution and Scoop are temporarily unavailable until publicly trusted Authenticode signing is enforced. Source installation requires an exact stable release tag; rerun the update check.",
-		},
 		{
 			name:          "engram macOS brew-owned",
 			tool:          ToolInfo{Name: "engram"},
@@ -1580,17 +942,16 @@ func TestParseVersionFromOutput(t *testing.T) {
 
 // TestRegistryContents verifies the registry has all expected tools.
 func TestRegistryContents(t *testing.T) {
-	if len(Tools) != 3 {
-		t.Fatalf("len(Tools) = %d, want 3", len(Tools))
+	if len(Tools) != 2 {
+		t.Fatalf("len(Tools) = %d, want 2", len(Tools)) // gentle-ai is deliberately not managed
 	}
 
 	expected := map[string]struct {
 		owner string
 		repo  string
 	}{
-		"gentle-ai": {owner: "Gentleman-Programming", repo: "gentle-ai"},
-		"engram":    {owner: "Gentleman-Programming", repo: "engram"},
-		"gga":       {owner: "Gentleman-Programming", repo: "gentleman-guardian-angel"},
+		"engram": {owner: "Gentleman-Programming", repo: "engram"},
+		"gga":    {owner: "Gentleman-Programming", repo: "gentleman-guardian-angel"},
 	}
 
 	for _, tool := range Tools {
@@ -1606,66 +967,15 @@ func TestRegistryContents(t *testing.T) {
 		}
 	}
 
-	// gentle-ai must have nil DetectCmd.
-	if Tools[0].DetectCmd != nil {
-		t.Fatalf("gentle-ai DetectCmd should be nil")
-	}
-
 	// engram and gga must have non-nil DetectCmd.
-	if Tools[1].DetectCmd == nil {
+	if Tools[0].DetectCmd == nil {
 		t.Fatalf("engram DetectCmd should not be nil")
 	}
-	if Tools[1].ReleaseTagPattern != `^v[0-9]+\.[0-9]+\.[0-9]+$` {
-		t.Fatalf("engram ReleaseTagPattern = %q, want binary v* channel pattern", Tools[1].ReleaseTagPattern)
+	if Tools[0].ReleaseTagPattern != `^v[0-9]+\.[0-9]+\.[0-9]+$` {
+		t.Fatalf("engram ReleaseTagPattern = %q, want binary v* channel pattern", Tools[0].ReleaseTagPattern)
 	}
-	if Tools[2].DetectCmd == nil {
+	if Tools[1].DetectCmd == nil {
 		t.Fatalf("gga DetectCmd should not be nil")
-	}
-}
-
-// TestCheckAll_DevVersion verifies that "dev" build version results in DevBuild
-// (not VersionUnknown — dev is a well-known sentinel for source-built binaries).
-func TestCheckAll_DevVersion(t *testing.T) {
-	mockNoHomebrew(t)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		json.NewEncoder(w).Encode(githubRelease{TagName: "v1.0.0"})
-	}))
-	defer server.Close()
-
-	origClient := httpClient
-	origLookPath := lookPath
-	origExecCommand := execCommand
-
-	// Override only the first tool (gentle-ai) by running CheckAll with "dev".
-	origTools := Tools
-	t.Cleanup(func() {
-		httpClient = origClient
-		lookPath = origLookPath
-		execCommand = origExecCommand
-		Tools = origTools
-	})
-
-	httpClient = server.Client()
-	httpClient.Transport = &testTransport{server: server}
-
-	// Restrict to just gentle-ai to isolate the test.
-	Tools = []ToolInfo{Tools[0]}
-
-	lookPath = func(string) (string, error) { return "", fmt.Errorf("not found") }
-	execCommand = func(name string, args ...string) *exec.Cmd { return mockCmd("false") }
-
-	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}
-	results := CheckAll(context.Background(), "dev", profile)
-
-	if len(results) != 1 {
-		t.Fatalf("len(results) = %d, want 1", len(results))
-	}
-
-	// The spec requires: "dev" build MUST be reported as DevBuild, not VersionUnknown.
-	if results[0].Status != DevBuild {
-		t.Fatalf("gentle-ai dev status = %q, want %q", results[0].Status, DevBuild)
 	}
 }
 
@@ -1781,127 +1091,6 @@ func TestCheckFiltered_UnknownToolIgnored(t *testing.T) {
 	}
 }
 
-// TestCheckFiltered_DevBuildSemanticsForGentleAI verifies the design requirement:
-// when the running gentle-ai binary reports version "dev", it is identified as a
-// DevBuild and NOT reported as UpdateAvailable or VersionUnknown.
-//
-// The spec says:
-//   - Dev build MUST be reported as development-build semantic
-//   - gentle-ai self-upgrade is skipped while engram/gga remain eligible
-func TestCheckFiltered_DevBuildSemanticsForGentleAI(t *testing.T) {
-	mockNoHomebrew(t)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		json.NewEncoder(w).Encode(githubRelease{TagName: "v9.9.9"})
-	}))
-	defer server.Close()
-
-	origClient := httpClient
-	origLookPath := lookPath
-	origExecCommand := execCommand
-	origTools := Tools
-	t.Cleanup(func() {
-		httpClient = origClient
-		lookPath = origLookPath
-		execCommand = origExecCommand
-		Tools = origTools
-	})
-
-	httpClient = server.Client()
-	httpClient.Transport = &testTransport{server: server}
-	lookPath = func(string) (string, error) { return "", fmt.Errorf("not found") }
-	execCommand = func(name string, args ...string) *exec.Cmd { return mockCmd("false") }
-	Tools = []ToolInfo{Tools[0]} // gentle-ai only
-
-	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}
-
-	results := CheckFiltered(context.Background(), "dev", profile, nil)
-	if len(results) != 1 {
-		t.Fatalf("len = %d, want 1", len(results))
-	}
-
-	r := results[0]
-	if r.Tool.Name != "gentle-ai" {
-		t.Fatalf("tool = %q, want gentle-ai", r.Tool.Name)
-	}
-
-	// Dev build should be reported as DevBuild status, not VersionUnknown or UpdateAvailable.
-	if r.Status != DevBuild {
-		t.Fatalf("dev status = %q, want DevBuild; ensure DevBuild status is used for dev version builds", r.Status)
-	}
-}
-
-// TestCheckFiltered_DevBuildSkipNotEligible verifies that in a mixed run,
-// gentle-ai with "dev" version gets DevBuild while engram with a real version stays eligible.
-func TestCheckFiltered_DevBuildSkipNotEligible(t *testing.T) {
-	mockNoHomebrew(t)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-
-		path := r.URL.Path
-		var release githubRelease
-		switch {
-		case contains(path, "gentle-ai"):
-			release = githubRelease{TagName: "v9.9.9"}
-		case contains(path, "engram"):
-			release = githubRelease{TagName: "v2.0.0"}
-		default:
-			release = githubRelease{TagName: "v1.0.0"}
-		}
-		json.NewEncoder(w).Encode(release)
-	}))
-	defer server.Close()
-
-	origClient := httpClient
-	origLookPath := lookPath
-	origExecCommand := execCommand
-	origTools := Tools
-	t.Cleanup(func() {
-		httpClient = origClient
-		lookPath = origLookPath
-		execCommand = origExecCommand
-		Tools = origTools
-	})
-
-	httpClient = server.Client()
-	httpClient.Transport = &testTransport{server: server}
-
-	// engram is installed at v1.0.0
-	lookPath = func(name string) (string, error) {
-		if name == "engram" {
-			return "/usr/local/bin/engram", nil
-		}
-		return "", fmt.Errorf("not found")
-	}
-	execCommand = func(name string, args ...string) *exec.Cmd {
-		if name == "engram" {
-			return mockCmd("echo", "engram v1.0.0")
-		}
-		return mockCmd("false")
-	}
-	// Only gentle-ai and engram for this test
-	Tools = []ToolInfo{Tools[0], Tools[1]}
-
-	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}
-
-	results := CheckFiltered(context.Background(), "dev", profile, nil)
-	if len(results) != 2 {
-		t.Fatalf("len = %d, want 2", len(results))
-	}
-
-	// gentle-ai should be DevBuild
-	if results[0].Status != DevBuild {
-		t.Fatalf("gentle-ai status = %q, want DevBuild", results[0].Status)
-	}
-
-	// engram should be UpdateAvailable (1.0.0 < 2.0.0)
-	if results[1].Status != UpdateAvailable {
-		t.Fatalf("engram status = %q, want UpdateAvailable", results[1].Status)
-	}
-}
-
 // TestNoUpdatesPath verifies CheckFiltered returns correct statuses when nothing needs updating.
 func TestNoUpdatesPath(t *testing.T) {
 	mockNoHomebrew(t)
@@ -1971,8 +1160,7 @@ func TestNoUpdatesPath(t *testing.T) {
 		}
 		return mockCmd("false")
 	}
-	// Only engram and gga for this test (skip gentle-ai to avoid dev-build behavior)
-	Tools = []ToolInfo{Tools[1], Tools[2]}
+	Tools = []ToolInfo{Tools[0], Tools[1]}
 
 	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}
 
@@ -2038,15 +1226,12 @@ func TestInstallMethodFieldsOnRegistry(t *testing.T) {
 		}
 	}
 
-	// engram: uses binary download (not go-install) — GoImportPath must be empty.
+	// engram: uses binary download.
 	for _, tool := range Tools {
 		switch tool.Name {
 		case "engram":
 			if tool.InstallMethod != InstallBinary {
 				t.Errorf("engram InstallMethod = %q, want %q", tool.InstallMethod, InstallBinary)
-			}
-			if tool.GoImportPath != "" {
-				t.Errorf("engram GoImportPath should be empty (binary download, not go-install), got %q", tool.GoImportPath)
 			}
 		}
 	}

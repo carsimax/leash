@@ -21,7 +21,8 @@ func RenderUpgradeReport(report UpgradeReport) string {
 
 	// Preamble: explain what upgrade does (binary-only, no install/sync).
 	b.WriteString("  Upgrades managed tool binaries only.\n")
-	b.WriteString("  Agent configs are preserved — no install or sync is performed.\n\n")
+	b.WriteString("  Agent configs are preserved — no install or sync is performed.\n")
+	fmt.Fprintf(&b, "  gentle-ai is updated manually: %s\n\n", update.GentleAIManualUpdateHint)
 
 	if len(report.Results) == 0 {
 		b.WriteString("  No upgrades available. All managed tools are up to date.\n")
@@ -50,8 +51,6 @@ func RenderUpgradeReport(report UpgradeReport) string {
 		case UpgradeSkipped:
 			if r.ManualHint != "" {
 				fmt.Fprintf(&b, "  manual update required: %s\n", r.ManualHint)
-			} else if report.DryRun && r.Method == update.InstallScoop {
-				fmt.Fprintf(&b, "  %s → %s  (dry-run; via scoop; would run: scoop update gentle-ai)\n", r.OldVersion, r.NewVersion)
 			} else if report.DryRun {
 				fmt.Fprintf(&b, "  %s → %s  (dry-run)\n", r.OldVersion, r.NewVersion)
 			} else {

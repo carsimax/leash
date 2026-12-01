@@ -264,17 +264,17 @@ A complete Claude Code uninstall retires the optional orchestrator modules pilot
 
 ### update / upgrade
 
-Check for and install new versions of `gentle-ai` itself. The pre-upgrade backup snapshot covers only the agents recorded in `state.InstalledAgents` (`~/.gentle-ai/state.json`) — not every agent config directory that exists on your machine.
+Check for and install new versions of the managed tools (`engram`, `gga`). `gentle-ai` itself is never downloaded or installed by these commands: update it with `git pull && go build -o gentle-ai ./cmd/gentle-ai`. The pre-upgrade backup snapshot covers only the agents recorded in `state.InstalledAgents` (`~/.gentle-ai/state.json`) — not every agent config directory that exists on your machine.
 
 ```bash
-# Check if a newer version is available
+# Check if newer versions of engram / gga are available
 gentle-ai update
 
-# Upgrade to the latest release (downloads new binary, replaces current)
+# Upgrade engram / gga
 gentle-ai upgrade
 ```
 
-A failed check for one tool does not block results or upgrades for the other managed tools. Both commands show failed checks as `[!!]` and keep the partial-check warning visible; `upgrade` only attempts tools with a confirmed available update. When `update` shows an unknown version as `[??]`, the summary says the update state could not be determined instead of claiming everything is up to date. On beta, an unresolved installed release tag shows the same pinned manual install command in `update` and `upgrade`. If `main` is behind the resolved release, has diverged, or cannot be verified to advance it, neither command recommends replacing the installed binary.
+A failed check for one tool does not block results or upgrades for the other managed tools. Both commands show failed checks as `[!!]` and keep the partial-check warning visible; `upgrade` only attempts tools with a confirmed available update. When `update` shows an unknown version as `[??]`, the summary says the update state could not be determined instead of claiming everything is up to date.
 
 Partial checks return exit code `0` when the remaining work succeeds. If every tool check fails, or an attempted upgrade fails, the command returns a non-zero exit code. `upgrade --dry-run` follows the same check policy without executing upgrades.
 
@@ -285,9 +285,9 @@ If GitHub rate-limits update checks, export `GITHUB_TOKEN` or `GH_TOKEN` before 
 If Homebrew refuses an upgrade from an untrusted tap, trust only the artifact Homebrew names and retry the upgrade:
 
 ```bash
-# Formula tools, for example gentle-ai
-brew trust --formula gentleman-programming/tap/gentle-ai
-brew upgrade gentle-ai
+# Formula tools, for example gga
+brew trust --formula gentleman-programming/tap/gga
+brew upgrade gga
 
 # Cask tools, for example engram
 brew trust --cask gentleman-programming/tap/engram
@@ -296,18 +296,7 @@ brew upgrade engram
 
 If you choose to install several tools from this tap, run `brew trust gentleman-programming/tap` instead. This broader option trusts all current and future formulas, casks, and external commands published in the tap.
 
-**Self-update prompt behavior:**
-
-| Situation | Behavior |
-|-----------|----------|
-| Interactive terminal (TTY) | Always prompts `Apply now? [Y/n]`. Empty Enter accepts. |
-| Non-TTY (CI, pipe, script) | Auto-declines — never hangs. |
-| `GENTLE_AI_YES=1` | Auto-accepts without prompting (for scripted upgrades). This variable is inherited by subprocesses, so scope it to a single invocation when needed (e.g. `GENTLE_AI_YES=1 gentle-ai …`). |
-| `GENTLE_AI_NO_SELF_UPDATE=1` | Skips the self-update check entirely. |
-
-`GENTLE_AI_CONFIRM_UPDATE` was removed. It is now ignored if set.
-
-`GENTLE_AI_SELF_UPDATE_DONE` is an internal loop guard and should not be set manually.
+`gentle-ai` has no self-update: `update` and `upgrade` print `git pull && go build -o gentle-ai ./cmd/gentle-ai` as the way to update it.
 
 ### model assignment
 
@@ -382,7 +371,7 @@ A caller that keeps everything in its own folder sets these variables. Each one 
 | `GENTLE_AI_HOME` | Gentle AI's own state | Replaces `~/.gentle-ai`: `state.json` (and its lock), `managed-assets.manifest.json`, `managed-assets.journal`, `telemetry.json` (and its lock), `backups/`. Install, sync, restore and backup deletion all use it. |
 | `GENTLE_AI_ENGRAM_BIN` | The Engram binary | An existing executable file. Install runs `<file> version` before writing anything, then uses that file for `engram setup` and agent configuration: no `brew`, no download, no `go install`, no PATH or registry change. While it is set, dependency detection runs no `git`, `curl`, `node`, `npm`, `brew` or `go` command and no `npm config get prefix`, because those probes only feed warnings and Engram acquisition. |
 
-Engram's memory data (`~/.engram`) is not moved. Combine these with `GENTLE_AI_NO_SELF_UPDATE=1` so the caller's pinned binary is not replaced.
+Engram's memory data (`~/.engram`) is not moved.
 
 ## CLI Flags (sync)
 
@@ -419,8 +408,8 @@ For both flags, the first value set wins: the CLI flag, then a non-empty env var
 brew install gentleman-programming/tap/gentle-ai
 gentle-ai install --agent claude-code --preset full-gentleman
 
-# After a new release: upgrade + sync
-brew upgrade gentle-ai
+# After pulling new changes: rebuild + sync
+git pull && go build -o gentle-ai ./cmd/gentle-ai
 gentle-ai sync
 
 # Remove only managed persona config from one agent
@@ -439,8 +428,8 @@ see the [update and upgrade guidance](#update--upgrade). Manual upgrades may
 still need this one-time command:
 
 ```bash
-brew trust --formula gentleman-programming/tap/gentle-ai
-brew upgrade gentle-ai
+brew trust --formula gentleman-programming/tap/gga
+brew upgrade gga
 ```
 
 On Linux, if Homebrew reports that Bubblewrap cannot create a rootless sandbox,
@@ -455,7 +444,7 @@ sudo sysctl -w user.max_user_namespaces=28633
 sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 ```
 
-Use `HOMEBREW_NO_SANDBOX_LINUX=1 brew upgrade gentle-ai` only as a final
+Use `HOMEBREW_NO_SANDBOX_LINUX=1 brew upgrade gga` only as a final
 workaround when your distro policy forbids the namespace settings; it disables
 Homebrew's Linux sandbox for that command.
 

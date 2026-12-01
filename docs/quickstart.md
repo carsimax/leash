@@ -50,71 +50,24 @@ when Homebrew is outside PATH.
 
 ### Windows
 
-- Go 1.25.10+, because Windows installs and upgrades through `go install`.
-  Official Windows binaries and the Scoop bucket are temporarily unavailable
-  while publicly trusted Authenticode signing is provisioned, so nothing
-  unsigned is ever fetched. With Go on `PATH`, `gentle-ai upgrade` updates
-  itself automatically by running `go install …/cmd/gentle-ai@vX.Y.Z` pinned to
-  the release tag and verified against the Go checksum database; without Go it
-  fails closed and just prints that command. See [platforms.md](platforms.md).
+- Go 1.25.10+, to build from source. `gentle-ai upgrade` does not update `gentle-ai` itself: run `git pull && go build -o gentle-ai ./cmd/gentle-ai` from your checkout. See [platforms.md](platforms.md).
 
 ```powershell
-# Stable channel: v5.0.0
-go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@v5.0.0
+git clone https://github.com/carsimax/leash.git && cd leash && go build -o gentle-ai ./cmd/gentle-ai
 ```
-
-Go requires the major-version suffix in the module path for major version 2
-and above. The `/v4` module path stays on the v4 line. Until v5.0.0 is
-published, use `go install github.com/gentleman-programming/gentle-ai/v4/cmd/gentle-ai@v4.6.0`.
 
 ## Version Policy
 
-For stable installs, use an exact tag from the [release page](https://github.com/Gentleman-Programming/gentle-ai/releases/latest) with the corresponding module major. Use `@main` only to test unreleased development changes.
+`gentle-ai` is built and updated from a local clone; neither `gentle-ai update` nor `gentle-ai upgrade` touches it.
 
-### Install the stable channel
+### Install from the clone
 
 ```bash
-go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@v5.0.0
+git clone https://github.com/carsimax/leash.git && cd leash && go build -o gentle-ai ./cmd/gentle-ai
 gentle-ai version
 ```
 
-To update a source installation on Linux/macOS, run `gentle-ai upgrade` with Go
-on `PATH`. Source builds without an embedded release key use `go install` pinned
-to the target release, retaining the normal Go checksum database settings.
-Official signed binaries keep minisign-verified downloads; Homebrew-owned
-installations keep Homebrew. If Go is unavailable, the upgrader prints a manual
-source-install command without changing files. After a manual binary update,
-run `gentle-ai sync` to refresh the managed assets.
-
-### Install unreleased development changes
-
-Only use `main` when testing changes that are not part of a release yet:
-
-```bash
-# macOS / Linux
-go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@main
-gentle-ai version
-
-# Windows (PowerShell)
-go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@main
-gentle-ai version
-```
-
-`go install` ignores `GENTLE_AI_CHANNEL`; `gentle-ai` reads it on later runs, where `beta` tracks `main` instead of the latest release. Tools that Homebrew manages keep updating through Homebrew. To update a beta installation later, preserve the beta channel:
-
-```bash
-# macOS / Linux
-GENTLE_AI_CHANNEL=beta gentle-ai upgrade
-
-# Windows (PowerShell)
-$env:GENTLE_AI_CHANNEL="beta"; gentle-ai upgrade
-```
-
-On macOS, Linux, and Windows with Go on `PATH`, `gentle-ai upgrade` can advance the beta binary from `main` and update other managed tools. If the installed binary reports a release version, beta compares that tag’s commit with the checked `main` commit. It skips reinstalling when the commits match and offers an update only when `main` is proven to descend from the tag. A rollback, divergence, or an unavailable comparison leaves the installed binary alone without suggesting an install. If the tag itself cannot be resolved, both `update` and `upgrade` print a manual `go install` command pinned to the checked `main` commit; neither replaces the binary automatically.
-
-> **Go module proxy cache**: `proxy.golang.org` can lag behind new commits on `main` for up to several hours. If manual `go install ...@main` does not update to the newest commit, bypass the cache with `GOPROXY=direct go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@main` (PowerShell: `$env:GOPROXY="direct"; go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@main`).
-
-Use `go install` with an exact tag when you need a reproducible prerelease or stable version.
+To update, run `git pull && go build -o gentle-ai ./cmd/gentle-ai`, then `gentle-ai sync` to refresh the managed assets. Tools that Homebrew manages keep updating through Homebrew. `GENTLE_AI_CHANNEL=beta` only affects how `gentle-ai upgrade` installs `engram`.
 
 ## Run
 

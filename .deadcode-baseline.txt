@@ -39,8 +39,6 @@ internal/components/gga/runtime.go	RuntimeBinDir
 internal/components/mcp/inject.go	context7Args
 internal/components/mutationjournal/journal.go	Journal.Write
 internal/components/persona/inject.go	SetRemoveForTest
-internal/filecoord/lock.go	UnsupportedError.Error
-internal/filecoord/lock.go	UnsupportedError.Unwrap
 internal/installcmd/resolver.go	GitBashPath
 internal/installcmd/resolver.go	ValidateAgentInstallPreflight
 internal/installcmd/resolver.go	validateGoForModuleInstall
@@ -230,7 +228,6 @@ internal/tui/styles/rose.go	parseRose
 internal/tui/styles/rose.go	renderRoseLine
 internal/update/homebrew.go	homebrewPackageInstalledWith
 internal/update/homebrew.go	pathWithinPrefix
-internal/update/upgrade/download.go	downloadBinary
 internal/update/upgrade/executor.go	enumerateFilesInDir
 internal/update/upgrade/homebrew.go	homebrewPackageInstalledWith
 internal/update/upgrade/homebrew.go	pathWithinPrefix

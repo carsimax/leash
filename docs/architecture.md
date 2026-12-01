@@ -38,7 +38,7 @@ internal/
   agents/                  Agent adapters (config strategy per agent)
     <agent>/               One adapter per supported agent; see agents.md
   state/                   Installation state tracking
-  update/                  Self-update + upgrade logic
+  update/                  Update check + engram/gga upgrade logic
     upgrade/               Tool upgrade execution and reporting
   verify/                  Post-apply health checks + reporting
   tui/                     Bubbletea TUI (Rose Pine theme)

@@ -41,7 +41,7 @@ func TestCheckAllWithCooldown_ConcurrentReviewModeDisablePreservesMode(t *testin
 
 	go func() {
 		defer close(actorADone)
-		checkAllWithCooldown(
+		checkAllWithCooldownReport(
 			ctx,
 			"1.0.0",
 			system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
@@ -124,7 +124,7 @@ func TestCheckAllWithCooldown_ContendedPersistenceRejectsReviewModeDisable(t *te
 
 	go func() {
 		defer close(actorADone)
-		checkAllWithCooldown(
+		checkAllWithCooldownReport(
 			ctx,
 			"1.0.0",
 			system.PlatformProfile{OS: "darwin", PackageManager: "brew"},

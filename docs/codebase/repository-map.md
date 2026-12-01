@@ -27,7 +27,7 @@ Use this page when you know what you need to change but not where it belongs.
 | `internal/assets/` | Embedded prompts, skills, personas, commands, and templates. | Runtime-generated user state. |
 | `internal/skillregistry/` | Skill registry scanning, cache behavior, and markdown generation. | Skill authoring rules or component injection. |
 | `internal/state/` | `~/.gentle-ai/state.json` persisted install selections. | Engram memory state. |
-| `internal/update/` | Update checks, self-update, and upgrade support. | Config sync semantics. |
+| `internal/update/` | Update checks and engram/gga upgrade support. | Config sync semantics. |
 | `internal/update/upgrade/` | External tool upgrade execution and upgrade report rendering. | Install planning or component selection. |
 | `internal/verify/` | Readiness checks and rendered reports. | Mutation side effects. |
 | `docs/` | User and maintainer documentation. | Source-of-truth behavior not backed by code. |
