@@ -7,32 +7,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-func TestAllAgentsIncludesPi(t *testing.T) {
-	agents := AllAgents()
-
-	for _, agent := range agents {
-		if agent.ID != model.AgentPi {
-			continue
-		}
-
-		if agent.Name != "Pi" {
-			t.Fatalf("Pi Name = %q, want Pi", agent.Name)
-		}
-
-		if agent.Tier != model.TierFull {
-			t.Fatalf("Pi Tier = %q, want %q", agent.Tier, model.TierFull)
-		}
-
-		if agent.ConfigPath != "~/.pi" {
-			t.Fatalf("Pi ConfigPath = %q, want ~/.pi", agent.ConfigPath)
-		}
-
-		return
-	}
-
-	t.Fatalf("AllAgents() missing %s", model.AgentPi)
-}
-
 func TestAllAgentsIncludesAntigravity(t *testing.T) {
 	agents := AllAgents()
 
@@ -57,12 +31,6 @@ func TestAllAgentsIncludesAntigravity(t *testing.T) {
 	}
 
 	t.Fatalf("AllAgents() missing %s", model.AgentAntigravity)
-}
-
-func TestIsSupportedAgentAcceptsPi(t *testing.T) {
-	if !IsSupportedAgent(model.AgentPi) {
-		t.Fatalf("IsSupportedAgent(%q) = false, want true", model.AgentPi)
-	}
 }
 
 func TestAllAgentsIncludesHermes(t *testing.T) {

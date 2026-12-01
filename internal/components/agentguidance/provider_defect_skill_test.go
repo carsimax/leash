@@ -46,7 +46,7 @@ func providerDefectCarriers(t *testing.T) []model.AgentID {
 	t.Helper()
 	var carriers []model.AgentID
 	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentPi || agent.ID == model.AgentConductor {
+		if agent.ID == model.AgentConductor {
 			continue
 		}
 		for _, capability := range []string{"", "small"} {
@@ -80,11 +80,11 @@ func TestRenderedOrchestratorsKeepOnlyTheProviderDefectStub(t *testing.T) {
 	t.Parallel()
 
 	carriers := providerDefectCarriers(t)
-	// The handoff belongs to the review lifecycle: exactly the non-Pi runtimes
-	// with receipt-driven development carry it.
+	// The handoff belongs to the review lifecycle: exactly the runtimes with
+	// receipt-driven development carry it.
 	var want []model.AgentID
 	for _, agent := range catalog.AllAgents() {
-		if agent.ID != model.AgentPi && model.SupportsReceiptDrivenDevelopment(agent.ID) {
+		if model.SupportsReceiptDrivenDevelopment(agent.ID) {
 			want = append(want, agent.ID)
 		}
 	}

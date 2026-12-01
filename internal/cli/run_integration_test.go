@@ -2,14 +2,11 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -52,24 +49,6 @@ func assertFileNotContains(t *testing.T, path string, unwanted string) {
 	}
 	if strings.Contains(string(body), unwanted) {
 		t.Fatalf("file %q still contains %q; got:\n%s", path, unwanted, string(body))
-	}
-}
-
-// seedLegacyPiMCPAdapter writes the pi-mcp-adapter entries older releases
-// provisioned, so install tests can prove they are retired.
-func seedLegacyPiMCPAdapter(t *testing.T, agentDir string) {
-	t.Helper()
-	files := map[string]string{
-		filepath.Join(agentDir, "settings.json"):       `{"packages":["npm:other@1.0.0","npm:pi-mcp-adapter"]}`,
-		filepath.Join(agentDir, "npm", "package.json"): `{"dependencies":{"left-pad":"^1.0.0","pi-mcp-adapter":"^2.6.0"}}`,
-	}
-	for path, body := range files {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatalf("MkdirAll(%q) error = %v", filepath.Dir(path), err)
-		}
-		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-			t.Fatalf("WriteFile(%q) error = %v", path, err)
-		}
 	}
 }
 
@@ -229,7 +208,7 @@ func TestRunInstallCodexKeepsOldRuntimeFailure(t *testing.T) {
 	}
 }
 
-func TestRunInstallEngramForPiAndOpenCodeProvisionsNativePiAndOpenCodeMCP(t *testing.T) {
+func TestRunInstallEngramForOpenCodeProvisionsMCP(t *testing.T) {
 	home := t.TempDir()
 	restoreHome := osUserHomeDir
 	restoreCommand := runCommand
@@ -249,12 +228,6 @@ func TestRunInstallEngramForPiAndOpenCodeProvisionsNativePiAndOpenCodeMCP(t *tes
 	})
 	t.Cleanup(restorePreflightLookPath)
 
-	seedLegacyPiMCPAdapter(t, filepath.Join(home, ".pi", "agent"))
-	settingsPath := filepath.Join(home, ".pi", "agent", "settings.json")
-	if err := os.WriteFile(settingsPath, []byte(`{"packages":["npm:other@1.0.0","npm:pi-mcp-adapter","npm:gentle-engram","npm:gentle-engram@0.1.16"]}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	var commands []string
 	runCommand = func(name string, args ...string) error {
 		commands = append(commands, strings.Join(append([]string{name}, args...), " "))
@@ -262,7 +235,6 @@ func TestRunInstallEngramForPiAndOpenCodeProvisionsNativePiAndOpenCodeMCP(t *tes
 	}
 
 	result, err := RunInstall([]string{
-		"--agent", "pi",
 		"--agent", "opencode",
 		"--component", "engram",
 	}, system.DetectionResult{})
@@ -273,234 +245,9 @@ func TestRunInstallEngramForPiAndOpenCodeProvisionsNativePiAndOpenCodeMCP(t *tes
 		t.Fatalf("verification ready = false, report = %#v", result.Verify)
 	}
 
-	if _, err := os.Stat(filepath.Join(home, ".pi", "agent", "mcp.json")); !os.IsNotExist(err) {
-		t.Fatalf("native Pi Engram must not create MCP config: %v", err)
-	}
-	assertFileContains(t, filepath.Join(home, ".pi", "agent", "settings.json"), "npm:other@1.0.0")
-	assertFileNotContains(t, filepath.Join(home, ".pi", "agent", "settings.json"), "pi-mcp-adapter")
-	assertFileContains(t, filepath.Join(home, ".pi", "agent", "npm", "package.json"), "left-pad")
-	assertFileNotContains(t, filepath.Join(home, ".pi", "agent", "npm", "package.json"), "pi-mcp-adapter")
 	assertFileContains(t, filepath.Join(home, ".config", "opencode", "opencode.json"), "engram")
-	settingsBytes, err := os.ReadFile(settingsPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var settings struct {
-		Packages []string `json:"packages"`
-	}
-	if err := json.Unmarshal(settingsBytes, &settings); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(settings.Packages, []string{"npm:other@1.0.0", "npm:gentle-engram@0.1.16"}) {
-		t.Fatalf("install did not repair duplicate Engram declarations: %v", settings.Packages)
-	}
-
-	if stringSliceContains(commands, "pi install npm:pi-mcp-adapter") {
-		t.Fatalf("commands still install the retired pi-mcp-adapter; got %v", commands)
-	}
 	if stringSliceContains(commands, engramInitCommandForTest) {
 		t.Fatalf("commands still run redundant Engram init; got %v", commands)
-	}
-}
-
-// TestRunInstallPiExcludePackageSkipsExcludedSource proves an excluded
-// managed Pi package never reaches `pi install` while the rest of the stack
-// still installs.
-func TestRunInstallPiExcludePackageSkipsExcludedSource(t *testing.T) {
-	t.Setenv(PiExcludePackagesEnv, "")
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = func(name string) (string, error) {
-		return filepath.Join(home, "bin", name), nil
-	}
-	restorePreflightLookPath := installcmd.OverrideLookPath(func(name string) (string, error) {
-		return filepath.Join(home, "bin", name), nil
-	})
-	t.Cleanup(restorePreflightLookPath)
-
-	var commands []string
-	runCommand = func(name string, args ...string) error {
-		commands = append(commands, strings.Join(append([]string{name}, args...), " "))
-		return nil
-	}
-
-	if _, err := RunInstall([]string{
-		"--agent", "pi",
-		"--component", "engram",
-		"--pi-exclude-package", "npm:gentle-pi",
-	}, system.DetectionResult{}); err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	if stringSliceContains(commands, "pi install npm:gentle-pi") {
-		t.Fatalf("commands install the excluded npm:gentle-pi; got %v", commands)
-	}
-	for _, want := range []string{"pi install npm:gentle-engram", "pi install npm:pi-web-access", "pi install npm:pi-btw"} {
-		if !stringSliceContains(commands, want) {
-			t.Fatalf("commands missing %q; got %v", want, commands)
-		}
-	}
-}
-
-// TestRunInstallEngramForPiTargetsConfiguredAgentDirectory proves that
-// setting PI_CODING_AGENT_DIR (as gentle-shell does for its isolated Pi home)
-// makes install target that directory instead of the real ~/.pi, and leaves
-// the real ~/.pi untouched.
-func TestRunInstallEngramForPiTargetsConfiguredAgentDirectory(t *testing.T) {
-	home := t.TempDir()
-	// internal/agents/pi.isRealUserHome only honors an absolute
-	// PI_CODING_AGENT_DIR override for the process's actual home directory,
-	// so this test must make home look real for the duration of the test
-	// (osUserHomeDir below only feeds this package's own home resolution,
-	// not pi's os.UserHomeDir() check).
-	t.Setenv("HOME", home)
-	if runtime.GOOS == "windows" {
-		t.Setenv("USERPROFILE", home)
-	}
-	configured := filepath.Join(t.TempDir(), "gentle-shell-home", "agent")
-	t.Setenv("PI_CODING_AGENT_DIR", configured)
-	seedLegacyPiMCPAdapter(t, configured)
-
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = func(name string) (string, error) {
-		return filepath.Join(home, "bin", name), nil
-	}
-	restorePreflightLookPath := installcmd.OverrideLookPath(func(name string) (string, error) {
-		return filepath.Join(home, "bin", name), nil
-	})
-	t.Cleanup(restorePreflightLookPath)
-
-	runCommand = func(name string, args ...string) error {
-		return nil
-	}
-
-	result, err := RunInstall([]string{
-		"--agent", "pi",
-		"--component", "engram",
-	}, system.DetectionResult{})
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false, report = %#v", result.Verify)
-	}
-
-	if _, err := os.Stat(filepath.Join(configured, "mcp.json")); !os.IsNotExist(err) {
-		t.Fatalf("native Pi Engram must not create MCP config: %v", err)
-	}
-	assertFileNotContains(t, filepath.Join(configured, "settings.json"), "pi-mcp-adapter")
-	assertFileNotContains(t, filepath.Join(configured, "npm", "package.json"), "pi-mcp-adapter")
-
-	if _, statErr := os.Stat(filepath.Join(home, ".pi")); !os.IsNotExist(statErr) {
-		t.Fatalf("real home .pi dir stat err = %v, want IsNotExist (install must not touch the real ~/.pi while PI_CODING_AGENT_DIR is set)", statErr)
-	}
-}
-
-// TestExecuteCommandInheritsPiCodingAgentDirForChildProcesses proves that Pi
-// package-install child processes (spawned through executeCommand, the
-// runCommand default) still inherit PI_CODING_AGENT_DIR from the parent
-// process's environment for a non-brew command: commandEnv returns its base
-// (os.Environ()) unchanged whenever the command name is not "brew", so this
-// passthrough is unaffected by executeCommand explicitly building cmd.Env to
-// inject HOMEBREW_NO_AUTO_UPDATE/HOMEBREW_NO_INSTALL_CLEANUP for brew calls
-// (see TestExecuteCommandSetsHomebrewNoAutoUpdateEnvForBrewCommands).
-func TestExecuteCommandInheritsPiCodingAgentDirForChildProcesses(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the child-process probe below runs a POSIX sh one-liner")
-	}
-	restoreStreaming := SetCommandOutputStreaming(false)
-	t.Cleanup(restoreStreaming)
-
-	configured := filepath.Join(t.TempDir(), "gentle-shell-home", "agent")
-	t.Setenv("PI_CODING_AGENT_DIR", configured)
-
-	outFile := filepath.Join(t.TempDir(), "observed-env")
-	if err := executeCommand("sh", "-c", `printf '%s' "$PI_CODING_AGENT_DIR" > "$1"`, "--", outFile); err != nil {
-		t.Fatalf("executeCommand() error = %v", err)
-	}
-
-	got, err := os.ReadFile(outFile)
-	if err != nil {
-		t.Fatalf("ReadFile(observed env) error = %v", err)
-	}
-	if string(got) != configured {
-		t.Fatalf("child process observed PI_CODING_AGENT_DIR = %q, want %q", got, configured)
-	}
-}
-
-// TestAgentInstallStepSkipsMissingNonPiRuntime proves an explicitly selected
-// desktop agent does not block installation or trigger agent acquisition when
-// its runtime is absent.
-func TestAgentInstallStepSkipsMissingNonPiRuntime(t *testing.T) {
-	restoreCommand := runCommand
-	recorder := &commandRecorder{}
-	runCommand = recorder.record
-	t.Cleanup(func() { runCommand = restoreCommand })
-
-	step := agentInstallStep{
-		id:      "agent:vscode-copilot",
-		agent:   model.AgentVSCodeCopilot,
-		homeDir: t.TempDir(),
-	}
-	if err := step.Run(); err != nil {
-		t.Fatalf("agentInstallStep.Run() error = %v, want absent non-Pi runtime to be skipped", err)
-	}
-	if got := recorder.get(); len(got) != 0 {
-		t.Fatalf("commands executed = %v, want none for non-Pi agent", got)
-	}
-}
-
-func TestPiAgentInstallProgressUsesAdapterCommandNames(t *testing.T) {
-	restorePreflightLookPath := installcmd.OverrideLookPath(func(name string) (string, error) { return name, nil })
-	t.Cleanup(restorePreflightLookPath)
-
-	restoreCommand := runCommand
-	t.Cleanup(func() { runCommand = restoreCommand })
-	runCommand = func(string, ...string) error { return nil }
-
-	var events []pipeline.ProgressEvent
-	step := agentInstallStep{
-		id:      "agent:pi",
-		agent:   model.AgentPi,
-		homeDir: t.TempDir(),
-		progress: func(event pipeline.ProgressEvent) {
-			events = append(events, event)
-		},
-	}
-	if err := step.Run(); err != nil {
-		t.Fatalf("agentInstallStep.Run() error = %v", err)
-	}
-
-	wantPackages := []string{"pi install npm:gentle-pi", "pi install npm:gentle-engram", "pi install npm:pi-web-access", "pi install npm:pi-btw"}
-	if len(events) != len(wantPackages)*2 {
-		t.Fatalf("progress events = %d, want %d: %v", len(events), len(wantPackages)*2, events)
-	}
-	for i, commandLabel := range wantPackages {
-		wantID := "agent:pi:" + commandLabel
-		if events[i*2].StepID != wantID || events[i*2].Status != pipeline.StepStatusRunning {
-			t.Fatalf("running event[%d] = %+v, want step %q", i*2, events[i*2], wantID)
-		}
-		if events[i*2+1].StepID != wantID || events[i*2+1].Status != pipeline.StepStatusSucceeded {
-			t.Fatalf("succeeded event[%d] = %+v, want step %q", i*2+1, events[i*2+1], wantID)
-		}
 	}
 }
 
@@ -533,63 +280,6 @@ func TestRunCommandSequenceWithProgressStopsAfterFailedCommand(t *testing.T) {
 	}
 	if events[1].StepID != events[0].StepID || events[1].Status != pipeline.StepStatusFailed || events[1].Err == nil {
 		t.Fatalf("failed event = %+v", events[1])
-	}
-}
-
-func TestPiAgentInstallRunsPackageCommandsWhenPiAlreadyInstalled(t *testing.T) {
-	binDir := t.TempDir()
-	fakePi := filepath.Join(binDir, "pi")
-	if err := os.WriteFile(fakePi, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatalf("WriteFile(fake pi) error = %v", err)
-	}
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	fakeNpm := filepath.Join(binDir, "npm")
-	if err := os.WriteFile(fakeNpm, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatalf("WriteFile(fake npm) error = %v", err)
-	}
-
-	restorePreflightLookPath := installcmd.OverrideLookPath(func(name string) (string, error) {
-		switch name {
-		case "pi":
-			return fakePi, nil
-		case "npm":
-			// Pi's npm-backed package installs still require npm.
-			return fakeNpm, nil
-		default:
-			return "", exec.ErrNotFound
-		}
-	})
-	t.Cleanup(restorePreflightLookPath)
-
-	restoreCommand := runCommand
-	t.Cleanup(func() { runCommand = restoreCommand })
-
-	var commands []string
-	runCommand = func(name string, args ...string) error {
-		commands = append(commands, strings.Join(append([]string{name}, args...), " "))
-		return nil
-	}
-
-	step := agentInstallStep{
-		id:      "agent:pi",
-		agent:   model.AgentPi,
-		homeDir: t.TempDir(),
-	}
-
-	if err := step.Run(); err != nil {
-		t.Fatalf("agentInstallStep.Run() error = %v", err)
-	}
-
-	for _, want := range []string{
-		"pi install npm:gentle-pi",
-		"pi install npm:gentle-engram",
-		"pi install npm:pi-web-access",
-		"pi install npm:pi-btw",
-	} {
-		if !stringSliceContains(commands, want) {
-			t.Fatalf("commands missing %q; got %v", want, commands)
-		}
 	}
 }
 

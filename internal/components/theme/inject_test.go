@@ -14,13 +14,11 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/hermes"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kimi"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/pi"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
 func claudeAdapter() agents.Adapter   { return claude.NewAdapter() }
 func opencodeAdapter() agents.Adapter { return opencode.NewAdapter() }
-func piAdapter() agents.Adapter       { return pi.NewAdapter() }
 
 func TestInjectMergesThemeOverlayIntoAdapterSettings(t *testing.T) {
 	home := t.TempDir()
@@ -160,23 +158,17 @@ func TestInjectLeavesNonJSONNativeSettingsUntouched(t *testing.T) {
 
 // TestInjectSkipsAdapterWithoutGentlemanTheme covers #4775: the overlay selects
 // a theme by name, so it only belongs on adapters that register "gentleman"
-// (Claude Code and OpenCode). Pi ships its own themes (Gentle, Gentleman-Cute,
-// Gentleman-Sexy) through the gentle-pi npm package, so persisting "gentleman"
-// in its settings makes every Pi startup fail to load the theme. Sync still owns
+// (Claude Code and OpenCode). Sync still owns
 // one contract for every adapter: the settings file exists afterwards, so a
 // missing file is created without a theme key while an existing one is left
 // byte-for-byte untouched. Kimi reads TOML settings, which stay untouched too.
 func TestInjectSkipsAdapterWithoutGentlemanTheme(t *testing.T) {
-	t.Setenv("PI_CODING_AGENT_DIR", "")
-	piSeed := "{\n  \"tuiMode\": \"fullscreen\",\n  \"packages\": [\"npm:gentle-pi\"]\n}\n"
 	tests := []struct {
 		name        string
 		adapter     agents.Adapter
 		seed        string
 		wantCreated bool
 	}{
-		{name: "pi json keeps user settings", adapter: piAdapter(), seed: piSeed},
-		{name: "pi json created when missing", adapter: piAdapter(), wantCreated: true},
 		{name: "kimi toml", adapter: kimi.NewAdapter(), seed: "[settings]\ntheme = \"user-theme\"\n"},
 	}
 	for _, tt := range tests {

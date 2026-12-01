@@ -200,7 +200,7 @@ func TestTUIDeduplicatedNativeReviewSnapshotSurvivesPostApplyRollback(t *testing
 				}
 			}
 			t.Cleanup(func() { tuiInstallStagePlan = original })
-			result, orchestrator, _ := ExecuteTUIInstallRecordingCodexServiceTier(home, selection, resolved, system.PlatformProfile{OS: "darwin", Supported: true}, model.OpenCodeBackgroundAuto, "", nil)
+			result, orchestrator, _ := ExecuteTUIInstallRecordingCodexServiceTier(home, selection, resolved, system.PlatformProfile{OS: "darwin", Supported: true}, model.OpenCodeBackgroundAuto, nil)
 			if result.Err != nil {
 				t.Fatalf("apply: %v", result.Err)
 			}
@@ -327,38 +327,6 @@ func TestNativeReviewPreservedAction(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestComponentPathsGlobalOpenClawAndPiPersonaMatchBackup(t *testing.T) {
-	home, workspace := t.TempDir(), t.TempDir()
-	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentOpenClaw, model.AgentPi},
-		Components: []model.ComponentID{model.ComponentPersona, model.ComponentEngram, model.ComponentSDD, model.ComponentSkills},
-		Persona:    model.PersonaGentleman, Skills: []model.SkillID{model.SkillGoTesting},
-	}
-	adapters := resolveAdapters(selection.Agents)
-	targets, err := backupTargets(home, workspace, ScopeGlobal, selection, planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: selection.Components})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, component := range selection.Components {
-		paths := componentPathsWithWorkspaceScoped(home, workspace, ScopeGlobal, selection, adapters, component)
-		for _, path := range paths {
-			if !strings.HasPrefix(path, home+string(filepath.Separator)) || !containsPath(targets, path) {
-				t.Errorf("%s verification path %q must be at home and backed up", component, path)
-			}
-		}
-	}
-	for _, path := range targets {
-		if strings.HasPrefix(path, workspace+string(filepath.Separator)) {
-			t.Errorf("backup escaped global scope: %s", path)
-		}
-	}
-	for _, relative := range []string{"AGENTS.md", "SOUL.md", ".openclaw/openclaw.json", ".openclaw/skills/go-testing/SKILL.md", ".pi/gentle-ai/persona.json"} {
-		if !containsPath(targets, filepath.Join(home, relative)) {
-			t.Errorf("backup missing %s", relative)
-		}
 	}
 }
 
@@ -541,74 +509,6 @@ func TestComponentPathsWorkspaceScopedOpenCodeSDDUsesWorkspaceManagedPaths(t *te
 	}
 	if containsPath(paths, filepath.Join(home, ".config", "opencode", "skills", "go-testing", "SKILL.md")) {
 		t.Fatalf("home skill leaked: %v", paths)
-	}
-}
-
-func TestComponentPathsPiPersonaUsesResolvedScopePath(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentPi})
-	selection := model.Selection{Persona: model.PersonaNeutral}
-
-	global := componentPathsWithWorkspaceScoped(home, workspace, ScopeGlobal, selection, adapters, model.ComponentPersona)
-	if !containsPath(global, filepath.Join(home, ".pi", "gentle-ai", "persona.json")) {
-		t.Fatalf("global Pi persona paths = %v, missing home-scoped config", global)
-	}
-	if containsPath(global, filepath.Join(workspace, ".pi", "gentle-ai", "persona.json")) {
-		t.Fatalf("global Pi persona paths = %v, includes active workspace config", global)
-	}
-
-	workspacePaths := componentPathsWithWorkspaceScoped(home, workspace, ScopeWorkspace, selection, adapters, model.ComponentPersona)
-	if !containsPath(workspacePaths, filepath.Join(workspace, ".pi", "gentle-ai", "persona.json")) {
-		t.Fatalf("workspace Pi persona paths = %v, missing workspace-scoped config", workspacePaths)
-	}
-	if containsPath(workspacePaths, filepath.Join(home, ".pi", "gentle-ai", "persona.json")) {
-		t.Fatalf("workspace Pi persona paths = %v, unexpectedly contains home config", workspacePaths)
-	}
-
-	custom := componentPathsWithWorkspaceScoped(home, workspace, ScopeWorkspace, model.Selection{Persona: model.PersonaCustom}, adapters, model.ComponentPersona)
-	if len(custom) != 0 {
-		t.Fatalf("custom Pi persona paths = %v, want none", custom)
-	}
-}
-
-func TestInstallPiPersonaWritesManagedScopePaths(t *testing.T) {
-	for _, tt := range []struct {
-		name  string
-		scope InstallScope
-	}{
-		{name: "global", scope: ScopeGlobal},
-		{name: "workspace", scope: ScopeWorkspace},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			home := t.TempDir()
-			workspace := t.TempDir()
-			root, other := home, workspace
-			if tt.scope == ScopeWorkspace {
-				root, other = workspace, home
-			}
-
-			step := componentApplyStep{
-				component:    model.ComponentPersona,
-				homeDir:      home,
-				workspaceDir: workspace,
-				scope:        tt.scope,
-				agents:       []model.AgentID{model.AgentPi},
-				selection:    model.Selection{Persona: model.PersonaNeutral},
-			}
-			if err := step.Run(); err != nil {
-				t.Fatalf("componentApplyStep.Run() error = %v", err)
-			}
-
-			want := filepath.Join(root, ".pi", "gentle-ai", "persona.json")
-			if _, err := os.Stat(want); err != nil {
-				t.Fatalf("Pi persona config %q was not written: %v", want, err)
-			}
-			unwanted := filepath.Join(other, ".pi", "gentle-ai", "persona.json")
-			if _, err := os.Stat(unwanted); !os.IsNotExist(err) {
-				t.Fatalf("workspace-scoped Pi persona config %q was written outside scope; stat err = %v", unwanted, err)
-			}
-		})
 	}
 }
 
@@ -1105,15 +1005,11 @@ func newTestInstallRuntime(t *testing.T, home string, selection model.Selection)
 }
 
 // runInstallInjectionSteps executes the staged apply steps that write managed
-// assets. Agent installation steps are skipped because they shell out to real
-// package managers, which is unrelated to what these tests assert.
+// assets.
 func runInstallInjectionSteps(t *testing.T, rt *installRuntime) {
 	t.Helper()
 
 	for _, step := range rt.stagePlan().Apply {
-		if _, isAgentInstall := step.(agentInstallStep); isAgentInstall {
-			continue
-		}
 		if err := step.Run(); err != nil {
 			t.Fatalf("Run(%s) error = %v", step.ID(), err)
 		}
@@ -1175,28 +1071,6 @@ func openCodeOrchestratorPrompt(t *testing.T, home string) string {
 		t.Fatalf("decode OpenCode settings error = %v", err)
 	}
 	return settings.Agent[opencodedefault.ManagedAgent].Prompt
-}
-
-func TestRemoteAuthorizationLeavesPiPackagePromptUntouched(t *testing.T) {
-	home := t.TempDir()
-	path := systemPromptFileFor(t, home, model.AgentPi)
-	const personal = "Package-owned Pi instructions\n"
-	mustWriteFile(t, path, []byte(personal))
-	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, model.Selection{Agents: []model.AgentID{model.AgentPi}}))
-	runSyncInjectionSteps(t, home, model.Selection{Agents: []model.AgentID{model.AgentPi}})
-	if readTextFile(t, path) != personal {
-		t.Fatal("install/sync modified Pi's package-owned primary carrier")
-	}
-}
-
-func TestInstallRoutingCleanupRetiresPiPrompt(t *testing.T) {
-	home := t.TempDir()
-	path := systemPromptFileFor(t, home, model.AgentPi)
-	mustWriteFile(t, path, []byte("user\n<!-- gentle-ai:agent-routing -->\nstale\n<!-- /gentle-ai:agent-routing -->\n"))
-	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, model.Selection{Agents: []model.AgentID{model.AgentPi}}))
-	if got := readTextFile(t, path); strings.Contains(got, "gentle-ai:agent-routing") || !strings.Contains(got, "user") {
-		t.Fatalf("install Pi cleanup = %q", got)
-	}
 }
 
 func TestInstallRemoteAuthorizationIndependentOfComponents(t *testing.T) {
@@ -1523,37 +1397,6 @@ func TestRoutingLegacyTriggerCleanupTargetsSelectedOpenCodeSettings(t *testing.T
 	}
 }
 
-// TestAgentRoutingGuidanceStepRetiresPiManagedBlocks covers issue #3508: Pi
-// owns APPEND_SYSTEM.md, so routing never injects a new block but does remove
-// the paired stale block an older gentle-ai release wrote.
-func TestAgentRoutingGuidanceStepRetiresPiManagedBlocks(t *testing.T) {
-	home := t.TempDir()
-	promptPath := systemPromptFileFor(t, home, model.AgentPi)
-	existing := "user text before\n" +
-		"\n" +
-		"<!-- gentle-ai:agent-routing -->\n" +
-		"stale routing body\n" +
-		"<!-- /gentle-ai:agent-routing -->\n" +
-		"\n" +
-		"user text after\n"
-	mustWriteFile(t, promptPath, []byte(existing))
-
-	step := agentRoutingGuidanceStep{
-		id:      "agent-guidance:" + string(model.AgentPi),
-		agent:   model.AgentPi,
-		homeDir: home,
-		scope:   ScopeGlobal,
-	}
-	if err := step.Run(); err != nil {
-		t.Fatalf("Run() error = %v", err)
-	}
-
-	got := readTextFile(t, promptPath)
-	if strings.Contains(got, "gentle-ai:agent-routing") || !strings.Contains(got, "user text before") || !strings.Contains(got, "user text after") {
-		t.Fatalf("Pi routing cleanup = %q, want only user content", got)
-	}
-}
-
 func TestRoutingGuidancePathsWorkspaceScopeReportOrchestratorPromptAgentsAtHome(t *testing.T) {
 	home := t.TempDir()
 	workspace := t.TempDir()
@@ -1582,25 +1425,6 @@ func TestRoutingGuidancePathsWorkspaceScopeReportOrchestratorPromptAgentsAtHome(
 	claudePrompt := systemPromptFileFor(t, workspace, model.AgentClaudeCode)
 	if !containsPath(paths, claudePrompt) {
 		t.Fatalf("routingGuidancePaths(workspace) lost the workspace-scoped path %q for prompt-file agents\npaths=%v", claudePrompt, paths)
-	}
-}
-
-// TestRoutingGuidancePathsExcludesAgentsWithoutSystemPrompt covers issue
-// #4063: routing injection does not own Pi's APPEND_SYSTEM.md; cleanup backup
-// coverage is asserted separately.
-func TestRoutingGuidancePathsExcludesAgentsWithoutSystemPrompt(t *testing.T) {
-	home := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentPi, model.AgentClaudeCode})
-
-	paths := routingGuidancePaths(home, "", ScopeGlobal, adapters)
-
-	piPrompt := systemPromptFileFor(t, home, model.AgentPi)
-	if containsPath(paths, piPrompt) {
-		t.Fatalf("routingGuidancePaths() listed Pi's system prompt %q, a file the step no longer writes\npaths=%v", piPrompt, paths)
-	}
-	claudePrompt := systemPromptFileFor(t, home, model.AgentClaudeCode)
-	if !containsPath(paths, claudePrompt) {
-		t.Fatalf("routingGuidancePaths() lost Claude Code's prompt path %q\npaths=%v", claudePrompt, paths)
 	}
 }
 
@@ -1656,18 +1480,6 @@ func TestBackupTargetsIncludeRoutingGuidancePathsWithoutAnyComponent(t *testing.
 		if !containsPath(targets, path) {
 			t.Fatalf("backupTargets missing routing guidance path %q\ntargets = %v", path, targets)
 		}
-	}
-}
-
-func TestBackupTargetsIncludePiPromptForRoutingCleanup(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentPi}}
-	targets, err := backupTargets(home, "", ScopeGlobal, selection, planner.ResolvedPlan{Agents: selection.Agents})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := systemPromptFileFor(t, home, model.AgentPi); !containsPath(targets, want) {
-		t.Fatalf("backup targets = %v, missing Pi cleanup path %q", targets, want)
 	}
 }
 

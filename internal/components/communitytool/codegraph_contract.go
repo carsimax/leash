@@ -46,7 +46,6 @@ var codeGraphCompatibilityTable = map[model.AgentID]codeGraphCompatibility{
 	model.AgentQwenCode:      excludedCompatibility(model.AgentQwenCode),
 	model.AgentKiroIDE:       nativeCompatibility(model.AgentKiroIDE, "kiro"),
 	model.AgentOpenClaw:      excludedCompatibility(model.AgentOpenClaw),
-	model.AgentPi:            reconciledCompatibility(model.AgentPi, ""),
 	model.AgentTrae:          excludedCompatibility(model.AgentTrae),
 	model.AgentHermes:        nativeCompatibility(model.AgentHermes, "hermes"),
 	// Conductor is detection/catalog-only and inherits Claude Code
@@ -84,7 +83,7 @@ func isCodeGraphCompatibleAgent(id model.AgentID) bool {
 
 func codeGraphOwnedPaths(homeDir string, adapter agents.Adapter) []string {
 	paths := codeGraphToolWiringPaths(homeDir, adapter)
-	if adapter.SupportsSystemPrompt() && adapter.Agent() != model.AgentPi {
+	if adapter.SupportsSystemPrompt() {
 		paths = append(paths, adapter.SystemPromptFile(homeDir))
 	}
 	return paths

@@ -25,7 +25,6 @@ func TestRunDoctor_AgentConfigDirectories(t *testing.T) {
 		{"cursor", ".cursor"},
 		{"windsurf", ".codeium/windsurf"},
 		{"codex", ".codex"},
-		{"pi", ".pi"},
 		{"gemini-cli", ".gemini"},
 		{"kilocode", ".config/kilo"},
 		{"vscode-copilot", ".copilot"},
@@ -83,7 +82,7 @@ func TestRunDoctor_AgentConfigSpecialCases(t *testing.T) {
 		{"antigravity legacy root", `{"installed_agents":["antigravity"]}`, "  [ok]  state:json                     state file OK — 1 agent(s) installed: antigravity", []string{".gemini/antigravity"}},
 		{"conductor detection only", `{"installed_agents":["conductor"]}`, "  [ok]  state:json                     state file OK — 1 agent(s) installed: conductor", nil},
 		{"unknown", `{"installed_agents":["future-agent"]}`, "  [!!]  state:json                     state lists unrecognized agent IDs: future-agent; inspect or repair the state file, then re-run 'gentle-ai doctor'", nil},
-		{"unknown and missing", `{"installed_agents":["future-agent","pi"]}`, "  [!!]  state:json                     state lists unrecognized agent IDs: future-agent; inspect or repair the state file, then re-run 'gentle-ai doctor'; config dirs are missing: pi", nil},
+		{"unknown and missing", `{"installed_agents":["future-agent","windsurf"]}`, "  [!!]  state:json                     state lists unrecognized agent IDs: future-agent; inspect or repair the state file, then re-run 'gentle-ai doctor'; config dirs are missing: windsurf", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

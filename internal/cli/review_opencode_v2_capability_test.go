@@ -68,7 +68,6 @@ func TestOpenCode241RefusesBeforeReviewDispatch(t *testing.T) {
 	writeReviewStartCandidate(t, repo, "tracked.txt", "candidate\n", 0o644)
 	probes := stubOpenCodeRuntimeProbeSequence(t, "  OpenCode v2.4.1\n", "2.4.2")
 	t.Setenv(openCodeRelayContractEnvironment, openCodeRelayContractV2)
-	t.Setenv(reviewPiHostRelayContractEnvironment, "")
 	const wantCause = "OpenCode 2.4.1 does not return completed foreground reviewer Tasks for immutable receipt review. Switch to a compatible OpenCode release (for example, 2.0.19 with the managed V2 relay plugin) and rerun."
 	const wantMessage = "The active runtime cannot provide immutable receipt-review transport; to keep working without receipt review here, run `gentle-ai review mode disable --scope clone --cwd <repo>`."
 	const wantCode = "immutable_review_transport_unsupported"
@@ -125,7 +124,6 @@ func TestOpenCode241RefusesBeforeReviewDispatch(t *testing.T) {
 
 func TestOpenCode241KeepsBoundManualRecovery(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, "")
 	repo := initReviewCLIRepo(t)
 	writeReviewStartCandidate(t, repo, "tracked.txt", "candidate\n", 0o644)
 	started := startFacadeReviewForRuntime(t, repo, model.AgentOpenCode)
@@ -148,7 +146,6 @@ func TestOpenCode241RefusesPendingBoundRoleDispatch(t *testing.T) {
 		{"targeted-validator", "targeted_validation_required", "review-validator", "review/capture-validation", reviewtransaction.StateApproved},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			t.Setenv(reviewPiHostRelayContractEnvironment, "")
 			stubOpenCodeRuntimeProbeSequence(t, "2.0.19")
 			t.Setenv(openCodeRelayContractEnvironment, openCodeRelayContractV2)
 			var repo, lineage string

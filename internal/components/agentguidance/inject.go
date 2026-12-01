@@ -97,7 +97,7 @@ type RoutingOptions struct {
 // land the guidance in a scope the agent never loads, or inside a template its
 // own installer rewrites from an embedded asset on the next sync.
 //
-// Every non-Pi runtime also receives its orchestrator instructions as a second
+// Every runtime also receives its orchestrator instructions as a second
 // managed section placed ahead of routing (see RenderOrchestrator); a v3.7.0
 // sdd-orchestrator block is converted in place so exactly one remains.
 //
@@ -142,7 +142,7 @@ func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options Rou
 
 	// The orchestrator travels with routing into the same always-loaded scope
 	// and the same write, so the two can never land in different files or be
-	// half-applied. Pi is the only runtime without one: Gentle Shell owns it.
+	// half-applied.
 	// With Claude global modules that scope receives the core, which keeps
 	// every critical policy, and the modules it points at.
 	var orchestrator string
@@ -155,7 +155,7 @@ func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options Rou
 			return Result{}, err
 		}
 		orchestrator, modules = bundle.core, bundle.modules
-	case agent != model.AgentPi:
+	default:
 		orchestrator, err = RenderOrchestratorWithSource(agent, options.ReviewContract, options.OrchestratorCapability)
 		if err != nil {
 			return Result{}, err

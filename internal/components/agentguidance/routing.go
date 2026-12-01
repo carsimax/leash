@@ -47,7 +47,7 @@ const resolveUncertaintyStep = "3. **Resolve uncertainty.** Recommend optional r
 // Every ODD Close puts the end-of-turn condition before the report format and
 // shares the continuity canon. Obstacles do not end authorized work while a
 // permitted route remains. The same failed-check guidance precedes the one-run
-// quick-check rule in Pi's Close and in the installed Native Checking Contract.
+// quick-check rule in the installed Native Checking Contract.
 const (
 	closeOpening               = "7. **Close.** Close only when no runnable authorized step remains. Then report the verified outcome, every failed, skipped, or pending check, and the next step. "
 	continueAuthorizedWorkRule = "Run authorized in-scope steps. Work through failures with a permitted route. A pending child is a wait: completion resumes the turn without asking. Only a real human decision, explicit user stop, denial, missing consent, exhausted limit, or failure without a permitted route stops only affected work."
@@ -62,24 +62,6 @@ const (
 	continuityCanon = continueAuthorizedWorkRule + " " + trackedTaskRule + " " + missingProofRule + " " + noSelfRepromptRule
 )
 
-// piODDSteps are the ODD protocol steps, phase reporting, and resume lines of
-// Pi. Gentle Shell owns Pi's prompt and adds its own clauses to the canon (the
-// visible `todo` projection, routing through its orchestrator's Mechanisms, the
-// phase label, and its asset pointers); gentle-ai renders them here so Gentle
-// Shell consumes them from the provider contract bundle instead of adapting
-// the canon by hand.
-const piODDSteps = "" +
-	"1. **Authorize.** Investigation, explanation, review, comparison, and proposal-only requests stay read-only: no writer, apply, or implementation artifacts. Ambiguous or conditional change intent (unclear whether a change is authorized at all) gets one clarification; stop and wait. A user saying they may stop you or resume later asks for notes and separate commits, not a stop.\n" +
-	"2. **Explore.** Explore existing code and requirements first, proportionately to the request, before proposing or writing anything. Do not delegate exploration of files you will read anyway to work inline; explore only for a map you need to decide or route.\n" +
-	resolveUncertaintyStep +
-	"4. **Classify.** Size the task by the orchestrator's Task Size section; its criteria and resume test alone decide small or large, and small work follows its small path.\n" +
-	"5. **Track before the first write.** For large authorized implementation, create `odd/tasks/<feature-name>.md` and its Engram mirror `odd/<feature-name>/tasks` automatically, then create or rebuild the visible `todo` list from the reconciled feature tasks, all before the first source write and without asking permission for tasks or storage. Tell the user in one line which feature document was created and how many tasks it holds. The document is the specification subagents read, in this order: a two- or three-line header; `## Specs` with numbered `S#` that quote the user's exact strings, error messages, and examples verbatim, never summarized and never adding unrequested requirements; `## Tasks` with one line per task (ID, linked `S#`, route, commit); `## Log` last, where `L1` is the user's original request verbatim and later user corrections, evidence, and decisions are appended. A requirement change appends its verbatim Log entry, rewrites only the affected `S#`, and reopens only its task.\n" +
-	"6. **Implement task by task.** Hand off by reference, never by paraphrase: name the document, task, and specs (for example `Spec: odd/tasks/<feature>.md, T2, S3-S4`), tell workers to read until `## Log`, and ask which `S#` were covered. Without a feature document, include the user's request verbatim. Verify reads the whole document, runs the spec's examples the parent authorized, against isolated state when they mutate data, and returns a verdict per `S#`. When the user reports a failure, reproduce it before deciding it already works. Each test asserts every observable effect of the rule it covers (exit code, exact stdout and stderr, and that rejected input leaves stored data and counters unchanged), covers the cases the rule itself names (its examples, boundaries, and errors), and checks through the public interface, never internal storage. When you add or change a command, option, or message, update the help text and docs that describe it. Route each task through the orchestrator's Mechanisms, honoring its delegation triggers when their conditions truly hold, with applicable test-first development and checks. No trigger holds by default and, when in doubt, work inline; executing past a fired trigger inline is a routing defect even if the work succeeds. Check an item off only after its outcome and checks were observed; mirror the file and project the visible `todo` at each task transition. Commit work units in reviewable slices of about 400 authored changed lines on the feature branch (branch first when on the default branch), with tests and docs alongside the behavior and a Conventional Commit message; a unit whose Risk line names a high-risk item gets its own commit so native review can take it alone, and the last slice closes the feature. Record the commit that holds each task in the feature document as evidence. Work-unit commits on the feature branch are part of authorized large ODD implementation; push, pull request creation, and merge remain the user's decisions.\n" +
-	closeOpening + "Before writing `Risk: none`, check whether your diff changes code that existing behavior the request did not mention also uses (shared options, parsers, helpers); if it does, that is item 3. A failed check is diagnosed, fixed and rerun within its limits. An applicable quick check runs once; an unavailable verifier or subagent is reported as unavailable, never retried or escalated into extra ceremony. " + continuityCanon + " Hedged wording is not a stop. The native review candidate is a work-unit commit or a PR slice, never a TODO checkbox and never the accumulated feature branch; native review runs only under the user-owned RDD switch.\n" +
-	"\n" +
-	"Phase reporting: the Gentle Shell prompt label is inferred automatically from the primary session's tool activity (reads show `exploring`, edits `implementing`, test runs `checking`, user questions `deciding`). `gentle_odd_phase` is an optional refinement for phases tools cannot show (`authorizing`, `researching`, `deciding`, `closing`), never a per-phase obligation: call it from the primary session only when its ODD phase actually changes, never per tool call or on a fixed cadence. It drives the Gentle Shell prompt label only.\n\n" +
-	"Resume an interrupted feature with `mem_context`, then project- and feature-scoped `mem_search`, then `mem_get_observation` for the full document, then the task file itself; reconcile before continuing the next unfinished task. Detail for steps 3–7: `orchestrator-delegation.md` and `orchestrator-memory.md`.\n\n"
-
 // RenderRouting projects the canonical implementation-routing facts of one
 // supported adapter into its guidance block.
 //
@@ -90,8 +72,6 @@ const piODDSteps = "" +
 // Receipt-driven development clauses (native review, its assessment, and its
 // user-owned switch) reach only runtimes in model.SupportsReceiptDrivenDevelopment;
 // every other runtime receives the same ODD protocol with ordinary verification.
-// Pi receives Gentle Shell's own ODD steps (piODDSteps) in place of the
-// canonical ones; the rest of its block is canonical.
 func RenderRouting(agent model.AgentID) (string, error) {
 	manifest, err := capabilitymanifest.ForAgent(agent)
 	if err != nil {
@@ -104,29 +84,25 @@ func RenderRouting(agent model.AgentID) (string, error) {
 	output.WriteString("## Implementation Routing\n\n")
 	output.WriteString("Organic Driven Development (ODD) is the predefined workflow of this orchestrator. Every request enters it, on every runtime, without the user asking for a workflow, a plan, or task tracking. Never describe this workflow only when asked about it: run it.\n\n")
 	output.WriteString("### ODD protocol (MANDATORY, in this order, on every request)\n\n")
-	if agent == model.AgentPi {
-		output.WriteString(piODDSteps)
-	} else {
-		output.WriteString("1. **Authorize.** First establish whether the requested outcome explicitly authorizes a change. Investigation, explanation, review, audit, comparison, and solution-proposal or planning-only requests are read-only unless the user explicitly requests implementation or another mutation.\n")
-		output.WriteString("   - Read-only work may inspect, explain, compare, and recommend, but must not write or edit files, delegate a writer, invoke apply, or create implementation artifacts.\n")
-		output.WriteString("   - If change intent is ambiguous or conditional, ask one clarification and remain read-only until answered.\n")
-		output.WriteString("2. **Explore.** Explore the existing code and requirements first, proportionately to the request, before proposing or writing anything. Explore only for a map you need to decide or route, never to read files you will read anyway before writing inline.\n")
-		output.WriteString(resolveUncertaintyStep)
-		output.WriteString("4. **Classify.** Size the task by the Task Size section below: small when understood, risk is contained, and the work could be resumed from the original request and `git diff` alone; large only when that resume test fails. Never classify by counting files, commands, tests, fixes, or a requested todo list. Small work stays inline and creates no durable task artifacts.\n")
-		output.WriteString("5. **Track before the first write.** For large authorized implementation, create `odd/tasks/<feature-name>.md` and its Engram mirror `odd/<feature-name>/tasks` automatically, before the first source write, without asking permission for tasks or storage. Tell the user in one line which feature document was created and how many tasks it holds. The document is the specification subagents read, in this order: a two- or three-line header; `## Specs` with numbered `S#` that quote the user's exact strings, error messages, and examples verbatim, never summarized and never adding unrequested requirements; `## Tasks` with one line per task (ID, linked `S#`, route, commit); `## Log` last, where `L1` is the user's original request verbatim and later user corrections, evidence, and decisions are appended. A requirement change appends its verbatim Log entry, rewrites only the affected `S#`, and reopens only its task.\n")
-		sliceReviewer := "verification"
-		if rdd {
-			sliceReviewer = "native review"
-		}
-		output.WriteString("6. **Implement task by task.** Hand off by reference, never by paraphrase: name the document, task, and specs (for example `Spec: odd/tasks/<feature>.md, T2, S3-S4`), tell workers to read until `## Log`, and ask which `S#` were covered. Without a feature document, include the user's request verbatim. Verify reads the whole document, runs the spec's examples the parent authorized, against isolated state when they mutate data, and returns a verdict per `S#`. When the user reports a failure, reproduce it before deciding it already works. Each test asserts every observable effect of the rule (output, exit code, persisted data), covers the cases the rule itself names, and goes through the public interface. When you add or change a command, option, or message, update the help text and docs. Route each task through the smallest useful topology below, honoring its delegation triggers when their conditions truly hold, with the default applicable test-first policy and proportional checks. Check an item off only after its outcome and checks were observed; mirror the file at each task transition. Commit work units in reviewable slices of about 400 authored changed lines on the feature branch (branch first when on the default branch), with tests and docs alongside the behavior and a Conventional Commit message; a unit whose Risk line names a high-risk item gets its own commit so " + sliceReviewer + " can take it alone, and the last slice closes the feature. Record the commit that holds each task in the feature document as evidence. Work-unit commits on the feature branch are part of authorized large ODD implementation; push, pull request creation, and merge remain the user's decisions under ordinary repository policy.\n")
-		closeGate := closeOpening + "Hedged wording is not a stop: a user saying they may stop you or resume later asks for notes and separate commits. " + continuityCanon
-		if rdd {
-			output.WriteString(closeGate + " The native review candidate is a work-unit commit or a PR slice, never a TODO checkbox and never the accumulated feature branch; native review runs only under the user-owned receipt-driven development switch.\n\n")
-		} else {
-			output.WriteString(closeGate + " Verification covers a work-unit commit or a PR slice, never a TODO checkbox and never the accumulated feature branch.\n\n")
-		}
-		output.WriteString("Resume an interrupted feature with `mem_context`, then project- and feature-scoped `mem_search`, then `mem_get_observation` for the full document, then the task file itself; reconcile before continuing the next unfinished task.\n\n")
+	output.WriteString("1. **Authorize.** First establish whether the requested outcome explicitly authorizes a change. Investigation, explanation, review, audit, comparison, and solution-proposal or planning-only requests are read-only unless the user explicitly requests implementation or another mutation.\n")
+	output.WriteString("   - Read-only work may inspect, explain, compare, and recommend, but must not write or edit files, delegate a writer, invoke apply, or create implementation artifacts.\n")
+	output.WriteString("   - If change intent is ambiguous or conditional, ask one clarification and remain read-only until answered.\n")
+	output.WriteString("2. **Explore.** Explore the existing code and requirements first, proportionately to the request, before proposing or writing anything. Explore only for a map you need to decide or route, never to read files you will read anyway before writing inline.\n")
+	output.WriteString(resolveUncertaintyStep)
+	output.WriteString("4. **Classify.** Size the task by the Task Size section below: small when understood, risk is contained, and the work could be resumed from the original request and `git diff` alone; large only when that resume test fails. Never classify by counting files, commands, tests, fixes, or a requested todo list. Small work stays inline and creates no durable task artifacts.\n")
+	output.WriteString("5. **Track before the first write.** For large authorized implementation, create `odd/tasks/<feature-name>.md` and its Engram mirror `odd/<feature-name>/tasks` automatically, before the first source write, without asking permission for tasks or storage. Tell the user in one line which feature document was created and how many tasks it holds. The document is the specification subagents read, in this order: a two- or three-line header; `## Specs` with numbered `S#` that quote the user's exact strings, error messages, and examples verbatim, never summarized and never adding unrequested requirements; `## Tasks` with one line per task (ID, linked `S#`, route, commit); `## Log` last, where `L1` is the user's original request verbatim and later user corrections, evidence, and decisions are appended. A requirement change appends its verbatim Log entry, rewrites only the affected `S#`, and reopens only its task.\n")
+	sliceReviewer := "verification"
+	if rdd {
+		sliceReviewer = "native review"
 	}
+	output.WriteString("6. **Implement task by task.** Hand off by reference, never by paraphrase: name the document, task, and specs (for example `Spec: odd/tasks/<feature>.md, T2, S3-S4`), tell workers to read until `## Log`, and ask which `S#` were covered. Without a feature document, include the user's request verbatim. Verify reads the whole document, runs the spec's examples the parent authorized, against isolated state when they mutate data, and returns a verdict per `S#`. When the user reports a failure, reproduce it before deciding it already works. Each test asserts every observable effect of the rule (output, exit code, persisted data), covers the cases the rule itself names, and goes through the public interface. When you add or change a command, option, or message, update the help text and docs. Route each task through the smallest useful topology below, honoring its delegation triggers when their conditions truly hold, with the default applicable test-first policy and proportional checks. Check an item off only after its outcome and checks were observed; mirror the file at each task transition. Commit work units in reviewable slices of about 400 authored changed lines on the feature branch (branch first when on the default branch), with tests and docs alongside the behavior and a Conventional Commit message; a unit whose Risk line names a high-risk item gets its own commit so " + sliceReviewer + " can take it alone, and the last slice closes the feature. Record the commit that holds each task in the feature document as evidence. Work-unit commits on the feature branch are part of authorized large ODD implementation; push, pull request creation, and merge remain the user's decisions under ordinary repository policy.\n")
+	closeGate := closeOpening + "Hedged wording is not a stop: a user saying they may stop you or resume later asks for notes and separate commits. " + continuityCanon
+	if rdd {
+		output.WriteString(closeGate + " The native review candidate is a work-unit commit or a PR slice, never a TODO checkbox and never the accumulated feature branch; native review runs only under the user-owned receipt-driven development switch.\n\n")
+	} else {
+		output.WriteString(closeGate + " Verification covers a work-unit commit or a PR slice, never a TODO checkbox and never the accumulated feature branch.\n\n")
+	}
+	output.WriteString("Resume an interrupted feature with `mem_context`, then project- and feature-scoped `mem_search`, then `mem_get_observation` for the full document, then the task file itself; reconcile before continuing the next unfinished task.\n\n")
 	output.WriteString("### Task Size\n\n")
 	output.WriteString("A task is **small** when all three hold:\n\n")
 	_, _ = fmt.Fprintf(&output, "1. **Understood**: the outcome is specified, what and where to change is known, and no product or design decision is open; prove it within one bounded read batch (at most %d calls, approximately %dk tokens).\n", routing.DirectInline.MaxEvidenceCalls, routing.DirectInline.ApproxEvidenceTokens/1000)
@@ -149,18 +125,9 @@ func RenderRouting(agent model.AgentID) (string, error) {
 		routing.DirectInline.MaxEvidenceCalls,
 		routing.DirectInline.ApproxEvidenceTokens/1000,
 	)
-	// Pi measures exploration and the context backstop (Gentle Shell
-	// lib/exploration-budget.ts and lib/context-backstop.ts), so its rendering
-	// names those measured values; every other runtime keeps the unmeasured
-	// approximate wording. No threshold changes here.
 	lookupLimit := fmt.Sprintf("approximately %d sequential lookups", routing.DelegatedDirect.ApproxSequentialLookupLimit)
 	mappingLookups := lookupLimit
 	backstop := fmt.Sprintf("at approximately %dk parent-context tokens, pause and delegate the next bounded unit. This is advisory context guidance, not mechanically observed or enforced; do not claim runtime telemetry or enforcement.", routing.DelegatedDirect.ApproxParentContextTokens/1000)
-	if agent == model.AgentPi {
-		lookupLimit = "3 lookups"
-		mappingLookups = "3 lookups (the runtime's exploration notice fires past 3 lookups or 40,000 output bytes)"
-		backstop = fmt.Sprintf("when the runtime signals it, at the lower of approximately %dk parent-context tokens or 15%% of the context window, pause and delegate the next bounded unit.", routing.DelegatedDirect.ApproxParentContextTokens/1000)
-	}
 	output.WriteString("- **Delegated direct:** understanding that needs more evidence or more than " + lookupLimit + " takes one read-only explorer, then task size is re-evaluated; a writer is delegated only by the Writer trigger.\n")
 	output.WriteString("- File count, changed lines, size, or perceived risk alone never forces a heavier route.\n")
 	if rdd {
@@ -179,13 +146,8 @@ func RenderRouting(agent model.AgentID) (string, error) {
 	_, _ = fmt.Fprintf(&output, "- **Mapping trigger:** when understanding exceeds the inline batch budget or needs more than %s, delegate one read-only explorer before deciding or writing anything. Return a handoff of at most approximately %dk tokens with path:line evidence; use one parent spot check (%d maximum). Do not reread the entire mapped evidence. Never explore to read files you will read anyway before writing inline.\n", mappingLookups, routing.DelegatedDirect.ApproxHandoffTokens/1000, routing.DelegatedDirect.MaxParentSpotChecks)
 	output.WriteString("- **Verification trigger:** only a change whose Risk line names a high-risk item gets an independent verifier after the change's own checks, as rarely as possible; a native tier, an unclear or failed assessment, and the writer's model or effort never add one by themselves. Otherwise whoever made the change runs its focused test and suite inline, small tasks included.\n")
 	output.WriteString("- **Tracking trigger:** a large task gets the feature document, its mirror, and work-unit commits.\n")
-	// Parallel units launch together in one turn (gentle-ai#6067). Pi's
-	// rendering, mirrored by Gentle Shell, also names its background mode; the
-	// other runtimes keep one shared canonical block (semantic equality).
+	// Parallel units launch together in one turn (gentle-ai#6067).
 	parallelLaunch := "launched together in one turn"
-	if agent == model.AgentPi {
-		parallelLaunch += " (in background when background mode is on)"
-	}
 	output.WriteString("- **Writer trigger:** a writer is delegated only for a named reason, one bounded writer per unit: (a) parallelism: two or more independent units of behavior with disjoint edit surfaces, each needing several minutes of work (several files or roughly 100+ changed lines; a subagent spends one to two minutes reading before it writes), " + parallelLaunch + "; (b) context: the long-session backstop below. A unit is one independent piece of behavior with its code, tests, and docs together: never split one behavior into test, docs, and code writers, and a delivery that depends on another is not independent; several small independent changes run inline, one after another. Units of about 100 changed lines or less always run inline: writing them costs less than starting workers. Never delegate a writer for size, a large task alone, file count, or a price ratio; file count never fires this trigger. Without a reason, the parent works inline, following its logbook (feature document, mirror, work-unit commits).\n")
 	output.WriteString("- **Parallel writers:** work in another repository goes in a fresh worktree based on that repository's main, never in a checkout someone else may be using. Parallel units in the same local repository run in the same tree, each with declared disjoint edit surfaces: the parent owns git; writers run no repository-wide formatters, generators, or installs; a shared file has one owner or the parent edits it at the end; the parent checks each writer's diff against its surface before accepting it; and one seam check runs at the end (the full suite, once). Units that need the same file use isolated worktrees.\n")
 	output.WriteString("- **Invariants:** each writer prompt names the existing helpers its unit must reuse for shared state (for example the function that adds an entry other commands also add) and the invariants they keep (ordering, uniqueness, validation, normalization); units built in parallel cannot see each other, so the prompt is the only place they learn them. Whoever writes, inline or delegated, reuses the existing function for shared state and never re-implements that step with a different shape.\n")

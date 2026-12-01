@@ -3,10 +3,8 @@ package cli
 import (
 	"bytes"
 	"path/filepath"
-	"slices"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
@@ -19,43 +17,6 @@ func writeReviewerOutputWithOptionalEcho(t *testing.T, result facadeReviewerResu
 	input := filepath.Join(t.TempDir(), "result.json")
 	writeReviewCLIJSON(t, input, fields)
 	return input
-}
-
-func TestReviewCaptureResultPiBindsHostSubjectNotEcho(t *testing.T) {
-	for _, name := range []string{"omitted echo", "mistyped echo"} {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
-			repo, args, record, _ := newCandidateInspectionReview(t, "candidate\n", true)
-			binding := piHostRelayCaptureBinding(t, repo, args, record)
-			if err := RunReviewCaptureResult(append(slices.Clone(binding), "--agent", string(model.AgentPi), "--materialize=true"), &bytes.Buffer{}); err != nil {
-				t.Fatalf("materialize for Pi: %v", err)
-			}
-			result := admittedReviewerResultForTest(t, repo, record, record.State.SelectedLenses[0], 0)
-			var echo string
-			if name == "mistyped echo" {
-				hash := []byte(result.SubjectHash)
-				for _, i := range []int{len(hash) - 2, len(hash) - 1} {
-					if hash[i] == '0' {
-						hash[i] = '1'
-					} else {
-						hash[i] = '0'
-					}
-				}
-				echo = string(hash)
-			}
-			input := writeReviewerOutputWithOptionalEcho(t, result, echo)
-			var output bytes.Buffer
-			argv := append([]string{"capture-result"}, binding...)
-			if err := RunReview(append(argv, "--agent", string(model.AgentPi), "--input", input), &output); err != nil {
-				t.Fatalf("Pi submission refused: %v\nstdout: %s", err, &output)
-			}
-			var terminal reviewLastEventClosureResult
-			decodeStrictReviewJSON(t, output.Bytes(), &terminal)
-			if terminal.Operation != "review/capture-result" || terminal.State != reviewtransaction.StateApproved || terminal.LineageID != record.State.LineageID {
-				t.Fatalf("Pi submission terminal result = %#v", terminal)
-			}
-		})
-	}
 }
 
 func TestReviewCaptureResultSubjectVersionSelection(t *testing.T) {

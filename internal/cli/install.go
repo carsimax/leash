@@ -23,11 +23,6 @@ type InstallFlags struct {
 	OpenCodeBackgroundSubagents    string
 	OpenCodeBackgroundSubagentsSet bool
 
-	PiBackgroundSubagents    string
-	PiBackgroundSubagentsSet bool
-
-	PiExcludePackages []string
-
 	ClaudeOrchestratorModules bool
 }
 
@@ -48,11 +43,6 @@ FLAGS
   --opencode-background-subagents=auto|on|off
                                      Resolve OpenCode capability and manage a launcher when eligible; env: GENTLE_AI_OPENCODE_BACKGROUND_SUBAGENTS
                                      auto inherits managed on/off, unsupported/unknown stays foreground, off removes only owned launchers
-  --pi-background-subagents=auto|on|off
-                                     Project the resolved Pi background-subagent policy for gentle-pi; env: GENTLE_AI_PI_BACKGROUND_SUBAGENTS
-                                     auto inherits managed on/off and never enables by itself; only managed policy files are ever overwritten
-  --pi-exclude-package <list>        Skip these managed Pi packages (exact sources, e.g. npm:gentle-pi; not npm:gentle-engram)
-                                     during the pi install (env: GENTLE_AI_PI_EXCLUDE_PACKAGES); not saved in state
   --force-community-tools            Reinstall the selected community tools at @latest and re-run their reconcile
                                      even when the installed CLI is already current and reconciled; nothing is uninstalled first
   --claude-orchestrator-modules      Global Claude only: install the orchestrator as a core plus on-demand modules
@@ -62,14 +52,8 @@ FLAGS
 
 ISOLATED INSTALLS (absolute paths; all unset by default)
   GENTLE_AI_HOME=<dir>               Gentle AI state, backups and telemetry state instead of ~/.gentle-ai
-  GENTLE_AI_PI_CONFIG_DIR=<dir>      gentle-pi config folder for persona.json and background-subagents.json
-                                     instead of ~/.pi/gentle-ai (same folder as gentle-pi's GENTLE_PI_CONFIG_HOME)
   GENTLE_AI_ENGRAM_BIN=<file>        Use this Engram executable: no brew, download, go install or PATH change,
                                      and dependency detection runs no git, curl, node, npm, brew or go command
-
-PI ENGRAM
-  If the local Engram core lacks instance-id, install keeps the managed files
-  but exits with a verification error. Upgrade the named core before retrying.
 
 ORPHAN MODIFIERS
   Rerun gentle-ai install with the required consumer added to your existing
@@ -93,8 +77,6 @@ func ParseInstallFlags(args []string) (InstallFlags, error) {
 	fs.StringVar(&opts.Scope, "scope", "", "install scope: global (default) or workspace — env: GENTLE_AI_INSTALL_SCOPE")
 	fs.StringVar(&opts.Channel, "channel", "", installChannelHelp)
 	fs.StringVar(&opts.OpenCodeBackgroundSubagents, "opencode-background-subagents", "", "--opencode-background-subagents=auto|on|off; env: GENTLE_AI_OPENCODE_BACKGROUND_SUBAGENTS; eligible versions use a managed launcher")
-	fs.StringVar(&opts.PiBackgroundSubagents, "pi-background-subagents", "", "--pi-background-subagents=auto|on|off; env: GENTLE_AI_PI_BACKGROUND_SUBAGENTS; the resolved policy is projected for gentle-pi")
-	registerListFlag(fs, "pi-exclude-package", &opts.PiExcludePackages)
 	fs.BoolVar(&opts.ClaudeOrchestratorModules, "claude-orchestrator-modules", false, "global Claude only: install the orchestrator as a core plus on-demand modules")
 	fs.BoolVar(&opts.ForceCommunityTools, "force-community-tools", false, "reinstall the selected community tools at @latest and re-run their reconcile even when the installed CLI is current")
 	fs.BoolVar(&opts.DryRun, "dry-run", false, "preview plan without executing")
@@ -110,8 +92,6 @@ func ParseInstallFlags(args []string) (InstallFlags, error) {
 		switch f.Name {
 		case "opencode-background-subagents":
 			opts.OpenCodeBackgroundSubagentsSet = true
-		case "pi-background-subagents":
-			opts.PiBackgroundSubagentsSet = true
 		}
 	})
 

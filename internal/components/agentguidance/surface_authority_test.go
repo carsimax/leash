@@ -149,8 +149,8 @@ func TestInstalledAllowedEditSurfacesLetTheParentAdjudicateSameObjectiveRoutes(t
 	}
 
 	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentPi || agent.ID == model.AgentConductor {
-			// Pi's prompt is owned by Gentle Shell; Conductor is catalog-only.
+		if agent.ID == model.AgentConductor {
+			// Conductor is catalog-only.
 			continue
 		}
 		t.Run(string(agent.ID), func(t *testing.T) {
@@ -215,7 +215,7 @@ func TestInstalledAllowedEditSurfacesKeepDerivationFirst(t *testing.T) {
 		"nothing beyond the delegated task — a surface wider than the task is the same defect as no surface at all",
 	}
 	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentPi || agent.ID == model.AgentConductor {
+		if agent.ID == model.AgentConductor {
 			continue
 		}
 		t.Run(string(agent.ID), func(t *testing.T) {

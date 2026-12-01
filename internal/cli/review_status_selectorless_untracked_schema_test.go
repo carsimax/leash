@@ -16,14 +16,13 @@ func TestSelectorlessUntrackedCollectValidatesAgainstPublishedSchema(t *testing.
 		t.Skip("requires git fixtures")
 	}
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo := initReviewCLIRepo(t)
 	writeReviewStartCandidate(t, repo, "docs/chosen.md", "# Chosen\n", 0o644)
 	writeUndeclaredWorkspaceFile(t, repo, "docs/other.md", "# Other\n", 0o644)
 	schema := compileWholeNativeStatusSchema(t, "status-v9.schema.json")
 
 	var withAgent bytes.Buffer
-	if err := RunReviewStatus([]string{"--contract", ReviewIntegrationContractV2, "--next-transition", "--cwd", repo, "--agent", "pi"}, &withAgent); err != nil {
+	if err := RunReviewStatus([]string{"--contract", ReviewIntegrationContractV2, "--next-transition", "--cwd", repo, "--agent", "claude-code"}, &withAgent); err != nil {
 		t.Fatalf("agent STATUS: %v\n%s", err, withAgent.String())
 	}
 	validatePublishedReviewSchema(t, schema, withAgent.Bytes())

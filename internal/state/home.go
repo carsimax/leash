@@ -8,7 +8,7 @@ import (
 
 // HomeEnv names the folder that replaces ~/.gentle-ai for Gentle AI's own
 // state: state.json, the managed-assets manifest and journal, telemetry
-// state, install backups and the Pi CodeGraph manifest. A bundled Gentle
+// state, install backups. A bundled Gentle
 // Shell sets it to keep that state inside its prefix. It must be absolute.
 const HomeEnv = "GENTLE_AI_HOME"
 

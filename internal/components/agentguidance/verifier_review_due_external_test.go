@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
@@ -69,9 +68,6 @@ func TestVerifierReviewDueCarriers(t *testing.T) {
 			}
 			snapshots["routing/"+string(a.ID)] = route
 			for _, capability := range []string{"capable", "small"} {
-				if a.ID == model.AgentPi {
-					continue
-				}
 				body, err := agentguidance.RenderOrchestratorWithSource(a.ID, reviewassets.ReviewExecutionContractFor, capability)
 				if err != nil {
 					t.Fatal(err)
@@ -145,23 +141,6 @@ func TestVerifierReviewDueCarriers(t *testing.T) {
 		}
 		if err := os.WriteFile(output, data, 0600); err != nil {
 			t.Fatal(err)
-		}
-	}
-}
-
-// S1-S2: unchanged Pi entry contract still owns facade authority and consent.
-func TestVerifierReviewDuePiLedger(t *testing.T) {
-	text := assets.MustRead("skills/_shared/review-ledger-contract-pi.md")
-	for _, want := range []string{
-		"only when its `reviewDue` is true (high risk) or the user explicitly asks for a review of this candidate; otherwise do not start one",
-		"The facade returns the only offered START route; do not infer, reconstruct, or replace it",
-		"Global RDD enabled permits review; it never grants consent for this candidate",
-		"Submit exactly the human's choice",
-		"a decline is candidate-scoped and is not the kill switch",
-		"Only the exact provider-issued acknowledgement continuation burns approved authority",
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("missing Pi ledger clause %q", want)
 		}
 	}
 }

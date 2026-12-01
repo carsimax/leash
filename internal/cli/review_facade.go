@@ -1525,7 +1525,7 @@ func runReviewStatus(ctx context.Context, args []string, stdout io.Writer) error
 									dispatchErr = recordedErr
 								}
 							}
-							providerRoleHost := dispatchErr != nil || runtime == model.AgentOpenCode || reviewProviderHostRelayMaterializeRuntime(runtime) || reviewProviderCaptureRuntime(runtime)
+							providerRoleHost := dispatchErr != nil || runtime == model.AgentOpenCode || reviewProviderCaptureRuntime(runtime)
 							if providerRoleHost && record.State.State == reviewtransaction.StateReviewing && len(artifacts) == len(record.State.SelectedLenses) {
 								_, readErr := readCapturedProviderRefuterResult(ctx, root, store.Dir, record.State, record.State.CapturePhaseRevision)
 								switch {

@@ -57,10 +57,22 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The claude-code adapter cannot be stubbed in a subprocess, so the
+	// capture and its exact replay run in-process; everything after drives the
+	// compiled CLI.
+	stubClaudeProviderResult(t, payload)
 	captureArgs := []string{
 		"capture-validation", "--cwd", repo, "--lineage", lineage, "--target", request.CorrectionTargetIdentity,
 		"--expected-revision", record.State.CapturePhaseRevision, "--request-hash", request.RequestHash,
-		"--agent", "pi", "--input", writeReviewCLIRawInput(t, payload),
+		"--agent", "claude-code", "--execute=true",
+	}
+	capture := func() []byte {
+		t.Helper()
+		var out bytes.Buffer
+		if err := RunReview(captureArgs, &out); err != nil {
+			t.Fatalf("capture-validation: %v\n%s", err, out.String())
+		}
+		return out.Bytes()
 	}
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -97,7 +109,8 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 		return out
 	}
 	var closure reviewLastEventClosureResult
-	closureJSON := read(&closure, captureArgs...)
+	closureJSON := capture()
+	decodeStrictReviewJSON(t, closureJSON, &closure)
 	validatePublishedReviewSchema(t, compileWholePublishedReviewSchema(t, "v2", "last-event-closure.schema.json"), closureJSON)
 	if closure.State != reviewtransaction.StateEscalated || closure.LineageID != lineage || closure.Escalation == nil ||
 		closure.Escalation.Cause != "targeted_validator_rejected" || closure.TargetedValidatorEvidence == nil ||
@@ -108,7 +121,7 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 	if err != nil {
 		t.Fatal(err)
 	}
-	if replay, _ := run(t, 0, captureArgs...); !bytes.Equal(replay, closureJSON) {
+	if replay := capture(); !bytes.Equal(replay, closureJSON) {
 		t.Fatalf("exact capture replay changed closure:\nfresh=%s\nreplay=%s", closureJSON, replay)
 	}
 	var status ReviewTargetStatusResult

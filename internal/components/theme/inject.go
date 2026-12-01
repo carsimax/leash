@@ -93,7 +93,7 @@ var gentlemanCuteOpenCodeTheme = openCodeTheme{
 func Inject(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
 	// The overlay selects the "gentleman" theme by name, so it only belongs on
 	// adapters whose visual theme assets register that name (today: Claude Code
-	// and OpenCode). Elsewhere, e.g. in Pi's settings.json, that key names a
+	// and OpenCode). Elsewhere that key names a
 	// theme the agent cannot resolve and breaks its startup after every install
 	// or sync (issue #4775). Those adapters still get their settings file created
 	// when it is missing, because sync verification requires the file to exist,

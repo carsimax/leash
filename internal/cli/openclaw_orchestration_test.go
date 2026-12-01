@@ -201,7 +201,7 @@ func testGlobalArtifactRoots(t *testing.T, sync bool) {
 				mustWriteFile(t, filepath.Join(home, ".openclaw", "openclaw.json"), []byte(body))
 			}
 			selection := model.Selection{
-				Agents:     []model.AgentID{model.AgentOpenClaw, model.AgentWindsurf, model.AgentPi},
+				Agents:     []model.AgentID{model.AgentOpenClaw, model.AgentWindsurf},
 				Components: []model.ComponentID{model.ComponentPersona, model.ComponentSkills},
 				Skills:     []model.SkillID{model.SkillGoTesting},
 				Persona:    model.PersonaGentleman, StrictTDD: true,
@@ -249,7 +249,7 @@ func testGlobalArtifactRoots(t *testing.T, sync bool) {
 				}
 			}
 			assertOpenClawRouting(t, home)
-			for _, path := range []string{"AGENTS.md", "SOUL.md", ".openclaw/skills/go-testing/SKILL.md", ".codeium/windsurf/memories/global_rules.md", ".codeium/windsurf/skills/go-testing/SKILL.md", ".pi/gentle-ai/persona.json"} {
+			for _, path := range []string{"AGENTS.md", "SOUL.md", ".openclaw/skills/go-testing/SKILL.md", ".codeium/windsurf/memories/global_rules.md", ".codeium/windsurf/skills/go-testing/SKILL.md"} {
 				if _, err := os.Stat(filepath.Join(home, path)); err != nil {
 					t.Errorf("missing global artifact %s: %v", path, err)
 				}
@@ -265,7 +265,7 @@ func TestExplicitWorkspaceInstallOverridesOpenClawConfig(t *testing.T) {
 	mustWriteFile(t, filepath.Join(workspace, "go.mod"), []byte("module untouched\n"))
 	writeOpenClawConfigWithWorkspace(t, home, configured)
 	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentOpenClaw, model.AgentWindsurf, model.AgentPi},
+		Agents:     []model.AgentID{model.AgentOpenClaw, model.AgentWindsurf},
 		Components: []model.ComponentID{model.ComponentPersona, model.ComponentSkills},
 		Skills:     []model.SkillID{model.SkillGoTesting}, Persona: model.PersonaGentleman,
 	}
@@ -275,7 +275,7 @@ func TestExplicitWorkspaceInstallOverridesOpenClawConfig(t *testing.T) {
 	}
 	runInstallInjectionSteps(t, rt)
 	assertOpenClawRouting(t, workspace)
-	for _, path := range []string{"AGENTS.md", "SOUL.md", ".openclaw/skills/go-testing/SKILL.md", ".codeium/windsurf/memories/global_rules.md", ".pi/gentle-ai/persona.json"} {
+	for _, path := range []string{"AGENTS.md", "SOUL.md", ".openclaw/skills/go-testing/SKILL.md", ".codeium/windsurf/memories/global_rules.md"} {
 		if _, err := os.Stat(filepath.Join(workspace, path)); err != nil {
 			t.Errorf("missing workspace artifact %s: %v", path, err)
 		}
@@ -295,7 +295,7 @@ func TestOpenClawConfigDoesNotRedirectProjectToolRuntimeCwd(t *testing.T) {
 	t.Chdir(project)
 	writeOpenClawConfigWithWorkspace(t, home, configured)
 	selection := model.Selection{
-		Agents:         []model.AgentID{model.AgentOpenClaw, model.AgentPi},
+		Agents:         []model.AgentID{model.AgentOpenClaw},
 		CommunityTools: []model.CommunityToolID{model.CommunityToolCodeGraph},
 	}
 	install := newTestInstallRuntime(t, home, selection)
@@ -318,15 +318,10 @@ func TestOpenClawConfigDoesNotRedirectProjectToolRuntimeCwd(t *testing.T) {
 			if step.workspaceDir != cwd {
 				t.Errorf("%s cwd = %s", step.ID(), step.workspaceDir)
 			}
-		case piCodeGraphReconcileStep:
-			tools++
-			if step.workspaceDir != cwd {
-				t.Errorf("Pi CodeGraph cwd = %s", step.workspaceDir)
-			}
 		}
 	}
-	if tools != 2 {
-		t.Fatalf("project tool steps = %d, want CodeGraph and Pi reconciliation", tools)
+	if tools != 1 {
+		t.Fatalf("project tool steps = %d, want CodeGraph", tools)
 	}
 }
 

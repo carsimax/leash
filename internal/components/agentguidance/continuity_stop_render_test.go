@@ -26,8 +26,8 @@ func TestRenderedOrchestratorNeverStopsForUnavailableProof(t *testing.T) {
 	)
 
 	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentPi || agent.ID == model.AgentConductor {
-			// Pi's prompt is owned by Gentle Shell; Conductor is catalog-only.
+		if agent.ID == model.AgentConductor {
+			// Conductor is catalog-only.
 			continue
 		}
 		for _, capability := range []string{"", "small"} {

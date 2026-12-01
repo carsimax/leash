@@ -4,8 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
+	"errors"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -13,17 +12,19 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-// writeReviewCLIRawInput writes raw provider role result bytes to a temp file
-// and returns its path, for tests driving the `--input=<path>` submission
-// form a host-relay runtime uses after it materializes and runs its own
-// reviewer (#4611): Go never spawns anything for these tests either.
-func writeReviewCLIRawInput(t *testing.T, raw []byte) string {
+// stubClaudeProviderResult makes the compiled claude-code provider adapter
+// answer every role capture with raw, so tests drive `--execute` without
+// spawning a reviewer process.
+func stubClaudeProviderResult(t *testing.T, raw []byte) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "role-result.json")
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		t.Fatal(err)
+	previous := reviewProviderAdapterFor
+	reviewProviderAdapterFor = func(_ reviewerprovider.Contract, agent model.AgentID) (reviewerprovider.Adapter, error) {
+		if agent != model.AgentClaudeCode {
+			return nil, errors.New("unexpected runtime")
+		}
+		return providerTestAdapter{raw: raw}, nil
 	}
-	return path
+	t.Cleanup(func() { reviewProviderAdapterFor = previous })
 }
 
 // corroborateRefuterClaimsForTest submits the one refuter batch a reviewing
@@ -62,10 +63,11 @@ func corroborateRefuterClaimsForTest(t *testing.T, repo, lineage string) reviewL
 	if err != nil {
 		t.Fatal(err)
 	}
+	stubClaudeProviderResult(t, raw)
 	var output bytes.Buffer
 	if err := RunReview([]string{
 		"capture-refuter", "--cwd", root, "--lineage", lineage, "--target", record.State.InitialSnapshot.Identity,
-		"--expected-revision", record.State.CapturePhaseRevision, "--agent", "pi", "--input", writeReviewCLIRawInput(t, raw),
+		"--expected-revision", record.State.CapturePhaseRevision, "--agent", string(model.AgentClaudeCode), "--execute=true",
 	}, &output); err != nil {
 		t.Fatalf("capture corroborating refuter: %v\n%s", err, output.String())
 	}

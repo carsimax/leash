@@ -221,7 +221,6 @@ func TestEveryManifestKeepsWorkRoutingDormantAndHashesCanonically(t *testing.T) 
 		model.AgentKiroIDE:       "sha256:e453ea65b26eca021f460b0d833c49eb3047e100aa3f81cb9fb77b77832c0da3",
 		model.AgentOpenClaw:      "sha256:5c14949d82e9bce1f283e77733cd7fab50116b5b37fad7fefa0d8fc8dee68299",
 		model.AgentOpenCode:      "sha256:c4889e14ddd1f82160d8d5bb49bcdf29bdac5fe367218adf6458a80bc9d5af9d",
-		model.AgentPi:            "sha256:cf2edc78e304c31a4fb0fe7ffb034128c008801499200eb6da97303f3a3b719d",
 		model.AgentQwenCode:      "sha256:490e77af62787bd18dd47145b673fdd222de199815ad1bed9fa33042eba80387",
 		model.AgentTrae:          "sha256:6ee937b8a1a35f51dcb8db6d90b9f05a52b651cedff9d323dede48d9c4a3fde8",
 		model.AgentVSCodeCopilot: "sha256:cc800f1eca6d5ea36ae83ae4fd43b59223093196970bdfee59096c60fe22fffe",
@@ -244,7 +243,7 @@ func TestEveryManifestKeepsWorkRoutingDormantAndHashesCanonically(t *testing.T) 
 			if manifest.Advertises(ContractWorkRoutingV1) {
 				t.Fatal("work-routing must remain unadvertised before final activation")
 			}
-			wantImmutableExecutor := agent == model.AgentClaudeCode || agent == model.AgentOpenCode || agent == model.AgentCodex || agent == model.AgentPi
+			wantImmutableExecutor := agent == model.AgentClaudeCode || agent == model.AgentOpenCode || agent == model.AgentCodex
 			if got := manifest.Advertises(ContractImmutableReviewExecutorV1); got != wantImmutableExecutor {
 				t.Fatalf("immutable reviewer execution advertised = %t, want %t", got, wantImmutableExecutor)
 			}
@@ -297,12 +296,12 @@ func TestEveryManifestKeepsWorkRoutingDormantAndHashesCanonically(t *testing.T) 
 	}
 }
 
-// TestEveryManifestDigestStaysByteStable pins every non-Pi row at the
+// TestEveryManifestDigestStaysByteStable pins every row at the
 // evidence-budget routing baseline without changing review transport claims.
 func TestEveryManifestDigestStaysByteStable(t *testing.T) {
 	t.Parallel()
 
-	wantNonPiDigests := map[model.AgentID]string{
+	wantDigests := map[model.AgentID]string{
 		model.AgentAntigravity:   "sha256:1947b97234288cc5b5419df9d78efb219eb969b90ca620d0a6d6c53d7a91c395",
 		model.AgentClaudeCode:    "sha256:0644de1b6539cffee24ed3d673b450bf1f460fe5db7e8f05c5a0911aace8b280",
 		model.AgentCodex:         "sha256:b47855dc0acdae65aa2215eba09135087d32a890814dc73baab13595ecb6602b",
@@ -320,20 +319,20 @@ func TestEveryManifestDigestStaysByteStable(t *testing.T) {
 		model.AgentVSCodeCopilot: "sha256:cc800f1eca6d5ea36ae83ae4fd43b59223093196970bdfee59096c60fe22fffe",
 		model.AgentWindsurf:      "sha256:2ccb52ebf0926b16f39f59e3df4bbf392c7bdd7fcc76dfb38ee758574be3ad00",
 	}
-	wantNonPiDigests[model.AgentGitHubCopilotCLI] = "sha256:fbb2c100b08f1e5e1f8923dcc7d439f7fce516111d3b19081a9f216b8295ca01"
+	wantDigests[model.AgentGitHubCopilotCLI] = "sha256:fbb2c100b08f1e5e1f8923dcc7d439f7fce516111d3b19081a9f216b8295ca01"
 
-	nonPiAgents := make([]model.AgentID, 0, len(wantNonPiDigests))
-	for agent := range wantNonPiDigests {
-		nonPiAgents = append(nonPiAgents, agent)
+	allAgents := make([]model.AgentID, 0, len(wantDigests))
+	for agent := range wantDigests {
+		allAgents = append(allAgents, agent)
 	}
 
-	if got := len(nonPiAgents); got != 17 {
-		t.Fatalf("want 17 non-Pi agents, got %d", got)
+	if got := len(allAgents); got != 17 {
+		t.Fatalf("want 17 agents, got %d", got)
 	}
 
-	for _, agent := range nonPiAgents {
+	for _, agent := range allAgents {
 		agent := agent
-		wantDigest := wantNonPiDigests[agent]
+		wantDigest := wantDigests[agent]
 		t.Run(string(agent), func(t *testing.T) {
 			t.Parallel()
 
@@ -350,7 +349,7 @@ func TestEveryManifestDigestStaysByteStable(t *testing.T) {
 }
 
 func TestReviewTransportAdvertisementIsClosedCatalogSet(t *testing.T) {
-	const wantExposed = 4
+	const wantExposed = 3
 
 	exposed := 0
 	for _, agent := range catalog.AllAgents() {
@@ -358,8 +357,7 @@ func TestReviewTransportAdvertisementIsClosedCatalogSet(t *testing.T) {
 			manifest := MustForAgent(agent.ID)
 			want := agent.ID == model.AgentClaudeCode ||
 				agent.ID == model.AgentOpenCode ||
-				agent.ID == model.AgentCodex ||
-				agent.ID == model.AgentPi
+				agent.ID == model.AgentCodex
 			if got := manifest.Advertises(ContractReviewTransportV1); got != want {
 				t.Fatalf("review transport advertised = %t, want %t", got, want)
 			}

@@ -83,7 +83,6 @@ func loadCompactReviewRecordForTest(t *testing.T, repo, lineage string) reviewtr
 // current-changes target and stranded the lineage as unrelated.
 func TestSelectorlessStatusResumesCommittedRangeCorrectionRequired(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 
 	t.Run("clean committed range resumes its frozen correction target", func(t *testing.T) {
 		repo := initReviewCLIRepo(t)

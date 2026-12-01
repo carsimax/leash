@@ -24,7 +24,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/cursor"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kimi"
 	opencodeagent "github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
-	piagent "github.com/gentleman-programming/gentle-ai/v5/internal/agents/pi"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
@@ -47,7 +46,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/telemetryruntime"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/theme"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/installcmd"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	opencodeactivation "github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
@@ -65,17 +63,11 @@ type InstallResult struct {
 	Execution     pipeline.ExecutionResult
 	Verify        verify.Report
 	Dependencies  system.DependencyReport
-	PiCodeGraph   *communitytool.PiCodeGraphResult
 	ManualActions []string
 	DryRun        bool
 
 	Background              OpenCodeBackgroundResolution
 	BackgroundPolicyEnabled bool
-
-	PiBackground PiBackgroundResolution
-
-	// PiExcludedPackages are managed Pi sources skipped by `pi install`.
-	PiExcludedPackages []string
 }
 
 var (
@@ -171,10 +163,9 @@ var installStagePlan = func(runtime *installRuntime) pipeline.StagePlan { return
 // PreparedInstall is a validated install plan, ready for execution after app preflight.
 // Its fields stay private so dispatch reuses the exact parsed and resolved input.
 type PreparedInstall struct {
-	flags              InstallFlags
-	input              InstallInput
-	resolved           planner.ResolvedPlan
-	piExcludedPackages []string
+	flags    InstallFlags
+	input    InstallInput
+	resolved planner.ResolvedPlan
 }
 
 // PrepareInstall resolves and validates without reading or writing install state.
@@ -196,11 +187,7 @@ func PrepareInstall(args []string, detection system.DetectionResult) (PreparedIn
 	if err := validateInstallModifierConsumers(flags, input.Selection, resolved.OrderedComponents); err != nil {
 		return PreparedInstall{}, err
 	}
-	piExcluded, err := validatePiExcludePackages(flags.PiExcludePackages, resolved.Agents)
-	if err != nil {
-		return PreparedInstall{}, err
-	}
-	return PreparedInstall{flags: flags, input: input, resolved: resolved, piExcludedPackages: piExcluded}, nil
+	return PreparedInstall{flags: flags, input: input, resolved: resolved}, nil
 }
 
 // RunPreparedInstall executes a plan returned by PrepareInstall.
@@ -211,9 +198,6 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	homeDir, err := osUserHomeDir()
 	if err != nil {
 		return InstallResult{}, fmt.Errorf("resolve user home directory: %w", err)
-	}
-	if err := validatePiPackageInstall(homeDir, resolved.Agents); err != nil {
-		return InstallResult{}, err
 	}
 	persistedState, stateErr := state.Read(homeDir)
 	if errors.Is(stateErr, os.ErrNotExist) {
@@ -230,19 +214,11 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	if err != nil {
 		return InstallResult{}, fmt.Errorf("prepare OpenCode background activation: %w", err)
 	}
-	piBackground, err := resolvePiBackgroundCLI(flags.PiBackgroundSubagentsSet, flags.PiBackgroundSubagents, persistedState)
-	if err != nil {
-		return InstallResult{}, err
-	}
-	piBackgroundProjection := preparePiBackgroundProjection(homeDir, &piBackground, containsAgent(resolved.Agents, model.AgentPi))
 
 	review := planner.BuildReviewPayload(input.Selection, resolved)
 	stagePlan := buildStagePlan(input.Selection, resolved)
 	if backgroundActivation != nil {
 		stagePlan.Apply = append(stagePlan.Apply, noopStep{id: "opencode:background-activation"})
-	}
-	if piBackgroundProjection != nil {
-		stagePlan.Apply = append(stagePlan.Apply, noopStep{id: "pi:background-projection"})
 	}
 
 	result := InstallResult{
@@ -253,9 +229,6 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 		Dependencies: detection.Dependencies,
 		DryRun:       input.DryRun,
 		Background:   background,
-		PiBackground: piBackground,
-
-		PiExcludedPackages: prepared.piExcludedPackages,
 	}
 	result.Background.activationPlan = backgroundActivation
 	if backgroundActivation != nil {
@@ -297,8 +270,6 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	runtime.background = background
 	runtime.backgroundActivation = backgroundActivation
 	runtime.runtimeReady = backgroundActivation != nil && backgroundActivation.Capability().Ready()
-	runtime.piBackgroundProjection = piBackgroundProjection
-	runtime.piExcludedPackages = prepared.piExcludedPackages
 	runtime.claudeOrchestratorModules = input.ClaudeOrchestratorModules
 
 	stagePlan = installStagePlan(runtime)
@@ -312,7 +283,6 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	if result.Execution.Err != nil {
 		return result, fmt.Errorf("execute install pipeline: %w", result.Execution.Err)
 	}
-	result.PiCodeGraph = runtime.state.piCodeGraph
 	if runtime.state.ggaInstallDeferred {
 		result.ManualActions = append(result.ManualActions, GGAHomebrewDeferredAction)
 	}
@@ -333,9 +303,6 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	}
 	result.Verify = withOpenCodeBackgroundPending(result.Verify, background, runtime.runtimeReady, resolved.Agents)
 	result.Verify = withOpenCodeBackgroundActivationNote(result.Verify, background, resolved.Agents)
-	if plan := piBackground.projectionPlan; plan != nil && plan.skipReason != "" {
-		result.Verify.FinalNote += "\n\nPi background projection skipped: " + plan.skipReason
-	}
 	result.BackgroundPolicyEnabled = runtime.runtimeReady && background.Effective == model.OpenCodeBackgroundOn
 	if backgroundActivation != nil {
 		result.Background.Activation = backgroundActivation.Report()
@@ -379,9 +346,6 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	newState.SetSelection(input.Selection)
 	if background.Persist != "" {
 		newState.BackgroundIntent = background.Persist
-	}
-	if piBackground.Persist != "" {
-		newState.PiBackgroundIntent = piBackground.Persist
 	}
 	writer, err := deriveManagedAssetWriter()
 	if err != nil {
@@ -447,9 +411,6 @@ func mergeFullInstallState(existing, fresh state.InstallState) state.InstallStat
 	merged.ModelAssignments, merged.Persona = fresh.ModelAssignments, fresh.Persona
 	if fresh.BackgroundIntent != "" {
 		merged.BackgroundIntent = fresh.BackgroundIntent
-	}
-	if fresh.PiBackgroundIntent != "" {
-		merged.PiBackgroundIntent = fresh.PiBackgroundIntent
 	}
 	return merged
 }
@@ -529,9 +490,6 @@ func mergeExplicitAgentInstallState(homeDir string, newState state.InstallState,
 	}
 	if newState.BackgroundIntent != "" {
 		merged.BackgroundIntent = newState.BackgroundIntent
-	}
-	if newState.PiBackgroundIntent != "" {
-		merged.PiBackgroundIntent = newState.PiBackgroundIntent
 	}
 	return merged, nil
 }
@@ -791,9 +749,7 @@ type installRuntime struct {
 	runtimeReady         bool
 	backgroundActivation *opencodeactivation.ActivationPlan
 
-	piBackgroundProjection *piBackgroundProjectionPlan
-	piExcludedPackages     []string
-	progress               pipeline.ProgressFunc
+	progress pipeline.ProgressFunc
 
 	// claudeOrchestratorModules is the explicit install opt-in for the
 	// user-global Claude module pilot. stagePlan hands it to both the backup
@@ -810,7 +766,6 @@ type runtimeState struct {
 	telemetryRollback        func() error
 	manifest                 backup.Manifest
 	rollbackSnapshotDir      string
-	piCodeGraph              *communitytool.PiCodeGraphResult
 	nativeReviewActions      []string
 	retiredSDDActions        []string
 	compatibilityTransaction compatibilityRefreshTransaction
@@ -966,19 +921,12 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 			touchedKeys: openCodeSettingsWriterKeys(r.resolved.OrderedComponents, true, false),
 		}}, prepare...)
 	}
-	piAgentDir := ""
-	if containsAgent(r.resolved.Agents, model.AgentPi) {
-		piAgentDir = piagent.AgentConfigPath(r.homeDir)
-	}
-	apply = append(apply, rollbackRestoreStep{id: "apply:rollback-restore", state: r.state, homeDir: r.homeDir, workspaceDir: r.workspaceDir, telemetryConfigDir: telemetryDir, piAgentDir: piAgentDir, codexHomeDir: codexRollbackRoot(r.homeDir, r.resolved.Agents)})
+	apply = append(apply, rollbackRestoreStep{id: "apply:rollback-restore", state: r.state, homeDir: r.homeDir, workspaceDir: r.workspaceDir, telemetryConfigDir: telemetryDir, codexHomeDir: codexRollbackRoot(r.homeDir, r.resolved.Agents)})
 	if telemetryDir != "" {
 		apply = append(apply, openCodeTelemetryStep{id: "opencode:telemetry-runtime", configDir: telemetryDir, state: r.state})
 	}
 	if r.backgroundActivation != nil {
 		apply = append(apply, openCodeBackgroundActivationStep{id: "opencode:background-activation", plan: r.backgroundActivation, state: r.state, ready: &r.runtimeReady})
-	}
-	if r.piBackgroundProjection != nil {
-		apply = append(apply, piBackgroundProjectionStep{id: "pi:background-projection", plan: r.piBackgroundProjection})
 	}
 	// Before every prompt writer.
 	apply = append(apply, geminiLegacyRootSteps("agent:gemini-legacy-root", r.homeDir, r.workspaceDir, r.scope, r.resolved.Agents, nil)...)
@@ -990,16 +938,10 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 			apply = append(apply, kimiSystemPromptHubStep{id: "agent:kimi-prompt-hub", homeDir: r.homeDir})
 		}
 	}
-
+	// One progress step per selected agent; agent config is written by the
+	// component steps below, so the step itself has nothing left to do.
 	for _, agent := range r.resolved.Agents {
-		apply = append(apply, agentInstallStep{
-			id:       "agent:" + string(agent),
-			agent:    agent,
-			homeDir:  r.homeDir,
-			profile:  r.profile,
-			progress: r.progress,
-			excluded: r.piExcludedPackages,
-		})
+		apply = append(apply, noopStep{id: "agent:" + string(agent)})
 	}
 
 	for _, agent := range r.resolved.Agents {
@@ -1081,14 +1023,6 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 			anchored:    usesAnchoredCompatibilityTransaction(),
 		})
 	}
-	if containsAgent(r.resolved.Agents, model.AgentPi) {
-		selected := r.selection.HasCommunityTool(model.CommunityToolCodeGraph)
-		stepID := "community-tool:pi-codegraph-reconcile"
-		if !selected {
-			stepID = "community-tool:pi-codegraph-deselect"
-		}
-		apply = append(apply, piCodeGraphReconcileStep{id: stepID, homeDir: r.homeDir, workspaceDir: r.workspaceDir, selected: selected, state: r.state})
-	}
 
 	return pipeline.StagePlan{Prepare: prepare, Apply: apply}
 }
@@ -1167,13 +1101,9 @@ func (s retiredSDDAssetsStep) Run() error {
 // the scoped config root, the Windsurf workflow only in a workspace-scoped
 // run (releases wrote it into the project), and the shared ~/.agents/skills
 // root only in a global run on platforms where the generic snapshot owns it.
-// Pi has no inventory: gentle-pi owns its home (#5219).
 func retiredSDDAssetSteps(prefix, homeDir, workspaceDir string, scope InstallScope, agentIDs []model.AgentID, changedFiles *[]string, state *runtimeState) []retiredSDDAssetsStep {
 	var steps []retiredSDDAssetsStep
 	for _, adapter := range resolveAdapters(agentIDs) {
-		if adapter.Agent() == model.AgentPi {
-			continue
-		}
 		// A workspace-scoped install wrote these under the workspace too.
 		root := componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)
 		inventory := legacyassets.RetiredSDDInventory(adapter, root)
@@ -2096,19 +2026,6 @@ func (s agentRoutingGuidanceStep) Run() error {
 }
 
 func (s agentRoutingGuidanceStep) applyGuidance(adapter agents.Adapter, options agentguidance.RoutingOptions) error {
-	// Pi owns its prompt delivery, but old installs left only allowlisted
-	// Gentle AI sections in APPEND_SYSTEM.md. Retire those before skipping prompt
-	// injection so install and every sync path converge without recreating routing.
-	if adapter.Agent() == model.AgentPi {
-		result, err := agentguidance.RetirePiSystemPromptBlocks(s.homeDir, adapter)
-		if err != nil {
-			return fmt.Errorf("retire stale Pi system prompt blocks: %w", err)
-		}
-		if s.changedFiles != nil && result.Changed {
-			*s.changedFiles = append(*s.changedFiles, result.Files...)
-		}
-		return nil
-	}
 	if !adapter.SupportsSystemPrompt() {
 		return nil
 	}
@@ -2819,32 +2736,6 @@ func antigravityRulesBackupPaths(homeDir, workspaceDir string, scope InstallScop
 	return append(paths, geminimodules.ManagedPaths(baseDir)...)
 }
 
-type piCodeGraphReconcileStep struct {
-	id, homeDir, workspaceDir string
-	selected                  bool
-	state                     *runtimeState
-}
-
-var reconcilePiCodeGraph = communitytool.ReconcilePiCodeGraph
-
-func (s piCodeGraphReconcileStep) ID() string { return s.id }
-func (s piCodeGraphReconcileStep) Run() error {
-	result, err := reconcilePiCodeGraph(communitytool.PiCodeGraphOptions{HomeDir: s.homeDir, WorkspaceDir: s.workspaceDir, Selected: s.selected})
-	result, err = communitytool.PreservePiCodeGraphPending(result, err)
-	if err == nil && s.state != nil {
-		s.state.piCodeGraph = &result
-	}
-	return err
-}
-
-// Rollback removes only the manifest-owned Pi CodeGraph artifacts created by
-// this late pipeline step. This covers overlays discovered after package
-// installation, which cannot be part of the pre-install static snapshot.
-func (s piCodeGraphReconcileStep) Rollback() error {
-	_, err := communitytool.UninstallPiCodeGraph(s.homeDir)
-	return err
-}
-
 type prepareBackupStep struct {
 	id          string
 	snapshotter backup.Snapshotter
@@ -2958,7 +2849,6 @@ type rollbackRestoreStep struct {
 	homeDir            string
 	workspaceDir       string
 	telemetryConfigDir string // Selected adapter authority, potentially outside HOME via XDG.
-	piAgentDir         string // Selected Pi adapter authority, never derived from the manifest.
 	codexHomeDir       string // Selected Codex CODEX_HOME override, potentially outside HOME.
 }
 
@@ -3000,10 +2890,6 @@ func (s rollbackRestoreStep) Rollback() error {
 		targets = append(targets, entry.OriginalPath)
 	}
 	roots := rollbackRoots(s.homeDir, s.workspaceDir, targets)
-	// guard:population pi-rollback-agent-root too-loose: Only the selected adapter directory extends restore roots; sibling and symlink escapes remain refused.
-	if s.piAgentDir != "" {
-		roots = append(roots, s.piAgentDir)
-	}
 	// guard:population codex-home-rollback-root too-loose: Only the CODEX_HOME override of a selected Codex adapter extends restore roots; unselected agents, isolated homes, and the default root add nothing.
 	if s.codexHomeDir != "" {
 		roots = append(roots, s.codexHomeDir)
@@ -3063,16 +2949,6 @@ func rollbackRoots(homeDir, workspaceDir string, targets []string) []string {
 		roots = append(roots, workspaceDir)
 	}
 	return backup.WithConfigRoots(roots, homeDir, targets)
-}
-
-type agentInstallStep struct {
-	id       string
-	agent    model.AgentID
-	homeDir  string
-	profile  system.PlatformProfile
-	progress pipeline.ProgressFunc
-	// excluded lists validated managed Pi sources to skip.
-	excluded []string
 }
 
 func openCodeTelemetryConfigDir(home, workspace string, scope InstallScope, agentIDs []model.AgentID) string {
@@ -3151,54 +3027,6 @@ func (s openCodeTelemetryStep) Run() error {
 	return err
 }
 
-func (s agentInstallStep) ID() string {
-	return s.id
-}
-
-func validatePiPackageInstall(homeDir string, agentIDs []model.AgentID) error {
-	if !containsAgent(agentIDs, model.AgentPi) {
-		return nil
-	}
-	// guard:population pi-install-settings-preflight fail-closed: Selected Pi conflicts or malformed settings are refused before CLI/TUI runtime construction or pipeline execution.
-	if err := piagent.NewAdapter().ValidateInstall(homeDir); err != nil {
-		return fmt.Errorf("preflight for agent %q: %w", model.AgentPi, err)
-	}
-	return nil
-}
-
-// Run executes Pi's package installation commands only. Other selected
-// agents remain config targets regardless of whether their runtime is present.
-//
-// The `pi` binary itself is never installed by gentle-ai
-// (validatePiInstallPreflight refuses if it is not already on PATH), but once
-// it is present, its own `pi install ...` subcommands install gentle-ai's Pi
-// package stack through that already-present tool.
-func (s agentInstallStep) Run() error {
-	if s.agent != model.AgentPi {
-		return nil
-	}
-
-	adapter := piagent.NewAdapter()
-
-	if _, _, _, _, err := adapter.Detect(context.Background(), s.homeDir); err != nil {
-		return fmt.Errorf("detect agent %q: %w", s.agent, err)
-	}
-
-	if err := installcmd.ValidateAgentInstallPreflight(s.profile, s.agent); err != nil {
-		return fmt.Errorf("preflight for agent %q: %w", s.agent, err)
-	}
-
-	commands, err := adapter.PrepareInstall(s.profile, s.homeDir, s.excluded...)
-	if err != nil {
-		return fmt.Errorf("resolve install command for %q: %w", s.agent, err)
-	}
-	if len(commands) == 0 {
-		return fmt.Errorf("install command for %q resolved to an empty sequence (unsupported platform or resolver misconfiguration)", s.agent)
-	}
-
-	return runCommandSequenceWithProgress(commands, s.progress, s.id)
-}
-
 type kimiSystemPromptHubStep struct {
 	id      string
 	homeDir string
@@ -3240,12 +3068,8 @@ type communityToolInstallStep struct {
 func (s communityToolInstallStep) ID() string { return s.id }
 
 func (s communityToolInstallStep) Run() error {
-	result, err := s.install()
-	if err != nil {
+	if _, err := s.install(); err != nil {
 		return fmt.Errorf("install community tool %q: %w", s.tool, err)
-	}
-	if result.PiCodeGraph != nil && s.state != nil {
-		s.state.piCodeGraph = result.PiCodeGraph
 	}
 	return nil
 }
@@ -3591,14 +3415,6 @@ func (s componentApplyStep) Run() error {
 		return nil
 	case model.ComponentPersona:
 		for _, adapter := range adapters {
-			if adapter.Agent() == model.AgentPi {
-				for _, path := range piPersonaConfigPaths(s.homeDir, s.workspaceDir, s.scope) {
-					if _, err := persona.InjectPiPersonaAt(path, s.selection.Persona); err != nil {
-						return fmt.Errorf("inject persona for %q: %w", adapter.Agent(), err)
-					}
-				}
-				continue
-			}
 			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
 			selectedSettingsPath := ""
 			if adapter.Agent() == model.AgentOpenCode {
@@ -3784,14 +3600,11 @@ var tuiInstallStagePlan = func(runtime *installRuntime) pipeline.StagePlan {
 // ExecuteTUIInstallRecordingCodexServiceTier runs a TUI install and returns
 // its orchestrator plus the service tier engram left in Codex's config.toml
 // (nil = not written), for state to record.
-func ExecuteTUIInstallRecordingCodexServiceTier(homeDir string, selection model.Selection, resolved planner.ResolvedPlan, profile system.PlatformProfile, background model.OpenCodeBackgroundIntent, piBackground model.PiBackgroundIntent, onProgress pipeline.ProgressFunc, consent ...*OpenCodeSDKConsent) (pipeline.ExecutionResult, *pipeline.Orchestrator, *string) {
-	return executeTUIInstall(homeDir, selection, resolved, profile, background, piBackground, onProgress, consent...)
+func ExecuteTUIInstallRecordingCodexServiceTier(homeDir string, selection model.Selection, resolved planner.ResolvedPlan, profile system.PlatformProfile, background model.OpenCodeBackgroundIntent, onProgress pipeline.ProgressFunc, consent ...*OpenCodeSDKConsent) (pipeline.ExecutionResult, *pipeline.Orchestrator, *string) {
+	return executeTUIInstall(homeDir, selection, resolved, profile, background, onProgress, consent...)
 }
 
-func executeTUIInstall(homeDir string, selection model.Selection, resolved planner.ResolvedPlan, profile system.PlatformProfile, background model.OpenCodeBackgroundIntent, piBackground model.PiBackgroundIntent, onProgress pipeline.ProgressFunc, consent ...*OpenCodeSDKConsent) (pipeline.ExecutionResult, *pipeline.Orchestrator, *string) {
-	if err := validatePiPackageInstall(homeDir, resolved.Agents); err != nil {
-		return pipeline.ExecutionResult{Err: err}, nil, nil
-	}
+func executeTUIInstall(homeDir string, selection model.Selection, resolved planner.ResolvedPlan, profile system.PlatformProfile, background model.OpenCodeBackgroundIntent, onProgress pipeline.ProgressFunc, consent ...*OpenCodeSDKConsent) (pipeline.ExecutionResult, *pipeline.Orchestrator, *string) {
 	runtime, err := newInstallRuntime(homeDir, ScopeGlobal, ChannelStable, selection, resolved, profile)
 	if err != nil {
 		return pipeline.ExecutionResult{Err: err}, nil, nil
@@ -3816,19 +3629,10 @@ func executeTUIInstall(homeDir string, selection model.Selection, resolved plann
 	}
 	runtime.backgroundActivation = backgroundActivation
 	runtime.runtimeReady = backgroundActivation != nil && backgroundActivation.Capability().Ready()
-	piBackgroundResolution := PiBackgroundResolution{
-		Intent:    piBackground,
-		Effective: piBackground,
-		managed:   piBackground == model.PiBackgroundOn || piBackground == model.PiBackgroundOff,
-	}
-	runtime.piBackgroundProjection = preparePiBackgroundProjection(homeDir, &piBackgroundResolution, containsAgent(resolved.Agents, model.AgentPi))
 	orchestrator := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy(), pipeline.WithFailurePolicy(pipeline.ContinueOnError), pipeline.WithProgressFunc(onProgress), pipeline.WithTerminalCleanup(runtime.state.cleanupRollbackSnapshot))
 	result := orchestrator.Execute(tuiInstallStagePlan(runtime))
 	result.ManualActions = append(result.ManualActions, runtime.state.ggaManualActions()...)
 	result.DeferredComponents = runtime.state.deferredComponents()
-	if runtime.state.piCodeGraph != nil {
-		result.ManualActions = append(result.ManualActions, runtime.state.piCodeGraph.ManualActions...)
-	}
 	result.ManualActions = append(result.ManualActions, runtime.state.nativeReviewActions...)
 	result.ManualActions = append(result.ManualActions, runtime.state.retiredSDDActions...)
 	return result, orchestrator, runtime.state.codexServiceTier
@@ -3838,9 +3642,6 @@ func executeTUIInstall(homeDir string, selection model.Selection, resolved plann
 // normal verification report so CLI users receive the same drift guidance.
 func RenderInstallManualActions(result InstallResult) string {
 	actions := append([]string(nil), result.ManualActions...)
-	if result.PiCodeGraph != nil {
-		actions = append(actions, result.PiCodeGraph.ManualActions...)
-	}
 	if len(actions) == 0 {
 		return ""
 	}
@@ -4112,13 +3913,6 @@ func selectedSkillIDs(selection model.Selection) []model.SkillID {
 func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, resolved planner.ResolvedPlan, claudeModules bool) ([]string, error) {
 	paths := map[string]struct{}{}
 	adapters := resolveAdapters(resolved.Agents)
-	// Pi package commands always target global settings, even for a workspace
-	// selection or a plan without the Engram component.
-	for _, adapter := range adapters {
-		if adapter.Agent() == model.AgentPi {
-			paths[adapter.SettingsPath(homeDir)] = struct{}{}
-		}
-	}
 	if configDir := openCodeTelemetryConfigDir(homeDir, workspaceDir, scope, resolved.Agents); configDir != "" {
 		for _, path := range telemetryruntime.ManagedPaths(configDir) {
 			paths[path] = struct{}{}
@@ -4252,16 +4046,6 @@ func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, sele
 			}
 		}
 	}
-	if containsAgent(resolved.Agents, model.AgentPi) {
-		for _, adapter := range adapters {
-			if adapter.Agent() == model.AgentPi {
-				paths[adapter.SystemPromptFile(homeDir)] = struct{}{}
-			}
-		}
-		for _, path := range communitytool.PiCodeGraphPaths(homeDir, workspaceDir) {
-			paths[path] = struct{}{}
-		}
-	}
 	if selection.HasCommunityTool(model.CommunityToolCodeGraph) {
 		for _, path := range communitytool.CodeGraphManagedPaths(homeDir) {
 			paths[path] = struct{}{}
@@ -4355,7 +4139,7 @@ func routingGuidancePathsWithClaudeModules(homeDir, workspaceDir string, scope I
 	paths := []string{}
 	for _, adapter := range adapters {
 		// Mirrors the same skip agentRoutingGuidanceStep.Run() applies: an
-		// agent without a managed system prompt (Pi) gets no routing guidance
+		// agent without a managed system prompt gets no routing guidance
 		// write, so it must not be declared as a backup target either.
 		if !adapter.SupportsSystemPrompt() {
 			continue
@@ -4531,10 +4315,6 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 			if selection.Persona == model.PersonaCustom {
 				break
 			}
-			if adapter.Agent() == model.AgentPi {
-				paths = append(paths, piPersonaConfigPaths(homeDir, workspaceDir, scope)...)
-				break
-			}
 			if adapter.Agent() == model.AgentOpenClaw {
 				paths = append(paths, filepath.Join(targetDir, "SOUL.md"))
 				break
@@ -4700,19 +4480,6 @@ func antigravityLegacyEngramPluginPaths(homeDir, workspaceDir string, scope Inst
 	return paths
 }
 
-// piPersonaConfigPaths returns the Pi persona state files managed by install.
-// Like every scoped component, global install writes only the global file,
-// which GENTLE_AI_PI_CONFIG_DIR may relocate; workspace install writes only
-// the workspace file.
-func piPersonaConfigPaths(homeDir, workspaceDir string, scope InstallScope) []string {
-	// The scope decides, not the folder: a workspace install whose workspace is
-	// the home folder still writes the workspace persona file.
-	if scope == ScopeGlobal {
-		return []string{persona.PiGlobalPersonaConfigPath(homeDir)}
-	}
-	return []string{persona.PiPersonaConfigPath(ResolveAgentConfigDir(scope, homeDir, workspaceDir))}
-}
-
 func nativeReviewCodeGraphGuidanceMarkdown(homeDir string, selected []model.CommunityToolID) string {
 	if !shouldInjectNativeReviewCodeGraphGuidance(homeDir, selected) {
 		return ""
@@ -4788,11 +4555,9 @@ func openCodeSDDPluginPaths(adapter agents.Adapter, targetDir string) []string {
 	return paths
 }
 
-// verificationComponentPaths excludes retired Codex SDD profiles, Pi's
-// mcp.json, and Antigravity's global mcp_config.json from active health checks.
-// Pi Engram is native-only (gentle-engram), so Engram provisioning writes
-// mcp.json only to migrate mcp-adapter.json servers and its absence is healthy
-// (#5103). Antigravity Engram registration is plugin-owned (#797): Engram only
+// verificationComponentPaths excludes retired Codex SDD profiles and
+// Antigravity's global mcp_config.json from active health checks.
+// Antigravity Engram registration is plugin-owned (#797): Engram only
 // removes a managed duplicate from the global config and never creates it. The
 // shared component path inventory retains them for snapshots and rollback of
 // user-owned files.
@@ -4811,7 +4576,7 @@ func verificationComponentPaths(homeDir, workspaceDir string, scope InstallScope
 					excluded[profile] = true
 				}
 			}
-		case model.AgentPi, model.AgentAntigravity:
+		case model.AgentAntigravity:
 			if config := adapter.MCPConfigPath(targetDir, "engram"); config != "" {
 				excluded[config] = true
 			}
@@ -4918,21 +4683,7 @@ func runPostApplyVerification(input postApplyVerificationInput) verify.Report {
 	checks = append(checks, openCodeConfigChecks(input.HomeDir, input.WorkspaceDir, input.Resolved.Agents)...)
 
 	results := verify.RunChecks(context.Background(), checks)
-	return verify.BuildReport(withPiEngramCompatibility(results, input.Resolved.Agents, input.Resolved.OrderedComponents))
-}
-
-// Only add a result for a confirmed incompatibility, keeping the normal
-// verification output unchanged. Existing hard failures still roll back.
-func withPiEngramCompatibility(results []verify.CheckResult, agents []model.AgentID, components []model.ComponentID) []verify.CheckResult {
-	if !containsAgent(agents, model.AgentPi) || !hasComponent(components, model.ComponentEngram) {
-		return results
-	}
-	if err := engram.VerifyPiInstanceIdentity(context.Background()); err != nil {
-		return append(results, verify.CheckResult{
-			ID: "verify:pi:engram:instance-id", Status: verify.CheckStatusFailed, Error: err.Error(), NoRollback: true,
-		})
-	}
-	return results
+	return verify.BuildReport(results)
 }
 
 func openCodeConfigChecks(homeDir, workspaceDir string, agentIDs []model.AgentID) []verify.Check {
@@ -5115,38 +4866,6 @@ func (s checkDependenciesStep) Run() error {
 		}
 	}
 
-	// This step never prints (it runs inside the Bubble Tea alternate screen;
-	// see issue #2). Missing deps are surfaced on the TUI complete screen and
-	// by the install steps failing with real error messages.
-	for _, agent := range s.selection.Agents {
-		// Only Pi executes package commands (its already-present `pi`
-		// subcommands and npm-based Engram initialization — see
-		// agentInstallStep). Other selected agents receive configuration without
-		// runtime acquisition, so their missing package managers must not block
-		// this pipeline.
-		if agent != model.AgentPi {
-			continue
-		}
-
-		adapter, err := agents.NewAdapter(agent)
-		if err != nil {
-			return fmt.Errorf("create adapter for %q: %w", agent, err)
-		}
-
-		if s.homeDir != "" {
-			installed, _, _, _, err := adapter.Detect(context.Background(), s.homeDir)
-			if err != nil {
-				return fmt.Errorf("detect agent %q: %w", agent, err)
-			}
-			if installed {
-				continue
-			}
-		}
-
-		if err := installcmd.ValidateAgentInstallPreflight(s.profile, agent); err != nil {
-			return fmt.Errorf("preflight for agent %q: %w", agent, err)
-		}
-	}
 	return nil
 }
 

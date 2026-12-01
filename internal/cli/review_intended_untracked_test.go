@@ -137,7 +137,6 @@ func TestNegotiatedStatusUnbornUntrackedRequiresSelectionBeforeSnapshot(t *testi
 
 func TestIntendedUntrackedSelectionSubmissionNamesMissingFields(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	binary := buildReviewProbeBinary(t)
 	repo := initReviewCLIRepo(t)
 	const path = "docs/chosen, file.md"
@@ -156,7 +155,7 @@ func TestIntendedUntrackedSelectionSubmissionNamesMissingFields(t *testing.T) {
 		}
 	})
 
-	preflight := []string{"status", "--contract=" + ReviewIntegrationContractV2, "--next-transition=true", "--agent=pi"}
+	preflight := []string{"status", "--contract=" + ReviewIntegrationContractV2, "--next-transition=true", "--agent=claude-code"}
 	before, stderr, exit := invokeReviewProbe(t, binary, repo, preflight...)
 	if exit != 0 || stderr != "" {
 		t.Fatalf("review %q: exit=%d stderr=%q\n%s", preflight, exit, stderr, before)
@@ -259,7 +258,6 @@ func TestIntendedUntrackedSelectionSubmissionNamesMissingFields(t *testing.T) {
 }
 
 func TestIntendedUntrackedSelectionSubmissionExecutesSelectedStatusThenPrintedStart(t *testing.T) {
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	reviewEnabledHome(t)
 	repo := initReviewCLIRepo(t)
 	writeUndeclaredWorkspaceFile(t, repo, "docs/chosen, file.md", "# Chosen\n", 0o644)
@@ -269,7 +267,7 @@ func TestIntendedUntrackedSelectionSubmissionExecutesSelectedStatusThenPrintedSt
 	writeUndeclaredWorkspaceFile(t, repo, ".gitignore", "ignored.txt\n", 0o644)
 	writeReviewStartCandidate(t, repo, "docs/tracked.md", "# Tracked\n", 0o644)
 
-	status := intendedUntrackedStatus(t, repo, "--agent", "pi")
+	status := intendedUntrackedStatus(t, repo, "--agent", "claude-code")
 	if status.NextTransition == nil || status.NextTransition.Kind != reviewNextTransitionCollect || status.NextTransition.Collect == nil || len(status.NextTransition.Collect.Inputs) != 1 {
 		t.Fatalf("selection transition = %#v", status.NextTransition)
 	}
@@ -281,7 +279,7 @@ func TestIntendedUntrackedSelectionSubmissionExecutesSelectedStatusThenPrintedSt
 		t.Fatal("initial intended-untracked selection lacks its provider-owned selected-STATUS submission")
 	}
 	submission := input.Submission
-	if submission.OperationToken != "status" || submission.Value == nil || submission.Value.Schema != reviewIntendedUntrackedSelectionSchema || submission.Value.SubstitutionLocation != 4 || submission.ArgumentTokens[2] != "--agent=pi" {
+	if submission.OperationToken != "status" || submission.Value == nil || submission.Value.Schema != reviewIntendedUntrackedSelectionSchema || submission.Value.SubstitutionLocation != 4 || submission.ArgumentTokens[2] != "--agent=claude-code" {
 		t.Fatalf("selection submission = %#v", submission)
 	}
 	arguments, err := reviewTransitionArgumentMap(input.Arguments)
@@ -319,7 +317,6 @@ func TestIntendedUntrackedSelectionSubmissionKeepsBaseRefTarget(t *testing.T) {
 		{name: "workspace overlay", scope: "--workspace-overlay", token: "--workspace-overlay=true"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 			reviewEnabledHome(t)
 			repo := initReviewCLIRepo(t)
 			baseRef := strings.TrimSpace(runReviewCLIGit(t, repo, "rev-parse", "HEAD"))
@@ -327,7 +324,7 @@ func TestIntendedUntrackedSelectionSubmissionKeepsBaseRefTarget(t *testing.T) {
 			runReviewCLIGit(t, repo, "commit", "-qm", "add committed doc")
 			writeUndeclaredWorkspaceFile(t, repo, "docs/chosen.md", "# Chosen\n", 0o644)
 
-			target := []string{"--agent", "pi", "--base-ref", baseRef, tt.scope}
+			target := []string{"--agent", "claude-code", "--base-ref", baseRef, tt.scope}
 			status := intendedUntrackedStatus(t, repo, target...)
 			digest, inventory := intendedUntrackedSelection(t, status)
 			if !reflect.DeepEqual(inventory, []string{"docs/chosen.md"}) {
@@ -373,7 +370,6 @@ func TestIntendedUntrackedSelectionSubmissionKeepsBaseRefTarget(t *testing.T) {
 func TestIntendedUntrackedSelectionSubmissionRejectsForeignSelector(t *testing.T) {
 	// The descriptor names the pi runtime, which is eligible only through the
 	// host relay contract; pin it so the test does not depend on the caller's env.
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	schema := compileWholeNativeStatusSchema(t, "status-v9.schema.json#/$defs/intended_untracked_submission")
 	tree := strings.Repeat("a", 40)
 	for _, tt := range []struct {
@@ -401,7 +397,7 @@ func TestIntendedUntrackedSelectionSubmissionRejectsForeignSelector(t *testing.T
 		{name: "no selector"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			tokens := append([]string{"--contract=" + ReviewIntegrationContractV2, "--next-transition=true", "--agent=pi"}, tt.selector...)
+			tokens := append([]string{"--contract=" + ReviewIntegrationContractV2, "--next-transition=true", "--agent=claude-code"}, tt.selector...)
 			tokens = append(tokens, "--intended-untracked-selection="+reviewSubmissionValuePlaceholder)
 			submission := ReviewTransitionSubmission{OperationToken: "status", ArgumentTokens: tokens, Value: &ReviewTransitionSubmissionValue{Slot: "intended_untracked_selection", Domain: "schema_bound_json", Schema: reviewIntendedUntrackedSelectionSchema, SubstitutionLocation: len(tokens) - 1}}
 			if err := submission.Validate(); (err == nil) != tt.valid {
@@ -773,7 +769,6 @@ func TestIntendedUntrackedSelectionPublishedSchemaMatchesDecoderRepresentation(t
 		}
 	})
 	t.Run("object representation is refused at preflight", func(t *testing.T) {
-		t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 		reviewEnabledHome(t)
 		repo := initReviewCLIRepo(t)
 		writeUndeclaredWorkspaceFile(t, repo, "docs/chosen.md", "# Chosen\n", 0o644)

@@ -157,9 +157,6 @@ func TestRemoteAuthorizationRetainsExistingPermissionMergeBehavior(t *testing.T)
 func TestRemoteAuthorizationPrimaryCarriers(t *testing.T) {
 	covered := 0
 	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentPi {
-			continue // The install/sync step leaves package-owned Pi prompts untouched.
-		}
 		if agent.ID == model.AgentConductor {
 			continue // Catalog-only: no standalone guidance carrier (see conductor_catalog_only_test.go).
 		}
@@ -187,7 +184,7 @@ func TestRemoteAuthorizationPrimaryCarriers(t *testing.T) {
 		})
 	}
 	if covered != 16 {
-		t.Fatalf("covered %d non-Pi clients, want 16", covered)
+		t.Fatalf("covered %d clients, want 16", covered)
 	}
 }
 
@@ -263,7 +260,7 @@ func TestInjectRoutingInstallsGuidanceForEverySupportedAgent(t *testing.T) {
 			if !strings.Contains(written, "<!-- /gentle-ai:"+RoutingSectionID+" -->") {
 				t.Fatalf("InjectRouting(%q) did not close the managed section:\n%s", agent.ID, written)
 			}
-			if !strings.Contains(written, piStep(agent.ID, "First establish whether the requested outcome explicitly authorizes a change.")) {
+			if !strings.Contains(written, "First establish whether the requested outcome explicitly authorizes a change.") {
 				t.Fatalf("InjectRouting(%q) did not deliver the outcome-authorization guard:\n%s", agent.ID, written)
 			}
 		})

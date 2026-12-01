@@ -197,11 +197,6 @@ func TestRenderRoutingContinuesAuthorizedWork(t *testing.T) {
 			if !strings.Contains(rendered, "Hedged wording is not a stop") {
 				t.Errorf("RenderRouting(%q) lost the hedged-wording rule", agent.ID)
 			}
-			// PRESERVE: an unavailable verifier is still reported unavailable on
-			// the runtime that names it, never retried into ceremony.
-			if agent.ID == model.AgentPi && !strings.Contains(rendered, failedCheckRule+"; an unavailable verifier or subagent is reported as unavailable, never retried") {
-				t.Errorf("RenderRouting(%q) does not distinguish failed checks from unavailable capabilities", agent.ID)
-			}
 		})
 	}
 }
@@ -222,8 +217,8 @@ func TestInstalledNativeCheckingContinuesAuthorizedWork(t *testing.T) {
 	t.Parallel()
 
 	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentPi || agent.ID == model.AgentConductor {
-			// Pi's prompt is owned by Gentle Shell; Conductor is catalog-only.
+		if agent.ID == model.AgentConductor {
+			// Conductor is catalog-only.
 			continue
 		}
 		t.Run(string(agent.ID), func(t *testing.T) {

@@ -23,17 +23,13 @@ const (
 )
 
 // orchestratorRuntimes lists every agent whose installed prompt carries the
-// orchestrator. Pi is excluded because its prompt is owned by Gentle Shell,
-// and Conductor is excluded because it is detection/catalog-only and has no
-// prompt file of its own.
+// orchestrator. Conductor is excluded because it is detection/catalog-only and
+// has no prompt file of its own.
 func orchestratorRuntimes(t *testing.T) []model.AgentID {
 	t.Helper()
 
 	var selected []model.AgentID
 	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentPi {
-			continue
-		}
 		if agent.ID == model.AgentConductor {
 			continue // Catalog-only: no standalone guidance target.
 		}
@@ -46,8 +42,8 @@ func orchestratorRuntimes(t *testing.T) []model.AgentID {
 		}
 		selected = append(selected, agent.ID)
 	}
-	if len(selected) != supportedAgentCount-2 {
-		t.Fatalf("selected %d orchestrator runtimes, want %d", len(selected), supportedAgentCount-2)
+	if len(selected) != supportedAgentCount-1 {
+		t.Fatalf("selected %d orchestrator runtimes, want %d", len(selected), supportedAgentCount-1)
 	}
 	return selected
 }
@@ -327,11 +323,6 @@ func TestInjectRoutingReplacesLegacySDDOrchestratorBlockInPlace(t *testing.T) {
 	t.Parallel()
 
 	for _, agent := range markdownSectionAgents(t) {
-		if agent == model.AgentPi {
-			// Pi resolves its prompt outside targetDir and never receives
-			// the orchestrator; its retirement has its own coverage.
-			continue
-		}
 		t.Run(string(agent), func(t *testing.T) {
 			t.Parallel()
 
@@ -428,14 +419,6 @@ func TestInjectRoutingDeliversKimiOrchestratorThroughIncludedModule(t *testing.T
 	}
 	if !strings.Contains(readFile(t, result.Files[0]), orchestratorOpenMarker) {
 		t.Fatal("Kimi routing module carries no orchestrator block")
-	}
-}
-
-func TestRenderOrchestratorRejectsPi(t *testing.T) {
-	t.Parallel()
-
-	if _, err := RenderOrchestrator(model.AgentPi); err == nil {
-		t.Fatal("RenderOrchestrator(pi) error = nil; Pi's prompt is owned by Gentle Shell")
 	}
 }
 

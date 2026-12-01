@@ -60,7 +60,7 @@ type TelemetryTriggerResult struct {
 func RunTelemetry(args []string, stdout io.Writer) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		_, _ = fmt.Fprintln(stdout, "Usage: gentle-ai telemetry <status|policy|enable|disable|preview|trigger|runtime> [--json]")
-		_, _ = fmt.Fprintln(stdout, "Anonymous, opt-out usage telemetry. status reports whether sending is enabled and why; policy reads effective collection permission without creating or repairing state; enable/disable set the local opt-out; preview prints the exact payload that would be sent next, without sending it; trigger runs the same opportunistic check install/update/sync run internally (enrollment, install-once, the 24h heartbeat limit, and the failure backoff all apply) — hosts such as Gentle Pi that call gentle-ai only through review commands use this to still get a heartbeat. The first run only shows the notice and sends nothing; sending starts on the following trigger. Opt out permanently with `gentle-ai telemetry disable`, or for one run with DO_NOT_TRACK=1.")
+		_, _ = fmt.Fprintln(stdout, "Anonymous, opt-out usage telemetry. status reports whether sending is enabled and why; policy reads effective collection permission without creating or repairing state; enable/disable set the local opt-out; preview prints the exact payload that would be sent next, without sending it; trigger runs the same opportunistic check install/update/sync run internally (enrollment, install-once, the 24h heartbeat limit, and the failure backoff all apply). The first run only shows the notice and sends nothing; sending starts on the following trigger. Opt out permanently with `gentle-ai telemetry disable`, or for one run with DO_NOT_TRACK=1.")
 		return nil
 	}
 
@@ -363,8 +363,8 @@ func telemetryEnabledHomeDir() (string, bool) {
 
 // telemetryRecordReviewOutcome increments the one matching counter when a
 // review reaches a terminal outcome (approved, correction-required, or
-// escalated), then opportunistically triggers a send: hosts such as Gentle
-// Pi that drive gentle-ai only through `review ...` (never install/sync/
+// escalated), then opportunistically triggers a send: hosts that drive
+// gentle-ai only through `review ...` (never install/sync/
 // update) would otherwise accumulate counters forever without ever sending a
 // heartbeat. TelemetryTrigger already enforces enrollment-first, the 24h
 // heartbeat limit, the failure backoff, and every kill switch, so this adds
@@ -389,7 +389,7 @@ func telemetryRecordReviewOutcome(kind string) {
 }
 
 // runTelemetryTriggerCommand runs exactly the opportunistic path a
-// successful install/update/sync runs internally, for hosts (e.g. Gentle Pi)
+// successful install/update/sync runs internally, for hosts
 // that otherwise never call gentle-ai through any of those three. It always
 // exits 0: TelemetryTrigger is best-effort by construction, and the detached
 // child (if one was spawned) does the actual network call, so this never

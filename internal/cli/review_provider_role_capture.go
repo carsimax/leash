@@ -115,14 +115,11 @@ func parseReviewProviderRoleCapture(command string, args []string, stdout io.Wri
 		return nil, reviewPreflightError(fmt.Errorf("review %s --materialize requires the provider-issued --repository-context", command)) // refusal:by-design operator-knowledge: materialization must use the negotiated opaque context
 	}
 	// The runtime gate is symmetric across every mode: materialization and
-	// submission are two halves of the same host-relay transaction, so a
+	// submission are two halves of the same host transaction, so a
 	// runtime that may not receive the prompt may not return its verdict.
-	// Eligibility is decided by reviewCaptureRuntimeWithBoundTransport, not
-	// reviewRuntimeWithImmutableTransport (issue #4256): this binding already
-	// carries --lineage, --target, and --expected-revision (checked above),
-	// so Pi's eligibility derives from that bound transaction and the
-	// compiled --agent capability instead of the host-relay handshake env
-	// var that review start/status negotiation still requires.
+	// Eligibility is decided by reviewCaptureRuntimeWithBoundTransport: this
+	// binding already carries --lineage, --target, and --expected-revision
+	// (checked above).
 	if _, err := reviewCaptureRuntimeWithBoundTransport(string(binding.runtime)); err != nil {
 		return nil, reviewPreflightError(err)
 	}
@@ -132,11 +129,8 @@ func parseReviewProviderRoleCapture(command string, args []string, stdout io.Wri
 	if reviewProviderCaptureRuntime(binding.runtime) && binding.input != "" {
 		return nil, reviewPreflightError(fmt.Errorf("review %s --input is unavailable for %q: its compiled Go adapter executes the provider contract directly; rerun `gentle-ai review %s` with the same binding and --execute", command, binding.runtime, command))
 	}
-	if reviewProviderHostRelayMaterializeRuntime(binding.runtime) && binding.execute {
-		return nil, reviewPreflightError(fmt.Errorf("review %s --execute is unavailable for %q: it is host-mediated; run the STATUS-issued `--materialize` operation and submit the host result through `--input`", command, binding.runtime)) // refusal:by-design world-action: Go never spawns a process for a host-relay runtime; the host materializes, runs its own reviewer, and submits the raw result
-	}
-	if !reviewProviderCaptureRuntime(binding.runtime) && reviewCaptureBoundRuntimeCapability(binding.runtime).Transport != reviewImmutableTransportPiHostRelay {
-		return nil, reviewPreflightError(fmt.Errorf("review %s provider runtime %q has no Go-owned role capture contract", command, binding.runtime)) // refusal:by-design world-action: only compiled adapters and the Pi host relay collect non-lens provider roles
+	if !reviewProviderCaptureRuntime(binding.runtime) {
+		return nil, reviewPreflightError(fmt.Errorf("review %s provider runtime %q has no Go-owned role capture contract", command, binding.runtime)) // refusal:by-design world-action: only compiled adapters collect non-lens provider roles
 	}
 	ctx := context.Background()
 	var err error

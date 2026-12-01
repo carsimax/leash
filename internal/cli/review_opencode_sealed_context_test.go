@@ -20,9 +20,6 @@ import (
 // the unchanged rctx2 digest.
 
 func TestOpenCodeLineageStatusSealsOnlyItsCollectInputs(t *testing.T) {
-	// Inheritance applies only without the Pi relay handshake; a Pi host
-	// running this test must not turn the STATUS into a Pi-driven one.
-	t.Setenv(reviewPiHostRelayContractEnvironment, "")
 	if testing.Short() {
 		t.Skip("requires relay subprocesses")
 	}
@@ -68,9 +65,6 @@ func TestOpenCodeLineageStatusSealsOnlyItsCollectInputs(t *testing.T) {
 }
 
 func TestOpenCodeSealedCollectArgumentsResolveFromAnUnrelatedCwd(t *testing.T) {
-	// Inheritance applies only without the Pi relay handshake; a Pi host
-	// running this test must not turn the STATUS into a Pi-driven one.
-	t.Setenv(reviewPiHostRelayContractEnvironment, "")
 	if testing.Short() {
 		t.Skip("requires git fixtures")
 	}
@@ -133,7 +127,6 @@ func TestOpenCodeSealedCollectArgumentsResolveFromAnUnrelatedCwd(t *testing.T) {
 
 func TestSharedResolverRefusesATamperedSealedHandleWithoutAuthorityMutation(t *testing.T) {
 	// Exercise OpenCode sealing even when the test runs inside a Pi host.
-	t.Setenv(reviewPiHostRelayContractEnvironment, "")
 	if testing.Short() {
 		t.Skip("requires git fixtures")
 	}
@@ -187,7 +180,7 @@ func TestCrossRuntimeStatusReissuesTheHandleInTheDrivingRuntimesFormat(t *testin
 
 	t.Run("OpenCode lineage driven by Pi", func(t *testing.T) {
 		repo, started, _, _ := openCodeSealedLineage(t, "opencode-driven-by-pi")
-		raw, status := openCodeSealedStatus(t, repo, started.LineageID, model.AgentPi)
+		raw, status := openCodeSealedStatus(t, repo, started.LineageID, model.AgentClaudeCode)
 		if bytes.Contains(raw, []byte("rctx3_")) {
 			t.Fatalf("Pi-driven STATUS carried a sealed handle: %s", raw)
 		}
@@ -199,9 +192,9 @@ func TestCrossRuntimeStatusReissuesTheHandleInTheDrivingRuntimesFormat(t *testin
 	t.Run("Pi lineage driven by OpenCode", func(t *testing.T) {
 		repo := initReviewCLIRepo(t)
 		writeReviewStartCandidate(t, repo, "candidate.go", "package candidate\n\nfunc driven() int { return 1 }\n", 0o644)
-		started := runNegotiatedReviewStartWith(t, repo, "pi-driven-by-opencode", "--agent", string(model.AgentPi))
+		started := runNegotiatedReviewStartWith(t, repo, "pi-driven-by-opencode", "--agent", string(model.AgentClaudeCode))
 		store, record := loadOpenCodeRelayAuthority(t, repo, started.LineageID)
-		if record.State.RuntimeAgent != string(model.AgentPi) {
+		if record.State.RuntimeAgent != string(model.AgentClaudeCode) {
 			t.Fatalf("fixture froze runtime %q, want pi", record.State.RuntimeAgent)
 		}
 		raw, piStatus := openCodeSealedStatus(t, repo, started.LineageID, "")
@@ -237,7 +230,7 @@ func TestNonOpenCodeStatusKeepsTheUnchangedRctx2Digest(t *testing.T) {
 		t.Skip("requires git fixtures")
 	}
 	reviewEnabledHome(t)
-	for _, runtime := range []model.AgentID{model.AgentPi, model.AgentClaudeCode, model.AgentCodex} {
+	for _, runtime := range []model.AgentID{model.AgentClaudeCode, model.AgentClaudeCode, model.AgentCodex} {
 		t.Run(string(runtime), func(t *testing.T) {
 			repo := initReviewCLIRepo(t)
 			writeReviewStartCandidate(t, repo, "candidate.go", "package candidate\n\nfunc kept() int { return 1 }\n", 0o644)

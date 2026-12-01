@@ -16,7 +16,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kiro"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/openclaw"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/pi"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/qwen"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/trae"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/vscode"
@@ -38,7 +37,6 @@ var defaultAgentIDs = []model.AgentID{
 	model.AgentQwenCode,
 	model.AgentKiroIDE,
 	model.AgentOpenClaw,
-	model.AgentPi,
 	model.AgentTrae,
 	model.AgentHermes,
 	model.AgentConductor,
@@ -73,8 +71,6 @@ func NewAdapter(agent model.AgentID) (Adapter, error) {
 		return kiro.NewAdapter(), nil
 	case model.AgentOpenClaw:
 		return openclaw.NewAdapter(), nil
-	case model.AgentPi:
-		return pi.NewAdapter(), nil
 	case model.AgentTrae:
 		return trae.NewAdapter(), nil
 	case model.AgentHermes:

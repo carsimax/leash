@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/pi"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/legacyassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -17,7 +16,7 @@ import (
 // uninstallSDDAgents are the runtimes the uninstall retirement tests remove.
 var uninstallSDDAgents = []model.AgentID{
 	model.AgentClaudeCode, model.AgentQwenCode, model.AgentCodex, model.AgentKimi,
-	model.AgentKiroIDE, model.AgentCursor, model.AgentOpenCode, model.AgentPi,
+	model.AgentKiroIDE, model.AgentCursor, model.AgentOpenCode,
 }
 
 func uninstallSDDTestHome(t *testing.T) string {
@@ -62,11 +61,7 @@ func TestUninstallRetiresOwnedSDDInventoryForEveryRuntime(t *testing.T) {
 		filepath.Join(home, ".kiro", "agents", "sdd-verify.md"):            []byte("my own verifier\n"),
 		filepath.Join(prompts, "sdd-explore.md"):                           []byte("my own explore prompt\n"),
 	}
-	piHome := pi.AgentConfigPath(home)
-	untouched := map[string][]byte{
-		filepath.Join(piHome, "agents", "sdd-apply.md"):         releasedSDDRender(t, "claude-sdd-apply.md"),
-		filepath.Join(piHome, "skills", "sdd-init", "SKILL.md"): releasedSDDAsset(t, "v3.7.0", "skill-sdd-init.md"),
-	}
+	untouched := map[string][]byte{}
 	for _, group := range []map[string][]byte{owned, kept, untouched} {
 		for path, data := range group {
 			mustWriteFile(t, path, data)

@@ -79,7 +79,7 @@ func TestTUIInstallGGAProviderNotices(t *testing.T) {
 						os.Stderr = priorStderr
 						capture.Close()
 					}()
-					result, orchestrator, _ := ExecuteTUIInstallRecordingCodexServiceTier(home, selection, resolved, system.PlatformProfile{}, model.OpenCodeBackgroundAuto, model.PiBackgroundAuto, nil)
+					result, orchestrator, _ := ExecuteTUIInstallRecordingCodexServiceTier(home, selection, resolved, system.PlatformProfile{}, model.OpenCodeBackgroundAuto, nil)
 					if orchestrator != nil {
 						defer orchestrator.Finish()
 					}

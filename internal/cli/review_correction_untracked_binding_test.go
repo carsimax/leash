@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,13 +22,12 @@ func TestWorkspaceOverlayCorrectionKeepsFrozenEmptyUntrackedExclusion(t *testing
 func testWorkspaceCorrectionKeepsFrozenEmptyUntrackedExclusion(t *testing.T, kind reviewtransaction.TargetKind) {
 	t.Helper()
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo := initReviewCLIRepo(t)
 	const lineage = "frozen-empty-untracked-6225"
 	const candidate = "candidate.go"
 	const excluded = "local-only.txt"
 	baseTree := strings.TrimSpace(runReviewCLIGit(t, repo, "rev-parse", "HEAD^{tree}"))
-	bound := []string{"--agent=pi", "--lineage=" + lineage}
+	bound := []string{"--agent=claude-code", "--lineage=" + lineage}
 	if kind == reviewtransaction.TargetBaseWorkspaceOverlay {
 		baseCommit := strings.TrimSpace(runReviewCLIGit(t, repo, "rev-parse", "HEAD"))
 		bound = append(bound, "--base-ref="+baseCommit, "--workspace-overlay")
@@ -48,25 +46,6 @@ func testWorkspaceCorrectionKeepsFrozenEmptyUntrackedExclusion(t *testing.T, kin
 			t.Fatalf("review %q: %v\n%s", args, err, output.String())
 		}
 		return output.Bytes()
-	}
-	submit := func(input ReviewTransitionInput, value string) []byte {
-		t.Helper()
-		if input.Submission == nil || input.Submission.Value == nil {
-			t.Fatalf("no single-value submission for %s", input.Name)
-		}
-		submission := input.Submission
-		args := append([]string{submission.OperationToken, "--cwd=" + repo}, submission.ArgumentTokens...)
-		index := 2 + submission.Value.SubstitutionLocation
-		args[index] = strings.ReplaceAll(args[index], reviewSubmissionValuePlaceholder, value)
-		return run(args)
-	}
-	encode := func(value any) []byte {
-		t.Helper()
-		payload, err := json.Marshal(value)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return payload
 	}
 	digest, paths := intendedUntrackedSelection(t, intendedUntrackedStatus(t, repo, bound...))
 	if len(paths) != 1 || paths[0] != excluded {
@@ -96,36 +75,19 @@ func testWorkspaceCorrectionKeepsFrozenEmptyUntrackedExclusion(t *testing.T, kin
 		}
 		return transition.Collect.Inputs
 	}
-	reviewing := intendedUntrackedStatus(t, repo, bound...)
-	for i, input := range collect(reviewing, "reviewer_results_required") {
+	facade := ReviewFacadeStartResult{LineageID: started.LineageID, TargetIdentity: frozenTarget, SelectedLenses: started.SelectedLenses}
+	for order := range facade.SelectedLenses {
 		findings := []facadeFinding{}
-		if i == 0 {
+		if order == 0 {
 			findings = append(findings, facadeFinding{
 				ID: "R3-001", Location: candidate + ":3", Severity: "CRITICAL", Claim: "candidate is wrong",
 				ProofRefs: []string{candidate + ":3 changed hunk"}, EvidenceClass: reviewtransaction.EvidenceDeterministic,
 				CausalDisposition: reviewtransaction.CausalIntroduced,
 			})
 		}
-		if input.ArtifactSubject == nil {
-			t.Fatal("reviewer slot omitted the frozen subject")
-		}
-		result := facadeReviewerResult{
-			SubjectHash: input.ArtifactSubject.SubjectHash,
-			Inspection:  reviewtransaction.ArtifactInspection{Status: reviewtransaction.ArtifactInspectionCompleted, Paths: []string{candidate}},
-			Findings:    findings, Evidence: []string{"inspected the frozen candidate"},
-		}
-		submit(input, writeReviewCLIRawInput(t, encode(result)))
+		captureCLIReviewerResultWithFindings(t, repo, facade, order, findings, &bytes.Buffer{})
 	}
-	refuter := collect(intendedUntrackedStatus(t, repo, bound...), "provider_refuter_required")[0]
-	prompt := run(append([]string{"capture-refuter"}, reviewTransitionInputTokens(t, repo, refuter)...))
-	refutation := facadeRefuterResult{
-		RequestHash: reviewProviderRequestHashForTest(t, prompt),
-		Results: []facadeRefuterOutcome{{
-			FindingID: "R3-001", Outcome: reviewtransaction.OutcomeCorroborated, ProofRefs: []string{"independent reproduction"},
-		}},
-	}
-	var closure reviewLastEventClosureResult
-	decodeStrictReviewJSON(t, submit(refuter, writeReviewCLIRawInput(t, encode(refutation))), &closure)
+	closure := corroborateRefuterClaimsForTest(t, repo, lineage)
 	continuation := closure.StatusContinuation
 	if closure.LineageID != lineage || closure.State != reviewtransaction.StateCorrectionRequired ||
 		continuation == nil || continuation.Operation != "review.status" || continuation.Binding.TargetIdentity != frozenTarget {

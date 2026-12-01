@@ -9,33 +9,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-func TestFactoryResolvesPiAdapter(t *testing.T) {
-	adapter, err := NewAdapter(model.AgentPi)
-	if err != nil {
-		t.Fatalf("NewAdapter(%q) returned error: %v", model.AgentPi, err)
-	}
-
-	if got := adapter.Agent(); got != model.AgentPi {
-		t.Fatalf("adapter.Agent() = %q, want %q", got, model.AgentPi)
-	}
-}
-
-func TestDefaultRegistryIncludesPi(t *testing.T) {
-	registry, err := NewDefaultRegistry()
-	if err != nil {
-		t.Fatalf("NewDefaultRegistry() returned error: %v", err)
-	}
-
-	adapter, ok := registry.Get(model.AgentPi)
-	if !ok {
-		t.Fatalf("registry missing %s adapter", model.AgentPi)
-	}
-
-	if got := adapter.Agent(); got != model.AgentPi {
-		t.Fatalf("registry adapter.Agent() = %q, want %q", got, model.AgentPi)
-	}
-}
-
 func TestFactoryResolvesAntigravityAdapter(t *testing.T) {
 	adapter, err := NewAdapter(model.AgentAntigravity)
 	if err != nil {
@@ -83,7 +56,6 @@ func TestDefaultRegistrySupportedAgentsMatchesFactoryAgents(t *testing.T) {
 		model.AgentKiroIDE,
 		model.AgentOpenClaw,
 		model.AgentOpenCode,
-		model.AgentPi,
 		model.AgentQwenCode,
 		model.AgentTrae,
 		model.AgentVSCodeCopilot,

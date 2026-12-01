@@ -20,7 +20,6 @@ import (
 // approved lineage as unrelated instead of offering its acknowledgement.
 func TestSelectorlessStatusResumesCommittedRangeApprovedAcknowledgement(t *testing.T) {
 	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
 	repo := initReviewCLIRepo(t)
 	const baseRef = "frozen-base"
 	const lineage = "committed-range-approved-acknowledgement"

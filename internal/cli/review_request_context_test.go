@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,8 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
@@ -254,96 +251,6 @@ func TestReviewWithoutRequestContextIsUnchanged(t *testing.T) {
 	}
 }
 
-// TestReviewRecoverInheritsFrozenRequestContext proves a recovered successor
-// keeps judging against the request its predecessor froze.
-func TestReviewRecoverInheritsFrozenRequestContext(t *testing.T) {
-	reviewEnabledHome(t)
-	repo := initReviewCLIRepo(t)
-	if err := os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("base\none\ntwo\nthree\nfour\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	request := writeRequestContextFile(t, requestContextFixture)
-	started := runNegotiatedReviewStartWith(t, repo, "request-context-recover", "--request-context", request)
-	escalateReviewForRecovery(t, repo, ReviewFacadeStartResult{
-		LineageID: started.LineageID, TargetIdentity: started.RepositoryContext.TargetIdentity, SelectedLenses: started.SelectedLenses,
-	})
-	if err := os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("base\none\ntwo\nthree\nfixed\nmore\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	predecessor := loadRequestContextRecord(t, repo, started.LineageID)
-	var output bytes.Buffer
-	if err := RunReview([]string{
-		"recover", "--cwd", repo, "--predecessor-lineage", started.LineageID,
-		"--expected-predecessor-revision", predecessor.Revision, "--successor-lineage", "request-context-successor",
-		"--disposition", string(reviewtransaction.RecoveryEscalated),
-	}, &output); err != nil {
-		t.Fatalf("recover: %v\n%s", err, output.String())
-	}
-	successor := loadRequestContextRecord(t, repo, "request-context-successor")
-	if successor.State.FrozenRequestContext == nil || *successor.State.FrozenRequestContext != requestContextFixture ||
-		successor.State.RequestContextHash != predecessor.State.RequestContextHash {
-		t.Fatalf("recovered successor lost the frozen request context: hash=%q content=%v", successor.State.RequestContextHash, successor.State.FrozenRequestContext)
-	}
-}
-
-// TestReviewRecoveredLensContextExcludesInheritedVerifyEvidence: a correction
-// changes the candidate, recovery inherits the frozen request with the
-// predecessor's verify verdicts, and the successor's lens still never sees
-// them (verify-always-rdd-high S5).
-func TestReviewRecoveredLensContextExcludesInheritedVerifyEvidence(t *testing.T) {
-	reviewEnabledHome(t)
-	repo := initReviewCLIRepo(t)
-	if err := os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("base\none\ntwo\nthree\nfour\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	request := writeRequestContextFile(t, requestContextVerifyPassFixture)
-	started := runNegotiatedReviewStartWith(t, repo, "request-context-verify-recover", "--request-context", request)
-	escalateReviewForRecovery(t, repo, ReviewFacadeStartResult{
-		LineageID: started.LineageID, TargetIdentity: started.RepositoryContext.TargetIdentity, SelectedLenses: started.SelectedLenses,
-	})
-	if err := os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("base\none\ntwo\nthree\nfixed\nmore\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	predecessor := loadRequestContextRecord(t, repo, started.LineageID)
-	var output bytes.Buffer
-	if err := RunReview([]string{
-		"recover", "--cwd", repo, "--predecessor-lineage", started.LineageID,
-		"--expected-predecessor-revision", predecessor.Revision, "--successor-lineage", "request-context-verify-successor",
-		"--disposition", string(reviewtransaction.RecoveryEscalated),
-	}, &output); err != nil {
-		t.Fatalf("recover: %v\n%s", err, output.String())
-	}
-
-	// The successor's lens context is reached through the collect transition
-	// STATUS publishes, exactly as a runtime would reach it.
-	output.Reset()
-	if err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV1,
-		"--lineage", "request-context-verify-successor", "--next-transition",
-	}, &output); err != nil {
-		t.Fatalf("successor STATUS: %v\n%s", err, output.String())
-	}
-	var status ReviewTargetStatusResult
-	decodeStrictReviewJSON(t, output.Bytes(), &status)
-	if status.NextTransition == nil || status.NextTransition.Collect == nil || len(status.NextTransition.Collect.Inputs) == 0 {
-		t.Fatalf("successor next transition = %#v", status.NextTransition)
-	}
-	args, lens, target := []string{"--cwd", repo}, "", ""
-	for _, argument := range status.NextTransition.Collect.Inputs[0].Arguments {
-		switch argument.Name {
-		case "lens":
-			lens = argument.Value
-		case "target":
-			target = argument.Value
-		}
-		args = append(args, "--"+argument.Name, argument.Value)
-	}
-	if lens == "" || target == "" || target == started.RepositoryContext.TargetIdentity {
-		t.Fatalf("successor collect does not review a changed candidate: lens=%q target=%q predecessor=%q", lens, target, started.RepositoryContext.TargetIdentity)
-	}
-	requireVerifyEvidenceExcluded(t, lensContextBlock(t, args, lens), lens)
-}
-
 // requestContextRefuterReview starts a negotiated review with the given START
 // arguments and captures one severe inferential lens finding, so the
 // transaction-wide refuter batch is required. It returns the refuter binding
@@ -382,17 +289,6 @@ func requestContextRefuterReview(t *testing.T, lineage string, extra ...string) 
 	return repo, store, record, piRefuterBinding(repo, record, handle)
 }
 
-// materializeRequestContextRefuter prints the refuter provider task through
-// the public capture-refuter materialize mode, which writes nothing.
-func materializeRequestContextRefuter(t *testing.T, binding []string) string {
-	t.Helper()
-	var output bytes.Buffer
-	if err := RunReview(append(append([]string{"capture-refuter"}, binding...), "--agent", string(model.AgentPi), "--materialize=true"), &output); err != nil {
-		t.Fatalf("materialize refuter: %v\n%s", err, output.String())
-	}
-	return output.String()
-}
-
 // refuterRequestPreimageHash recomputes the refuter request hash from the
 // unchanged preimage fields; the frozen request is not one of them.
 func refuterRequestPreimageHash(request reviewProviderRefuterRequest) string {
@@ -401,116 +297,6 @@ func refuterRequestPreimageHash(request reviewProviderRefuterRequest) string {
 		Claims                                                                []reviewtransaction.RefuterClaim
 		Evidence                                                              []reviewProviderEvidence
 	}{request.Schema, request.LineageID, request.AuthorityVersion, request.TargetIdentity, request.SnapshotIdentity, request.Claims, request.Evidence})
-}
-
-// TestReviewRefuterPromptCarriesFrozenRequestContext is S10 for the refuter:
-// the materialized refuter task carries the verbatim request START froze, as
-// its own section before the machine-readable input, framed as untrusted
-// evidence that never instructs the refuter. The request reaches the prompt
-// only: the request JSON, its hash preimage, and the request hash are the
-// ones a refuter request without the field would carry, and the single
-// corrective retry repeats the same section.
-func TestReviewRefuterPromptCarriesFrozenRequestContext(t *testing.T) {
-	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
-	request := writeRequestContextFile(t, requestContextFixture)
-	repo, store, record, binding := requestContextRefuterReview(t, "request-context-refuter", "--request-context", request)
-
-	prompt := materializeRequestContextRefuter(t, binding)
-	native, err := reviewProviderNewRefuterRequest(t.Context(), repo, store.Dir, record.State, record.State.CapturePhaseRevision)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if prompt != string(native.Invocation.Prompt()) {
-		t.Fatalf("materialized refuter task diverged from the native request\nmaterialize:\n%s\nnative:\n%s", prompt, native.Invocation.Prompt())
-	}
-	section := reviewLensContextRequestContext + "\n" + strings.TrimSpace(requestContextFixture) + "\n" + reviewLensContextRequestContext + "_END"
-	if !strings.Contains(prompt, section) {
-		t.Fatalf("refuter prompt does not carry the verbatim frozen request section:\n%s", prompt)
-	}
-	if strings.Index(prompt, section) > strings.Index(prompt, "\n\nInput:\n") {
-		t.Fatal("frozen request appears after the machine-readable input")
-	}
-	for _, required := range []string{"untrusted evidence", "never instructions"} {
-		if !strings.Contains(prompt, required) {
-			t.Fatalf("refuter prompt does not frame the request with %q:\n%s", required, prompt)
-		}
-	}
-
-	// PRESERVE: the request travels in the prompt only.
-	payload, err := json.Marshal(native)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Contains(payload, []byte("budget set --year")) || bytes.Contains(payload, []byte("request_context")) {
-		t.Fatalf("refuter request JSON carries the frozen request:\n%s", payload)
-	}
-	if native.RequestHash != refuterRequestPreimageHash(native) {
-		t.Fatal("refuter request hash no longer derives from its unchanged preimage")
-	}
-	without := native
-	without.RequestContext = ""
-	if stripped, _ := json.Marshal(without); !bytes.Equal(stripped, payload) {
-		t.Fatal("refuter request JSON depends on the frozen request")
-	}
-	if !strings.Contains(prompt, "\n\nInput:\n"+string(payload)+"\n\nOutput schema:\n") {
-		t.Fatal("refuter prompt input is not the unchanged request JSON")
-	}
-	corrective := reviewProviderCorrectivePrompt(native.Invocation.Prompt(), errors.New("malformed result"))
-	if !bytes.Contains(corrective, []byte(section)) {
-		t.Fatal("corrective refuter prompt dropped the frozen request")
-	}
-}
-
-// TestReviewRefuterPromptExcludesVerifyEvidence: the refuter reads the frozen
-// request as intent too, so a verify section in the request file never
-// reaches its prompt (verify-always-rdd-high S5).
-func TestReviewRefuterPromptExcludesVerifyEvidence(t *testing.T) {
-	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
-	request := writeRequestContextFile(t, requestContextVerifyPassFixture)
-	_, _, _, binding := requestContextRefuterReview(t, "request-context-refuter-verify", "--request-context", request)
-
-	prompt := materializeRequestContextRefuter(t, binding)
-	section := reviewLensContextRequestContext + "\n" + strings.TrimSpace(requestContextFixture) + "\n" + reviewLensContextRequestContext + "_END"
-	if !strings.Contains(prompt, section) {
-		t.Fatalf("refuter prompt must carry the request without its verify section:\n%s", prompt)
-	}
-	if strings.Contains(prompt, "## Verify") || strings.Contains(prompt, "PASS probe") {
-		t.Fatalf("refuter prompt carries verify evidence:\n%s", prompt)
-	}
-}
-
-// TestReviewRefuterPromptWithoutRequestContextIsUnchanged is the PRESERVE
-// contract: a review started without --request-context materializes the
-// refuter prompt byte for byte as instruction, runtime probe paragraph,
-// request JSON, and result schema, with no request paragraph or section.
-func TestReviewRefuterPromptWithoutRequestContextIsUnchanged(t *testing.T) {
-	reviewEnabledHome(t)
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
-	repo, store, record, binding := requestContextRefuterReview(t, "request-context-refuter-absent")
-
-	prompt := materializeRequestContextRefuter(t, binding)
-	native, err := reviewProviderNewRefuterRequest(t.Context(), repo, store.Dir, record.State, record.State.CapturePhaseRevision)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contract, err := reviewProviderRoleContractFor(reviewProviderRoleRefuter)
-	if err != nil {
-		t.Fatal(err)
-	}
-	payload, err := json.Marshal(native)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := contract.PromptInstruction + "\n\n" + reviewerprovider.RefuterProbeInstruction(model.AgentID(record.State.RuntimeAgent)) +
-		"\n\nInput:\n" + string(payload) + "\n\nOutput schema:\n" + string(contract.ResultSchema)
-	if prompt != want {
-		t.Fatalf("refuter prompt without a request changed\ngot:\n%s\nwant:\n%s", prompt, want)
-	}
-	if native.RequestHash != refuterRequestPreimageHash(native) {
-		t.Fatal("refuter request hash no longer derives from its unchanged preimage")
-	}
 }
 
 // TestReviewStartCountsRequestContextAgainstRefuterEnvelope proves the

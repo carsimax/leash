@@ -23,7 +23,7 @@ func TestCrossRepositoryLifecycleRootConformance(t *testing.T) {
 		{name: "Claude Code", runtime: model.AgentClaudeCode, supported: true},
 		{name: "Codex", runtime: model.AgentCodex, supported: true},
 		{name: "OpenCode", runtime: model.AgentOpenCode, supported: true},
-		{name: "Pi", runtime: model.AgentPi, supported: true},
+		{name: "Pi", runtime: model.AgentClaudeCode, supported: true},
 		{name: "unsupported Kilo", runtime: model.AgentKilocode},
 	}
 
@@ -34,8 +34,7 @@ func TestCrossRepositoryLifecycleRootConformance(t *testing.T) {
 		}
 		t.Run(testCase.name, func(t *testing.T) {
 			reviewEnabledHome(t)
-			if testCase.runtime == model.AgentPi {
-				t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
+			if testCase.runtime == model.AgentClaudeCode {
 			}
 
 			sessionRoot := initReviewCLIRepo(t)

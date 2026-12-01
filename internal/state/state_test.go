@@ -1396,3 +1396,33 @@ func findSub(s, sub string) bool {
 	}
 	return false
 }
+
+// A state file written before Pi was retired still loads, and rewriting it
+// drops the retired field instead of carrying it forward.
+func TestLegacyStateWithPiFieldsLoadsAndDropsThem(t *testing.T) {
+	home := t.TempDir()
+	legacy := []byte(`{"installed_agents":["pi","claude-code"],"pi_background_subagents":"on","opencode_background_subagents":"off"}`)
+	if err := os.MkdirAll(Dir(home), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(Path(home), legacy, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Read(home)
+	if err != nil {
+		t.Fatalf("Read(legacy state with Pi fields) error = %v", err)
+	}
+	if !slices.Contains(got.InstalledAgents, "claude-code") || got.BackgroundIntent != model.OpenCodeBackgroundOff {
+		t.Fatalf("legacy state changed on load: %#v", got)
+	}
+	if err := Write(home, got); err != nil {
+		t.Fatal(err)
+	}
+	rewritten, err := os.ReadFile(Path(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(rewritten), "pi_background_subagents") {
+		t.Fatalf("rewritten state still carries the retired Pi field:\n%s", rewritten)
+	}
+}

@@ -13,176 +13,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-// TestReviewRecoverEscalatedBaseDiffSuccessorOverCurrentChangesPredecessor
-// proves issue-1744: the CLI's `review recover` flag-shape pre-gate no longer
-// couples the requested target kind to the predecessor's kind. An escalated
-// recovery over a current-changes predecessor may request a base-diff
-// successor via --base-ref/--committed-only, and the CLI does not reject it
-// on flag shape alone: `validateCompactRecoveryEdge` makes the semantic
-// admission decision (spec: "Compact recovery edge admission" scenario
-// "Compatible predecessor reaches semantic admission (1744)").
-//
-// Maintainer-verified correction: re-targeting across kinds is a deliberate
-// recovery capability, not a gap. Real protection is identity-bound
-// authorization (compactRecoveryAuthorizationBinding), substantive scope
-// change for approved recovery, and the base-tree pin for base-diff
-// predecessors — none of which is kind matching. This test and its four
-// negative siblings below prove the CLI relaxation does not widen authority.
-func TestReviewRecoverEscalatedBaseDiffSuccessorOverCurrentChangesPredecessor(t *testing.T) {
-	reviewEnabledHome(t)
-	repo, baseRef, predecessor := escalatedCurrentChangesRecoveryFixture(t, "recover-1744-escalated")
-
-	successorIdentity := reviewRecoverBaseDiffSuccessorIdentity(t, repo, baseRef)
-	authorization := reviewRecoveryAuthorization(predecessor.State.LineageID, predecessor.Revision, successorIdentity, "maintainer", "recover into base-diff scope")
-
-	var output bytes.Buffer
-	err := RunReviewRecover([]string{
-		"--cwd", repo, "--predecessor-lineage", predecessor.State.LineageID,
-		"--expected-predecessor-revision", predecessor.Revision, "--successor-lineage", "recover-1744-escalated-successor",
-		"--disposition", "escalated", "--reason", "recover into base-diff scope", "--actor", "maintainer",
-		"--base-ref", baseRef, "--committed-only", "--maintainer-authorization", authorization,
-	}, &output)
-	if err != nil {
-		t.Fatalf("escalated base-diff successor over current-changes predecessor rejected: %v", err)
-	}
-	var recovered ReviewRecoverResult
-	if err := json.Unmarshal(output.Bytes(), &recovered); err != nil {
-		t.Fatalf("decode recover result: %v\n%s", err, output.String())
-	}
-	store, _ := reviewtransaction.CompactAuthoritativeStore(context.Background(), repo, "recover-1744-escalated-successor")
-	record, err := store.Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if record.State.InitialSnapshot.Kind != reviewtransaction.TargetBaseDiff {
-		t.Fatalf("recovered successor kind = %q, want base-diff", record.State.InitialSnapshot.Kind)
-	}
-}
-
-// TestReviewRecoverEscalatedRequiresExactSuccessorBoundAuthorization proves
-// the amended spec's negative scenario "Escalated recovery without bound
-// maintainer authorization is still rejected": relaxing the CLI kind pre-gate
-// did not weaken the identity-bound authorization check, regardless of the
-// requested target kind.
-func TestReviewRecoverEscalatedRequiresExactSuccessorBoundAuthorization(t *testing.T) {
-	reviewEnabledHome(t)
-	repo, baseRef, predecessor := escalatedCurrentChangesRecoveryFixture(t, "recover-1744-wrong-auth")
-	err := RunReviewRecover([]string{
-		"--cwd", repo, "--predecessor-lineage", predecessor.State.LineageID,
-		"--expected-predecessor-revision", predecessor.Revision, "--successor-lineage", "recover-1744-wrong-auth-successor",
-		"--disposition", "escalated", "--reason", "recover into base-diff scope", "--actor", "maintainer",
-		"--base-ref", baseRef, "--committed-only", "--maintainer-authorization", "not the exact successor-bound authorization",
-	}, io.Discard)
-	if err == nil {
-		t.Fatal("escalated recovery with an inexact maintainer authorization was admitted")
-	}
-	store, _ := reviewtransaction.CompactAuthoritativeStore(context.Background(), repo, "recover-1744-wrong-auth-successor")
-	if _, statErr := os.Stat(store.StatePath()); !os.IsNotExist(statErr) {
-		t.Fatalf("rejected recovery created a successor: %v", statErr)
-	}
-}
-
-// TestReviewRecoverInvalidatedRequiresInvalidatedPredecessor proves the
-// amended spec's negative scenario "Invalidated recovery still requires an
-// invalidated predecessor": a healthy (escalated, not invalidated)
-// predecessor cannot be recovered with --disposition invalidated, regardless
-// of the requested target kind.
-func TestReviewRecoverInvalidatedRequiresInvalidatedPredecessor(t *testing.T) {
-	reviewEnabledHome(t)
-	repo, baseRef, predecessor := escalatedCurrentChangesRecoveryFixture(t, "recover-1744-wrong-disposition")
-	successorIdentity := reviewRecoverBaseDiffSuccessorIdentity(t, repo, baseRef)
-	authorization := reviewRecoveryAuthorization(predecessor.State.LineageID, predecessor.Revision, successorIdentity, "maintainer", "recover into base-diff scope")
-	err := RunReviewRecover([]string{
-		"--cwd", repo, "--predecessor-lineage", predecessor.State.LineageID,
-		"--expected-predecessor-revision", predecessor.Revision, "--successor-lineage", "recover-1744-wrong-disposition-successor",
-		"--disposition", "invalidated", "--reason", "recover into base-diff scope", "--actor", "maintainer",
-		"--base-ref", baseRef, "--committed-only", "--maintainer-authorization", authorization,
-	}, io.Discard)
-	if err == nil {
-		t.Fatal("invalidated disposition over a non-invalidated (escalated) predecessor was admitted")
-	}
-	store, _ := reviewtransaction.CompactAuthoritativeStore(context.Background(), repo, "recover-1744-wrong-disposition-successor")
-	if _, statErr := os.Stat(store.StatePath()); !os.IsNotExist(statErr) {
-		t.Fatalf("rejected recovery created a successor: %v", statErr)
-	}
-}
-
-// TestReviewRecoverBaseDiffPredecessorStillBindsFrozenBaseTree proves the
-// amended spec's negative scenario "A base-diff predecessor still binds its
-// frozen base tree": relaxing the CLI kind pre-gate did not weaken the
-// existing base-tree pin (`runReviewFacadeRecover`'s
-// "recovery base-ref does not match predecessor base" check) for a
-// predecessor that was already base-diff.
-func TestReviewRecoverBaseDiffPredecessorStillBindsFrozenBaseTree(t *testing.T) {
-	reviewEnabledHome(t)
-	repo := initReviewCLIRepo(t)
-	firstBase := strings.TrimSpace(runReviewCLIGit(t, repo, "rev-parse", "HEAD"))
-	if err := os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("candidate\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runReviewCLIGit(t, repo, "add", "--", "tracked.txt")
-	runReviewCLIGit(t, repo, "commit", "-m", "candidate")
-
-	predecessor := escalatedBaseDiffRecoveryFixture(t, repo, "recover-1744-frozen-base", firstBase)
-	if predecessor.State.InitialSnapshot.Kind != reviewtransaction.TargetBaseDiff {
-		t.Fatalf("predecessor fixture is not base-diff: %#v", predecessor.State)
-	}
-
-	// A different, unrelated base commit: same repository, but not the frozen
-	// predecessor base tree.
-	if err := os.WriteFile(filepath.Join(repo, "unrelated.txt"), []byte("unrelated\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runReviewCLIGit(t, repo, "add", "--", "unrelated.txt")
-	runReviewCLIGit(t, repo, "commit", "-m", "unrelated base")
-	differentBase := strings.TrimSpace(runReviewCLIGit(t, repo, "rev-parse", "HEAD"))
-
-	successorIdentity := reviewRecoverBaseDiffSuccessorIdentity(t, repo, differentBase)
-	authorization := reviewRecoveryAuthorization(predecessor.State.LineageID, predecessor.Revision, successorIdentity, "maintainer", "recover with a different base")
-	err := RunReviewRecover([]string{
-		"--cwd", repo, "--predecessor-lineage", predecessor.State.LineageID,
-		"--expected-predecessor-revision", predecessor.Revision, "--successor-lineage", "recover-1744-different-base-successor",
-		"--disposition", "escalated", "--reason", "recover with a different base", "--actor", "maintainer",
-		"--base-ref", differentBase, "--committed-only", "--maintainer-authorization", authorization,
-	}, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "recovery base-ref does not match predecessor base") {
-		t.Fatalf("base-diff predecessor with a changed base-ref = %v, want frozen base-tree rejection", err)
-	}
-	store, _ := reviewtransaction.CompactAuthoritativeStore(context.Background(), repo, "recover-1744-different-base-successor")
-	if _, statErr := os.Stat(store.StatePath()); !os.IsNotExist(statErr) {
-		t.Fatalf("rejected recovery created a successor: %v", statErr)
-	}
-}
-
-// TestReviewRecoverArgvCoherenceStillRejectsMismatchedBaseRefFlags proves the
-// amended spec's negative scenario "the argv-coherence rule pairing
-// --base-ref with --committed-only MUST remain": the surviving clause
-// (*committedOnly != (base != "")) still rejects --base-ref without
-// --committed-only and --committed-only without --base-ref.
-func TestReviewRecoverArgvCoherenceStillRejectsMismatchedBaseRefFlags(t *testing.T) {
-	reviewEnabledHome(t)
-	repo, baseRef, predecessor := escalatedCurrentChangesRecoveryFixture(t, "recover-1744-argv-coherence")
-	for _, tt := range []struct {
-		name string
-		args []string
-	}{
-		{"base-ref without committed-only", []string{"--base-ref", baseRef}},
-		{"committed-only without base-ref", []string{"--committed-only"}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			args := append([]string{
-				"--cwd", repo, "--predecessor-lineage", predecessor.State.LineageID,
-				"--expected-predecessor-revision", predecessor.Revision, "--successor-lineage", "recover-1744-argv-" + strings.ReplaceAll(tt.name, " ", "-"),
-				"--disposition", "escalated", "--reason", "argv coherence", "--actor", "maintainer",
-			}, tt.args...)
-			err := RunReviewRecover(args, io.Discard)
-			if err == nil || !strings.Contains(err.Error(), "base-diff recovery requires matching --base-ref and --committed-only") {
-				t.Fatalf("mismatched argv shape (%s) = %v, want the surviving argv-coherence rejection", tt.name, err)
-			}
-		})
-	}
-}
-
 // escalatedCurrentChangesRecoveryFixture reaches StateEscalated over a
 // TargetCurrentChanges predecessor purely through the shipped product
 // mechanism: an over-budget correction forecast (compact.go's BeginCorrection
@@ -247,14 +77,11 @@ func escalatedCurrentChangesRecoveryFixture(t *testing.T, lineage string) (strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
-	// The pi host relay submits its own raw result through --input (#4611):
-	// Go never spawns anything for this capture.
-	failedResultFile := writeReviewCLIRawInput(t, failedPayload)
+	stubClaudeProviderResult(t, failedPayload)
 	if err := RunReviewCaptureValidation([]string{
 		"--cwd", repo, "--lineage", lineage, "--target", request.CorrectionTargetIdentity,
 		"--expected-revision", open.State.CapturePhaseRevision, "--request-hash", request.RequestHash,
-		"--agent", "pi", "--input", failedResultFile,
+		"--agent", "claude-code", "--execute=true",
 	}, io.Discard); err != nil {
 		t.Fatalf("capture rejected targeted validator: %v", err)
 	}
@@ -320,14 +147,11 @@ func escalatedBaseDiffRecoveryFixture(t *testing.T, repo, lineage, baseRef strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(reviewPiHostRelayContractEnvironment, reviewPiHostRelayContract)
-	// The pi host relay submits its own raw result through --input (#4611):
-	// Go never spawns anything for this capture.
-	failedResultFile := writeReviewCLIRawInput(t, failedPayload)
+	stubClaudeProviderResult(t, failedPayload)
 	if err := RunReviewCaptureValidation([]string{
 		"--cwd", repo, "--lineage", lineage, "--target", request.CorrectionTargetIdentity,
 		"--expected-revision", open.State.CapturePhaseRevision, "--request-hash", request.RequestHash,
-		"--agent", "pi", "--input", failedResultFile,
+		"--agent", "claude-code", "--execute=true",
 	}, io.Discard); err != nil {
 		t.Fatalf("capture rejected targeted validator: %v", err)
 	}

@@ -29,7 +29,7 @@ func twoRowRuntimeFixture(t *testing.T) telemetry.RuntimeEvent {
 	}
 	rowB += `"error_category":"rate_limit","duration":{"kind":"unavailable","measured_count":0,"sum_ms":null}}`
 
-	raw := []byte(`{"schema":"gentle-ai.telemetry-runtime-event/v1","registry":1,"delivery_id":"0123456789abcdef0123456789abcdef","host":"pi","rows":[` + rowA + `,` + rowB + `]}`)
+	raw := []byte(`{"schema":"gentle-ai.telemetry-runtime-event/v1","registry":1,"delivery_id":"0123456789abcdef0123456789abcdef","host":"claude-code","rows":[` + rowA + `,` + rowB + `]}`)
 	event, err := telemetry.ParseRuntimeEvent(raw)
 	if err != nil {
 		t.Fatalf("parse fixture: %v", err)
@@ -48,22 +48,22 @@ func TestRuntimeMetricsObserve_DeliveryAndRowCounters(t *testing.T) {
 	out := buf.String()
 
 	for _, want := range []string{
-		`gentle_runtime_deliveries_total{host="pi"} 1`,
-		`gentle_runtime_rows_total{host="pi",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal"} 1`,
-		`gentle_runtime_rows_total{host="pi",agent_kind="orchestrator",agent_class="orchestrator",provider="anthropic",model="claude-hi",selected_effort="high"} 1`,
-		`gentle_runtime_responses_total{host="pi",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal"} 6`,
-		`gentle_runtime_responses_total{host="pi",agent_kind="orchestrator",agent_class="orchestrator",provider="anthropic",model="claude-hi",selected_effort="high"} 4`,
-		`gentle_runtime_launches_total{host="pi",agent_kind="orchestrator",agent_class="orchestrator",provider="anthropic",model="claude-hi",selected_effort="high"} 3`,
-		`gentle_runtime_tokens_total{host="pi",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal",kind="input"} 999999999999`,
-		`gentle_runtime_tokens_total{host="pi",agent_kind="orchestrator",agent_class="orchestrator",provider="anthropic",model="claude-hi",selected_effort="high",kind="output"} 500`,
-		`gentle_runtime_token_fields_total{host="pi",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal",kind="cache_read",state="reported"} 1`,
-		`gentle_runtime_token_fields_total{host="pi",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal",kind="cache_read",state="unavailable"} 2`,
-		`gentle_runtime_token_fields_total{host="pi",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal",kind="cache_read",state="unsupported"} 3`,
-		`gentle_runtime_errors_total{host="pi",agent_kind="orchestrator",agent_class="orchestrator",provider="anthropic",model="claude-hi",selected_effort="high",category="rate_limit"} 1`,
-		`gentle_runtime_duration_ms_sum{host="pi",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal",duration_kind="message"} 1.25`,
-		`gentle_runtime_duration_measured_total{host="pi",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal",duration_kind="message"} 2`,
-		`gentle_runtime_rows_by_evidence_total{host="pi",model_evidence="response",effective_effort="medium"} 1`,
-		`gentle_runtime_rows_by_evidence_total{host="pi",model_evidence="selected",effective_effort="high"} 1`,
+		`gentle_runtime_deliveries_total{host="claude-code"} 1`,
+		`gentle_runtime_rows_total{host="claude-code",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal"} 1`,
+		`gentle_runtime_rows_total{host="claude-code",agent_kind="orchestrator",agent_class="orchestrator",provider="anthropic",model="claude-hi",selected_effort="high"} 1`,
+		`gentle_runtime_responses_total{host="claude-code",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal"} 6`,
+		`gentle_runtime_responses_total{host="claude-code",agent_kind="orchestrator",agent_class="orchestrator",provider="anthropic",model="claude-hi",selected_effort="high"} 4`,
+		`gentle_runtime_launches_total{host="claude-code",agent_kind="orchestrator",agent_class="orchestrator",provider="anthropic",model="claude-hi",selected_effort="high"} 3`,
+		`gentle_runtime_tokens_total{host="claude-code",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal",kind="input"} 999999999999`,
+		`gentle_runtime_tokens_total{host="claude-code",agent_kind="orchestrator",agent_class="orchestrator",provider="anthropic",model="claude-hi",selected_effort="high",kind="output"} 500`,
+		`gentle_runtime_token_fields_total{host="claude-code",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal",kind="cache_read",state="reported"} 1`,
+		`gentle_runtime_token_fields_total{host="claude-code",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal",kind="cache_read",state="unavailable"} 2`,
+		`gentle_runtime_token_fields_total{host="claude-code",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal",kind="cache_read",state="unsupported"} 3`,
+		`gentle_runtime_errors_total{host="claude-code",agent_kind="orchestrator",agent_class="orchestrator",provider="anthropic",model="claude-hi",selected_effort="high",category="rate_limit"} 1`,
+		`gentle_runtime_duration_ms_sum{host="claude-code",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal",duration_kind="message"} 1.25`,
+		`gentle_runtime_duration_measured_total{host="claude-code",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal",duration_kind="message"} 2`,
+		`gentle_runtime_rows_by_evidence_total{host="claude-code",model_evidence="response",effective_effort="medium"} 1`,
+		`gentle_runtime_rows_by_evidence_total{host="claude-code",model_evidence="selected",effective_effort="high"} 1`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing line %q\nfull output:\n%s", want, out)
@@ -72,8 +72,8 @@ func TestRuntimeMetricsObserve_DeliveryAndRowCounters(t *testing.T) {
 
 	// Zero-valued observations must not create series.
 	for _, absent := range []string{
-		`gentle_runtime_launches_total{host="pi",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal"}`,
-		`gentle_runtime_duration_measured_total{host="pi",agent_kind="orchestrator",agent_class="orchestrator",provider="anthropic",model="claude-hi",selected_effort="high",duration_kind="unavailable"}`,
+		`gentle_runtime_launches_total{host="claude-code",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal"}`,
+		`gentle_runtime_duration_measured_total{host="claude-code",agent_kind="orchestrator",agent_class="orchestrator",provider="anthropic",model="claude-hi",selected_effort="high",duration_kind="unavailable"}`,
 	} {
 		if strings.Contains(out, absent) {
 			t.Errorf("zero-valued series rendered %q:\n%s", absent, out)
@@ -88,7 +88,7 @@ func TestRuntimeMetricsObserve_DeliveryAndRowCounters(t *testing.T) {
 
 func TestRuntimeMetricsAdd_ZeroDeltaDoesNotCreateOrRemoveSeries(t *testing.T) {
 	m := NewRuntimeMetrics()
-	label := runtimeLabel{"host", "pi"}
+	label := runtimeLabel{"host", "claude-code"}
 	m.add("gentle_runtime_responses_total", 0, label)
 
 	var buf bytes.Buffer
@@ -105,7 +105,7 @@ func TestRuntimeMetricsAdd_ZeroDeltaDoesNotCreateOrRemoveSeries(t *testing.T) {
 		t.Fatalf("WriteTo after increment: %v", err)
 	}
 	before := buf.String()
-	if !strings.Contains(before, `gentle_runtime_responses_total{host="pi"} 3`) {
+	if !strings.Contains(before, `gentle_runtime_responses_total{host="claude-code"} 3`) {
 		t.Fatalf("non-zero delta was not rendered: %q", before)
 	}
 
@@ -172,7 +172,7 @@ func TestRuntimeMetricsWriteTo_WriteErrorPreservesExpiredSeries(t *testing.T) {
 	clock := time.Date(2026, 9, 24, 0, 0, 0, 0, time.UTC)
 	m := NewRuntimeMetricsWithTTL(time.Hour)
 	m.now = func() time.Time { return clock }
-	m.add(metric, 3, runtimeLabel{"host", "pi"})
+	m.add(metric, 3, runtimeLabel{"host", "claude-code"})
 	clock = clock.Add(2 * time.Hour)
 	if _, err := m.WriteTo(failingMetricsWriter{}); err == nil {
 		t.Fatal("expected write error")
@@ -180,7 +180,7 @@ func TestRuntimeMetricsWriteTo_WriteErrorPreservesExpiredSeries(t *testing.T) {
 	if _, exists := m.data[metric]; !exists {
 		t.Fatal("failed scrape evicted series")
 	}
-	assertMetricsContain(t, m, `gentle_runtime_responses_total{host="pi"} 3`)
+	assertMetricsContain(t, m, `gentle_runtime_responses_total{host="claude-code"} 3`)
 	if out := metricsOutput(t, m); out != "" {
 		t.Errorf("series survived successful eviction scrape: %q", out)
 	}
@@ -190,9 +190,9 @@ func TestRuntimeMetricsWriteTo_ZeroTTLNeverEvicts(t *testing.T) {
 	m := NewRuntimeMetricsWithTTL(0)
 	clock := time.Date(2026, 9, 24, 0, 0, 0, 0, time.UTC)
 	m.now = func() time.Time { return clock }
-	m.add("gentle_runtime_responses_total", 3, runtimeLabel{"host", "pi"})
+	m.add("gentle_runtime_responses_total", 3, runtimeLabel{"host", "claude-code"})
 	clock = clock.Add(365 * 24 * time.Hour)
-	assertMetricsContain(t, m, `gentle_runtime_responses_total{host="pi"} 3`)
+	assertMetricsContain(t, m, `gentle_runtime_responses_total{host="claude-code"} 3`)
 }
 
 func metricsOutput(t *testing.T, m *RuntimeMetrics) string {
@@ -220,7 +220,7 @@ func TestRuntimeMetricsObserve_ReportedOnlySkipsZeroCoverageStates(t *testing.T)
 		t.Fatalf("WriteTo: %v", err)
 	}
 	out := buf.String()
-	prefix := `gentle_runtime_token_fields_total{host="pi",agent_kind="orchestrator",agent_class="orchestrator",provider="anthropic",model="claude-hi",selected_effort="high",kind="input",state="`
+	prefix := `gentle_runtime_token_fields_total{host="claude-code",agent_kind="orchestrator",agent_class="orchestrator",provider="anthropic",model="claude-hi",selected_effort="high",kind="input",state="`
 	if !strings.Contains(out, prefix+`reported"} 2`) {
 		t.Fatalf("reported token coverage missing:\n%s", out)
 	}
@@ -243,13 +243,13 @@ func TestRuntimeMetricsObserve_DoublesOnSecondCall(t *testing.T) {
 	}
 	out := buf.String()
 
-	if !strings.Contains(out, `gentle_runtime_deliveries_total{host="pi"} 2`) {
+	if !strings.Contains(out, `gentle_runtime_deliveries_total{host="claude-code"} 2`) {
 		t.Errorf("deliveries_total did not double:\n%s", out)
 	}
-	if !strings.Contains(out, `gentle_runtime_rows_total{host="pi",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal"} 2`) {
+	if !strings.Contains(out, `gentle_runtime_rows_total{host="claude-code",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal"} 2`) {
 		t.Errorf("rows_total did not double:\n%s", out)
 	}
-	if !strings.Contains(out, `gentle_runtime_tokens_total{host="pi",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal",kind="total"} 1999999999998`) {
+	if !strings.Contains(out, `gentle_runtime_tokens_total{host="claude-code",agent_kind="built_in",agent_class="sdd-apply",provider="openai",model="gpt-5.4",selected_effort="minimal",kind="total"} 1999999999998`) {
 		t.Errorf("tokens_total did not double:\n%s", out)
 	}
 }

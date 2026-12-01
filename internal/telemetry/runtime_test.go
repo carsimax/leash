@@ -110,7 +110,7 @@ func TestRuntimeMixedCoverageRetained(t *testing.T) {
 				t.Fatal("independent observation coverage changed")
 			}
 		}
-		assertRuntimeRetained(t, got.Rows[0], "pi")
+		assertRuntimeRetained(t, got.Rows[0], "claude-code")
 	}
 }
 
@@ -125,7 +125,7 @@ func TestRuntimeMetricCanonicalization(t *testing.T) {
 	if string(row.ReasoningTokens) != `{"reported":1,"unavailable":2,"unsupported":0,"sum":3}` || string(row.Duration.MeasuredCount) != "2" || string(row.Duration.SumMS) != "125e-1" {
 		t.Fatal("not canonical")
 	}
-	assertRuntimeRetained(t, row, "pi")
+	assertRuntimeRetained(t, row, "claude-code")
 }
 
 func TestRuntimeSchemaParity(t *testing.T) {

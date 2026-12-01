@@ -273,7 +273,7 @@ func TestTelemetryRuntimeDirectSendDisabled(t *testing.T) {
 
 func runtimeCLIFixture() []byte {
 	token := json.RawMessage(`{"reported":1,"unavailable":2,"unsupported":3,"sum":4}`)
-	batch := telemetry.RuntimeBatch{Schema: telemetry.RuntimeSchema, Registry: json.RawMessage("1"), Host: "pi", Rows: []telemetry.RuntimeRow{{
+	batch := telemetry.RuntimeBatch{Schema: telemetry.RuntimeSchema, Registry: json.RawMessage("1"), Host: "claude-code", Rows: []telemetry.RuntimeRow{{
 		Model: telemetry.RuntimeModel{Provider: "unknown", ID: "unknown"}, ModelEvidence: "unknown", AgentKind: "built_in", AgentClass: "sdd-apply", SelectedEffort: "off", EffectiveEffort: "unsupported", Launches: json.RawMessage("1"), Responses: json.RawMessage("1"), Input: token, Output: token, CacheRead: token, CacheCreation: token, ReasoningTokens: token, TotalTokens: token, ErrorCategory: "none", Duration: telemetry.RuntimeDuration{Kind: "unavailable", MeasuredCount: json.RawMessage("0"), SumMS: json.RawMessage("null")},
 	}}}
 	body, _ := json.Marshal(batch)
@@ -352,7 +352,7 @@ func TestTelemetryRuntimeStdin(t *testing.T) {
 		requests++
 		body, _ := io.ReadAll(r.Body)
 		event, err := telemetry.ParseRuntimeEvent(body)
-		if err != nil || event.Host != "pi" || event.Rows[0].AgentClass != "sdd-apply" || bytes.Contains(body, []byte("PRIVATE")) || bytes.Contains(body, []byte("batch_id")) {
+		if err != nil || event.Host != "claude-code" || event.Rows[0].AgentClass != "sdd-apply" || bytes.Contains(body, []byte("PRIVATE")) || bytes.Contains(body, []byte("batch_id")) {
 			t.Error("unsafe remote event", err)
 		}
 		_, _ = io.WriteString(w, `{"schema":"gentle-ai.telemetry-runtime-delivery/v1","decision":"stored"}`)

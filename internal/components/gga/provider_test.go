@@ -42,10 +42,10 @@ func TestInjectProviderPreservation(t *testing.T) {
 
 // Existing custom config is not managed when selection has no provider mapping.
 func TestInjectUnmappedPreservesWholeConfig(t *testing.T) {
-	for _, agents := range [][]model.AgentID{{model.AgentPi}, {model.AgentCursor}, {}} {
+	for _, agents := range [][]model.AgentID{{model.AgentCursor}, {}} {
 		t.Run(strings.Join(agentNames(agents), "-"), func(t *testing.T) {
 			home := t.TempDir()
-			for _, key := range []string{"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "PI_CODING_AGENT_DIR", "TEMP", "TMP", "TMPDIR"} {
+			for _, key := range []string{"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TEMP", "TMP", "TMPDIR"} {
 				t.Setenv(key, home)
 			}
 			path := ConfigPath(home)

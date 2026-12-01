@@ -18,7 +18,7 @@ func TestRuntimeEventLocalParity(t *testing.T) {
 	for _, token := range []*json.RawMessage{&row.Input, &row.Output, &row.CacheRead, &row.CacheCreation, &row.ReasoningTokens, &row.TotalTokens} {
 		*token = json.RawMessage(`{"reported":0,"unavailable":1,"unsupported":2,"sum":0}`)
 	}
-	batch := RuntimeBatch{Schema: RuntimeSchema, Registry: json.RawMessage(`1`), BatchID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Host: "pi", Rows: []RuntimeRow{row}}
+	batch := RuntimeBatch{Schema: RuntimeSchema, Registry: json.RawMessage(`1`), BatchID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Host: "claude-code", Rows: []RuntimeRow{row}}
 	raw, _ := json.Marshal(batch)
 	if bytes.Contains(raw, []byte("batch_id")) || bytes.Contains(raw, []byte(batch.BatchID)) {
 		t.Fatal("source identity in stdin contract")

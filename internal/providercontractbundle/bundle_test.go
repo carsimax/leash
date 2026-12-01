@@ -14,10 +14,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
 // currentShapeContractSemver labels fixtures built by generatedFiles/Generate
@@ -46,8 +42,6 @@ func TestGenerateIsDeterministicAndVerifiable(t *testing.T) {
 	wantNames := []string{
 		"README.md",
 		"manifest.json",
-		"orchestration/pi.md",
-		"routing/pi.md",
 		"schemas/lens.schema.json",
 		"schemas/refuter.schema.json",
 		"schemas/targeted-validator.schema.json",
@@ -538,178 +532,6 @@ func equalStrings(left, right []string) bool {
 	return slices.Equal(left, right)
 }
 
-// TestGeneratedOrchestrationEntryCarriesTheBoundPiContract locks the content
-// gentle-pi mirrors (issue #4056): the orchestration file must be Pi's exact
-// bound review execution contract, with the runtime placeholder resolved and
-// its capture command named exactly once.
-func TestGeneratedOrchestrationEntryCarriesTheBoundPiContract(t *testing.T) {
-	files, err := generatedFiles(currentShapeContractSemver)
-	if err != nil {
-		t.Fatal(err)
-	}
-	content, found := files["orchestration/pi.md"]
-	if !found {
-		t.Fatal("generated files are missing orchestration/pi.md")
-	}
-	text := string(content)
-	if !strings.HasSuffix(text, "\n") {
-		t.Fatal("orchestration/pi.md does not end with a trailing newline")
-	}
-	if strings.Contains(text, "{{GENTLE_AI_RUNTIME_AGENT_ID}}") {
-		t.Fatal("orchestration/pi.md left the runtime identity placeholder unbound")
-	}
-	for _, want := range []string{
-		"`gentle_review` with {\"operation\":\"inspect\"}",
-		"`gentle_review` with operation `status`, the exact retained `lineageId`, and `workspaceRoot` only when needed",
-		"`gentle_review_capture_group`",
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("orchestration/pi.md missing Pi facade route %q", want)
-		}
-	}
-	if strings.Contains(text, "gentle-ai review status") {
-		t.Fatal("orchestration/pi.md exposes raw STATUS")
-	}
-	if !strings.Contains(text, "## Entry rule") {
-		t.Fatal("orchestration/pi.md is missing the `## Entry rule` heading")
-	}
-}
-
-// TestGenerateThenVerifyRoundTripsTheOrchestrationManifestEntry is the
-// generate-then-verify roundtrip strict TDD requires: the manifest must carry
-// a sorted orchestration entry naming pi and its file reference, and Verify
-// must accept the archive built from exactly those bytes.
-func TestPiFacadeLifecycleValidation(t *testing.T) {
-	valid, err := reviewassets.ReviewExecutionContractFor(model.AgentPi)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, test := range []struct {
-		name    string
-		content string
-		valid   bool
-	}{
-		{name: "complete facade lifecycle", content: valid, valid: true},
-		{name: "missing facade status", content: strings.Replace(valid, "`gentle_review` with operation `status`, the exact retained `lineageId`, and `workspaceRoot` only when needed", "", 1)},
-		{name: "missing single capture", content: strings.ReplaceAll(valid, "`gentle_review_capture`", "")},
-		{name: "missing group capture", content: strings.ReplaceAll(valid, "`gentle_review_capture_group`", "")},
-		{name: "missing approved acknowledgement", content: strings.Replace(valid, "Only the exact provider-issued acknowledgement continuation burns approved authority.", "", 1)},
-		{name: "missing public facade acknowledgement operation", content: strings.Replace(valid, "`acknowledge-approved` continuation", "`replacement` continuation", 1), valid: false},
-		{name: "missing answer-consent route", content: strings.Replace(valid, "`gentle_review` with operation `answer-consent` and the exact `consentBinding`", "", 1), valid: false},
-		{name: "missing forecast acknowledgement", content: strings.Replace(valid, "resubmit the same exact binding with `reviewerRunAcknowledged: true`", "", 1), valid: false},
-		{name: "user-owned mode switch is allowed", content: valid + "\ngentle-ai review mode enable --scope global\n", valid: true},
-		{name: "raw status", content: valid + "\ngentle-ai review status\n"},
-		{name: "raw capture", content: valid + "\ngentle-ai review capture-result\n"},
-		{name: "raw acknowledgement", content: valid + "\ngentle-ai review acknowledge-approved\n"},
-		{name: "raw recover", content: valid + "\ngentle-ai review recover --lineage x\n"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			if got := validPiFacadeLifecycle(test.content); got != test.valid {
-				t.Fatalf("validPiFacadeLifecycle() = %t, want %t", got, test.valid)
-			}
-		})
-	}
-}
-
-func TestGenerateThenVerifyRoundTripsTheOrchestrationManifestEntry(t *testing.T) {
-	directory := t.TempDir()
-	if err := Generate(directory, currentShapeContractSemver); err != nil {
-		t.Fatal(err)
-	}
-	files := readGeneratedFiles(t, directory)
-	var decoded manifest
-	if err := json.Unmarshal(files["manifest.json"], &decoded); err != nil {
-		t.Fatal(err)
-	}
-	if len(decoded.Orchestration) != 1 {
-		t.Fatalf("manifest orchestration entries = %d, want 1", len(decoded.Orchestration))
-	}
-	entry := decoded.Orchestration[0]
-	if entry.Runtime != "pi" {
-		t.Fatalf("manifest orchestration runtime = %q, want %q", entry.Runtime, "pi")
-	}
-	if entry.File.Path != "orchestration/pi.md" || hash(files["orchestration/pi.md"]) != entry.File.SHA256 {
-		t.Fatalf("manifest orchestration file reference = %+v, does not match generated content", entry.File)
-	}
-
-	archive := filepath.Join(t.TempDir(), "bundle.tar.gz")
-	writeArchive(t, archive, files, nil, false)
-	if err := VerifyArchive(archive); err != nil {
-		t.Fatalf("VerifyArchive: %v", err)
-	}
-	if err := VerifyStaging(directory); err != nil {
-		t.Fatalf("VerifyStaging: %v", err)
-	}
-}
-
-// TestVerifyArchiveRejectsATamperedOrchestrationFile proves the orchestration
-// entry is protected by the same sha256 binding as every other bundle file.
-func TestVerifyArchiveRejectsATamperedOrchestrationFile(t *testing.T) {
-	files, err := generatedFiles(currentShapeContractSemver)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tampered := cloneFiles(files)
-	tampered["orchestration/pi.md"] = append(tampered["orchestration/pi.md"], '\n')
-	archive := filepath.Join(t.TempDir(), "tampered-orchestration.tar.gz")
-	writeArchive(t, archive, tampered, nil, false)
-	if err := VerifyArchive(archive); err == nil {
-		t.Fatal("VerifyArchive accepted a tampered orchestration/pi.md byte")
-	}
-}
-
-// TestVerifyArchiveRejectsAManifestMissingTheOrchestrationEntry proves an old
-// 1.1.0-shaped manifest (no orchestration section) is refused once the bundle
-// carries orchestration/pi.md: VerifyArchive is only ever run against the
-// archive generated from the same commit's CONTRACT_SEMVER (release preflight
-// and the README's manual-inspection instructions), so there is no caller
-// depending on the older layout staying acceptable.
-func TestVerifyArchiveRejectsAManifestMissingTheOrchestrationEntry(t *testing.T) {
-	files, err := generatedFiles(currentShapeContractSemver)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stripped := cloneFiles(files)
-	delete(stripped, "orchestration/pi.md")
-	var decoded map[string]any
-	if err := json.Unmarshal(files["manifest.json"], &decoded); err != nil {
-		t.Fatal(err)
-	}
-	delete(decoded, "orchestration")
-	payload, err := json.Marshal(decoded)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stripped["manifest.json"] = append(payload, '\n')
-	archive := filepath.Join(t.TempDir(), "missing-orchestration.tar.gz")
-	writeArchive(t, archive, stripped, nil, false)
-	if err := VerifyArchive(archive); err == nil {
-		t.Fatal("VerifyArchive accepted a manifest without the orchestration entry")
-	}
-}
-
-// TestVerifyArchiveRejectsAnUnregisteredOrchestrationRuntime proves the
-// orchestration runtime is checked against the closed registered-runtime
-// identity list, the same way every other runtime-scoped claim in this bundle
-// is, rather than trusted from the manifest bytes alone.
-func TestVerifyArchiveRejectsAnUnregisteredOrchestrationRuntime(t *testing.T) {
-	files, err := generatedFiles(currentShapeContractSemver)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tampered := cloneFiles(files)
-	payload := bytes.Replace(tampered["manifest.json"], []byte(`"runtime": "pi"`), []byte(`"runtime": "not-a-runtime"`), 1)
-	if bytes.Equal(payload, tampered["manifest.json"]) {
-		t.Fatal("could not rewrite the orchestration runtime identity")
-	}
-	tampered["manifest.json"] = payload
-	archive := filepath.Join(t.TempDir(), "unregistered-orchestration-runtime.tar.gz")
-	writeArchive(t, archive, tampered, nil, false)
-	if err := VerifyArchive(archive); err == nil {
-		t.Fatal("VerifyArchive accepted an unregistered orchestration runtime")
-	}
-}
-
 // TestVerifyArchiveAcceptsAGenuinePre110PublishedBundleWithoutRuntimesOrOrchestrationFields
 // pins the fix for issue #3256: `providercontractbundle verify` used to reject
 // every bundle published before the 1.1.0 contract bump unconditionally,
@@ -750,8 +572,6 @@ func TestVerifyArchiveAcceptsAGenuinePre110PublishedBundleWithoutRuntimesOrOrche
 		t.Fatal(err)
 	}
 	files["manifest.json"] = append(legacyPayload, '\n')
-	delete(files, "orchestration/pi.md")
-	delete(files, "routing/pi.md")
 
 	if strings.Contains(string(files["manifest.json"]), "runtime") {
 		t.Fatalf("legacy fixture manifest unexpectedly mentions runtimes:\n%s", files["manifest.json"])
@@ -761,105 +581,5 @@ func TestVerifyArchiveAcceptsAGenuinePre110PublishedBundleWithoutRuntimesOrOrche
 	writeArchive(t, archive, files, nil, false)
 	if err := VerifyArchive(archive); err != nil {
 		t.Fatalf("VerifyArchive rejected a genuine pre-1.1.0 published bundle: %v", err)
-	}
-}
-
-// TestGeneratedRoutingEntryIsThePiRoutingBlock locks the routing entry Gentle
-// Shell mirrors: routing/pi.md is exactly the block RenderRouting emits for Pi,
-// referenced by a sorted manifest entry, so Gentle Shell consumes the ODD
-// routing canon from gentle-ai instead of adapting it by hand.
-func TestGeneratedRoutingEntryIsThePiRoutingBlock(t *testing.T) {
-	directory := t.TempDir()
-	if err := Generate(directory, currentShapeContractSemver); err != nil {
-		t.Fatal(err)
-	}
-	files := readGeneratedFiles(t, directory)
-	want, err := agentguidance.RenderRouting(model.AgentPi)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := string(files["routing/pi.md"]); got != want {
-		t.Fatalf("routing/pi.md differs from RenderRouting(pi):\n got: %q\nwant: %q", got, want)
-	}
-	var decoded manifest
-	if err := json.Unmarshal(files["manifest.json"], &decoded); err != nil {
-		t.Fatal(err)
-	}
-	if len(decoded.Routing) != 1 {
-		t.Fatalf("manifest routing entries = %d, want 1", len(decoded.Routing))
-	}
-	entry := decoded.Routing[0]
-	if entry.Runtime != "pi" || entry.File.Path != "routing/pi.md" || entry.File.SHA256 != hash([]byte(want)) {
-		t.Fatalf("manifest routing entry = %+v, does not reference the rendered Pi block", entry)
-	}
-	archive := filepath.Join(t.TempDir(), "bundle.tar.gz")
-	writeArchive(t, archive, files, nil, false)
-	if err := VerifyArchive(archive); err != nil {
-		t.Fatalf("VerifyArchive: %v", err)
-	}
-}
-
-// TestVerifyArchiveRejectsATamperedRoutingFile proves the routing entry is
-// bound by the same sha256 and canonical-bytes check as every other file.
-func TestVerifyArchiveRejectsATamperedRoutingFile(t *testing.T) {
-	files, err := generatedFiles(currentShapeContractSemver)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tampered := cloneFiles(files)
-	tampered["routing/pi.md"] = append(tampered["routing/pi.md"], '\n')
-	archive := filepath.Join(t.TempDir(), "tampered-routing.tar.gz")
-	writeArchive(t, archive, tampered, nil, false)
-	if err := VerifyArchive(archive); err == nil {
-		t.Fatal("VerifyArchive accepted a tampered routing/pi.md byte")
-	}
-}
-
-// TestVerifyArchiveRoutingFieldFollowsItsIntroducingContract pins the
-// introducing-version rule for "routing": a contract at or after 1.4.0 must
-// carry the entry, and an older contract must not, so a genuine 1.3.0 bundle
-// still verifies.
-func TestVerifyArchiveRoutingFieldFollowsItsIntroducingContract(t *testing.T) {
-	withoutRouting := func(t *testing.T, semver string) map[string][]byte {
-		t.Helper()
-		files, err := generatedFiles(semver)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var decoded map[string]any
-		if err := json.Unmarshal(files["manifest.json"], &decoded); err != nil {
-			t.Fatal(err)
-		}
-		delete(decoded, "routing")
-		payload, err := json.MarshalIndent(decoded, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		files["manifest.json"] = append(payload, '\n')
-		delete(files, "routing/pi.md")
-		return files
-	}
-	for _, test := range []struct {
-		name  string
-		files func(t *testing.T) map[string][]byte
-		valid bool
-	}{
-		{name: "1.4.0 without routing", files: func(t *testing.T) map[string][]byte { return withoutRouting(t, "1.4.0") }},
-		{name: "1.3.0 without routing", files: func(t *testing.T) map[string][]byte { return withoutRouting(t, "1.3.0") }, valid: true},
-		{name: "1.3.0 with routing", files: func(t *testing.T) map[string][]byte {
-			files, err := generatedFiles("1.3.0")
-			if err != nil {
-				t.Fatal(err)
-			}
-			return files
-		}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			archive := filepath.Join(t.TempDir(), "bundle.tar.gz")
-			writeArchive(t, archive, test.files(t), nil, false)
-			if err := VerifyArchive(archive); (err == nil) != test.valid {
-				t.Fatalf("VerifyArchive() error = %v, want valid %t", err, test.valid)
-			}
-		})
 	}
 }

@@ -15,20 +15,12 @@ import (
 // the runtime actually enforces, without changing any threshold. These are
 // shipped-policy checks, not model-compliance proof.
 
-// TestRenderRoutingNamesPiMeasuredExplorationGate: Pi measures exploration
-// (lib/exploration-budget.ts: a one-shot notice past 3 lookups or 40,000
-// output bytes) and the context backstop (lib/context-backstop.ts: the lower of
-// 150k tokens or 15% of the window), so its routing names those values. Every
-// other runtime keeps the unmeasured approximate wording unchanged.
-func TestRenderRoutingNamesPiMeasuredExplorationGate(t *testing.T) {
+// TestRenderRoutingKeepsApproximateExplorationGate: every runtime keeps the
+// unmeasured approximate wording.
+func TestRenderRoutingKeepsApproximateExplorationGate(t *testing.T) {
 	t.Parallel()
 
-	piWant := []string{
-		"understanding that needs more evidence or more than 3 lookups takes one read-only explorer",
-		"needs more than 3 lookups (the runtime's exploration notice fires past 3 lookups or 40,000 output bytes), delegate one read-only explorer",
-		"- **Long-session backstop:** when the runtime signals it, at the lower of approximately 150k parent-context tokens or 15% of the context window, pause and delegate the next bounded unit.",
-	}
-	otherWant := []string{
+	want := []string{
 		"more than approximately 5 sequential lookups takes one read-only explorer",
 		"needs more than approximately 5 sequential lookups, delegate one read-only explorer",
 		"at approximately 150k parent-context tokens, pause and delegate the next bounded unit. This is advisory context guidance, not mechanically observed or enforced",
@@ -38,40 +30,10 @@ func TestRenderRoutingNamesPiMeasuredExplorationGate(t *testing.T) {
 		if err != nil {
 			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
 		}
-		want, absent := otherWant, piWant
-		if agent.ID == model.AgentPi {
-			want, absent = piWant, otherWant
-		}
 		for _, clause := range want {
 			if !strings.Contains(rendered, clause) {
 				t.Errorf("%s routing is missing %q", agent.ID, clause)
 			}
-		}
-		for _, clause := range absent {
-			if strings.Contains(rendered, clause) {
-				t.Errorf("%s routing carries the other runtime's threshold wording %q", agent.ID, clause)
-			}
-		}
-	}
-}
-
-// TestPiReviewContractNamesTheRealPreDeliveryGuard: a review outcome still
-// never authorizes delivery, and the text states the Pi RDD-on guard
-// (lib/review-delivery-preflight.ts) instead of implying delivery is free.
-func TestPiReviewContractNamesTheRealPreDeliveryGuard(t *testing.T) {
-	t.Parallel()
-
-	contract, err := reviewassets.ReviewExecutionContractFor(model.AgentPi)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		"Commit, push, PR, and release remain separate human decisions under ordinary repository policy.",
-		"A review outcome is informational and never authorizes delivery.",
-		"With RDD on, the pre-delivery guard still blocks a foreground push or PR until the committed range is assessed and any due review is resolved, and never runs it beside candidate-changing or background commands.",
-	} {
-		if !strings.Contains(contract, want) {
-			t.Errorf("Pi review contract is missing %q", want)
 		}
 	}
 }
