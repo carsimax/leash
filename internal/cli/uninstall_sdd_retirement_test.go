@@ -9,14 +9,13 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/legacyassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
 // uninstallSDDAgents are the runtimes the uninstall retirement tests remove.
 var uninstallSDDAgents = []model.AgentID{
 	model.AgentClaudeCode, model.AgentQwenCode, model.AgentCodex, model.AgentKimi,
-	model.AgentKiroIDE, model.AgentCursor, model.AgentOpenCode,
+	model.AgentKiroIDE, model.AgentCursor,
 }
 
 func uninstallSDDTestHome(t *testing.T) string {
@@ -26,15 +25,6 @@ func uninstallSDDTestHome(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	return home
-}
-
-// openCodeSDDUninstallSettings is a v3.7.0 OpenCode settings file: one
-// released phase agent beside the user's own sdd-init.
-func openCodeSDDUninstallSettings(t *testing.T) []byte {
-	t.Helper()
-	agent := releasedOpenCodeSDDAgents(t, "v1", "sdd-apply")
-	agent["sdd-init"] = userSDDInit
-	return []byte("{\n  \"agent\": " + indentedJSON(t, agent) + "\n}\n")
 }
 
 // TestUninstallRetiresOwnedSDDInventoryForEveryRuntime covers #5157 for
@@ -52,14 +42,11 @@ func TestUninstallRetiresOwnedSDDInventoryForEveryRuntime(t *testing.T) {
 	owned[filepath.Join(home, ".claude", "agents", "sdd-apply.md")] = releasedSDDRender(t, "claude-sdd-apply.md")
 	owned[filepath.Join(home, ".kiro", "agents", "sdd-apply.md")] = releasedSDDRender(t, "kiro-sdd-apply.md")
 	owned[filepath.Join(home, ".cursor", "agents", "sdd-apply.md")] = releasedSDDRender(t, "cursor-sdd-apply.md")
-	prompts := legacyassets.SharedPromptDir(home)
-	owned[filepath.Join(prompts, "sdd-apply.md")] = releasedSDDRender(t, "opencode-prompt-sdd-apply.md")
 	kept := map[string][]byte{
 		runtimeFiles.userProfile: runtimeFiles.kept[runtimeFiles.userProfile],
 		filepath.Join(home, ".claude", "commands", "gentle-sdd-verify.md"): edited[filepath.Join(home, ".claude", "commands", "gentle-sdd-verify.md")],
 		filepath.Join(home, ".qwen", "skills", "sdd-apply", "SKILL.md"):    edited[filepath.Join(home, ".qwen", "skills", "sdd-apply", "SKILL.md")],
 		filepath.Join(home, ".kiro", "agents", "sdd-verify.md"):            []byte("my own verifier\n"),
-		filepath.Join(prompts, "sdd-explore.md"):                           []byte("my own explore prompt\n"),
 	}
 	untouched := map[string][]byte{}
 	for _, group := range []map[string][]byte{owned, kept, untouched} {
@@ -67,12 +54,10 @@ func TestUninstallRetiresOwnedSDDInventoryForEveryRuntime(t *testing.T) {
 			mustWriteFile(t, path, data)
 		}
 	}
-	settings := filepath.Join(home, ".config", "opencode", "opencode.json")
-	mustWriteFile(t, settings, openCodeSDDUninstallSettings(t))
 	claudePrompt := filepath.Join(home, ".claude", "CLAUDE.md")
 	mustWriteFile(t, claudePrompt, []byte(legacyCodexPromptUser+legacyCodexPromptBlock))
 	rewritten := map[string][]byte{
-		settings: openCodeSDDUninstallSettings(t), filepath.Join(home, ".claude", "settings.json"): []byte(claudeSettingsWithSDDHook),
+		filepath.Join(home, ".claude", "settings.json"): []byte(claudeSettingsWithSDDHook),
 		claudePrompt: []byte(legacyCodexPromptUser + legacyCodexPromptBlock),
 	}
 	for path, data := range runtimeFiles.rewritten {
@@ -127,15 +112,6 @@ func TestUninstallRetiresOwnedSDDInventoryForEveryRuntime(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(home, ".claude", "settings.json")); strings.Contains(string(got), "sdd-preflight-hook") {
 		t.Errorf("Claude settings kept the SDD preflight hook: %s", got)
 	}
-	got, _ := os.ReadFile(settings)
-	if strings.Contains(string(got), `"sdd-apply"`) || !strings.Contains(string(got), `"My own init"`) {
-		t.Errorf("OpenCode settings = %s, want the released sdd-apply removed and the user's sdd-init kept", got)
-	}
-	if !slices.ContainsFunc(result.ManualActions, func(action string) bool {
-		return strings.Contains(action, "agent.sdd-init") && strings.Contains(action, "move or delete it")
-	}) {
-		t.Errorf("preserved OpenCode sdd-init not reported: %v", result.ManualActions)
-	}
 	for path := range rewritten {
 		if !snapshot[path] {
 			t.Errorf("uninstall snapshot omitted rewritten file %s", path)
@@ -158,7 +134,7 @@ func TestUninstallRetiresOwnedSDDInventoryForEveryRuntime(t *testing.T) {
 }
 
 // Uninstall never enters a directory that is not a real directory: retired
-// SDD files behind a symlinked agents, skills, or prompts directory are the
+// SDD files behind a symlinked agents or skills directory are the
 // user's, so they are kept, reported, and left out of the snapshot.
 func TestUninstallNeverEntersSymlinkedSDDDirectories(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -169,7 +145,6 @@ func TestUninstallNeverEntersSymlinkedSDDDirectories(t *testing.T) {
 	targets := map[string][]byte{
 		filepath.Join(outside, "agents", "sdd-apply.md"):         releasedSDDRender(t, "cursor-sdd-apply.md"),
 		filepath.Join(outside, "skills", "sdd-init", "SKILL.md"): releasedSDDAsset(t, "v3.7.0", "skill-sdd-init.md"),
-		filepath.Join(outside, "prompts", "sdd-apply.md"):        releasedSDDRender(t, "opencode-prompt-sdd-apply.md"),
 	}
 	for path, data := range targets {
 		mustWriteFile(t, path, data)
@@ -177,7 +152,6 @@ func TestUninstallNeverEntersSymlinkedSDDDirectories(t *testing.T) {
 	links := map[string]string{
 		filepath.Join(home, ".cursor", "agents"): filepath.Join(outside, "agents"),
 		filepath.Join(home, ".qwen", "skills"):   filepath.Join(outside, "skills"),
-		legacyassets.SharedPromptDir(home):       filepath.Join(outside, "prompts"),
 	}
 	for link, target := range links {
 		if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
@@ -188,7 +162,7 @@ func TestUninstallNeverEntersSymlinkedSDDDirectories(t *testing.T) {
 		}
 	}
 
-	result, err := RunUninstallWithSelection(home, t.TempDir(), []model.AgentID{model.AgentCursor, model.AgentOpenCode, model.AgentQwenCode}, nil)
+	result, err := RunUninstallWithSelection(home, t.TempDir(), []model.AgentID{model.AgentCursor, model.AgentQwenCode}, nil)
 	if err != nil {
 		t.Fatalf("RunUninstallWithSelection() error = %v", err)
 	}

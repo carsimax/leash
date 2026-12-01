@@ -189,11 +189,9 @@ func RunReviewCaptureResult(args []string, stdout io.Writer) error {
 		if contextHandle == "" {
 			return reviewPreflightError(errors.New("review capture-result --agent requires the provider-issued --repository-context")) // refusal:by-design operator-knowledge: provider invocation and host-relay submission must use negotiated opaque context
 		}
-		// Eligibility here is decided by reviewCaptureRuntimeWithBoundTransport,
-		// not reviewRuntimeWithImmutableTransport (issue #4256): this call
-		// already carries a bound transaction (--lineage, --target,
+		// This call already carries a bound transaction (--lineage, --target,
 		// --expected-revision, --repository-context, all required above).
-		if _, err := reviewCaptureRuntimeWithBoundTransport(string(providerRuntime)); err != nil {
+		if _, err := reviewRuntimeWithImmutableTransport(string(providerRuntime)); err != nil {
 			return reviewPreflightError(err)
 		}
 		// Each refusal below names its own condition. They used to share one
@@ -202,7 +200,7 @@ func RunReviewCaptureResult(args []string, stdout io.Writer) error {
 		// or omitting --materialize for a runtime that has no in-process
 		// reviewer. Both state what the caller passed, what the runtime's
 		// compiled transport is, and the one form that would be accepted.
-		providerTransport := reviewCaptureBoundRuntimeCapability(providerRuntime).Transport
+		providerTransport := reviewImmutableRuntimeCapability(providerRuntime).Transport
 		if *materialize {
 			if reviewProviderCaptureRuntime(providerRuntime) {
 				return reviewPreflightError(fmt.Errorf("review capture-result --materialize is unavailable for %q: a compiled runtime materializes internally; run the capture operation without --materialize", providerRuntime)) // refusal:by-design operator-knowledge: compiled subprocess adapters already receive the Go-materialized request in-process

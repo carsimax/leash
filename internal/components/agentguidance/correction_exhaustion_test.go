@@ -3,8 +3,6 @@ package agentguidance_test
 import (
 	"strings"
 	"testing"
-
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 )
 
 // orchestrator-owns-correction-exhaustion (S1–S4) shipped-policy checks through
@@ -60,27 +58,6 @@ func TestRenderedGateGivesTheParentTheExhaustedWorkerLoop(t *testing.T) {
 			if strings.Contains(bounds, mode) {
 				t.Errorf("%s Correction bounds names %q (no delegation modes in Gentle AI; launch, never relaunch)", name, mode)
 			}
-		}
-	}
-}
-
-// The worker corrects while making progress, hands back partial with evidence,
-// and keeps the RED construction setup limit.
-func TestWorkerReturnsExhaustionWithACauseAndSeparatesREDConstruction(t *testing.T) {
-	t.Parallel()
-
-	worker, err := assets.Read("opencode/agents/gentle-ai-worker.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{workerProgress, workerStop, workerHandoff} {
-		if count := strings.Count(worker, want); count != 1 {
-			t.Errorf("gentle-ai-worker carries %q %d times, want 1", want, count)
-		}
-	}
-	for _, banned := range []string{"explicit human authorization", "human-controlled", "fix it inline", "one correction attempt per failing check"} {
-		if strings.Contains(worker, banned) {
-			t.Errorf("gentle-ai-worker still says %q", banned)
 		}
 	}
 }

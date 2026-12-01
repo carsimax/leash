@@ -46,40 +46,6 @@ func TestResultScreensDoNotExposePhantomCursorRows(t *testing.T) {
 	}
 }
 
-func TestConditionalPickerNavigationResetsState(t *testing.T) {
-	t.Run("empty model picker back returns to configuration", func(t *testing.T) {
-		m := NewModel(system.DetectionResult{}, "dev")
-		m.Screen, m.ModelConfigMode, m.Cursor = ScreenModelPicker, true, 1
-		updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-		if got := updated.(Model).Screen; got != ScreenModelConfig {
-			t.Fatalf("screen = %v, want %v", got, ScreenModelConfig)
-		}
-	})
-
-	for _, tc := range []struct {
-		name   string
-		screen Screen
-	}{
-		{"Kiro", ScreenKiroModelPicker},
-		{"Codex", ScreenCodexModelPicker},
-	} {
-		t.Run(tc.name+" custom starts at first phase", func(t *testing.T) {
-			m := NewModel(system.DetectionResult{}, "dev")
-			m.Screen, m.Cursor = tc.screen, 3
-			if tc.screen == ScreenKiroModelPicker {
-				m.Cursor = 4 // Kiro has an additional Open Weight preset before Custom.
-				m.KiroModelPicker = screens.NewKiroModelPickerState()
-			} else {
-				m.CodexModelPicker = screens.NewCodexModelPickerState()
-			}
-			updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-			if got := updated.(Model).Cursor; got != 0 {
-				t.Fatalf("cursor = %d, want 0", got)
-			}
-		})
-	}
-}
-
 func TestBackAndEscShareCleanupContracts(t *testing.T) {
 	for _, key := range []tea.KeyType{tea.KeyEnter, tea.KeyEsc} {
 		t.Run(key.String(), func(t *testing.T) {
@@ -117,5 +83,30 @@ func TestAsyncCompletionCannotReenterAbandonedFlow(t *testing.T) {
 	got := updated.(Model)
 	if got.Screen != ScreenWelcome || got.RestoreErr != nil {
 		t.Fatalf("late restore changed abandoned flow: screen=%v err=%v", got.Screen, got.RestoreErr)
+	}
+}
+
+func TestConditionalPickerNavigationResetsState(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		screen Screen
+	}{
+		{"Kiro", ScreenKiroModelPicker},
+		{"Codex", ScreenCodexModelPicker},
+	} {
+		t.Run(tc.name+" custom starts at first phase", func(t *testing.T) {
+			m := NewModel(system.DetectionResult{}, "dev")
+			m.Screen, m.Cursor = tc.screen, 3
+			if tc.screen == ScreenKiroModelPicker {
+				m.Cursor = 4 // Kiro has an additional Open Weight preset before Custom.
+				m.KiroModelPicker = screens.NewKiroModelPickerState()
+			} else {
+				m.CodexModelPicker = screens.NewCodexModelPickerState()
+			}
+			updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			if got := updated.(Model).Cursor; got != 0 {
+				t.Fatalf("cursor = %d, want 0", got)
+			}
+		})
 	}
 }

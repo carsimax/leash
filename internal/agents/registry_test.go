@@ -59,14 +59,14 @@ func (m mockAdapter) SupportsMCP() bool {
 
 func TestRegistrySupportedAgentsSorted(t *testing.T) {
 	r, err := NewRegistry(
-		mockAdapter{agent: model.AgentOpenCode},
+		mockAdapter{agent: model.AgentGeminiCLI},
 		mockAdapter{agent: model.AgentClaudeCode},
 	)
 	if err != nil {
 		t.Fatalf("NewRegistry() returned error: %v", err)
 	}
 
-	if !reflect.DeepEqual(r.SupportedAgents(), []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode}) {
+	if !reflect.DeepEqual(r.SupportedAgents(), []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI}) {
 		t.Fatalf("SupportedAgents() = %v", r.SupportedAgents())
 	}
 }
@@ -95,8 +95,8 @@ func TestFactoryReturnsMVPAdapters(t *testing.T) {
 		t.Fatalf("registry missing claude adapter")
 	}
 
-	if _, ok := registry.Get(model.AgentOpenCode); !ok {
-		t.Fatalf("registry missing opencode adapter")
+	if got := registry.SupportedAgents(); !reflect.DeepEqual(got, []model.AgentID{model.AgentClaudeCode}) {
+		t.Fatalf("MVP registry agents = %v, want only claude-code", got)
 	}
 }
 
@@ -108,7 +108,6 @@ func TestDefaultRegistryIncludesAllAgents(t *testing.T) {
 
 	for _, agent := range []model.AgentID{
 		model.AgentClaudeCode,
-		model.AgentOpenCode,
 		model.AgentGeminiCLI,
 		model.AgentCursor,
 		model.AgentVSCodeCopilot,

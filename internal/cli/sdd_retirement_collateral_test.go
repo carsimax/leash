@@ -14,7 +14,6 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
@@ -26,7 +25,7 @@ var sharedReferencePattern = regexp.MustCompile(`_shared/([A-Za-z0-9_.-]+\.md)`)
 // skillRuntimes are the runtimes that installed skills/_shared references in
 // v3.7.0. Pi has no adapter skills directory and is intentionally excluded.
 var skillRuntimes = []model.AgentID{
-	model.AgentClaudeCode, model.AgentOpenCode, model.AgentKilocode, model.AgentGeminiCLI,
+	model.AgentClaudeCode, model.AgentKilocode, model.AgentGeminiCLI,
 	model.AgentCursor, model.AgentVSCodeCopilot, model.AgentCodex, model.AgentAntigravity,
 	model.AgentWindsurf, model.AgentKimi, model.AgentQwenCode, model.AgentKiroIDE,
 	model.AgentOpenClaw, model.AgentTrae, model.AgentHermes,
@@ -129,7 +128,7 @@ func TestInstallLeavesNoDanglingSharedReferences(t *testing.T) {
 // commands that the SDD component used to own for skill-creator and
 // skill-registry.
 func TestInstallRestoresSkillSlashCommands(t *testing.T) {
-	for _, agent := range []model.AgentID{model.AgentOpenCode, model.AgentKilocode, model.AgentQwenCode} {
+	for _, agent := range []model.AgentID{model.AgentKilocode, model.AgentQwenCode} {
 		t.Run(string(agent), func(t *testing.T) {
 			home := installFullGentleman(t, agent)
 			adapter, err := agents.NewAdapter(agent)
@@ -162,96 +161,11 @@ func readJSONObject(t *testing.T, path string) map[string]any {
 	return root
 }
 
-// TestOpenCodeInstallOwnsDefaultAgentAndShare mirrors v3.7.0: install sets
-// default_agent to gentle-orchestrator and records the previous value for
-// uninstall, and disables session sharing only when the user never chose it.
-func TestOpenCodeInstallOwnsDefaultAgentAndShare(t *testing.T) {
-	for _, tt := range []struct {
-		name                  string
-		existing              string
-		wantShare             string
-		wantPrevState, wantPD string
-	}{
-		{name: "fresh", wantShare: "disabled", wantPrevState: "absent"},
-		{name: "user values", existing: `{"default_agent":"build","share":"manual"}`, wantShare: "manual", wantPrevState: "value", wantPD: "build"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			home := installTestHome(t)
-			settingsPath := filepath.Join(home, ".config", "opencode", "opencode.json")
-			if tt.existing != "" {
-				if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(settingsPath, []byte(tt.existing), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			args := []string{"--agent", "opencode", "--preset", "full-gentleman"}
-			if _, err := RunInstall(args, system.DetectionResult{}); err != nil {
-				t.Fatal(err)
-			}
-			root := readJSONObject(t, settingsPath)
-			if root["default_agent"] != opencodedefault.ManagedAgent {
-				t.Fatalf("default_agent = %v, want %s", root["default_agent"], opencodedefault.ManagedAgent)
-			}
-			if root["share"] != tt.wantShare {
-				t.Fatalf("share = %v, want %s", root["share"], tt.wantShare)
-			}
-			ownerPath := opencodedefault.OwnershipPath(settingsPath)
-			owner := readJSONObject(t, ownerPath)
-			if owner["schema"] != "gentle-ai.opencode-default-agent" || owner["state"] != "managed" || owner["previous_state"] != tt.wantPrevState {
-				t.Fatalf("ownership record = %v", owner)
-			}
-			if pd, _ := owner["previous_default"].(string); pd != tt.wantPD {
-				t.Fatalf("previous_default = %q, want %q", pd, tt.wantPD)
-			}
-
-			settingsBefore, _ := os.ReadFile(settingsPath)
-			ownerBefore, _ := os.ReadFile(ownerPath)
-			if _, err := RunInstall(args, system.DetectionResult{}); err != nil {
-				t.Fatal(err)
-			}
-			settingsAfter, _ := os.ReadFile(settingsPath)
-			ownerAfter, _ := os.ReadFile(ownerPath)
-			if !bytes.Equal(settingsBefore, settingsAfter) || !bytes.Equal(ownerBefore, ownerAfter) {
-				t.Fatalf("second install is not idempotent")
-			}
-			if _, err := RunSync([]string{"--agent", "opencode"}); err != nil {
-				t.Fatalf("sync: %v", err)
-			}
-			settingsSynced, _ := os.ReadFile(settingsPath)
-			ownerSynced, _ := os.ReadFile(ownerPath)
-			if !bytes.Equal(settingsBefore, settingsSynced) || !bytes.Equal(ownerBefore, ownerSynced) {
-				t.Fatalf("sync changed owned default_agent/share state")
-			}
-
-			if _, err := RunUninstallWithSelection(home, "", []model.AgentID{model.AgentOpenCode}, nil); err != nil {
-				t.Fatalf("uninstall: %v", err)
-			}
-			if _, err := os.Stat(ownerPath); !os.IsNotExist(err) {
-				t.Fatalf("ownership record not released on uninstall: %v", err)
-			}
-			if raw, err := os.ReadFile(settingsPath); err == nil {
-				root := map[string]any{}
-				if err := json.Unmarshal(raw, &root); err != nil {
-					t.Fatal(err)
-				}
-				value, present := root["default_agent"]
-				if tt.wantPrevState == "absent" && present || tt.wantPrevState == "value" && value != tt.wantPD {
-					t.Fatalf("default_agent after uninstall = %v (present=%v)", value, present)
-				}
-			} else if tt.wantPrevState == "value" {
-				t.Fatalf("settings removed although the user had a default: %v", err)
-			}
-		})
-	}
-}
-
 // TestUninstallRemovesRestoredSharedAndCommandFiles proves uninstall removes
 // only the restored files gentle-ai owns and keeps user-authored neighbors.
 func TestUninstallRemovesRestoredSharedAndCommandFiles(t *testing.T) {
-	home := installFullGentleman(t, model.AgentOpenCode)
-	adapter, err := agents.NewAdapter(model.AgentOpenCode)
+	home := installFullGentleman(t, model.AgentQwenCode)
+	adapter, err := agents.NewAdapter(model.AgentQwenCode)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +177,7 @@ func TestUninstallRemovesRestoredSharedAndCommandFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := RunUninstallWithSelection(home, "", []model.AgentID{model.AgentOpenCode}, nil); err != nil {
+	if _, err := RunUninstallWithSelection(home, "", []model.AgentID{model.AgentQwenCode}, nil); err != nil {
 		t.Fatalf("uninstall: %v", err)
 	}
 	for _, name := range v370SharedReferences {
@@ -283,54 +197,6 @@ func TestUninstallRemovesRestoredSharedAndCommandFiles(t *testing.T) {
 	}
 }
 
-// TestKiloInstallDefaultsShareDisabled mirrors v3.7.0 for Kilo's OpenCode
-// config: share is disabled only when the user has not chosen a mode.
-func TestKiloInstallDefaultsShareDisabled(t *testing.T) {
-	for _, tt := range []struct{ name, existing, want string }{
-		{name: "fresh", want: "disabled"},
-		{name: "user value", existing: `{"share":"auto"}`, want: "auto"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			home := installTestHome(t)
-			settingsPath := filepath.Join(home, ".config", "kilo", "opencode.json")
-			if tt.existing != "" {
-				if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(settingsPath, []byte(tt.existing), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			args := []string{"--agent", "kilocode", "--preset", "full-gentleman"}
-			if _, err := RunInstall(args, system.DetectionResult{}); err != nil {
-				t.Fatal(err)
-			}
-			if got := readJSONObject(t, settingsPath)["share"]; got != tt.want {
-				t.Fatalf("share = %v, want %s", got, tt.want)
-			}
-			before, _ := os.ReadFile(settingsPath)
-			if _, err := RunInstall(args, system.DetectionResult{}); err != nil {
-				t.Fatal(err)
-			}
-			if after, _ := os.ReadFile(settingsPath); !bytes.Equal(before, after) {
-				t.Fatal("second Kilo install is not idempotent")
-			}
-			if _, err := RunUninstallWithSelection(home, "", []model.AgentID{model.AgentKilocode}, nil); err != nil {
-				t.Fatalf("uninstall: %v", err)
-			}
-			if raw, err := os.ReadFile(settingsPath); err == nil {
-				root := map[string]any{}
-				if err := json.Unmarshal(raw, &root); err != nil {
-					t.Fatal(err)
-				}
-				if root["share"] != tt.want {
-					t.Fatalf("uninstall changed share: %v", root["share"])
-				}
-			}
-		})
-	}
-}
-
 // TestInstallRefreshesSharedReferencesInCompatibilityRoot restores the v3.7.0
 // ~/.agents/skills refresh: an existing compatibility root receives the shared
 // references bound to the generic runtime slot, and the obsolete marker goes.
@@ -347,7 +213,7 @@ func TestInstallRefreshesSharedReferencesInCompatibilityRoot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := RunInstall([]string{"--agent", "opencode", "--preset", "full-gentleman"}, system.DetectionResult{}); err != nil {
+	if _, err := RunInstall([]string{"--agent", "claude-code", "--preset", "full-gentleman"}, system.DetectionResult{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range v370SharedReferences {
@@ -379,8 +245,8 @@ func TestInstallRefreshesSharedReferencesInCompatibilityRoot(t *testing.T) {
 func TestUninstallRemovesEmptiedSkillsDirectory(t *testing.T) {
 	for _, keepUserFile := range []bool{false, true} {
 		t.Run(fmt.Sprintf("user file %v", keepUserFile), func(t *testing.T) {
-			home := installFullGentleman(t, model.AgentOpenCode)
-			adapter, err := agents.NewAdapter(model.AgentOpenCode)
+			home := installFullGentleman(t, model.AgentQwenCode)
+			adapter, err := agents.NewAdapter(model.AgentQwenCode)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -390,7 +256,7 @@ func TestUninstallRemovesEmptiedSkillsDirectory(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := RunUninstallWithSelection(home, "", []model.AgentID{model.AgentOpenCode}, nil); err != nil {
+			if _, err := RunUninstallWithSelection(home, "", []model.AgentID{model.AgentQwenCode}, nil); err != nil {
 				t.Fatalf("uninstall: %v", err)
 			}
 			_, statErr := os.Stat(skillDir)

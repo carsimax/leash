@@ -11,7 +11,6 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
@@ -103,6 +102,9 @@ type RoutingOptions struct {
 //
 // Only the marked sections are owned by Gentle AI: everything a user wrote
 // around them is preserved verbatim, and a second identical injection is a no-op.
+// managedOrchestratorAgent is the settings key of the managed orchestrator agent.
+const managedOrchestratorAgent = "gentle-orchestrator"
+
 func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options RoutingOptions) (Result, error) {
 	// Conductor is detection/catalog-only: its workspaces inherit Claude Code
 	// configuration, so there is no standalone guidance target to write. Skip
@@ -314,7 +316,7 @@ func resolveRoutingDelivery(targetDir string, agent model.AgentID, options Routi
 // installers can resolve the delivery root for these agents without keeping a
 // second copy of the agent list that could drift from this dispatch.
 func DeliversThroughOrchestratorPrompt(agent model.AgentID) bool {
-	return agent == model.AgentOpenCode || agent == model.AgentKilocode
+	return agent == model.AgentKilocode
 }
 
 // guidanceMerge folds every managed guidance section into existing content.
@@ -444,7 +446,7 @@ func injectOrchestratorPrompt(delivery routingDelivery, agent model.AgentID, mer
 
 	overlay, err := json.Marshal(map[string]any{
 		"agent": map[string]any{
-			opencodedefault.ManagedAgent: map[string]any{"prompt": updatedPrompt},
+			managedOrchestratorAgent: map[string]any{"prompt": updatedPrompt},
 		},
 	})
 	if err != nil {
@@ -478,13 +480,13 @@ func managedOrchestratorPrompt(settings map[string]any, settingsPath string) (st
 		return "", fmt.Errorf("%w %q: %q is not an object", ErrUnreadableSettings, settingsPath, "agent")
 	}
 
-	orchestratorRaw, ok := agentsMap[opencodedefault.ManagedAgent]
+	orchestratorRaw, ok := agentsMap[managedOrchestratorAgent]
 	if !ok || orchestratorRaw == nil {
 		return "", nil
 	}
 	orchestratorMap, ok := orchestratorRaw.(map[string]any)
 	if !ok {
-		return "", fmt.Errorf("%w %q: agent %q is not an object", ErrUnreadableSettings, settingsPath, opencodedefault.ManagedAgent)
+		return "", fmt.Errorf("%w %q: agent %q is not an object", ErrUnreadableSettings, settingsPath, managedOrchestratorAgent)
 	}
 
 	promptRaw, ok := orchestratorMap["prompt"]
@@ -493,7 +495,7 @@ func managedOrchestratorPrompt(settings map[string]any, settingsPath string) (st
 	}
 	prompt, ok := promptRaw.(string)
 	if !ok {
-		return "", fmt.Errorf("%w %q: agent %q has a non-string prompt", ErrUnreadableSettings, settingsPath, opencodedefault.ManagedAgent)
+		return "", fmt.Errorf("%w %q: agent %q has a non-string prompt", ErrUnreadableSettings, settingsPath, managedOrchestratorAgent)
 	}
 	return prompt, nil
 }

@@ -802,38 +802,3 @@ func deadRegisteredWorktree(t *testing.T, host string) string {
 	}
 	return dead
 }
-
-// The OpenCode relay resolves the sealed rctx3 handle only. An rctx2 digest
-// names no root, so the relay refuses it with the STATUS that reissues the
-// Task, while every other consumer keeps resolving rctx2 exactly as before.
-func TestOpenCodeRelayResolverAcceptsOnlyTheSealedHandle(t *testing.T) {
-	fixture := newCompactReviewerCaptureFixture(t, "rctx3-relay-only")
-	binding := rctx3FixtureBinding(t, fixture.store)
-	sealed, err := DeriveOpenCodeReviewRepositoryContextHandle(t.Context(), fixture.store.repo, binding)
-	if err != nil {
-		t.Fatal(err)
-	}
-	digest, err := DeriveReviewRepositoryContextHandle(t.Context(), fixture.store.repo, binding)
-	if err != nil || !strings.HasPrefix(digest, reviewRepositoryContextV2HandlePrefix) {
-		t.Fatalf("non-OpenCode derivation = %q, %v; want the unchanged rctx2 digest", digest, err)
-	}
-	before, err := os.ReadFile(fixture.store.StatePath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if root, resolved, err := ResolveOpenCodeReviewRepositoryContextBinding(t.Context(), sealed, binding); err != nil || root != fixture.store.repo || resolved != binding {
-		t.Fatalf("relay resolution of rctx3 = %q, %#v, %v", root, resolved, err)
-	}
-	root, resolved, err := ResolveOpenCodeReviewRepositoryContextBinding(t.Context(), digest, binding)
-	if err == nil || root != "" || resolved != (ReviewRepositoryContextBinding{}) || !errors.Is(err, ErrUnsealedReviewRepositoryContext) ||
-		!strings.Contains(err.Error(), "gentle-ai review status") || !strings.Contains(err.Error(), "--lineage "+binding.LineageID) {
-		t.Fatalf("relay resolution of rctx2 = %q, %#v, %v; want a typed refusal naming a fresh OpenCode STATUS", root, resolved, err)
-	}
-	if root, resolved, err := ResolveReviewRepositoryContextBinding(t.Context(), fixture.store.repo, digest, binding); err != nil || root != fixture.store.repo || resolved != binding {
-		t.Fatalf("shared resolution of rctx2 = %q, %#v, %v", root, resolved, err)
-	}
-	after, err := os.ReadFile(fixture.store.StatePath())
-	if err != nil || string(after) != string(before) {
-		t.Fatalf("relay resolution mutated compact authority: %v", err)
-	}
-}

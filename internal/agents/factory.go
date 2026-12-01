@@ -15,7 +15,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kimi"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kiro"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/openclaw"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/qwen"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/trae"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/vscode"
@@ -25,7 +24,6 @@ import (
 
 var defaultAgentIDs = []model.AgentID{
 	model.AgentClaudeCode,
-	model.AgentOpenCode,
 	model.AgentKilocode,
 	model.AgentGeminiCLI,
 	model.AgentCursor,
@@ -47,8 +45,6 @@ func NewAdapter(agent model.AgentID) (Adapter, error) {
 	switch agent {
 	case model.AgentClaudeCode:
 		return claude.NewAdapter(), nil
-	case model.AgentOpenCode:
-		return opencode.NewAdapter(), nil
 	case model.AgentKilocode:
 		return kilocode.NewAdapter(), nil
 	case model.AgentGeminiCLI:
@@ -103,7 +99,7 @@ func NewDefaultRegistry() (*Registry, error) {
 	return registry, nil
 }
 
-// NewMVPRegistry creates a registry with only the MVP agents (Claude Code, OpenCode).
+// NewMVPRegistry creates a registry with only the MVP agents (Claude Code).
 // Kept for backward compatibility.
 func NewMVPRegistry() (*Registry, error) {
 	claudeAdapter, err := NewAdapter(model.AgentClaudeCode)
@@ -111,12 +107,7 @@ func NewMVPRegistry() (*Registry, error) {
 		return nil, fmt.Errorf("create claude adapter: %w", err)
 	}
 
-	opencodeAdapter, err := NewAdapter(model.AgentOpenCode)
-	if err != nil {
-		return nil, fmt.Errorf("create opencode adapter: %w", err)
-	}
-
-	registry, err := NewRegistry(claudeAdapter, opencodeAdapter)
+	registry, err := NewRegistry(claudeAdapter)
 	if err != nil {
 		return nil, fmt.Errorf("create registry: %w", err)
 	}

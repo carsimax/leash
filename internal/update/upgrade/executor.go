@@ -29,12 +29,9 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/geminimodules"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/legacyassets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencoderuntimeplugins"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/theme"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
@@ -106,7 +103,7 @@ var backupExcludeSubdirs = map[string]bool{
 	"sessions":     true, // conversation session data
 	"tasks":        true, // task tracking state
 	"telemetry":    true, // telemetry data
-	"node_modules": true, // npm dependencies (OpenCode, any Node-based agent)
+	"node_modules": true, // npm dependencies (any Node-based agent)
 
 	// === Claude Code (~/.claude/) ===
 	"file-history":    true, // file change tracking
@@ -268,12 +265,6 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 		}
 	}
 
-	// The managed plugin install resolves the config directory through the
-	// adapter and owns the plugin list; the snapshot must match it (#3219).
-	if opencoderuntimeplugins.AgentReceivesManagedOpenCodePlugins(adapter.Agent()) {
-		add(opencoderuntimeplugins.PluginPaths(homeDir, adapter)...)
-	}
-
 	switch adapter.Agent() {
 	case model.AgentAntigravity:
 		// The upgraded binary's sync republishes the staged guidance as agy
@@ -318,25 +309,6 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 			writeBackupDiagnostic(diagnostics, "backup: skipping Claude module paths: %v", err)
 		}
 		add(modulePaths...)
-	case model.AgentOpenCode:
-		add(theme.VisualThemePaths(homeDir, adapter)...)
-		// The routing step records default-agent ownership beside the effective
-		// settings path, which honors an absolute OPENCODE_CONFIG_DIR; the
-		// snapshot must resolve it the same way.
-		add(opencodedefault.OwnershipPath(opencode.EffectiveSettingsPath(homeDir, "")))
-		add(
-			filepath.Join(homeDir, ".config", "opencode", "tui-plugins", "gentle-logo.tsx"),
-			filepath.Join(homeDir, ".config", "opencode", "tui.json"),
-		)
-		// Retirement never enters a prompts directory that is not a real
-		// directory, and removes only prompts that exist.
-		if dir := legacyassets.SharedPromptDir(homeDir); isRealDir(dir) {
-			var prompts []string
-			for _, phase := range legacyassets.SharedPromptPhases() {
-				prompts = append(prompts, filepath.Join(dir, phase+".md"))
-			}
-			add(presentPaths(prompts)...)
-		}
 	}
 
 	return paths

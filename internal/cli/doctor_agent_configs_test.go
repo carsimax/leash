@@ -21,7 +21,6 @@ func TestRunDoctor_AgentConfigDirectories(t *testing.T) {
 		dir string
 	}{
 		{"claude-code", ".claude"},
-		{"opencode", ".config/opencode"},
 		{"cursor", ".cursor"},
 		{"windsurf", ".codeium/windsurf"},
 		{"codex", ".codex"},

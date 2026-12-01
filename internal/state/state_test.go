@@ -89,7 +89,6 @@ func fullyPopulatedInstallState() InstallState {
 		PendingSync:       true,
 		RDDMode:           "off",
 		RDDModeRecordedAt: &rddModeRecordedAt,
-		BackgroundIntent:  model.OpenCodeBackgroundOn,
 	}
 }
 
@@ -1397,9 +1396,9 @@ func findSub(s, sub string) bool {
 	return false
 }
 
-// A state file written before Pi was retired still loads, and rewriting it
-// drops the retired field instead of carrying it forward.
-func TestLegacyStateWithPiFieldsLoadsAndDropsThem(t *testing.T) {
+// A state file written before Pi and OpenCode were retired still loads, and
+// rewriting it drops the retired fields instead of carrying them forward.
+func TestLegacyStateWithPiAndOpenCodeFieldsLoadsAndDropsThem(t *testing.T) {
 	home := t.TempDir()
 	legacy := []byte(`{"installed_agents":["pi","claude-code"],"pi_background_subagents":"on","opencode_background_subagents":"off"}`)
 	if err := os.MkdirAll(Dir(home), 0o755); err != nil {
@@ -1412,7 +1411,7 @@ func TestLegacyStateWithPiFieldsLoadsAndDropsThem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Read(legacy state with Pi fields) error = %v", err)
 	}
-	if !slices.Contains(got.InstalledAgents, "claude-code") || got.BackgroundIntent != model.OpenCodeBackgroundOff {
+	if !slices.Contains(got.InstalledAgents, "claude-code") {
 		t.Fatalf("legacy state changed on load: %#v", got)
 	}
 	if err := Write(home, got); err != nil {
@@ -1422,7 +1421,29 @@ func TestLegacyStateWithPiFieldsLoadsAndDropsThem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(rewritten), "pi_background_subagents") {
-		t.Fatalf("rewritten state still carries the retired Pi field:\n%s", rewritten)
+	for _, retired := range []string{"pi_background_subagents", "opencode_background_subagents"} {
+		if strings.Contains(string(rewritten), retired) {
+			t.Fatalf("rewritten state still carries the retired field %q:\n%s", retired, rewritten)
+		}
+	}
+}
+
+// A state file written when OpenCode was a supported agent (retired agent
+// entry, background-subagent intent, model assignments) still loads.
+func TestLegacyStateWithOpenCodeFieldsLoads(t *testing.T) {
+	home := t.TempDir()
+	legacy := []byte(`{"installed_agents":["opencode","claude-code"],"opencode_background_subagents":"on","model_assignments":{"gentle-orchestrator":{"provider_id":"anthropic","model_id":"claude-opus-4"}}}`)
+	if err := os.MkdirAll(Dir(home), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(Path(home), legacy, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Read(home)
+	if err != nil {
+		t.Fatalf("Read(legacy state with OpenCode fields) error = %v", err)
+	}
+	if !slices.Contains(got.InstalledAgents, "claude-code") {
+		t.Fatalf("legacy state lost the Claude entry: %#v", got)
 	}
 }

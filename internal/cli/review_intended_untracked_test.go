@@ -119,7 +119,7 @@ func TestNegotiatedStatusUnbornUntrackedRequiresSelectionBeforeSnapshot(t *testi
 	var output bytes.Buffer
 	if err := RunReview([]string{
 		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2,
-		"--agent", "opencode", "--next-transition",
+		"--agent", "claude-code", "--next-transition",
 	}, &output); err != nil {
 		t.Fatalf("unborn negotiated STATUS: %v\n%s", err, output.String())
 	}
@@ -774,7 +774,7 @@ func TestIntendedUntrackedSelectionPublishedSchemaMatchesDecoderRepresentation(t
 		writeUndeclaredWorkspaceFile(t, repo, "docs/chosen.md", "# Chosen\n", 0o644)
 		writeReviewStartCandidate(t, repo, "docs/tracked.md", "# Tracked\n", 0o644)
 
-		status := intendedUntrackedStatus(t, repo, "--agent", "opencode")
+		status := intendedUntrackedStatus(t, repo, "--agent", "claude-code")
 		submission := status.NextTransition.Collect.Inputs[0].Submission
 		if submission == nil || submission.Value == nil || submission.Value.Schema != reviewIntendedUntrackedSelectionSchema {
 			t.Fatalf("selection submission = %#v", submission)

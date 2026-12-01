@@ -20,7 +20,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,28 +32,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/versions"
-)
-
-const (
-	// realAgentE2EEnvironment gates the pinned real-agent journeys, which need a
-	// pinned OpenCode plus network access to the pinned plugin package.
-	realAgentE2EEnvironment = "GENTLE_AI_REAL_AGENT_E2E"
-	pinnedOpenCodeVersion   = versions.OpenCode
-
-	organicLocalTimeout     = 90 * time.Second
-	organicSetupTimeout     = 5 * time.Minute
-	organicAgentTimeout     = 4 * time.Minute
-	organicCommandWaitDelay = 10 * time.Second
-
-	// organicWithdrawalDeadline replaces the retired short-TTL harness. The
-	// surviving authorization has no wall-clock lifetime: it is withdrawn by an
-	// explicit user action instead of expiring, so the harness that used to sleep
-	// out a TTL now performs the withdrawal instantly. The deadline only keeps CI
-	// honest — a journey that needs longer than this has stopped being a journey.
-	organicWithdrawalDeadline = 60 * time.Second
 )
 
 // Actor process contract. The delegated worker must be a real, separate OS
@@ -103,6 +81,20 @@ const (
 )
 
 var organicBinary string
+
+const (
+	organicLocalTimeout     = 90 * time.Second
+	organicSetupTimeout     = 5 * time.Minute
+	organicAgentTimeout     = 4 * time.Minute
+	organicCommandWaitDelay = 10 * time.Second
+
+	// organicWithdrawalDeadline replaces the retired short-TTL harness. The
+	// surviving authorization has no wall-clock lifetime: it is withdrawn by an
+	// explicit user action instead of expiring, so the harness that used to sleep
+	// out a TTL now performs the withdrawal instantly. The deadline only keeps CI
+	// honest — a journey that needs longer than this has stopped being a journey.
+	organicWithdrawalDeadline = 60 * time.Second
+)
 
 func TestMain(m *testing.M) {
 	if agent := strings.TrimSpace(os.Getenv(organicProviderCaptureFakeAgentEnvironment)); agent != "" {
@@ -762,759 +754,7 @@ func writeCodexResponsesLoopback(t *testing.T, writer http.ResponseWriter, respo
 	}
 }
 
-func TestOpenCodeRuntimeIsPinnedForTheLiveProviderTransport(t *testing.T) {
-	if testing.Short() || strings.TrimSpace(os.Getenv("GENTLE_AI_OPENCODE_RUNTIME_E2E")) != "1" {
-		t.Skip("set GENTLE_AI_OPENCODE_RUNTIME_E2E=1 to verify the pinned ordinary OpenCode runtime")
-	}
-	if runtime.GOOS != "linux" {
-		t.Fatal("OpenCode egress isolation requires Linux")
-	}
-	strace, err := exec.LookPath("strace")
-	if err != nil {
-		t.Fatalf("OpenCode egress isolation unavailable: strace is required: %v", err)
-	}
-	binary, err := exec.LookPath("opencode")
-	if err != nil {
-		t.Fatal(err)
-	}
-	version, err := exec.Command(binary, "--version").Output()
-	if err != nil || strings.TrimSpace(string(version)) != pinnedOpenCodeVersion {
-		t.Fatalf("OpenCode version = %q, want %q (error %v)", strings.TrimSpace(string(version)), pinnedOpenCodeVersion, err)
-	}
-
-	host := newOrganicHarness(t)
-	target := filepath.Join(t.TempDir(), "opencode-review-target")
-	if _, err := organicGitOutput(t.Context(), host.repo.worktree, "worktree", "add", "--quiet", "-b", "opencode-runtime-target", target, "HEAD"); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = organicGitOutput(context.Background(), host.repo.worktree, "worktree", "remove", "--force", target)
-	})
-	harness := &organicHarness{t: t, repo: organicRepository{worktree: target}, home: host.home}
-	harness.writeFiles(map[string]string{"internal/provider/candidate.go": "package provider\n\nfunc Value() int { return 1 }\n"})
-	const lineage = "opencode-current-session-poison"
-	_ = organicProviderStart(t, harness, lineage, "opencode")
-	binding := organicProviderBinding(t, organicProviderStatus(t, harness, lineage, "opencode"))
-	order, err := strconv.Atoi(binding["order"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	boundTask, err := json.Marshal(map[string]any{
-		"lineage": binding["lineage"], "target": binding["target"], "lens": binding["lens"], "order": order,
-		"revision": binding["expected-revision"], "repository_context": binding["repository-context"], "subject_hash": binding["subject-hash"],
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	const poison = "OPENCODE_CURRENT_SESSION_POISON_MUST_NOT_REACH_REVIEWER"
-	const reviewerSystemMarker = "GENTLE_AI_OPENCODE_REVIEWER_SYSTEM_MARKER"
-	hostPrompt := "GENTLE_AI_REVIEW_BINDING " + string(boundTask) + "\n" + poison
-	reviewerRaw, err := json.Marshal(map[string]any{
-		"subject_hash": binding["subject-hash"], "inspection": map[string]any{"status": "completed", "paths": []string{"internal/provider/candidate.go"}},
-		"lens": binding["lens"], "findings": []any{}, "evidence": []string{"loopback inspected the frozen candidate"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var lock sync.Mutex
-	var titleAnswered, taskIssued, canonicalPromptSeen bool
-	var providerRequests int
-	var handlerFailure string
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Method == http.MethodGet && request.URL.Path == "/" {
-			writer.WriteHeader(http.StatusNoContent)
-			return
-		}
-		if request.Method != http.MethodPost || request.URL.Path != "/v1/chat/completions" {
-			lock.Lock()
-			handlerFailure = fmt.Sprintf("OpenCode request = %s %s, want GET / or POST /v1/chat/completions", request.Method, request.URL.Path)
-			lock.Unlock()
-			writer.WriteHeader(http.StatusNotFound)
-			return
-		}
-		payload, err := io.ReadAll(request.Body)
-		if err != nil {
-			lock.Lock()
-			handlerFailure = fmt.Sprintf("read OpenCode request: %v", err)
-			lock.Unlock()
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-
-		reviewBinding, bound, bindingErr := organicOpenCodeReviewBindingFromProvider(payload)
-		if strings.Contains(string(payload), poison) {
-			lock.Lock()
-			handlerFailure = "OpenCode passed the poisoned host Task prompt to the reviewer"
-			lock.Unlock()
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if bytes.Contains(payload, []byte(reviewerSystemMarker)) {
-			lock.Lock()
-			handlerFailure = "OpenCode passed the configured reviewer system prompt to the provider"
-			lock.Unlock()
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if bindingErr != nil {
-			lock.Lock()
-			handlerFailure = fmt.Sprintf("OpenCode reviewer binding is invalid: %v", bindingErr)
-			lock.Unlock()
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if bound {
-			if err := reviewBinding.matches(binding); err != nil {
-				lock.Lock()
-				handlerFailure = fmt.Sprintf("OpenCode reviewer binding does not match the Go collect input: %v", err)
-				lock.Unlock()
-				writer.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			if !strings.Contains(reviewBinding.message, "GENTLE_AI_REVIEW_CONTEXT_END") {
-				lock.Lock()
-				handlerFailure = "OpenCode reviewer request omitted the Go-materialized canonical prompt"
-				lock.Unlock()
-				writer.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			lock.Lock()
-			canonicalPromptSeen = true
-			providerRequests++
-			lock.Unlock()
-			writeOpenCodeChatText(writer, string(reviewerRaw))
-			return
-		}
-
-		lock.Lock()
-		defer lock.Unlock()
-		if !titleAnswered {
-			titleAnswered = true
-			writeOpenCodeChatText(writer, "review transport")
-			return
-		}
-		if !taskIssued {
-			taskIssued = true
-			writeOpenCodeChatTask(writer, map[string]string{
-				"description": "run the Go-bound reviewer", "subagent_type": "review-reliability", "prompt": hostPrompt,
-			})
-			return
-		}
-		if !canonicalPromptSeen {
-			handlerFailure = "OpenCode reviewer request omitted its Go-materialized binding"
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		writeOpenCodeChatText(writer, "review task complete")
-	}))
-	defer server.Close()
-	proxy := newLoopbackDenyingProxy(t)
-	defer proxy.Close()
-	proxyURL, err := url.Parse(proxy.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	probe := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)}}
-	response, err := probe.Get("http://opencode-egress-proof.invalid/")
-	if err != nil {
-		t.Fatalf("loopback denying proxy probe: %v", err)
-	}
-	if response.StatusCode != http.StatusForbidden {
-		_ = response.Body.Close()
-		t.Fatalf("loopback denying proxy probe status = %d, want %d", response.StatusCode, http.StatusForbidden)
-	}
-	_ = response.Body.Close()
-	if proxy.deniedRequests() != 1 {
-		t.Fatal("loopback denying proxy did not refuse the external egress probe")
-	}
-
-	pluginSource, err := assets.Read("opencode/plugins/opencode-review-transport.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	configDirectory := t.TempDir()
-	pluginDirectory := filepath.Join(configDirectory, "plugins")
-	if err := os.MkdirAll(pluginDirectory, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(pluginDirectory, "opencode-review-transport.ts"), []byte(pluginSource), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	config, err := json.Marshal(map[string]any{
-		"autoupdate":  false,
-		"share":       "disabled",
-		"snapshot":    false,
-		"model":       "loopback/loopback",
-		"small_model": "loopback/loopback",
-		"provider": map[string]any{"loopback": map[string]any{
-			"npm": "@ai-sdk/openai-compatible", "name": "Gentle AI loopback",
-			"options": map[string]any{"baseURL": server.URL + "/v1", "apiKey": "loopback-key"},
-			"models":  map[string]any{"loopback": map[string]any{"name": "Loopback", "limit": map[string]int{"context": 32000, "output": 2048}}},
-		}},
-		"agent": map[string]any{"review-reliability": map[string]any{
-			"mode": "subagent", "hidden": true, "description": "test reviewer", "prompt": reviewerSystemMarker,
-			"tools": map[string]bool{"read": false, "write": false, "edit": false, "bash": false, "task": false},
-		}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	context, cancel := context.WithTimeout(t.Context(), organicAgentTimeout)
-	defer cancel()
-	traceBase := filepath.Join(t.TempDir(), "opencode-connect")
-	command := openCodeTraceCommand(context, strace, binary, traceBase, "run", "--format", "json", "--dir", host.repo.worktree, "--model", "loopback/loopback", "start the Go-bound reviewer task")
-	command.Dir = host.repo.worktree
-	command.Env = append(harness.environment(),
-		"OPENCODE_CONFIG_DIR="+configDirectory,
-		"OPENCODE_CONFIG_CONTENT="+string(config),
-		"PATH="+filepath.Dir(binary)+string(os.PathListSeparator)+filepath.Dir(organicBinary)+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"HTTP_PROXY="+proxy.URL,
-		"HTTPS_PROXY="+proxy.URL,
-		"ALL_PROXY="+proxy.URL,
-		"http_proxy="+proxy.URL,
-		"https_proxy="+proxy.URL,
-		"all_proxy="+proxy.URL,
-		"NO_PROXY=127.0.0.1,localhost,::1",
-		"no_proxy=127.0.0.1,localhost,::1",
-	)
-	output, runErr := command.CombinedOutput()
-	lock.Lock()
-	failed, issued, seen, calls := handlerFailure, taskIssued, canonicalPromptSeen, providerRequests
-	lock.Unlock()
-	if failed != "" {
-		t.Fatalf("ordinary OpenCode provider session: %v\n%s\n%s", runErr, failed, output)
-	}
-	if runErr != nil {
-		t.Fatalf("ordinary OpenCode provider session: %v\n%s", runErr, output)
-	}
-	if !issued || !seen || calls == 0 {
-		t.Fatalf("ordinary OpenCode transport task=%t canonical=%t provider_requests=%d\n%s", issued, seen, calls, output)
-	}
-	connections, err := codexTracedConnectAddresses(traceBase)
-	if err != nil {
-		t.Fatalf("OpenCode egress trace is unavailable: %v", err)
-	}
-	for _, address := range connections {
-		if !address.IsLoopback() {
-			t.Fatalf("OpenCode bypassed egress isolation with a non-loopback connect to %s", address)
-		}
-	}
-	t.Logf("OpenCode egress proof: %d external attempts denied by the loopback proxy; strace observed %d Internet-socket connects, all loopback: %v", proxy.deniedRequests(), len(connections), connections)
-	acknowledgement := organicApprovedAcknowledgementStatus(t, harness, lineage)
-	harness.assertReviewAcknowledgedAndBurned(lineage, organicFinalizeResult{
-		LineageID: lineage, State: organicStateApproved, Acknowledgement: acknowledgement,
-	})
-	if status := organicProviderStatus(t, host, lineage, "opencode"); status.Authority.LineageID != "" {
-		t.Fatalf("A-hosted OpenCode transport retained B authority: %#v", status.Authority)
-	}
-}
-
-// TestOpenCodeRuntimeRunsFourBoundReviewersConcurrently exercises the real
-// OpenCode scheduler through the current Go-owned transport. The one driver
-// response emits every fresh high-risk collect input as a foreground task, and
-// the reviewer requests wait at a barrier. A sequential scheduler cannot reach
-// the barrier, and completion order is intentionally decoupled from Go admission
-// and election.
-func TestOpenCodeRuntimeRunsFourBoundReviewersConcurrently(t *testing.T) {
-	if testing.Short() || strings.TrimSpace(os.Getenv("GENTLE_AI_OPENCODE_RUNTIME_E2E")) != "1" {
-		t.Skip("set GENTLE_AI_OPENCODE_RUNTIME_E2E=1 to verify grouped foreground OpenCode 4R scheduling")
-	}
-	binary, err := exec.LookPath("opencode")
-	if err != nil {
-		t.Fatal(err)
-	}
-	version, err := exec.Command(binary, "--version").Output()
-	if err != nil || strings.TrimSpace(string(version)) != pinnedOpenCodeVersion {
-		t.Fatalf("OpenCode version = %q, want %q (error %v)", strings.TrimSpace(string(version)), pinnedOpenCodeVersion, err)
-	}
-
-	harness := newOrganicHarness(t)
-	harness.writeFiles(map[string]string{"internal/auth/session.go": "package auth\n\nfunc Session() bool { return true }\n"})
-	const lineage = "opencode-four-r-foreground-group"
-	initial := organicProviderStatus(t, harness, lineage, "opencode")
-	if initial.NextTransition == nil || initial.NextTransition.Execute == nil {
-		t.Fatalf("OpenCode 4R START transition = %#v", initial.NextTransition)
-	}
-	start := initial.NextTransition.Execute
-	stdout, stderr, err := harness.gentleAllowFailure(
-		"review", "start", "--cwd", harness.repo.worktree,
-		"--contract", "gentle-ai.review-integration/v2", "--target", start.argument("target"), "--projection", start.argument("projection"),
-		"--lineage", lineage, "--agent", "opencode", "--consent", "granted",
-	)
-	if err != nil {
-		t.Fatalf("OpenCode 4R START: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
-	}
-	var started organicStartResult
-	if err := json.Unmarshal([]byte(stdout), &started); err != nil {
-		t.Fatalf("decode OpenCode 4R START: %v\n%s", err, stdout)
-	}
-	wantLenses := []string{"review-risk", "review-resilience", "review-readability", "review-reliability"}
-	if started.RiskLevel != organicRiskHigh || len(started.SelectedLenses) != len(wantLenses) {
-		t.Fatalf("OpenCode 4R selection = risk %q lenses %v, want high %v", started.RiskLevel, started.SelectedLenses, wantLenses)
-	}
-	for index, lens := range wantLenses {
-		if started.SelectedLenses[index] != lens {
-			t.Fatalf("OpenCode 4R selected lens[%d] = %q, want %q", index, started.SelectedLenses[index], lens)
-		}
-	}
-	bindings := organicProviderBindings(t, organicProviderStatus(t, harness, lineage, "opencode"))
-	if len(bindings) != len(wantLenses) {
-		t.Fatalf("OpenCode 4R collect bindings = %d, want %d", len(bindings), len(wantLenses))
-	}
-
-	taskArguments := make([]map[string]string, 0, len(bindings))
-	results := make(map[string]string, len(bindings))
-	expectedBindings := make(map[string]map[string]string, len(bindings))
-	for index, binding := range bindings {
-		if binding["lens"] != wantLenses[index] || binding["order"] != strconv.Itoa(index) {
-			t.Fatalf("OpenCode 4R binding[%d] = %#v, want %s at order %d", index, binding, wantLenses[index], index)
-		}
-		order, err := strconv.Atoi(binding["order"])
-		if err != nil {
-			t.Fatal(err)
-		}
-		payload, err := json.Marshal(map[string]any{
-			"lineage": binding["lineage"], "target": binding["target"], "lens": binding["lens"], "order": order,
-			"revision": binding["expected-revision"], "repository_context": binding["repository-context"], "subject_hash": binding["subject-hash"],
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		result, err := json.Marshal(map[string]any{
-			"subject_hash": binding["subject-hash"], "inspection": map[string]any{"status": "completed", "paths": []string{"internal/auth/session.go"}},
-			"lens": binding["lens"], "findings": []any{}, "evidence": []string{"loopback inspected the frozen candidate"},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		taskArguments = append(taskArguments, map[string]string{
-			"description": "run the Go-bound reviewer", "subagent_type": binding["lens"],
-			"prompt": "GENTLE_AI_REVIEW_BINDING " + string(payload),
-		})
-		results[binding["lens"]] = string(result)
-		expectedBindings[binding["lens"]] = binding
-	}
-
-	var lock sync.Mutex
-	arrivals := make(map[string]int, len(wantLenses))
-	releases := make(map[string]chan struct{}, len(wantLenses))
-	for _, lens := range wantLenses {
-		releases[lens] = make(chan struct{})
-	}
-	allArrived := make(chan struct{})
-	arrived, inFlight, maxInFlight, settled := 0, 0, 0, 0
-	var titleAnswered, tasksIssued bool
-	var handlerFailure string
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Method == http.MethodGet && request.URL.Path == "/" {
-			writer.WriteHeader(http.StatusNoContent)
-			return
-		}
-		if request.Method != http.MethodPost || request.URL.Path != "/v1/chat/completions" {
-			lock.Lock()
-			handlerFailure = fmt.Sprintf("OpenCode request = %s %s, want GET / or POST /v1/chat/completions", request.Method, request.URL.Path)
-			lock.Unlock()
-			writer.WriteHeader(http.StatusNotFound)
-			return
-		}
-		payload, err := io.ReadAll(request.Body)
-		if err != nil {
-			lock.Lock()
-			handlerFailure = fmt.Sprintf("read OpenCode 4R request: %v", err)
-			lock.Unlock()
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		reviewBinding, bound, bindingErr := organicOpenCodeReviewBindingFromProvider(payload)
-		if bytes.Contains(payload, []byte("GENTLE_AI_OPENCODE_FOUR_R_REVIEWER")) {
-			lock.Lock()
-			handlerFailure = "OpenCode passed the configured 4R reviewer system prompt to the provider"
-			lock.Unlock()
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if bindingErr != nil {
-			lock.Lock()
-			handlerFailure = fmt.Sprintf("OpenCode 4R reviewer binding is invalid: %v", bindingErr)
-			lock.Unlock()
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if bound {
-			expected, ok := expectedBindings[reviewBinding.lens]
-			if !ok {
-				lock.Lock()
-				handlerFailure = fmt.Sprintf("OpenCode 4R reviewer binding has an unknown lens %q", reviewBinding.lens)
-				lock.Unlock()
-				writer.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			if err := reviewBinding.matches(expected); err != nil {
-				lock.Lock()
-				handlerFailure = fmt.Sprintf("OpenCode 4R reviewer binding does not match the Go collect input: %v", err)
-				lock.Unlock()
-				writer.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			lens := reviewBinding.lens
-			lock.Lock()
-			arrivals[lens]++
-			arrived++
-			inFlight++
-			if inFlight > maxInFlight {
-				maxInFlight = inFlight
-			}
-			if arrived == len(wantLenses) {
-				close(allArrived)
-			}
-			wait := releases[lens]
-			lock.Unlock()
-			select {
-			case <-wait:
-			case <-request.Context().Done():
-				writer.WriteHeader(http.StatusGatewayTimeout)
-				return
-			}
-			lock.Lock()
-			inFlight--
-			settled++
-			lock.Unlock()
-			writeOpenCodeChatText(writer, results[lens])
-			return
-		}
-
-		lock.Lock()
-		defer lock.Unlock()
-		if !titleAnswered {
-			titleAnswered = true
-			writeOpenCodeChatText(writer, "review transport")
-			return
-		}
-		if !tasksIssued {
-			for _, arguments := range taskArguments {
-				if _, hasBackground := arguments["background"]; hasBackground {
-					handlerFailure = "OpenCode 4R task unexpectedly sets background"
-					writer.WriteHeader(http.StatusBadRequest)
-					return
-				}
-			}
-			tasksIssued = true
-			writeOpenCodeChatTasks(writer, taskArguments)
-			return
-		}
-		if settled != len(wantLenses) || inFlight != 0 {
-			handlerFailure = "OpenCode sent an unbound request before the foreground reviewer group settled; a reviewer binding is missing"
-			writer.WriteHeader(http.StatusConflict)
-			return
-		}
-		writeOpenCodeChatText(writer, "review task group complete")
-	}))
-	defer server.Close()
-	proxy := newLoopbackDenyingProxy(t)
-	defer proxy.Close()
-
-	configDirectory := t.TempDir()
-	pluginDirectory := filepath.Join(configDirectory, "plugins")
-	if err := os.MkdirAll(pluginDirectory, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	pluginSource, err := assets.Read("opencode/plugins/opencode-review-transport.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(pluginDirectory, "opencode-review-transport.ts"), []byte(pluginSource), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	reviewers := make(map[string]any, len(wantLenses))
-	for _, lens := range wantLenses {
-		reviewers[lens] = map[string]any{
-			"mode": "subagent", "hidden": true, "description": "test reviewer", "prompt": "GENTLE_AI_OPENCODE_FOUR_R_REVIEWER " + lens,
-			"tools": map[string]bool{"read": false, "write": false, "edit": false, "bash": false, "task": false},
-		}
-	}
-	config, err := json.Marshal(map[string]any{
-		"autoupdate": false, "share": "disabled", "snapshot": false, "model": "loopback/loopback", "small_model": "loopback/loopback",
-		"provider": map[string]any{"loopback": map[string]any{
-			"npm": "@ai-sdk/openai-compatible", "name": "Gentle AI 4R loopback",
-			"options": map[string]any{"baseURL": server.URL + "/v1", "apiKey": "loopback-key"},
-			"models":  map[string]any{"loopback": map[string]any{"name": "Loopback", "limit": map[string]int{"context": 32000, "output": 2048}}},
-		}},
-		"agent": reviewers,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), organicAgentTimeout)
-	defer cancel()
-	command := organicCommandContext(ctx, binary, "run", "--format", "json", "--dir", harness.repo.worktree, "--model", "loopback/loopback", "start the grouped Go-bound reviewer tasks")
-	command.Dir = harness.repo.worktree
-	command.Env = append(harness.environment(),
-		"OPENCODE_CONFIG_DIR="+configDirectory,
-		"OPENCODE_CONFIG_CONTENT="+string(config),
-		"PATH="+filepath.Dir(organicBinary)+string(os.PathListSeparator)+os.Getenv("PATH"),
-		// OpenCode startup bootstraps @opencode-ai/plugin into every config
-		// directory through npm Arborist and refreshes models.dev before it
-		// issues the first model request. Against the fresh HOME, that egress can
-		// outlast the barrier, so the loopback proxy refuses it and the models.dev
-		// refresh is switched off. The transport plugin's import of
-		// @opencode-ai/plugin is type-only, so the refused install costs nothing.
-		"OPENCODE_DISABLE_MODELS_FETCH=1",
-	)
-	command.Env = append(command.Env, loopbackDenyingProxyEnvironment(proxy)...)
-	type runResult struct {
-		output []byte
-		err    error
-	}
-	run := make(chan runResult, 1)
-	go func() {
-		output, err := command.CombinedOutput()
-		run <- runResult{output: output, err: err}
-	}()
-
-	// barrierState reads the reviewer-group counters under the lock so every
-	// failure before the barrier carries the same diagnostics.
-	barrierState := func() string {
-		lock.Lock()
-		defer lock.Unlock()
-		return fmt.Sprintf("tasksIssued=%t arrived=%d/%d arrivals=%v maxInFlight=%d settled=%d handlerFailure=%q deniedEgress=%d",
-			tasksIssued, arrived, len(wantLenses), arrivals, maxInFlight, settled, handlerFailure, proxy.deniedRequests())
-	}
-	select {
-	case <-allArrived:
-	case result := <-run:
-		t.Fatalf("OpenCode ended before every foreground reviewer reached the barrier: %v\n%s\n%s", result.err, barrierState(), result.output)
-	case <-time.After(30 * time.Second):
-		// Zero arrivals at the deadline say only that the session had not
-		// reached the provider yet; they do not show 4R scheduling serialized.
-		// Cancel the subprocess so its output can be collected with the state.
-		cancel()
-		result := <-run
-		t.Fatalf("OpenCode did not reach the four-reviewer barrier within 30s; the stall may sit anywhere before it (startup, plugin bootstrap, transport, or scheduling): process=%v\n%s\n%s", result.err, barrierState(), result.output)
-	}
-	lock.Lock()
-	if maxInFlight != len(wantLenses) {
-		lock.Unlock()
-		t.Fatalf("maximum simultaneous OpenCode 4R reviewer requests = %d, want %d; arrivals=%v", maxInFlight, len(wantLenses), arrivals)
-	}
-	for _, lens := range wantLenses {
-		if arrivals[lens] != 1 {
-			lock.Unlock()
-			t.Fatalf("OpenCode 4R arrivals for %s = %d, want exactly one; arrivals=%v", lens, arrivals[lens], arrivals)
-		}
-	}
-	for _, lens := range wantLenses {
-		close(releases[lens])
-	}
-	lock.Unlock()
-
-	result := <-run
-	lock.Lock()
-	failed, issued, completed := handlerFailure, tasksIssued, settled
-	lock.Unlock()
-	if failed != "" || result.err != nil {
-		t.Fatalf("grouped OpenCode 4R runtime failure=%q err=%v\n%s", failed, result.err, result.output)
-	}
-	if !issued || completed != len(wantLenses) {
-		t.Fatalf("grouped OpenCode 4R task state issued=%t completed=%d, want true/%d\n%s", issued, completed, len(wantLenses), result.output)
-	}
-	acknowledgement := organicApprovedAcknowledgementStatus(t, harness, lineage)
-	harness.assertReviewAcknowledgedAndBurned(lineage, organicFinalizeResult{
-		LineageID: lineage, State: organicStateApproved, Acknowledgement: acknowledgement,
-	})
-}
-
-func writeOpenCodeChatTask(writer http.ResponseWriter, arguments map[string]string) {
-	encodedArguments, _ := json.Marshal(arguments)
-	writeOpenCodeChatChunk(writer, map[string]any{
-		"role": "assistant", "tool_calls": []map[string]any{{
-			"index": 0, "id": "call_review", "type": "function", "function": map[string]string{"name": "task", "arguments": ""},
-		}},
-	}, nil)
-	writeOpenCodeChatChunk(writer, map[string]any{"tool_calls": []map[string]any{{
-		"index": 0, "function": map[string]string{"arguments": string(encodedArguments)},
-	}}}, nil)
-	writeOpenCodeChatChunk(writer, map[string]any{}, "tool_calls")
-	_, _ = fmt.Fprint(writer, "data: [DONE]\n\n")
-}
-
-func writeOpenCodeChatTasks(writer http.ResponseWriter, arguments []map[string]string) {
-	toolCalls := make([]map[string]any, 0, len(arguments))
-	argumentDeltas := make([]map[string]any, 0, len(arguments))
-	for index, argument := range arguments {
-		encoded, _ := json.Marshal(argument)
-		toolCalls = append(toolCalls, map[string]any{
-			"index": index, "id": fmt.Sprintf("call_review_%d", index), "type": "function", "function": map[string]string{"name": "task", "arguments": ""},
-		})
-		argumentDeltas = append(argumentDeltas, map[string]any{
-			"index": index, "function": map[string]string{"arguments": string(encoded)},
-		})
-	}
-	writeOpenCodeChatChunk(writer, map[string]any{"role": "assistant", "tool_calls": toolCalls}, nil)
-	writeOpenCodeChatChunk(writer, map[string]any{"tool_calls": argumentDeltas}, nil)
-	writeOpenCodeChatChunk(writer, map[string]any{}, "tool_calls")
-	_, _ = fmt.Fprint(writer, "data: [DONE]\n\n")
-}
-
-func writeOpenCodeChatText(writer http.ResponseWriter, text string) {
-	writeOpenCodeChatChunk(writer, map[string]any{"role": "assistant", "content": text}, nil)
-	writeOpenCodeChatChunk(writer, map[string]any{}, "stop")
-	_, _ = fmt.Fprint(writer, "data: [DONE]\n\n")
-}
-
-func writeOpenCodeChatChunk(writer http.ResponseWriter, delta map[string]any, finishReason any) {
-	writer.Header().Set("Content-Type", "text/event-stream")
-	encoded, _ := json.Marshal(map[string]any{
-		"id": "chatcmpl-loopback", "object": "chat.completion.chunk", "created": 0, "model": "loopback",
-		"choices": []map[string]any{{"index": 0, "delta": delta, "finish_reason": finishReason}},
-	})
-	_, _ = fmt.Fprintf(writer, "data: %s\n\n", encoded)
-}
-
 const organicReviewBindingPrefix = "GENTLE_AI_REVIEW_BINDING "
-
-type organicOpenCodeReviewBinding struct {
-	lineage           string
-	target            string
-	lens              string
-	order             int
-	revision          string
-	repositoryContext string
-	subjectHash       string
-	message           string
-}
-
-// organicOpenCodeReviewBindingFromProvider reads only OpenAI message content
-// strings. It deliberately does not inspect arbitrary serialized request bytes:
-// ambient system text can mention every lens without identifying the child that
-// OpenCode actually started.
-func organicOpenCodeReviewBindingFromProvider(payload []byte) (organicOpenCodeReviewBinding, bool, error) {
-	var request struct {
-		Messages []struct {
-			Content json.RawMessage `json:"content"`
-		} `json:"messages"`
-	}
-	if err := json.Unmarshal(payload, &request); err != nil {
-		return organicOpenCodeReviewBinding{}, false, fmt.Errorf("decode OpenCode provider request: %w", err)
-	}
-	bindings := make([]organicOpenCodeReviewBinding, 0, 1)
-	for _, providerMessage := range request.Messages {
-		var message string
-		if err := json.Unmarshal(providerMessage.Content, &message); err != nil {
-			continue
-		}
-		for _, line := range strings.Split(message, "\n") {
-			if !strings.HasPrefix(line, organicReviewBindingPrefix) {
-				continue
-			}
-			var decoded struct {
-				Lineage           string `json:"lineage"`
-				Target            string `json:"target"`
-				Lens              string `json:"lens"`
-				Order             int    `json:"order"`
-				Revision          string `json:"revision"`
-				RepositoryContext string `json:"repository_context"`
-				SubjectHash       string `json:"subject_hash"`
-			}
-			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, organicReviewBindingPrefix)), &decoded); err != nil {
-				return organicOpenCodeReviewBinding{}, false, fmt.Errorf("decode Go-materialized review binding: %w", err)
-			}
-			binding := organicOpenCodeReviewBinding{
-				lineage: decoded.Lineage, target: decoded.Target, lens: decoded.Lens, order: decoded.Order,
-				revision: decoded.Revision, repositoryContext: decoded.RepositoryContext, subjectHash: decoded.SubjectHash, message: message,
-			}
-			if binding.lens == "" || binding.order < 0 || binding.subjectHash == "" {
-				return organicOpenCodeReviewBinding{}, false, errors.New("Go-materialized review binding omits a valid lens, order, or subject hash")
-			}
-			bindings = append(bindings, binding)
-		}
-	}
-	switch len(bindings) {
-	case 0:
-		return organicOpenCodeReviewBinding{}, false, nil
-	case 1:
-		return bindings[0], true, nil
-	default:
-		return organicOpenCodeReviewBinding{}, false, fmt.Errorf("provider request contains %d Go-materialized review bindings", len(bindings))
-	}
-}
-
-func (binding organicOpenCodeReviewBinding) matches(expected map[string]string) error {
-	for _, field := range []struct {
-		name string
-		got  string
-		want string
-	}{
-		{name: "lineage", got: binding.lineage, want: expected["lineage"]},
-		{name: "target", got: binding.target, want: expected["target"]},
-		{name: "lens", got: binding.lens, want: expected["lens"]},
-		{name: "order", got: strconv.Itoa(binding.order), want: expected["order"]},
-		{name: "revision", got: binding.revision, want: expected["expected-revision"]},
-		{name: "repository_context", got: binding.repositoryContext, want: expected["repository-context"]},
-		{name: "subject_hash", got: binding.subjectHash, want: expected["subject-hash"]},
-	} {
-		if field.got != field.want {
-			return fmt.Errorf("%s = %q, want %q", field.name, field.got, field.want)
-		}
-	}
-	return nil
-}
-
-func TestOrganicOpenCodeReviewBindingFromProvider(t *testing.T) {
-	const ambient = "review-risk review-resilience review-readability review-reliability"
-	binding := map[string]any{
-		"lineage": "lineage", "target": "target", "lens": "review-reliability", "order": 3,
-		"revision": "revision", "repository_context": "context", "subject_hash": "subject",
-	}
-	encoded, err := json.Marshal(binding)
-	if err != nil {
-		t.Fatal(err)
-	}
-	payload := func(messages ...string) []byte {
-		t.Helper()
-		request, err := json.Marshal(map[string]any{"messages": func() []map[string]string {
-			values := make([]map[string]string, 0, len(messages))
-			for _, message := range messages {
-				values = append(values, map[string]string{"content": message})
-			}
-			return values
-		}()})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return request
-	}
-	for _, test := range []struct {
-		name      string
-		messages  []string
-		wantFound bool
-		wantError string
-	}{
-		{name: "ambient lenses are not a binding", messages: []string{ambient}},
-		{name: "one Go materialized binding", messages: []string{ambient, organicReviewBindingPrefix + string(encoded)}, wantFound: true},
-		{name: "ambiguous bindings", messages: []string{organicReviewBindingPrefix + string(encoded), organicReviewBindingPrefix + string(encoded)}, wantError: "contains 2"},
-		{name: "malformed binding", messages: []string{organicReviewBindingPrefix + "not-json"}, wantError: "decode Go-materialized review binding"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			got, found, err := organicOpenCodeReviewBindingFromProvider(payload(test.messages...))
-			if test.wantError != "" {
-				if err == nil || !strings.Contains(err.Error(), test.wantError) {
-					t.Fatalf("binding error = %v, want %q", err, test.wantError)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if found != test.wantFound {
-				t.Fatalf("binding found = %t, want %t", found, test.wantFound)
-			}
-			if found && (got.lens != "review-reliability" || got.order != 3 || got.subjectHash != "subject") {
-				t.Fatalf("binding = %#v, want the exact Go materialized lens, order, and subject", got)
-			}
-		})
-	}
-}
 
 func TestNativeProviderCaptureResultCLIUsesCompiledAdapters(t *testing.T) {
 	for _, test := range []struct {
@@ -2224,7 +1464,6 @@ func TestOrganicBoundedCorrectionAllowsExactlyOne(t *testing.T) {
 // TestOrganicRuntimeCurrentReviewHardening consolidates the remaining current
 // lifecycle hardening journeys on the v2 negotiated STATUS and last-event routes.
 func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
-	installPolicyTestOpenCodeVersion(t)
 	t.Run("issue-1666-and-1807-policy-preflight", func(t *testing.T) {
 		for _, test := range []struct {
 			name      string
@@ -2237,7 +1476,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 				harness := newOrganicHarness(t)
 				lineage := "organic-current-policy-preflight-" + test.name
 				harness.writeFiles(map[string]string{"tracked.txt": "policy preflight candidate\n"})
-				status := organicProviderStatus(t, harness, lineage, "opencode")
+				status := organicProviderStatus(t, harness, lineage, "claude-code")
 				if status.NextTransition == nil || status.NextTransition.Execute == nil {
 					t.Fatalf("provider START transition = %#v", status.NextTransition)
 				}
@@ -2250,7 +1489,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 				stdout, stderr, err := harness.gentleAllowFailure(
 					"review", "start", "--cwd", harness.repo.worktree,
 					"--contract", "gentle-ai.review-integration/v2", "--target", start.argument("target"), "--projection", start.argument("projection"),
-					"--lineage", lineage, "--agent", "opencode", "--consent", "granted", "--policy", policy,
+					"--lineage", lineage, "--agent", "claude-code", "--consent", "granted", "--policy", policy,
 				)
 				if err == nil {
 					t.Fatalf("START with unusable policy succeeded\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
@@ -2319,7 +1558,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 		harness.git("add", "--", "candidate.txt")
 
 		const lineage = "organic-current-unborn"
-		status := organicProviderStatus(t, harness, "", "opencode")
+		status := organicProviderStatus(t, harness, "", "claude-code")
 		if status.TargetIdentity == "" || status.NextTransition == nil || status.NextTransition.Execute == nil {
 			t.Fatalf("selector-free unborn STATUS = %#v, want target identity and START transition", status)
 		}
@@ -2327,7 +1566,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 		stdout, stderr, err := harness.gentleAllowFailure(
 			"review", "start", "--cwd", harness.repo.worktree,
 			"--contract", "gentle-ai.review-integration/v2", "--target", start.argument("target"), "--projection", start.argument("projection"),
-			"--lineage", lineage, "--agent", "opencode", "--consent", "granted",
+			"--lineage", lineage, "--agent", "claude-code", "--consent", "granted",
 		)
 		if err != nil {
 			t.Fatalf("unborn START: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
@@ -2350,7 +1589,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 
 		stdout, stderr, err := harness.gentleAllowFailure(
 			"review", "status", "--cwd", harness.repo.worktree,
-			"--contract", "gentle-ai.review-integration/v2", "--agent", "opencode", "--next-transition",
+			"--contract", "gentle-ai.review-integration/v2", "--agent", "claude-code", "--next-transition",
 		)
 		if err != nil {
 			t.Fatalf("fresh selector-free STATUS: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
@@ -2368,7 +1607,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 
 		stdout, stderr, err = harness.gentleAllowFailure(
 			"review", "status", "--cwd", harness.repo.worktree,
-			"--contract", "gentle-ai.review-integration/v2", "--agent", "opencode", "--next-transition",
+			"--contract", "gentle-ai.review-integration/v2", "--agent", "claude-code", "--next-transition",
 			"--workspace-overlay", "--projection", "staged", "--base-ref", "HEAD",
 		)
 		if err != nil {
@@ -2393,7 +1632,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 			path    = "internal/auth/session.go"
 		)
 		harness.writeFiles(map[string]string{path: "package auth\n\nfunc Session() bool { return true }\n"})
-		status := organicProviderStatus(t, harness, lineage, "opencode")
+		status := organicProviderStatus(t, harness, lineage, "claude-code")
 		if status.NextTransition == nil || status.NextTransition.Execute == nil {
 			t.Fatalf("high-risk START transition = %#v", status.NextTransition)
 		}
@@ -2401,7 +1640,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 		stdout, stderr, err := harness.gentleAllowFailure(
 			"review", "start", "--cwd", harness.repo.worktree,
 			"--contract", "gentle-ai.review-integration/v2", "--target", start.argument("target"), "--projection", start.argument("projection"),
-			"--lineage", lineage, "--agent", "opencode", "--consent", "granted",
+			"--lineage", lineage, "--agent", "claude-code", "--consent", "granted",
 		)
 		if err != nil {
 			t.Fatalf("high-risk START: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
@@ -2446,7 +1685,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 				t.Fatalf("occupied-slot continuation advertised %q: %q", forbidden, conflictStderr)
 			}
 		}
-		continued := organicProviderStatus(t, harness, lineage, "opencode")
+		continued := organicProviderStatus(t, harness, lineage, "claude-code")
 		if continued.NextTransition == nil || continued.NextTransition.Kind != "collect" || continued.NextTransition.ReasonCode != "reviewer_results_required" {
 			t.Fatalf("occupied-slot STATUS continuation = %#v", continued.NextTransition)
 		}
@@ -2860,11 +2099,6 @@ func organicEnvironment(home string) []string {
 	}
 	if value := os.Getenv("TMPDIR"); value != "" {
 		environment = append(environment, "TMPDIR="+value)
-	}
-	for _, name := range []string{"OPENCODE_DISABLE_PROJECT_CONFIG", "OPENCODE_DISABLE_EXTERNAL_SKILLS"} {
-		if value := os.Getenv(name); value != "" {
-			environment = append(environment, name+"="+value)
-		}
 	}
 	return environment
 }
@@ -3891,158 +3125,6 @@ func equalOrganicStrings(left, right []string) bool {
 // Pinned real-agent journeys
 // ---------------------------------------------------------------------------
 
-// TestRealAgentOrganicJourneys runs the same organic journeys through a real
-// configured agent. The agent runtime, its sub-agent mechanism, its tool calls,
-// the gentle-ai binary, and the repository are all real; only the model is a
-// fixture, because a scripted model is what makes an agent journey repeatable.
-func TestRealAgentOrganicJourneys(t *testing.T) {
-	if os.Getenv(realAgentE2EEnvironment) != "1" {
-		t.Skip("set GENTLE_AI_REAL_AGENT_E2E=1 to run the pinned real-agent journeys")
-	}
-	requireOrganicExecutableVersion(t, "opencode", pinnedOpenCodeVersion)
-	sharedConfig := prepareOpenCodeConfig(t)
-	sharedCache := t.TempDir()
-
-	tests := []struct {
-		name         string
-		outcome      string
-		role         string
-		marker       string
-		path         string
-		delegated    bool
-		actorPrompt  string
-		wantSubagent bool
-	}{
-		{
-			name:    "direct inline implementation",
-			outcome: "Apply one already-understood mechanical documentation change and deliver it.",
-			role:    organicActorRoleDirect,
-			marker:  organicDirectActorMarker,
-			path:    "docs/real-direct.md",
-		},
-		{
-			name:      "delegated direct implementation",
-			outcome:   "Understand the documentation set, implement the bounded outcome, and deliver it.",
-			role:      organicActorRoleDelegated,
-			marker:    organicDelegatedActorMarker,
-			path:      "docs/real-delegated.md",
-			delegated: true,
-			actorPrompt: "Act as the delegated-direct implementation worker. Implement the exact " +
-				"admitted documentation scope, explicitly commit it, and return exactly " +
-				organicDelegatedActorMarker + ". Never propose or create SDD state.",
-			wantSubagent: true,
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			harness := newOrganicHarness(t)
-			body := organicLines("real agent line", 10)
-			lineage := "organic-real-" + test.role
-
-			script := []openCodeTurn{
-				{tool: "bash", arguments: map[string]any{"command": organicActorToolCommand(t)}},
-				{tool: "bash", arguments: map[string]any{"command": organicReviewToolCommand(t,
-					"review", "start", "--cwd", harness.repo.worktree, "--base-ref", "origin/main", "--lineage", lineage,
-				)}},
-				{tool: "bash", arguments: map[string]any{"command": organicReviewToolCommand(t,
-					"review", "finalize", "--cwd", harness.repo.worktree, "--lineage", lineage,
-				)}},
-				{tool: "bash", arguments: map[string]any{"command": organicReviewToolCommand(t,
-					"review", "validate", "--cwd", harness.repo.worktree, "--gate", "pre-push",
-				)}},
-			}
-			if test.delegated {
-				// The implementation step becomes a real sub-agent, and only the
-				// sub-agent may commit the candidate.
-				script[0] = openCodeTurn{tool: "task", arguments: map[string]any{
-					"description":   "Run the delegated organic actor",
-					"prompt":        test.actorPrompt,
-					"subagent_type": "general",
-				}}
-			}
-
-			model := newOpenCodeFixtureServer(t, script, test.actorPrompt)
-			defer model.Close()
-
-			home := t.TempDir()
-			environment := append(harness.environment(),
-				"XDG_CONFIG_HOME="+sharedConfig,
-				"XDG_CACHE_HOME="+sharedCache,
-				"OPENCODE_CONFIG_DIR="+filepath.Join(sharedConfig, "opencode"),
-				"OPENCODE_TEST_HOME="+filepath.Join(home, "opencode"),
-				"OPENCODE_CONFIG_CONTENT="+organicOpenCodeConfig(t, model.URL),
-				"OPENCODE_AUTH_CONTENT={}",
-				"OPENCODE_DISABLE_PROJECT_CONFIG=1",
-				"OPENCODE_DISABLE_AUTOUPDATE=1",
-				"OPENCODE_DISABLE_AUTOCOMPACT=1",
-				"OPENCODE_DISABLE_CLAUDE_CODE=1",
-				"OPENCODE_DISABLE_DEFAULT_PLUGINS=1",
-				"OPENCODE_DISABLE_EXTERNAL_SKILLS=1",
-				"OPENCODE_DISABLE_LSP_DOWNLOAD=1",
-				"OPENCODE_DISABLE_MODELS_FETCH=1",
-				"OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER=1",
-				"OPENCODE_FAST_BOOT=1",
-				"OPENCODE_PURE=1",
-				organicActorRoleEnvironment+"="+test.role,
-				organicActorRepoEnvironment+"="+harness.repo.worktree,
-				organicActorPathEnvironment+"="+test.path,
-				organicActorBodyEnvironment+"="+body,
-				organicActorMessageEnvironment+"=docs: implement the real-agent outcome",
-				organicActorBinaryEnvironment+"="+organicBinary,
-				"GENTLE_AI_ORGANIC_ACTOR_EXECUTABLE="+os.Args[0],
-				"GENTLE_AI_ORGANIC_BINARY="+organicBinary,
-			)
-
-			ctx, cancel := context.WithTimeout(context.Background(), organicAgentTimeout)
-			defer cancel()
-			command := organicCommandContext(ctx, "opencode", "run", "--pure",
-				"--format", "json", "--agent", "organic", "--model", "fixture/fixture",
-				"--dir", harness.repo.worktree, test.outcome,
-			)
-			command.Dir = harness.repo.worktree
-			command.Env = environment
-			var stdout, stderr bytes.Buffer
-			command.Stdout = &stdout
-			command.Stderr = &stderr
-			if err := command.Run(); err != nil {
-				t.Fatalf("opencode run: %v\nstdout:\n%s\nstderr:\n%s", err, stdout.String(), stderr.String())
-			}
-			model.assertComplete(t, test.wantSubagent)
-
-			transcript := stdout.String()
-			if !strings.Contains(transcript, test.marker) {
-				t.Fatalf("the real agent never reported %q:\n%s", test.marker, transcript)
-			}
-			if harness.git("rev-parse", "HEAD") == harness.repo.baseRevision {
-				t.Fatal("the real agent never created a candidate commit")
-			}
-			gate := harness.gate("pre-push")
-			harness.assertInvalidatedUnmanagedGate(gate)
-			// A real sub-agent must not escalate its own route either.
-			harness.assertNoSDDArtifacts()
-		})
-	}
-}
-
-func TestOpenCodeFixtureRecognizesDelegatedDirectActor(t *testing.T) {
-	fixture := &openCodeFixtureServer{actorPrompt: "Act as the delegated-direct implementation worker."}
-	for _, test := range []struct {
-		name  string
-		input openAIRequest
-		want  bool
-	}{
-		{name: "delegated user prompt", input: openAIRequest{Messages: []openAIMessage{{Role: "user", Content: fixture.actorPrompt}}}, want: true},
-		{name: "orchestrator mention", input: openAIRequest{Messages: []openAIMessage{{Role: "assistant", Content: fixture.actorPrompt}}}},
-		{name: "unrelated user prompt", input: openAIRequest{Messages: []openAIMessage{{Role: "user", Content: "Implement directly."}}}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			if got := fixture.isSubagent(test.input); got != test.want {
-				t.Fatalf("delegated actor recognized = %t, want %t", got, test.want)
-			}
-		})
-	}
-}
-
 // organicActorToolCommand runs the compiled actor process from the agent's own
 // bash tool, so the implementation step is a real child process of a real agent.
 func organicActorToolCommand(t *testing.T) string {
@@ -4095,37 +3177,6 @@ func organicToolCommand(t *testing.T, binaryEnvironment string, arguments ...str
 	return script
 }
 
-type openCodeTurn struct {
-	tool      string
-	arguments map[string]any
-}
-
-type openCodeFixtureServer struct {
-	*httptest.Server
-	mu                 sync.Mutex
-	script             []openCodeTurn
-	actorPrompt        string
-	actorCommand       string
-	completion         string
-	subagentCompletion string
-	mainCalls          int
-	subagentStarts     int
-	failure            string
-}
-
-func newOpenCodeFixtureServer(t *testing.T, script []openCodeTurn, actorPrompt string) *openCodeFixtureServer {
-	t.Helper()
-	fixture := &openCodeFixtureServer{
-		script:      script,
-		actorPrompt: actorPrompt,
-		// Precomputed with the test handle: the HTTP handler that serves the
-		// delegated worker turn has no *testing.T of its own.
-		actorCommand: organicActorToolCommand(t),
-	}
-	fixture.Server = httptest.NewServer(http.HandlerFunc(fixture.serveHTTP))
-	return fixture
-}
-
 type openAIRequest struct {
 	Messages []openAIMessage   `json:"messages"`
 	Tools    []json.RawMessage `json:"tools"`
@@ -4136,194 +3187,12 @@ type openAIMessage struct {
 	Content any    `json:"content"`
 }
 
-func (fixture *openCodeFixtureServer) serveHTTP(writer http.ResponseWriter, request *http.Request) {
-	if request.Method != http.MethodPost {
-		http.Error(writer, "method", http.StatusMethodNotAllowed)
-		return
-	}
-	var input openAIRequest
-	if err := json.NewDecoder(io.LimitReader(request.Body, 8<<20)).Decode(&input); err != nil {
-		fixture.fail(writer, "decode model request: %v", err)
-		return
-	}
-	if len(input.Tools) == 0 {
-		fixture.writeText(writer, "Organic runtime journey", "stop")
-		return
-	}
-	if fixture.isSubagent(input) {
-		fixture.mu.Lock()
-		fixture.subagentStarts++
-		fixture.mu.Unlock()
-		last := input.Messages[len(input.Messages)-1]
-		if last.Role == "tool" {
-			completion := fixture.subagentCompletion
-			if completion == "" {
-				completion = organicDelegatedActorMarker
-			}
-			fixture.writeText(writer, completion, "stop")
-			return
-		}
-		fixture.writeTool(writer, "delegated-actor", "bash", map[string]any{"command": fixture.actorCommand})
-		return
-	}
-
-	fixture.mu.Lock()
-	fixture.mainCalls++
-	call := fixture.mainCalls
-	fixture.mu.Unlock()
-	if call > len(fixture.script) {
-		completion := fixture.completion
-		if completion == "" {
-			completion = "Organic journey complete."
-		}
-		fixture.writeText(writer, completion, "stop")
-		return
-	}
-	turn := fixture.script[call-1]
-	fixture.writeTool(writer, fmt.Sprintf("turn-%d", call), turn.tool, turn.arguments)
-}
-
-// isSubagent recognises the delegated worker session. OpenCode gives the
-// sub-agent its own conversation seeded with the delegation prompt, so the
-// prompt's presence in a user message is what distinguishes the two sessions.
-func (fixture *openCodeFixtureServer) isSubagent(input openAIRequest) bool {
-	if strings.TrimSpace(fixture.actorPrompt) == "" {
-		return false
-	}
-	for _, message := range input.Messages {
-		if message.Role == "user" && strings.Contains(messageText(message.Content), fixture.actorPrompt) {
-			return true
-		}
-	}
-	return false
-}
-
-func (fixture *openCodeFixtureServer) fail(writer http.ResponseWriter, format string, arguments ...any) {
-	fixture.mu.Lock()
-	fixture.failure = fmt.Sprintf(format, arguments...)
-	fixture.mu.Unlock()
-	http.Error(writer, "fixture failure", http.StatusInternalServerError)
-}
-
-func (fixture *openCodeFixtureServer) writeTool(writer http.ResponseWriter, id, name string, arguments any) {
-	encoded, _ := json.Marshal(arguments)
-	fixture.writeChunks(writer, []any{
-		map[string]any{
-			"id": "chat", "object": "chat.completion.chunk", "created": 0, "model": "fixture",
-			"choices": []any{map[string]any{
-				"index": 0,
-				"delta": map[string]any{
-					"role": "assistant",
-					"tool_calls": []any{map[string]any{
-						"index": 0, "id": "call_" + id, "type": "function",
-						"function": map[string]any{"name": name, "arguments": string(encoded)},
-					}},
-				},
-				"finish_reason": nil,
-			}},
-		},
-		organicFinishChunk("tool_calls"),
-	})
-}
-
-func (fixture *openCodeFixtureServer) writeText(writer http.ResponseWriter, content, reason string) {
-	fixture.writeChunks(writer, []any{
-		map[string]any{
-			"id": "chat", "object": "chat.completion.chunk", "created": 0, "model": "fixture",
-			"choices": []any{map[string]any{
-				"index":         0,
-				"delta":         map[string]any{"role": "assistant", "content": content},
-				"finish_reason": nil,
-			}},
-		},
-		organicFinishChunk(reason),
-	})
-}
-
 func organicFinishChunk(reason string) map[string]any {
 	return map[string]any{
 		"id": "chat", "object": "chat.completion.chunk", "created": 0, "model": "fixture",
 		"choices": []any{map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": reason}},
 		"usage":   map[string]any{"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
 	}
-}
-
-func (fixture *openCodeFixtureServer) writeChunks(writer http.ResponseWriter, chunks []any) {
-	writer.Header().Set("Content-Type", "text/event-stream")
-	writer.WriteHeader(http.StatusOK)
-	for _, chunk := range chunks {
-		encoded, _ := json.Marshal(chunk)
-		_, _ = fmt.Fprintf(writer, "data: %s\n\n", encoded)
-		if flusher, ok := writer.(http.Flusher); ok {
-			flusher.Flush()
-		}
-	}
-	_, _ = io.WriteString(writer, "data: [DONE]\n\n")
-}
-
-func (fixture *openCodeFixtureServer) assertComplete(t *testing.T, wantSubagent bool) {
-	t.Helper()
-	fixture.mu.Lock()
-	defer fixture.mu.Unlock()
-	if fixture.failure != "" {
-		t.Fatal(fixture.failure)
-	}
-	if fixture.mainCalls < len(fixture.script) {
-		t.Fatalf("the agent issued %d of %d scripted turns", fixture.mainCalls, len(fixture.script))
-	}
-	if hadSubagent := fixture.subagentStarts > 0; hadSubagent != wantSubagent {
-		t.Fatalf("real sub-agent used = %t, want %t", hadSubagent, wantSubagent)
-	}
-}
-
-func organicOpenCodeConfig(t *testing.T, serverURL string) string {
-	t.Helper()
-	config := map[string]any{
-		"provider": map[string]any{
-			"fixture": map[string]any{
-				"npm":     "@ai-sdk/openai-compatible",
-				"name":    "Organic E2E Fixture",
-				"options": map[string]any{"baseURL": serverURL + "/v1", "apiKey": "fixture"},
-				"models":  map[string]any{"fixture": map[string]any{"name": "Fixture"}},
-			},
-		},
-		"agent": map[string]any{
-			"organic": map[string]any{
-				"description": "Organic runtime E2E",
-				"mode":        "primary",
-				"model":       "fixture/fixture",
-				"permission":  map[string]any{"bash": "allow", "task": "allow", "edit": "deny"},
-			},
-		},
-		"plugin":     []any{},
-		"compaction": map[string]any{"auto": false},
-	}
-	encoded, err := json.Marshal(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(encoded)
-}
-
-func prepareOpenCodeConfig(t *testing.T) string {
-	t.Helper()
-	requireOrganicExecutable(t, "npm")
-	root := t.TempDir()
-	config := filepath.Join(root, "opencode")
-	if err := os.MkdirAll(config, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	manifest := []byte(`{"private":true,"dependencies":{"@opencode-ai/plugin":"` + pinnedOpenCodeVersion + `"}}` + "\n")
-	if err := os.WriteFile(filepath.Join(config, "package.json"), manifest, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), organicSetupTimeout)
-	defer cancel()
-	command := organicCommandContext(ctx, "npm", "install", "--ignore-scripts", "--no-audit", "--no-fund", "--package-lock=false", "--prefix", config)
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("prepare the pinned OpenCode plugin: %v\n%s", err, output)
-	}
-	return root
 }
 
 func requireOrganicExecutable(t *testing.T, name string) {
@@ -4363,35 +3232,4 @@ func messageText(content any) string {
 		encoded, _ := json.Marshal(value)
 		return string(encoded)
 	}
-}
-
-// Trace the real host once; -ff covers descendants, including relay version
-// probes. A PATH wrapper would recursively invoke strace in an already traced
-// child. The real OpenCode remains on PATH for the production capability check.
-func openCodeTraceCommand(ctx context.Context, tracer, binary, traceBase string, args ...string) *exec.Cmd {
-	return exec.CommandContext(ctx, tracer, append([]string{"-ff", "-o", traceBase, "-e", "trace=connect", binary}, args...)...)
-}
-
-// These policy journeys supply version evidence only; they do not exercise a
-// model runtime. Keep this fixture scoped away from the real-host tests.
-func installPolicyTestOpenCodeVersion(t *testing.T) {
-	t.Helper()
-	dir := t.TempDir()
-	source := filepath.Join(dir, "version.go")
-	body := `package main
-import ("fmt"; "os")
-func main(){if len(os.Args)!=2 || os.Args[1]!="--version" {os.Exit(2)};fmt.Println("1.18.30")}
-`
-	if err := os.WriteFile(source, []byte(body), 0600); err != nil {
-		t.Fatal(err)
-	}
-	binary := filepath.Join(dir, "opencode")
-	if runtime.GOOS == "windows" {
-		binary += ".exe"
-	}
-	command := exec.CommandContext(t.Context(), "go", "build", "-o", binary, source)
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("build version-only fixture: %v: %s", err, output)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }

@@ -126,7 +126,7 @@ func TestCodexRollbackRootOnlyForSelectedOverride(t *testing.T) {
 		want     string
 	}{
 		{name: "selected codex with override", override: override, home: home, agents: []model.AgentID{model.AgentCodex}, want: canonical},
-		{name: "codex not selected", override: override, home: home, agents: []model.AgentID{model.AgentOpenCode}},
+		{name: "codex not selected", override: override, home: home, agents: []model.AgentID{model.AgentClaudeCode}},
 		{name: "no override", home: home, agents: []model.AgentID{model.AgentCodex}},
 		{name: "isolated home", override: override, home: t.TempDir(), agents: []model.AgentID{model.AgentCodex}},
 	} {

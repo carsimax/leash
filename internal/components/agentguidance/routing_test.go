@@ -15,7 +15,7 @@ import (
 )
 
 func TestRoutingIncludesApplicableTestFirstPolicy(t *testing.T) {
-	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode, model.AgentKimi} {
+	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentKimi} {
 		rendered, err := RenderRouting(agent)
 		if err != nil {
 			t.Fatal(err)
@@ -88,7 +88,7 @@ func TestRenderRoutingCommitsWorkUnitsInReviewableSlices(t *testing.T) {
 // supported adapter (including the catalog-only Conductor, which simply never
 // gets written), so a silently shrinking catalog must fail here instead of
 // quietly reducing coverage of the table-driven tests below.
-const supportedAgentCount = 17
+const supportedAgentCount = 16
 
 // retiredRemoteControlPlaneVocabulary is the wire and ceremony vocabulary the
 // organic routing projection must never carry. Rendering any of these would

@@ -11,7 +11,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
@@ -64,7 +63,7 @@ func installedGuidance(t *testing.T, home string, agent model.AgentID) (string, 
 	if err := json.Unmarshal([]byte(raw), &settings); err != nil {
 		t.Fatalf("decode %q error = %v", paths[0], err)
 	}
-	return paths[0], settings.Agent[opencodedefault.ManagedAgent].Prompt
+	return paths[0], settings.Agent["gentle-orchestrator"].Prompt
 }
 
 // reconstructCodexInstalledGuidance resolves every installed Codex core

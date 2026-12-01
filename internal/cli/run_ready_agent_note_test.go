@@ -10,8 +10,8 @@ import (
 )
 
 // TestWithPostInstallNotesNamesOnlyTheInstalledRunnableAgents closes fisidj
-// finding 4 (organic-dx Phase 3f task 3f.4): an OpenCode-only install must not
-// tell the user to "Run `claude` or `opencode`" -- it is the literal last
+// finding 4 (organic-dx Phase 3f task 3f.4): a Claude-only install must
+// tell the user to "Run `claude`" -- it is the literal last
 // line of the first-run experience and must name only what was installed.
 func TestWithPostInstallNotesNamesOnlyTheInstalledRunnableAgents(t *testing.T) {
 	t.Parallel()
@@ -20,11 +20,8 @@ func TestWithPostInstallNotesNamesOnlyTheInstalledRunnableAgents(t *testing.T) {
 		name       string
 		agents     []model.AgentID
 		wantClaude bool
-		wantOpen   bool
 	}{
-		{name: "opencode only", agents: []model.AgentID{model.AgentOpenCode}, wantClaude: false, wantOpen: true},
-		{name: "claude only", agents: []model.AgentID{model.AgentClaudeCode}, wantClaude: true, wantOpen: false},
-		{name: "both", agents: []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode}, wantClaude: true, wantOpen: true},
+		{name: "claude only", agents: []model.AgentID{model.AgentClaudeCode}, wantClaude: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -33,12 +30,8 @@ func TestWithPostInstallNotesNamesOnlyTheInstalledRunnableAgents(t *testing.T) {
 
 			updated := withPostInstallNotes(report, resolved, false)
 			hasClaude := strings.Contains(updated.FinalNote, "`claude`")
-			hasOpenCode := strings.Contains(updated.FinalNote, "`opencode`")
 			if hasClaude != tt.wantClaude {
 				t.Fatalf("FinalNote names claude = %v, want %v: %q", hasClaude, tt.wantClaude, updated.FinalNote)
-			}
-			if hasOpenCode != tt.wantOpen {
-				t.Fatalf("FinalNote names opencode = %v, want %v: %q", hasOpenCode, tt.wantOpen, updated.FinalNote)
 			}
 		})
 	}

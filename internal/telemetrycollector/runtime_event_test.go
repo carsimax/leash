@@ -61,7 +61,6 @@ func TestRuntimeEventContract(t *testing.T) {
 		valid     bool
 	}{
 		{"valid", valid, true},
-		{"opencode sanitized", strings.Replace(valid, `{"provider":"openai","id":"gpt-5.4"}`, `{"provider":"opencode","id":"custom"}`, 1), true},
 		{"opencode raw model", strings.Replace(valid, `{"provider":"openai","id":"gpt-5.4"}`, `{"provider":"opencode","id":"PRIVATE_MODEL"}`, 1), false},
 		// The family-pattern registry has no host-specific carve-out: any provider
 		// paired with a publicly recognized model family id is valid on the wire.

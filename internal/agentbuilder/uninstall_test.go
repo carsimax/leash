@@ -40,18 +40,18 @@ func TestUninstall_Success(t *testing.T) {
 	tempDir := t.TempDir()
 	regPath := filepath.Join(tempDir, "custom-agents.json")
 	claudeSkills := filepath.Join(tempDir, "claude-skills")
-	opencodeSkills := filepath.Join(tempDir, "opencode-skills")
+	geminiSkills := filepath.Join(tempDir, "gemini-skills")
 
 	if err := os.MkdirAll(claudeSkills, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(opencodeSkills, 0755); err != nil {
+	if err := os.MkdirAll(geminiSkills, 0755); err != nil {
 		t.Fatal(err)
 	}
 
 	adapters := []agentbuilder.AdapterInfo{
 		{AgentID: model.AgentClaudeCode, SkillsDir: claudeSkills},
-		{AgentID: model.AgentOpenCode, SkillsDir: opencodeSkills},
+		{AgentID: model.AgentGeminiCLI, SkillsDir: geminiSkills},
 	}
 
 	// Install 2 agents on disk

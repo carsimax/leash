@@ -1,35 +1,9 @@
 package model
 
-import "fmt"
-
 type AgentID string
-
-// OpenCodeBackgroundIntent is OpenCode's unresolved auto/on/off preference.
-type OpenCodeBackgroundIntent string
-
-const (
-	OpenCodeBackgroundAuto OpenCodeBackgroundIntent = "auto"
-	OpenCodeBackgroundOn   OpenCodeBackgroundIntent = "on"
-	OpenCodeBackgroundOff  OpenCodeBackgroundIntent = "off"
-)
-
-func (i OpenCodeBackgroundIntent) Valid() bool {
-	return i == OpenCodeBackgroundAuto || i == OpenCodeBackgroundOn || i == OpenCodeBackgroundOff
-}
-
-// ParseOpenCodeBackgroundIntent validates the persisted and user-supplied
-// control vocabulary without selecting a runtime behavior.
-func ParseOpenCodeBackgroundIntent(raw string) (OpenCodeBackgroundIntent, error) {
-	intent := OpenCodeBackgroundIntent(raw)
-	if intent.Valid() {
-		return intent, nil
-	}
-	return "", fmt.Errorf("invalid OpenCode background-subagent intent %q (valid values: auto, on, off)", raw)
-}
 
 const (
 	AgentClaudeCode    AgentID = "claude-code"
-	AgentOpenCode      AgentID = "opencode"
 	AgentKilocode      AgentID = "kilocode"
 	AgentGeminiCLI     AgentID = "gemini-cli"
 	AgentCursor        AgentID = "cursor"
@@ -62,16 +36,15 @@ const (
 type ComponentID string
 
 const (
-	ComponentEngram             ComponentID = "engram"
-	ComponentSDD                ComponentID = "sdd"
-	ComponentSkills             ComponentID = "skills"
-	ComponentContext7           ComponentID = "context7"
-	ComponentPersona            ComponentID = "persona"
-	ComponentPermission         ComponentID = "permissions"
-	ComponentGGA                ComponentID = "gga"
-	ComponentTheme              ComponentID = "theme"
-	ComponentClaudeTheme        ComponentID = "claude-theme"
-	ComponentOpenCodeGentleLogo ComponentID = "opencode-gentle-logo"
+	ComponentEngram      ComponentID = "engram"
+	ComponentSDD         ComponentID = "sdd"
+	ComponentSkills      ComponentID = "skills"
+	ComponentContext7    ComponentID = "context7"
+	ComponentPersona     ComponentID = "persona"
+	ComponentPermission  ComponentID = "permissions"
+	ComponentGGA         ComponentID = "gga"
+	ComponentTheme       ComponentID = "theme"
+	ComponentClaudeTheme ComponentID = "claude-theme"
 )
 
 type UninstallMode string
@@ -185,14 +158,6 @@ type SDDModeID string
 const (
 	SDDModeSingle SDDModeID = "single"
 	SDDModeMulti  SDDModeID = "multi"
-)
-
-type OpenCodeCommunityPluginID string
-
-const (
-	OpenCodePluginSubAgentStatusline OpenCodeCommunityPluginID = "sub-agent-statusline"
-	OpenCodePluginSDDEngramManage    OpenCodeCommunityPluginID = "sdd-engram-plugin"
-	OpenCodePluginGentleLogo         OpenCodeCommunityPluginID = "gentle-logo"
 )
 
 type CommunityToolID string

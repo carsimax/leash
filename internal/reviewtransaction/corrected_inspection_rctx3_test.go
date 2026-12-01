@@ -6,25 +6,6 @@ import (
 	"testing"
 )
 
-// The sealed rctx3 handle is the only repository context OpenCode STATUS
-// issues, so the targeted validator's corrected inspection must resolve it.
-func TestResolveCorrectedCandidateInspectionBindingAcceptsSealedOpenCodeHandle(t *testing.T) {
-	repo, request, correction, _, binding, _ := correctedInspectionFixture(t, "corrected-inspection-rctx3", nil)
-	ctx := context.Background()
-	handle, err := DeriveOpenCodeReviewRepositoryContextHandle(ctx, repo, binding)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	_, resolved, err := ResolveCorrectedCandidateInspectionBinding(ctx, repo, handle, binding, request.RequestHash)
-	if err != nil {
-		t.Fatalf("sealed OpenCode handle corrected inspection: %v", err)
-	}
-	if !snapshotsEqual(resolved, correction) {
-		t.Fatalf("resolved = %#v, want %#v", resolved, correction)
-	}
-}
-
 func TestResolveCorrectedCandidateInspectionSealedHandleUsesFrozenRequestAfterLiveDrift(t *testing.T) {
 	repo, request, correction, _, binding, store := correctedInspectionFixture(t, "corrected-inspection-rctx3-drift", nil)
 	ctx := context.Background()

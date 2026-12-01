@@ -24,7 +24,7 @@ func TestInstallFlagsRetiredModeRejectedAndHelpOmitted(t *testing.T) {
 }
 
 func TestExplicitRetiredSDDComponentIsRejected(t *testing.T) {
-	_, err := RunInstall([]string{"--agent", "opencode", "--component", "sdd"}, system.DetectionResult{})
+	_, err := RunInstall([]string{"--agent", "claude-code", "--component", "sdd"}, system.DetectionResult{})
 	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "sdd") {
 		t.Fatalf("explicit retired SDD selection must be rejected before installation, got %v", err)
 	}
@@ -90,7 +90,7 @@ func TestNormalizeInstallFlagsDefaults(t *testing.T) {
 	}
 
 	want := model.Selection{
-		Agents:  []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode, model.AgentKilocode, model.AgentGeminiCLI, model.AgentCodex, model.AgentCursor, model.AgentVSCodeCopilot, model.AgentAntigravity, model.AgentWindsurf, model.AgentKimi, model.AgentQwenCode, model.AgentKiroIDE, model.AgentOpenClaw, model.AgentTrae, model.AgentHermes, model.AgentGitHubCopilotCLI, model.AgentConductor},
+		Agents:  []model.AgentID{model.AgentClaudeCode, model.AgentKilocode, model.AgentGeminiCLI, model.AgentCodex, model.AgentCursor, model.AgentVSCodeCopilot, model.AgentAntigravity, model.AgentWindsurf, model.AgentKimi, model.AgentQwenCode, model.AgentKiroIDE, model.AgentOpenClaw, model.AgentTrae, model.AgentHermes, model.AgentGitHubCopilotCLI, model.AgentConductor},
 		Persona: model.PersonaGentleman,
 		Preset:  model.PresetFullGentleman,
 		Components: []model.ComponentID{
@@ -100,7 +100,6 @@ func TestNormalizeInstallFlagsDefaults(t *testing.T) {
 			model.ComponentPermission,
 			model.ComponentGGA,
 			model.ComponentClaudeTheme,
-			model.ComponentOpenCodeGentleLogo,
 			model.ComponentPersona,
 		},
 	}
@@ -171,7 +170,7 @@ func TestNormalizeInstallFlagsFullPresetCustomPersonaKeepsPresetPolish(t *testin
 		}
 	}
 
-	for _, want := range []model.ComponentID{model.ComponentClaudeTheme, model.ComponentOpenCodeGentleLogo} {
+	for _, want := range []model.ComponentID{model.ComponentClaudeTheme} {
 		found := false
 		for _, got := range input.Selection.Components {
 			if got == want {
@@ -188,13 +187,13 @@ func TestNormalizeInstallFlagsFullPresetCustomPersonaKeepsPresetPolish(t *testin
 func TestNormalizeInstallFlagsCustomAcceptsOptionalGentlemanInstallables(t *testing.T) {
 	input, err := NormalizeInstallFlags(InstallFlags{
 		Preset:     string(model.PresetCustom),
-		Components: []string{string(model.ComponentClaudeTheme), string(model.ComponentOpenCodeGentleLogo)},
+		Components: []string{string(model.ComponentClaudeTheme)},
 	}, system.DetectionResult{})
 	if err != nil {
 		t.Fatalf("NormalizeInstallFlags() error = %v", err)
 	}
 
-	want := []model.ComponentID{model.ComponentClaudeTheme, model.ComponentOpenCodeGentleLogo}
+	want := []model.ComponentID{model.ComponentClaudeTheme}
 	if !reflect.DeepEqual(input.Selection.Components, want) {
 		t.Fatalf("components = %#v, want %#v", input.Selection.Components, want)
 	}
@@ -244,17 +243,17 @@ func TestParseInstallFlagsSDDMode(t *testing.T) {
 	}{
 		{
 			name: "flag absent defaults to empty",
-			args: []string{"--agent", "opencode"},
+			args: []string{"--agent", "claude-code"},
 			want: "",
 		},
 		{
 			name:    "flag set to multi",
-			args:    []string{"--agent", "opencode", "--sdd-mode", "multi"},
+			args:    []string{"--agent", "claude-code", "--sdd-mode", "multi"},
 			wantErr: true,
 		},
 		{
 			name:    "flag set to single",
-			args:    []string{"--agent", "opencode", "--sdd-mode", "single"},
+			args:    []string{"--agent", "claude-code", "--sdd-mode", "single"},
 			wantErr: true,
 		},
 	}
@@ -370,7 +369,6 @@ func TestDefaultAgentsFromDetection_AllAgentsMappedCorrectly(t *testing.T) {
 		wantID      model.AgentID
 	}{
 		{"claude-code", model.AgentClaudeCode},
-		{"opencode", model.AgentOpenCode},
 		{"kilocode", model.AgentKilocode},
 		{"gemini-cli", model.AgentGeminiCLI},
 		{"cursor", model.AgentCursor},

@@ -332,7 +332,7 @@ func TestManagedAssetsContinuationSchemaRuleIsExercised(t *testing.T) {
 	// --- failure.schema.json, exercised against the real START preflight failure ---
 	var startOutput bytes.Buffer
 	if err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--agent", "opencode", "--consent", "granted",
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--agent", "claude-code", "--consent", "granted",
 	}), &startOutput); err == nil {
 		t.Fatalf("stale managed assets START succeeded: %s", startOutput.String())
 	}
@@ -365,8 +365,8 @@ func TestManagedAssetsContinuationSchemaRuleIsExercised(t *testing.T) {
 		t.Fatal("failure.schema.json accepted a continuation on an unrelated failure code")
 	}
 	for _, command := range []string{
-		"'/tmp/gentle\nai' sync --agent opencode",
-		"\"C:\\\\gentle\r-ai.exe\" sync --agent opencode",
+		"'/tmp/gentle\nai' sync --agent claude-code",
+		"\"C:\\\\gentle\r-ai.exe\" sync --agent claude-code",
 	} {
 		multilineCommand := decodeJSONObjectCopy(t, startOutput.Bytes())
 		multilineContinuation := multilineCommand["continuation"].(map[string]any)
@@ -379,7 +379,7 @@ func TestManagedAssetsContinuationSchemaRuleIsExercised(t *testing.T) {
 	// --- status-v9.schema.json, exercised against the real STATUS stop transition ---
 	var stopOutput bytes.Buffer
 	if err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "opencode", "--next-transition",
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--agent", "claude-code", "--next-transition",
 	}, &stopOutput); err != nil {
 		t.Fatalf("stale managed assets STATUS: %v\n%s", err, stopOutput.String())
 	}
@@ -416,8 +416,8 @@ func TestManagedAssetsContinuationSchemaRuleIsExercised(t *testing.T) {
 		t.Fatal("status-v9.schema.json accepted a continuation attached to an unrelated stop reason code")
 	}
 	for _, command := range []string{
-		"'/tmp/gentle\nai' sync --agent opencode",
-		"\"C:\\\\gentle\r-ai.exe\" sync --agent opencode",
+		"'/tmp/gentle\nai' sync --agent claude-code",
+		"\"C:\\\\gentle\r-ai.exe\" sync --agent claude-code",
 	} {
 		multilineCommand := decodeJSONObjectCopy(t, stopOutput.Bytes())
 		multilineTransition := multilineCommand["next_transition"].(map[string]any)

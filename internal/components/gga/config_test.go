@@ -24,24 +24,14 @@ func TestProviderForAgents(t *testing.T) {
 			want:   "claude",
 		},
 		{
-			name:   "opencode maps to opencode",
-			agents: []model.AgentID{model.AgentOpenCode},
-			want:   "opencode",
-		},
-		{
 			name:   "gemini-cli maps to gemini",
 			agents: []model.AgentID{model.AgentGeminiCLI},
 			want:   "gemini",
 		},
 		{
-			name:   "both claude and opencode defaults to claude",
-			agents: []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode},
+			name:   "both claude and gemini defaults to claude",
+			agents: []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI},
 			want:   "claude",
-		},
-		{
-			name:   "opencode and gemini defaults to opencode",
-			agents: []model.AgentID{model.AgentOpenCode, model.AgentGeminiCLI},
-			want:   "opencode",
 		},
 		{
 			name:   "empty agents have no mapping",
@@ -299,7 +289,7 @@ func TestInjectIsIdempotent(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 
-	first, err := Inject(home, []model.AgentID{model.AgentOpenCode})
+	first, err := Inject(home, []model.AgentID{model.AgentClaudeCode})
 	if err != nil {
 		t.Fatalf("Inject() first error = %v", err)
 	}
@@ -307,7 +297,7 @@ func TestInjectIsIdempotent(t *testing.T) {
 		t.Fatal("Inject() first run should report changed")
 	}
 
-	second, err := Inject(home, []model.AgentID{model.AgentOpenCode})
+	second, err := Inject(home, []model.AgentID{model.AgentClaudeCode})
 	if err != nil {
 		t.Fatalf("Inject() second error = %v", err)
 	}

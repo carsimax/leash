@@ -15,36 +15,36 @@ import (
 // agents purely from the filesystem, so Codex and Cursor merely existing on the
 // machine was enough to have their prompt files rewritten on every sync.
 
-// selectOnlyOpenCodeWithCodexAndCursorPresent builds the reported environment:
-// three agents installed on disk, only OpenCode selected in Gentle AI.
-func selectOnlyOpenCodeWithCodexAndCursorPresent(t *testing.T) (home, opencodeDir, codexPrompt, cursorPrompt string) {
+// selectOnlyClaudeWithCodexAndCursorPresent builds the reported environment:
+// three agents installed on disk, only Claude Code selected in Gentle AI.
+func selectOnlyClaudeWithCodexAndCursorPresent(t *testing.T) (home, claudeDir, codexPrompt, cursorPrompt string) {
 	t.Helper()
 	home = t.TempDir()
 
-	opencodeDir = filepath.Join(home, ".config", "opencode")
+	claudeDir = filepath.Join(home, ".claude")
 	codexPrompt = filepath.Join(home, ".codex", "AGENTS.md")
 	cursorPrompt = filepath.Join(home, ".cursor", "rules", "gentle-ai.mdc")
 
-	mustWrite(t, filepath.Join(opencodeDir, "opencode.json"), "{}\n")
+	mustWrite(t, filepath.Join(claudeDir, "settings.json"), "{}\n")
 	mustWrite(t, codexPrompt, "user codex instructions\n")
 	mustWrite(t, cursorPrompt, "user cursor rules\n")
 	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{string(model.AgentOpenCode)},
+		InstalledAgents: []string{string(model.AgentClaudeCode)},
 	}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
-	return home, opencodeDir, codexPrompt, cursorPrompt
+	return home, claudeDir, codexPrompt, cursorPrompt
 }
 
 func TestInjectCodeGraphGuidanceSkipsUnselectedAgents(t *testing.T) {
-	home, opencodeDir, codexPrompt, cursorPrompt := selectOnlyOpenCodeWithCodexAndCursorPresent(t)
+	home, claudeDir, codexPrompt, cursorPrompt := selectOnlyClaudeWithCodexAndCursorPresent(t)
 
 	result, err := InjectCodeGraphGuidance(home)
 	if err != nil {
 		t.Fatalf("InjectCodeGraphGuidance() error = %v", err)
 	}
 	for _, path := range result.Files {
-		if !strings.HasPrefix(path, opencodeDir+string(filepath.Separator)) {
+		if !strings.HasPrefix(path, claudeDir+string(filepath.Separator)) {
 			t.Errorf("InjectCodeGraphGuidance() touched unselected agent file %q", path)
 		}
 	}
@@ -65,7 +65,7 @@ func TestInjectCodeGraphGuidanceSkipsUnselectedAgents(t *testing.T) {
 // third-party installer can reach files we never meant to write and rollback
 // must still restore them.
 func TestCodeGraphPathSetsSplitWriteScopeFromBackupScope(t *testing.T) {
-	home, _, codexPrompt, cursorPrompt := selectOnlyOpenCodeWithCodexAndCursorPresent(t)
+	home, _, codexPrompt, cursorPrompt := selectOnlyClaudeWithCodexAndCursorPresent(t)
 
 	for _, unwanted := range []string{codexPrompt, cursorPrompt} {
 		if slices.Contains(CodeGraphGuidancePaths(home), unwanted) {

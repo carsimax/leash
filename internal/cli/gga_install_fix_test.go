@@ -64,7 +64,7 @@ func TestGGAFixInstallErrorWhenAlreadyAvailable(t *testing.T) {
 	cleanupGGAInstallDir = func() error { return nil }
 
 	// Create a minimal config so the test can run
-	configPath := filepath.Join(home, ".config", "opencode", "opencode.json")
+	configPath := filepath.Join(home, ".claude", "settings.json")
 	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
@@ -79,7 +79,7 @@ func TestGGAFixInstallErrorWhenAlreadyAvailable(t *testing.T) {
 		component:    model.ComponentGGA,
 		homeDir:      home,
 		workspaceDir: home,
-		agents:       []model.AgentID{model.AgentOpenCode},
+		agents:       []model.AgentID{model.AgentClaudeCode},
 		selection:    model.Selection{},
 		profile:      profile,
 	}
@@ -133,7 +133,7 @@ func TestGGAFixInstallErrorWhenNotAvailable(t *testing.T) {
 		return errors.New("network error: connection refused")
 	}
 
-	configPath := filepath.Join(home, ".config", "opencode", "opencode.json")
+	configPath := filepath.Join(home, ".claude", "settings.json")
 	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
@@ -147,7 +147,7 @@ func TestGGAFixInstallErrorWhenNotAvailable(t *testing.T) {
 		component:    model.ComponentGGA,
 		homeDir:      home,
 		workspaceDir: home,
-		agents:       []model.AgentID{model.AgentOpenCode},
+		agents:       []model.AgentID{model.AgentClaudeCode},
 		selection:    model.Selection{},
 		profile:      profile,
 	}

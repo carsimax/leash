@@ -106,15 +106,7 @@ func RunArgs(args []string, stdout io.Writer) error {
 		case "help", "--help", "-h":
 			printHelp(stdout, Version)
 			return nil
-		case "bench-model-picker":
-			if handled, err := runBenchModelPickerCommand(args[1:], stdout); handled {
-				return err
-			}
 		case "uninstall":
-			if len(args) >= 2 && args[1] == "opencode-plugin" {
-				_, err := cli.RunUninstallOpenCodePlugin(args[2:], stdout)
-				return err
-			}
 			return runUninstall(args[1:], stdout)
 		case "skill-registry":
 			return runSkillRegistry(args[1:], stdout)
@@ -265,8 +257,7 @@ func RunArgs(args []string, stdout io.Writer) error {
 		}
 
 		m := tui.NewModel(result, Version, installedState)
-		m.ExecuteFn = tuiExecuteWithBackground
-		m.ExecuteSDKFn = tuiExecuteWithSDK
+		m.ExecuteFn = tuiExecute
 		m.RestoreFn = tuiRestore
 		m.DeleteBackupFn = func(manifest backup.Manifest) error {
 			return backup.DeleteBackup(manifest)
@@ -628,25 +619,11 @@ func updateCheckError(results []update.UpdateResult) error {
 var appUserHomeDir = os.UserHomeDir
 var appStateWriteReconciled = state.WriteReconciled
 
-func tuiExecuteWithBackground(
+func tuiExecute(
 	selection model.Selection,
 	resolved planner.ResolvedPlan,
 	detection system.DetectionResult,
-	background model.OpenCodeBackgroundIntent,
-	backgroundPersist model.OpenCodeBackgroundIntent,
 	onProgress pipeline.ProgressFunc,
-) pipeline.ExecutionResult {
-	return tuiExecuteWithSDK(selection, resolved, detection, background, backgroundPersist, onProgress, nil)
-}
-
-func tuiExecuteWithSDK(
-	selection model.Selection,
-	resolved planner.ResolvedPlan,
-	detection system.DetectionResult,
-	background model.OpenCodeBackgroundIntent,
-	backgroundPersist model.OpenCodeBackgroundIntent,
-	onProgress pipeline.ProgressFunc,
-	consent *cli.OpenCodeSDKConsent,
 ) pipeline.ExecutionResult {
 	restoreCommandOutput := cli.SetCommandOutputStreaming(false)
 	defer restoreCommandOutput()
@@ -659,7 +636,7 @@ func tuiExecuteWithSDK(
 	profile := cli.ResolveInstallProfile(detection)
 	resolved.PlatformDecision = planner.PlatformDecisionFromProfile(profile)
 
-	execResult, orchestrator, codexServiceTier := cli.ExecuteTUIInstallRecordingCodexServiceTier(homeDir, selection, resolved, profile, background, onProgress, consent)
+	execResult, orchestrator, codexServiceTier := cli.ExecuteTUIInstallRecordingCodexServiceTier(homeDir, selection, resolved, profile, onProgress)
 	// The TUI settles asynchronously: keep its deduplicated rollback snapshot
 	// until state persistence succeeds or the failure has been compensated.
 	if orchestrator != nil {
@@ -697,9 +674,6 @@ func tuiExecuteWithSDK(
 			installState.ModelAssignments = modelAssignmentsToState(selection.ModelAssignments)
 			installState.Persona = string(selection.Persona)
 			installState.SetSelection(selection)
-			if backgroundPersist != "" {
-				installState.BackgroundIntent = backgroundPersist
-			}
 			if writeErr := appStateWriteReconciled(homeDir, installState); writeErr != nil {
 				return fmt.Errorf("persist install state: %w", writeErr)
 			}

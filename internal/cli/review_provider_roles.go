@@ -29,53 +29,6 @@ const maxInconclusiveTargetedValidations = 3
 
 type reviewProviderRole = reviewerprovider.Role
 
-const reviewProviderTaskBindingHeader = "GENTLE_AI_REVIEW_PROVIDER_TASK"
-
-type reviewProviderTaskBinding struct {
-	LineageID         string `json:"lineage_id"`
-	Revision          string `json:"revision"`
-	TargetIdentity    string `json:"target_identity"`
-	RepositoryContext string `json:"repository_context"`
-	Role              string `json:"role"`
-}
-
-// newReviewProviderTask produces an opaque host task that only Go may
-// materialize and admit through the live OpenCode relay.
-func newReviewProviderTask(role reviewProviderRole, binding ReviewTransitionBinding) (ReviewProviderTask, error) {
-	agent := reviewProviderRoleOpenCodeAgent(role)
-	if agent == "" || binding.LineageID == "" || !providerSHA256(binding.Revision) || !providerSHA256(binding.TargetIdentity) ||
-		reviewtransaction.ValidateReviewRepositoryContextHandle(binding.RepositoryContext) != nil {
-		return ReviewProviderTask{}, errors.New("provider role task binding is incomplete") // refusal:by-design world-action: only a Go-issued STATUS transition may bind a managed provider role task
-	}
-	payload, err := json.Marshal(reviewProviderTaskBinding{
-		LineageID: binding.LineageID, Revision: binding.Revision, TargetIdentity: binding.TargetIdentity,
-		RepositoryContext: binding.RepositoryContext, Role: string(role),
-	})
-	if err != nil {
-		return ReviewProviderTask{}, err
-	}
-	return ReviewProviderTask{Agent: agent, Role: string(role), Prompt: reviewProviderTaskBindingHeader + " " + string(payload)}, nil
-}
-
-func reviewProviderRoleOpenCodeAgent(role reviewProviderRole) string {
-	switch role {
-	case reviewerprovider.RoleRefuter:
-		return "review-refuter"
-	case reviewerprovider.RoleTargetedValidator:
-		return "review-validator"
-	default:
-		return ""
-	}
-}
-
-func reviewProviderRoleTaskSchema(role reviewProviderRole) string {
-	contract, err := reviewerprovider.ContractFor(role)
-	if err != nil {
-		return ""
-	}
-	return string(contract.ResultSchema)
-}
-
 func reviewProviderRoleTaskRequest(ctx context.Context, repo, storeDir string, state reviewtransaction.CompactState, revision string, role reviewProviderRole) (reviewerprovider.Invocation, error) {
 	switch role {
 	case reviewerprovider.RoleRefuter:
@@ -95,7 +48,7 @@ func reviewProviderRoleTaskRequest(ctx context.Context, repo, storeDir string, s
 		}
 		return request.Invocation, nil
 	default:
-		return reviewerprovider.Invocation{}, fmt.Errorf("unsupported provider role task %q", role) // refusal:by-design world-action: OpenCode may invoke only compiled provider roles
+		return reviewerprovider.Invocation{}, fmt.Errorf("unsupported provider role task %q", role) // refusal:by-design world-action: only compiled provider roles may be invoked
 	}
 }
 
@@ -198,7 +151,7 @@ func reviewProviderNewRefuterRequest(ctx context.Context, repo, storeDir string,
 // manual_intervention_required.
 func reviewProviderRefutesDeterministic(runtime string) bool {
 	agent := model.AgentID(runtime)
-	return agent == model.AgentOpenCode || reviewProviderCaptureRuntime(agent)
+	return reviewProviderCaptureRuntime(agent)
 }
 
 func reviewProviderRefuterClaims(snapshot string, input reviewtransaction.CompactReviewInput, runtime string) ([]reviewtransaction.RefuterClaim, error) {

@@ -214,7 +214,7 @@ var runtimeModelProviderRe = regexp.MustCompile(runtimeModelProviderPattern)
 // NormalizeRuntimeModel keeps model attribution inside the runtime telemetry
 // contract without exposing unregistered provider or model names. It replaces
 // the former closed exact-id registry with one generic family-pattern
-// normalizer shared by every host adapter (opencode, claude, codex) and the
+// normalizer shared by every host adapter (claude, codex) and the
 // collector: an id is public only when its family is recognized, never a
 // specific vendor catalog entry.
 func NormalizeRuntimeModel(provider, id string) RuntimeModel {
@@ -238,9 +238,6 @@ func NormalizeRuntimeModel(provider, id string) RuntimeModel {
 	normalizedID = strings.ToLower(normalizedID)
 	publicID := len(normalizedID) <= runtimeModelIDMaxLen && runtimeModelIDRe.MatchString(normalizedID)
 	if !publicID {
-		if rawProvider == "opencode" {
-			return RuntimeModel{Provider: "opencode", ID: "custom"}
-		}
 		return RuntimeModel{Provider: "custom", ID: "custom"}
 	}
 	lowerProvider := strings.ToLower(rawProvider)
@@ -259,7 +256,7 @@ func runtimeModelOK(m RuntimeModel) bool {
 		return true
 	}
 	if m.ID == "custom" {
-		return m.Provider == "custom" || m.Provider == "opencode"
+		return m.Provider == "custom"
 	}
 	return len(m.Provider) <= runtimeModelProviderMaxLen && runtimeModelProviderRe.MatchString(m.Provider) &&
 		len(m.ID) <= runtimeModelIDMaxLen && runtimeModelIDRe.MatchString(m.ID)
@@ -327,7 +324,7 @@ func decodeRuntime(data []byte) (RuntimeBatch, error) {
 	if err := d.Decode(&b); err != nil {
 		return b, errRuntimeInput
 	}
-	if b.Schema != RuntimeSchema || runtimeNumber(b.Registry) != "1" || !runtimeMember(b.Host, "claude-code|opencode|codex") || len(b.Rows) < 1 || len(b.Rows) > 32 {
+	if b.Schema != RuntimeSchema || runtimeNumber(b.Registry) != "1" || !runtimeMember(b.Host, "claude-code|codex") || len(b.Rows) < 1 || len(b.Rows) > 32 {
 		return b, errRuntimeInput
 	}
 	b.Registry = json.RawMessage("1")

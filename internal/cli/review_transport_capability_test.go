@@ -25,7 +25,6 @@ func TestImmutableReviewRuntimeMatrix(t *testing.T) {
 		supported bool
 	}{
 		{name: "Claude prompt carried fresh executor", runtime: string(model.AgentClaudeCode), eligible: true, transport: reviewImmutableTransportClaudePromptCarried, supported: true},
-		{name: "OpenCode provider relay", runtime: string(model.AgentOpenCode), eligible: true, transport: reviewImmutableTransportOpenCodeProviderInjected, supported: true},
 		{name: "Codex subprocess boundary", runtime: string(model.AgentCodex), eligible: true, transport: reviewImmutableTransportCodexAdvisoryScratchProcess, supported: true},
 		{name: "Kilo has no immutable transport", runtime: string(model.AgentKilocode), transport: reviewImmutableTransportUnsupported},
 		{name: "unknown", runtime: "unknown-runtime", transport: reviewImmutableTransportUnsupported},
@@ -52,13 +51,12 @@ func TestImmutableReviewRuntimeMatrix(t *testing.T) {
 }
 
 func TestImmutableReviewRuntimeCapabilityIsClosedCatalogSet(t *testing.T) {
-	const wantExposed = 3
+	const wantExposed = 2
 	exposed := 0
 	for _, agent := range catalog.AllAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			capability := reviewImmutableRuntimeCapability(agent.ID)
 			want := agent.ID == model.AgentClaudeCode ||
-				agent.ID == model.AgentOpenCode ||
 				agent.ID == model.AgentCodex
 			if capability.Eligible != want || capability.supportsImmutableReceiptReview() != want {
 				t.Fatalf("runtime capability = %#v, supported = %t, want exposed = %t", capability, capability.supportsImmutableReceiptReview(), want)
@@ -180,7 +178,6 @@ func TestSupportedImmutableReviewTransportReachesRepositoryValidation(t *testing
 		runtime string
 	}{
 		{name: "Claude", runtime: string(model.AgentClaudeCode)},
-		{name: "OpenCode", runtime: string(model.AgentOpenCode)},
 		{name: "Codex", runtime: string(model.AgentCodex)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -211,7 +208,7 @@ func TestImmutableReviewTransportRefusalNamesWorkingExits(t *testing.T) {
 			if !strings.Contains(err.Error(), exit) {
 				t.Fatalf("refusal does not name the clone-scoped kill switch: %v", err)
 			}
-			if !strings.Contains(err.Error(), string(model.AgentClaudeCode)) || !strings.Contains(err.Error(), string(model.AgentOpenCode)) || !strings.Contains(err.Error(), string(model.AgentCodex)) {
+			if !strings.Contains(err.Error(), string(model.AgentClaudeCode)) || !strings.Contains(err.Error(), string(model.AgentCodex)) {
 				t.Fatalf("refusal does not name every supported runtime: %v", err)
 			}
 			if strings.Contains(err.Error(), "supported immutable review runtimes: "+string(runtime)) {
@@ -248,18 +245,4 @@ func TestRegisteredRuntimeIdentitiesMatchCompiledTransportBoundary(t *testing.T)
 	if !slices.Equal(registered, supported) {
 		t.Fatalf("RegisteredRuntimeIdentities() = %q, want the compiled supported runtimes %q", registered, supported)
 	}
-}
-
-// freshOpenCodeRuntimeProbe forgets the process-wide OpenCode runtime answer
-// before and after a test that installs its own `opencode --version` stub, so
-// one test's memoized answer never decides another's.
-func freshOpenCodeRuntimeProbe(t *testing.T) {
-	t.Helper()
-	forget := func() {
-		reviewOpenCodeRuntimeProbe.Lock()
-		defer reviewOpenCodeRuntimeProbe.Unlock()
-		reviewOpenCodeRuntimeProbe.answers = nil
-	}
-	forget()
-	t.Cleanup(forget)
 }

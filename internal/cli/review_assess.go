@@ -332,10 +332,7 @@ func RunReviewAssess(args []string, stdout io.Writer) error {
 	var runtimeAgent model.AgentID
 	if strings.TrimSpace(*agent) != "" {
 		var runtimeErr error
-		runtimeAgent, runtimeErr = reviewRuntimeWithImmutableTransportChecking(*agent, func() error {
-			_, err := reviewOpenCodeDeclaredRuntimeVersion()
-			return err
-		})
+		runtimeAgent, runtimeErr = reviewRuntimeWithImmutableTransport(*agent)
 		if runtimeErr != nil {
 			return failClosed(reviewPreflightRefusal(reviewImmutableTransportUnsupportedReason, runtimeErr), failClosedCandidate)
 		}

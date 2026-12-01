@@ -92,11 +92,11 @@ func TestDiscoverInstalled_ReturnsOnlyInstalledAgents(t *testing.T) {
 	if err := os.MkdirAll(claudeDir, 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	// opencode dir intentionally NOT created.
+	// gemini dir intentionally NOT created.
 
 	reg := newStubRegistry(t,
 		stubAdapter{agent: model.AgentClaudeCode, configDir: claudeDir},
-		stubAdapter{agent: model.AgentOpenCode, configDir: filepath.Join(home, ".config", "opencode")},
+		stubAdapter{agent: model.AgentGeminiCLI, configDir: filepath.Join(home, ".config", "gemini")},
 	)
 
 	got := DiscoverInstalled(reg, home)
@@ -135,7 +135,7 @@ func TestDiscoverInstalled_MissingDirIsSkipped(t *testing.T) {
 	// Config dir not created on disk.
 
 	reg := newStubRegistry(t,
-		stubAdapter{agent: model.AgentOpenCode, configDir: filepath.Join(home, ".config", "opencode")},
+		stubAdapter{agent: model.AgentGeminiCLI, configDir: filepath.Join(home, ".config", "gemini")},
 	)
 
 	got := DiscoverInstalled(reg, home)
@@ -151,9 +151,9 @@ func TestDiscoverInstalled_MultipleInstalled(t *testing.T) {
 	home := t.TempDir()
 
 	claudeDir := filepath.Join(home, ".claude")
-	opencodeDir := filepath.Join(home, ".config", "opencode")
+	cursorDir := filepath.Join(home, ".config", "cursor-stub")
 
-	for _, dir := range []string{claudeDir, opencodeDir} {
+	for _, dir := range []string{claudeDir, cursorDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatalf("MkdirAll(%q): %v", dir, err)
 		}
@@ -161,7 +161,7 @@ func TestDiscoverInstalled_MultipleInstalled(t *testing.T) {
 
 	reg := newStubRegistry(t,
 		stubAdapter{agent: model.AgentClaudeCode, configDir: claudeDir},
-		stubAdapter{agent: model.AgentOpenCode, configDir: opencodeDir},
+		stubAdapter{agent: model.AgentCursor, configDir: cursorDir},
 		stubAdapter{agent: model.AgentGeminiCLI, configDir: filepath.Join(home, ".gemini")}, // not created
 	)
 
@@ -200,7 +200,7 @@ func TestConfigRootsForBackup_ReturnsInstalledDirs(t *testing.T) {
 
 	reg := newStubRegistry(t,
 		stubAdapter{agent: model.AgentClaudeCode, configDir: claudeDir},
-		stubAdapter{agent: model.AgentOpenCode, configDir: filepath.Join(home, ".config", "opencode")}, // missing
+		stubAdapter{agent: model.AgentGeminiCLI, configDir: filepath.Join(home, ".config", "gemini")}, // missing
 	)
 
 	roots := ConfigRootsForBackup(reg, home)
@@ -225,7 +225,7 @@ func TestConfigRootsForBackup_DeduplicatesSharedDirs(t *testing.T) {
 
 	reg := newStubRegistry(t,
 		stubAdapter{agent: model.AgentClaudeCode, configDir: sharedDir},
-		stubAdapter{agent: model.AgentOpenCode, configDir: sharedDir},
+		stubAdapter{agent: model.AgentGeminiCLI, configDir: sharedDir},
 	)
 
 	roots := ConfigRootsForBackup(reg, home)
@@ -310,7 +310,7 @@ func TestConfigRootsForBackup_WithDefaultRegistryCoversCreatedDirs(t *testing.T)
 	// Create two agent config dirs.
 	dirs := []string{
 		filepath.Join(home, ".claude"),
-		filepath.Join(home, ".config", "opencode"),
+		filepath.Join(home, ".gemini"),
 	}
 	for _, d := range dirs {
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -363,19 +363,19 @@ func writeInstalledAgentsState(t *testing.T, home string, ids ...model.AgentID) 
 func TestDiscoverSelected_HonoursSelectionInBothDirections(t *testing.T) {
 	home := t.TempDir()
 
-	opencodeDir := filepath.Join(home, ".config", "opencode")
+	geminiDir := filepath.Join(home, ".config", "gemini")
 	codexDir := filepath.Join(home, ".codex")
 	cursorDir := filepath.Join(home, ".cursor")
-	for _, dir := range []string{opencodeDir, codexDir, cursorDir} {
+	for _, dir := range []string{geminiDir, codexDir, cursorDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatalf("MkdirAll(%q): %v", dir, err)
 		}
 	}
 	// .claude is selected below but deliberately never created on disk.
-	writeInstalledAgentsState(t, home, model.AgentOpenCode, model.AgentClaudeCode)
+	writeInstalledAgentsState(t, home, model.AgentGeminiCLI, model.AgentClaudeCode)
 
 	reg := newStubRegistry(t,
-		stubAdapter{agent: model.AgentOpenCode, configDir: opencodeDir},
+		stubAdapter{agent: model.AgentGeminiCLI, configDir: geminiDir},
 		stubAdapter{agent: model.AgentCodex, configDir: codexDir},
 		stubAdapter{agent: model.AgentCursor, configDir: cursorDir},
 		stubAdapter{agent: model.AgentClaudeCode, configDir: filepath.Join(home, ".claude")},
@@ -383,8 +383,8 @@ func TestDiscoverSelected_HonoursSelectionInBothDirections(t *testing.T) {
 
 	got := DiscoverSelected(reg, home)
 
-	if len(got) != 1 || got[0].ID != model.AgentOpenCode {
-		t.Fatalf("DiscoverSelected() = %v, want only %q", got, model.AgentOpenCode)
+	if len(got) != 1 || got[0].ID != model.AgentGeminiCLI {
+		t.Fatalf("DiscoverSelected() = %v, want only %q", got, model.AgentGeminiCLI)
 	}
 }
 
@@ -405,7 +405,7 @@ func TestReadSelectionScope(t *testing.T) {
 		{name: "unreadable state fails closed", malformed: true, wantMode: SelectionScopeUnavailable},
 		{name: "configured empty selection is authoritative", state: &state.InstallState{SelectionConfigured: true}, wantMode: SelectionScopeConfigured},
 		{name: "cooldown state falls back to filesystem", state: &state.InstallState{LastUpdateCheck: &now}, wantMode: SelectionScopeFilesystemFallback},
-		{name: "non-empty selection is authoritative", state: &state.InstallState{InstalledAgents: []string{"opencode", "codex"}}, wantMode: SelectionScopeConfigured, wantIDs: []model.AgentID{model.AgentOpenCode, model.AgentCodex}},
+		{name: "non-empty selection is authoritative", state: &state.InstallState{InstalledAgents: []string{"gemini-cli", "codex"}}, wantMode: SelectionScopeConfigured, wantIDs: []model.AgentID{model.AgentGeminiCLI, model.AgentCodex}},
 	}
 
 	for _, tt := range tests {

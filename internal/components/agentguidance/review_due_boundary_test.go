@@ -10,7 +10,7 @@ import (
 // The provider's due decision, not a task boundary or failed assessment,
 // controls entry into native review. Candidate consent remains mandatory.
 func TestRoutingKeepsReviewDueAuthoritative(t *testing.T) {
-	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentOpenCode} {
+	for _, agent := range []model.AgentID{model.AgentClaudeCode} {
 		t.Run(string(agent), func(t *testing.T) {
 			body, err := RenderRouting(agent)
 			if err != nil {

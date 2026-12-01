@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 )
@@ -44,7 +43,7 @@ func TestSyncNeverWritesOutsideSelectedAgents(t *testing.T) {
 	mustWriteFile(t, cursorPrompt, []byte(cursorBefore))
 
 	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{string(model.AgentOpenCode)},
+		InstalledAgents: []string{string(model.AgentClaudeCode)},
 		Persona:         string(model.PersonaNeutral),
 	}); err != nil {
 		t.Fatalf("seed state: %v", err)
@@ -54,12 +53,8 @@ func TestSyncNeverWritesOutsideSelectedAgents(t *testing.T) {
 	cmdLookPath = func(string) (string, error) { return "/bin/codegraph", nil }
 	t.Cleanup(func() { cmdLookPath = origLookPath })
 
-	if communitytool.NeedsOpenCodeCodeGraphReconcile(home) {
-		t.Fatalf("test setup: OpenCode wiring must already be effective so sync spawns no installer")
-	}
-
 	result, err := RunSyncWithSelection(home, model.Selection{
-		Agents:         []model.AgentID{model.AgentOpenCode},
+		Agents:         []model.AgentID{model.AgentClaudeCode},
 		CommunityTools: []model.CommunityToolID{model.CommunityToolCodeGraph},
 		Persona:        model.PersonaNeutral,
 	})

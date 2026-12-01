@@ -13,9 +13,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/gemini"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kilocode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/openclaw"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/qwen"
-	runtimeopencode "github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/testenv"
 )
@@ -42,7 +40,7 @@ var telemetryTestSpawnRecorder *telemetry.RecordingSpawner
 // invocations exactly — see the exact-argv assertions in
 // run_integration_test.go).
 //
-// It does the same for claude/opencode/gemini/qwen/kilocode/openclaw's own
+// It does the same for claude/gemini/qwen/kilocode/openclaw's own
 // LookPathOverride: since gentle-ai now refuses instead of installing a
 // missing agent runtime (agentInstallStep in run.go), the many tests in this
 // package whose real target is protocol forwarding, engram provisioning,
@@ -54,8 +52,7 @@ var telemetryTestSpawnRecorder *telemetry.RecordingSpawner
 // intentional, hermetic one; tests that must exercise a genuine absence (the
 // refusal itself) override the relevant package's LookPathOverride back to
 // missing locally, the same save/restore pattern as everywhere else — see
-// e.g. TestRunInstallRefusesMissingOpenCodeInsteadOfInstalling,
-// TestAgentInstallStepRefusesMissingCodexInsteadOfInstalling, and
+// e.g. TestAgentInstallStepRefusesMissingCodexInsteadOfInstalling, and
 // TestRunInstallRefusesMissingKimiRegardlessOfUVPresence for that opposite,
 // deliberately-kept case.
 func TestMain(m *testing.M) {
@@ -63,24 +60,13 @@ func TestMain(m *testing.M) {
 		os.Exit(runPortableBrewFixture())
 	}
 	// Neutralize ambient agent runtime-dir overrides (PI_CODING_AGENT_DIR,
-	// OPENCODE_CONFIG_DIR) before anything else, including before the
+	// XDG_CONFIG_HOME) before anything else, including before the
 	// stand-in re-exec branch below: this package's catalog.AllAgents() loops
 	// and RunInstall/RunSync calls resolve Pi's config path directly from the
 	// environment, and a developer shell exporting PI_CODING_AGENT_DIR
 	// (Gentle Shell does) would otherwise redirect these tests into the real
 	// ~/.pi regardless of the sandboxed HOME set up below.
 	testenv.Isolate()
-	// The default fake is V1; an inherited host declaration must not override
-	// it, including in stand-in subprocesses. V2 tests set their own declaration.
-	// The un-stubbed real-host E2E keeps both for its relay stand-in (below).
-	inheritedRelayDeclaration, relayDeclared := os.LookupEnv(openCodeRelayContractEnvironment)
-	realVersionRunner := runtimeopencode.VersionRunnerOverride
-	if err := os.Unsetenv(openCodeRelayContractEnvironment); err != nil {
-		panic(err)
-	}
-	runtimeopencode.VersionRunnerOverride = func(context.Context, runtimeopencode.Command) (runtimeopencode.CommandOutput, error) {
-		return runtimeopencode.CommandOutput{Stdout: []byte("1.18.30")}, nil
-	}
 	// The Codex GPT-5.6 runtime check shells out to `codex --version` on its
 	// own exec boundary, past every LookPathOverride. Pin a supported version
 	// so a missing, broken, or older host codex never decides these tests;
@@ -99,7 +85,6 @@ func TestMain(m *testing.M) {
 		}
 		agentPresent := func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
 		claude.LookPathOverride = agentPresent
-		opencode.LookPathOverride = agentPresent
 		gemini.LookPathOverride = agentPresent
 		qwen.LookPathOverride = agentPresent
 		kilocode.LookPathOverride = agentPresent
@@ -113,24 +98,6 @@ func TestMain(m *testing.M) {
 		switch {
 		case len(args) > 0 && args[0] == "sync":
 			_, err = RunSync(args[1:])
-		case len(args) == 2 && args[0] == "review" && args[1] == "opencode-transport":
-			// The real OpenCode V2 host E2E (review_opencode_v2_host_e2e_test.go)
-			// reaches the real Go relay through this stand-in. By default it is a
-			// TEST-ONLY STUB: the declaration the managed plugin sets is unset and
-			// the version runner reports V1 (both above), so the capability gate
-			// is stubbed open as V1 and the gate itself is not proven. With
-			// GENTLE_AI_TEST_STANDIN_REAL_CAPABILITY_GATE=1 the stand-in restores
-			// the plugin's inherited declaration and the production version
-			// runner, so the real gate decides against the real V2 host binary.
-			if os.Getenv(openCodeV2StandInRealGateEnvironment) == "1" {
-				if relayDeclared {
-					if err := os.Setenv(openCodeRelayContractEnvironment, inheritedRelayDeclaration); err != nil {
-						panic(err)
-					}
-				}
-				runtimeopencode.VersionRunnerOverride = realVersionRunner
-			}
-			err = RunReview(args[1:], os.Stdout)
 		default:
 			fmt.Fprintf(os.Stderr, "stand-in: unsupported CLI arguments %q\n", args)
 			os.Exit(1)
@@ -168,7 +135,6 @@ func TestMain(m *testing.M) {
 
 	agentPresent := func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
 	claude.LookPathOverride = agentPresent
-	opencode.LookPathOverride = agentPresent
 	gemini.LookPathOverride = agentPresent
 	qwen.LookPathOverride = agentPresent
 	kilocode.LookPathOverride = agentPresent

@@ -20,7 +20,7 @@ go run ./cmd/gentle-ai install [flags]
 - `--preset`: explicit preset id.
 - `--scope`: `global` (default, writes to each selected agent's global config directory) or `workspace` (writes agent-scoped files to the current project root `./`).
 - `--channel`: `stable` (default), `beta`, or `nightly` (alias for `beta`).
-- `--opencode-background-subagents`, `--pi-background-subagents`: `auto`, `on`, or `off`. Without a flag, env var, or saved choice, `auto` resolves to `off` in non-interactive runs.
+- `--pi-background-subagents`: `auto`, `on`, or `off`. Without a flag, env var, or saved choice, `auto` resolves to `off` in non-interactive runs.
 - `--pi-exclude-package`: comma-separated and repeatable managed Pi package sources to skip during the `pi` install, such as `npm:gentle-pi`. Requires the `pi` agent; `npm:gentle-engram` cannot be excluded. Install only.
 - `--dry-run`: render plan without executing.
 
@@ -32,7 +32,6 @@ go run ./cmd/gentle-ai install [flags]
 |----------|--------|-------------|
 | `GENTLE_AI_INSTALL_SCOPE` | `global` \| `workspace` | Sets the install scope without a flag. Useful in CI. Equivalent to `--scope`. Default: `global`. |
 | `GENTLE_AI_CHANNEL` | `stable` \| `beta` \| `nightly` | Equivalent to `--channel`. Default: `stable`. |
-| `GENTLE_AI_OPENCODE_BACKGROUND_SUBAGENTS` | `auto` \| `on` \| `off` | Equivalent to `--opencode-background-subagents`; the flag wins when both are set. |
 | `GENTLE_AI_PI_BACKGROUND_SUBAGENTS` | `auto` \| `on` \| `off` | Equivalent to `--pi-background-subagents`; the flag wins when both are set. |
 | `GENTLE_AI_PI_EXCLUDE_PACKAGES` | comma-separated Pi package sources | Equivalent to `--pi-exclude-package`; a non-empty flag wins, and an empty value counts as unset. Not saved in state. |
 
@@ -44,10 +43,10 @@ The installer detects the platform automatically at runtime — there is no flag
 
 | Platform | Package manager | Example install command |
 |---|---|---|
-| macOS | `brew` | `brew install anomalyco/tap/opencode` |
-| Ubuntu/Debian | `apt` | `sudo npm install -g opencode-ai` |
-| Arch | `pacman` | `sudo npm install -g opencode-ai` |
-| Fedora/RHEL family | `dnf` | `sudo npm install -g opencode-ai` |
+| macOS | `brew` | `brew install --cask claude-code` |
+| Ubuntu/Debian | `apt` | `sudo npm install -g @anthropic-ai/claude-code` |
+| Arch | `pacman` | `sudo npm install -g @anthropic-ai/claude-code` |
+| Fedora/RHEL family | `dnf` | `sudo npm install -g @anthropic-ai/claude-code` |
 
 The `--dry-run` output includes a `Platform decision` line showing `os`, `distro`, `package-manager`, and `status`.
 
@@ -57,7 +56,7 @@ macOS (or any supported platform — same flags, platform is auto-detected):
 
 ```bash
 go run ./cmd/gentle-ai install \
-  --agent claude-code,opencode \
+  --agent claude-code \
   --component engram,skills \
   --skill go-testing \
   --persona gentleman \

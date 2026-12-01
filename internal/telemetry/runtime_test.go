@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -21,12 +20,14 @@ func tokenReported(sum string) string {
 	return `{"reported":1,"unavailable":0,"unsupported":0,"sum":` + sum + `}`
 }
 
-func TestRuntimeAgentClassesMatchPackagedAgents(t *testing.T) {
-	want := append([]string{"orchestrator", "worker", "explore", "verify", "unknown"}, opencode.ConfigurableAgentPhases()...)
-	// Pi packages exactly these additional agents outside the configurable OpenCode phases.
-	piOnlyPackagedAgents := []string{"sdd-status", "sdd-sync"}
-	want = append(want, piOnlyPackagedAgents...)
+func TestRuntimeAgentClassesMatchSchema(t *testing.T) {
 	goClasses := strings.Split(runtimeAgentClasses, "|")
+	want := append([]string(nil), goClasses...)
+	for _, fixed := range []string{"orchestrator", "worker", "explore", "verify", "unknown"} {
+		if !slices.Contains(want, fixed) {
+			t.Fatalf("Go runtime agent classes %v lack fixed class %q", goClasses, fixed)
+		}
+	}
 
 	data, err := os.ReadFile("../../contracts/telemetry/runtime/v1/schemas/aggregate.schema.json")
 	if err != nil {
@@ -52,7 +53,7 @@ func TestRuntimeAgentClassesMatchPackagedAgents(t *testing.T) {
 	for source, got := range map[string][]string{"Go": goClasses, "JSON Schema": schemaClasses} {
 		slices.Sort(got)
 		if !slices.Equal(got, want) {
-			t.Errorf("%s runtime agent classes = %v, want fixed classes plus OpenCode and Pi packaged agents %v", source, got, want)
+			t.Errorf("%s runtime agent classes = %v, want the Go classes %v", source, got, want)
 		}
 	}
 }
@@ -150,7 +151,6 @@ func TestRuntimeSchemaParity(t *testing.T) {
 		valid      bool
 	}{
 		{"valid", runtimeFixture, true},
-		{"opencode sanitized", strings.Replace(runtimeFixture, `{"provider":"anthropic","id":"claude-opus-5"}`, `{"provider":"opencode","id":"custom"}`, 1), true},
 		{"opencode raw model", strings.Replace(runtimeFixture, `{"provider":"anthropic","id":"claude-opus-5"}`, `{"provider":"opencode","id":"PRIVATE_MODEL"}`, 1), false},
 		// The family-pattern registry has no host-specific carve-out: any provider
 		// paired with a publicly recognized model family id is valid on the wire.
@@ -329,7 +329,6 @@ func TestNormalizeRuntimeModelFamilyPatterns(t *testing.T) {
 		{"oversized id becomes custom", "nan", "claude-" + strings.Repeat("a", 60), RuntimeModel{Provider: "custom", ID: "custom"}},
 		{"provider with dot becomes custom, id kept", "Nano.GPT", "glm-5.3", RuntimeModel{Provider: "custom", ID: "glm-5.3"}},
 		{"uppercase provider lowered", "OPENAI", "gpt-5.4", RuntimeModel{Provider: "openai", ID: "gpt-5.4"}},
-		{"opencode literal private id becomes opencode/custom", "opencode", "whatever-private", RuntimeModel{Provider: "opencode", ID: "custom"}},
 		{"opencode literal public id passes through", "opencode", "gpt-5.4", RuntimeModel{Provider: "opencode", ID: "gpt-5.4"}},
 		{"empty provider", "", "gpt-5.4", RuntimeModel{Provider: "unknown", ID: "unknown"}},
 		{"empty id", "openai", "", RuntimeModel{Provider: "unknown", ID: "unknown"}},

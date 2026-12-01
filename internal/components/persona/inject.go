@@ -1,7 +1,6 @@
 package persona
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -34,23 +33,13 @@ func outputStyleOverlayJSON(name string) []byte {
 	return []byte(fmt.Sprintf("{\n  \"outputStyle\": %q\n}\n", name))
 }
 
-// openCodeAgentOverlayJSON defines the Tab-switchable persona agent for OpenCode.
-// SDD is installed separately by the SDD component as "gentle-orchestrator";
-// persona injection must not create legacy SDD conductor keys.
-var openCodeAgentOverlayJSON = []byte("{\n  \"agent\": {\n    \"gentleman\": {\n      \"mode\": \"primary\",\n      \"description\": \"Senior Architect mentor - helpful first, challenging when it matters\",\n      \"prompt\": \"{file:./AGENTS.md}\"\n    }\n  }\n}\n")
 var kilocodeAgentOverlayJSON = []byte("{\n  \"agent\": {\n    \"gentleman\": {\n      \"mode\": \"primary\",\n      \"description\": \"Senior Architect mentor - helpful first, challenging when it matters\",\n      \"prompt\": \"{file:./AGENTS.md}\",\n      \"tools\": {\n        \"write\": true,\n        \"edit\": true\n      }\n    }\n  }\n}\n")
 
 // Inject performs a full persona injection: the marker-bound markdown block,
-// the OpenCode/Kilocode `gentleman` agent definition in settings JSON, AND
+// the Kilocode `gentleman` agent definition in settings JSON, AND
 // the Claude Code output-style overlay. Used by `gentle-ai install`.
 func Inject(homeDir string, adapter agents.Adapter, persona model.PersonaID) (InjectionResult, error) {
-	return injectInternal(homeDir, adapter, persona, false, "")
-}
-
-// InjectAtSettingsPath keeps persona assets scoped to homeDir while targeting
-// the caller-selected OpenCode settings file for managed agent mutations.
-func InjectAtSettingsPath(homeDir string, adapter agents.Adapter, persona model.PersonaID, settingsPath string) (InjectionResult, error) {
-	return injectInternal(homeDir, adapter, persona, false, settingsPath)
+	return injectInternal(homeDir, adapter, persona, false)
 }
 
 // InjectForSync regenerates the persona assets that `gentle-ai sync` is
@@ -59,24 +48,18 @@ func InjectAtSettingsPath(homeDir string, adapter agents.Adapter, persona model.
 //   - The Gentleman output-style file + outputStyle settings overlay (Claude
 //     Code only — no conflict with other components).
 //
-// It deliberately skips the OpenCode/Kilocode `gentleman` agent definition in
+// It deliberately skips the Kilocode `gentleman` agent definition in
 // opencode.json/kilocode.json: that JSON merge shares the "agent" key with
 // SDD's gentle-orchestrator overlay, so running both in the same sync clobbers
 // each other's entries and breaks idempotency. That overlay remains an
 // install-only concern.
 func InjectForSync(homeDir string, adapter agents.Adapter, persona model.PersonaID) (InjectionResult, error) {
-	return injectInternal(homeDir, adapter, persona, true, "")
-}
-
-// InjectForSyncAtSettingsPath scopes narrow managed-agent cleanup to the
-// caller-selected OpenCode settings file.
-func InjectForSyncAtSettingsPath(homeDir string, adapter agents.Adapter, persona model.PersonaID, settingsPath string) (InjectionResult, error) {
-	return injectInternal(homeDir, adapter, persona, true, settingsPath)
+	return injectInternal(homeDir, adapter, persona, true)
 }
 
 // syncManaged is the internal flag previously called `markdownOnly`.
-// When true the OpenCode/Kilocode agent overlay is skipped (see InjectForSync).
-func injectInternal(homeDir string, adapter agents.Adapter, persona model.PersonaID, syncManaged bool, selectedSettingsPath string) (InjectionResult, error) {
+// When true the Kilocode agent overlay is skipped (see InjectForSync).
+func injectInternal(homeDir string, adapter agents.Adapter, persona model.PersonaID, syncManaged bool) (InjectionResult, error) {
 	persona = canonicalPersona(persona)
 	if !adapter.SupportsSystemPrompt() {
 		return InjectionResult{}, nil
@@ -94,30 +77,6 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 			return InjectionResult{}, err
 		}
 	}
-	if adapter.Agent() == model.AgentOpenCode {
-		settingsPath := adapter.SettingsPath(homeDir)
-		if selectedSettingsPath != "" {
-			settingsPath = selectedSettingsPath
-		}
-		if err := filemerge.RefuseLockedSettingsFile(settingsPath); err != nil {
-			return InjectionResult{}, err
-		}
-		settings, err := osReadFile(settingsPath)
-		if err != nil {
-			return InjectionResult{}, err
-		}
-		// Malformed settings are handled by the existing persona fallback paths;
-		// valid JSONC must not collapse duplicate keys during any later rewrite.
-		if _, parseErr := filemerge.UnmarshalJSONObject(settings); parseErr == nil {
-			if err := filemerge.RejectDuplicateJSONKeys(settings); err != nil {
-				return InjectionResult{}, fmt.Errorf("refuse OpenCode persona mutation: resolve duplicate JSON keys in %q and retry: %w", settingsPath, err)
-			}
-		}
-		if err := preflightJSONCAgentCleanup(settingsPath, persona, syncManaged); err != nil {
-			return InjectionResult{}, err
-		}
-	}
-
 	files := make([]string, 0, 3)
 	changed := false
 
@@ -181,43 +140,12 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 			break
 		}
 
-		if adapter.Agent() == model.AgentOpenCode {
-			existing, err := readFileOrEmpty(promptPath)
-			if err != nil {
-				return InjectionResult{}, err
-			}
-
-			healed := existing
-
-			// Only strip legacy persona when a managed persona section already
-			// exists — that is the only strong proof the pre-marker content is
-			// stale installer output, not user-authored content.
-			if shouldStripManagedLegacyPersona(existing) {
-				healed = filemerge.StripLegacyPersonaBlock(existing)
-			} else if isExactLegacyPersonaAsset(existing) {
-				// The file is byte-for-byte the old installer asset with no
-				// markers. Safe to replace entirely — no user content to lose.
-				healed = ""
-			}
-
-			healed = filemerge.StripLegacyATLBlock(healed)
-			updated := filemerge.InjectMarkdownSection(healed, "persona", content)
-
-			writeResult, err := filemerge.WriteFileAtomic(promptPath, []byte(updated), 0o644)
-			if err != nil {
-				return InjectionResult{}, err
-			}
-			changed = changed || writeResult.Changed
-			files = append(files, promptPath)
-			break
-		}
-
 		// Codex shares ~/.codex/AGENTS.md with user-authored content and with
 		// other managed sections (engram, SDD) that are appended after persona.
 		// The persona must therefore live inside a <!-- gentle-ai:persona -->
 		// marker section instead of owning the whole file, so install, sync and
 		// uninstall can replace or remove exactly the managed persona content
-		// (issue #981). This mirrors the OpenCode handling above.
+		// (issue #981).
 		if adapter.Agent() == model.AgentCodex {
 			existing, err := readFileOrEmpty(promptPath)
 			if err != nil {
@@ -398,45 +326,27 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 		files = append(files, outputStylePath)
 	}
 
-	// 2. OpenCode/Kilocode agent definitions — Tab-switchable agents in settings.
+	// 2. Kilocode agent definitions — Tab-switchable agents in settings.
 	// Gentleman overlay creation remains install-only because this overlay shares
-	// the "agent" key in opencode.json with SDD's gentle-orchestrator overlay.
-	// Sync only performs narrow cleanup: OpenCode removes stale gentleman tools,
-	// while non-gentleman personas remove agent.gentleman entirely.
-	if (adapter.Agent() == model.AgentOpenCode || adapter.Agent() == model.AgentKilocode) && persona != model.PersonaCustom {
+	// the "agent" key with SDD's gentle-orchestrator overlay. Sync only performs
+	// narrow cleanup: non-gentleman personas remove agent.gentleman entirely.
+	if adapter.Agent() == model.AgentKilocode && persona != model.PersonaCustom {
 		settingsPath := adapter.SettingsPath(homeDir)
-		if adapter.Agent() == model.AgentOpenCode && selectedSettingsPath != "" {
-			settingsPath = selectedSettingsPath
-		}
 		if settingsPath != "" {
 			if isGentlemanConversationPersona(persona) {
 				if !syncManaged {
-					overlay, managedAgentNames := openCodeAgentOverlayJSON, []string{"gentleman"}
-					if adapter.Agent() == model.AgentKilocode {
-						overlay, managedAgentNames = kilocodeAgentOverlayJSON, nil
-					}
-					agentResult, err := mergeJSONFile(settingsPath, overlay, adapter.Agent() == model.AgentOpenCode, managedAgentNames...)
+					agentResult, err := mergeJSONFile(settingsPath, kilocodeAgentOverlayJSON)
 					if err != nil {
 						return InjectionResult{}, err
 					}
 					changed = changed || agentResult.Changed
 					files = append(files, settingsPath)
 				}
-				if syncManaged && adapter.Agent() == model.AgentOpenCode {
-					cleanupResult, err := removeJSONAgentTools(settingsPath, "gentleman")
-					if err != nil {
-						return InjectionResult{}, fmt.Errorf("clean stale gentleman tools from settings: %w", err)
-					}
-					changed = changed || cleanupResult.Changed
-					if cleanupResult.Changed {
-						files = append(files, settingsPath)
-					}
-				}
 			} else {
 				// Non-gentleman: remove any residual agent.gentleman key left by a
 				// previous gentleman install. Only the "gentleman" sub-key is removed
 				// from within "agent" — other user-defined agents are preserved.
-				removed, err := removeJSONNestedSubKey(settingsPath, "agent", "gentleman", adapter.Agent() == model.AgentOpenCode)
+				removed, err := removeJSONNestedSubKey(settingsPath, "agent", "gentleman")
 				if err != nil {
 					return InjectionResult{}, fmt.Errorf("clean agent.gentleman from settings: %w", err)
 				}
@@ -465,16 +375,13 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 		}
 
 		settingsPath := adapter.SettingsPath(homeDir)
-		if adapter.Agent() == model.AgentOpenCode && selectedSettingsPath != "" {
-			settingsPath = selectedSettingsPath
-		}
 		if selectedStyle && settingsPath != "" {
 			var settingsResult filemerge.WriteResult
 			var err error
 			if persona == model.PersonaNeutral {
-				settingsResult, err = mergeJSONFileToleratingMalformed(settingsPath, outputStyleOverlayJSON(style.Name), adapter.Agent() == model.AgentOpenCode)
+				settingsResult, err = mergeJSONFileToleratingMalformed(settingsPath, outputStyleOverlayJSON(style.Name))
 			} else {
-				settingsResult, err = mergeJSONFile(settingsPath, outputStyleOverlayJSON(style.Name), adapter.Agent() == model.AgentOpenCode)
+				settingsResult, err = mergeJSONFile(settingsPath, outputStyleOverlayJSON(style.Name))
 			}
 			if err != nil {
 				return InjectionResult{}, err
@@ -671,7 +578,7 @@ func gentlemanPersonaContent(agent model.AgentID) string {
 	switch agent {
 	case model.AgentClaudeCode:
 		return assets.MustRead("claude/persona-gentleman.md")
-	case model.AgentOpenCode, model.AgentKilocode:
+	case model.AgentKilocode:
 		return assets.MustRead("opencode/persona-gentleman.md")
 	case model.AgentKimi:
 		return assets.MustRead("kimi/persona-gentleman.md")
@@ -684,164 +591,22 @@ func gentlemanPersonaContent(agent model.AgentID) string {
 	}
 }
 
-// mergeJSONFile merges overlay into the settings at path. OpenCode settings
-// keep comments outside touched values and refuse lossy rewrites; every other
-// agent keeps the shared merge, which normalizes the document to strict JSON.
-func mergeJSONFile(path string, overlay []byte, openCode bool, managedAgentNames ...string) (filemerge.WriteResult, error) {
+// mergeJSONFile merges overlay into the settings at path, normalizing the
+// document to strict JSON.
+func mergeJSONFile(path string, overlay []byte) (filemerge.WriteResult, error) {
 	baseJSON, err := osReadFile(path)
 	if err != nil {
 		return filemerge.WriteResult{}, err
 	}
-	if !openCode {
-		if len(managedAgentNames) > 0 {
-			baseJSON, err = filemerge.RemoveJSONAgentTools(baseJSON, managedAgentNames...)
-			if err != nil {
-				return filemerge.WriteResult{}, err
-			}
-		}
-		merged, err := filemerge.MergeJSONObjectsForPath(path, baseJSON, overlay)
-		if err != nil {
-			return filemerge.WriteResult{}, err
-		}
-		return filemerge.WriteFileAtomic(path, merged, filemerge.ExistingFileMode(path, 0o644))
-	}
-	if len(managedAgentNames) > 0 {
-		cleaned, cleanErr := filemerge.RemoveJSONAgentTools(baseJSON, managedAgentNames...)
-		if cleanErr != nil {
-			return filemerge.WriteResult{}, cleanErr
-		}
-		if preservesJSONComments(path, baseJSON) && !bytes.Equal(cleaned, baseJSON) {
-			baseJSON, err = replaceJSONCAgent(baseJSON, cleaned)
-			if err != nil {
-				return filemerge.WriteResult{}, err
-			}
-		} else {
-			baseJSON = cleaned
-		}
-	}
-
-	merge := filemerge.MergeJSONObjects
-	if preservesJSONComments(path, baseJSON) {
-		merge = filemerge.MergeOpenCodeJSONCObjects
-	}
-	merged, err := merge(baseJSON, overlay)
+	merged, err := filemerge.MergeJSONObjectsForPath(path, baseJSON, overlay)
 	if err != nil {
 		return filemerge.WriteResult{}, err
 	}
-
 	return filemerge.WriteFileAtomic(path, merged, filemerge.ExistingFileMode(path, 0o644))
 }
 
-func removeJSONAgentTools(path string, names ...string) (filemerge.WriteResult, error) {
-	baseJSON, err := osReadFile(path)
-	if err != nil {
-		return filemerge.WriteResult{}, err
-	}
-	if baseJSON == nil {
-		return filemerge.WriteResult{}, nil
-	}
-	cleaned, err := filemerge.RemoveJSONAgentTools(baseJSON, names...)
-	if err != nil {
-		return filemerge.WriteResult{}, err
-	}
-	if bytes.Equal(cleaned, baseJSON) {
-		return filemerge.WriteResult{}, nil
-	}
-	if preservesJSONComments(path, baseJSON) {
-		cleaned, err = replaceJSONCAgent(baseJSON, cleaned)
-		if err != nil {
-			return filemerge.WriteResult{}, err
-		}
-	}
-	return filemerge.WriteFileAtomic(path, cleaned, filemerge.ExistingFileMode(path, 0o644))
-}
-
-// preflightJSONCAgentCleanup refuses a lossy or failing agent rewrite before
-// the persona prompt or any other asset is changed. JSONC comments within
-// custom agents cannot be retained by the existing whole-agent merge, an
-// escaped "agent" spelling cannot be located by the JSONC text rewrite, and
-// the Gentleman install cannot merge its agent into malformed JSONC at all.
-// Documents the later cleanup cannot parse are never rewritten by it, so sync
-// and non-Gentleman flows keep tolerating them.
-func preflightJSONCAgentCleanup(path string, persona model.PersonaID, syncManaged bool) error {
-	raw, err := osReadFile(path)
-	if err != nil {
-		return err
-	}
-	if strings.HasSuffix(path, ".jsonc") && isGentlemanConversationPersona(persona) && !syncManaged {
-		if _, parseErr := filemerge.UnmarshalJSONObject(raw); parseErr != nil {
-			return fmt.Errorf("refuse OpenCode persona install: %q is malformed JSONC; fix its syntax and retry: %w", path, parseErr)
-		}
-	}
-	if !preservesJSONComments(path, raw) {
-		return nil
-	}
-	root, err := filemerge.UnmarshalJSONObject(raw)
-	if err != nil {
-		// Sync cleanups skip settings they cannot parse, so only install can
-		// reach a lossy rewrite of a malformed, comment-bearing agent value.
-		if !syncManaged && filemerge.JSONCAgentHasComments(raw) {
-			return fmt.Errorf("refuse malformed JSONC agent before persona mutation: %w", err)
-		}
-		return nil
-	}
-	// Mirror the presence checks of the cleanups below: an explicit null value
-	// still triggers their rewrite.
-	agents, _ := root["agent"].(map[string]any)
-	gentleman, _ := agents["gentleman"].(map[string]any)
-	_, hasGentleman := agents["gentleman"]
-	_, hasTools := gentleman["tools"]
-	rewrites := !isGentlemanConversationPersona(persona) && hasGentleman ||
-		isGentlemanConversationPersona(persona) && (!syncManaged || hasTools)
-	if !rewrites {
-		return nil
-	}
-	if filemerge.JSONCTopLevelKeyIsEscaped(raw, "agent") {
-		return fmt.Errorf("refuse OpenCode persona mutation: %q writes its \"agent\" key with an escaped spelling; use its unescaped spelling and retry", path)
-	}
-	if filemerge.JSONCAgentHasComments(raw) {
-		return fmt.Errorf("refuse to rewrite JSONC agent with nested comments; remove the owned legacy fields manually or move the comments before retrying")
-	}
-	return nil
-}
-
-// preservesJSONComments reports whether a rewrite must keep the original
-// document text: JSONC files, and .json files that only parse tolerantly
-// because they carry comments or trailing commas.
-func preservesJSONComments(path string, raw []byte) bool {
-	if strings.HasSuffix(path, ".jsonc") || json.Valid(raw) {
-		return strings.HasSuffix(path, ".jsonc")
-	}
-	_, err := filemerge.UnmarshalJSONObject(raw)
-	return err == nil
-}
-
-// replaceJSONCAgent preserves comments outside the managed agent subtree when
-// the legacy tools cleanup re-encodes a JSONC document.
-func replaceJSONCAgent(original, cleaned []byte) ([]byte, error) {
-	return replaceJSONCTopLevelValue(original, cleaned, "agent")
-}
-
-// replaceJSONCTopLevelValue replaces only the named top-level value of the
-// original JSONC document with its cleaned counterpart, preserving comments
-// outside that subtree. It refuses when the subtree itself carries comments.
-func replaceJSONCTopLevelValue(original, cleaned []byte, key string) ([]byte, error) {
-	if filemerge.JSONCTopLevelValueHasComments(original, key) {
-		return nil, fmt.Errorf("refuse to rewrite JSONC %s with nested comments; remove the owned legacy fields manually or move the comments before retrying", key)
-	}
-	root, err := filemerge.UnmarshalJSONObject(cleaned)
-	if err != nil {
-		return nil, err
-	}
-	overlay, err := json.Marshal(map[string]any{key: map[string]any{"__replace__": root[key]}})
-	if err != nil {
-		return nil, err
-	}
-	return filemerge.MergeOpenCodeJSONCObjects(original, overlay)
-}
-
-func mergeJSONFileToleratingMalformed(path string, overlay []byte, openCode bool) (filemerge.WriteResult, error) {
-	result, err := mergeJSONFile(path, overlay, openCode)
+func mergeJSONFileToleratingMalformed(path string, overlay []byte) (filemerge.WriteResult, error) {
+	result, err := mergeJSONFile(path, overlay)
 	if err == nil {
 		return result, nil
 	}
@@ -1043,11 +808,8 @@ func removeJSONKeyIfValue(path, key, wantValue string) (bool, error) {
 // within the top-level parentKey object. Only the named subKey is deleted —
 // sibling keys inside parentKey are preserved. If the file does not exist, the
 // parentKey is absent, or subKey is not present, it is a no-op and returns false.
-//
-// Only OpenCode settings parse comment-bearing JSON and keep comments outside
-// the cleaned parentKey subtree; other agents skip documents that are not
-// strict JSON.
-func removeJSONNestedSubKey(path, parentKey, subKey string, openCode bool) (bool, error) {
+// Documents that are not strict JSON are skipped.
+func removeJSONNestedSubKey(path, parentKey, subKey string) (bool, error) {
 	raw, err := osReadFile(path)
 	if err != nil {
 		return false, err
@@ -1057,12 +819,7 @@ func removeJSONNestedSubKey(path, parentKey, subKey string, openCode bool) (bool
 	}
 
 	root := map[string]any{}
-	if openCode {
-		root, err = filemerge.UnmarshalJSONObject(raw)
-	} else {
-		err = json.Unmarshal(raw, &root)
-	}
-	if err != nil {
+	if err := json.Unmarshal(raw, &root); err != nil {
 		return false, nil
 	}
 
@@ -1090,21 +847,6 @@ func removeJSONNestedSubKey(path, parentKey, subKey string, openCode bool) (bool
 		return false, fmt.Errorf("marshal settings after cleanup: %w", err)
 	}
 	encoded = append(encoded, '\n')
-	if openCode && preservesJSONComments(path, raw) {
-		// Preserve unrelated comments while replacing the cleaned subtree.
-		if _, exists := root[parentKey]; !exists {
-			root[parentKey] = map[string]any{}
-			encoded, err = json.Marshal(root)
-			if err != nil {
-				return false, err
-			}
-		}
-		encoded, err = replaceJSONCTopLevelValue(raw, encoded, parentKey)
-		if err != nil {
-			return false, err
-		}
-	}
-
 	if _, err := filemerge.WriteFileAtomic(path, encoded, filemerge.ExistingFileMode(path, 0o644)); err != nil {
 		return false, err
 	}

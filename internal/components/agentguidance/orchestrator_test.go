@@ -422,25 +422,6 @@ func TestInjectRoutingDeliversKimiOrchestratorThroughIncludedModule(t *testing.T
 	}
 }
 
-func TestRenderOrchestratorOpenCodeCarriesConsentV3QuestionRoute(t *testing.T) {
-	t.Parallel()
-
-	opencode, err := RenderOrchestrator(model.AgentOpenCode)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(opencode, "For `gentle-ai.review-integration.consent/v3`: Display labels") {
-		t.Fatal("OpenCode orchestrator lost the consent-v3 native question route")
-	}
-	kilo, err := RenderOrchestrator(model.AgentKilocode)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(kilo, "For `gentle-ai.review-integration.consent/v3`: Display labels") {
-		t.Fatal("Kilo must keep the shared OpenCode question route, as in v3.7.0")
-	}
-}
-
 // TestRenderOrchestratorKiloRoutesToNativeDelegation pins #5254: Kilo shares
 // the OpenCode asset but never installs the gentle-ai-* ODD trio, so its
 // orchestrator must route delegated work to native subagents instead.
@@ -456,19 +437,6 @@ func TestRenderOrchestratorKiloRoutesToNativeDelegation(t *testing.T) {
 	}
 	if !strings.Contains(kilo, kiloNativeDelegationRoute) {
 		t.Fatal("Kilo orchestrator lost the native delegation route")
-	}
-
-	opencode, err := RenderOrchestrator(model.AgentOpenCode)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"gentle-ai-explore", "gentle-ai-worker", "gentle-ai-verify"} {
-		if !strings.Contains(opencode, "`"+name+"`") {
-			t.Errorf("OpenCode orchestrator lost its installed %s route", name)
-		}
-	}
-	if strings.Contains(opencode, kiloNativeDelegationRoute) {
-		t.Error("OpenCode orchestrator received the Kilo-only native delegation route")
 	}
 }
 
@@ -487,8 +455,8 @@ func TestReplaceKiloNativeDelegationRouteFailsClosed(t *testing.T) {
 			if _, err := replaceKiloNativeDelegationRoute(tc.content, model.AgentKilocode); err == nil {
 				t.Fatal("replaceKiloNativeDelegationRoute error = nil, want clause count failure")
 			}
-			if got, err := replaceKiloNativeDelegationRoute(tc.content, model.AgentOpenCode); err != nil || got != tc.content {
-				t.Fatalf("OpenCode content changed: got %q err %v", got, err)
+			if got, err := replaceKiloNativeDelegationRoute(tc.content, model.AgentClaudeCode); err != nil || got != tc.content {
+				t.Fatalf("Claude content changed: got %q err %v", got, err)
 			}
 		})
 	}

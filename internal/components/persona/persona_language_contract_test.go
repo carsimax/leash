@@ -12,7 +12,7 @@ import (
 func TestInjectGentlemanNeutralArtifactsRoutesToNeutralContent(t *testing.T) {
 	home := t.TempDir()
 
-	result, err := Inject(home, opencodeAdapter(), model.PersonaGentlemanNeutralArtifacts)
+	result, err := Inject(home, claudeAdapter(), model.PersonaGentlemanNeutralArtifacts)
 	if err != nil {
 		t.Fatalf("Inject() error = %v", err)
 	}
@@ -20,13 +20,13 @@ func TestInjectGentlemanNeutralArtifactsRoutesToNeutralContent(t *testing.T) {
 		t.Fatalf("Inject() changed = false")
 	}
 
-	content, err := os.ReadFile(filepath.Join(home, ".config", "opencode", "AGENTS.md"))
+	content, err := os.ReadFile(filepath.Join(home, ".claude", "output-styles", "neutral.md"))
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
 	}
 	text := string(content)
 
-	// The alias routes to neutral content, not gentleman
+	// The alias routes to the neutral output style, not gentleman
 	if strings.Contains(text, "Rioplatense") {
 		t.Fatalf("alias should route to neutral — found gentleman tone marker 'Rioplatense'")
 	}

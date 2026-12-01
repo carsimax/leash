@@ -149,8 +149,6 @@ type InstallState struct {
 	// written before the switch existed.
 	RDDModeRecordedAt *time.Time `json:"rdd_mode_recorded_at,omitempty"`
 
-	BackgroundIntent model.OpenCodeBackgroundIntent `json:"opencode_background_subagents,omitempty"`
-
 	// LastSyncedAt records when this home directory last completed a
 	// successful sync. Nil for state files written before this field was added.
 	LastSyncedAt *time.Time `json:"last_synced_at,omitempty"`
@@ -320,8 +318,7 @@ func MergeAgents(existing InstallState, newAgents []string) InstallState {
 		RDDMode:                     existing.RDDMode,
 		RDDModeRecordedAt:           existing.RDDModeRecordedAt,
 
-		BackgroundIntent: existing.BackgroundIntent,
-		LastSyncedAt:     existing.LastSyncedAt,
+		LastSyncedAt: existing.LastSyncedAt,
 	}
 }
 

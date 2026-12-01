@@ -55,7 +55,6 @@ func TestDefaultRegistrySupportedAgentsMatchesFactoryAgents(t *testing.T) {
 		model.AgentKimi,
 		model.AgentKiroIDE,
 		model.AgentOpenClaw,
-		model.AgentOpenCode,
 		model.AgentQwenCode,
 		model.AgentTrae,
 		model.AgentVSCodeCopilot,

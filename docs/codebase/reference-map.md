@@ -18,7 +18,6 @@ This appendix maps main docs and source files to responsibilities. Use it to mak
 | `docs/engram.md` | Engram command and MCP tool reference. |
 | `docs/agents.md` | Supported agents, delegation model, and per-agent notes. |
 | `docs/components.md` | Components, skills, and presets. |
-| `docs/opencode-profiles.md` | Native OpenCode background-subagent preference and limitations. |
 | `docs/rollback.md` | Backup, restore, and managed uninstall recovery behavior. |
 | `docs/platforms.md` | Platform support and path notes. |
 | `docs/skill-registry.md` | Skill registry refresh/list behavior and generated index expectations. |

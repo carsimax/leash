@@ -1,11 +1,9 @@
 package agentguidance
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,9 +13,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	opencoderuntime "github.com/gentleman-programming/gentle-ai/v5/internal/opencode"
 )
 
 func TestCodexODDRoutingInjectionPreservesUserTextAndResync(t *testing.T) {
@@ -127,7 +123,7 @@ func TestRemoteAuthorizationRetainsExistingPermissionMergeBehavior(t *testing.T)
 		}
 		return string(root["permission"]) + string(agents["gentle-orchestrator"]["permission"])
 	}
-	for _, agent := range []model.AgentID{model.AgentOpenCode, model.AgentKilocode} {
+	for _, agent := range []model.AgentID{model.AgentKilocode} {
 		t.Run(string(agent), func(t *testing.T) {
 			home := t.TempDir()
 			paths, err := RoutingPaths(home, agent)
@@ -183,8 +179,8 @@ func TestRemoteAuthorizationPrimaryCarriers(t *testing.T) {
 			}
 		})
 	}
-	if covered != 16 {
-		t.Fatalf("covered %d clients, want 16", covered)
+	if covered != 15 {
+		t.Fatalf("covered %d clients, want 15", covered)
 	}
 }
 
@@ -285,11 +281,6 @@ func TestInjectRoutingStaysContainedUnderHostileEnvironment(t *testing.T) {
 	hostile := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(hostile, "xdg"))
 	t.Setenv("APPDATA", filepath.Join(hostile, "AppData", "Roaming"))
-	previousVersionRunner := opencoderuntime.VersionRunnerOverride
-	opencoderuntime.VersionRunnerOverride = func(context.Context, opencoderuntime.Command) (opencoderuntime.CommandOutput, error) {
-		return opencoderuntime.CommandOutput{}, exec.ErrNotFound
-	}
-	t.Cleanup(func() { opencoderuntime.VersionRunnerOverride = previousVersionRunner })
 
 	for _, agent := range catalog.AllAgents() {
 		if agent.ID == model.AgentConductor {
@@ -544,7 +535,7 @@ func TestInjectRoutingCurrentKimiReportsRenderedHubWrite(t *testing.T) {
 func TestInjectRoutingUsesAlwaysLoadedOrchestratorScope(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range []model.AgentID{model.AgentOpenCode, model.AgentKilocode} {
+	for _, agent := range []model.AgentID{model.AgentKilocode} {
 		t.Run(string(agent), func(t *testing.T) {
 			t.Parallel()
 
@@ -597,7 +588,7 @@ func TestInjectRoutingPreservesUnmanagedOrchestratorSettings(t *testing.T) {
 
 	targetDir := t.TempDir()
 
-	adapter, err := agents.NewAdapter(model.AgentOpenCode)
+	adapter, err := agents.NewAdapter(model.AgentKilocode)
 	if err != nil {
 		t.Fatalf("NewAdapter error = %v", err)
 	}
@@ -608,7 +599,7 @@ func TestInjectRoutingPreservesUnmanagedOrchestratorSettings(t *testing.T) {
 		"$schema": "https://opencode.ai/config.json",
 		"model":   "anthropic/claude-opus-4",
 		"agent": map[string]any{
-			opencodedefault.ManagedAgent: map[string]any{
+			managedOrchestratorAgent: map[string]any{
 				"prompt":      existingPrompt,
 				"description": "kept",
 			},
@@ -617,11 +608,11 @@ func TestInjectRoutingPreservesUnmanagedOrchestratorSettings(t *testing.T) {
 	}
 	writeJSON(t, settingsPath, existing)
 
-	if _, err := InjectRoutingWithOptions(targetDir, model.AgentOpenCode, RoutingOptions{}); err != nil {
+	if _, err := InjectRoutingWithOptions(targetDir, model.AgentKilocode, RoutingOptions{}); err != nil {
 		t.Fatalf("InjectRouting error = %v", err)
 	}
 
-	rendered, err := RenderRouting(model.AgentOpenCode)
+	rendered, err := RenderRouting(model.AgentKilocode)
 	if err != nil {
 		t.Fatalf("RenderRouting error = %v", err)
 	}
@@ -649,7 +640,7 @@ func TestInjectRoutingPreservesUnmanagedOrchestratorSettings(t *testing.T) {
 	if !ok || other["prompt"] != "untouched" {
 		t.Fatalf("sibling agent definition was altered: %+v", agentsMap)
 	}
-	managed, ok := agentsMap[opencodedefault.ManagedAgent].(map[string]any)
+	managed, ok := agentsMap[managedOrchestratorAgent].(map[string]any)
 	if !ok || managed["description"] != "kept" {
 		t.Fatalf("sibling orchestrator field was dropped: %+v", agentsMap)
 	}
@@ -660,7 +651,7 @@ func TestInjectRoutingRejectsMalformedOrchestratorSettings(t *testing.T) {
 
 	targetDir := t.TempDir()
 
-	adapter, err := agents.NewAdapter(model.AgentOpenCode)
+	adapter, err := agents.NewAdapter(model.AgentKilocode)
 	if err != nil {
 		t.Fatalf("NewAdapter error = %v", err)
 	}
@@ -674,7 +665,7 @@ func TestInjectRoutingRejectsMalformedOrchestratorSettings(t *testing.T) {
 		t.Fatalf("WriteFile error = %v", err)
 	}
 
-	result, err := InjectRoutingWithOptions(targetDir, model.AgentOpenCode, RoutingOptions{})
+	result, err := InjectRoutingWithOptions(targetDir, model.AgentKilocode, RoutingOptions{})
 	if err == nil {
 		t.Fatalf("InjectRouting accepted unreadable settings: %+v", result)
 	}
@@ -913,7 +904,7 @@ func markdownSectionAgents(t *testing.T) []model.AgentID {
 
 	var selected []model.AgentID
 	for _, agent := range catalog.AllAgents() {
-		if agent.ID == model.AgentOpenCode || agent.ID == model.AgentKilocode {
+		if agent.ID == model.AgentKilocode {
 			continue
 		}
 		if agent.ID == model.AgentConductor {
@@ -928,8 +919,8 @@ func markdownSectionAgents(t *testing.T) []model.AgentID {
 		}
 		selected = append(selected, agent.ID)
 	}
-	if len(selected) != supportedAgentCount-4 {
-		t.Fatalf("selected %d markdown-section agents, want %d", len(selected), supportedAgentCount-4)
+	if len(selected) != supportedAgentCount-3 {
+		t.Fatalf("selected %d markdown-section agents, want %d", len(selected), supportedAgentCount-3)
 	}
 	return selected
 }
@@ -957,7 +948,7 @@ func orchestratorPrompt(t *testing.T, path string) string {
 	if err := json.Unmarshal([]byte(readFile(t, path)), &settings); err != nil {
 		t.Fatalf("Unmarshal(%q) error = %v", path, err)
 	}
-	return settings.Agent[opencodedefault.ManagedAgent].Prompt
+	return settings.Agent[managedOrchestratorAgent].Prompt
 }
 
 // managedRoutingBlock returns only the content Gentle AI owns, so assertions
@@ -1044,7 +1035,7 @@ func TestInjectRoutingPreservesJSONCCommentsAndTrailingCommas(t *testing.T) {
 		t.Fatalf("WriteFile error = %v", err)
 	}
 
-	first, err := InjectRoutingWithOptions(targetDir, model.AgentOpenCode, RoutingOptions{SettingsPath: settingsPath})
+	first, err := InjectRoutingWithOptions(targetDir, model.AgentKilocode, RoutingOptions{SettingsPath: settingsPath})
 	if err != nil {
 		t.Fatalf("InjectRouting error = %v", err)
 	}
@@ -1072,7 +1063,7 @@ func TestInjectRoutingPreservesJSONCCommentsAndTrailingCommas(t *testing.T) {
 	if !ok {
 		t.Fatalf("agent member was dropped: %#v", settings)
 	}
-	prompt := agentsMap[opencodedefault.ManagedAgent].(map[string]any)["prompt"].(string)
+	prompt := agentsMap[managedOrchestratorAgent].(map[string]any)["prompt"].(string)
 	if !strings.Contains(prompt, "<!-- gentle-ai:"+RoutingSectionID+" -->") {
 		t.Fatalf("routing guidance was not injected into the managed prompt:\n%s", prompt)
 	}
@@ -1080,7 +1071,7 @@ func TestInjectRoutingPreservesJSONCCommentsAndTrailingCommas(t *testing.T) {
 		t.Fatalf("untouched provider member was altered: %#v", settings["provider"])
 	}
 
-	second, err := InjectRoutingWithOptions(targetDir, model.AgentOpenCode, RoutingOptions{SettingsPath: settingsPath})
+	second, err := InjectRoutingWithOptions(targetDir, model.AgentKilocode, RoutingOptions{SettingsPath: settingsPath})
 	if err != nil {
 		t.Fatalf("second InjectRouting error = %v", err)
 	}
@@ -1120,7 +1111,7 @@ func TestInjectRoutingFailsClosedOnUnsafeJSONCSettings(t *testing.T) {
 				t.Fatalf("WriteFile error = %v", err)
 			}
 
-			result, err := InjectRoutingWithOptions(targetDir, model.AgentOpenCode, RoutingOptions{SettingsPath: settingsPath})
+			result, err := InjectRoutingWithOptions(targetDir, model.AgentKilocode, RoutingOptions{SettingsPath: settingsPath})
 			if err == nil {
 				t.Fatalf("InjectRouting accepted unsafe JSONC settings: %+v", result)
 			}

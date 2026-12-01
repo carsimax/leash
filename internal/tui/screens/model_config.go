@@ -10,7 +10,6 @@ import (
 func ModelConfigOptions() []string {
 	return []string{
 		"Configure Claude models",
-		"Configure OpenCode models",
 		"Configure Kiro models",
 		"Configure Codex models",
 		"Configure Antigravity models",
@@ -19,7 +18,7 @@ func ModelConfigOptions() []string {
 }
 
 // RenderModelConfig renders the model configuration entry screen.
-// It lists the Claude, OpenCode, Kiro, Codex, and Antigravity pickers, then Back.
+// It lists the Claude, Kiro, Codex, and Antigravity pickers, then Back.
 // cursor indicates which option is currently highlighted.
 func RenderModelConfig(cursor int) string {
 	var b strings.Builder

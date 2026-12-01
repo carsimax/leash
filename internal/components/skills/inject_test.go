@@ -9,87 +9,13 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/vscode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/skillregistry"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-func claudeAdapter() agents.Adapter   { return claude.NewAdapter() }
-func opencodeAdapter() agents.Adapter { return opencode.NewAdapter() }
-
-func TestInjectCommentWriterLanguageContractForOpenCode(t *testing.T) {
-	home := t.TempDir()
-
-	result, err := Inject(home, opencodeAdapter(), []model.SkillID{model.SkillCommentWriter})
-	if err != nil {
-		t.Fatalf("Inject() error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("Inject() first changed = false")
-	}
-
-	path := filepath.Join(home, ".config", "opencode", "skills", "comment-writer", "SKILL.md")
-	content, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-	text := string(content)
-
-	for _, required := range []string{
-		"target context language",
-		"explicitly requests a language",
-		"neutral/professional Spanish by default",
-	} {
-		if !strings.Contains(text, required) {
-			t.Fatalf("installed comment-writer missing language contract %q", required)
-		}
-	}
-	if strings.Contains(text, "If writing in Spanish, use Rioplatense Spanish/voseo") {
-		t.Fatal("installed comment-writer still forces Rioplatense Spanish for all Spanish comments")
-	}
-}
-
-func TestInjectWritesSkillFilesForOpenCode(t *testing.T) {
-	home := t.TempDir()
-
-	result, err := Inject(home, opencodeAdapter(), []model.SkillID{model.SkillCreator})
-	if err != nil {
-		t.Fatalf("Inject() error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("Inject() first changed = false")
-	}
-
-	if len(skillFiles(result.Files)) != 2 {
-		t.Fatalf("Inject() files len = %d, want SKILL.md plus local reference", len(skillFiles(result.Files)))
-	}
-
-	path := filepath.Join(home, ".config", "opencode", "skills", "skill-creator", "SKILL.md")
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("expected skill file %q: %v", path, err)
-	}
-	assertNonEmptyFile(t, filepath.Join(home, ".config", "opencode", "skills", "skill-creator", "references", "skill-style-guide.md"))
-
-	content, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-	if len(content) == 0 {
-		t.Fatalf("skill file is empty")
-	}
-
-	// Idempotent: second inject should not change.
-	second, err := Inject(home, opencodeAdapter(), []model.SkillID{model.SkillCreator})
-	if err != nil {
-		t.Fatalf("Inject() second error = %v", err)
-	}
-
-	if second.Changed {
-		t.Fatalf("Inject() second changed = true")
-	}
-}
+func claudeAdapter() agents.Adapter { return claude.NewAdapter() }
 
 func TestInjectWritesSkillFilesForClaude(t *testing.T) {
 	home := t.TempDir()
@@ -119,7 +45,7 @@ func TestInjectWritesSkillFilesForClaude(t *testing.T) {
 func TestInjectCopiesNonSDDSkillReferences(t *testing.T) {
 	home := t.TempDir()
 
-	result, err := Inject(home, opencodeAdapter(), []model.SkillID{model.SkillGoTesting, model.SkillChainedPR})
+	result, err := Inject(home, claudeAdapter(), []model.SkillID{model.SkillGoTesting, model.SkillChainedPR})
 	if err != nil {
 		t.Fatalf("Inject() error = %v", err)
 	}
@@ -127,7 +53,7 @@ func TestInjectCopiesNonSDDSkillReferences(t *testing.T) {
 		t.Fatal("Inject() changed = false")
 	}
 
-	skillsDir := filepath.Join(home, ".config", "opencode", "skills")
+	skillsDir := filepath.Join(home, ".claude", "skills")
 	tests := []struct {
 		name string
 		path string
@@ -173,7 +99,7 @@ func TestInjectSkipsSddSkills(t *testing.T) {
 func TestInjectSkipsUnknownSkillGracefully(t *testing.T) {
 	home := t.TempDir()
 
-	result, err := Inject(home, opencodeAdapter(), []model.SkillID{
+	result, err := Inject(home, claudeAdapter(), []model.SkillID{
 		model.SkillCreator,
 		model.SkillID("nonexistent-skill"),
 	})
@@ -354,12 +280,12 @@ func TestInjectBundledSkillsAreRegistryDiscoverable(t *testing.T) {
 			home := t.TempDir()
 			project := t.TempDir()
 
-			_, err := Inject(home, opencodeAdapter(), []model.SkillID{skill})
+			_, err := Inject(home, claudeAdapter(), []model.SkillID{skill})
 			if err != nil {
 				t.Fatalf("Inject() error = %v", err)
 			}
 
-			wantPath := filepath.Join(home, ".config", "opencode", "skills", string(skill), "SKILL.md")
+			wantPath := filepath.Join(home, ".claude", "skills", string(skill), "SKILL.md")
 			for _, entry := range skillregistry.List(project, home) {
 				if entry.Name == string(skill) && entry.Path == wantPath {
 					return
@@ -374,12 +300,12 @@ func TestInjectBundledSkillsAreRegistryDiscoverable(t *testing.T) {
 func TestInjectSkillCreatorAndImproverInstallLocalStyleGuideReference(t *testing.T) {
 	home := t.TempDir()
 
-	_, err := Inject(home, opencodeAdapter(), []model.SkillID{model.SkillCreator, model.SkillImprover})
+	_, err := Inject(home, claudeAdapter(), []model.SkillID{model.SkillCreator, model.SkillImprover})
 	if err != nil {
 		t.Fatalf("Inject() error = %v", err)
 	}
 
-	skillsDir := filepath.Join(home, ".config", "opencode", "skills")
+	skillsDir := filepath.Join(home, ".claude", "skills")
 	for _, id := range []model.SkillID{model.SkillCreator, model.SkillImprover} {
 		t.Run(string(id), func(t *testing.T) {
 			guidePath := filepath.Join(skillsDir, string(id), "references", "skill-style-guide.md")
@@ -406,12 +332,6 @@ func TestSkillPathForAgent(t *testing.T) {
 	if path != want {
 		t.Fatalf("SkillPathForAgent() = %q, want %q", path, want)
 	}
-
-	path = SkillPathForAgent("/home/test", opencodeAdapter(), model.SkillCreator)
-	want = filepath.Join("/home/test", ".config", "opencode", "skills", "skill-creator", "SKILL.md")
-	if path != want {
-		t.Fatalf("SkillPathForAgent() = %q, want %q", path, want)
-	}
 }
 
 func assertNonEmptyFile(t *testing.T, path string) {
@@ -430,7 +350,7 @@ func TestInjectWithCapabilitySkipsRetiredSDDSkills(t *testing.T) {
 	for _, capability := range []string{"", "capable", "small"} {
 		t.Run(capability, func(t *testing.T) {
 			home := t.TempDir()
-			skillDir := opencodeAdapter().SkillsDir(home)
+			skillDir := claudeAdapter().SkillsDir(home)
 			ids := []model.SkillID{model.SkillSDDApply, model.SkillJudgmentDay}
 			paths, err := DirectoryPaths(skillDir, ids, capability)
 			if err != nil {
@@ -441,7 +361,7 @@ func TestInjectWithCapabilitySkipsRetiredSDDSkills(t *testing.T) {
 					t.Fatalf("DirectoryPaths() includes retired skill: %q", path)
 				}
 			}
-			result, err := InjectWithCapability(home, opencodeAdapter(), ids, capability)
+			result, err := InjectWithCapability(home, claudeAdapter(), ids, capability)
 			if err != nil {
 				t.Fatalf("InjectWithCapability() error = %v", err)
 			}
@@ -460,7 +380,7 @@ func TestInjectWithCapability_WritesNonSDDSkillsRegardlessOfCapability(t *testin
 	home := t.TempDir()
 
 	// Non-SDD skills should always be written, regardless of capability.
-	result, err := InjectWithCapability(home, opencodeAdapter(), []model.SkillID{model.SkillCreator}, "capable")
+	result, err := InjectWithCapability(home, claudeAdapter(), []model.SkillID{model.SkillCreator}, "capable")
 	if err != nil {
 		t.Fatalf("InjectWithCapability() error = %v", err)
 	}
@@ -474,11 +394,11 @@ func TestInjectWithCapability_WritesNonSDDSkillsRegardlessOfCapability(t *testin
 
 func TestInjectWithCapabilityRetainsSkillFrontmatter(t *testing.T) {
 	home := t.TempDir()
-	_, err := InjectWithCapability(home, opencodeAdapter(), []model.SkillID{model.SkillJudgmentDay}, "capable")
+	_, err := InjectWithCapability(home, claudeAdapter(), []model.SkillID{model.SkillJudgmentDay}, "capable")
 	if err != nil {
 		t.Fatalf("InjectWithCapability() error = %v", err)
 	}
-	path := filepath.Join(home, ".config", "opencode", "skills", "judgment-day", "SKILL.md")
+	path := filepath.Join(home, ".claude", "skills", "judgment-day", "SKILL.md")
 	content, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)

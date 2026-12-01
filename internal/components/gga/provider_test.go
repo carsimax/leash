@@ -11,7 +11,7 @@ import (
 )
 
 func TestInjectProviderPreservation(t *testing.T) {
-	for _, agents := range [][]model.AgentID{{model.AgentCursor}, {model.AgentClaudeCode}, {model.AgentCursor, model.AgentOpenCode}, {model.AgentOpenCode, model.AgentCursor}} {
+	for _, agents := range [][]model.AgentID{{model.AgentCursor}, {model.AgentClaudeCode}, {model.AgentCursor, model.AgentClaudeCode}, {model.AgentClaudeCode, model.AgentCursor}} {
 		t.Run(strings.TrimSpace(strings.Join(agentNames(agents), "-")), func(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("APPDATA", filepath.Join(home, "roaming"))
@@ -202,12 +202,11 @@ func TestInjectProviderInitialization(t *testing.T) {
 		want   string
 	}{
 		{"claude priority", []model.AgentID{model.AgentCodex, model.AgentClaudeCode}, "claude"},
-		{"opencode priority", []model.AgentID{model.AgentGeminiCLI, model.AgentOpenCode}, "opencode"},
 		{"gemini", []model.AgentID{model.AgentGeminiCLI}, "gemini"},
 		{"antigravity", []model.AgentID{model.AgentAntigravity}, "gemini"},
 		{"codex", []model.AgentID{model.AgentCodex}, "codex"},
-		{"mixed", []model.AgentID{model.AgentCursor, model.AgentOpenCode}, "opencode"},
-		{"mixed reversed", []model.AgentID{model.AgentOpenCode, model.AgentCursor}, "opencode"},
+		{"mixed", []model.AgentID{model.AgentCursor, model.AgentClaudeCode}, "claude"},
+		{"mixed reversed", []model.AgentID{model.AgentClaudeCode, model.AgentCursor}, "claude"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			home := t.TempDir()

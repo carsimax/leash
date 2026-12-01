@@ -7,7 +7,7 @@
 // running and depending on ambient machine state, or skipping in a way that
 // reads as passing.
 //
-// Claude Code and OpenCode's routing-guidance cases need gentle-ai's real
+// Claude Code's routing-guidance case needs gentle-ai's real
 // Detect() to find a real installed binary on PATH: install now refuses
 // instead of installing a missing runtime (agentInstallStep in
 // internal/cli/run.go), so without the real binary these cases fail with a
@@ -18,12 +18,10 @@
 // (TestOrganicConfiguredAgentReceivesRoutingGuidanceCursor in
 // organic_runtime_test.go).
 //
-// The organic-runtime-e2e job in .github/workflows/ci.yml installs both
-// Claude Code and OpenCode before running `go test -tags real_agent_e2e
-// ./e2e/organicruntime`, and its "Verify real-agent detection E2E is
-// registered" step fails loudly if this test ever stops compiling into that
-// job — the same shape as the sibling "Verify Windows OpenCode reviewer
-// rejection E2E is registered" step already in that job.
+// The organic-runtime-e2e job in .github/workflows/ci.yml installs Claude
+// Code before running `go test -tags real_agent_e2e ./e2e/organicruntime`,
+// and its "Verify real-agent detection E2E is registered" step fails loudly if
+// this test ever stops compiling into that job.
 package organicruntime_test
 
 import (
@@ -35,16 +33,12 @@ import (
 )
 
 // TestOrganicConfiguredAgentReceivesRoutingGuidanceRealAgents proves the
-// markdown-section and orchestrator-prompt delivery strategies for Claude
-// Code and OpenCode — the two rows of
+// markdown-section delivery strategy for Claude Code — the row of
 // TestOrganicConfiguredAgentReceivesRoutingGuidanceCursor's original table
-// that need a real installed agent binary. See this file's package comment
-// for why they moved here.
+// that needs a real installed agent binary. See this file's package comment
+// for why it moved here.
 func TestOrganicConfiguredAgentReceivesRoutingGuidanceRealAgents(t *testing.T) {
 	t.Parallel()
-	// The orchestrator prompt lives in the home settings document even under
-	// workspace scope, because that is the only settings document the
-	// OpenCode family ever loads (issue #1825).
 	agents := []struct {
 		name    string
 		agentID string
@@ -52,7 +46,6 @@ func TestOrganicConfiguredAgentReceivesRoutingGuidanceRealAgents(t *testing.T) {
 		inHome  bool
 	}{
 		{name: "markdown section", agentID: "claude-code", path: ".claude/CLAUDE.md"},
-		{name: "orchestrator prompt", agentID: "opencode", path: ".config/opencode/opencode.json", inHome: true},
 	}
 	for _, agent := range agents {
 		t.Run(agent.name, func(t *testing.T) {

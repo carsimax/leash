@@ -11,9 +11,7 @@ const advisoryLane = "advisory"
 
 // runAdvisoryLane drives the MIDDLE path the other lanes never reach.
 //
-// The opencode lane covers the blocker path (candidate-causal severe finding
-// -> correction -> approved) and the claude lane covers the clean path (no
-// findings at all -> approved). Neither covers a review that reaches an
+// The claude lane covers the clean path (no findings at all -> approved). No other lane covers a review that reaches an
 // approved terminal result while carrying findings that do not block. That gap is not
 // theoretical: in the field a host read a WARNING off an approved review result,
 // inferred from the bare severity string that it had to act, "fixed" it, and
@@ -120,4 +118,19 @@ func (b *battery) runAdvisoryLane() {
 	}
 	b.pass(advisoryLane, "WARNING + SUGGESTION admitted", "both non-blocking findings closed on the final capture; no correction or validator route opened")
 	b.acknowledgeApproved(advisoryLane, "final capture acknowledged and burned", repo, "claude-code", nil, capture)
+}
+
+// grantedInvocation extracts the provider-owned granted choice invocation.
+func grantedInvocation(consent map[string]any) string {
+	for _, raw := range getSlice(consent, "choices") {
+		choice, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if choice["answer"] == "granted" {
+			invocation, _ := choice["invocation"].(string)
+			return invocation
+		}
+	}
+	return ""
 }

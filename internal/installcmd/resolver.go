@@ -49,8 +49,6 @@ func (profileResolver) ResolveAgentInstall(profile system.PlatformProfile, agent
 	switch agent {
 	case model.AgentClaudeCode:
 		return resolveClaudeCodeInstall(profile), nil
-	case model.AgentOpenCode:
-		return resolveOpenCodeInstall(profile)
 	case model.AgentKilocode:
 		return resolveKilocodeInstall(profile), nil
 	case model.AgentKimi:
@@ -111,7 +109,6 @@ func resolveKimiInstall(profile system.PlatformProfile) (CommandSequence, error)
 // present before the pipeline reaches the agent install step.
 var npmBasedAgents = map[model.AgentID]struct{}{
 	model.AgentClaudeCode: {},
-	model.AgentOpenCode:   {},
 	model.AgentKilocode:   {},
 	model.AgentGeminiCLI:  {},
 	model.AgentCodex:      {},
@@ -230,39 +227,6 @@ func (profileResolver) ResolveDependencyInstall(profile system.PlatformProfile, 
 			profile.PackageManager,
 			profile.OS,
 			profile.LinuxDistro,
-		)
-	}
-}
-
-// resolveOpenCodeInstall is display-only advice for new V2 installations.
-// Released @opencode/cli needs its postinstall binary setup: never add
-// --ignore-scripts. Existing V1 installations are not upgraded by this advice.
-// Source: https://opencode.ai/v2/docs/migrate-v1/
-func resolveOpenCodeInstall(profile system.PlatformProfile) (CommandSequence, error) {
-	const pkg = "@opencode/cli@latest"
-	switch profile.PackageManager {
-	case "brew":
-		return CommandSequence{
-			{"npm", "install", "-g", pkg},
-		}, nil
-	case "winget":
-		// On Windows, npm global installs do not require sudo.
-		return CommandSequence{{"npm", "install", "-g", pkg}}, nil
-	default:
-		// Any package manager the system probe accepted is enough here: the
-		// install runs through npm, never through the manager itself, so
-		// re-enumerating managers would silently narrow the probe's list
-		// (issue #2499). The gate keeps a probe-rejected Linux profile
-		// (empty PackageManager) on the unsupported arm.
-		if profile.OS == "linux" && profile.PackageManager != "" {
-			if profile.NpmWritable {
-				return CommandSequence{{"npm", "install", "-g", pkg}}, nil
-			}
-			return CommandSequence{{"sudo", "npm", "install", "-g", pkg}}, nil
-		}
-		return nil, fmt.Errorf(
-			"unsupported platform for opencode: os=%q distro=%q pm=%q",
-			profile.OS, profile.LinuxDistro, profile.PackageManager,
 		)
 	}
 }

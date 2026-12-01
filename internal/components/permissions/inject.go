@@ -89,7 +89,7 @@ func agentOverlay(id model.AgentID) []byte {
 	switch id {
 	case model.AgentClaudeCode:
 		return claudeCodeOverlayJSON
-	case model.AgentOpenCode, model.AgentKilocode:
+	case model.AgentKilocode:
 		return openCodeOverlayJSON
 	case model.AgentGeminiCLI:
 		return geminiCLIOverlayJSON
@@ -126,9 +126,7 @@ func Inject(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
 }
 
 // InjectAtPath writes the permission overlay to the caller-selected settings
-// path while preserving each adapter's permission capability check. Only the
-// OpenCode selected settings refuse symlinked, non-regular or locked files;
-// other agents keep the shared writer behavior.
+// path while preserving each adapter's permission capability check.
 func InjectAtPath(settingsPath string, adapter agents.Adapter) (InjectionResult, error) {
 	if settingsPath == "" {
 		return InjectionResult{}, nil
@@ -138,22 +136,14 @@ func InjectAtPath(settingsPath string, adapter agents.Adapter) (InjectionResult,
 	if overlay == nil {
 		return InjectionResult{}, nil
 	}
-	if adapter.Agent() == model.AgentOpenCode {
-		if err := filemerge.RefuseLockedSettingsFile(settingsPath); err != nil {
-			return InjectionResult{}, err
-		}
-	}
-
 	merge := filemerge.MergeJSONObjectsForPath
 	switch adapter.Agent() {
 	case model.AgentClaudeCode:
 		merge = mergeClaudeCodePermissionsForPath
-	case model.AgentOpenCode:
-		merge = filemerge.MergeOpenCodeJSONDefaultsForPath
 	case model.AgentKilocode:
 		merge = filemerge.MergeJSONDefaultsForPath
 	}
-	if adapter.Agent() == model.AgentOpenCode || adapter.Agent() == model.AgentKilocode {
+	if adapter.Agent() == model.AgentKilocode {
 		defaultsMerge := merge
 		merge = func(path string, base, overlay []byte) ([]byte, error) {
 			return defaultsMerge(path, base, withoutRulesLooserThanUserDefault(base, overlay))

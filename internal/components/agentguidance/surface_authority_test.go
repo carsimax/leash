@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
@@ -232,65 +231,5 @@ func TestInstalledAllowedEditSurfacesKeepDerivationFirst(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TestWorkerNeverAuthorizesItsOwnSurfaces covers S5 from the worker's side: the
-// installed worker contract reports the exact candidate paths and reasons and
-// waits for the parent's declaration instead of expanding itself, and its
-// interaction contract asks the parent, which routes the request to the human
-// only when the route is a real human choice.
-func TestWorkerNeverAuthorizesItsOwnSurfaces(t *testing.T) {
-	t.Parallel()
-
-	worker := assets.MustRead("opencode/agents/gentle-ai-worker.md")
-	context := workerSection(t, worker, "## Context contract")
-	interaction := workerSection(t, worker, "## Interaction contract")
-	rules := workerSection(t, worker, "## Implementation rules")
-	if context == "" || interaction == "" || rules == "" {
-		t.Fatal("installed worker contract lost a section this S5 rule lives in")
-	}
-
-	if !strings.Contains(interaction, "as a closed set the decision owner can approve, decline, or select from") {
-		t.Error("worker Interaction contract still presupposes the human as the only decision owner")
-	}
-	if !strings.Contains(interaction, "never ask anyone to author paths, globs, identifiers, or commands as free text") {
-		t.Error("worker Interaction contract no longer forbids free-text path authoring")
-	}
-
-	for _, want := range []string{
-		"The parent supplies the edit surfaces under `## Allowed edit surfaces` in the parent task; treat that section as the authoritative list.",
-		"Never widen it yourself",
-		"reported to the parent with the exact candidate paths and reasons",
-		"only a parent-issued replacement of that section authorizes it",
-		"carrying every still-needed path because the replacement is not a union",
-		"That declaration never substitutes for repository or worktree authority and never authorizes an operation the existing rules prohibit.",
-		"a derived candidate set the parent can approve, narrow, or route to the human",
-		// PRESERVE: the ambiguity stop itself stays a stop.
-		"stop with `status: interaction_required`; do not guess",
-	} {
-		if !strings.Contains(context, want) {
-			t.Errorf("worker Context contract is missing %q", want)
-		}
-	}
-	if !strings.Contains(interaction, "ask the parent to approve that list, narrow it, or route it to the human") {
-		t.Error("worker Interaction contract does not let the parent adjudicate the derived surface list")
-	}
-	if strings.Contains(worker, "ask the human to approve that list") || strings.Contains(worker, "the human can approve, decline, or select from") {
-		t.Error("worker Interaction contract still sends every edit-surface request to the human")
-	}
-	for _, want := range []string{
-		"the parent decides whether it is a technical extension inside the same authorized objective, which it may approve itself, or a real human choice",
-		// PRESERVE: blocked stays reserved for non-human technical blockers.
-		"Use `blocked` only for a non-human technical blocker",
-	} {
-		if !strings.Contains(rules, want) {
-			t.Errorf("worker Implementation rules are missing %q", want)
-		}
-	}
-	// PRESERVE: the worker still derives its own candidate answer instead of
-	// asking anyone to author paths or globs.
-	if !strings.Contains(interaction, "never as an open question about which paths or globs to authorize") {
-		t.Error("worker Interaction contract no longer forbids an open path/glob question")
 	}
 }

@@ -9,7 +9,6 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/opencodedefault"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
@@ -26,7 +25,7 @@ func StrictTDDPath(targetDir string, agent model.AgentID) string {
 		return filepath.Join(adapter.GlobalConfigDir(targetDir), "strict-tdd-mode.md")
 	case model.StrategyMarkdownSections, model.StrategyFileReplace, model.StrategyAppendToFile,
 		model.StrategyInstructionsFile, model.StrategySteeringFile:
-		if agent == model.AgentOpenCode || agent == model.AgentKilocode {
+		if agent == model.AgentKilocode {
 			return "" // Their managed prompt lives in settings, not this file.
 		}
 		return adapter.SystemPromptFile(targetDir)
@@ -69,7 +68,7 @@ func InjectStrictTDDWithOptions(targetDir string, agent model.AgentID, enabled b
 		if updated == prompt {
 			return Result{}, nil
 		}
-		overlay, err := json.Marshal(map[string]any{"agent": map[string]any{opencodedefault.ManagedAgent: map[string]any{"prompt": updated}}})
+		overlay, err := json.Marshal(map[string]any{"agent": map[string]any{managedOrchestratorAgent: map[string]any{"prompt": updated}}})
 		if err != nil {
 			return Result{}, err
 		}

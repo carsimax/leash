@@ -331,74 +331,24 @@ func TestResolveAgentInstall(t *testing.T) {
 			want:    CommandSequence{{"npm", "install", "-g", "--ignore-scripts", "@anthropic-ai/claude-code@latest"}},
 		},
 		{
-			name:    "opencode on darwin uses V2 npm package",
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "opencode on ubuntu system npm uses sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroUbuntu, PackageManager: "apt"},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"sudo", "npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "opencode on ubuntu nvm skips sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroUbuntu, PackageManager: "apt", NpmWritable: true},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "opencode on arch system npm uses sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroArch, PackageManager: "pacman"},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"sudo", "npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "opencode on fedora system npm uses sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroFedora, PackageManager: "dnf"},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"sudo", "npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			name:    "opencode on fedora nvm skips sudo",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: system.LinuxDistroFedora, PackageManager: "dnf", NpmWritable: true},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
 			// Issue #2499: the probe (#2493) accepts any Linux package manager
 			// on PATH; the resolver must not re-enumerate a subset of that list.
-			name:    "opencode on alpine system npm uses sudo",
+			name:    "claude-code on alpine system npm uses sudo",
 			profile: system.PlatformProfile{OS: "linux", LinuxDistro: "alpine", PackageManager: "apk", Supported: true},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"sudo", "npm", "install", "-g", "@opencode/cli@latest"}},
+			agent:   model.AgentClaudeCode,
+			want:    CommandSequence{{"sudo", "npm", "install", "-g", "--ignore-scripts", "@anthropic-ai/claude-code@latest"}},
 		},
 		{
-			name:    "opencode on opensuse nvm skips sudo",
+			name:    "claude-code on opensuse nvm skips sudo",
 			profile: system.PlatformProfile{OS: "linux", LinuxDistro: "opensuse-leap", PackageManager: "zypper", Supported: true, NpmWritable: true},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"npm", "install", "-g", "@opencode/cli@latest"}},
-		},
-		{
-			// A Linux profile the probe rejected (no manager on PATH) must keep
-			// erroring: the default arm is gated on a non-empty PackageManager.
-			name:    "opencode on linux without package manager returns error",
-			profile: system.PlatformProfile{OS: "linux", LinuxDistro: "unknown", PackageManager: ""},
-			agent:   model.AgentOpenCode,
-			wantErr: true,
+			agent:   model.AgentClaudeCode,
+			want:    CommandSequence{{"npm", "install", "-g", "--ignore-scripts", "@anthropic-ai/claude-code@latest"}},
 		},
 		{
 			name:    "claude-code on windows uses npm without sudo",
 			profile: system.PlatformProfile{OS: "windows", PackageManager: "winget", NpmWritable: true},
 			agent:   model.AgentClaudeCode,
 			want:    CommandSequence{{"npm", "install", "-g", "--ignore-scripts", "@anthropic-ai/claude-code@latest"}},
-		},
-		{
-			name:    "opencode on windows uses npm without sudo",
-			profile: system.PlatformProfile{OS: "windows", PackageManager: "winget"},
-			agent:   model.AgentOpenCode,
-			want:    CommandSequence{{"npm", "install", "-g", "@opencode/cli@latest"}},
 		},
 		{
 			name:    "kimi on windows uses uv to strictly enforce secure package installation",
@@ -518,10 +468,10 @@ func TestValidateAgentInstallPreflight(t *testing.T) {
 			errContains: "winget install OpenJS.NodeJS.LTS",
 		},
 		{
-			// OpenCode also uses npm on Windows.
-			name:    "opencode missing npm returns actionable remediation",
+			// Claude Code also uses npm on Windows.
+			name:    "claude-code missing npm returns actionable remediation",
 			profile: system.PlatformProfile{OS: "windows", PackageManager: "winget", Supported: true},
-			agent:   model.AgentOpenCode,
+			agent:   model.AgentClaudeCode,
 			lookPath: func(file string) (string, error) {
 				return "", fmt.Errorf("not found")
 			},

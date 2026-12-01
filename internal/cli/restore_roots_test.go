@@ -181,7 +181,7 @@ func TestRestoreManagedBackupRefusesConfigSymlinkedOutsideHome(t *testing.T) {
 	}
 	backup.UserHomeDirFn = func() (string, error) { return home, nil }
 	t.Chdir(home)
-	target := filepath.Join(home, ".config", "opencode", "opencode.json")
+	target := filepath.Join(home, ".config", "kilo", "opencode.json")
 	writeCLIRestoreFile(t, target, "original")
 	manifest, err := backup.NewSnapshotter().Create(filepath.Join(t.TempDir(), "snapshot"), []string{target})
 	if err != nil {
@@ -200,7 +200,7 @@ func TestRestoreManagedBackupRefusesConfigSymlinkedOutsideHome(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "invalid OriginalPath") {
 		t.Fatalf("RestoreManagedBackup() error = %v, want an invalid OriginalPath refusal", err)
 	}
-	if got := readCLIRestoreFile(t, filepath.Join(outside, "opencode", "opencode.json")); got != "changed" {
+	if got := readCLIRestoreFile(t, filepath.Join(outside, "kilo", "opencode.json")); got != "changed" {
 		t.Fatalf("file behind the link = %q, want it untouched", got)
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
@@ -83,27 +82,6 @@ func TestRenderedOrchestratorsCarryNoKeyLearningsRitual(t *testing.T) {
 		if strings.Contains(rendered, "Key Learnings") {
 			t.Errorf("%s orchestrator still carries the Key Learnings ritual", name)
 		}
-	}
-	for _, path := range []string{
-		"opencode/agents/gentle-ai-explore.md",
-		"opencode/agents/gentle-ai-worker.md",
-		"opencode/agents/gentle-ai-verify.md",
-	} {
-		content, err := assets.Read(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(content, "Key Learnings") {
-			t.Errorf("%s still asks for a Key Learnings block", path)
-		}
-	}
-	// PRESERVE: the worker keeps its memory-owned learning rule.
-	worker, err := assets.Read("opencode/agents/gentle-ai-worker.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(worker, "Use `mem_save` only when the parent supplies a validated project name") {
-		t.Error("gentle-ai-worker lost its memory-owned learning rule")
 	}
 }
 

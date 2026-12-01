@@ -14,7 +14,6 @@ func TestRuntimeContracts(t *testing.T) {
 		required, excluded string
 	}{
 		{model.AgentClaudeCode, "gentle-ai review status --cwd <repo> --contract gentle-ai.review-integration/v2 --agent claude-code --next-transition", "gentle_review_capture_group"},
-		{model.AgentOpenCode, "### OpenCode Concurrent Reviewer Group", "gentle_review_capture_group"},
 	} {
 		t.Run(string(tc.agent), func(t *testing.T) {
 			got, err := ReviewExecutionContractFor(tc.agent)

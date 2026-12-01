@@ -117,10 +117,10 @@ func parseReviewProviderRoleCapture(command string, args []string, stdout io.Wri
 	// The runtime gate is symmetric across every mode: materialization and
 	// submission are two halves of the same host transaction, so a
 	// runtime that may not receive the prompt may not return its verdict.
-	// Eligibility is decided by reviewCaptureRuntimeWithBoundTransport: this
+	// Eligibility is decided by reviewRuntimeWithImmutableTransport: this
 	// binding already carries --lineage, --target, and --expected-revision
 	// (checked above).
-	if _, err := reviewCaptureRuntimeWithBoundTransport(string(binding.runtime)); err != nil {
+	if _, err := reviewRuntimeWithImmutableTransport(string(binding.runtime)); err != nil {
 		return nil, reviewPreflightError(err)
 	}
 	if reviewProviderCaptureRuntime(binding.runtime) && binding.materialize {

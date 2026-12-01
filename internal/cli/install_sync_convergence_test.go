@@ -81,7 +81,7 @@ func assertSameManagedTree(t *testing.T, step string, before, after map[string]s
 // install layout.
 func TestInstallThenSyncConverges(t *testing.T) {
 	for _, agent := range []string{
-		"claude-code", "opencode", "gemini-cli", "codex", "cursor", "kiro-ide",
+		"claude-code", "gemini-cli", "codex", "cursor", "kiro-ide",
 		"kilocode", "hermes", "qwen-code", "vscode-copilot",
 	} {
 		t.Run(agent, func(t *testing.T) {
@@ -159,7 +159,7 @@ func TestCodeGraphInstallThenSyncConverges(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			execution, _, _ := executeTUIInstall(home, selection, resolved, ResolveInstallProfile(system.DetectionResult{}), "", nil)
+			execution, _, _ := executeTUIInstall(home, selection, resolved, ResolveInstallProfile(system.DetectionResult{}), nil)
 			if execution.Err != nil {
 				t.Fatalf("TUI install error = %v", execution.Err)
 			}
