@@ -54,15 +54,19 @@ func TestRunExitsZeroWhenEverythingCompleted(t *testing.T) {
 	}
 }
 
-func TestExecutableForGOOSUsesPlatformNativeExecutableRules(t *testing.T) {
-	if !executableMode(0o644, "windows") {
-		t.Fatal("Windows executable preflight rejected a regular executable file without Unix mode bits")
+func TestExecutableUsesUnixExecuteBits(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tool")
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
 	}
-	if executableMode(0o644, "linux") {
-		t.Fatal("Unix executable preflight accepted a file without execute bits")
+	if executable(path) {
+		t.Fatal("executable preflight accepted a file without execute bits")
 	}
-	if !executableMode(0o755, "linux") {
-		t.Fatal("Unix executable preflight rejected a file with execute bits")
+	if err := os.Chmod(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !executable(path) {
+		t.Fatal("executable preflight rejected a file with execute bits")
 	}
 }
 

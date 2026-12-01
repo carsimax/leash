@@ -3,15 +3,11 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
 
 func TestIssue3565RefreshJourneyRequiresRegistry(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("public-process stub requires a POSIX shell; exercised on Linux")
-	}
 	for _, tc := range []struct {
 		name          string
 		writeRegistry bool

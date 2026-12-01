@@ -428,37 +428,6 @@ func organicProviderBindings(t *testing.T, status organicProviderStatusResult) [
 	return bindings
 }
 
-func TestOrganicProviderCaptureFakeWindowsDispatch(t *testing.T) {
-	for _, test := range []struct {
-		name, goos, binary, wantExecutable, wantPathPrefix, wantPathExt string
-	}{
-		{name: "Unix Claude", goos: "linux", binary: "claude", wantExecutable: "claude", wantPathPrefix: "PATH=/fake-bin:"},
-		{name: "Windows Claude", goos: "windows", binary: "claude", wantExecutable: "claude.exe", wantPathPrefix: "PATH=/fake-bin;", wantPathExt: "PATHEXT=.EXE"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			if got := organicProviderCaptureFakeExecutableName(test.binary, test.goos); got != test.wantExecutable {
-				t.Fatalf("fake executable = %q, want %q", got, test.wantExecutable)
-			}
-			environment := organicProviderCaptureFakeDispatchEnvironment("/fake-bin", test.goos)
-			if !strings.HasPrefix(environment[0], test.wantPathPrefix) {
-				t.Fatalf("fake PATH = %q, want prefix %q", environment[0], test.wantPathPrefix)
-			}
-			if got := strings.TrimPrefix(environment[0], test.wantPathPrefix); got != os.Getenv("PATH") {
-				t.Fatalf("fake inherited PATH = %q, want %q", got, os.Getenv("PATH"))
-			}
-			if test.wantPathExt == "" {
-				if len(environment) != 1 {
-					t.Fatalf("Unix fake environment = %q, want only PATH", environment)
-				}
-				return
-			}
-			if len(environment) != 2 || environment[1] != test.wantPathExt {
-				t.Fatalf("Windows fake environment = %q, want PATHEXT %q", environment, test.wantPathExt)
-			}
-		})
-	}
-}
-
 type organicProviderCaptureFake struct {
 	agent          string
 	payload        string
@@ -481,7 +450,7 @@ func organicWriteProviderCaptureFake(t *testing.T, directory, binary, agent stri
 		agent:          agent,
 		failure:        binding == nil,
 		invocationPath: filepath.Join(directory, "provider-capture-invocation.json"),
-		environment:    organicProviderCaptureFakeDispatchEnvironment(directory, runtime.GOOS),
+		environment:    organicProviderCaptureFakeDispatchEnvironment(directory),
 	}
 	if binding != nil {
 		payload, err := json.Marshal(map[string]any{"subject_hash": binding["subject-hash"], "inspection": map[string]any{"status": "completed", "paths": paths}, "findings": []any{}, "evidence": []string{"inspected the complete frozen candidate"}})
@@ -496,7 +465,7 @@ func organicWriteProviderCaptureFake(t *testing.T, directory, binary, agent stri
 		organicProviderCaptureFakeFailureEnvironment+"="+strconv.FormatBool(fake.failure),
 		organicProviderCaptureFakeInvocationEnvironment+"="+fake.invocationPath,
 	)
-	path := filepath.Join(directory, organicProviderCaptureFakeExecutableName(binary, runtime.GOOS))
+	path := filepath.Join(directory, binary)
 	source, err := os.Open(os.Args[0])
 	if err != nil {
 		t.Fatal(err)
@@ -519,23 +488,8 @@ func organicWriteProviderCaptureFake(t *testing.T, directory, binary, agent stri
 	return fake
 }
 
-func organicProviderCaptureFakeExecutableName(binary, goos string) string {
-	if goos == "windows" {
-		return binary + ".exe"
-	}
-	return binary
-}
-
-func organicProviderCaptureFakeDispatchEnvironment(directory, goos string) []string {
-	separator := ":"
-	if goos == "windows" {
-		separator = ";"
-	}
-	environment := []string{"PATH=" + directory + separator + os.Getenv("PATH")}
-	if goos == "windows" {
-		environment = append(environment, "PATHEXT=.EXE")
-	}
-	return environment
+func organicProviderCaptureFakeDispatchEnvironment(directory string) []string {
+	return []string{"PATH=" + directory + ":" + os.Getenv("PATH")}
 }
 
 func (fake organicProviderCaptureFake) assertInvoked(t *testing.T) {
@@ -1680,8 +1634,8 @@ func organicAcknowledgementArguments(t *testing.T, execution *organicProviderExe
 		}
 		tokens[index] = argument.Token
 	}
-	// Compared by directory identity, not by string: on Windows the harness
-	// holds the 8.3 short TEMP form while Go emits the canonical worktree root.
+	// Compared by directory identity, not by string: the harness may hold a
+	// symlinked TEMP form while Go emits the canonical worktree root.
 	if !sameOrganicDirectory(execution.Arguments[0].Value, repo) || execution.Arguments[1].Value != lineage ||
 		len(execution.Arguments[4].Value) != 64 || !strings.HasPrefix(execution.Arguments[4].Token, "--token=") {
 		t.Fatalf("acknowledgement binding = %#v, want exact repo/lineage and canonical token", execution)
@@ -2471,11 +2425,7 @@ func buildOrganicBinary(workspace string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	name := "gentle-ai"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	path := filepath.Join(workspace, name)
+	path := filepath.Join(workspace, "gentle-ai")
 	ctx, cancel := context.WithTimeout(context.Background(), organicSetupTimeout)
 	defer cancel()
 	command := organicCommandContext(ctx, "go", "build", "-trimpath", "-o", path, "./cmd/gentle-ai")
@@ -2556,43 +2506,14 @@ func organicReviewToolCommand(t *testing.T, arguments ...string) string {
 }
 
 // organicToolCommand turns one fixture-authored argv into the string the
-// agent's bash tool executes, without round-tripping the argv through a shell
-// flavour we do not control.
-//
-// On POSIX systems the agent's tool shell is sh-compatible, so the argv is
-// authored directly in sh syntax — byte-identical to what the journeys always
-// ran on Linux. On Windows the agent's tool shell is PowerShell (or cmd),
-// neither of which parses POSIX single-quoting (PowerShell fails with
-// "ParserError: Unexpected token" on a single-quoted argument such as
-// 'review'), so the argv is baked by Go into a generated .cmd trampoline
-// and the command becomes that script's bare path: a single token that
-// PowerShell and cmd both resolve as a plain invocation.
+// agent's bash tool executes: the argv is authored directly in sh syntax.
 func organicToolCommand(t *testing.T, binaryEnvironment string, arguments ...string) string {
 	t.Helper()
-	if runtime.GOOS != "windows" {
-		command := `"$` + binaryEnvironment + `"`
-		for _, argument := range arguments {
-			command += " '" + strings.ReplaceAll(argument, "'", `'\''`) + "'"
-		}
-		return command
-	}
-
-	invocation := `"%` + binaryEnvironment + `%"`
+	command := `"$` + binaryEnvironment + `"`
 	for _, argument := range arguments {
-		if strings.ContainsAny(argument, `"%`) {
-			t.Fatalf("tool argument %q cannot be embedded safely in a cmd trampoline", argument)
-		}
-		invocation += ` "` + argument + `"`
+		command += " '" + strings.ReplaceAll(argument, "'", `'\''`) + "'"
 	}
-	script := filepath.Join(t.TempDir(), "tool.cmd")
-	if strings.ContainsAny(script, " \t'\"") {
-		t.Fatalf("tool trampoline path %q would itself need shell quoting", script)
-	}
-	content := strings.Join([]string{"@echo off", invocation, "exit /b %ERRORLEVEL%"}, "\r\n") + "\r\n"
-	if err := os.WriteFile(script, []byte(content), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return script
+	return command
 }
 
 type openAIRequest struct {

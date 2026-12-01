@@ -30,12 +30,9 @@ func TestSnapshotEqualityRejectsGeneratedPathInterpretationMutation(t *testing.T
 }
 
 func TestWriteAtomicPropagatesParentDirectorySyncFailure(t *testing.T) {
-	originalGOOS := reviewRuntimeGOOS
 	originalSync := syncReviewDirectory
-	reviewRuntimeGOOS = func() string { return "linux" }
 	syncReviewDirectory = func(string) error { return errors.New("disk sync failed") }
 	t.Cleanup(func() {
-		reviewRuntimeGOOS = originalGOOS
 		syncReviewDirectory = originalSync
 	})
 
@@ -48,21 +45,16 @@ func TestWriteAtomicPropagatesParentDirectorySyncFailure(t *testing.T) {
 func TestWriteAtomicToleratesUnsupportedParentDirectorySync(t *testing.T) {
 	tests := []struct {
 		name string
-		goos string
 		err  error
 	}{
-		{name: "unix invalid operation", goos: "darwin", err: syscall.EINVAL},
-		{name: "unsupported filesystem", goos: "linux", err: errors.ErrUnsupported},
-		{name: "windows permission", goos: "windows", err: os.ErrPermission},
+		{name: "unix invalid operation", err: syscall.EINVAL},
+		{name: "unsupported filesystem", err: errors.ErrUnsupported},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			originalGOOS := reviewRuntimeGOOS
 			originalSync := syncReviewDirectory
-			reviewRuntimeGOOS = func() string { return tt.goos }
 			syncReviewDirectory = func(string) error { return tt.err }
 			t.Cleanup(func() {
-				reviewRuntimeGOOS = originalGOOS
 				syncReviewDirectory = originalSync
 			})
 
