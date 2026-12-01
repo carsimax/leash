@@ -22,9 +22,7 @@ import (
 // only snapshot derivation reached for the process temp directory.
 //
 // These tests hold the product to the repository-local behaviour on the exact
-// candidate shapes the reporters ran. They are registered in the ci.yml
-// windows-runtime allowlist, so the same assertions execute on windows-latest
-// and on Linux through `go test ./...`.
+// candidate shapes the reporters ran.
 
 // unavailableProcessTemp points TEMP, TMP and TMPDIR at a path that does not
 // exist, reproducing a runtime whose process temp directory is unusable.

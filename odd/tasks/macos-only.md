@@ -11,8 +11,8 @@ Objective: remove Windows and Linux client support; gentle-ai targets macOS only
 ## Tasks
 
 - T1 — S1 — delegated writer — done (commit `chore: remove CI and Linux Docker e2e`)
-- T2 — S2 — delegated writer + verifier — in progress
-- T3 — S3 — delegated writer + verifier — pending (after T2; shares packages)
+- T2 — S2 — delegated writer + verifier — done (commit `chore: drop Windows and Linux build-tagged files`)
+- T3 — S3 — delegated writer + verifier — in progress
 
 ## Log
 
@@ -20,3 +20,4 @@ Objective: remove Windows and Linux client support; gentle-ai targets macOS only
 - L2 (user decisions): CI — "Borrar el CI entero"; claude-network-none — "Borrarlo (recomendado)"; deploy/telemetry — "Conservarlo (recomendado)".
 - L3 (explorer inventory): ~85 build-tagged files (reviewtransaction ~50 is the largest); runtime branches in system/detect.go, system/path.go, powershell, installcmd/resolver.go, cli/run.go:1420-1563, gga shim, engram/registry.go:27-38, update/registry.go:54-64, reviewerprovider/claude_adapter.go:78, backup/restore.go:82-138. Caution: `rar_path_safety_fuse_other.go` (!windows && !linux) and `atomic_parent_other.go` compile on darwin. Fork CI never ran.
 - L4 (evidence T1): removed ci.yml, CI-only scripts, Docker e2e files, the claude-network-none test, and tests that read ci.yml. go vet OK; assets/update/app/organicruntime tests OK. e2e/e2e_test.sh and lib.sh were the Docker payload and now have no launcher (candidate for T3 or a decision). bench SKILL.md now lists local commands.
+- L5 (evidence T2): deleted 40 files that never compile for darwin and stripped 38 redundant build tags (2-line diffs only). Verifier PASS: darwin amd64/arm64 GoFiles identical to HEAD, vet OK on both, guard package tests OK, refusal baseline lost only 11 stale lines. internal/cli ok (499 s). Note: the T1 commit alone still contains internal/cli/review_repair_test.go reading ci.yml; T2 removes it. Windows/Linux builds are expected to fail from now on.
