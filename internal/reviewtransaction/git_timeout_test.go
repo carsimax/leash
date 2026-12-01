@@ -55,9 +55,9 @@ func TestRunGitBoundsLocalAndRemoteCommands(t *testing.T) {
 	marker := t.TempDir() + "/escaped"
 	t.Setenv("GENTLE_AI_GIT_TIMEOUT_HELPER", "parent-exit")
 	t.Setenv("GENTLE_AI_GIT_ESCAPE_MARKER", marker)
-	LocalGitCommandTimeout = time.Second
+	LocalGitCommandTimeout = 300 * time.Millisecond
 	_, _ = runGit(context.Background(), t.TempDir(), nil, nil, "status")
-	time.Sleep(2100 * time.Millisecond)
+	time.Sleep(1100 * time.Millisecond)
 	if payload, err := os.ReadFile(marker); !os.IsNotExist(err) {
 		t.Fatalf("leader-exit descendant escaped containment: %q (%v)", payload, err)
 	}
@@ -101,7 +101,7 @@ func TestRunGitTimeoutHelper(t *testing.T) {
 			t.Fatal(err)
 		}
 	case "mark":
-		time.Sleep(2 * time.Second)
+		time.Sleep(800 * time.Millisecond)
 		_ = os.WriteFile(os.Getenv("GENTLE_AI_GIT_ESCAPE_MARKER"), []byte("escaped"), 0o644)
 	case "sleep":
 		time.Sleep(10 * time.Second)

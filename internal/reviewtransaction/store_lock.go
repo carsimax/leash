@@ -22,7 +22,8 @@ const (
 	maintenanceExclusive maintenanceLockMode = true
 )
 
-const maintenanceLockTimeout = 2 * time.Second
+// var only so serial tests can shorten the wait they intentionally exhaust.
+var maintenanceLockTimeout = 2 * time.Second
 
 type storeLockOwner struct {
 	Schema     string    `json:"schema"`

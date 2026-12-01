@@ -63,7 +63,17 @@ func TestCompactStatusLoadContextCancelsUnderExclusiveMaintenance(t *testing.T) 
 	}
 }
 
+// shortenMaintenanceLockTimeout lets a serial test hit the bounded lock wait
+// quickly; never call it from a parallel test (shared package var).
+func shortenMaintenanceLockTimeout(t *testing.T) {
+	t.Helper()
+	previous := maintenanceLockTimeout
+	maintenanceLockTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { maintenanceLockTimeout = previous })
+}
+
 func TestMaintenanceLockModesAndRelease(t *testing.T) {
+	shortenMaintenanceLockTimeout(t)
 	path := filepath.Join(canonicalTempDir(t), "gentle-ai", "review-transactions", "MAINTENANCE.lock")
 	shared, err := acquireMaintenanceLock(context.Background(), path, maintenanceShared)
 	if err != nil {

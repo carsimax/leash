@@ -143,6 +143,7 @@ func newRARVerificationFixture(t *testing.T, name string) rarVerificationFixture
 // convergence on the published authority, not a timeout for work that
 // already succeeded.
 func TestRARVerificationAuthorityConvergesOnExhaustedRepositoryLock(t *testing.T) {
+	shortenMaintenanceLockTimeout(t)
 	fixture := newRARVerificationFixture(t, "authority-lock-converge")
 	published, err := fixture.repository.Publish(context.Background(), fixture.publication)
 	if err != nil {
@@ -175,6 +176,7 @@ func TestRARVerificationAuthorityConvergesOnExhaustedRepositoryLock(t *testing.T
 // caller's typed timeout, so the properties compose. Do not relax this test
 // to make contention disappear.
 func TestRARVerificationAuthorityLockExhaustionWithoutConvergentPairStaysTyped(t *testing.T) {
+	shortenMaintenanceLockTimeout(t)
 	t.Run("no published pair", func(t *testing.T) {
 		fixture := newRARVerificationFixture(t, "authority-lock-missing")
 		if err := ensureRARRepositoryRoot(fixture.repository.identity.GitCommonDir, fixture.repository.root, true); err != nil {

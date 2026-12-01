@@ -75,7 +75,7 @@ const (
 // and waiting longer only makes the collision worse -- which is exactly what
 // the 2s bound already enforces, so this constant tracks it rather than
 // competing with it.
-const storeResetLockTimeout = maintenanceLockTimeout + storeResetIdentitySlack
+var storeResetLockTimeout = maintenanceLockTimeout + storeResetIdentitySlack
 
 // storeResetIdentitySlack is the headroom storeResetLockTimeout adds for the
 // repository identity resolution that runs inside the same context, before the
