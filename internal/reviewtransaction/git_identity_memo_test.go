@@ -130,3 +130,33 @@ func TestGitIdentityMemoKeysByDirectoryAndEnvironment(t *testing.T) {
 		t.Fatalf("changed environment reused cached probe (ran %d times, want 1)", got)
 	}
 }
+
+func TestGitIdentityMemoSeesWorktreeAddedThroughRunGit(t *testing.T) {
+	parent := initSnapshotRepo(t)
+	sub := filepath.Join(parent, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// An empty directory inside the parent is memoized as the parent's root
+	// until the worktree add turns it into its own top level.
+	wt := filepath.Join(parent, "wt")
+	if err := os.Mkdir(wt, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithGitIdentityMemo(context.Background())
+	if root, err := (SnapshotBuilder{Repo: wt}).ResolveRepositoryRoot(ctx); err != nil || root != parent {
+		t.Fatalf("before worktree add wt root = %q, %v; want %q", root, err, parent)
+	}
+	if root, err := (SnapshotBuilder{Repo: sub}).ResolveRepositoryRoot(ctx); err != nil || root != parent {
+		t.Fatalf("before worktree add root = %q, %v; want %q", root, err, parent)
+	}
+	if _, err := runGit(ctx, parent, nil, nil, "worktree", "add", "-q", wt, "-b", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if root, err := (SnapshotBuilder{Repo: wt}).ResolveRepositoryRoot(ctx); err != nil || root != wt {
+		t.Fatalf("worktree root = %q, %v; want %q", root, err, wt)
+	}
+	if root, err := (SnapshotBuilder{Repo: parent}).ResolveRepositoryRoot(ctx); err != nil || root != parent {
+		t.Fatalf("parent root after worktree add = %q, %v; want %q", root, err, parent)
+	}
+}
