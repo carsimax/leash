@@ -140,7 +140,6 @@ func TestDeclaredBuiltInRuntimeUsesProvenExecutorBoundary(t *testing.T) {
 		runtime string
 	}{
 		{runtime: string(model.AgentClaudeCode)},
-		{runtime: string(model.AgentCodex)},
 	} {
 		t.Run(test.runtime, func(t *testing.T) {
 			var output bytes.Buffer

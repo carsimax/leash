@@ -29,12 +29,6 @@ type ModelAssignmentState struct {
 	Effort     string `json:"effort,omitempty"`
 }
 
-// CodexOrchestratorAssignmentState is the persisted main-session assignment.
-type CodexOrchestratorAssignmentState struct {
-	Model  string `json:"model"`
-	Effort string `json:"effort"`
-}
-
 // ClaudePhaseAssignmentState is the JSON-serialisable form of a Claude
 // subagent model+effort assignment. Empty Effort means Claude Code default.
 type ClaudePhaseAssignmentState struct {
@@ -77,33 +71,6 @@ type InstallState struct {
 	// AntigravityModelAssignments maps Antigravity native agent roles to an agy
 	// model tier (inherit|flash_lite|flash|pro). Absent = every role inherits.
 	AntigravityModelAssignments map[string]string `json:"antigravity_model_assignments,omitempty"`
-
-	// CodexModelAssignments maps SDD phase names to a Codex reasoning_effort value
-	// (low|medium|high|xhigh). Persisted so that `gentle-ai sync` preserves the
-	// user's per-phase effort preset instead of falling back to Recommended.
-	CodexModelAssignments map[string]string `json:"codexModelAssignments,omitempty"`
-
-	// CodexOrchestratorAssignment is optional so legacy state preserves the user's top-level Codex configuration.
-	CodexOrchestratorAssignment *CodexOrchestratorAssignmentState `json:"codexOrchestratorAssignment,omitempty"`
-
-	// CodexServiceTier is the top-level config.toml service_tier Gentle AI wrote
-	// (for example "priority" for Fast). Empty means Gentle AI manages none, so
-	// a user-set service_tier is never touched.
-	CodexServiceTier string `json:"codexServiceTier,omitempty"`
-
-	// CodexCarrilModelAssignments maps the three carril profile names
-	// (sdd-strong|sdd-mid|sdd-cheap) to OpenAI subscription model IDs
-	// (e.g. "gpt-5.6-sol", "gpt-5.6-luna"). Persisted so that `gentle-ai sync`
-	// regenerates profile files with the user's chosen model per tier.
-	// Absent/empty = resolve to DefaultCarrilModels at runtime (backward-compat).
-	CodexCarrilModelAssignments map[string]string `json:"codexCarrilModelAssignments,omitempty"`
-
-	// CodexPhaseModelAssignments maps each of the 13 SDD phase names to the
-	// model id the user assigned in the Custom per-phase picker (e.g. "gpt-5.6-sol").
-	// When non-nil, overrides the carril-level model selection for that phase.
-	// Absent/nil = not using custom per-phase assignments (preset/carril behavior
-	// unchanged for backward-compatibility).
-	CodexPhaseModelAssignments map[string]string `json:"codexPhaseModelAssignments,omitempty"`
 
 	// ModelAssignments maps sub-agent names to provider/model pairs (OpenCode).
 	ModelAssignments map[string]ModelAssignmentState `json:"model_assignments,omitempty"`
@@ -306,11 +273,6 @@ func MergeAgents(existing InstallState, newAgents []string) InstallState {
 		ClaudePhaseAssignments:      existing.ClaudePhaseAssignments,
 		KiroModelAssignments:        existing.KiroModelAssignments,
 		AntigravityModelAssignments: existing.AntigravityModelAssignments,
-		CodexModelAssignments:       existing.CodexModelAssignments,
-		CodexOrchestratorAssignment: existing.CodexOrchestratorAssignment,
-		CodexServiceTier:            existing.CodexServiceTier,
-		CodexCarrilModelAssignments: existing.CodexCarrilModelAssignments,
-		CodexPhaseModelAssignments:  existing.CodexPhaseModelAssignments,
 		Persona:                     existing.Persona,
 		PersonaPresent:              existing.PersonaPresent,
 		LastUpdateCheck:             existing.LastUpdateCheck,

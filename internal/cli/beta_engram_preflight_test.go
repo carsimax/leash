@@ -137,7 +137,7 @@ func TestBetaEngramPreflightPublicInstallConsumers(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				result, orchestrator, _ := ExecuteTUIInstallRecordingCodexServiceTier(home, selection, resolved, windowsProfile, nil)
+				result, orchestrator := ExecuteTUIInstall(home, selection, resolved, windowsProfile, nil)
 				if orchestrator != nil {
 					defer orchestrator.Finish()
 				}

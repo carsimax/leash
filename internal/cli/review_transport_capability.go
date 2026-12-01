@@ -23,9 +23,6 @@ type reviewImmutableTransport string
 const (
 	reviewImmutableTransportUnsupported         reviewImmutableTransport = "unsupported"
 	reviewImmutableTransportClaudePromptCarried reviewImmutableTransport = "claude_prompt_carried"
-	// reviewImmutableTransportCodexAdvisoryScratchProcess retains the canonical
-	// Go-owned provider contract across a fresh Codex subprocess boundary.
-	reviewImmutableTransportCodexAdvisoryScratchProcess reviewImmutableTransport = "codex_advisory_scratch_process"
 )
 
 type reviewImmutableRuntimePolicy struct {
@@ -43,8 +40,6 @@ func reviewImmutableRuntimeCapability(agent model.AgentID) reviewImmutableRuntim
 	switch agent {
 	case model.AgentClaudeCode:
 		policy.Eligible = true
-	case model.AgentCodex:
-		policy.Eligible = true
 	default:
 		return policy
 	}
@@ -55,15 +50,12 @@ func reviewImmutableRuntimeCapability(agent model.AgentID) reviewImmutableRuntim
 	switch agent {
 	case model.AgentClaudeCode:
 		policy.Transport = reviewImmutableTransportClaudePromptCarried
-	case model.AgentCodex:
-		policy.Transport = reviewImmutableTransportCodexAdvisoryScratchProcess
 	}
 	return policy
 }
 
 func (capability reviewImmutableRuntimePolicy) supportsImmutableReceiptReview() bool {
-	return capability.Transport == reviewImmutableTransportClaudePromptCarried ||
-		capability.Transport == reviewImmutableTransportCodexAdvisoryScratchProcess
+	return capability.Transport == reviewImmutableTransportClaudePromptCarried
 }
 
 // reviewTransportSupportedRuntimeIDs derives the actionable runtime list from

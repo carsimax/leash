@@ -55,16 +55,14 @@ func missingDeliveryGuaranteeInvariants(content string, failureContract []delive
 
 // TestDeliveryGuaranteeSemantics_RenderedSurfaces asserts the delivery
 // guarantee on every rendered protocol variant, independent of golden
-// byte-equality: full (non-slim adapters), slim (Claude Code), and the
-// Codex model_instructions content.
+// byte-equality: full (non-slim adapters) and slim (Claude Code).
 func TestDeliveryGuaranteeSemantics_RenderedSurfaces(t *testing.T) {
 	surfaces := map[string]struct {
 		content         string
 		failureContract []deliveryGuaranteeInvariant
 	}{
-		"full":               {content: protocolFull(), failureContract: fullFailureContract},
-		"slim":               {content: protocolSlim(), failureContract: slimFailureContract},
-		"codex-instructions": {content: codexInstructions(), failureContract: fullFailureContract},
+		"full": {content: protocolFull(), failureContract: fullFailureContract},
+		"slim": {content: protocolSlim(), failureContract: slimFailureContract},
 	}
 
 	for surfaceName, surface := range surfaces {
@@ -89,7 +87,6 @@ func TestDeliveryGuaranteeSemantics_RejectsOppositeFailureContract(t *testing.T)
 	}{
 		{name: "full", content: protocolFull(), positive: fullPositive, opposite: fullOpposite, failureContract: fullFailureContract},
 		{name: "slim", content: protocolSlim(), positive: slimPositive, opposite: slimOpposite, failureContract: slimFailureContract},
-		{name: "codex-instructions", content: codexInstructions(), positive: fullPositive, opposite: fullOpposite, failureContract: fullFailureContract},
 	}
 
 	for _, tt := range tests {

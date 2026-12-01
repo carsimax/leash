@@ -23,7 +23,6 @@ func TestRunDoctor_AgentConfigDirectories(t *testing.T) {
 		{"claude-code", ".claude"},
 		{"cursor", ".cursor"},
 		{"windsurf", ".codeium/windsurf"},
-		{"codex", ".codex"},
 		{"gemini-cli", ".gemini"},
 		{"kilocode", ".config/kilo"},
 		{"vscode-copilot", ".copilot"},

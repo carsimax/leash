@@ -296,7 +296,7 @@ func TestNativeAgentPathsCoverRetiredAgents(t *testing.T) {
 			}
 		}
 	}
-	if !NativeAgentsSupported(model.AgentCursor) || NativeAgentsSupported(model.AgentCodex) {
+	if !NativeAgentsSupported(model.AgentCursor) || NativeAgentsSupported(model.AgentGeminiCLI) {
 		t.Fatal("native agent support must cover cleanup-only runtimes and nothing else")
 	}
 }

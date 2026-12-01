@@ -36,7 +36,6 @@ func main() {
 func run() int {
 	binary := flag.String("binary", "", "path to the gentle-ai binary under test (required)")
 	withModel := flag.Bool("with-model", false, "reserved; live Claude model proof remains intentionally disabled")
-	withHost := flag.Bool("with-host", false, "spawn REAL host applications (codex exec) end to end (uses the dev subscription)")
 	keepWork := flag.Bool("keep-work", false, "keep the scratch working directory for inspection")
 	flag.Parse()
 
@@ -68,7 +67,6 @@ func run() int {
 		repoRoot:    repoRoot,
 		workRoot:    workRoot,
 		withModel:   *withModel,
-		withHost:    *withHost,
 		sandboxHome: filepath.Join(workRoot, "home"),
 		lineages:    map[string]lineageScope{},
 	}
@@ -92,8 +90,6 @@ func run() int {
 	b.captureCapabilities()
 	b.runClaudeLane()
 	b.runAdvisoryLane()
-	b.runCodexLane()
-	b.runHostLanes()
 	b.runSchemaLane()
 
 	failed := b.printTable()
@@ -123,12 +119,5 @@ func (b *battery) printTable() int {
 	}
 	fmt.Println()
 	fmt.Printf("total: %d checks, %d failed\n", len(b.checks), failed)
-	if len(b.hostCosts) > 0 {
-		fmt.Println()
-		fmt.Println("token cost (real model runs on the dev subscription):")
-		for _, cost := range b.hostCosts {
-			fmt.Printf("  %s\n", cost)
-		}
-	}
 	return failed
 }

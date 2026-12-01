@@ -141,7 +141,6 @@ func TestInstalledNativeCheckingPointsAtDeliveredClose(t *testing.T) {
 	carriers = append(carriers,
 		carrier{"small-generic", model.AgentVSCodeCopilot, RoutingOptions{OrchestratorCapability: "small"}},
 		carrier{"claude-global-modules", model.AgentClaudeCode, RoutingOptions{ClaudeGlobalModules: true}},
-		carrier{"codex-global-modules", model.AgentCodex, RoutingOptions{CodexGlobalModules: true}},
 	)
 
 	for _, carrier := range carriers {

@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	codexagent "github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 )
 
@@ -87,7 +86,6 @@ func assertRejectsOppositeFailureContract(t *testing.T, surface string, content 
 //   - Claude Code CLAUDE.md — slim section (engram version above the
 //     Decision 1 floor, the surface where the bug was reproduced)
 //   - Antigravity staged prompt — full section
-//   - Codex engram-instructions.md — full + passive-capture concatenation
 func TestDeliveryGuarantee_InstalledOutputs(t *testing.T) {
 	t.Run("claude-slim", func(t *testing.T) {
 		home := t.TempDir()
@@ -121,23 +119,5 @@ func TestDeliveryGuarantee_InstalledOutputs(t *testing.T) {
 		rulesFile := readTestFile(t, antigravityAdapter().SystemPromptFile(home))
 		assertDeliveryGuarantee(t, "antigravity staged prompt (full)", rulesFile, installedFullFailureContract)
 		assertRejectsOppositeFailureContract(t, "antigravity staged prompt (full)", rulesFile, installedFullFailureContract, fullPositiveFailureContract, fullOppositeFailureContract)
-	})
-
-	t.Run("codex-instructions", func(t *testing.T) {
-		home := t.TempDir()
-		engram.SetLookPathForTest(t, "/opt/homebrew/bin/engram", "")
-		t.Cleanup(codexagent.SetRuntimeVersionCommandForTest("codex-cli 0.144.0", nil))
-
-		result, err := engram.Inject(home, codexAdapter())
-		if err != nil {
-			t.Fatalf("engram.Inject(codex) error = %v", err)
-		}
-		if !result.Changed {
-			t.Fatal("engram.Inject(codex) changed = false")
-		}
-
-		instructions := readTestFile(t, filepath.Join(home, ".codex", "engram-instructions.md"))
-		assertDeliveryGuarantee(t, "codex engram-instructions.md (full+passive-capture)", instructions, installedFullFailureContract)
-		assertRejectsOppositeFailureContract(t, "codex engram-instructions.md (full+passive-capture)", instructions, installedFullFailureContract, fullPositiveFailureContract, fullOppositeFailureContract)
 	})
 }

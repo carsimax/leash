@@ -109,7 +109,7 @@ func TestSharedSkillFileNamesIsSortedAndReadable(t *testing.T) {
 // Issue #2941: the shared review ledger contract prescribed
 // `--result-artifact-file` / `--result-artifact` for capture-result, flags the
 // CLI never accepts. The capture verbs take `--input <path|->` only, and
-// claude-code and codex capture in process with `--agent`.
+// claude-code captures in process with `--agent`.
 func TestSharedReviewLedgerContractNamesTheRealCaptureInputFlag(t *testing.T) {
 	contract := MustRead("skills/_shared/review-ledger-contract.md")
 	if strings.Contains(contract, "--result-artifact") {

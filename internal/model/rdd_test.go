@@ -10,7 +10,6 @@ func TestSupportsReceiptDrivenDevelopmentIsTheClosedRDDRuntimeSet(t *testing.T) 
 		want  bool
 	}{
 		{AgentClaudeCode, true},
-		{AgentCodex, true},
 		{AgentKilocode, false},
 		{AgentGeminiCLI, false},
 		{AgentCursor, false},

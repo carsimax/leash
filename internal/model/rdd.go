@@ -10,7 +10,6 @@ package model
 // agentguidance fails when the two drift.
 var receiptDrivenDevelopmentAgents = []AgentID{
 	AgentClaudeCode,
-	AgentCodex,
 }
 
 // SupportsReceiptDrivenDevelopment reports whether agent receives

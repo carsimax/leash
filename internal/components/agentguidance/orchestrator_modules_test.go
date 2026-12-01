@@ -294,9 +294,9 @@ func TestBuildOrchestratorModulesRejectsUnsupportedBindings(t *testing.T) {
 	}
 
 	// The public renderer of an unsupported runtime is unchanged and unmarked.
-	codex, err := RenderOrchestratorWithSource(model.AgentCodex, fakeModuleContract, "")
-	if err != nil || strings.Contains(codex, orchestratorFragmentMarkerToken) || !strings.Contains(codex, testModuleContract) {
-		t.Fatalf("public Codex render changed: err=%v", err)
+	gemini, err := RenderOrchestratorWithSource(model.AgentGeminiCLI, fakeModuleContract, "")
+	if err != nil || strings.Contains(gemini, orchestratorFragmentMarkerToken) {
+		t.Fatalf("public Gemini CLI render changed: err=%v", err)
 	}
 }
 

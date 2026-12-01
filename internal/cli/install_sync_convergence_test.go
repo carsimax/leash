@@ -81,7 +81,7 @@ func assertSameManagedTree(t *testing.T, step string, before, after map[string]s
 // install layout.
 func TestInstallThenSyncConverges(t *testing.T) {
 	for _, agent := range []string{
-		"claude-code", "gemini-cli", "codex", "cursor", "kiro-ide",
+		"claude-code", "gemini-cli", "cursor", "kiro-ide",
 		"kilocode", "hermes", "qwen-code", "vscode-copilot",
 	} {
 		t.Run(agent, func(t *testing.T) {
@@ -103,29 +103,6 @@ func TestInstallThenSyncConverges(t *testing.T) {
 	}
 }
 
-func TestCodexReinstallKeepsConfigTOML(t *testing.T) {
-	home := convergenceTestHome(t)
-	args := []string{"--agent", "codex", "--preset", "full-gentleman"}
-	if _, err := RunInstall(args, system.DetectionResult{}); err != nil {
-		t.Fatalf("first RunInstall() error = %v", err)
-	}
-	configPath := filepath.Join(home, ".codex", "config.toml")
-	first, err := os.ReadFile(configPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := RunInstall(args, system.DetectionResult{}); err != nil {
-		t.Fatalf("second RunInstall() error = %v", err)
-	}
-	second, err := os.ReadFile(configPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(first) != string(second) {
-		t.Fatalf("second install rewrote config.toml\n--- first ---\n%s\n--- second ---\n%s", first, second)
-	}
-}
-
 // TestCodeGraphInstallThenSyncConverges covers the TUI install path, the only
 // one that selects CodeGraph. Its guidance must be injected after persona so
 // install keeps it, and sync must keep it even when persona replaces the
@@ -135,7 +112,7 @@ func TestCodeGraphInstallThenSyncConverges(t *testing.T) {
 		agent        model.AgentID
 		wantGuidance bool
 	}{
-		{model.AgentClaudeCode, true}, {model.AgentGeminiCLI, true}, {model.AgentCodex, true},
+		{model.AgentClaudeCode, true}, {model.AgentGeminiCLI, true},
 		{model.AgentCursor, true}, {model.AgentKiroIDE, true}, {model.AgentHermes, true},
 		{model.AgentKilocode, false}, {model.AgentQwenCode, false}, {model.AgentVSCodeCopilot, false},
 	} {
@@ -159,7 +136,7 @@ func TestCodeGraphInstallThenSyncConverges(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			execution, _, _ := executeTUIInstall(home, selection, resolved, ResolveInstallProfile(system.DetectionResult{}), nil)
+			execution, _ := ExecuteTUIInstall(home, selection, resolved, ResolveInstallProfile(system.DetectionResult{}), nil)
 			if execution.Err != nil {
 				t.Fatalf("TUI install error = %v", execution.Err)
 			}

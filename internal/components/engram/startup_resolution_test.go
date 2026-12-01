@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 )
 
 // Startup project-resolution contract (#1903). These are structural checks on
@@ -84,15 +82,11 @@ func injectedPrompt(t *testing.T, path string, inject func(home string) error) s
 }
 
 func TestStartupProjectResolution_RenderedAndInjectedSurfaces(t *testing.T) {
-	validCodexRuntime(t)
 	injectClaude := func(version string) func(string) error {
 		return func(home string) error {
 			_, err := InjectWithOptions(home, claudeAdapter(), InjectOptions{Version: version})
 			return err
 		}
-	}
-	injectDefault := func(newAdapter func() agents.Adapter) func(string) error {
-		return func(home string) error { _, err := Inject(home, newAdapter()); return err }
 	}
 
 	surfaces := []struct {
@@ -102,10 +96,8 @@ func TestStartupProjectResolution_RenderedAndInjectedSurfaces(t *testing.T) {
 	}{
 		{"full", protocolFull(), fullStartupResolutionContract},
 		{"slim", protocolSlim(), slimStartupResolutionContract},
-		{"codex-instructions", codexInstructions(), fullStartupResolutionContract},
 		{"injected claude slim", injectedPrompt(t, ".claude/CLAUDE.md", injectClaude("1.18.0")), slimStartupResolutionContract},
 		{"injected claude below floor", injectedPrompt(t, ".claude/CLAUDE.md", injectClaude("")), fullStartupResolutionContract},
-		{"injected codex", injectedPrompt(t, ".codex/engram-instructions.md", injectDefault(codexAdapter)), fullStartupResolutionContract},
 	}
 
 	for _, s := range surfaces {

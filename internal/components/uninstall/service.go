@@ -28,7 +28,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/statecoord"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 type Manager interface {
@@ -484,8 +483,6 @@ func (s *Service) buildPlan(agentIDs []model.AgentID, componentIDs []model.Compo
 			switch agentID {
 			case model.AgentClaudeCode:
 				path = adapter.SettingsPath(s.homeDir)
-			case model.AgentCodex:
-				path = filepath.Join(adapter.GlobalConfigDir(s.homeDir), "hooks.json")
 			}
 			if path != "" {
 				backupTargets[path] = struct{}{}
@@ -535,17 +532,6 @@ func (s *Service) buildPlan(agentIDs []model.AgentID, componentIDs []model.Compo
 		// retireClaudeGlobalModules); snapshot every file it may change. An
 		// unreadable ledger path fails the plan before any write.
 		paths, err := agentguidance.ClaudeGlobalModulePaths(s.homeDir)
-		if err != nil {
-			return plan{}, err
-		}
-		for _, path := range paths {
-			backupTargets[path] = struct{}{}
-		}
-	}
-	if slices.Contains(agentIDs, model.AgentCodex) && removesAllAgentComponents(componentIDs) {
-		// Global Codex guidance uses modules by default. Only a complete Codex
-		// removal retires them; component-only uninstall preserves the ledger.
-		paths, err := agentguidance.CodexGlobalModulePaths(s.homeDir)
 		if err != nil {
 			return plan{}, err
 		}
@@ -665,16 +651,6 @@ func (s *Service) executePlan(p plan, agentsToRemove []model.AgentID) (Result, e
 				path:   claude.NewAdapter().GlobalConfigDir(s.homeDir),
 				agents: []model.AgentID{model.AgentClaudeCode},
 				err:    fmt.Errorf("retire Claude orchestrator modules: %w", err),
-			})
-		}
-	}
-	if slices.Contains(agentsToRemove, model.AgentCodex) {
-		if err := s.retireCodexGlobalModules(&result); err != nil {
-			adapter, _ := s.registry.Get(model.AgentCodex)
-			failures = append(failures, operationFailure{
-				path:   adapter.GlobalConfigDir(s.homeDir),
-				agents: []model.AgentID{model.AgentCodex},
-				err:    fmt.Errorf("retire Codex orchestrator modules: %w", err),
 			})
 		}
 	}
@@ -802,15 +778,6 @@ func (s *Service) retireClaudeGlobalModules(result *Result) error {
 	return reportClaudeModuleRetirement(result, paths, retired, err)
 }
 
-func (s *Service) retireCodexGlobalModules(result *Result) error {
-	paths, err := agentguidance.CodexGlobalModulePaths(s.homeDir)
-	if err != nil || paths == nil {
-		return err
-	}
-	retired, err := agentguidance.RetireCodexGlobalModules(s.homeDir, reviewassets.ReviewExecutionContractFor)
-	return reportOrchestratorModuleRetirement(result, model.AgentCodex, paths, retired, err)
-}
-
 // reportClaudeModuleRetirement records in result what retiring the module
 // pilot did to paths, the files ClaudeGlobalModulePaths planned. A failed
 // retirement that still reports Changed did not finish its rollback, so which
@@ -827,8 +794,6 @@ func reportOrchestratorModuleRetirement(result *Result, agent model.AgentID, pat
 			switch agent {
 			case model.AgentClaudeCode:
 				label = "Claude"
-			case model.AgentCodex:
-				label = "Codex"
 			}
 			result.ManualActions = append(result.ManualActions, fmt.Sprintf(
 				"Inspect %s and %s before rerunning the uninstall: the failed %s orchestrator module retirement did not finish its rollback, so they may be partially changed",
@@ -965,14 +930,6 @@ func settingsTargets(homeDir string, adapter agents.Adapter) []string {
 }
 
 func (s *Service) componentOperations(adapter agents.Adapter, componentID model.ComponentID) ([]operation, []string, error) {
-	if adapter.Agent() == model.AgentCodex {
-		globalEngram := componentID == model.ComponentEngram && s.engramUninstallScope != model.EngramUninstallScopeProject
-		if globalEngram || componentID == model.ComponentPersona || componentID == model.ComponentContext7 || componentID == model.ComponentSkills {
-			if err := system.ValidateCodexHome(s.homeDir); err != nil {
-				return nil, nil, err
-			}
-		}
-	}
 	ops := make([]operation, 0)
 	targets := make([]string, 0)
 	homeDir := s.homeDir
@@ -1293,12 +1250,6 @@ func engramTargets(adapter agents.Adapter, homeDir string) []string {
 			targets = append(targets, engram.AntigravityPluginAssetPaths(homeDir)...)
 			targets = append(targets, engram.AntigravityLegacyPluginAssetPaths(homeDir)...)
 		}
-	case model.StrategyTOMLFile:
-		targets = append(targets,
-			adapter.MCPConfigPath(homeDir, "engram"),
-			filepath.Join(system.CodexConfigDir(homeDir), "engram-instructions.md"),
-			filepath.Join(system.CodexConfigDir(homeDir), "engram-compact-prompt.md"),
-		)
 	}
 	return targets
 }
@@ -1335,21 +1286,6 @@ func engramOperations(adapter agents.Adapter, homeDir string) []operation {
 				ops = append(ops, removeManagedAntigravityPluginAsset(asset))
 			}
 			ops = append(ops, removeDirIfEmpty(engram.AntigravityLegacyPluginDir(homeDir)))
-		}
-		return ops
-	case model.StrategyTOMLFile:
-		configPath := adapter.MCPConfigPath(homeDir, "engram")
-		instructionsPath := filepath.Join(system.CodexConfigDir(homeDir), "engram-instructions.md")
-		compactPath := filepath.Join(system.CodexConfigDir(homeDir), "engram-compact-prompt.md")
-		ops := []operation{
-			rewriteTOMLFile(configPath, cleanCodexTOML),
-			removeFile(instructionsPath),
-			removeFile(compactPath),
-		}
-		// A CODEX_HOME override is the user's directory, and ValidateCodexHome
-		// requires it to exist; only the default ~/.codex is pruned when empty.
-		if !system.CodexHomeOverridden(homeDir) {
-			ops = append(ops, removeDirIfEmpty(filepath.Dir(instructionsPath)))
 		}
 		return ops
 	default:
@@ -1503,8 +1439,7 @@ func managedRetainedHookCommand(cmd string) bool {
 	return cmd == `gentle-ai skill-registry refresh --quiet --no-gitignore --cwd "${CLAUDE_PROJECT_DIR:-$PWD}" || true` ||
 		cmd == `gentle-ai skill-registry refresh --quiet --no-gitignore --cwd "$PWD" || true` ||
 		cmd == "gentle-ai review stop-hook --agent "+string(model.AgentClaudeCode) ||
-		cmd == "gentle-ai telemetry runtime claude --json" ||
-		cmd == "gentle-ai telemetry runtime codex --json"
+		cmd == "gentle-ai telemetry runtime claude --json"
 }
 
 // removeSkillRegistryHook removes the managed hook commands. Strict JSON is
@@ -1605,36 +1540,6 @@ func removeSkillRegistryHook(raw []byte) ([]byte, bool, error) {
 		return nil, false, err
 	}
 	return append(out, '\n'), true, nil
-}
-
-func rewriteTOMLFile(path string, mutate func(content string) (string, bool)) operation {
-	return operation{
-		typeID: opRewriteFile,
-		path:   path,
-		apply: func(path string) (bool, bool, error) {
-			content, err := readFileOrEmpty(path)
-			if err != nil {
-				return false, false, err
-			}
-			eol := detectEOL(content)
-			updated, changed := mutate(content)
-			if !changed {
-				return false, false, nil
-			}
-			updated = restoreEOL(updated, eol)
-			if strings.TrimSpace(updated) == "" {
-				if err := removeFileIfExists(path); err != nil {
-					return false, false, err
-				}
-				return true, true, nil
-			}
-			_, err = filemerge.WriteFileAtomic(path, []byte(updated), 0o644)
-			if err != nil {
-				return false, false, err
-			}
-			return true, false, nil
-		},
-	}
 }
 
 // isRealDirectory reports whether path is a directory and not a symlink to one.

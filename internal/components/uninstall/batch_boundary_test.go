@@ -83,7 +83,7 @@ func TestPartialUninstallCommitsSucceededAgentsWhenAnotherAgentFails(t *testing.
 // commit their state removal.
 func TestExecutePlanReportsPerAgentOutcomesInsteadOfAbortingOnTheFirstFailure(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"claude-code", "codex", "hermes"}}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"claude-code", "cursor", "hermes"}}); err != nil {
 		t.Fatal(err)
 	}
 	svc, err := NewService(home, t.TempDir(), "dev")
@@ -104,7 +104,7 @@ func TestExecutePlanReportsPerAgentOutcomesInsteadOfAbortingOnTheFirstFailure(t 
 		}},
 	}}
 
-	result, err := svc.executePlan(plan, []model.AgentID{model.AgentClaudeCode, model.AgentCodex, model.AgentHermes})
+	result, err := svc.executePlan(plan, []model.AgentID{model.AgentClaudeCode, model.AgentCursor, model.AgentHermes})
 	if err == nil {
 		t.Fatal("executePlan() error = nil, want the failure surfaced")
 	}
@@ -117,7 +117,7 @@ func TestExecutePlanReportsPerAgentOutcomesInsteadOfAbortingOnTheFirstFailure(t 
 	if !slices.Equal(result.FailedAgents, []model.AgentID{model.AgentHermes}) {
 		t.Fatalf("FailedAgents = %v, want [hermes]", result.FailedAgents)
 	}
-	if !slices.Equal(result.AgentsRemovedFromState, []model.AgentID{model.AgentClaudeCode, model.AgentCodex}) {
+	if !slices.Equal(result.AgentsRemovedFromState, []model.AgentID{model.AgentClaudeCode, model.AgentCursor}) {
 		t.Fatalf("AgentsRemovedFromState = %v, want the two agents with no failed operation", result.AgentsRemovedFromState)
 	}
 	if !slices.Contains(result.ChangedFiles, filepath.Join(home, "b-succeeds")) {
@@ -138,7 +138,7 @@ func TestExecutePlanReportsPerAgentOutcomesInsteadOfAbortingOnTheFirstFailure(t 
 // one agent, so no agent may claim a clean uninstall.
 func TestExecutePlanWithholdsEveryAgentWhenAnUnattributedOperationFails(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"claude-code", "codex"}}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"claude-code", "cursor"}}); err != nil {
 		t.Fatal(err)
 	}
 	svc, err := NewService(home, t.TempDir(), "dev")
@@ -153,14 +153,14 @@ func TestExecutePlanWithholdsEveryAgentWhenAnUnattributedOperationFails(t *testi
 		}},
 	}}
 
-	result, err := svc.executePlan(plan, []model.AgentID{model.AgentClaudeCode, model.AgentCodex})
+	result, err := svc.executePlan(plan, []model.AgentID{model.AgentClaudeCode, model.AgentCursor})
 	if err == nil {
 		t.Fatal("executePlan() error = nil, want the failure surfaced")
 	}
 	if len(result.AgentsRemovedFromState) != 0 {
 		t.Fatalf("AgentsRemovedFromState = %v, want none", result.AgentsRemovedFromState)
 	}
-	if !slices.Equal(result.FailedAgents, []model.AgentID{model.AgentClaudeCode, model.AgentCodex}) {
+	if !slices.Equal(result.FailedAgents, []model.AgentID{model.AgentClaudeCode, model.AgentCursor}) {
 		t.Fatalf("FailedAgents = %v, want every agent in the batch", result.FailedAgents)
 	}
 
@@ -168,7 +168,7 @@ func TestExecutePlanWithholdsEveryAgentWhenAnUnattributedOperationFails(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(current.InstalledAgents, []string{"claude-code", "codex"}) {
+	if !slices.Equal(current.InstalledAgents, []string{"claude-code", "cursor"}) {
 		t.Fatalf("state.json installed_agents = %v, want untouched", current.InstalledAgents)
 	}
 }

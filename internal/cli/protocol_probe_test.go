@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/gemini"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kilocode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/openclaw"
@@ -52,9 +51,8 @@ var telemetryTestSpawnRecorder *telemetry.RecordingSpawner
 // intentional, hermetic one; tests that must exercise a genuine absence (the
 // refusal itself) override the relevant package's LookPathOverride back to
 // missing locally, the same save/restore pattern as everywhere else — see
-// e.g. TestAgentInstallStepRefusesMissingCodexInsteadOfInstalling, and
-// TestRunInstallRefusesMissingKimiRegardlessOfUVPresence for that opposite,
-// deliberately-kept case.
+// e.g. TestRunInstallRefusesMissingKimiRegardlessOfUVPresence for that
+// opposite, deliberately-kept case.
 func TestMain(m *testing.M) {
 	if os.Getenv("GENTLE_AI_TEST_BREW_FIXTURE") == "1" {
 		os.Exit(runPortableBrewFixture())
@@ -67,11 +65,6 @@ func TestMain(m *testing.M) {
 	// (Gentle Shell does) would otherwise redirect these tests into the real
 	// ~/.pi regardless of the sandboxed HOME set up below.
 	testenv.Isolate()
-	// The Codex GPT-5.6 runtime check shells out to `codex --version` on its
-	// own exec boundary, past every LookPathOverride. Pin a supported version
-	// so a missing, broken, or older host codex never decides these tests;
-	// tests that exercise the requirement set their own probe.
-	_ = codex.SetRuntimeVersionCommandForTest("codex-cli 0.144.0", nil)
 	// Subprocess stand-in (#4434 regression): re-executed with the CLI
 	// arguments of an emitted continuation command, this test binary must
 	// run the real CLI dispatch (flag parsing, agent selection, sync

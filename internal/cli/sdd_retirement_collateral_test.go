@@ -26,7 +26,7 @@ var sharedReferencePattern = regexp.MustCompile(`_shared/([A-Za-z0-9_.-]+\.md)`)
 // v3.7.0. Pi has no adapter skills directory and is intentionally excluded.
 var skillRuntimes = []model.AgentID{
 	model.AgentClaudeCode, model.AgentKilocode, model.AgentGeminiCLI,
-	model.AgentCursor, model.AgentVSCodeCopilot, model.AgentCodex, model.AgentAntigravity,
+	model.AgentCursor, model.AgentVSCodeCopilot, model.AgentAntigravity,
 	model.AgentWindsurf, model.AgentKimi, model.AgentQwenCode, model.AgentKiroIDE,
 	model.AgentOpenClaw, model.AgentTrae, model.AgentHermes,
 }

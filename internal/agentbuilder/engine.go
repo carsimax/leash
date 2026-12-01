@@ -27,8 +27,6 @@ func NewEngine(agentID model.AgentID) GenerationEngine {
 		return &ClaudeEngine{}
 	case model.AgentGeminiCLI:
 		return &GeminiEngine{}
-	case model.AgentCodex:
-		return &CodexEngine{}
 	default:
 		return nil
 	}
@@ -72,27 +70,6 @@ func (e *GeminiEngine) Generate(ctx context.Context, prompt string) (string, err
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("gemini generate: %w\nstderr: %s", err, stderr.String())
-	}
-	return string(out), nil
-}
-
-// CodexEngine drives Codex via `codex exec "{prompt}"`.
-type CodexEngine struct{}
-
-func (e *CodexEngine) Agent() model.AgentID { return model.AgentCodex }
-
-func (e *CodexEngine) Available() bool {
-	_, err := exec.LookPath("codex")
-	return err == nil
-}
-
-func (e *CodexEngine) Generate(ctx context.Context, prompt string) (string, error) {
-	cmd := exec.CommandContext(ctx, "codex", "exec", prompt)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("codex generate: %w\nstderr: %s", err, stderr.String())
 	}
 	return string(out), nil
 }

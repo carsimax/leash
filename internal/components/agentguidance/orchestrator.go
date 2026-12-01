@@ -124,8 +124,6 @@ func orchestratorAsset(agent model.AgentID) string {
 		return "claude/orchestrator.md"
 	case model.AgentGeminiCLI:
 		return "gemini/orchestrator.md"
-	case model.AgentCodex:
-		return "codex/orchestrator.md"
 	case model.AgentAntigravity:
 		return "antigravity/orchestrator.md"
 	case model.AgentWindsurf:

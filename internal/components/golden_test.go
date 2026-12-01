@@ -10,7 +10,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/antigravity"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	codexagent "github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/cursor"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/gemini"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kiro"
@@ -29,7 +28,6 @@ func claudeAdapter() agents.Adapter      { return claude.NewAdapter() }
 func cursorAdapter() agents.Adapter      { return cursor.NewAdapter() }
 func geminiAdapter() agents.Adapter      { return gemini.NewAdapter() }
 func vscodeAdapter() agents.Adapter      { return vscode.NewAdapter() }
-func codexAdapter() agents.Adapter       { return codexagent.NewAdapter() }
 func antigravityAdapter() agents.Adapter { return antigravity.NewAdapter() }
 func windsurfAdapter() agents.Adapter    { return windsurf.NewAdapter() }
 func kiroAdapter() agents.Adapter        { return kiro.NewAdapter() }
@@ -233,36 +231,6 @@ func TestGoldenEngram_Kiro(t *testing.T) {
 	// Kiro reads MCP from ~/.kiro/settings/mcp.json (not from the app config dir)
 	mcpJSON := readTestFile(t, filepath.Join(home, ".kiro", "settings", "mcp.json"))
 	assertGolden(t, "engram-kiro-mcp.golden", mcpJSON)
-}
-
-// TestGoldenEngram_Codex captures the rendered Codex model_instructions_file
-// and experimental_compact_prompt_file output after the canonical-asset
-// consolidation (design.md Decision 3). These goldens catch the content
-// growth from consolidating onto the canonical `full` text: the old
-// codex/engram-instructions.md (6 "WHEN TO SAVE" bullets, no self-check line)
-// is replaced by the fuller canonical text (12 "PROACTIVE SAVE TRIGGERS"
-// bullets + a self-check line) concatenated with the unchanged PASSIVE
-// CAPTURE section.
-func TestGoldenEngram_Codex(t *testing.T) {
-	home := t.TempDir()
-	restore := codexagent.SetRuntimeVersionCommandForTest("codex-cli 0.144.0", nil)
-	t.Cleanup(restore)
-
-	engram.SetLookPathForTest(t, "/opt/homebrew/bin/engram", "")
-
-	result, err := engram.Inject(home, codexAdapter())
-	if err != nil {
-		t.Fatalf("engram.Inject(codex) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("engram.Inject(codex) changed = false")
-	}
-
-	instructions := readTestFile(t, filepath.Join(home, ".codex", "engram-instructions.md"))
-	assertGolden(t, "engram-codex-instructions.golden", instructions)
-
-	compactPrompt := readTestFile(t, filepath.Join(home, ".codex", "engram-compact-prompt.md"))
-	assertGolden(t, "engram-codex-compact-prompt.golden", compactPrompt)
 }
 
 // ---------------------------------------------------------------------------

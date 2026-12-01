@@ -111,76 +111,6 @@ var agentBuilderEngineAvailableFn = func(id model.AgentID) bool {
 	return engine != nil && engine.Available()
 }
 
-var discoverCodexModels = model.DiscoverCodexModels
-
-// codexPhaseModelsFromCustomAssignments converts the TUI's CustomAssignments map
-// (phase → CodexCustomAssignment) to the state-layer map (phase → model id string)
-// used by Selection.CodexPhaseModelAssignments and state.InstallState.
-func (m *Model) restoreCodexCustomAssignments() {
-	for role, modelID := range m.Selection.CodexPhaseModelAssignments {
-		m.CodexModelPicker.CustomAssignments[role] = screens.CodexCustomAssignment{ModelID: modelID, Effort: m.Selection.CodexModelAssignments[role]}
-	}
-}
-
-// validCodexServiceTier drops a persisted tier that is not a safe request
-// value, so it is neither offered nor used to edit config.toml.
-func validCodexServiceTier(tier string) string {
-	if !model.ValidCodexServiceTier(tier) {
-		return ""
-	}
-	return tier
-}
-
-// readPersistedCodexServiceTier returns the Codex service tier state recorded
-// as written by Gentle AI, or nil when state cannot be read.
-var readPersistedCodexServiceTier = func() *string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil
-	}
-	s, err := state.Read(home)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	tier := validCodexServiceTier(s.CodexServiceTier)
-	return &tier
-}
-
-// refreshCodexManagedServiceTier keeps the session's managed tier equal to
-// what the last sync or install actually wrote, so a later Standard choice in
-// the same session retires exactly that value.
-func (m *Model) refreshCodexManagedServiceTier(recorded *string) {
-	if recorded != nil {
-		m.Selection.CodexManagedServiceTier = *recorded
-	}
-}
-
-// enterCodexModelPicker restores the picker from the selection and starts
-// runtime discovery so presets can offer the orchestrator's service tiers.
-func (m *Model) enterCodexModelPicker() tea.Cmd {
-	m.CodexModelPicker = screens.NewCodexModelPickerStateFromAssignments(m.Selection.CodexModelAssignments)
-	m.CodexModelPicker.ServiceTier = m.Selection.CodexServiceTier
-	m.restoreCodexCustomAssignments()
-	m.codexModelDiscoveryRequest++
-	return m.codexModelDiscoveryCmd(m.codexModelDiscoveryRequest)
-}
-
-func codexPhaseModelsFromCustomAssignments(assignments map[string]screens.CodexCustomAssignment) map[string]string {
-	if len(assignments) == 0 {
-		return nil
-	}
-	out := make(map[string]string, len(assignments))
-	for phase, a := range assignments {
-		if a.ModelID != "" {
-			out[phase] = a.ModelID
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
 func containsString(values []string, target string) bool {
 	for _, value := range values {
 		if value == target {
@@ -197,13 +127,6 @@ const noAnimationEnv = "GENTLE_AI_NO_ANIMATION"
 
 func tuiAnimationsDisabled() bool {
 	return os.Getenv(noAnimationEnv) == "1"
-}
-
-// CodexModelsDiscoveredMsg delivers one Codex picker catalog discovery result.
-type CodexModelsDiscoveredMsg struct {
-	RequestID    uint64
-	Models       []string
-	Capabilities map[string]model.CodexModelCapabilities
 }
 
 func tickCmd() tea.Cmd {
@@ -269,7 +192,7 @@ func (r *installProgressRun) nextMessage(runID uint64) tea.Msg {
 		if r.done {
 			result := r.result
 			r.mu.Unlock()
-			return PipelineDoneMsg{RunID: runID, Result: result, CodexServiceTier: readPersistedCodexServiceTier()}
+			return PipelineDoneMsg{RunID: runID, Result: result}
 		}
 		r.mu.Unlock()
 		<-r.notify
@@ -288,8 +211,6 @@ type StepProgressMsg struct {
 type PipelineDoneMsg struct {
 	RunID  uint64
 	Result pipeline.ExecutionResult
-	// CodexServiceTier is the tier state recorded as written (nil = unknown).
-	CodexServiceTier *string
 }
 
 // BackupRestoreMsg is sent when a backup restore completes.
@@ -322,8 +243,6 @@ type SyncDoneMsg struct {
 	Files         []string
 	ManualActions []string
 	Err           error
-	// CodexServiceTier is the tier state recorded as written (nil = unknown).
-	CodexServiceTier *string
 }
 
 // UninstallDoneMsg is sent when the uninstall operation completes.
@@ -478,7 +397,6 @@ const (
 	ScreenPreset
 	ScreenClaudeModelPicker
 	ScreenKiroModelPicker
-	ScreenCodexModelPicker
 	ScreenCommunityTools
 	ScreenCommunityToolInstalling
 	ScreenCommunityToolResult
@@ -551,7 +469,6 @@ type Model struct {
 	ClaudeModelPicker      screens.ClaudeModelPickerState
 	KiroModelPicker        screens.KiroModelPickerState
 	AntigravityModelPicker screens.AntigravityModelPickerState
-	CodexModelPicker       screens.CodexModelPickerState
 	SkillPicker            []model.SkillID
 	Err                    error
 
@@ -620,10 +537,6 @@ type Model struct {
 
 	installRunID uint64
 	progressRun  *installProgressRun
-
-	// codexModelDiscoveryRequest identifies the Custom picker catalog request that
-	// is allowed to update the current picker state.
-	codexModelDiscoveryRequest uint64
 
 	// TUI operations — set by startUpgrade / startSync / startUpgradeSync goroutines.
 
@@ -775,9 +688,6 @@ func NewModel(detection system.DetectionResult, version string, installState ...
 		KiroModelAssignments:        installStateKiroAssignments(s.KiroModelAssignments),
 		AntigravityModelAssignments: model.AntigravityModelTiersFromStrings(s.AntigravityModelAssignments),
 		ModelAssignments:            installStateModelAssignments(s.ModelAssignments),
-		// The persisted tier is both the pre-selection and what Gentle manages.
-		CodexServiceTier:        validCodexServiceTier(s.CodexServiceTier),
-		CodexManagedServiceTier: validCodexServiceTier(s.CodexServiceTier),
 	}
 
 	return Model{
@@ -1104,14 +1014,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.AdvisoryURL = sanitizeAdvisoryURL(msg.Advisory.URL)
 		m.AdvisoryScroll = 0
 		return m, nil
-	case CodexModelsDiscoveredMsg:
-		if m.Screen != ScreenCodexModelPicker || msg.RequestID != m.codexModelDiscoveryRequest {
-			return m, nil
-		}
-		m.CodexModelPicker.AvailableModels = msg.Models
-		m.CodexModelPicker.ModelCapabilities = msg.Capabilities
-		screens.ClampCodexEffortCursor(&m.CodexModelPicker)
-		return m, nil
 	case UpgradeDoneMsg:
 		if m.Screen != ScreenUpgrade && m.Screen != ScreenUpdatePrompt {
 			return m, nil
@@ -1138,7 +1040,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.SyncErr = msg.Err
 		m.HasSyncRun = true
 		m.PendingSyncOverrides = nil
-		m.refreshCodexManagedServiceTier(msg.CodexServiceTier)
 		return m, nil
 	case UninstallDoneMsg:
 		if m.Screen != ScreenUninstallConfirm {
@@ -1264,7 +1165,6 @@ func (m Model) handlePipelineDone(msg PipelineDoneMsg) (tea.Model, tea.Cmd) {
 
 	liveProgress := m.Progress
 	m.Execution = msg.Result
-	m.refreshCodexManagedServiceTier(msg.CodexServiceTier)
 	m.pipelineRunning = false
 	m.progressRun = nil
 
@@ -1376,8 +1276,6 @@ func (m Model) View() string {
 		return screens.RenderKiroModelPicker(m.KiroModelPicker, m.Cursor)
 	case ScreenAntigravityModelPicker:
 		return screens.RenderAntigravityModelPicker(m.AntigravityModelPicker, m.Cursor)
-	case ScreenCodexModelPicker:
-		return screens.RenderCodexModelPicker(m.CodexModelPicker, m.Cursor, m.Height)
 	case ScreenCommunityTools:
 		return screens.RenderCommunityTools(m.Selection.CommunityTools, m.Cursor, m.CommunityToolStatuses, m.CommunityToolStatusLoading, m.CommunityToolStatusErr)
 	case ScreenCommunityToolInstalling:
@@ -1555,96 +1453,6 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 				return m.continueAfterCommunityTools()
-			}
-			return m, nil
-		}
-	}
-
-	if m.Screen == ScreenCodexModelPicker {
-		previousMode := m.CodexModelPicker.CustomMode
-		handled, assignments := screens.HandleCodexModelPickerNav(keyStr, &m.CodexModelPicker, m.Cursor)
-		if handled {
-			if previousMode != m.CodexModelPicker.CustomMode {
-				m.Cursor = 0
-			}
-			if previousMode == screens.CodexCustomModeNone &&
-				m.CodexModelPicker.CustomMode == screens.CodexCustomModePhaseList {
-				m.codexModelDiscoveryRequest++
-				return m, m.codexModelDiscoveryCmd(m.codexModelDiscoveryRequest)
-			}
-			if assignments != nil {
-				// Retired SDD rows are not editable, but existing persisted choices
-				// remain intact until a separate migration owns their removal.
-				for role, effort := range m.Selection.CodexModelAssignments {
-					if strings.HasPrefix(role, "sdd-") {
-						assignments[role] = effort
-					}
-				}
-				m.Selection.CodexModelAssignments = assignments
-				m.Selection.CodexServiceTier = m.CodexModelPicker.ServiceTier
-				// Derive carril model assignments from the selected preset so each
-				// preset writes the same model matrix the UI displayed.
-				presetCarrilModels := model.CodexCarrilModelsForPreset(string(m.CodexModelPicker.Preset))
-				m.Selection.CodexCarrilModelAssignments = presetCarrilModels
-				if m.CodexModelPicker.CustomConfirmed {
-					m.Selection.CodexOrchestratorAssignment = nil
-					m.Selection.ClearCodexOrchestratorAssignment = true
-				} else {
-					m.Selection.CodexOrchestratorAssignment = model.CodexPresetOrchestratorAssignment(string(m.CodexModelPicker.Preset))
-					m.Selection.ClearCodexOrchestratorAssignment = false
-				}
-
-				legacyModels := make(map[string]string)
-				for role, modelID := range m.Selection.CodexPhaseModelAssignments {
-					if strings.HasPrefix(role, "sdd-") {
-						legacyModels[role] = modelID
-					}
-				}
-				// When the user confirmed Custom per-phase assignments, also
-				// persist the per-phase model map so the inject layer can render
-				// a per-phase table instead of the carril table.
-				if m.CodexModelPicker.CustomConfirmed {
-					phaseModels := codexPhaseModelsFromCustomAssignments(m.CodexModelPicker.CustomAssignments)
-					m.Selection.CodexPhaseModelAssignments = phaseModels
-				} else {
-					// Preset selected — clear active custom role assignments, but
-					// retain legacy SDD model keys pending an explicit migration.
-					m.Selection.CodexPhaseModelAssignments = nil
-				}
-				if len(legacyModels) > 0 {
-					if m.Selection.CodexPhaseModelAssignments == nil {
-						m.Selection.CodexPhaseModelAssignments = legacyModels
-					} else {
-						for role, modelID := range legacyModels {
-							m.Selection.CodexPhaseModelAssignments[role] = modelID
-						}
-					}
-				}
-
-				if m.ModelConfigMode {
-					m.ModelConfigMode = false
-					// An empty preset selection explicitly clears stale active models.
-					// Legacy SDD model keys remain in the override until migration;
-					// Custom forwards the active role models alongside those keys.
-					phaseOverride := m.Selection.CodexPhaseModelAssignments
-					if phaseOverride == nil {
-						phaseOverride = map[string]string{} // explicit clear signal for the preset path
-					}
-					serviceTier := m.Selection.CodexServiceTier // "" is an explicit standard choice
-					m.PendingSyncOverrides = &model.SyncOverrides{
-						TargetAgents:                     []model.AgentID{model.AgentCodex},
-						CodexModelAssignments:            assignments,
-						CodexOrchestratorAssignment:      m.Selection.CodexOrchestratorAssignment,
-						ClearCodexOrchestratorAssignment: m.Selection.ClearCodexOrchestratorAssignment,
-						CodexCarrilModelAssignments:      presetCarrilModels,
-						CodexPhaseModelAssignments:       phaseOverride,
-						CodexServiceTier:                 &serviceTier,
-					}
-					m = m.withResetSyncState()
-					m.setScreen(ScreenSync)
-				} else if next, ok := m.pickerNextScreen(); ok {
-					return m, m.advanceToNextPickerScreen(next)
-				}
 			}
 			return m, nil
 		}
@@ -1836,17 +1644,6 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, nil
-}
-
-func (m Model) codexModelDiscoveryCmd(requestID uint64) tea.Cmd {
-	return func() tea.Msg {
-		catalog := discoverCodexModels(context.Background())
-		return CodexModelsDiscoveredMsg{
-			RequestID:    requestID,
-			Models:       catalog.Models,
-			Capabilities: catalog.Capabilities,
-		}
-	}
 }
 
 func (m *Model) clampAdvisoryScroll() {
@@ -2119,16 +1916,11 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			m.ModelConfigMode = true
 			m.KiroModelPicker = screens.NewKiroModelPickerStateFromAssignments(m.Selection.KiroModelAssignments)
 			m.setScreen(ScreenKiroModelPicker)
-		case 2: // Configure Codex models
-			m.ModelConfigMode = true
-			discoveryCmd := m.enterCodexModelPicker()
-			m.setScreen(ScreenCodexModelPicker)
-			return m, discoveryCmd
-		case 3: // Configure Antigravity models
+		case 2: // Configure Antigravity models
 			m.ModelConfigMode = true
 			m.AntigravityModelPicker = screens.NewAntigravityModelPickerStateFromAssignments(m.Selection.AntigravityModelAssignments)
 			m.setScreen(ScreenAntigravityModelPicker)
-		case 4: // Back
+		case 3: // Back
 			m.setScreen(ScreenWelcome)
 		}
 		return m, nil
@@ -2223,7 +2015,7 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			m.Selection.Components = componentsForPreset(options[m.Cursor], m.Selection.Persona)
 			// Enter the conditional picker chain through the single source of
 			// truth. pickerNextScreen(ScreenPreset) returns the first chain member
-			// for the current selection (Claude → Kiro → Codex);
+			// for the current selection (Claude → Kiro);
 			// applyPickerEntry initializes picker state.
 			// DependencyTree is the initial component picker for Custom and the
 			// terminal anchor for every other preset.
@@ -2278,18 +2070,6 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
-	case ScreenCodexModelPicker:
-		if m.CodexModelPicker.CustomMode == screens.CodexCustomModeNone && m.Cursor == screens.CodexModelPickerOptionCount(m.CodexModelPicker)-1 {
-			if m.ModelConfigMode {
-				m.ModelConfigMode = false
-				m.setScreen(ScreenModelConfig)
-				return m, nil
-			}
-			if prev, ok := m.pickerPreviousScreen(); ok {
-				m.applyPickerEntry(prev)
-			}
-			return m, nil
-		}
 	case ScreenCommunityTools:
 		return m.confirmCommunityTools()
 	case ScreenCommunityToolResult:
@@ -2311,7 +2091,7 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			case m.Cursor == len(allComps):
 				m.buildDependencyPlan()
 				// Advance to the next screen in the picker slice.
-				// applyPickerEntry handles Claude/Kiro/Codex-first paths correctly,
+				// applyPickerEntry handles Claude/Kiro-first paths correctly,
 				// initializing each picker's state regardless of which agent is first.
 				if next, ok := m.pickerNextScreen(); ok {
 					m.applyPickerEntry(next)
@@ -2751,13 +2531,13 @@ func (m Model) startSync(overrides *model.SyncOverrides) tea.Cmd {
 	return func() tea.Msg {
 		if detailed != nil {
 			files, actions, err := detailed(overrides)
-			return SyncDoneMsg{Files: files, ManualActions: actions, Err: err, CodexServiceTier: readPersistedCodexServiceTier()}
+			return SyncDoneMsg{Files: files, ManualActions: actions, Err: err}
 		}
 		if syncFn == nil {
 			return SyncDoneMsg{Err: fmt.Errorf("sync function not configured")}
 		}
 		files, err := syncFn(overrides)
-		return SyncDoneMsg{Files: files, Err: err, CodexServiceTier: readPersistedCodexServiceTier()}
+		return SyncDoneMsg{Files: files, Err: err}
 	}
 }
 
@@ -3321,7 +3101,7 @@ func (m Model) goBack(cmd *tea.Cmd) Model {
 	}
 
 	// ModelConfigMode: pickers reached via Model Config shortcut return to ScreenModelConfig.
-	if m.ModelConfigMode && (m.Screen == ScreenClaudeModelPicker || m.Screen == ScreenKiroModelPicker || m.Screen == ScreenCodexModelPicker || m.Screen == ScreenAntigravityModelPicker) {
+	if m.ModelConfigMode && (m.Screen == ScreenClaudeModelPicker || m.Screen == ScreenKiroModelPicker || m.Screen == ScreenAntigravityModelPicker) {
 		m.ModelConfigMode = false
 		m.setScreen(ScreenModelConfig)
 		return m
@@ -3381,7 +3161,7 @@ func (m Model) goBack(cmd *tea.Cmd) Model {
 		}
 	}
 
-	if m.Screen == ScreenCodexModelPicker || m.Screen == ScreenAntigravityModelPicker {
+	if m.Screen == ScreenAntigravityModelPicker {
 		if prev, ok := m.pickerPreviousScreen(); ok {
 			m.applyPickerEntry(prev)
 			return m
@@ -3556,8 +3336,6 @@ func (m Model) optionCount() int {
 		return screens.KiroModelPickerOptionCount(m.KiroModelPicker)
 	case ScreenAntigravityModelPicker:
 		return screens.AntigravityModelPickerOptionCount(m.AntigravityModelPicker)
-	case ScreenCodexModelPicker:
-		return screens.CodexModelPickerOptionCount(m.CodexModelPicker)
 	case ScreenCommunityTools:
 		return screens.CommunityToolsOptionCount()
 	case ScreenCommunityToolInstalling:
@@ -3827,10 +3605,6 @@ func (m Model) goBackFromCommunityTools() Model {
 		m.setScreen(ScreenAntigravityModelPicker)
 		return m
 	}
-	if m.shouldShowCodexModelPickerScreen() {
-		m.setScreen(ScreenCodexModelPicker)
-		return m
-	}
 	if m.shouldShowKiroModelPickerScreen() {
 		m.setScreen(ScreenKiroModelPicker)
 		return m
@@ -3934,8 +3708,6 @@ func detectedAgentIDs(detection system.DetectionResult) []model.AgentID {
 			selected = append(selected, model.AgentVSCodeCopilot)
 		case string(model.AgentGitHubCopilotCLI):
 			selected = append(selected, model.AgentGitHubCopilotCLI)
-		case string(model.AgentCodex):
-			selected = append(selected, model.AgentCodex)
 		case string(model.AgentAntigravity):
 			selected = append(selected, model.AgentAntigravity)
 		case string(model.AgentWindsurf):
@@ -4022,10 +3794,6 @@ func (m Model) shouldShowKiroModelPickerScreen() bool {
 	return m.ModelConfigMode
 }
 
-func (m Model) shouldShowCodexModelPickerScreen() bool {
-	return m.ModelConfigMode
-}
-
 // shouldShowAntigravityModelPickerScreen is the only phase picker kept in the
 // installer route: agy agent tiers are chosen when Antigravity is installed.
 // Configure models opens it directly instead of through this chain.
@@ -4053,9 +3821,6 @@ func (m Model) pickerFlowSlice() []Screen {
 	}
 	if m.shouldShowKiroModelPickerScreen() {
 		s = append(s, ScreenKiroModelPicker)
-	}
-	if m.shouldShowCodexModelPickerScreen() {
-		s = append(s, ScreenCodexModelPicker)
 	}
 	if m.shouldShowAntigravityModelPickerScreen() {
 		s = append(s, ScreenAntigravityModelPicker)
@@ -4107,7 +3872,7 @@ func (m *Model) advanceToNextPickerScreen(next Screen) tea.Cmd {
 // applyPickerEntry initializes the target picker's state and transitions to it.
 // This is the single place that sets up picker-specific state (model selections,
 // presets) before calling setScreen. It handles every target a caller may
-// navigate to, including Kiro-first and Codex-first custom paths where Claude is
+// navigate to, including the Kiro-first custom path where Claude is
 // absent and navigation comes directly from ScreenDependencyTree.
 func (m *Model) applyPickerEntry(next Screen) tea.Cmd {
 	var discoveryCmd tea.Cmd
@@ -4120,8 +3885,6 @@ func (m *Model) applyPickerEntry(next Screen) tea.Cmd {
 		m.KiroModelPicker = screens.NewKiroModelPickerStateFromAssignments(m.Selection.KiroModelAssignments)
 	case ScreenAntigravityModelPicker:
 		m.AntigravityModelPicker = screens.NewAntigravityModelPickerStateFromAssignments(m.Selection.AntigravityModelAssignments)
-	case ScreenCodexModelPicker:
-		discoveryCmd = m.enterCodexModelPicker()
 	}
 	m.setScreen(next)
 	return discoveryCmd
@@ -4172,7 +3935,6 @@ func detectAgentBuilderEngines() []model.AgentID {
 	candidateIDs := []model.AgentID{
 		model.AgentClaudeCode,
 		model.AgentGeminiCLI,
-		model.AgentCodex,
 	}
 	var available []model.AgentID
 	for _, id := range candidateIDs {
@@ -4294,8 +4056,6 @@ func agentBuilderSkillsDirIn(home string, agentID model.AgentID) (string, bool) 
 		return filepath.Join(home, ".claude", "skills"), true
 	case model.AgentGeminiCLI:
 		return filepath.Join(home, ".gemini", "skills"), true
-	case model.AgentCodex:
-		return filepath.Join(system.CodexConfigDir(home), "skills"), true
 	case model.AgentKimi:
 		if info, err := osStatPathFn(filepath.Join(home, ".kimi-code")); err != nil {
 			if !os.IsNotExist(err) {
@@ -4376,15 +4136,6 @@ func (m Model) startInstallation() (tea.Model, tea.Cmd) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
 		_ = ctx // timeout enforced; Install itself is synchronous
-
-		// Validate before any adapter writes, including earlier non-Codex targets.
-		for _, adapter := range adapters {
-			if adapter.AgentID == model.AgentCodex {
-				if err := system.ValidateCodexHome(homeDir()); err != nil {
-					return AgentBuilderInstallDoneMsg{Err: err}
-				}
-			}
-		}
 
 		// Resolve agent name, applying conflict suffix if needed.
 		installAgent := agent

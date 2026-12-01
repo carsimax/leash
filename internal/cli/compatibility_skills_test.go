@@ -659,7 +659,7 @@ func (failingCompatibilityStep) ID() string { return "test:fail-after-refresh" }
 func (failingCompatibilityStep) Run() error { return errors.New("injected failure") }
 
 func TestStagePlansRefreshCompatibilitySkillsOncePerOperation(t *testing.T) {
-	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode, model.AgentCodex}, Components: []model.ComponentID{model.ComponentSkills, model.ComponentSDD}, Skills: []model.SkillID{model.SkillGoTesting}}
+	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI}, Components: []model.ComponentID{model.ComponentSkills, model.ComponentSDD}, Skills: []model.SkillID{model.SkillGoTesting}}
 	resolved := planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: selection.Components}
 	plans := []pipeline.StagePlan{
 		(&installRuntime{selection: selection, resolved: resolved, state: &runtimeState{}}).stagePlan(),

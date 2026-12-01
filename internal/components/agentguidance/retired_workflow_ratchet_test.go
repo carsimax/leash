@@ -43,8 +43,6 @@ func TestRenderedGuidanceHasNoRetiredWorkflowReferences(t *testing.T) {
 			for _, capability := range []string{"", "small"} {
 				options := agentguidance.RoutingOptions{
 					OrchestratorCapability: capability,
-					// Upgraded Codex installs still carry legacy carril keys.
-					CodexCarrilModelAssignments: map[string]string{"sdd-cheap": "gpt-cheap", "sdd-mid": "gpt-mid", "sdd-strong": "gpt-strong"},
 				}
 				home := t.TempDir()
 				routing, err := agentguidance.InjectRoutingWithOptions(home, agent.ID, options)

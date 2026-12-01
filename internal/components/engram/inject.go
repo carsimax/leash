@@ -12,23 +12,15 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/BurntSushi/toml"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 type InjectionResult struct {
 	Changed bool
 	Files   []string
-	// CodexServiceTier is non-nil only when this injection wrote a new Codex
-	// service_tier or retired the managed one; it is the tier Gentle AI owns
-	// afterwards ("" = none). Callers record it as the managed tier; nil keeps
-	// the previously recorded value.
-	CodexServiceTier *string
 }
 
 // bootstrapper is an optional adapter capability: if an adapter implements
@@ -165,30 +157,6 @@ func vsCodeEngramOverlayJSON(cmd string) []byte {
 // InjectOptions carries optional configuration for an Inject call.
 // Zero value is always safe — all fields have documented defaults.
 type InjectOptions struct {
-	// CodexMultiAgent is retained for source compatibility with older callers.
-	// Codex now uses agents.enabled; the zero value must not disable existing
-	// installations, so this legacy option no longer changes config.toml.
-	CodexMultiAgent bool
-
-	// CodexOrchestratorAssignment updates top-level model settings when non-nil.
-	// nil preserves the user's existing main-session configuration.
-	CodexOrchestratorAssignment *model.CodexOrchestratorAssignment
-
-	// CodexServiceTier writes the top-level service_tier when it is a new,
-	// non-empty selection (different from CodexManagedServiceTier).
-	CodexServiceTier string
-	// CodexManagedServiceTier is the service_tier Gentle AI previously wrote.
-	// With no CodexServiceTier selected it is removed only while config.toml
-	// still holds exactly that value; any other user value is left untouched.
-	CodexManagedServiceTier string
-
-	// CodexCarrilModelAssignments retains saved model choices for ODD workers.
-	// Existing legacy carril keys remain readable, but no SDD profiles are written.
-	CodexCarrilModelAssignments map[string]string
-
-	// CodexModelAssignments retains saved effort choices for ODD/RDD routing.
-	CodexModelAssignments map[string]model.CodexEffort
-
 	// Version carries the raw installed engram binary version string (e.g.
 	// "engram 1.18.0"), as returned by VerifyVersion(). It feeds the
 	// Decision 1 version-gate: the Claude Code CLAUDE.md section only
@@ -738,11 +706,6 @@ func injectAntigravityOwnership(configHomeDir, settingsPath, mcpPath string) (bo
 }
 
 func injectWithOptions(configHomeDir, promptDir string, adapter agents.Adapter, opts InjectOptions, userScope bool) (InjectionResult, error) {
-	if adapter.Agent() == model.AgentCodex {
-		if err := system.ValidateCodexHome(configHomeDir); err != nil {
-			return InjectionResult{}, err
-		}
-	}
 	if !adapter.SupportsMCP() {
 		return InjectionResult{}, nil
 	}
@@ -752,7 +715,6 @@ func injectWithOptions(configHomeDir, promptDir string, adapter agents.Adapter, 
 
 	files := make([]string, 0, 2)
 	changed := false
-	var codexServiceTier *string
 
 	// 1. Write MCP server config using the adapter's strategy.
 	switch adapter.MCPStrategy() {
@@ -852,99 +814,6 @@ func injectWithOptions(configHomeDir, promptDir string, adapter agents.Adapter, 
 		changed = changed || yamlWrite.Changed
 		files = append(files, configPath)
 
-	case model.StrategyTOMLFile:
-		// Codex: upsert [mcp_servers.engram] block and instruction-file keys
-		// in ~/.codex/config.toml, then write instruction files.
-		// All TOML mutations are composed in a single pass before writing to
-		// ensure idempotency (no intermediate states that differ on re-run).
-		configPath := adapter.MCPConfigPath(configHomeDir, "engram")
-		if configPath == "" {
-			break
-		}
-		runtimeErr := codex.ValidateGPT56Runtime()
-		if runtimeErr != nil && !codex.IsGPT56RuntimeUnavailable(runtimeErr) {
-			return InjectionResult{}, runtimeErr
-		}
-
-		// Determine instruction file paths before mutating the config.
-		instructionsPath, compactPath, instructionsChanged, instructionFiles, instrErr := writeCodexInstructionFiles(configHomeDir)
-		if instrErr != nil {
-			return InjectionResult{}, instrErr
-		}
-		changed = changed || instructionsChanged
-		files = append(files, instructionFiles...)
-
-		// Read existing config and apply all mutations in a single pass.
-		//
-		// Mutation order (matters for idempotency):
-		//   1. Migrate the retired [features].multi_agent key to the current
-		//      [agents].enabled key, then upsert the [agents] limits. These are
-		//      applied FIRST so that the section headers are present before
-		//      UpsertTopLevelTOMLString and UpsertCodexEngramBlock run. When
-		//      the sections already exist, their keys are replaced in place.
-		//   2. UpsertTopLevelTOMLString for instruction-file keys — places
-		//      top-level keys before the first [section] header (i.e., before
-		//      the first table). Running model→experimental in this order is
-		//      self-correcting on re-runs (the pair of calls always produces
-		//      the same final ordering).
-		//   3. UpsertCodexEngramBlock — strips the [mcp_servers.engram] block
-		//      and re-appends it at EOF on every call. Running last ensures
-		//      engram always ends up at the bottom of the file. On re-runs,
-		//      UpsertCodexEngramBlock stops at the next section header after
-		//      engram on disk, so [features] and [agents] are preserved above
-		//      engram — the stable layout is:
-		//        model_instructions_file / experimental_compact_prompt_file
-		//        [features] / [agents]
-		//        [mcp_servers.engram]
-		existing, err := readFileOrEmpty(configPath)
-		if err != nil {
-			return InjectionResult{}, err
-		}
-
-		// Step 1 — current multi-agent ODD delegation keys ([agents]). Remove the
-		// deprecated V1 feature key on every sync. A legacy false value migrates
-		// to agents.enabled=false only when the user has not already set the
-		// current key. Fresh installs use the current default-on switch. The V2
-		// feature key, when present, is an explicit user choice and is untouched.
-		withAgents := migrateCodexMultiAgentConfig(existing)
-		withMaxThreads := upsertCodexTableKeyBeforeMCPServers(withAgents, "agents", "max_threads", "4")
-		withMaxDepth := upsertCodexTableKeyBeforeMCPServers(withMaxThreads, "agents", "max_depth", "2")
-
-		// Step 2 — top-level instruction-file keys (before the first section header).
-		withInstr := filemerge.UpsertTopLevelTOMLString(withMaxDepth, "model_instructions_file", instructionsPath)
-		withCompact := filemerge.UpsertTopLevelTOMLString(withInstr, "experimental_compact_prompt_file", compactPath)
-		if opts.CodexOrchestratorAssignment != nil {
-			withCompact = filemerge.UpsertTopLevelTOMLString(withCompact, "model", opts.CodexOrchestratorAssignment.Model)
-			withCompact = filemerge.UpsertTopLevelTOMLString(withCompact, "model_reasoning_effort", string(opts.CodexOrchestratorAssignment.Effort))
-		}
-		// Invalid tiers are dropped, and an unchanged selection leaves
-		// service_tier exactly as the user keeps it.
-		desiredTier, managedTier := validServiceTier(opts.CodexServiceTier), validServiceTier(opts.CodexManagedServiceTier)
-		var changedTier *string
-		if desiredTier != managedTier {
-			if desiredTier != "" {
-				withCompact = filemerge.UpsertTopLevelTOMLString(withCompact, "service_tier", desiredTier)
-			} else if line, ok := rootCodexServiceTierLine(withCompact, managedTier); ok {
-				lines := strings.Split(withCompact, "\n")
-				withCompact = strings.Join(append(lines[:line], lines[line+1:]...), "\n")
-			}
-			changedTier = &desiredTier
-		}
-
-		// Step 3 — [mcp_servers.engram] block (always last; strip+re-append at EOF).
-		engramCmd := stableEngramCommandForMergedConfig(configPath, adapter.Agent())
-		withMCP := filemerge.UpsertCodexEngramBlock(withCompact, engramCmd)
-
-		tomlWrite, err := filemerge.WriteFileAtomic(configPath, []byte(withMCP), 0o644)
-		if err != nil {
-			return InjectionResult{}, err
-		}
-		changed = changed || tomlWrite.Changed
-		files = append(files, configPath)
-		codexServiceTier = changedTier
-
-		// Retired SDD-only profile files, including user-customized copies, are
-		// deliberately neither created nor modified by Engram injection.
 	}
 
 	// 2. Inject Engram memory protocol into system prompt (if supported).
@@ -1008,133 +877,7 @@ func injectWithOptions(configHomeDir, promptDir string, adapter agents.Adapter, 
 		}
 	}
 
-	return InjectionResult{Changed: changed, Files: files, CodexServiceTier: codexServiceTier}, nil
-}
-
-// migrateCodexMultiAgentConfig removes the retired V1 feature switch and
-// establishes the current agents.enabled switch without overriding an explicit
-// modern value. The narrow bool read intentionally accepts only the simple TOML
-// assignment shape that Codex and older gentle-ai versions wrote; ambiguous or
-// malformed legacy values are not reinterpreted as an opt-out.
-func migrateCodexMultiAgentConfig(content string) string {
-	hasModernValue := codexTOMLTableHasKey(content, "agents", "enabled")
-	legacyValue, hasValidLegacyValue := codexTOMLTableBool(content, "features", "multi_agent")
-
-	updated := filemerge.RemoveTOMLTableKeys(content, "features", []string{"multi_agent"})
-	if hasModernValue {
-		return updated
-	}
-
-	desired := "true"
-	if hasValidLegacyValue && !legacyValue {
-		desired = "false"
-	}
-	return upsertCodexTableKeyBeforeMCPServers(updated, "agents", "enabled", desired)
-}
-
-func codexTOMLTableHasKey(content, section, key string) bool {
-	var decoded map[string]any
-	if _, err := toml.Decode(content, &decoded); err == nil {
-		table, ok := decoded[section].(map[string]any)
-		if !ok {
-			return false
-		}
-		_, ok = table[key]
-		return ok
-	}
-
-	// Keep the narrow string fallback for malformed user configuration. It
-	// preserves the explicit simple-key form that older injection already
-	// recognized instead of silently overwriting it while Codex diagnoses the
-	// surrounding parse error.
-	normalized := filemerge.RemoveTOMLTableKeys(content, section, nil)
-	withoutKey := filemerge.RemoveTOMLTableKeys(content, section, []string{key})
-	return normalized != withoutKey
-}
-
-// codexTOMLTableBool reads only a unique, bare boolean assignment from one
-// table. It reuses the shared multiline-string scanner so examples embedded in
-// developer instructions are never mistaken for configuration.
-func codexTOMLTableBool(content, section, key string) (bool, bool) {
-	content = strings.ReplaceAll(content, "\r\n", "\n")
-	header := "[" + section + "]"
-	inSection := false
-	found := false
-	value := false
-	var multiline byte
-
-	for _, line := range strings.Split(content, "\n") {
-		wasInString := multiline != 0
-		multiline = filemerge.ScanTOMLMultilineString(line, multiline)
-		if wasInString {
-			continue
-		}
-
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]") {
-			inSection = trimmed == header
-			continue
-		}
-		if !inSection || !(strings.HasPrefix(trimmed, key+" ") || strings.HasPrefix(trimmed, key+"=")) {
-			continue
-		}
-		if found {
-			return false, false
-		}
-		assignment := strings.TrimSpace(strings.TrimPrefix(trimmed, key))
-		if !strings.HasPrefix(assignment, "=") {
-			return false, false
-		}
-		raw := strings.TrimSpace(strings.TrimPrefix(assignment, "="))
-		if comment := strings.IndexByte(raw, '#'); comment >= 0 {
-			raw = strings.TrimSpace(raw[:comment])
-		}
-		switch raw {
-		case "true":
-			value = true
-		case "false":
-			value = false
-		default:
-			return false, false
-		}
-		found = true
-	}
-
-	return value, found
-}
-
-// upsertCodexTableKeyBeforeMCPServers behaves like filemerge.UpsertTOMLTableKey,
-// except that a missing table is created before the first [mcp_servers.*]
-// table instead of at EOF. Context7 and Engram both strip and re-append their
-// MCP block at EOF, so MCP servers must stay contiguous at the end of the file:
-// a table appended after an existing MCP block would be reordered by the next
-// Context7 upsert, and install and sync would never produce the same bytes.
-func upsertCodexTableKeyBeforeMCPServers(content, section, key, rawValue string) string {
-	content = strings.ReplaceAll(content, "\r\n", "\n")
-	lines := strings.Split(content, "\n")
-	firstMCP := -1
-	// Table headers are only recognized outside TOML multiline strings, so a
-	// developer_instructions value that mentions "[mcp_servers.x]" is text.
-	var multiline byte
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		inString := multiline != 0
-		multiline = filemerge.ScanTOMLMultilineString(line, multiline)
-		if inString {
-			continue
-		}
-		if trimmed == "["+section+"]" {
-			return filemerge.UpsertTOMLTableKey(content, section, key, rawValue)
-		}
-		if firstMCP < 0 && strings.HasPrefix(trimmed, "[mcp_servers.") {
-			firstMCP = i
-		}
-	}
-	if firstMCP < 0 {
-		return filemerge.UpsertTOMLTableKey(content, section, key, rawValue)
-	}
-	head := filemerge.UpsertTOMLTableKey(strings.Join(lines[:firstMCP], "\n"), section, key, rawValue)
-	return head + "\n" + strings.Join(lines[firstMCP:], "\n")
+	return InjectionResult{Changed: changed, Files: files}, nil
 }
 
 func injectClaudeUserConfig(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
@@ -1205,33 +948,6 @@ func validateOpenClawWorkspacePath(workspaceDir string, adapter agents.Adapter) 
 		return fmt.Errorf("openclaw workspace path is required for workspace-first injection")
 	}
 	return nil
-}
-
-// writeCodexInstructionFiles writes the Engram memory protocol and compact prompt
-// files to the resolved Codex home (honoring CODEX_HOME when the supplied home
-// is the real user home — issue #5031) and returns their paths and write results.
-func writeCodexInstructionFiles(homeDir string) (instructionsPath, compactPath string, changed bool, files []string, err error) {
-	codexDir := system.CodexConfigDir(homeDir)
-	instructionsPath = filepath.Join(codexDir, "engram-instructions.md")
-	compactPath = filepath.Join(codexDir, "engram-compact-prompt.md")
-
-	instrContent := codexInstructions()
-	instrWrite, err := filemerge.WriteFileAtomic(instructionsPath, []byte(instrContent), 0o644)
-	if err != nil {
-		return "", "", false, nil, fmt.Errorf("write codex engram-instructions.md: %w", err)
-	}
-	changed = instrWrite.Changed
-	files = append(files, instructionsPath)
-
-	compactContent := codexCompact()
-	compactWrite, err := filemerge.WriteFileAtomic(compactPath, []byte(compactContent), 0o644)
-	if err != nil {
-		return "", "", false, nil, fmt.Errorf("write codex engram-compact-prompt.md: %w", err)
-	}
-	changed = changed || compactWrite.Changed
-	files = append(files, compactPath)
-
-	return instructionsPath, compactPath, changed, files, nil
 }
 
 func mergeJSONFile(path string, overlay []byte) (filemerge.WriteResult, error) {
@@ -1424,7 +1140,7 @@ func executableFromCommandValue(command any) (string, bool) {
 
 func isStandardAgent(id model.AgentID) bool {
 	switch id {
-	case model.AgentQwenCode, model.AgentCodex, model.AgentGeminiCLI, model.AgentAntigravity, model.AgentClaudeCode, model.AgentOpenClaw, model.AgentHermes:
+	case model.AgentQwenCode, model.AgentGeminiCLI, model.AgentAntigravity, model.AgentClaudeCode, model.AgentOpenClaw, model.AgentHermes:
 		return true
 	default:
 		return false
@@ -1696,35 +1412,4 @@ func removeManagedAntigravityGlobalEngram(path string) (bool, []string, error) {
 		return false, nil, fmt.Errorf("rewrite Antigravity global MCP config %q: %w", path, err)
 	}
 	return writeResult.Changed, []string{path}, nil
-}
-
-func validServiceTier(tier string) string {
-	if !model.ValidCodexServiceTier(tier) {
-		return ""
-	}
-	return tier
-}
-
-// rootCodexServiceTierLine finds the root-scope line that is byte-for-byte the
-// service_tier assignment Gentle AI writes for tier. Lines inside multiline
-// strings are content, not assignments, and never match.
-func rootCodexServiceTierLine(content, tier string) (int, bool) {
-	if tier == "" {
-		return 0, false
-	}
-	want := fmt.Sprintf("service_tier = %q", tier)
-	var multilineQuote byte
-	for i, line := range strings.Split(content, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if multilineQuote == 0 {
-			if strings.HasPrefix(trimmed, "[") {
-				return 0, false
-			}
-			if trimmed == want {
-				return i, true
-			}
-		}
-		multilineQuote = filemerge.ScanTOMLMultilineString(line, multilineQuote)
-	}
-	return 0, false
 }

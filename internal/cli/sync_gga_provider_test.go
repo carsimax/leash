@@ -112,7 +112,7 @@ func TestSyncGGAProviderPreserved(t *testing.T) {
 	setSyncTestHome(t, home)
 	t.Setenv("APPDATA", filepath.Join(home, "roaming"))
 	// Seed using the very same Inject implementation called by installation.
-	if _, err := gga.Inject(home, []model.AgentID{model.AgentCodex}); err != nil {
+	if _, err := gga.Inject(home, []model.AgentID{model.AgentGeminiCLI}); err != nil {
 		t.Fatal(err)
 	}
 	selection := model.Selection{Agents: []model.AgentID{model.AgentCursor, model.AgentClaudeCode}, Components: []model.ComponentID{model.ComponentGGA}}
@@ -124,7 +124,7 @@ func TestSyncGGAProviderPreserved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(content), `PROVIDER="codex"`) {
+	if !strings.Contains(string(content), `PROVIDER="gemini"`) {
 		t.Fatalf("shared install/sync provider overwritten: %s", content)
 	}
 	for _, changed := range result.ChangedFiles {

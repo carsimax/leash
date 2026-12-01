@@ -253,8 +253,6 @@ func defaultAgentsFromDetection(detection system.DetectionResult) []model.AgentI
 			agents = append(agents, model.AgentVSCodeCopilot)
 		case string(model.AgentGitHubCopilotCLI):
 			agents = append(agents, model.AgentGitHubCopilotCLI)
-		case string(model.AgentCodex):
-			agents = append(agents, model.AgentCodex)
 		case string(model.AgentAntigravity):
 			agents = append(agents, model.AgentAntigravity)
 		case string(model.AgentWindsurf):

@@ -68,23 +68,14 @@ type orchestratorModuleBundle struct {
 // core and on-demand modules referenced under moduleDir, a user-global
 // directory reference such as "~/.claude/gentle-ai/orchestrator".
 func buildOrchestratorModules(agent model.AgentID, source ReviewContractSource, moduleDir string) (orchestratorModuleBundle, error) {
-	if agent != model.AgentClaudeCode && agent != model.AgentCodex {
+	if agent != model.AgentClaudeCode {
 		return orchestratorModuleBundle{}, fmt.Errorf("build orchestrator modules for %q: %w", agent, errOrchestratorModulesUnsupported)
 	}
 	annotated, err := renderOrchestrator(agent, source, "", true)
 	if err != nil {
 		return orchestratorModuleBundle{}, err
 	}
-	specs := orchestratorFragmentSpecs
-	if agent == model.AgentCodex {
-		// Codex embeds the shared routing section but not Claude's separate
-		// Skill Registry Protocol section. Split the same shared fragments that
-		// are actually part of its public render; reconstruction remains exact.
-		specs = slices.DeleteFunc(slices.Clone(specs), func(spec orchestratorFragmentSpec) bool {
-			return spec.id == "skills.registry"
-		})
-	}
-	return splitOrchestratorModules(annotated, specs, moduleDir)
+	return splitOrchestratorModules(annotated, orchestratorFragmentSpecs, moduleDir)
 }
 
 // validateOrchestratorModuleDir accepts only a home-relative or absolute

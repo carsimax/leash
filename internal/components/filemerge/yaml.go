@@ -257,7 +257,7 @@ func normalizeYAMLScalar(s string) string {
 
 // UpsertHermesEngramBlock is a thin convenience wrapper that upserts the canonical
 // engram MCP server block (command=engramCmd, args=["mcp","--tools=agent"], no env).
-// Falls back to "engram" when engramCmd is empty. Mirrors UpsertCodexEngramBlock.
+// Falls back to "engram" when engramCmd is empty.
 func UpsertHermesEngramBlock(content, engramCmd string) string {
 	if engramCmd == "" {
 		engramCmd = "engram"

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -309,7 +310,7 @@ func TestRuntimeStorageDelivery(t *testing.T) {
 	if stored != 1 || duplicate != 7 {
 		t.Fatalf("stored=%d duplicate=%d", stored, duplicate)
 	}
-	ev.Host = "codex"
+	ev.Rows[0].Responses = json.RawMessage("7")
 	if _, err := s.InsertRuntimeEvent(ctx, ev, now); !errors.Is(err, ErrRuntimeConflict) {
 		t.Fatalf("conflict: %v", err)
 	}

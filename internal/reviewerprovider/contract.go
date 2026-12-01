@@ -122,15 +122,6 @@ const SeverityRules = "Severity rules. A BLOCKER or CRITICAL finding must be cau
 	"Falling outside the scope the request names, or behaving differently only for input, state, or features the baseline did not support, is not harm by itself and is at most WARNING unless the finding also shows a concrete violation of the requested behavior or a regression on input or state that was valid at the baseline. " +
 	"An unrequested change that breaks valid baseline behavior is a regression even when nothing prohibited it, and a change the request asked for is not a regression merely because its results differ from the baseline."
 
-// RefuterProbeIsolated reports whether the runtime's compiled adapter can run
-// the S11 refuter probe in isolation: a fresh copy of the candidate tree under
-// the system temp dir, writes confined to it, and no network. Only Codex's
-// workspace-write sandbox gives all three. Claude has no network isolation once
-// tools are enabled, so it stays no-probe.
-func RefuterProbeIsolated(agent model.AgentID) bool {
-	return agent == model.AgentCodex
-}
-
 // RefuterProbeUnavailableNote is the proof_refs entry Go adds to every refuter
 // result admitted from a runtime that could not probe, so the receipt states
 // that no command ran instead of leaving the reader to guess.
@@ -142,15 +133,9 @@ func RefuterProbeUnavailableNote(agent model.AgentID) string {
 	return "probe unavailable on " + name
 }
 
-// RefuterProbeInstruction is the runtime-conditional paragraph appended to the
-// refuter prompt. It offers the probe only where RefuterProbeIsolated holds.
+// RefuterProbeInstruction is the paragraph appended to the refuter prompt: no
+// runtime can isolate a reproducing command, so the refuter probes nothing.
 func RefuterProbeInstruction(agent model.AgentID) string {
-	if RefuterProbeIsolated(agent) {
-		return "Probe. You run in a scratch copy of the frozen candidate tree, created under the system temp dir and removed after you return; it is not the user's workspace. " +
-			"You may run one reproducing command per claim in that scratch copy to confirm or drop the claim. " +
-			"No network and no installs: use only tools and dependencies already present, and write only inside the scratch copy. " +
-			"For every claim you probe, cite the exact command and its observed output in proof_refs; if the command cannot run, say so there and decide from the supplied evidence."
-	}
 	return "Probe unavailable. This runtime cannot isolate a reproducing command, so run no command and decide every claim from the supplied evidence. " +
 		"Go records \"" + RefuterProbeUnavailableNote(agent) + "\" in the proof_refs of every result."
 }

@@ -27,7 +27,7 @@ func reviewProviderAdapter(role string, agent model.AgentID, lens ...string) (re
 	if err != nil {
 		return nil, err
 	}
-	if agent != model.AgentClaudeCode && agent != model.AgentCodex {
+	if agent != model.AgentClaudeCode {
 		return adapter, nil
 	}
 	key := ""
@@ -51,31 +51,7 @@ func reviewProviderAdapter(role string, agent model.AgentID, lens ...string) (re
 		claude.Model = assignment.Model
 		claude.Effort = assignment.Effort
 	}
-	if codex, ok := adapter.(*reviewerprovider.CodexAdapter); ok {
-		codex.Model = savedCodexReviewModel(key)
-	}
 	return adapter, nil
-}
-
-// savedCodexReviewModel uses only explicit, syntactically valid role assignments.
-// Absent or malformed state leaves the isolated CLI's native model default intact.
-func savedCodexReviewModel(role string) string {
-	if role == "" {
-		return ""
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	installed, err := state.Read(home)
-	if err != nil {
-		return ""
-	}
-	id := installed.CodexPhaseModelAssignments["rdd-"+role]
-	if model.ValidCodexReviewModel(id) {
-		return id
-	}
-	return ""
 }
 
 // savedClaudeReviewAssignment never replaces the native transport's defaults
@@ -116,8 +92,6 @@ var reviewProviderAdapterFor = func(contract reviewerprovider.Contract, agent mo
 	switch agent {
 	case model.AgentClaudeCode:
 		return reviewerprovider.NewClaudeAdapter(), nil
-	case model.AgentCodex:
-		return reviewerprovider.NewCodexAdapter(), nil
 	default:
 		return nil, fmt.Errorf("reviewer provider runtime %q has no registered adapter", agent) // refusal:by-design world-action: immutable reviewer execution requires a compiled adapter binding
 	}

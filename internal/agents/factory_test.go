@@ -45,7 +45,6 @@ func TestDefaultRegistrySupportedAgentsMatchesFactoryAgents(t *testing.T) {
 	want := []model.AgentID{
 		model.AgentAntigravity,
 		model.AgentClaudeCode,
-		model.AgentCodex,
 		model.AgentConductor,
 		model.AgentCursor,
 		model.AgentGeminiCLI,

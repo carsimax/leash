@@ -160,7 +160,7 @@ func TestRuntimeHandleEvents(t *testing.T) {
 	}{
 		{"stored", valid, 200, "stored"},
 		{"canonical duplicate", strings.ReplaceAll(valid, `"sum_ms":1.25`, `"sum_ms":125e-2`), 200, "duplicate"},
-		{"changed", strings.Replace(valid, `"host":"claude-code"`, `"host":"codex"`, 1), 409, ""},
+		{"changed", strings.Replace(valid, `"responses":6`, `"responses":7`, 1), 409, ""},
 		{"invalid", `{"path":"/private/canary"}`, 400, ""},
 		{"oversize", strings.Repeat(" ", 16385), 413, ""},
 	} {

@@ -49,8 +49,8 @@ func TestAuthorizeReviewTransportCapabilityMatrix(t *testing.T) {
 			return manifest, nil
 		}
 		defer func() { reviewTransportCapabilityForAgent = previous }()
-		if err := authorizeReviewTransportCapability(string(model.AgentCodex)); err == nil {
-			t.Fatal("authorizeReviewTransportCapability(codex) with a dormant transport claim = nil, want an absent-claim refusal")
+		if err := authorizeReviewTransportCapability(string(model.AgentClaudeCode)); err == nil {
+			t.Fatal("authorizeReviewTransportCapability(claude) with a dormant transport claim = nil, want an absent-claim refusal")
 		}
 	})
 	t.Run("unrecognised claim fails closed", func(t *testing.T) {
@@ -75,8 +75,8 @@ func TestAuthorizeReviewTransportCapabilityMatrix(t *testing.T) {
 			return manifest, nil
 		}
 		defer func() { reviewTransportCapabilityForAgent = previous }()
-		if err := authorizeReviewTransportCapability(string(model.AgentCodex)); err == nil {
-			t.Fatal("authorizeReviewTransportCapability(codex) with a self-inconsistent injected manifest = nil, want a refusal")
+		if err := authorizeReviewTransportCapability(string(model.AgentCursor)); err == nil {
+			t.Fatal("authorizeReviewTransportCapability(cursor) with a self-inconsistent injected manifest = nil, want a refusal")
 		}
 	})
 }

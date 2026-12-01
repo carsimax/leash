@@ -10,85 +10,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// Only the value of an exact `model = "..."` or `model_reasoning_effort =
-// "..."` line is what the profile writer substituted; everything else is
-// compared byte for byte.
-func TestNormalizeCodexProfileErasesOnlySubstitutedValues(t *testing.T) {
-	for _, tc := range []struct{ a, b string }{
-		{"model = \"gpt-6-sol\"\n\nmodel_reasoning_effort = \"medium\"\n", "model = \"custom \\\"x\\\"\"\n\nmodel_reasoning_effort = \"xhigh\"\n"},
-		{"model_reasoning_effort = \"xhigh\"\n", "model_reasoning_effort = \"low\"\n"},
-	} {
-		if NormalizeCodexProfile(tc.a) != NormalizeCodexProfile(tc.b) {
-			t.Errorf("renders %q and %q normalize differently", tc.a, tc.b)
-		}
-	}
-	for _, edited := range []string{
-		"model = \"gpt-6-sol\"\nmodel_reasoning_effort = \"medium\"\n",
-		"model = \"gpt-6-sol\"\n\nmodel_reasoning_effort = \"medium\"\nservice_tier = \"fast\"\n",
-		"model = \"gpt-6-sol\" # mine\n\nmodel_reasoning_effort = \"medium\"\n",
-		"model = \"gpt-6-sol\"\r\n\r\nmodel_reasoning_effort = \"medium\"\r\n",
-		"model = 'gpt-6-sol'\n\nmodel_reasoning_effort = \"medium\"\n",
-	} {
-		if NormalizeCodexProfile(edited) == NormalizeCodexProfile("model = \"gpt-6-sol\"\n\nmodel_reasoning_effort = \"medium\"\n") {
-			t.Errorf("edited profile %q normalizes to a render", edited)
-		}
-	}
-}
-
-// The Codex profiles and the Kimi SDD module join the one retired SDD asset
-// inventory, so install, sync, and every snapshot list the same paths.
-func TestRetiredSDDAssetInventoryListsCodexProfilesAndKimiModule(t *testing.T) {
-	dirs := SDDAssetDirs{CodexHome: "codex", KimiHome: "kimi"}
-	paths := inventoryPaths(model.AgentCodex, dirs)
-	for _, want := range []string{
-		filepath.Join("codex", "sdd-cheap.config.toml"),
-		filepath.Join("codex", "sdd-mid.config.toml"),
-		filepath.Join("codex", "sdd-strong.config.toml"),
-		filepath.Join("kimi", "sdd-orchestrator.md"),
-	} {
-		if !slices.Contains(paths, want) {
-			t.Errorf("inventory omits %s: %v", want, paths)
-		}
-	}
-	if len(paths) != 4 {
-		t.Errorf("inventory = %v, want only the profiles and the module", paths)
-	}
-}
-
-func TestRetireSDDAssetsRemovesOwnedCodexProfilesAndKimiModule(t *testing.T) {
-	root := t.TempDir()
-	dirs := SDDAssetDirs{CodexHome: filepath.Join(root, ".codex"), KimiHome: filepath.Join(root, ".kimi")}
-	strong := filepath.Join(dirs.CodexHome, "sdd-strong.config.toml")
-	mid := filepath.Join(dirs.CodexHome, "sdd-mid.config.toml")
-	cheap := filepath.Join(dirs.CodexHome, "sdd-cheap.config.toml")
-	module := filepath.Join(dirs.KimiHome, "sdd-orchestrator.md")
-	writeFixture(t, strong, releasedFixture(t, "v3.7.0", "codex-sdd-strong.config.toml"))
-	// A user's model choice is what the writer substituted, not authorship.
-	writeFixture(t, mid, []byte("model = \"my-own-model\"\n\nmodel_reasoning_effort = \"xhigh\"\n"))
-	// v1.36.0 to v1.38.0 wrote only the effort.
-	writeFixture(t, cheap, releasedFixture(t, "v1.36.0", "codex-sdd-strong.config.toml"))
-	writeFixture(t, module, releasedFixture(t, "v3.7.0", "kimi-sdd-orchestrator.md"))
-	config := filepath.Join(dirs.CodexHome, "config.toml")
-	writeFixture(t, config, []byte("model = \"gpt-6-sol\"\n"))
-
-	res, err := RetireSDDAssets(model.AgentCodex, dirs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{cheap, mid, strong, module}
-	slices.Sort(want)
-	if !slices.Equal(res.Removed, want) || len(res.Preserved) != 0 {
-		t.Fatalf("result = %+v, want removed %v", res, want)
-	}
-	if _, err := os.Stat(config); err != nil {
-		t.Errorf("Codex config.toml was touched: %v", err)
-	}
-	again, err := RetireSDDAssets(model.AgentCodex, dirs)
-	if err != nil || len(again.Removed) != 0 || len(again.Preserved) != 0 {
-		t.Fatalf("second retirement = %+v, %v", again, err)
-	}
-}
-
 // Every release's Kimi module is owned: the v1.21.0 to v1.46.0 verbatim asset
 // and the later renders.
 func TestOwnsRetiredKimiModuleAcrossReleases(t *testing.T) {
@@ -103,56 +24,6 @@ func TestOwnsRetiredKimiModuleAcrossReleases(t *testing.T) {
 		}
 	}
 }
-
-func TestRetireSDDAssetsPreservesUserCodexProfilesAndKimiModule(t *testing.T) {
-	root := t.TempDir()
-	dirs := SDDAssetDirs{CodexHome: filepath.Join(root, ".codex"), KimiHome: filepath.Join(root, ".kimi")}
-	profile := filepath.Join(dirs.CodexHome, "sdd-strong.config.toml")
-	module := filepath.Join(dirs.KimiHome, "sdd-orchestrator.md")
-	writeFixture(t, profile, []byte("user-content\n"))
-	writeFixture(t, module, []byte("# my orchestrator\n"))
-	linkedTarget := filepath.Join(root, "dotfiles", "sdd-mid.config.toml")
-	writeFixture(t, linkedTarget, releasedFixture(t, "v3.7.0", "codex-sdd-strong.config.toml"))
-	linked := filepath.Join(dirs.CodexHome, "sdd-mid.config.toml")
-	if err := os.Symlink(linkedTarget, linked); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
-	}
-
-	res, err := RetireSDDAssets(model.AgentCodex, dirs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{linked, profile, module}
-	slices.Sort(want)
-	if len(res.Removed) != 0 || !slices.Equal(res.Preserved, want) {
-		t.Fatalf("result = %+v, want preserved %v", res, want)
-	}
-	for path, content := range map[string]string{profile: "user-content\n", module: "# my orchestrator\n"} {
-		if data, err := os.ReadFile(path); err != nil || string(data) != content {
-			t.Errorf("%s changed: %q %v", path, data, err)
-		}
-	}
-	if _, err := os.Stat(linkedTarget); err != nil {
-		t.Errorf("symlink target removed: %v", err)
-	}
-	if actions := strings.Join(res.ManualActions(), "\n"); !strings.Contains(actions, profile) || !strings.Contains(actions, "move or delete it") {
-		t.Errorf("ManualActions = %v", res.ManualActions())
-	}
-
-	// A symlinked Codex home is the user's: never entered, reported once.
-	linkedHome := filepath.Join(root, "linked-codex")
-	if err := os.Symlink(filepath.Dir(linkedTarget), linkedHome); err != nil {
-		t.Fatal(err)
-	}
-	res, err = RetireSDDAssets(model.AgentCodex, SDDAssetDirs{CodexHome: linkedHome})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Removed) != 0 || !slices.Equal(res.UnsupportedDirs, []string{linkedHome}) {
-		t.Fatalf("symlinked Codex home entered or unreported: %+v", res)
-	}
-}
-
 func TestRetireKimiSDDIncludeRemovesOnlyTheReleasedLine(t *testing.T) {
 	hub := filepath.Join(t.TempDir(), ".kimi", "KIMI.md")
 	released := string(releasedFixture(t, "v3.7.0", "kimi-KIMI.md"))
@@ -267,38 +138,6 @@ func TestRetiredSDDPromptTextInSymlinkIsReported(t *testing.T) {
 	res, err = RetireSDDOrchestratorBlock(dir, link, "")
 	if err != nil || res.Removed || len(res.ManualActions()) != 1 {
 		t.Fatalf("symlinked prompt = %+v %v, %v", res, res.ManualActions(), err)
-	}
-}
-
-// Snapshots declare only present inventory files retirement may touch.
-func TestPresentRetiredSDDAssetPathsSkipsAbsentAndLinkedFiles(t *testing.T) {
-	root := t.TempDir()
-	home := filepath.Join(root, ".codex")
-	profile := filepath.Join(home, "sdd-strong.config.toml")
-	writeFixture(t, profile, []byte("x"))
-	if got := PresentRetiredSDDAssetPaths(model.AgentCodex, SDDAssetDirs{CodexHome: home}); !slices.Equal(got, []string{profile}) {
-		t.Fatalf("present = %v, want %v", got, []string{profile})
-	}
-	linked := filepath.Join(root, "linked")
-	if err := os.Symlink(home, linked); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
-	}
-	if got := PresentRetiredSDDAssetPaths(model.AgentCodex, SDDAssetDirs{CodexHome: linked}); len(got) != 0 {
-		t.Fatalf("present through a symlinked home = %v", got)
-	}
-}
-
-func TestRetiredSDDRuntimeFilesLocatesLegacyCodexAndKimiFiles(t *testing.T) {
-	codex := RetiredSDDRuntimeFiles(model.AgentCodex, "root")
-	if codex.Dirs.CodexHome != filepath.Join("root", ".codex") || codex.Prompt != filepath.Join("root", ".codex", "agents.md") || codex.Active != filepath.Join("root", ".codex", "AGENTS.md") {
-		t.Errorf("Codex = %+v", codex)
-	}
-	kimi := RetiredSDDRuntimeFiles(model.AgentKimi, "root")
-	if kimi.Dirs.KimiHome != filepath.Join("root", ".kimi") || kimi.Hub != filepath.Join("root", ".kimi", "KIMI.md") {
-		t.Errorf("Kimi = %+v", kimi)
-	}
-	if other := RetiredSDDRuntimeFiles(model.AgentClaudeCode, "root"); other != (SDDRuntimeFiles{}) {
-		t.Errorf("Claude Code = %+v", other)
 	}
 }
 
@@ -420,5 +259,82 @@ func TestRetiredSDDPromptTextUnderAFileRuntimeHomeIsAbsent(t *testing.T) {
 		if got, err := os.ReadFile(dir); err != nil || string(got) != "not a directory\n" {
 			t.Errorf("%s changed: %q, %v", name, got, err)
 		}
+	}
+}
+
+// The Kimi SDD module joins the one retired SDD asset inventory, so install,
+// sync, and every snapshot list the same path.
+func TestRetiredSDDAssetInventoryListsKimiModule(t *testing.T) {
+	paths := inventoryPaths(model.AgentKimi, SDDAssetDirs{KimiHome: "kimi"})
+	if want := []string{filepath.Join("kimi", "sdd-orchestrator.md")}; !slices.Equal(paths, want) {
+		t.Errorf("inventory = %v, want %v", paths, want)
+	}
+}
+
+func TestRetireSDDAssetsRemovesOwnedKimiModule(t *testing.T) {
+	root := t.TempDir()
+	dirs := SDDAssetDirs{KimiHome: filepath.Join(root, ".kimi")}
+	module := filepath.Join(dirs.KimiHome, "sdd-orchestrator.md")
+	writeFixture(t, module, releasedFixture(t, "v3.7.0", "kimi-sdd-orchestrator.md"))
+
+	res, err := RetireSDDAssets(model.AgentKimi, dirs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.Removed, []string{module}) || len(res.Preserved) != 0 {
+		t.Fatalf("result = %+v, want removed %v", res, []string{module})
+	}
+	again, err := RetireSDDAssets(model.AgentKimi, dirs)
+	if err != nil || len(again.Removed) != 0 || len(again.Preserved) != 0 {
+		t.Fatalf("second retirement = %+v, %v", again, err)
+	}
+}
+
+func TestRetireSDDAssetsPreservesUserKimiModule(t *testing.T) {
+	root := t.TempDir()
+	dirs := SDDAssetDirs{KimiHome: filepath.Join(root, ".kimi")}
+	module := filepath.Join(dirs.KimiHome, "sdd-orchestrator.md")
+	writeFixture(t, module, []byte("# my orchestrator\n"))
+
+	res, err := RetireSDDAssets(model.AgentKimi, dirs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Removed) != 0 || !slices.Equal(res.Preserved, []string{module}) {
+		t.Fatalf("result = %+v, want preserved %v", res, []string{module})
+	}
+	if data, err := os.ReadFile(module); err != nil || string(data) != "# my orchestrator\n" {
+		t.Errorf("%s changed: %q %v", module, data, err)
+	}
+	if actions := strings.Join(res.ManualActions(), "\n"); !strings.Contains(actions, module) || !strings.Contains(actions, "move or delete it") {
+		t.Errorf("ManualActions = %v", res.ManualActions())
+	}
+}
+
+// Snapshots declare only present inventory files retirement may touch.
+func TestPresentRetiredSDDAssetPathsSkipsAbsentAndLinkedFiles(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, ".kimi")
+	module := filepath.Join(home, "sdd-orchestrator.md")
+	writeFixture(t, module, []byte("x"))
+	if got := PresentRetiredSDDAssetPaths(model.AgentKimi, SDDAssetDirs{KimiHome: home}); !slices.Equal(got, []string{module}) {
+		t.Fatalf("present = %v, want %v", got, []string{module})
+	}
+	linked := filepath.Join(root, "linked")
+	if err := os.Symlink(home, linked); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if got := PresentRetiredSDDAssetPaths(model.AgentKimi, SDDAssetDirs{KimiHome: linked}); len(got) != 0 {
+		t.Fatalf("present through a symlinked home = %v", got)
+	}
+}
+
+func TestRetiredSDDRuntimeFilesLocatesLegacyKimiFiles(t *testing.T) {
+	kimi := RetiredSDDRuntimeFiles(model.AgentKimi, "root")
+	if kimi.Dirs.KimiHome != filepath.Join("root", ".kimi") || kimi.Hub != filepath.Join("root", ".kimi", "KIMI.md") {
+		t.Errorf("Kimi = %+v", kimi)
+	}
+	if other := RetiredSDDRuntimeFiles(model.AgentClaudeCode, "root"); other != (SDDRuntimeFiles{}) {
+		t.Errorf("Claude Code = %+v", other)
 	}
 }

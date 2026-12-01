@@ -30,26 +30,17 @@ func TestMergeExplicitAgentInstallStatePreservesExistingAssignmentsWhenFreshStat
 			"sdd-design": "auto",
 		},
 		AntigravityModelAssignments: map[string]string{"jd-judge-b": "flash"},
-		CodexModelAssignments: map[string]string{
-			"sdd-apply": "low",
-		},
-		CodexCarrilModelAssignments: map[string]string{
-			"sdd-strong": "gpt-5.5",
-		},
-		CodexPhaseModelAssignments: map[string]string{
-			"sdd-verify": "gpt-5.4",
-		},
-		Persona: "neutral",
+		Persona:                     "neutral",
 	}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
 
-	merged, err := mergeExplicitAgentInstallState(home, state.InstallState{InstalledAgents: []string{"codex"}, Persona: "gentleman"}, []string{"codex"}, InstallFlags{})
+	merged, err := mergeExplicitAgentInstallState(home, state.InstallState{InstalledAgents: []string{"cursor"}, Persona: "gentleman"}, []string{"cursor"}, InstallFlags{})
 	if err != nil {
 		t.Fatalf("mergeExplicitAgentInstallState() error = %v, want nil", err)
 	}
-	if got := merged.InstalledAgents; len(got) != 2 || got[0] != "claude-code" || got[1] != "codex" {
-		t.Fatalf("InstalledAgents = %#v, want [claude-code codex]", got)
+	if got := merged.InstalledAgents; len(got) != 2 || got[0] != "claude-code" || got[1] != "cursor" {
+		t.Fatalf("InstalledAgents = %#v, want [claude-code cursor]", got)
 	}
 	if merged.ModelAssignments["sdd-init"].ModelID != "claude-sonnet-4" {
 		t.Fatalf("ModelAssignments not preserved: %#v", merged.ModelAssignments)
@@ -62,15 +53,6 @@ func TestMergeExplicitAgentInstallStatePreservesExistingAssignmentsWhenFreshStat
 	}
 	if merged.AntigravityModelAssignments["jd-judge-b"] != "flash" {
 		t.Fatalf("AntigravityModelAssignments not preserved: %#v", merged.AntigravityModelAssignments)
-	}
-	if merged.CodexModelAssignments["sdd-apply"] != "low" {
-		t.Fatalf("CodexModelAssignments not preserved: %#v", merged.CodexModelAssignments)
-	}
-	if merged.CodexCarrilModelAssignments["sdd-strong"] != "gpt-5.5" {
-		t.Fatalf("CodexCarrilModelAssignments not preserved: %#v", merged.CodexCarrilModelAssignments)
-	}
-	if merged.CodexPhaseModelAssignments["sdd-verify"] != "gpt-5.4" {
-		t.Fatalf("CodexPhaseModelAssignments not preserved: %#v", merged.CodexPhaseModelAssignments)
 	}
 	if merged.Persona != "neutral" {
 		t.Fatalf("Persona = %q, want existing neutral", merged.Persona)
@@ -220,42 +202,30 @@ func TestMergeExplicitAgentInstallStatePreservesFreshAssignments(t *testing.T) {
 	home := t.TempDir()
 	if err := state.Write(home, state.InstallState{
 		InstalledAgents: []string{"claude-code"},
-		CodexModelAssignments: map[string]string{
-			"sdd-apply": "low",
+		ClaudeModelAssignments: map[string]string{
+			"sdd-apply": "sonnet",
 		},
 	}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
 
 	fresh := state.InstallState{
-		InstalledAgents: []string{"codex"},
-		CodexModelAssignments: codexEffortsToStrings(map[string]model.CodexEffort{
-			"sdd-apply": model.CodexEffortHigh,
-		}),
-		CodexCarrilModelAssignments: map[string]string{
-			"sdd-strong": "gpt-5.5",
-		},
-		CodexPhaseModelAssignments: map[string]string{
-			"sdd-apply": "gpt-5.4",
+		InstalledAgents: []string{"cursor"},
+		ClaudeModelAssignments: map[string]string{
+			"sdd-apply": "opus",
 		},
 		Persona: "gentleman",
 	}
 
-	merged, err := mergeExplicitAgentInstallState(home, fresh, []string{"codex"}, InstallFlags{})
+	merged, err := mergeExplicitAgentInstallState(home, fresh, []string{"cursor"}, InstallFlags{})
 	if err != nil {
 		t.Fatalf("mergeExplicitAgentInstallState() error = %v, want nil", err)
 	}
-	if got := merged.InstalledAgents; len(got) != 2 || got[0] != "claude-code" || got[1] != "codex" {
-		t.Fatalf("InstalledAgents = %#v, want [claude-code codex]", got)
+	if got := merged.InstalledAgents; len(got) != 2 || got[0] != "claude-code" || got[1] != "cursor" {
+		t.Fatalf("InstalledAgents = %#v, want [claude-code cursor]", got)
 	}
-	if merged.CodexModelAssignments["sdd-apply"] != "high" {
-		t.Fatalf("CodexModelAssignments[sdd-apply] = %q, want high", merged.CodexModelAssignments["sdd-apply"])
-	}
-	if merged.CodexCarrilModelAssignments["sdd-strong"] != "gpt-5.5" {
-		t.Fatalf("CodexCarrilModelAssignments not preserved: %#v", merged.CodexCarrilModelAssignments)
-	}
-	if merged.CodexPhaseModelAssignments["sdd-apply"] != "gpt-5.4" {
-		t.Fatalf("CodexPhaseModelAssignments not preserved: %#v", merged.CodexPhaseModelAssignments)
+	if merged.ClaudeModelAssignments["sdd-apply"] != "opus" {
+		t.Fatalf("ClaudeModelAssignments[sdd-apply] = %q, want opus", merged.ClaudeModelAssignments["sdd-apply"])
 	}
 	if merged.Persona != "gentleman" {
 		t.Fatalf("Persona = %q, want gentleman", merged.Persona)

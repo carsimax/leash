@@ -59,16 +59,8 @@ var retiredWorkflowLiteralAllowlist = map[string]map[string]string{
 	"internal/cli/validate.go": {
 		"unsupported sdd-mode %q (valid: single, multi)": "unreachable validation of an install flag field nothing assigns",
 	},
-	"internal/tui/model.go": {
-		"sdd-": "legacy model-assignment key prefix",
-	},
 	"internal/tui/screens/claude_model_picker.go": {
 		"sdd-": "legacy Claude model-assignment key prefix",
-	},
-	"internal/tui/screens/codex_model_picker.go": {
-		"sdd-strong": "current Codex preset-matrix key persisted in gentle-ai state; never rendered",
-		"sdd-mid":    "current Codex preset-matrix key persisted in gentle-ai state; never rendered",
-		"sdd-cheap":  "current Codex preset-matrix key persisted in gentle-ai state; never rendered",
 	},
 }
 

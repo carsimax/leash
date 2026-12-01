@@ -16,7 +16,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BurntSushi/toml"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
@@ -439,12 +438,6 @@ func readPersistedStdioCommand(path string, agentID model.AgentID) (StdioCommand
 	}
 
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".toml":
-		command, found, err := readTOMLEngramCommand(string(raw))
-		if err != nil {
-			return StdioCommand{}, false, fmt.Errorf("parse persisted engram MCP configuration %q: %w", path, err)
-		}
-		return command, found, nil
 	case ".yaml", ".yml":
 		command, found, err := readYAMLEngramCommand(raw)
 		if err != nil {
@@ -492,27 +485,6 @@ func engramServerFromJSON(root map[string]any, agentID model.AgentID) (map[strin
 func nestedJSONObject(value any) map[string]any {
 	object, _ := value.(map[string]any)
 	return object
-}
-
-func readTOMLEngramCommand(raw string) (StdioCommand, bool, error) {
-	var config struct {
-		MCPServers map[string]struct {
-			Command string   `toml:"command"`
-			Args    []string `toml:"args"`
-		} `toml:"mcp_servers"`
-	}
-	if _, err := toml.Decode(raw, &config); err != nil {
-		return StdioCommand{}, false, err
-	}
-
-	server, found := config.MCPServers["engram"]
-	if !found {
-		return StdioCommand{}, false, nil
-	}
-	if strings.TrimSpace(server.Command) == "" {
-		return StdioCommand{}, true, errors.New("command must be a non-empty string")
-	}
-	return StdioCommand{Command: server.Command, Args: server.Args}, true, nil
 }
 
 func readYAMLEngramCommand(raw []byte) (StdioCommand, bool, error) {

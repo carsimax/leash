@@ -10,7 +10,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 type Result struct {
@@ -77,13 +76,6 @@ func InstallSkillRegistry(homeDir string, adapter agents.Adapter) (Result, error
 func installSkillRegistry(homeDir string, adapter agents.Adapter, platform string) (Result, error) {
 	var path, event, command string
 	switch adapter.Agent() {
-	case model.AgentCodex:
-		if err := system.ValidateCodexHome(homeDir); err != nil {
-			return Result{}, err
-		}
-		path = filepath.Join(adapter.GlobalConfigDir(homeDir), "hooks.json")
-		event = "SessionStart"
-		command = `gentle-ai skill-registry refresh --quiet --no-gitignore --cwd "$PWD" || true`
 	case model.AgentClaudeCode:
 		path = adapter.SettingsPath(homeDir)
 		event = "UserPromptSubmit"
@@ -140,11 +132,6 @@ func installSkillRegistry(homeDir string, adapter agents.Adapter, platform strin
 	} else {
 		hook := map[string]any{"type": "command", "command": command}
 		entry := map[string]any{"matcher": "", "hooks": []any{hook}}
-		if adapter.Agent() == model.AgentCodex {
-			entry["matcher"] = "startup|resume|clear|compact"
-			hook["timeout"] = 30
-			hook["statusMessage"] = "Refreshing skill registry"
-		}
 		hooks[event] = append(entries, entry)
 	}
 	out, err := encodeHookSettings(data, root, hooks)

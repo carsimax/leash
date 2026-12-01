@@ -60,289 +60,6 @@ func TestNavigationWelcomeToDetection(t *testing.T) {
 		t.Fatal("expected Start installation to activate the install flow")
 	}
 }
-
-func TestCodexCustomDiscoveryStartsAsCommandWithFallback(t *testing.T) {
-	originalDiscover := discoverCodexModels
-	t.Cleanup(func() { discoverCodexModels = originalDiscover })
-
-	called := false
-	discoverCodexModels = func(context.Context) model.CodexModelCatalog {
-		called = true
-		return model.CodexModelCatalog{Models: []string{"discovered-model"}}
-	}
-
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenCodexModelPicker
-	m.CodexModelPicker = screens.NewCodexModelPickerState()
-	m.Cursor = 3 // Custom
-
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-	if called {
-		t.Fatal("Custom entry ran Codex discovery synchronously")
-	}
-	if cmd == nil {
-		t.Fatal("Custom entry command = nil")
-	}
-	if state.CodexModelPicker.CustomMode != screens.CodexCustomModePhaseList {
-		t.Fatalf("CustomMode = %v, want phase list", state.CodexModelPicker.CustomMode)
-	}
-	if !slices.Equal(state.CodexModelPicker.AvailableModels, model.CodexAvailableModels()) {
-		t.Fatalf("AvailableModels = %v, want curated fallback", state.CodexModelPicker.AvailableModels)
-	}
-
-	msg := cmd()
-	if !called {
-		t.Fatal("discovery command did not run discovery")
-	}
-	updated, _ = state.Update(msg)
-	state = updated.(Model)
-	if !slices.Equal(state.CodexModelPicker.AvailableModels, []string{"discovered-model"}) {
-		t.Fatalf("AvailableModels = %v, want discovery result", state.CodexModelPicker.AvailableModels)
-	}
-}
-
-func TestCodexCustomDiscoveryIgnoresStaleOrIrrelevantResults(t *testing.T) {
-	tests := []struct {
-		name        string
-		setup       func(*Model)
-		msg         CodexModelsDiscoveredMsg
-		wantApplied bool
-	}{
-		{
-			// Presets read discovered service tiers, so the newest result
-			// applies on the main picker too.
-			name: "after leaving Custom",
-			setup: func(m *Model) {
-				m.CodexModelPicker.CustomMode = screens.CodexCustomModeNone
-			},
-			msg:         CodexModelsDiscoveredMsg{RequestID: 1, Models: []string{"late-model"}},
-			wantApplied: true,
-		},
-		{
-			name: "after leaving picker",
-			setup: func(m *Model) {
-				m.Screen = ScreenWelcome
-			},
-			msg: CodexModelsDiscoveredMsg{RequestID: 1, Models: []string{"late-model"}},
-		},
-		{
-			name: "older request",
-			setup: func(m *Model) {
-				m.codexModelDiscoveryRequest = 2
-			},
-			msg: CodexModelsDiscoveredMsg{RequestID: 1, Models: []string{"old-model"}},
-		},
-		{
-			name: "current request",
-			setup: func(m *Model) {
-				m.codexModelDiscoveryRequest = 2
-			},
-			msg:         CodexModelsDiscoveredMsg{RequestID: 2, Models: []string{"new-model"}},
-			wantApplied: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := NewModel(system.DetectionResult{}, "dev")
-			m.Screen = ScreenCodexModelPicker
-			m.CodexModelPicker = screens.NewCodexModelPickerState()
-			m.CodexModelPicker.CustomMode = screens.CodexCustomModePhaseList
-			m.codexModelDiscoveryRequest = 1
-			fallback := append([]string(nil), m.CodexModelPicker.AvailableModels...)
-			tt.setup(&m)
-
-			updated, _ := m.Update(tt.msg)
-			state := updated.(Model)
-			if tt.wantApplied {
-				if !slices.Equal(state.CodexModelPicker.AvailableModels, tt.msg.Models) {
-					t.Fatalf("AvailableModels = %v, want %v", state.CodexModelPicker.AvailableModels, tt.msg.Models)
-				}
-				return
-			}
-			if !slices.Equal(state.CodexModelPicker.AvailableModels, fallback) {
-				t.Fatalf("AvailableModels = %v, want unchanged %v", state.CodexModelPicker.AvailableModels, fallback)
-			}
-		})
-	}
-}
-
-func TestCodexServiceTierPreselectsDiscoversAndFeedsSyncOverride(t *testing.T) {
-	originalDiscover := discoverCodexModels
-	t.Cleanup(func() { discoverCodexModels = originalDiscover })
-	orchestrator := model.CodexPresetOrchestratorAssignment(string(screens.CodexPresetRecommended)).Model
-	discoverCodexModels = func(context.Context) model.CodexModelCatalog {
-		return model.CodexModelCatalog{
-			Models: []string{orchestrator},
-			Capabilities: map[string]model.CodexModelCapabilities{
-				orchestrator: {ServiceTiers: []model.CodexServiceTier{{ID: "priority", Name: "Fast"}}, ServiceTiersReported: true},
-			},
-		}
-	}
-
-	m := NewModel(system.DetectionResult{}, "dev", state.InstallState{CodexServiceTier: "priority"})
-	if m.Selection.CodexServiceTier != "priority" || m.Selection.CodexManagedServiceTier != "priority" {
-		t.Fatalf("NewModel tier = %q managed = %q, want persisted priority", m.Selection.CodexServiceTier, m.Selection.CodexManagedServiceTier)
-	}
-	m.Screen = ScreenModelConfig
-	m.Cursor = 2 // Configure Codex models
-
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-	if state.Screen != ScreenCodexModelPicker || state.CodexModelPicker.ServiceTier != "priority" {
-		t.Fatalf("screen = %v tier = %q, want Codex picker pre-selecting priority", state.Screen, state.CodexModelPicker.ServiceTier)
-	}
-	if cmd == nil {
-		t.Fatal("opening the Codex picker did not start runtime discovery")
-	}
-	updated, _ = state.Update(cmd())
-	state = updated.(Model)
-
-	state.Cursor = 1 // Recommended
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state = updated.(Model)
-	if state.CodexModelPicker.CustomMode != screens.CodexCustomModeServiceTier || state.CodexModelPicker.ServiceTierCursor != 1 {
-		t.Fatalf("mode = %v cursor = %d, want tier step with priority pre-selected", state.CodexModelPicker.CustomMode, state.CodexModelPicker.ServiceTierCursor)
-	}
-
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyUp})
-	state = updated.(Model)
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state = updated.(Model)
-	if state.Selection.CodexServiceTier != "" {
-		t.Fatalf("Selection.CodexServiceTier = %q, want standard", state.Selection.CodexServiceTier)
-	}
-	overrides := state.PendingSyncOverrides
-	if overrides == nil || overrides.CodexServiceTier == nil || *overrides.CodexServiceTier != "" {
-		t.Fatalf("PendingSyncOverrides.CodexServiceTier = %#v, want explicit standard", overrides)
-	}
-}
-
-func TestCodexCustomDiscoveryClampsModelSelectCursorBeforeEnter(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenCodexModelPicker
-	m.CodexModelPicker = screens.NewCodexModelPickerState()
-	m.CodexModelPicker.CustomMode = screens.CodexCustomModeModelSelect
-	m.CodexModelPicker.CustomModelCursor = len(m.CodexModelPicker.AvailableModels) - 1
-	m.codexModelDiscoveryRequest = 1
-
-	updated, _ := m.Update(CodexModelsDiscoveredMsg{
-		RequestID: 1,
-		Models:    []string{"discovered-model-1", "discovered-model-2"},
-	})
-	state := updated.(Model)
-
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state = updated.(Model)
-	if state.CodexModelPicker.CustomMode != screens.CodexCustomModeEffortSelect {
-		t.Fatalf("CustomMode = %v, want %v", state.CodexModelPicker.CustomMode, screens.CodexCustomModeEffortSelect)
-	}
-	if state.CodexModelPicker.CustomPendingModel != "discovered-model-2" {
-		t.Fatalf("CustomPendingModel = %q, want %q", state.CodexModelPicker.CustomPendingModel, "discovered-model-2")
-	}
-}
-
-func TestCodexCustomDiscoveryClampsEffortSelectCursorBeforeEnter(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenCodexModelPicker
-	m.CodexModelPicker = screens.NewCodexModelPickerState()
-	m.CodexModelPicker.CustomMode = screens.CodexCustomModeEffortSelect
-	m.CodexModelPicker.CustomPendingModel = "gpt-5.6-luna"
-	m.CodexModelPicker.CustomEffortCursor = 3 // curated xhigh, before discovery
-	m.codexModelDiscoveryRequest = 1
-
-	updated, _ := m.Update(CodexModelsDiscoveredMsg{
-		RequestID: 1,
-		Models:    []string{"gpt-5.6-luna"},
-		Capabilities: map[string]model.CodexModelCapabilities{
-			"gpt-5.6-luna": {Efforts: []model.CodexEffort{model.CodexEffortLow, model.CodexEffortMedium}},
-		},
-	})
-	state := updated.(Model)
-	if state.CodexModelPicker.CustomEffortCursor != 1 {
-		t.Fatalf("CustomEffortCursor = %d, want clamped to 1 on capability arrival", state.CodexModelPicker.CustomEffortCursor)
-	}
-
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state = updated.(Model)
-	if got := state.CodexModelPicker.CustomAssignments["jd-judge-a"]; got.ModelID != "gpt-5.6-luna" || got.Effort != model.CodexEffortMedium {
-		t.Fatalf("assignment = %+v, want gpt-5.6-luna/medium", got)
-	}
-}
-
-// TestCodexManagedServiceTierRefreshesFromStateAfterSyncAndInstall keeps the
-// session's managed tier equal to what state recorded as written, so a later
-// Standard choice in the same session retires exactly that value.
-func TestCodexManagedServiceTierRefreshesFromStateAfterSyncAndInstall(t *testing.T) {
-	original := readPersistedCodexServiceTier
-	t.Cleanup(func() { readPersistedCodexServiceTier = original })
-	readPersistedCodexServiceTier = func() *string { tier := "priority"; return &tier }
-
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.SyncFn = func(*model.SyncOverrides) ([]string, error) { return nil, nil }
-	msg, ok := m.startSync(nil)().(SyncDoneMsg)
-	if !ok || msg.CodexServiceTier == nil || *msg.CodexServiceTier != "priority" {
-		t.Fatalf("sync completion did not carry the recorded tier: %#v", msg)
-	}
-	m.Screen = ScreenSync
-	updated, _ := m.Update(msg)
-	state := updated.(Model)
-	if state.Selection.CodexManagedServiceTier != "priority" {
-		t.Fatalf("managed tier after sync = %q, want priority recorded in state", state.Selection.CodexManagedServiceTier)
-	}
-
-	standard := ""
-	updated, _ = state.Update(PipelineDoneMsg{CodexServiceTier: &standard})
-	state = updated.(Model)
-	if state.Selection.CodexManagedServiceTier != "" {
-		t.Fatalf("managed tier after install = %q, want empty recorded in state", state.Selection.CodexManagedServiceTier)
-	}
-	updated, _ = state.Update(PipelineDoneMsg{}) // unreadable state keeps the session value
-	if got := updated.(Model).Selection.CodexManagedServiceTier; got != "" {
-		t.Fatalf("managed tier changed without a recorded value: %q", got)
-	}
-}
-
-func TestNewModelDropsInvalidPersistedCodexServiceTier(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev", state.InstallState{CodexServiceTier: "priority\nmodel = \"x\""})
-	if m.Selection.CodexServiceTier != "" || m.Selection.CodexManagedServiceTier != "" {
-		t.Fatalf("tier = %q managed = %q, want invalid state value dropped", m.Selection.CodexServiceTier, m.Selection.CodexManagedServiceTier)
-	}
-}
-
-func TestCodexCustomDiscoveryNewestRequestWins(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenCodexModelPicker
-	m.CodexModelPicker = screens.NewCodexModelPickerState()
-	m.Cursor = 3 // Custom
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-	firstRequest := state.codexModelDiscoveryRequest
-
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	state = updated.(Model)
-	state.Cursor = 3 // Custom
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state = updated.(Model)
-	secondRequest := state.codexModelDiscoveryRequest
-	if secondRequest <= firstRequest {
-		t.Fatalf("second request = %d, want greater than first request %d", secondRequest, firstRequest)
-	}
-
-	updated, _ = state.Update(CodexModelsDiscoveredMsg{RequestID: firstRequest, Models: []string{"old-model"}})
-	state = updated.(Model)
-	if slices.Equal(state.CodexModelPicker.AvailableModels, []string{"old-model"}) {
-		t.Fatal("older discovery result replaced the current catalog")
-	}
-	updated, _ = state.Update(CodexModelsDiscoveredMsg{RequestID: secondRequest, Models: []string{"new-model"}})
-	state = updated.(Model)
-	if !slices.Equal(state.CodexModelPicker.AvailableModels, []string{"new-model"}) {
-		t.Fatalf("AvailableModels = %v, want newest result", state.CodexModelPicker.AvailableModels)
-	}
-}
-
 func TestNavigationBackWithEscape(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenPersona
@@ -899,7 +616,7 @@ func TestBackupRestoreMsgHandledGracefully(t *testing.T) {
 
 func TestModelConfigPickerPredicatesDoNotDependOnInstallerSDD(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentCodex}
+	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE}
 	m.ModelConfigMode = true
 	for _, check := range []struct {
 		name string
@@ -907,7 +624,6 @@ func TestModelConfigPickerPredicatesDoNotDependOnInstallerSDD(t *testing.T) {
 	}{
 		{"Claude", m.shouldShowClaudeModelPickerScreen},
 		{"Kiro", m.shouldShowKiroModelPickerScreen},
-		{"Codex", m.shouldShowCodexModelPickerScreen},
 	} {
 		if !check.show() {
 			t.Errorf("Configure models must retain %s picker without installer SDD", check.name)
@@ -2100,19 +1816,19 @@ func TestModelConfigKiroPickerPreloadsPersistedAssignments(t *testing.T) {
 	}
 }
 
-// TestModelConfig_BackNavigation verifies that selecting cursor 5 (Back) from
+// TestModelConfig_BackNavigation verifies that selecting cursor 3 (Back) from
 // ScreenModelConfig returns to ScreenWelcome.
-// Index 3 is "Configure Antigravity models"; Back is at index 4.
+// Index 2 is "Configure Antigravity models"; Back is at index 3.
 func TestModelConfig_BackNavigation(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenModelConfig
-	m.Cursor = 4 // Back is at index 4
+	m.Cursor = 3 // Back is at index 3
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	state := updated.(Model)
 
 	if state.Screen != ScreenWelcome {
-		t.Fatalf("ModelConfig cursor=4 (Back): screen = %v, want %v", state.Screen, ScreenWelcome)
+		t.Fatalf("ModelConfig cursor=3 (Back): screen = %v, want %v", state.Screen, ScreenWelcome)
 	}
 }
 
@@ -2163,21 +1879,6 @@ func TestModelConfig_KiroPickerBackReturnsToModelConfig(t *testing.T) {
 	}
 }
 
-// TestCodexPickerBackRowEnterNavigates protects the retained Configure models
-// back row, independently of installer preset selection.
-func TestCodexPickerBackRowEnterNavigates(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenCodexModelPicker
-	m.ModelConfigMode = true
-	m.Selection.Agents = []model.AgentID{model.AgentCodex, model.AgentClaudeCode}
-	m.CodexModelPicker = screens.NewCodexModelPickerState()
-	m.Cursor = screens.CodexModelPickerOptionCount(m.CodexModelPicker) - 1
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if state := updated.(Model); state.Screen != ScreenModelConfig {
-		t.Fatalf("Configure models Codex Back: screen = %v, want ModelConfig", state.Screen)
-	}
-}
-
 // The install plan returns to Preset without an intermediate choice.
 func TestInstallerPlanBackReturnsToPreset(t *testing.T) {
 	for _, key := range []tea.KeyType{tea.KeyEnter, tea.KeyEsc} {
@@ -2185,7 +1886,7 @@ func TestInstallerPlanBackReturnsToPreset(t *testing.T) {
 			m := NewModel(system.DetectionResult{}, "dev")
 			m.Screen = ScreenDependencyTree
 			m.Selection.Preset = model.PresetFullGentleman
-			m.Selection.Agents = []model.AgentID{model.AgentGeminiCLI, model.AgentCodex, model.AgentClaudeCode}
+			m.Selection.Agents = []model.AgentID{model.AgentGeminiCLI, model.AgentKiroIDE, model.AgentClaudeCode}
 			m.Cursor = 1 // Back
 			updated, _ := m.Update(tea.KeyMsg{Type: key})
 			if got := updated.(Model).Screen; got != ScreenPreset {
@@ -2196,18 +1897,13 @@ func TestInstallerPlanBackReturnsToPreset(t *testing.T) {
 }
 
 // TestPresetConfirmEntersDependencyTreeForPickerAgents ensures the ODD installer
-// bypasses retired phase-model pickers for Codex and Kiro.
+// bypasses retired phase-model pickers for Kiro.
 func TestPresetConfirmEntersDependencyTreeForPickerAgents(t *testing.T) {
 	tests := []struct {
 		name       string
 		agents     []model.AgentID
 		wantScreen Screen
 	}{
-		{
-			name:       "Codex enters component review",
-			agents:     []model.AgentID{model.AgentCodex},
-			wantScreen: ScreenDependencyTree,
-		},
 		{
 			name:       "Kiro enters component review",
 			agents:     []model.AgentID{model.AgentKiroIDE},
@@ -2297,7 +1993,7 @@ func TestKiroPickerEscNonCustomWithoutClaudeGoesToPreset(t *testing.T) {
 // makeDetectionWithAgents builds a DetectionResult with the specified agents
 // marked as Exists=true. All other agents are absent.
 func makeDetectionWithAgents(present ...string) system.DetectionResult {
-	known := []string{"claude-code", "opencode", "gemini-cli", "cursor", "vscode-copilot", "codex", "antigravity", "windsurf", "qwen-code", "hermes", "github-copilot-cli"}
+	known := []string{"claude-code", "opencode", "gemini-cli", "cursor", "vscode-copilot", "antigravity", "windsurf", "qwen-code", "hermes", "github-copilot-cli"}
 	presentSet := make(map[string]bool, len(present))
 	for _, p := range present {
 		presentSet[p] = true
@@ -2567,26 +2263,6 @@ func TestDeleteResult_EnterRefreshesAndReturnsToBackups(t *testing.T) {
 	}
 	if state.DeleteErr != nil {
 		t.Fatalf("DeleteErr should be reset to nil: %v", state.DeleteErr)
-	}
-}
-
-// TestPreselectedAgents_CodexIsIncludedWhenPresent is a regression guard:
-// when the codex config dir is detected, preselectedAgents must include
-// model.AgentCodex. Previously the switch statement omitted codex, so
-// detection-driven TUI preselection silently dropped it.
-func TestPreselectedAgents_CodexIsIncludedWhenPresent(t *testing.T) {
-	detection := makeDetectionWithAgents("codex")
-	selected := preselectedAgents(detection, state.InstallState{})
-
-	found := false
-	for _, id := range selected {
-		if id == model.AgentCodex {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Errorf("preselectedAgents() did not include codex even though config dir is present; got %v", selected)
 	}
 }
 
@@ -2910,7 +2586,6 @@ func TestPreselectedAgents_AllKnownAgentsMappedCorrectly(t *testing.T) {
 		{"gemini-cli", model.AgentGeminiCLI},
 		{"cursor", model.AgentCursor},
 		{"vscode-copilot", model.AgentVSCodeCopilot},
-		{"codex", model.AgentCodex},
 		{"hermes", model.AgentHermes},
 		{"github-copilot-cli", model.AgentGitHubCopilotCLI},
 	}
@@ -2961,17 +2636,16 @@ func TestAgentsToManage_StateTakesPriorityOverDetection(t *testing.T) {
 			desc:        "first-time install: state.json absent, filesystem detection is the source",
 		},
 		{
-			name:        "state with 2 agents wins when filesystem has 5",
+			name:        "state with 2 agents wins when filesystem has 4",
 			stateAgents: []string{string(model.AgentClaudeCode), string(model.AgentGeminiCLI)},
 			detectedIDs: []model.AgentID{
 				model.AgentClaudeCode,
 				model.AgentGeminiCLI,
 				model.AgentGeminiCLI,
 				model.AgentCursor,
-				model.AgentCodex,
 			},
 			want: []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI},
-			desc: "state.json wins: only persisted agents are returned, not all 5 detected",
+			desc: "state.json wins: only persisted agents are returned, not all 4 detected",
 		},
 		{
 			name:        "unconfigured empty state falls back to filesystem detection",
@@ -3017,8 +2691,8 @@ func TestAgentsToManage_StateTakesPriorityOverDetection(t *testing.T) {
 // InstallState is passed to preselectedAgents, it returns only the persisted
 // agents — not all detected config dirs.
 func TestPreselectedAgents_StateWinsOverDetection(t *testing.T) {
-	// 5 agents "detected" on filesystem.
-	detection := makeDetectionWithAgents("claude-code", "opencode", "gemini-cli", "cursor", "codex")
+	// 4 agents "detected" on filesystem.
+	detection := makeDetectionWithAgents("claude-code", "opencode", "gemini-cli", "cursor")
 
 	// state.json only lists 1 agent (the user's deliberate selection).
 	installState := state.InstallState{
@@ -3857,291 +3531,9 @@ func TestCustomPersonaCustomPresetCanSelectEngramWithoutPersonaOrPolish(t *testi
 	}
 }
 
-func TestShouldShowCodexModelPickerScreen_FalseForInstaller(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Selection.Agents = []model.AgentID{model.AgentCodex}
-	m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
-	if m.shouldShowCodexModelPickerScreen() {
-		t.Fatal("installer must not show Codex phase picker")
-	}
-}
-
-func TestShouldShowCodexModelPickerScreen_FalseWhenNoCodex(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-	m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
-	if m.shouldShowCodexModelPickerScreen() {
-		t.Fatal("shouldShowCodexModelPickerScreen() = true, want false when Codex not in agents")
-	}
-}
-
-func TestShouldShowCodexModelPickerScreen_FalseWhenNoSDD(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Selection.Agents = []model.AgentID{model.AgentCodex}
-	m.Selection.Components = []model.ComponentID{model.ComponentEngram}
-	if m.shouldShowCodexModelPickerScreen() {
-		t.Fatal("shouldShowCodexModelPickerScreen() = true, want false when SDD not in components")
-	}
-}
-
 // ─── ODD installer routing and retained Configure models tests ───────────────
 
-// Codex-only installation goes straight to the component review.
-func TestCodexOnly_InstallFlowReachesCodexPicker(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPreset
-	m.Selection.Agents = []model.AgentID{model.AgentCodex}
-	m.Cursor = 0 // PresetFullGentleman (includes SDD)
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenDependencyTree {
-		t.Fatalf("Codex-only preset: screen = %v, want DependencyTree", state.Screen)
-	}
-}
-
-// A Claude/Codex preset skips installer phase pickers.
-func TestClaudeAndCodex_InstallFlowReachesCodexPickerAfterClaude(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPreset
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentCodex}
-	m.Cursor = presetCursor(t, model.PresetFullGentleman)
-
-	// Confirm the full preset.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenDependencyTree {
-		t.Fatalf("Claude+Codex preset: screen = %v, want DependencyTree", state.Screen)
-	}
-}
-
-// A Kiro/Codex preset skips installer phase pickers.
-func TestKiroAndCodex_InstallFlowReachesCodexPickerAfterKiro(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPreset
-	m.Selection.Agents = []model.AgentID{model.AgentKiroIDE, model.AgentCodex}
-	m.Cursor = presetCursor(t, model.PresetFullGentleman)
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenDependencyTree {
-		t.Fatalf("Kiro+Codex preset: screen = %v, want DependencyTree", state.Screen)
-	}
-}
-
-// TestClaudeKiroCodex_InstallFlowSequence verifies the positive ODD route
-// with every former phase-picker agent selected.
-func TestClaudeKiroCodex_InstallFlowSequence(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPreset
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentCodex}
-	m.Cursor = presetCursor(t, model.PresetFullGentleman)
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-	if state.Screen != ScreenDependencyTree {
-		t.Fatalf("preset: screen = %v, want DependencyTree", state.Screen)
-	}
-}
-
-// TestCodexPicker_EscBackNavToKiroWhenKiroSelected verifies that a stale
-// installer picker cannot return to another retired picker.
-func TestCodexPicker_EscBackNavToKiroWhenKiroSelected(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenCodexModelPicker
-	m.ModelConfigMode = false
-	m.Selection.Preset = model.PresetFullGentleman
-	m.Selection.Agents = []model.AgentID{model.AgentKiroIDE, model.AgentCodex}
-	m.Selection.Components = componentsForPreset(model.PresetFullGentleman, model.PersonaGentleman)
-	m.CodexModelPicker = screens.NewCodexModelPickerStateFromAssignments(m.Selection.CodexModelAssignments)
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	state := updated.(Model)
-
-	if state.Screen != ScreenPreset {
-		t.Fatalf("retired Codex picker Esc: screen = %v, want Preset", state.Screen)
-	}
-}
-
-// TestCodexPicker_EscBackNavToClaudeWhenClaudeSelectedNoKiro verifies that
-// stale installer picker escape remains safe without Kiro.
-func TestCodexPicker_EscBackNavToClaudeWhenClaudeSelectedNoKiro(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenCodexModelPicker
-	m.ModelConfigMode = false
-	m.Selection.Preset = model.PresetFullGentleman
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentCodex}
-	m.Selection.Components = componentsForPreset(model.PresetFullGentleman, model.PersonaGentleman)
-	m.CodexModelPicker = screens.NewCodexModelPickerStateFromAssignments(m.Selection.CodexModelAssignments)
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	state := updated.(Model)
-
-	if state.Screen != ScreenPreset {
-		t.Fatalf("retired Codex picker Esc: screen = %v, want Preset", state.Screen)
-	}
-}
-
-// TestCodexPicker_EscBackNavToPresetWhenNeitherClaudeNorKiro verifies that
-// pressing Esc from ScreenCodexModelPicker goes back to ScreenPreset when
-// neither Claude nor Kiro is in the flow.
-func TestCodexPicker_EscBackNavToPresetWhenNeitherClaudeNorKiro(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenCodexModelPicker
-	m.ModelConfigMode = false
-	m.Selection.Preset = model.PresetFullGentleman
-	m.Selection.Agents = []model.AgentID{model.AgentCodex}
-	m.Selection.Components = componentsForPreset(model.PresetFullGentleman, model.PersonaGentleman)
-	m.CodexModelPicker = screens.NewCodexModelPickerStateFromAssignments(m.Selection.CodexModelAssignments)
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	state := updated.(Model)
-
-	if state.Screen != ScreenPreset {
-		t.Fatalf("CodexPicker esc (no Claude, no Kiro): screen = %v, want ScreenPreset", state.Screen)
-	}
-}
-
-// TestCodexPresetSelection_PopulatesPendingSyncOverrides verifies that every
-// preset persists its model matrix through the user-visible Model.Update path.
-func TestCodexPresetSelection_PopulatesPendingSyncOverrides(t *testing.T) {
-	tests := []struct {
-		name   string
-		cursor int
-		want   map[string]string
-	}{
-		{
-			name:   "low cost",
-			cursor: 0,
-			want: map[string]string{
-				"sdd-strong": "gpt-6.1-sol",
-				"sdd-mid":    "gpt-6.1-luna",
-				"sdd-cheap":  "gpt-6.1-luna",
-			},
-		},
-		{
-			name:   "recommended",
-			cursor: 1,
-			want: map[string]string{
-				"sdd-strong": "gpt-6.1-sol",
-				"sdd-mid":    "gpt-6.1-luna",
-				"sdd-cheap":  "gpt-6.1-luna",
-			},
-		},
-		{
-			name:   "powerful",
-			cursor: 2,
-			want: map[string]string{
-				"sdd-strong": "gpt-6.1-astra",
-				"sdd-mid":    "gpt-6.1-sol",
-				"sdd-cheap":  "gpt-6.1-luna",
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := NewModel(system.DetectionResult{}, "dev")
-			m.Screen = ScreenCodexModelPicker
-			m.ModelConfigMode = true
-			m.Selection.Agents = []model.AgentID{model.AgentCodex}
-			m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
-			m.CodexModelPicker = screens.NewCodexModelPickerState()
-			m.Cursor = tt.cursor
-
-			updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-			state := updated.(Model)
-
-			if state.ModelConfigMode {
-				t.Fatal("ModelConfigMode should be false after Codex preset selection")
-			}
-			if state.PendingSyncOverrides == nil {
-				t.Fatal("PendingSyncOverrides = nil, want non-nil after Codex preset selection")
-			}
-			if state.PendingSyncOverrides.CodexModelAssignments == nil {
-				t.Fatal("PendingSyncOverrides.CodexModelAssignments = nil, want non-nil")
-			}
-
-			pendingCarrils := state.PendingSyncOverrides.CodexCarrilModelAssignments
-			selectedCarrils := state.Selection.CodexCarrilModelAssignments
-			for carril, wantModel := range tt.want {
-				if got := pendingCarrils[carril]; got != wantModel {
-					t.Errorf("PendingSyncOverrides.CodexCarrilModelAssignments[%q] = %q, want %q", carril, got, wantModel)
-				}
-				if got := selectedCarrils[carril]; got != wantModel {
-					t.Errorf("Selection.CodexCarrilModelAssignments[%q] = %q, want %q", carril, got, wantModel)
-				}
-			}
-		})
-	}
-}
-
-// ─── FIX W-1: Codex custom sub-mode cursor reset ─────────────────────────────
-
 // ─── FIX W-2: CustomConfirmed reset on preset selection ──────────────────────
-
-// TestCodexModelPickerPresetClearsCustomState verifies that selecting a preset
-// clears active custom role models but retains legacy SDD config for migration.
-func TestCodexModelPickerPresetClearsCustomState(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenCodexModelPicker
-	m.CodexModelPicker = screens.NewCodexModelPickerState()
-
-	// Simulate a previously confirmed Custom flow.
-	m.CodexModelPicker.CustomConfirmed = true
-	m.Selection.CodexPhaseModelAssignments = map[string]string{
-		"sdd-propose": "gpt-5.4",
-		"odd-worker":  "gpt-6.1-astra",
-	}
-	m.Selection.CodexModelAssignments = map[string]model.CodexEffort{"sdd-propose": model.CodexEffortXHigh}
-
-	// Select the Recommended preset (cursor index 1).
-	m.Cursor = 1
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	// CustomConfirmed must be reset.
-	if state.CodexModelPicker.CustomConfirmed {
-		t.Error("CodexModelPicker.CustomConfirmed = true after preset selection, want false")
-	}
-	if got := state.Selection.CodexPhaseModelAssignments; !reflect.DeepEqual(got, map[string]string{"sdd-propose": "gpt-5.4"}) {
-		t.Errorf("phase models = %v, want only preserved legacy assignment", got)
-	}
-	if got := state.Selection.CodexModelAssignments["sdd-propose"]; got != model.CodexEffortXHigh {
-		t.Errorf("legacy effort = %s, want xhigh", got)
-	}
-	if got := state.Selection.CodexModelAssignments["odd-worker"]; got != model.CodexODDEffortsForPreset(string(screens.CodexPresetRecommended))["odd-worker"] {
-		t.Errorf("odd-worker effort = %s, want preset policy", got)
-	}
-}
-
-// ─── FIX W-1: Codex custom sub-mode cursor reset ─────────────────────────────
-
-// TestCodexModelPickerCustomModeEscResetsCursor verifies that after entering
-// the Codex custom sub-mode and pressing Esc, the outer cursor is reset to 0.
-func TestCodexModelPickerCustomModeEscResetsCursor(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenCodexModelPicker
-	m.CodexModelPicker = screens.NewCodexModelPickerState()
-	// Enter the Custom sub-mode (index 3).
-	m.CodexModelPicker.CustomMode = screens.CodexCustomModePhaseList
-	m.Cursor = 7 // simulate user navigated down in custom phase list
-
-	// Press Esc — should exit the Custom sub-mode and reset the outer cursor to 0.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	state := updated.(Model)
-
-	// Custom mode must be off.
-	if state.CodexModelPicker.CustomMode != screens.CodexCustomModeNone {
-		t.Fatalf("CodexModelPicker.CustomMode = %v, want CodexCustomModeNone after Esc", state.CodexModelPicker.CustomMode)
-	}
-	// Outer cursor must be reset to 0.
-	if state.Cursor != 0 {
-		t.Fatalf("Cursor = %d, want 0 after Esc from Codex custom sub-mode (cursor not reset)", state.Cursor)
-	}
-}
 
 func TestGentleAIUpgradeVersionDetectsSucceededGentleAI(t *testing.T) {
 	report := upgrade.UpgradeReport{Results: []upgrade.ToolUpgradeResult{
@@ -5594,7 +4986,6 @@ func TestPickerFlowSlice(t *testing.T) {
 	allPickerAgents := []model.AgentID{
 		model.AgentClaudeCode,
 		model.AgentKiroIDE,
-		model.AgentCodex,
 		model.AgentGeminiCLI,
 	}
 
@@ -5664,7 +5055,7 @@ func TestPickerFlowSlice(t *testing.T) {
 				m.ModelConfigMode = true
 				return m
 			},
-			wantSlice: []Screen{ScreenPreset, ScreenClaudeModelPicker, ScreenKiroModelPicker, ScreenCodexModelPicker, ScreenDependencyTree},
+			wantSlice: []Screen{ScreenPreset, ScreenClaudeModelPicker, ScreenKiroModelPicker, ScreenDependencyTree},
 		},
 	}
 
@@ -5692,7 +5083,6 @@ func TestPickerPreviousScreen(t *testing.T) {
 		m.Selection.Agents = []model.AgentID{
 			model.AgentClaudeCode,
 			model.AgentKiroIDE,
-			model.AgentCodex,
 			model.AgentGeminiCLI,
 		}
 		m.Selection.Components = []model.ComponentID{model.ComponentEngram}
@@ -5721,10 +5111,6 @@ func TestPickerPreviousScreen(t *testing.T) {
 				return m
 			},
 			screen: ScreenDependencyTree, wantScreen: ScreenPreset, wantOK: true,
-		},
-		{
-			name:  "retired Codex installer picker is not a member",
-			setup: newFullChainModel, screen: ScreenCodexModelPicker, wantOK: false,
 		},
 		{
 			name:  "retired Kiro installer picker is not a member",
@@ -5786,8 +5172,6 @@ func TestPickerPreviousScreen(t *testing.T) {
 func TestPickerBackRowRegression(t *testing.T) {
 	components := []model.ComponentID{model.ComponentEngram}
 
-	// codexBackRow returns the cursor index for the "← Back" row in ScreenCodexModelPicker.
-	codexBackRow := screens.CodexModelPickerOptionCount(screens.NewCodexModelPickerState()) - 1
 	// depTreeBackRow is the Back row in ScreenDependencyTree (non-custom only).
 	depTreeBackRow := 1
 
@@ -5796,64 +5180,6 @@ func TestPickerBackRowRegression(t *testing.T) {
 		setup      func(t *testing.T) Model
 		wantScreen Screen
 	}{
-		{
-			name: "Configure models Codex Back returns to ModelConfig",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Screen = ScreenCodexModelPicker
-				m.ModelConfigMode = true
-				m.Selection.Agents = []model.AgentID{model.AgentCodex}
-				m.Selection.Components = components
-				m.Selection.Preset = model.PresetFullGentleman
-				m.CodexModelPicker = screens.NewCodexModelPickerState()
-				m.Cursor = codexBackRow
-				return m
-			},
-			wantScreen: ScreenModelConfig,
-		},
-		{
-			name: "Configure models Codex Back with Kiro returns to ModelConfig",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Screen = ScreenCodexModelPicker
-				m.ModelConfigMode = true
-				m.Selection.Agents = []model.AgentID{model.AgentKiroIDE, model.AgentCodex}
-				m.Selection.Components = components
-				m.Selection.Preset = model.PresetFullGentleman
-				m.CodexModelPicker = screens.NewCodexModelPickerState()
-				m.Cursor = codexBackRow
-				return m
-			},
-			wantScreen: ScreenModelConfig,
-		},
-		{
-			name: "Configure models Codex Back ignores custom preset",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Screen = ScreenCodexModelPicker
-				m.ModelConfigMode = true
-				m.Selection.Agents = []model.AgentID{model.AgentCodex}
-				m.Selection.Components = components
-				m.Selection.Preset = model.PresetCustom
-				m.CodexModelPicker = screens.NewCodexModelPickerState()
-				m.Cursor = codexBackRow
-				return m
-			},
-			wantScreen: ScreenModelConfig,
-		},
-		{
-			name: "DependencyTree Back Codex-only returns to Preset",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Screen = ScreenDependencyTree
-				m.Selection.Agents = []model.AgentID{model.AgentCodex}
-				m.Selection.Components = components
-				m.Selection.Preset = model.PresetFullGentleman
-				m.Cursor = depTreeBackRow
-				return m
-			},
-			wantScreen: ScreenPreset,
-		},
 		{
 			name: "DependencyTree Back Kiro-only returns to Preset",
 			setup: func(t *testing.T) Model {
@@ -5887,19 +5213,6 @@ func TestPickerBackRowRegression(t *testing.T) {
 				m.Screen = ScreenDependencyTree
 				m.Selection.Preset = model.PresetCustom
 				m.Selection.Agents = []model.AgentID{model.AgentKiroIDE}
-				m.Selection.Components = components
-				m.Cursor = len(screens.AllComponents()) // "Continue" row
-				return m
-			},
-			wantScreen: ScreenInstallReviewMode,
-		},
-		{
-			name: "custom Codex-only DependencyTree Continue loads RDD",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Screen = ScreenDependencyTree
-				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentCodex}
 				m.Selection.Components = components
 				m.Cursor = len(screens.AllComponents()) // "Continue" row
 				return m
@@ -6019,52 +5332,6 @@ func TestDependencyTreeForward(t *testing.T) {
 		})
 	}
 }
-
-func TestCodexCustomAssignmentsRestoreFromSelection(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Selection.CodexPhaseModelAssignments = map[string]string{"odd-explorer": "gpt-6.1-luna", "rdd-risk": "gpt-6.1-astra"}
-	m.Selection.CodexModelAssignments = map[string]model.CodexEffort{"odd-explorer": model.CodexEffortLow, "rdd-risk": model.CodexEffortHigh}
-	m.CodexModelPicker = screens.NewCodexModelPickerStateFromAssignments(m.Selection.CodexModelAssignments)
-	m.restoreCodexCustomAssignments()
-	for role, want := range map[string]screens.CodexCustomAssignment{
-		"odd-explorer": {ModelID: "gpt-6.1-luna", Effort: model.CodexEffortLow},
-		"rdd-risk":     {ModelID: "gpt-6.1-astra", Effort: model.CodexEffortHigh},
-	} {
-		if got := m.CodexModelPicker.CustomAssignments[role]; got != want {
-			t.Errorf("restored %s = %+v, want %+v", role, got, want)
-		}
-	}
-}
-
-func TestCodexModelPickerCustomConfirmSignalsOrchestratorClear(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenCodexModelPicker
-	m.ModelConfigMode = true
-	m.CodexModelPicker = screens.NewCodexModelPickerState()
-	m.CodexModelPicker.CustomMode = screens.CodexCustomModePhaseList
-	m.CodexModelPicker.CustomAssignments["odd-worker"] = screens.CodexCustomAssignment{ModelID: "gpt-6.1-sol", Effort: model.CodexEffortHigh}
-	m.CodexModelPicker.CustomAssignments["rdd-validator"] = screens.CodexCustomAssignment{ModelID: "gpt-6.1-astra", Effort: model.CodexEffortXHigh}
-	m.Selection.CodexOrchestratorAssignment = model.CodexPresetOrchestratorAssignment(string(model.CodexPresetRecommended))
-	m.Cursor = screens.CodexModelPickerOptionCount(m.CodexModelPicker) - 1 // Confirm row.
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-	if state.Selection.CodexOrchestratorAssignment != nil {
-		t.Fatalf("custom confirmation retained curated orchestrator: %#v", state.Selection.CodexOrchestratorAssignment)
-	}
-	if !state.Selection.ClearCodexOrchestratorAssignment {
-		t.Fatal("custom confirmation did not signal persisted orchestrator clear")
-	}
-	if state.PendingSyncOverrides == nil || !state.PendingSyncOverrides.ClearCodexOrchestratorAssignment {
-		t.Fatal("custom confirmation did not propagate clear signal to sync overrides")
-	}
-	for role, want := range map[string]string{"odd-worker": "gpt-6.1-sol", "rdd-validator": "gpt-6.1-astra"} {
-		if state.Selection.CodexPhaseModelAssignments[role] != want || state.PendingSyncOverrides.CodexPhaseModelAssignments[role] != want {
-			t.Errorf("role %s not forwarded to persisted sync selection", role)
-		}
-	}
-}
-
 func setNoAnimationEnv(t *testing.T, value *string) {
 	t.Helper()
 	const name = "GENTLE_AI_NO_ANIMATION"
@@ -6342,11 +5609,11 @@ func TestModelConfigAntigravityPickerSyncsSelectedTiers(t *testing.T) {
 		AntigravityModelAssignments: map[string]string{"jd-fix-agent": "flash"},
 	})
 	m.Screen = ScreenModelConfig
-	m.Cursor = 3
+	m.Cursor = 2
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = updated.(Model)
 	if m.Screen != ScreenAntigravityModelPicker || !m.ModelConfigMode || m.AntigravityModelPicker.CustomAssignments["jd-fix-agent"] != model.AntigravityModelFlash {
-		t.Fatalf("ModelConfig cursor=3: screen = %v, mode %t, picker %+v", m.Screen, m.ModelConfigMode, m.AntigravityModelPicker)
+		t.Fatalf("ModelConfig cursor=2: screen = %v, mode %t, picker %+v", m.Screen, m.ModelConfigMode, m.AntigravityModelPicker)
 	}
 	for _, key := range []tea.KeyMsg{{Type: tea.KeyEsc}, {Type: tea.KeyEnter}} {
 		back := m
@@ -6585,7 +5852,7 @@ func TestPickerNextScreen(t *testing.T) {
 		t.Helper()
 		m := NewModel(system.DetectionResult{}, "dev")
 		m.Selection.Preset = model.PresetFullGentleman
-		m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentCodex, model.AgentGeminiCLI}
+		m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentGeminiCLI}
 		return m
 	}
 
@@ -6611,10 +5878,6 @@ func TestPickerNextScreen(t *testing.T) {
 				return m
 			},
 			screen: ScreenPreset, wantScreen: ScreenDependencyTree, wantOK: true,
-		},
-		{
-			name:  "legacy phase picker is not an installer member",
-			setup: newFullChainModel, screen: ScreenCodexModelPicker, wantOK: false,
 		},
 		{
 			name:       "DependencyTree is last anchor returns ok=false",
@@ -6724,25 +5987,6 @@ func TestApplyPickerEntry(t *testing.T) {
 			},
 		},
 		{
-			name: "CodexModelPicker initializes CodexModelPicker state",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Selection.Agents = []model.AgentID{model.AgentCodex}
-				m.Selection.Components = sddComponents
-				return m
-			},
-			target: ScreenCodexModelPicker,
-			assertFn: func(t *testing.T, got Model) {
-				t.Helper()
-				if got.Screen != ScreenCodexModelPicker {
-					t.Fatalf("Screen = %v, want ScreenCodexModelPicker", got.Screen)
-				}
-				if got.CodexModelPicker.Preset == "" {
-					t.Fatalf("CodexModelPicker.Preset is empty — state not initialized")
-				}
-			},
-		},
-		{
 			name: "DependencyTree sets screen only",
 			setup: func(t *testing.T) Model {
 				return NewModel(system.DetectionResult{}, "dev")
@@ -6773,27 +6017,6 @@ func TestApplyPickerEntry(t *testing.T) {
 				}
 				if got.KiroModelPicker.Preset == "" {
 					t.Fatalf("KiroModelPicker.Preset is empty — state not initialized for Kiro-first entry")
-				}
-			},
-		},
-		{
-			name: "custom Codex-only: applyPickerEntry to CodexModelPicker initializes state",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentCodex}
-				m.Selection.Components = sddComponents
-				m.Screen = ScreenDependencyTree
-				return m
-			},
-			target: ScreenCodexModelPicker,
-			assertFn: func(t *testing.T, got Model) {
-				t.Helper()
-				if got.Screen != ScreenCodexModelPicker {
-					t.Fatalf("Screen = %v, want ScreenCodexModelPicker", got.Screen)
-				}
-				if got.CodexModelPicker.Preset == "" {
-					t.Fatalf("CodexModelPicker.Preset is empty — state not initialized for Codex-first entry")
 				}
 			},
 		},

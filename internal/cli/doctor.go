@@ -48,7 +48,6 @@ var coreTools = []string{"gentle-ai", "gga", "engram"}
 // failures.
 var agentToolBinaries = map[string]string{
 	"claude-code":    "claude",
-	"codex":          "codex",
 	"gemini-cli":     "gemini",
 	"kilocode":       "kilo",
 	"kiro-ide":       "kiro",

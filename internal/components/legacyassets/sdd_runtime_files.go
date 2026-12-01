@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"syscall"
 
@@ -16,12 +15,9 @@ import (
 // SDDRuntimeFiles locates what releases wrote for one runtime outside its
 // skill, command, and workflow directories.
 type SDDRuntimeFiles struct {
-	// Dirs holds the Codex home (SDD profiles) or the legacy Kimi root (SDD
-	// module); install, sync, and snapshots list them with PresentRetiredSDDAssetPaths.
+	// Dirs holds the legacy Kimi root (SDD module); install, sync, and
+	// snapshots list it with PresentRetiredSDDAssetPaths.
 	Dirs SDDAssetDirs
-	// Prompt is the lowercase agents.md v1.7.10 to v1.31.0 wrote Codex's SDD
-	// block to; Active is the AGENTS.md routing guidance migrates.
-	Prompt, Active string
 	// Hub is the legacy Kimi router that included the SDD module.
 	Hub string
 }
@@ -29,38 +25,14 @@ type SDDRuntimeFiles struct {
 // RetiredSDDRuntimeFiles returns the SDDRuntimeFiles of agent under root, the
 // home or workspace directory releases resolved them from: a workspace-scoped
 // install of v1.31.0 to v3.7.0 wrote the same files under the workspace
-// (<ws>/.codex, <ws>/.kimi). The prompt edits are confined to the Codex home
-// and the Kimi root, like the profiles and the module.
+// (<ws>/.kimi). The prompt edits are confined to the Kimi root, like the module.
 func RetiredSDDRuntimeFiles(agent model.AgentID, root string) SDDRuntimeFiles {
 	switch agent {
-	case model.AgentCodex:
-		home := filepath.Join(root, ".codex")
-		return SDDRuntimeFiles{Dirs: SDDAssetDirs{CodexHome: home}, Prompt: filepath.Join(home, "agents.md"), Active: filepath.Join(home, "AGENTS.md")}
 	case model.AgentKimi:
 		home := filepath.Join(root, ".kimi")
 		return SDDRuntimeFiles{Dirs: SDDAssetDirs{KimiHome: home}, Hub: filepath.Join(home, "KIMI.md")}
 	}
 	return SDDRuntimeFiles{}
-}
-
-// codexProfileLine is a line the retired Codex profile writer rendered: one
-// of the two keys v1.36.0 to v3.7.0 upserted, with a Go-quoted value.
-var codexProfileLine = regexp.MustCompile(`^(model|model_reasoning_effort) = "(?:[^"\\]|\\.)*"$`)
-
-// NormalizeCodexProfile maps every render of a retired sdd-*.config.toml
-// profile to the same bytes. It erases exactly what the writer substituted:
-// the quoted value of each line that is `model = "<value>"` or
-// `model_reasoning_effort = "<value>"`, the user's model choice. Every other
-// byte, including blank lines and line endings, must equal a release's
-// render.
-func NormalizeCodexProfile(content string) string {
-	lines := strings.Split(content, "\n")
-	for i, line := range lines {
-		if match := codexProfileLine.FindStringSubmatch(line); match != nil {
-			lines[i] = match[1] + " = {{VALUE}}"
-		}
-	}
-	return strings.Join(lines, "\n")
 }
 
 const (

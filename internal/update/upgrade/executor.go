@@ -255,11 +255,10 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 		add(legacyassets.PresentRetiredSDDAssetPaths(adapter.Agent(), legacyassets.SDDAssetDirs{Skills: adapter.SkillsDir(homeDir)})...)
 	}
 
-	// It also retires Codex's SDD profiles and the SDD block of its lowercase
-	// agents.md, and Kimi's SDD module and its legacy include (#5157).
+	// It also retires Kimi's SDD module and its legacy include (#5157).
 	runtimeFiles := legacyassets.RetiredSDDRuntimeFiles(adapter.Agent(), homeDir)
 	add(legacyassets.PresentRetiredSDDAssetPaths(adapter.Agent(), runtimeFiles.Dirs)...)
-	for _, prompt := range [][2]string{{runtimeFiles.Dirs.CodexHome, runtimeFiles.Prompt}, {runtimeFiles.Dirs.KimiHome, runtimeFiles.Hub}} {
+	for _, prompt := range [][2]string{{runtimeFiles.Dirs.KimiHome, runtimeFiles.Hub}} {
 		if prompt[1] != "" && legacyassets.RetirablePromptFile(prompt[0], prompt[1]) {
 			add(prompt[1])
 		}
@@ -284,15 +283,6 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 		}
 		// Owned and to-be-written modules, the manifest, staging and root.
 		add(presentPaths(geminimodules.ManagedPaths(homeDir))...)
-	case model.AgentCodex:
-		// Global Codex sync uses a core plus on-demand modules by default. Plan
-		// every known path, present or not, so rollback removes files created by
-		// the upgraded binary and restores the prior monolithic core.
-		modulePaths, err := agentguidance.RoutingPathsWithOptions(homeDir, model.AgentCodex, agentguidance.RoutingOptions{CodexGlobalModules: true})
-		if err != nil {
-			writeBackupDiagnostic(diagnostics, "backup: skipping Codex module paths: %v", err)
-		}
-		add(modulePaths...)
 	case model.AgentClaudeCode:
 		add(claude.UserConfigPath(homeDir))
 		add(theme.VisualThemePaths(homeDir, adapter)...)

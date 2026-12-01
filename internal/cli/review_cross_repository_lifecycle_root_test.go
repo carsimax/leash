@@ -20,7 +20,6 @@ func TestCrossRepositoryLifecycleRootConformance(t *testing.T) {
 		supported bool
 	}{
 		{name: "Claude Code", runtime: model.AgentClaudeCode, supported: true},
-		{name: "Codex", runtime: model.AgentCodex, supported: true},
 		{name: "unsupported Kilo", runtime: model.AgentKilocode},
 	}
 
@@ -123,8 +122,8 @@ func TestCrossRepositoryLifecycleRootConformance(t *testing.T) {
 			}
 		})
 	}
-	if supported != 2 {
-		t.Fatalf("supported runtime rows = %d, want 2", supported)
+	if supported != 1 {
+		t.Fatalf("supported runtime rows = %d, want 1", supported)
 	}
 }
 

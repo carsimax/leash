@@ -43,7 +43,7 @@ func TestODDOnlyEmbeddedInventory(t *testing.T) {
 	if len(orchestrators) == 0 {
 		t.Fatal("embedded inventory has no retained orchestrator assets")
 	}
-	for _, runtime := range []string{"claude", "opencode", "gemini", "antigravity", "codex", "cursor", "kiro", "kimi", "hermes", "generic", "qwen", "windsurf"} {
+	for _, runtime := range []string{"claude", "opencode", "gemini", "antigravity", "cursor", "kiro", "kimi", "hermes", "generic", "qwen", "windsurf"} {
 		if !orchestrators[runtime] {
 			t.Errorf("%s lost its ODD/RDD orchestrator asset", runtime)
 		}
@@ -175,19 +175,8 @@ func TestClaudeODDOnlyOrchestrator(t *testing.T) {
 		}
 	}
 }
-
-func TestCodexEmbeddedOrchestratorDoesNotPromiseUninstalledAssignments(t *testing.T) {
-	content := MustRead("codex/orchestrator.md")
-	if strings.Contains(content, "{{CODEX_ODD_ASSIGNMENTS}}") {
-		t.Fatal("embedded Codex orchestrator has no installed renderer for ODD assignments")
-	}
-	if !strings.Contains(content, "worker classes, not installed named agents") {
-		t.Fatal("Codex orchestrator must identify the delegation boundary")
-	}
-}
-
 func TestPrimaryODDOnlyOrchestrator(t *testing.T) {
-	for _, runtime := range []string{"codex", "opencode", "generic"} {
+	for _, runtime := range []string{"opencode", "generic"} {
 		t.Run(runtime, func(t *testing.T) {
 			content := MustRead(runtime + "/orchestrator.md")
 			for _, required := range []string{
@@ -204,7 +193,7 @@ func TestPrimaryODDOnlyOrchestrator(t *testing.T) {
 				"{{GENTLE_AI_SDD_SECTION:", "{{GENTLE_AI_RESEARCH_LIFECYCLE}}",
 				"SDD Workflow", "SDD Edit-Authority", "SDD Session Preflight", "sdd-apply",
 				"sdd-verify", "sdd-init", "sdd-model-assignments", "optional SDD",
-				"Optional SDD rule", "SDD phase", "OpenSpec", "openspec", "{{CODEX_PHASE_EFFORTS}}",
+				"Optional SDD rule", "SDD phase", "OpenSpec", "openspec",
 			} {
 				if strings.Contains(content, forbidden) {
 					t.Errorf("retains %q", forbidden)
@@ -214,13 +203,6 @@ func TestPrimaryODDOnlyOrchestrator(t *testing.T) {
 				for _, required := range []string{"Delegation Visibility (OpenCode Desktop)", "`gentle-ai-explore`", "`gentle-ai-worker`", "`gentle-ai-verify`", "Sub-Agent Launch Deduplication", "Sub-Agent Context Protocol"} {
 					if !strings.Contains(content, required) {
 						t.Errorf("missing OpenCode contract %q", required)
-					}
-				}
-			}
-			if runtime == "codex" {
-				for _, required := range []string{"Capability Check", "Blocking Delegation Contract", "Skill Loading for Delegation", "Graceful Degradation Path"} {
-					if !strings.Contains(content, required) {
-						t.Errorf("missing Codex contract %q", required)
 					}
 				}
 			}
@@ -413,9 +395,6 @@ func TestOrchestratorsProjectOrganicRouting(t *testing.T) {
 		}
 
 		delegationHeading := "### Delegation Rules"
-		if path == "codex/orchestrator.md" {
-			delegationHeading = "## General Delegation Rules (Always Active)"
-		}
 		start := strings.Index(content, delegationHeading)
 		end := strings.Index(content, "#### Delegation Triggers")
 		if start < 0 || end <= start {
@@ -483,36 +462,6 @@ func TestOrchestratorsRejectDelegationBypassLanguage(t *testing.T) {
 			}
 		}
 	}
-
-	codex := contents["codex/orchestrator.md"]
-	for _, forbidden := range []string{
-		"## Solo Path (default)",
-		"Run each SDD phase inline, in dependency order, without spawning sub-agents",
-		"fall back to the **Solo path**",
-		"complete it inline",
-	} {
-		if strings.Contains(codex, forbidden) {
-			t.Fatalf("codex/orchestrator.md contains solo-path bypass wording %q", forbidden)
-		}
-	}
-	for _, want := range []string{
-		"### Blocking Delegation Contract",
-		"Codex sub-agents MUST be treated as waited handoffs, not fire-and-forget background jobs.",
-		"`wait_agent` for every spawned agent in that batch",
-		"Parallel does not mean background",
-		"## Graceful Degradation Path (tooling unavailable only)",
-	} {
-		if !strings.Contains(codex, want) {
-			t.Fatalf("codex/orchestrator.md missing guarded degradation wording %q", want)
-		}
-	}
-	for _, forbidden := range []string{
-		"both `spawn_agent` calls before either `wait_agent`",
-	} {
-		if strings.Contains(codex, forbidden) {
-			t.Fatalf("codex/orchestrator.md contains fire-and-forget delegation wording %q", forbidden)
-		}
-	}
 }
 
 // allODDOrchestratorAssetPaths discovers the shipped top-level runtime prompts.
@@ -524,7 +473,7 @@ func allODDOrchestratorAssetPaths(t *testing.T) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, runtime := range []string{"antigravity", "claude", "codex", "cursor", "gemini", "generic", "hermes", "kimi", "kiro", "opencode", "qwen", "windsurf"} {
+	for _, runtime := range []string{"antigravity", "claude", "cursor", "gemini", "generic", "hermes", "kimi", "kiro", "opencode", "qwen", "windsurf"} {
 		path := runtime + "/orchestrator.md"
 		if !slices.Contains(paths, path) {
 			t.Errorf("missing retained ODD orchestrator %s", path)
@@ -829,8 +778,8 @@ func TestGentlemanLanguageInstructionsDoNotBiasEnglishSessions(t *testing.T) {
 	// The canonical engram protocol asset must not ship Spanish trigger
 	// examples that bias English sessions into Spanish replies (same
 	// mechanism as #341 / #350). Since design.md Decision 3 consolidated the
-	// former claude/engram-protocol.md and codex/engram-instructions.md into
-	// one canonical source, a single check now covers both surfaces.
+	// former claude/engram-protocol.md into one canonical source, a single
+	// check covers the shipped surface.
 	for _, path := range []string{
 		"engram/protocol.md",
 	} {

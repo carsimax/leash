@@ -22,8 +22,6 @@ func hookWriters() []hookWriter {
 	return []hookWriter{
 		{"claude retained hooks", model.AgentClaudeCode, "gentle-ai review stop-hook --agent claude-code", InstallRetainedClaudeHooks},
 		{"claude skill registry", model.AgentClaudeCode, "gentle-ai skill-registry refresh", InstallSkillRegistry},
-		{"codex skill registry", model.AgentCodex, "gentle-ai skill-registry refresh", InstallSkillRegistry},
-		{"codex telemetry", model.AgentCodex, "gentle-ai telemetry runtime codex --json", InstallCodexTelemetry},
 	}
 }
 
@@ -34,9 +32,6 @@ func hookSettingsPath(t *testing.T, home string, agent model.AgentID) (agents.Ad
 		t.Fatal(err)
 	}
 	path := adapter.SettingsPath(home)
-	if agent == model.AgentCodex {
-		path = filepath.Join(adapter.GlobalConfigDir(home), "hooks.json")
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}

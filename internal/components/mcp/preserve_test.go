@@ -68,7 +68,7 @@ func TestInjectContext7PreservesConfiguredServers(t *testing.T) {
 				}
 				want := "@upstash/context7-mcp@" + versions.Context7MCP
 				switch id {
-				case model.AgentCodex, model.AgentKilocode, model.AgentVSCodeCopilot, model.AgentAntigravity, model.AgentKimi:
+				case model.AgentKilocode, model.AgentVSCodeCopilot, model.AgentAntigravity, model.AgentKimi:
 					want = "https://mcp.context7.com/mcp"
 				}
 				if !bytes.Contains(installed, []byte(want)) {
@@ -82,17 +82,6 @@ func TestInjectContext7PreservesConfiguredServers(t *testing.T) {
 				managed := customization == "managed legacy"
 				var custom []byte
 				switch adapter.MCPStrategy() {
-				case model.StrategyTOMLFile:
-					custom = []byte("# user config\n[mcp_servers.context7]\ncommand = '/custom/launcher'\nargs = ['--custom']\nenv = { TOKEN_SOURCE = 'keychain' }\n")
-					if customization == "remote" {
-						custom = []byte("[mcp_servers.\"context7\"] # custom endpoint\nurl = 'https://example.com/mcp'\n")
-					}
-					if pinned {
-						custom = []byte("[mcp_servers.context7]\ncommand = 'npx'\nargs = ['-y', '--package=@upstash/context7-mcp@" + pin + "', '--', 'context7-mcp']\n")
-					}
-					if managed {
-						custom = []byte("[mcp_servers.context7]\nargs = ['-y', '@upstash/context7-mcp']\ncommand = 'npx'\n")
-					}
 				case model.StrategyMergeIntoYAML:
 					custom = []byte("# user config\nmcp_servers:\n  context7:\n    command: /custom/launcher\n    args: ['--custom']\n    env: {TOKEN_SOURCE: keychain}\n")
 					if customization == "remote" {

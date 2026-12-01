@@ -43,7 +43,7 @@ func TestCreateAgentRefreshesAgentBuilderEngines(t *testing.T) {
 	available := false
 	original := agentBuilderEngineAvailableFn
 	agentBuilderEngineAvailableFn = func(id model.AgentID) bool {
-		return available && id == model.AgentCodex
+		return available && id == model.AgentGeminiCLI
 	}
 	t.Cleanup(func() { agentBuilderEngineAvailableFn = original })
 
@@ -61,7 +61,7 @@ func TestCreateAgentRefreshesAgentBuilderEngines(t *testing.T) {
 	if got.Screen != ScreenAgentBuilderEngine {
 		t.Fatalf("screen = %v, want ScreenAgentBuilderEngine after refresh", got.Screen)
 	}
-	if len(got.AgentBuilder.AvailableEngines) != 1 || got.AgentBuilder.AvailableEngines[0] != model.AgentCodex {
-		t.Fatalf("AvailableEngines = %v, want [codex]", got.AgentBuilder.AvailableEngines)
+	if len(got.AgentBuilder.AvailableEngines) != 1 || got.AgentBuilder.AvailableEngines[0] != model.AgentGeminiCLI {
+		t.Fatalf("AvailableEngines = %v, want [gemini-cli]", got.AgentBuilder.AvailableEngines)
 	}
 }

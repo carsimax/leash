@@ -443,7 +443,7 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 	}
 
 	apply := []pipeline.Step{
-		rollbackRestoreStep{id: "apply:rollback-restore", state: r.state, homeDir: r.homeDir, workspaceDir: r.workspaceDir, codexHomeDir: codexRollbackRoot(r.homeDir, r.agentIDs)},
+		rollbackRestoreStep{id: "apply:rollback-restore", state: r.state, homeDir: r.homeDir, workspaceDir: r.workspaceDir},
 	}
 	// Before every prompt writer.
 	apply = append(apply, geminiLegacyRootSteps("sync:agent:gemini-legacy-root", r.homeDir, r.workspaceDir, r.scope, r.agentIDs, &r.changedFiles)...)
@@ -500,18 +500,15 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 			continue
 		}
 		apply = append(apply, agentRoutingGuidanceStep{
-			codexPhaseModels: r.selection.CodexPhaseModelAssignments,
-			codexEfforts:     r.selection.CodexModelAssignments,
-			codexCarrils:     r.selection.CodexCarrilModelAssignments,
-			claudeModels:     r.selection.ClaudeModelAssignments,
-			claudePhases:     r.selection.ClaudePhaseAssignments,
-			promptOnly:       r.scope == ScopeWorkspace && agent == model.AgentClaudeCode,
-			id:               "sync:agent-guidance:" + string(agent),
-			agent:            agent,
-			homeDir:          r.homeDir,
-			workspaceDir:     r.workspaceDir,
-			scope:            r.scope,
-			changedFiles:     &r.changedFiles,
+			claudeModels: r.selection.ClaudeModelAssignments,
+			claudePhases: r.selection.ClaudePhaseAssignments,
+			promptOnly:   r.scope == ScopeWorkspace && agent == model.AgentClaudeCode,
+			id:           "sync:agent-guidance:" + string(agent),
+			agent:        agent,
+			homeDir:      r.homeDir,
+			workspaceDir: r.workspaceDir,
+			scope:        r.scope,
+			changedFiles: &r.changedFiles,
 		})
 	}
 
@@ -654,9 +651,6 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 				paths[filepath.Join(dir, name)] = struct{}{}
 			}
 		}
-		if adapter.Agent() == model.AgentCodex {
-			paths[filepath.Join(adapter.GlobalConfigDir(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)), "hooks.json")] = struct{}{}
-		}
 	}
 	adapterSkillPaths, err := syncAdapterSkillBackupTargetsScoped(homeDir, workspaceDir, scope, selection, adapters)
 	if err != nil {
@@ -788,18 +782,14 @@ func workspaceAdapterManagedGlobally(component model.ComponentID, agent model.Ag
 // workspaceRoutingGuidanceGlobalOnly reports whether an agent's routing
 // guidance step mutates home-level state regardless of scope: orchestrator
 // settings (Kilocode), home-targeted hook installation (Claude Code
-// review hooks, Codex telemetry/skill-registry hooks). The step couples those global writes with prompt guidance and
+// review hooks). The step couples those global writes with prompt guidance and
 // lives outside this file's scope, so a workspace sync skips the whole step
 // instead of leaking (issue #1074).
 func workspaceRoutingGuidanceGlobalOnly(agent model.AgentID) bool {
 	if agentguidance.DeliversThroughOrchestratorPrompt(agent) {
 		return true
 	}
-	switch agent {
-	case model.AgentClaudeCode, model.AgentCodex:
-		return true
-	}
-	return false
+	return agent == model.AgentClaudeCode
 }
 
 // Workspace sync refreshes Claude's project prompt without reinstalling hooks.
@@ -1028,12 +1018,7 @@ func (s componentSyncStep) Run() error {
 		// version safely falls back to the full section.
 		engramVersion, _ := resolveEngramVersion("engram")
 		engramOpts := engram.InjectOptions{
-			CodexOrchestratorAssignment: s.selection.CodexOrchestratorAssignment,
-			CodexServiceTier:            s.selection.CodexServiceTier,
-			CodexManagedServiceTier:     s.selection.CodexManagedServiceTier,
-			CodexCarrilModelAssignments: s.selection.CodexCarrilModelAssignments,
-			CodexModelAssignments:       s.selection.CodexModelAssignments,
-			Version:                     engramVersion,
+			Version: engramVersion,
 		}
 		for _, adapter := range adapters {
 			var res engram.InjectionResult
@@ -1051,7 +1036,6 @@ func (s componentSyncStep) Run() error {
 					res, err = engram.InjectWorkspaceWithOptions(targetDir, adapter, engramOpts)
 				} else {
 					res, err = engram.InjectWithOptions(targetDir, adapter, engramOpts)
-					s.state.noteCodexServiceTier(res)
 				}
 			}
 			if err != nil {
@@ -1624,9 +1608,6 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 	// global state file with provenance or community tools (issue #1074).
 	if scope == ScopeGlobal {
 		err := persistSyncManagedAssetState(homeDir, selection, writer)
-		if err == nil {
-			err = recordCodexServiceTier(homeDir, rt.state.codexServiceTier)
-		}
 		if err != nil {
 			persistErr := fmt.Errorf("persist sync managed asset state: %w", err)
 			rollback := orchestrator.Rollback(result.Execution)
@@ -1684,7 +1665,6 @@ func RunSync(args []string) (SyncResult, error) {
 		return SyncResult{Agents: agentIDs, Selection: selection}, err
 	}
 	RestorePersistedSelection(&selection, persistedState, flags)
-	restoreCodexServiceTier(&selection, persistedState)
 	restorePersistedCommunityTools(homeDir, &selection, persistedState)
 
 	// Load persisted model assignments from state when not provided via flags.
@@ -1724,31 +1704,6 @@ func RunSync(args []string) (SyncResult, error) {
 	}
 	if len(selection.AntigravityModelAssignments) == 0 {
 		selection.AntigravityModelAssignments = model.AntigravityModelTiersFromStrings(persistedState.AntigravityModelAssignments)
-	}
-	if selection.CodexOrchestratorAssignment == nil && persistedState.CodexOrchestratorAssignment != nil {
-		selection.CodexOrchestratorAssignment = codexOrchestratorFromState(persistedState.CodexOrchestratorAssignment)
-	}
-
-	// Restore Codex effort and carril model assignments from state so that
-	// `gentle-ai sync` preserves the user's per-phase effort and per-carril
-	// model choices instead of falling back to canonical defaults every time.
-	// This mirrors the TUI path (loadPersistedAssignments in app.go).
-	if len(selection.CodexModelAssignments) == 0 && len(persistedState.CodexModelAssignments) > 0 {
-		m := make(map[string]model.CodexEffort, len(persistedState.CodexModelAssignments))
-		for k, v := range persistedState.CodexModelAssignments {
-			m[k] = model.CodexEffort(v)
-		}
-		selection.CodexModelAssignments = m
-	}
-	if len(selection.CodexCarrilModelAssignments) == 0 && len(persistedState.CodexCarrilModelAssignments) > 0 {
-		selection.CodexCarrilModelAssignments = model.MigrateLegacyCodexCarrilDefaults(persistedState.CodexCarrilModelAssignments)
-	}
-	if len(selection.CodexPhaseModelAssignments) == 0 && len(persistedState.CodexPhaseModelAssignments) > 0 {
-		m := make(map[string]string, len(persistedState.CodexPhaseModelAssignments))
-		for k, v := range persistedState.CodexPhaseModelAssignments {
-			m[k] = v
-		}
-		selection.CodexPhaseModelAssignments = m
 	}
 
 	// Resolve persona from the already-read state. This covers both the dry-run

@@ -6,42 +6,16 @@ import (
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-// RestoreManagedBackup keeps generic restore defaults unchanged. A managed
-// standalone restore may also use the current validated Codex home when an
-// entry belongs there. Authority comes from the environment, never the manifest;
+// RestoreManagedBackup restores manifest under the standalone restore roots;
 // RestoreService still enforces containment and symlink-escape checks.
 func RestoreManagedBackup(manifest backup.Manifest) error {
 	homeDir, err := backup.UserHomeDirFn()
 	if err != nil {
 		return err
 	}
-	roots := restoreRootsForManifest(homeDir, manifest)
-	codexRoot := system.CodexConfigDir(homeDir)
-	codexRoots := []string{codexRoot}
-	// Keep the environment spelling only when it resolves to the selected root.
-	// An isolated home must never adopt the real user\'s CODEX_HOME override.
-	if userHome, err := os.UserHomeDir(); err == nil && filepath.Clean(homeDir) == filepath.Clean(userHome) && os.Getenv("CODEX_HOME") != "" {
-		if spelling, err := filepath.Abs(os.Getenv("CODEX_HOME")); err == nil {
-			if canonical, err := filepath.EvalSymlinks(spelling); err == nil && canonical == codexRoot && spelling != codexRoot {
-				codexRoots = append(codexRoots, spelling)
-			}
-		}
-	}
-	for _, entry := range manifest.Entries {
-		for _, root := range codexRoots {
-			if pathStrictlyInside(entry.OriginalPath, root) {
-				if err := system.ValidateCodexHome(homeDir); err != nil {
-					return err
-				}
-				roots = append(roots, codexRoots...)
-				return (backup.RestoreService{Roots: roots}).Restore(manifest)
-			}
-		}
-	}
-	return (backup.RestoreService{Roots: roots}).Restore(manifest)
+	return (backup.RestoreService{Roots: restoreRootsForManifest(homeDir, manifest)}).Restore(manifest)
 }
 
 // StandaloneRestoreRoots returns the directories a standalone restore of

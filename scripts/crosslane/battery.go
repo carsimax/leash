@@ -58,7 +58,6 @@ type battery struct {
 	repoRoot  string
 	workRoot  string
 	withModel bool
-	withHost  bool
 
 	// sandboxHome is the battery's own HOME for every deterministic-lane
 	// invocation. The lanes used to inherit the operator's real HOME, which
@@ -70,7 +69,6 @@ type battery struct {
 
 	envelopes []capturedEnvelope
 	checks    []check
-	hostCosts []string
 	lineages  map[string]lineageScope
 }
 

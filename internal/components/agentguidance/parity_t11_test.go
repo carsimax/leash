@@ -87,33 +87,3 @@ func TestSmallGenericStopListIsScopedToTheAffectedWork(t *testing.T) {
 		}
 	}
 }
-
-// TestCodexOrchestratorNamesExistingDelegationGates: a Codex install has no
-// "hard gate"; its delegation stops are the Delegation Triggers it carries.
-func TestCodexOrchestratorNamesExistingDelegationGates(t *testing.T) {
-	t.Parallel()
-
-	rendered, err := agentguidance.RenderOrchestratorWithSource(model.AgentCodex, reviewassets.ReviewExecutionContractFor, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, missing := range []string{"hard gate", "hard-gate", "hard delegation gate", "delegation-required", "triggered the gate"} {
-		if strings.Contains(strings.ToLower(rendered), missing) {
-			t.Errorf("Codex orchestrator names a nonexistent %q", missing)
-		}
-	}
-	for _, want := range []string{
-		"#### Delegation Triggers",
-		"stop and tell the user that a fired Delegation Trigger requires delegation before continuing.",
-		"Do not present inline execution past a fired Delegation Trigger as normal behavior.",
-		"It is not the default and it is not a bypass for a fired Delegation Trigger.",
-		"When a Delegation Trigger fires and sub-agent tooling is unavailable:",
-		"1. Stop the delegated work whose Delegation Trigger fired.",
-		"narrow the task so no Delegation Trigger fires before implementation continues.",
-		"Do not run triggered work inline as a fallback.",
-	} {
-		if !strings.Contains(rendered, want) {
-			t.Errorf("Codex orchestrator is missing %q", want)
-		}
-	}
-}

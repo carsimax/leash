@@ -111,7 +111,6 @@ var npmBasedAgents = map[model.AgentID]struct{}{
 	model.AgentClaudeCode: {},
 	model.AgentKilocode:   {},
 	model.AgentGeminiCLI:  {},
-	model.AgentCodex:      {},
 	model.AgentQwenCode:   {},
 }
 

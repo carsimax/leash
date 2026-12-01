@@ -8,14 +8,12 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/BurntSushi/toml"
 	"gopkg.in/yaml.v3"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/versions"
 )
 
@@ -50,8 +48,6 @@ func Inject(homeDir, targetDir string, adapter agents.Adapter) (InjectionResult,
 		return injectMergeIntoSettings(targetDir, adapter)
 	case model.StrategyMCPConfigFile:
 		return injectMCPConfigFile(targetDir, adapter)
-	case model.StrategyTOMLFile:
-		return injectTOMLFile(targetDir, adapter)
 	case model.StrategyMergeIntoYAML:
 		return injectYAMLFile(targetDir, adapter)
 	default:
@@ -62,40 +58,6 @@ func Inject(homeDir, targetDir string, adapter agents.Adapter) (InjectionResult,
 // context7Args returns the pinned args slice for the Context7 MCP server.
 func context7Args() []string {
 	return []string{"-y", "--package=@upstash/context7-mcp@" + versions.Context7MCP, "--", "context7-mcp"}
-}
-
-// injectTOMLFile upserts the [mcp_servers.context7] block into a TOML-based
-// agent config file (e.g. ~/.codex/config.toml) using Context7's remote MCP
-// endpoint. The file is created if it does not yet exist.
-func injectTOMLFile(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
-	if adapter.Agent() == model.AgentCodex {
-		if err := system.ValidateCodexHome(homeDir); err != nil {
-			return InjectionResult{}, err
-		}
-	}
-	configPath := adapter.MCPConfigPath(homeDir, "context7")
-
-	existingBytes, err := osReadFile(configPath)
-	if err != nil {
-		return InjectionResult{}, fmt.Errorf("read TOML config %q: %w", configPath, err)
-	}
-
-	var config map[string]any
-	if _, err := toml.Decode(string(existingBytes), &config); err != nil {
-		return InjectionResult{}, fmt.Errorf("parse TOML config %q: %w", configPath, err)
-	}
-	if entry, exists := context7Entry(config, "mcp_servers"); exists && !isManagedContext7Entry(entry) {
-		return InjectionResult{Files: []string{configPath}}, nil
-	}
-	existing := string(existingBytes)
-	updated := filemerge.UpsertCodexRemoteMCPServerBlock(existing, "context7", "https://mcp.context7.com/mcp")
-
-	writeResult, err := filemerge.WriteFileAtomic(configPath, []byte(updated), 0o644)
-	if err != nil {
-		return InjectionResult{}, fmt.Errorf("write TOML config %q: %w", configPath, err)
-	}
-
-	return InjectionResult{Changed: writeResult.Changed, Files: []string{configPath}}, nil
 }
 
 // injectYAMLFile upserts the context7 MCP server block into a YAML-based agent

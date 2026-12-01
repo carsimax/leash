@@ -306,7 +306,7 @@ func containsPath(paths []string, path string) bool {
 }
 
 func TestNativeAgentsRejectUnsupportedRuntimeWithoutWriting(t *testing.T) {
-	adapter, err := agents.NewAdapter(model.AgentCodex)
+	adapter, err := agents.NewAdapter(model.AgentGeminiCLI)
 	if err != nil {
 		t.Fatal(err)
 	}

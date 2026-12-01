@@ -202,7 +202,7 @@ func TestRetireSDDAssetsRetiresReplayedClaudeWorkflow(t *testing.T) {
 			if !slices.Contains(inventoryPaths(model.AgentClaudeCode, dirs), workflow) {
 				t.Fatal("Claude Code inventory omits the lazy SDD workflow")
 			}
-			if slices.Contains(inventoryPaths(model.AgentCodex, dirs), workflow) || slices.Contains(inventoryPaths("", dirs), workflow) {
+			if slices.Contains(inventoryPaths(model.AgentQwenCode, dirs), workflow) || slices.Contains(inventoryPaths("", dirs), workflow) {
 				t.Fatal("only Claude Code received the lazy SDD workflow")
 			}
 			res, err := RetireSDDAssets(model.AgentClaudeCode, dirs)

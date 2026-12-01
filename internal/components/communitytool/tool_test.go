@@ -303,7 +303,6 @@ func TestCodeGraphGuidancePreservesExplicitInitializationWorkspace(t *testing.T)
 func TestCodeGraphGuidanceInjectsForRepresentativeAgents(t *testing.T) {
 	home := t.TempDir()
 	mustWrite(t, filepath.Join(home, ".claude", "settings.json"), `{}`)
-	mustWrite(t, filepath.Join(home, ".codex", "config.toml"), `[mcp_servers.codegraph]`)
 	mustWrite(t, filepath.Join(home, ".pi", "agent", "settings.json"), `{}`)
 
 	installed := false
@@ -326,7 +325,6 @@ func TestCodeGraphGuidanceInjectsForRepresentativeAgents(t *testing.T) {
 
 	for _, path := range []string{
 		filepath.Join(home, ".claude", "CLAUDE.md"),
-		filepath.Join(home, ".codex", "AGENTS.md"),
 	} {
 		content, err := os.ReadFile(path)
 		if err != nil {
@@ -797,30 +795,6 @@ func TestInstallRunsFullReconcileWhenAnotherAgentIsMissing(t *testing.T) {
 	}
 	if !reflect.DeepEqual(result.CommandsRun, []string{"codegraph install --target claude --location global --yes"}) {
 		t.Fatalf("CommandsRun = %#v, want full reconciliation", result.CommandsRun)
-	}
-}
-
-func TestDetectStatusReportsCodexMissingWhenConfigHasCodeGraphButGuidanceIsMissing(t *testing.T) {
-	home := t.TempDir()
-	mustWrite(t, filepath.Join(home, ".codex", "config.toml"), strings.Join([]string{
-		`[mcp_servers.codegraph]`,
-		`command = "codegraph"`,
-	}, "\n"))
-
-	status := DetectStatus(model.CommunityToolCodeGraph, home, DetectorFunc(func(name string) (string, error) {
-		if name != "codegraph" {
-			t.Fatalf("LookPath(%q), want codegraph", name)
-		}
-		return "/bin/codegraph", nil
-	}))
-
-	codex := findAgentStatus(t, status, model.AgentCodex)
-	if !codex.Detected || codex.Configured || codex.Status != AgentStatusMissing {
-		t.Fatalf("codex status = %#v, want detected missing until AGENTS.md has CodeGraph guidance", codex)
-	}
-	wantPath := filepath.Join(home, ".codex", "AGENTS.md")
-	if codex.Path != wantPath {
-		t.Fatalf("codex path = %q, want guidance path %q", codex.Path, wantPath)
 	}
 }
 

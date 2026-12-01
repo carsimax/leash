@@ -510,7 +510,7 @@ func reviewProviderRoleBindingArguments(binding ReviewTransitionBinding, role re
 }
 
 // reviewProviderCompiledRoleExecuteInput renders the one collection input for
-// a compiled in-process provider role (claude-code, codex). The vector is
+// a compiled in-process provider role (claude-code). The vector is
 // self-contained: its --execute form runs the Go-owned compiled adapter
 // directly on the Go-materialized role request and admits its raw bytes in
 // the same process, so the rendered arguments themselves advance authority

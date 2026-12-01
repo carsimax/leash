@@ -37,7 +37,6 @@ var codeGraphCompatibilityTable = map[model.AgentID]codeGraphCompatibility{
 	model.AgentGeminiCLI:     nativeCompatibility(model.AgentGeminiCLI, "gemini"),
 	model.AgentCursor:        nativeCompatibility(model.AgentCursor, "cursor"),
 	model.AgentVSCodeCopilot: excludedCompatibility(model.AgentVSCodeCopilot),
-	model.AgentCodex:         nativeCompatibility(model.AgentCodex, "codex"),
 	model.AgentAntigravity:   nativeCompatibility(model.AgentAntigravity, "antigravity"),
 	model.AgentWindsurf:      excludedCompatibility(model.AgentWindsurf),
 	model.AgentKimi:          excludedCompatibility(model.AgentKimi),

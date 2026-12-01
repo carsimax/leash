@@ -805,17 +805,16 @@ func TestExecute_SuccessfulSnapshotHasNoWarning(t *testing.T) {
 // TestConfigPathsForBackup_CoversRegistryAgentsNotInOldList verifies that
 // configPathsForBackup covers managed paths for agents from the full registry,
 // not just the previous hardcoded 4-agent list (claude, gemini,
-// cursor). codex (~/.codex) was NOT in the old hardcoded list.
+// cursor). qwen-code (~/.qwen) was NOT in the old hardcoded list.
 func TestConfigPathsForBackup_CoversRegistryAgentsNotInOldList(t *testing.T) {
 	homeDir := t.TempDir()
 
-	// Create a file under codex config dir — not in old hardcoded list.
-	// Use uppercase AGENTS.md to match the codex CLI convention (fix for #299).
-	codexFile := filepath.Join(homeDir, ".codex", "AGENTS.md")
-	if err := os.MkdirAll(filepath.Dir(codexFile), 0o755); err != nil {
+	// Create a file under the qwen-code config dir — not in old hardcoded list.
+	qwenFile := filepath.Join(homeDir, ".qwen", "QWEN.md")
+	if err := os.MkdirAll(filepath.Dir(qwenFile), 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	if err := os.WriteFile(codexFile, []byte("# Codex config"), 0o644); err != nil {
+	if err := os.WriteFile(qwenFile, []byte("# Qwen config"), 0o644); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
@@ -826,8 +825,8 @@ func TestConfigPathsForBackup_CoversRegistryAgentsNotInOldList(t *testing.T) {
 		pathSet[p] = struct{}{}
 	}
 
-	if _, ok := pathSet[codexFile]; !ok {
-		t.Errorf("configPathsForBackup() missing codex managed file %q — must cover registry agents, not just old hardcoded 4; got paths: %v", codexFile, paths)
+	if _, ok := pathSet[qwenFile]; !ok {
+		t.Errorf("configPathsForBackup() missing qwen-code managed file %q — must cover registry agents, not just old hardcoded 4; got paths: %v", qwenFile, paths)
 	}
 }
 
@@ -1474,7 +1473,6 @@ func TestManagedAgentBackupPathsIncludeRetiredSDDSkillsAndCommands(t *testing.T)
 			filepath.Join(homeDir, ".claude", "commands", "gentle-sdd-apply.md"),
 			filepath.Join(homeDir, ".claude", "commands", "sdd-apply.md"),
 		},
-		model.AgentCodex:    {filepath.Join(homeDir, ".codex", "skills", "sdd-verify", "references", "report-format.md")},
 		model.AgentQwenCode: {filepath.Join(homeDir, ".qwen", "commands", "sdd-init.md")},
 	} {
 		adapter, ok := reg.Get(agent)
@@ -1532,20 +1530,15 @@ func TestManagedAgentBackupPathsOmitAbsentRetiredSDDPaths(t *testing.T) {
 	}
 }
 
-// The upgraded binary's sync retires Codex's SDD profiles and the SDD block
-// of its lowercase agents.md, and Kimi's SDD module and its legacy include
+// The upgraded binary's sync retires Kimi's SDD module and its legacy include
 // (#5157), so the snapshot holds every one of them that exists.
-func TestManagedAgentBackupPathsIncludeRetiredCodexAndKimiSDDFiles(t *testing.T) {
+func TestManagedAgentBackupPathsIncludeRetiredKimiSDDFiles(t *testing.T) {
 	homeDir := t.TempDir()
 	reg, err := agents.NewDefaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for agent, want := range map[model.AgentID][]string{
-		model.AgentCodex: {
-			filepath.Join(homeDir, ".codex", "sdd-strong.config.toml"),
-			filepath.Join(homeDir, ".codex", "agents.md"),
-		},
 		// The current kimi-code root does not hide the legacy files.
 		model.AgentKimi: {
 			filepath.Join(homeDir, ".kimi", "sdd-orchestrator.md"),
@@ -1582,10 +1575,6 @@ func TestManagedAgentBackupPathsOmitAbsentRetiredRuntimeFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	absent := map[model.AgentID][]string{
-		model.AgentCodex: {
-			filepath.Join(homeDir, ".codex", "sdd-strong.config.toml"),
-			filepath.Join(homeDir, ".codex", "agents.md"),
-		},
 		model.AgentKimi: {filepath.Join(homeDir, ".kimi", "sdd-orchestrator.md")},
 	}
 	for agent, paths := range absent {
@@ -1602,8 +1591,8 @@ func TestManagedAgentBackupPathsOmitAbsentRetiredRuntimeFiles(t *testing.T) {
 	}
 }
 
-// Retirement never enters a symlinked ~/.codex or ~/.kimi, so the snapshot
-// never declares a prompt behind one.
+// Retirement never enters a symlinked ~/.kimi, so the snapshot never declares
+// a prompt behind one.
 func TestManagedAgentBackupPathsOmitPromptsBehindSymlinkedRuntimeDirs(t *testing.T) {
 	homeDir := t.TempDir()
 	reg, err := agents.NewDefaultRegistry()
@@ -1611,9 +1600,8 @@ func TestManagedAgentBackupPathsOmitPromptsBehindSymlinkedRuntimeDirs(t *testing
 		t.Fatal(err)
 	}
 	dotfiles := t.TempDir()
-	writeRetiredFixture(t, filepath.Join(dotfiles, "codex", "agents.md"))
 	writeRetiredFixture(t, filepath.Join(dotfiles, "kimi", "KIMI.md"))
-	for name, target := range map[string]string{".codex": "codex", ".kimi": "kimi"} {
+	for name, target := range map[string]string{".kimi": "kimi"} {
 		if err := os.Symlink(filepath.Join(dotfiles, target), filepath.Join(homeDir, name)); err != nil {
 			t.Skipf("symlinks unavailable: %v", err)
 		}
@@ -1622,8 +1610,7 @@ func TestManagedAgentBackupPathsOmitPromptsBehindSymlinkedRuntimeDirs(t *testing
 		t.Fatal(err)
 	}
 	for agent, path := range map[model.AgentID]string{
-		model.AgentCodex: filepath.Join(homeDir, ".codex", "agents.md"),
-		model.AgentKimi:  filepath.Join(homeDir, ".kimi", "KIMI.md"),
+		model.AgentKimi: filepath.Join(homeDir, ".kimi", "KIMI.md"),
 	} {
 		adapter, ok := reg.Get(agent)
 		if !ok {

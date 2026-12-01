@@ -53,7 +53,7 @@ func TestSkillRegistryPreservesExistingClaudeHooks(t *testing.T) {
 }
 
 func TestSkillRegistryRejectsSymlinkWithoutChangingTarget(t *testing.T) {
-	for _, agent := range []model.AgentID{model.AgentCodex, model.AgentClaudeCode} {
+	for _, agent := range []model.AgentID{model.AgentClaudeCode} {
 		t.Run(string(agent), func(t *testing.T) {
 			adapter, err := agents.NewAdapter(agent)
 			if err != nil {
@@ -61,9 +61,6 @@ func TestSkillRegistryRejectsSymlinkWithoutChangingTarget(t *testing.T) {
 			}
 			home := t.TempDir()
 			path := adapter.SettingsPath(home)
-			if agent == model.AgentCodex {
-				path = filepath.Join(adapter.GlobalConfigDir(home), "hooks.json")
-			}
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -90,7 +87,6 @@ func TestSkillRegistryHooksWithoutSDD(t *testing.T) {
 		agent         model.AgentID
 		file, command string
 	}{
-		{model.AgentCodex, "hooks.json", `gentle-ai skill-registry refresh --quiet --no-gitignore --cwd "$PWD" || true`},
 		{model.AgentClaudeCode, "settings.json", `gentle-ai skill-registry refresh --quiet --no-gitignore --cwd "${CLAUDE_PROJECT_DIR:-$PWD}" || true`},
 	} {
 		t.Run(string(tc.agent), func(t *testing.T) {
@@ -137,12 +133,7 @@ func TestSkillRegistryHooksWithoutSDD(t *testing.T) {
 			if again.Changed {
 				t.Fatalf("not idempotent: %+v", again)
 			}
-			if tc.agent == model.AgentCodex {
-				if !strings.Contains(string(content), `startup|resume|clear|compact`) || !strings.Contains(string(content), `"SessionStart"`) {
-					t.Fatalf("Codex startup sources missing: %s", content)
-				}
-			}
-			for _, malformed := range []string{`{"hooks":[]}`, `{"hooks":{"` + map[model.AgentID]string{model.AgentCodex: "SessionStart", model.AgentClaudeCode: "UserPromptSubmit"}[tc.agent] + `":{}}}`, `{"permissions":`} {
+			for _, malformed := range []string{`{"hooks":[]}`, `{"hooks":{"` + map[model.AgentID]string{model.AgentClaudeCode: "UserPromptSubmit"}[tc.agent] + `":{}}}`, `{"permissions":`} {
 				if err := os.WriteFile(result.Files[0], []byte(malformed), 0o644); err != nil {
 					t.Fatal(err)
 				}

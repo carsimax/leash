@@ -45,7 +45,7 @@ func ParseRuntimeEvent(data []byte) (RuntimeEvent, error) {
 	if !ok || !runtimeExactRows(object["rows"]) {
 		return event, ErrRuntimeEvent
 	}
-	if json.Unmarshal(data, &event) != nil || event.Schema != RuntimeEventSchema || runtimeNumber(event.Registry) != "1" || !runtimeID.MatchString(event.DeliveryID) || !runtimeMember(event.Host, "claude-code|codex") || len(event.Rows) < 1 || len(event.Rows) > 32 {
+	if json.Unmarshal(data, &event) != nil || event.Schema != RuntimeEventSchema || runtimeNumber(event.Registry) != "1" || !runtimeID.MatchString(event.DeliveryID) || !runtimeMember(event.Host, "claude-code") || len(event.Rows) < 1 || len(event.Rows) > 32 {
 		return RuntimeEvent{}, ErrRuntimeEvent
 	}
 	if normalizeRuntimeRows(event.Rows) != nil {

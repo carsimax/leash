@@ -49,7 +49,7 @@ type assetHarvest struct {
 func newAssetHarvest() *assetHarvest { return &assetHarvest{assets: newRegistry()} }
 
 func (h *assetHarvest) add(key, content, tag string) {
-	h.assets.add(key, legacyassets.RetiredSDDAssetDigest(key, content), tag)
+	h.assets.add(key, legacyassets.SDDAssetDigest(content), tag)
 }
 
 // collect harvests one release; files maps repository paths to blob ids.

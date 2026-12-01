@@ -18,7 +18,6 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	codexagent "github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/cursor"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kimi"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
@@ -169,13 +168,9 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	if err != nil {
 		return InstallResult{}, fmt.Errorf("resolve user home directory: %w", err)
 	}
-	persistedState, stateErr := state.Read(homeDir)
-	if errors.Is(stateErr, os.ErrNotExist) {
-		persistedState = state.InstallState{}
-	} else if stateErr != nil {
+	if _, stateErr := state.Read(homeDir); stateErr != nil && !errors.Is(stateErr, os.ErrNotExist) {
 		return InstallResult{}, fmt.Errorf("persist install state preflight: %w", stateErr)
 	}
-	restoreCodexServiceTier(&input.Selection, persistedState)
 
 	review := planner.BuildReviewPayload(input.Selection, resolved)
 	stagePlan := buildStagePlan(input.Selection, resolved)
@@ -276,10 +271,6 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 		ClaudePhaseAssignments:      claudePhaseState,
 		KiroModelAssignments:        kiroAliasesToStrings(input.Selection.KiroModelAssignments),
 		AntigravityModelAssignments: model.AntigravityModelTiersToStrings(input.Selection.AntigravityModelAssignments),
-		CodexModelAssignments:       codexEffortsToStrings(input.Selection.CodexModelAssignments),
-		CodexOrchestratorAssignment: codexOrchestratorToState(input.Selection.CodexOrchestratorAssignment),
-		CodexCarrilModelAssignments: input.Selection.CodexCarrilModelAssignments,
-		CodexPhaseModelAssignments:  input.Selection.CodexPhaseModelAssignments,
 		ModelAssignments:            modelAssignmentsToState(input.Selection.ModelAssignments),
 		Persona:                     string(input.Selection.Persona),
 	}
@@ -289,9 +280,6 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 		return result, rollbackPostApplyError(orchestrator, result.Execution, fmt.Errorf("derive managed asset writer identity: %w", err))
 	}
 	err = persistInstallState(homeDir, newState, agentIDs, flags, writer)
-	if err == nil {
-		err = recordCodexServiceTier(homeDir, runtime.state.codexServiceTier)
-	}
 	if err != nil {
 		persistErr := fmt.Errorf("persist install state: %w", err)
 		rollback := orchestrator.Rollback(result.Execution)
@@ -341,10 +329,8 @@ func mergeFullInstallState(existing, fresh state.InstallState) state.InstallStat
 	merged.Preset, merged.SDDMode, merged.StrictTDD = fresh.Preset, fresh.SDDMode, false
 	merged.CommunityTools, merged.CommunityToolsConfigured = fresh.CommunityTools, fresh.CommunityToolsConfigured
 	merged.ClaudeModelAssignments, merged.ClaudePhaseAssignments = fresh.ClaudeModelAssignments, fresh.ClaudePhaseAssignments
-	merged.KiroModelAssignments, merged.CodexModelAssignments = fresh.KiroModelAssignments, fresh.CodexModelAssignments
+	merged.KiroModelAssignments = fresh.KiroModelAssignments
 	merged.AntigravityModelAssignments = fresh.AntigravityModelAssignments
-	merged.CodexOrchestratorAssignment = fresh.CodexOrchestratorAssignment
-	merged.CodexCarrilModelAssignments, merged.CodexPhaseModelAssignments = fresh.CodexCarrilModelAssignments, fresh.CodexPhaseModelAssignments
 	merged.ModelAssignments, merged.Persona = fresh.ModelAssignments, fresh.Persona
 	return merged
 }
@@ -387,18 +373,6 @@ func mergeExplicitAgentInstallState(homeDir string, newState state.InstallState,
 	}
 	if newState.AntigravityModelAssignments != nil {
 		merged.AntigravityModelAssignments = newState.AntigravityModelAssignments
-	}
-	if newState.CodexOrchestratorAssignment != nil {
-		merged.CodexOrchestratorAssignment = newState.CodexOrchestratorAssignment
-	}
-	if newState.CodexModelAssignments != nil {
-		merged.CodexModelAssignments = newState.CodexModelAssignments
-	}
-	if newState.CodexCarrilModelAssignments != nil {
-		merged.CodexCarrilModelAssignments = newState.CodexCarrilModelAssignments
-	}
-	if newState.CodexPhaseModelAssignments != nil {
-		merged.CodexPhaseModelAssignments = newState.CodexPhaseModelAssignments
 	}
 	if !merged.SelectionConfigured && newState.SelectionConfigured {
 		// A metadata-only or legacy state has no selection to preserve.
@@ -705,10 +679,6 @@ type runtimeState struct {
 	engramVersionResolved bool
 	engramVersion         string
 	engramVersionErr      error
-
-	// codexServiceTier is the tier the global engram injection left in Codex's
-	// config.toml (nil = not written); state records it as the managed tier.
-	codexServiceTier *string
 }
 
 // recordGGAInjection carries the actual write decision into verification. Agent
@@ -826,7 +796,7 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 	apply := make([]pipeline.Step, 0, len(r.resolved.Agents)+len(r.selection.CommunityTools)+len(r.resolved.OrderedComponents)+1)
 	// Check prerequisites before any other prepare step.
 	prepare = append([]pipeline.Step{checkDependenciesStep{id: "prepare:check-dependencies", profile: r.profile, homeDir: r.homeDir, selection: r.selection, resolved: r.resolved, channel: r.channel}}, prepare...)
-	apply = append(apply, rollbackRestoreStep{id: "apply:rollback-restore", state: r.state, homeDir: r.homeDir, workspaceDir: r.workspaceDir, codexHomeDir: codexRollbackRoot(r.homeDir, r.resolved.Agents)})
+	apply = append(apply, rollbackRestoreStep{id: "apply:rollback-restore", state: r.state, homeDir: r.homeDir, workspaceDir: r.workspaceDir})
 	// Before every prompt writer.
 	apply = append(apply, geminiLegacyRootSteps("agent:gemini-legacy-root", r.homeDir, r.workspaceDir, r.scope, r.resolved.Agents, nil)...)
 
@@ -877,17 +847,14 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 	// components so their managed assets are in place before guidance is merged.
 	for _, agent := range r.resolved.Agents {
 		apply = append(apply, agentRoutingGuidanceStep{
-			codexPhaseModels: r.selection.CodexPhaseModelAssignments,
-			codexEfforts:     r.selection.CodexModelAssignments,
-			codexCarrils:     r.selection.CodexCarrilModelAssignments,
-			claudeModels:     r.selection.ClaudeModelAssignments,
-			claudePhases:     r.selection.ClaudePhaseAssignments,
-			id:               "agent-guidance:" + string(agent),
-			agent:            agent,
-			homeDir:          r.homeDir,
-			workspaceDir:     r.workspaceDir,
-			scope:            r.scope,
-			claudeModules:    r.claudeOrchestratorModules,
+			claudeModels:  r.selection.ClaudeModelAssignments,
+			claudePhases:  r.selection.ClaudePhaseAssignments,
+			id:            "agent-guidance:" + string(agent),
+			agent:         agent,
+			homeDir:       r.homeDir,
+			workspaceDir:  r.workspaceDir,
+			scope:         r.scope,
+			claudeModules: r.claudeOrchestratorModules,
 		})
 	}
 
@@ -956,7 +923,7 @@ func (s nativeReviewAgentStep) Run() error {
 }
 
 // retiredSDDAssetsStep removes the SDD skills, slash commands, workflow,
-// Codex profiles, Kimi module, and Claude Code preflight hook earlier
+// Kimi module, and Claude Code preflight hook earlier
 // releases installed for one runtime, and the SDD text they left in prompt
 // files routing guidance does not migrate. It reports what it cannot prove it
 // wrote (#5157). The pipeline snapshot captures the same inventory first
@@ -1114,17 +1081,14 @@ var routingReviewContract agentguidance.ReviewContractSource = reviewassets.Revi
 // configured agent receives it whether or not the optional SDD component was
 // selected (issue #1794).
 type agentRoutingGuidanceStep struct {
-	codexPhaseModels map[string]string
-	codexEfforts     map[string]model.CodexEffort
-	codexCarrils     map[string]string
-	claudeModels     map[string]model.ClaudeModelAlias
-	claudePhases     map[string]model.ClaudePhaseAssignment
-	promptOnly       bool // refresh prompt guidance only, installing no hooks
-	id               string
-	agent            model.AgentID
-	homeDir          string
-	workspaceDir     string
-	scope            InstallScope
+	claudeModels map[string]model.ClaudeModelAlias
+	claudePhases map[string]model.ClaudePhaseAssignment
+	promptOnly   bool // refresh prompt guidance only, installing no hooks
+	id           string
+	agent        model.AgentID
+	homeDir      string
+	workspaceDir string
+	scope        InstallScope
 
 	// claudeModules is install's explicit opt-in for the user-global Claude
 	// module pilot. Sync leaves it false and only continues an installed pilot.
@@ -1154,7 +1118,7 @@ func (s agentRoutingGuidanceStep) Run() error {
 	}
 
 	// Claude loads both global and project settings. Keep its hooks within
-	// the selected scope without changing Codex's home-level hook delivery.
+	// the selected scope without changing any home-level hook delivery.
 	hookRoot := s.homeDir
 	if adapter.Agent() == model.AgentClaudeCode {
 		hookRoot = ResolveAgentConfigDir(s.scope, s.homeDir, s.workspaceDir)
@@ -1165,13 +1129,6 @@ func (s agentRoutingGuidanceStep) Run() error {
 	}
 	if s.changedFiles != nil && retainedHooks.Changed {
 		*s.changedFiles = append(*s.changedFiles, retainedHooks.Files...)
-	}
-	telemetryHooks, err := agenthooks.InstallCodexTelemetry(s.homeDir, adapter)
-	if err != nil {
-		return fmt.Errorf("install Codex telemetry hooks for %q: %w", s.agent, err)
-	}
-	if s.changedFiles != nil && telemetryHooks.Changed {
-		*s.changedFiles = append(*s.changedFiles, telemetryHooks.Files...)
 	}
 	hooks, err := agenthooks.InstallSkillRegistry(hookRoot, adapter)
 	if err != nil {
@@ -1198,11 +1155,6 @@ func (s agentRoutingGuidanceStep) applyGuidance(adapter agents.Adapter, options 
 		return err
 	}
 
-	if s.agent == model.AgentCodex {
-		options.CodexPhaseModelAssignments = s.codexPhaseModels
-		options.CodexModelAssignments = s.codexEfforts
-		options.CodexCarrilModelAssignments = s.codexCarrils
-	}
 	if s.agent == model.AgentClaudeCode {
 		options.ClaudeModelAssignments = s.claudeModels
 		options.ClaudePhaseAssignments = s.claudePhases
@@ -1589,7 +1541,6 @@ type rollbackRestoreStep struct {
 	state        *runtimeState
 	homeDir      string
 	workspaceDir string
-	codexHomeDir string // Selected Codex CODEX_HOME override, potentially outside HOME.
 }
 
 func (s rollbackRestoreStep) ID() string {
@@ -1608,24 +1559,10 @@ func (s rollbackRestoreStep) Rollback() error {
 		targets = append(targets, entry.OriginalPath)
 	}
 	roots := rollbackRoots(s.homeDir, s.workspaceDir, targets)
-	// guard:population codex-home-rollback-root too-loose: Only the CODEX_HOME override of a selected Codex adapter extends restore roots; unselected agents, isolated homes, and the default root add nothing.
-	if s.codexHomeDir != "" {
-		roots = append(roots, s.codexHomeDir)
-	}
 	if len(manifest.Entries) == 0 {
 		return nil
 	}
 	return (backup.RestoreService{Roots: roots}).Restore(manifest)
-}
-
-// codexRollbackRoot returns the CODEX_HOME override a selected Codex adapter
-// writes under, or "" when no override applies. The default ~/.codex already
-// lives under the home restore root.
-func codexRollbackRoot(homeDir string, agents []model.AgentID) string {
-	if !containsAgent(agents, model.AgentCodex) || !system.CodexHomeOverridden(homeDir) {
-		return ""
-	}
-	return system.CodexConfigDir(homeDir)
 }
 
 // rollbackRoots returns the directories this install/sync run could
@@ -1987,12 +1924,7 @@ func (s componentApplyStep) Run() error {
 				}
 			}
 			engramOpts := engram.InjectOptions{
-				CodexOrchestratorAssignment: s.selection.CodexOrchestratorAssignment,
-				CodexServiceTier:            s.selection.CodexServiceTier,
-				CodexManagedServiceTier:     s.selection.CodexManagedServiceTier,
-				CodexCarrilModelAssignments: s.selection.CodexCarrilModelAssignments,
-				CodexModelAssignments:       s.selection.CodexModelAssignments,
-				Version:                     engramVersion,
+				Version: engramVersion,
 			}
 			var err error
 			if adapter.Agent() == model.AgentOpenClaw {
@@ -2002,9 +1934,7 @@ func (s componentApplyStep) Run() error {
 				if s.scope == ScopeWorkspace {
 					_, err = engram.InjectWorkspaceWithOptions(targetDir, adapter, engramOpts)
 				} else {
-					var injected engram.InjectionResult
-					injected, err = engram.InjectWithOptions(targetDir, adapter, engramOpts)
-					s.state.noteCodexServiceTier(injected)
+					_, err = engram.InjectWithOptions(targetDir, adapter, engramOpts)
 				}
 			}
 			if err != nil {
@@ -2180,17 +2110,11 @@ var tuiInstallStagePlan = func(runtime *installRuntime) pipeline.StagePlan {
 	return runtime.stagePlan()
 }
 
-// ExecuteTUIInstallRecordingCodexServiceTier runs a TUI install and returns
-// its orchestrator plus the service tier engram left in Codex's config.toml
-// (nil = not written), for state to record.
-func ExecuteTUIInstallRecordingCodexServiceTier(homeDir string, selection model.Selection, resolved planner.ResolvedPlan, profile system.PlatformProfile, onProgress pipeline.ProgressFunc) (pipeline.ExecutionResult, *pipeline.Orchestrator, *string) {
-	return executeTUIInstall(homeDir, selection, resolved, profile, onProgress)
-}
-
-func executeTUIInstall(homeDir string, selection model.Selection, resolved planner.ResolvedPlan, profile system.PlatformProfile, onProgress pipeline.ProgressFunc) (pipeline.ExecutionResult, *pipeline.Orchestrator, *string) {
+// ExecuteTUIInstall runs a TUI install and returns its result plus the orchestrator.
+func ExecuteTUIInstall(homeDir string, selection model.Selection, resolved planner.ResolvedPlan, profile system.PlatformProfile, onProgress pipeline.ProgressFunc) (pipeline.ExecutionResult, *pipeline.Orchestrator) {
 	runtime, err := newInstallRuntime(homeDir, ScopeGlobal, ChannelStable, selection, resolved, profile)
 	if err != nil {
-		return pipeline.ExecutionResult{Err: err}, nil, nil
+		return pipeline.ExecutionResult{Err: err}, nil
 	}
 	defer runtime.state.cleanupCompatibilityTransaction()
 	runtime.progress = onProgress
@@ -2200,7 +2124,7 @@ func executeTUIInstall(homeDir string, selection model.Selection, resolved plann
 	result.DeferredComponents = runtime.state.deferredComponents()
 	result.ManualActions = append(result.ManualActions, runtime.state.nativeReviewActions...)
 	result.ManualActions = append(result.ManualActions, runtime.state.retiredSDDActions...)
-	return result, orchestrator, runtime.state.codexServiceTier
+	return result, orchestrator
 }
 
 // RenderInstallManualActions renders non-fatal completion actions after the
@@ -2547,9 +2471,6 @@ func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, sele
 		}
 	}
 	for _, adapter := range adapters {
-		if adapter.Agent() == model.AgentCodex {
-			paths[filepath.Join(adapter.GlobalConfigDir(homeDir), "hooks.json")] = struct{}{}
-		}
 		for _, path := range retiredSDDAgentBackupPaths(homeDir, scope, []agents.Adapter{adapter}) {
 			paths[path] = struct{}{}
 		}
@@ -2674,8 +2595,7 @@ func routingGuidancePaths(homeDir, workspaceDir string, scope InstallScope, adap
 }
 
 // routingGuidancePathsWithClaudeModules also takes install's explicit Claude
-// module opt-in. Global Codex modules need no flag and are selected by the
-// scoped options resolver.
+// module opt-in.
 func routingGuidancePathsWithClaudeModules(homeDir, workspaceDir string, scope InstallScope, adapters []agents.Adapter, claudeModules bool) []string {
 	paths := []string{}
 	for _, adapter := range adapters {
@@ -2745,18 +2665,6 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 				if p := adapter.MCPConfigPath(targetDir, "engram"); p != "" {
 					paths = append(paths, p)
 				}
-			case model.StrategyTOMLFile:
-				if p := adapter.MCPConfigPath(targetDir, "engram"); p != "" {
-					paths = append(paths, p)
-					// Track the gentle-ai files written alongside the Codex config.toml
-					// so they are restored on rollback and removed on uninstall.
-					codexHomeDir := filepath.Dir(p)
-					paths = append(paths,
-						filepath.Join(codexHomeDir, "engram-instructions.md"),
-						filepath.Join(codexHomeDir, "engram-compact-prompt.md"),
-					)
-					paths = append(paths, codexagent.SddProfilePaths(codexHomeDir)...)
-				}
 			}
 			if adapter.SystemPromptStrategy() == model.StrategyMarkdownSections {
 				paths = append(paths, adapter.SystemPromptFile(targetDir))
@@ -2772,11 +2680,6 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 				paths = append(paths, legacyassets.SlashCommandPaths(adapter.Agent(), adapter.CommandsDir(targetDir))...)
 			}
 			paths = append(paths, sddSubAgentPaths(targetDir, adapter)...)
-			if adapter.Agent() == model.AgentCodex {
-				// SDD installs the Codex skill-registry hook outside the skills
-				// directory, so it must share the component's backup contract.
-				paths = append(paths, filepath.Join(adapter.GlobalConfigDir(homeDir), "hooks.json"))
-			}
 		case model.ComponentSkills:
 			for _, skillID := range selectedSkillIDs(selection) {
 				if skills.IsSDDSkill(skillID) {
@@ -2819,7 +2722,7 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 				if p := adapter.MCPConfigPath(targetDir, "context7"); p != "" {
 					paths = append(paths, p)
 				}
-			case model.StrategyTOMLFile, model.StrategyMergeIntoYAML:
+			case model.StrategyMergeIntoYAML:
 				if p := adapter.MCPConfigPath(targetDir, "context7"); p != "" {
 					paths = append(paths, p)
 				}
@@ -2881,9 +2784,7 @@ func routingGuidanceOptions(homeDir, workspaceDir string, adapter agents.Adapter
 }
 
 // scopedRoutingGuidanceOptions extends routingGuidanceOptions with global-only
-// module delivery. Codex uses modules by default in global install and sync,
-// while workspace Codex stays monolithic. Claude continues its explicit pilot
-// opt-in and any installed pilot. The Claude ledger is always looked up, so a
+// module delivery. Claude uses its explicit pilot opt-in and any installed pilot. The Claude ledger is always looked up, so a
 // ledger that cannot be inspected is an error with or without the opt-in.
 //
 // The routing step and the install/sync snapshot planner both resolve through
@@ -2895,10 +2796,6 @@ func routingGuidanceOptions(homeDir, workspaceDir string, adapter agents.Adapter
 func scopedRoutingGuidanceOptions(homeDir, workspaceDir string, scope InstallScope, adapter agents.Adapter, claudeModules bool) (agentguidance.RoutingOptions, error) {
 	options := routingGuidanceOptions(homeDir, workspaceDir, adapter)
 	if scope != ScopeGlobal {
-		return options, nil
-	}
-	if adapter.Agent() == model.AgentCodex {
-		options.CodexGlobalModules = true
 		return options, nil
 	}
 	if adapter.Agent() != model.AgentClaudeCode {
@@ -3006,8 +2903,7 @@ func sddSubAgentPaths(homeDir string, adapter agents.Adapter) []string {
 	return paths
 }
 
-// verificationComponentPaths excludes retired Codex SDD profiles and
-// Antigravity's global mcp_config.json from active health checks.
+// verificationComponentPaths excludes Antigravity's global mcp_config.json from active health checks.
 // Antigravity Engram registration is plugin-owned (#797): Engram only
 // removes a managed duplicate from the global config and never creates it. The
 // shared component path inventory retains them for snapshots and rollback of
@@ -3021,12 +2917,6 @@ func verificationComponentPaths(homeDir, workspaceDir string, scope InstallScope
 	for _, adapter := range adapters {
 		targetDir := componentPathDirScoped(homeDir, workspaceDir, scope, adapter, component)
 		switch adapter.Agent() {
-		case model.AgentCodex:
-			if config := adapter.MCPConfigPath(targetDir, "engram"); config != "" {
-				for _, profile := range codexagent.SddProfilePaths(filepath.Dir(config)) {
-					excluded[profile] = true
-				}
-			}
 		case model.AgentAntigravity:
 			if config := adapter.MCPConfigPath(targetDir, "engram"); config != "" {
 				excluded[config] = true
@@ -3351,19 +3241,6 @@ func kiroAliasesToStrings(m map[string]model.KiroModelAlias) map[string]string {
 	return out
 }
 
-// codexEffortsToStrings converts a typed CodexEffort map to plain strings
-// for JSON serialisation in state.json.
-func codexEffortsToStrings(m map[string]model.CodexEffort) map[string]string {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make(map[string]string, len(m))
-	for k, v := range m {
-		out[k] = string(v)
-	}
-	return out
-}
-
 // modelAssignmentsToState converts model.ModelAssignment maps to the
 // state-serialisable form.
 func modelAssignmentsToState(m map[string]model.ModelAssignment) map[string]state.ModelAssignmentState {
@@ -3375,18 +3252,4 @@ func modelAssignmentsToState(m map[string]model.ModelAssignment) map[string]stat
 		out[k] = state.ModelAssignmentState{ProviderID: v.ProviderID, ModelID: v.ModelID, Effort: v.Effort}
 	}
 	return out
-}
-
-func codexOrchestratorToState(a *model.CodexOrchestratorAssignment) *state.CodexOrchestratorAssignmentState {
-	if a == nil {
-		return nil
-	}
-	return &state.CodexOrchestratorAssignmentState{Model: a.Model, Effort: string(a.Effort)}
-}
-
-func codexOrchestratorFromState(a *state.CodexOrchestratorAssignmentState) *model.CodexOrchestratorAssignment {
-	if a == nil {
-		return nil
-	}
-	return &model.CodexOrchestratorAssignment{Model: a.Model, Effort: model.CodexEffort(a.Effort)}
 }

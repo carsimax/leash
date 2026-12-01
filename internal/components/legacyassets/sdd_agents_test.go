@@ -44,9 +44,6 @@ func TestRetiredSDDAgentFilesCoverEveryReleasedFamily(t *testing.T) {
 			}
 		}
 	}
-	if got := RetiredSDDAgentFiles(model.AgentCodex); len(got) != 0 {
-		t.Errorf("Codex never installed native SDD agents, got %v", got)
-	}
 }
 
 func TestOwnsRetiredSDDAgentAcceptsReleasedRenders(t *testing.T) {

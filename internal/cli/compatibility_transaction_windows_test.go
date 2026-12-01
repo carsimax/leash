@@ -124,9 +124,9 @@ func TestExecuteTUIInstallClosesWindowsCompatibilityTransactionAfterSuccess(t *t
 		closeCount++
 	})
 	selection, resolved, profile := windowsTUICompatibilityPlan()
-	result, _, _ := ExecuteTUIInstallRecordingCodexServiceTier(home, selection, resolved, profile, nil)
+	result, _ := ExecuteTUIInstall(home, selection, resolved, profile, nil)
 	if result.Err != nil {
-		t.Fatalf("ExecuteTUIInstallRecordingCodexServiceTier() error = %v", result.Err)
+		t.Fatalf("ExecuteTUIInstall() error = %v", result.Err)
 	}
 	if closeCount != 1 {
 		t.Fatalf("compatibility transaction close count = %d, want 1", closeCount)
@@ -157,12 +157,12 @@ func TestExecuteTUIInstallClosesWindowsCompatibilityTransactionAfterRollback(t *
 	})
 
 	selection, resolved, profile := windowsTUICompatibilityPlan()
-	result, _, _ := ExecuteTUIInstallRecordingCodexServiceTier(home, selection, resolved, profile, nil)
+	result, _ := ExecuteTUIInstall(home, selection, resolved, profile, nil)
 	if result.Err == nil {
-		t.Fatal("ExecuteTUIInstallRecordingCodexServiceTier() error = nil, want post-publication failure")
+		t.Fatal("ExecuteTUIInstall() error = nil, want post-publication failure")
 	}
 	if !result.Rollback.Success {
-		t.Fatalf("ExecuteTUIInstallRecordingCodexServiceTier() rollback = %+v, want successful restoration", result.Rollback)
+		t.Fatalf("ExecuteTUIInstall() rollback = %+v, want successful restoration", result.Rollback)
 	}
 	if closeCount != 1 {
 		t.Fatalf("compatibility transaction close count = %d, want 1", closeCount)

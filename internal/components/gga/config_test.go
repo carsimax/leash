@@ -49,11 +49,6 @@ func TestProviderForAgents(t *testing.T) {
 			want:   "",
 		},
 		{
-			name:   "codex maps to codex",
-			agents: []model.AgentID{model.AgentCodex},
-			want:   "codex",
-		},
-		{
 			name:   "antigravity maps to gemini",
 			agents: []model.AgentID{model.AgentAntigravity},
 			want:   "gemini",

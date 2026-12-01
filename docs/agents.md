@@ -14,7 +14,6 @@ Gentle AI configures agents you already have; it does not install an AI agent fo
 | <a id="gemini-cli"></a>Gemini CLI | `gemini-cli` | Experimental native agents, skills and MCP |
 | <a id="cursor"></a>Cursor | `cursor` | Native subagents, rules, skills and MCP |
 | <a id="vs-code-copilot"></a>VS Code Copilot | `vscode-copilot` | `runSubagent`, user instructions, skills and MCP |
-| <a id="codex"></a>Codex | `codex` | Native multi-agent when available, solo fallback, skills and MCP |
 | <a id="windsurf"></a>Windsurf | `windsurf` | Native skills, global rules and MCP |
 | <a id="antigravity"></a>Antigravity | `antigravity` | Native custom agents, skills, MCP and built-in Mission Control tools |
 | <a id="kimi-code"></a>Kimi Code | `kimi` | Native custom agents, skills and MCP |

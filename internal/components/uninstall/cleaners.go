@@ -133,54 +133,6 @@ func jsonIsEmptyObject(raw []byte) bool {
 	return len(root) == 0
 }
 
-func cleanCodexTOML(content string) (string, bool) {
-	normalized := strings.ReplaceAll(content, "\r\n", "\n")
-	updated := filemerge.RemoveTOMLTable(normalized, "mcp_servers.engram")
-	updated = removeTopLevelTOMLKeys(updated, "model_instructions_file", "experimental_compact_prompt_file")
-	updated = strings.TrimSpace(updated)
-	if updated != "" {
-		updated += "\n"
-	}
-	return updated, updated != normalized
-}
-
-func removeTopLevelTOMLKeys(content string, keys ...string) string {
-	content = strings.ReplaceAll(content, "\r\n", "\n")
-	lines := strings.Split(content, "\n")
-
-	keySet := make(map[string]struct{}, len(keys))
-	for _, key := range keys {
-		keySet[key] = struct{}{}
-	}
-
-	cleaned := make([]string, 0, len(lines))
-	inTable := false
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]") {
-			inTable = true
-			cleaned = append(cleaned, line)
-			continue
-		}
-		if inTable {
-			cleaned = append(cleaned, line)
-			continue
-		}
-		remove := false
-		for key := range keySet {
-			if strings.HasPrefix(trimmed, key+" ") || strings.HasPrefix(trimmed, key+"=") {
-				remove = true
-				break
-			}
-		}
-		if !remove {
-			cleaned = append(cleaned, line)
-		}
-	}
-
-	return strings.TrimSpace(strings.Join(cleaned, "\n"))
-}
-
 func unmarshalJSONObject(raw []byte) (map[string]any, error) {
 	object := map[string]any{}
 	if len(bytes.TrimSpace(raw)) == 0 {

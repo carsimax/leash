@@ -48,16 +48,10 @@ type registryCommandResult struct {
 
 func registryCommand(t *testing.T, home string, args ...string) registryCommandResult {
 	t.Helper()
-	return registryCommandAt(t, home, "", "", args...)
-}
-
-func registryCommandAt(t *testing.T, home, cwd, codexHome string, args ...string) registryCommandResult {
-	t.Helper()
 	cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestSkillRegistryCLIProcess$", "--", "skill-registry"}, args...)...)
-	cmd.Dir = cwd
 	cmd.Env = []string{
 		"SKILL_REGISTRY_TEST_PROCESS=1", "SKILL_REGISTRY_TEST_HOME=" + home,
-		"HOME=" + home, "USERPROFILE=" + home, "CODEX_HOME=" + codexHome, "TMPDIR=" + t.TempDir(),
+		"HOME=" + home, "USERPROFILE=" + home, "TMPDIR=" + t.TempDir(),
 		"GOMODCACHE=" + os.Getenv("GOMODCACHE"), "GOCACHE=" + os.Getenv("GOCACHE"),
 		"SystemRoot=" + os.Getenv("SystemRoot"),
 	}
@@ -324,8 +318,8 @@ func TestSkillRegistryTraeDirectoryIsProjectMarker(t *testing.T) {
 
 func TestSkillRegistrySourceUnionOrderAndEmptyRows(t *testing.T) {
 	project, home := registryFixture(t)
-	projectRoots := []string{"skills", ".claude/skills", ".gemini/skills", ".trae/skills", ".cursor/skills", ".github/skills", ".codex/skills", ".qwen/skills", ".kiro/skills", ".openclaw/skills", ".pi/skills", ".agent/skills", ".agents/skills", ".atl/skills", ".hermes/skills"}
-	userRoots := []string{".pi/agent/skills", ".config/agents/skills", ".agents/skills", ".kimi-code/skills", ".kimi/skills", ".config/kilo/skills", ".claude/skills", ".gemini/skills", ".gemini/config/skills", ".gemini/antigravity/skills", ".gemini/antigravity-desktop/skills", ".gemini/antigravity-cli/skills", ".cursor/skills", ".copilot/skills", ".codex/skills", ".codeium/windsurf/skills", ".qwen/skills", ".kiro/skills", ".openclaw/skills", ".hermes/skills", ".trae/skills"}
+	projectRoots := []string{"skills", ".claude/skills", ".gemini/skills", ".trae/skills", ".cursor/skills", ".github/skills", ".qwen/skills", ".kiro/skills", ".openclaw/skills", ".pi/skills", ".agent/skills", ".agents/skills", ".atl/skills", ".hermes/skills"}
+	userRoots := []string{".pi/agent/skills", ".config/agents/skills", ".agents/skills", ".kimi-code/skills", ".kimi/skills", ".config/kilo/skills", ".claude/skills", ".gemini/skills", ".gemini/config/skills", ".gemini/antigravity/skills", ".gemini/antigravity-desktop/skills", ".gemini/antigravity-cli/skills", ".cursor/skills", ".copilot/skills", ".codeium/windsurf/skills", ".qwen/skills", ".kiro/skills", ".openclaw/skills", ".hermes/skills", ".trae/skills"}
 	var sources []string
 	for _, root := range projectRoots {
 		path := filepath.FromSlash(root)
@@ -356,29 +350,6 @@ func TestSkillRegistrySourceUnionOrderAndEmptyRows(t *testing.T) {
 		t.Fatalf("empty rows inserted a placeholder or removed a blank line:\n%s", got)
 	}
 }
-
-func TestSkillRegistryCodexHomeUsesProcessCWDAndNeverFallsBack(t *testing.T) {
-	project, home := registryFixture(t)
-	processCWD, target := t.TempDir(), t.TempDir()
-	writeSkillFile(t, filepath.Join(target, "skills", "codex", "SKILL.md"), "---\nname: codex\n---\n")
-	writeSkillFile(t, filepath.Join(home, ".codex", "skills", "stale", "SKILL.md"), "---\nname: stale\n---\n")
-	if err := os.Symlink(target, filepath.Join(processCWD, "codex-link")); err != nil {
-		t.Skipf("symlink unavailable: %v", err)
-	}
-	canonical, err := filepath.EvalSymlinks(target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := registryCommandAt(t, home, processCWD, "codex-link", "list", "--json", "--cwd", project)
-	want := []registryRow{{"codex", "user", "", filepath.Join(canonical, "skills", "codex", "SKILL.md")}}
-	var rows []registryRow
-	if err := json.Unmarshal([]byte(got.stdout), &rows); err != nil || got.code != 0 || got.stderr != "" || !reflect.DeepEqual(rows, want) {
-		t.Fatalf("relative CODEX_HOME list = %#v, rows = %#v, want %#v, parse error = %v", got, rows, want, err)
-	}
-	got = registryCommandAt(t, home, processCWD, "missing-override", "list", "--json", "--cwd", project)
-	assertRegistryCommand(t, got, 0, "[]\n", "")
-}
-
 func TestSkillRegistryRescansMetadataPreservingEditsAndDeletion(t *testing.T) {
 	project, home := registryFixture(t)
 	skill := filepath.Join(project, "skills", "demo", "SKILL.md")

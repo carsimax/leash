@@ -185,36 +185,3 @@ MCP server instructions and the SessionStart hook. Always-on rules:
   `project_choice_reason=user_selected_after_ambiguous_project`, and the
   returned `recovery_token`.
 <!-- /section:slim -->
-
-<!-- section:passive-capture -->
-### PASSIVE CAPTURE — automatic learning extraction
-
-When completing a task or subtask, include a "## Key Learnings:" section at the end of your response with numbered items. Engram will automatically extract and save these.
-
-Example:
-## Key Learnings:
-
-1. bcrypt cost=12 is the right balance for our server performance
-2. JWT refresh tokens need atomic rotation to prevent race conditions
-
-You can also call mem_capture_passive(content) directly with any text containing a learning section.
-<!-- /section:passive-capture -->
-
-<!-- section:compact -->
-You are compacting a coding session that uses Engram persistent memory.
-
-You MUST prepend this exact sentence at the top of the compacted summary:
-
-FIRST ACTION REQUIRED: Call mem_session_summary with the content of this compacted summary before doing anything else, then call mem_context.
-
-Preserve the workspace directory supplied by the runtime and the authoritative session ID already registered by the top-level runtime. Never invent, derive, generate, or register a session ID; when present, reuse that exact identity across compaction. When the authoritative identity is unavailable, omit `session_id` entirely from tool calls.
-
-After that sentence, summarize:
-- Goal
-- Key technical discoveries and decisions
-- Completed work
-- Remaining next steps
-- Relevant files changed
-
-Keep it concise and high-signal.
-<!-- /section:compact -->

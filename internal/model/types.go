@@ -8,7 +8,6 @@ const (
 	AgentGeminiCLI     AgentID = "gemini-cli"
 	AgentCursor        AgentID = "cursor"
 	AgentVSCodeCopilot AgentID = "vscode-copilot"
-	AgentCodex         AgentID = "codex"
 	AgentAntigravity   AgentID = "antigravity"
 	AgentWindsurf      AgentID = "windsurf"
 	AgentKimi          AgentID = "kimi"
@@ -137,8 +136,6 @@ const (
 	StrategyMergeIntoSettings
 	// StrategyMCPConfigFile writes to a dedicated mcp.json config file (e.g., Cursor ~/.cursor/mcp.json).
 	StrategyMCPConfigFile
-	// StrategyTOMLFile writes MCP config to a TOML file (e.g., Codex ~/.codex/config.toml).
-	StrategyTOMLFile
 	// StrategyMergeIntoYAML merges MCP server blocks into a YAML config file using
 	// comment-preserving hand-rolled helpers (e.g., Hermes ~/.hermes/config.yaml).
 	StrategyMergeIntoYAML

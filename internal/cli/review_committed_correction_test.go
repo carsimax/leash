@@ -120,7 +120,7 @@ func TestCommittedBaseDiffLastReviewerCapturePublishesExactStatusContinuation(t 
 }
 
 func TestCommittedBaseDiffCorrectionReentryRunsReturnedContinuationForAdvertisedLanes(t *testing.T) {
-	for _, runtime := range []model.AgentID{model.AgentClaudeCode, model.AgentCodex} {
+	for _, runtime := range []model.AgentID{model.AgentClaudeCode} {
 		t.Run(string(runtime), func(t *testing.T) {
 			reviewEnabledHome(t)
 			repo := initReviewCLIRepo(t)
@@ -169,7 +169,7 @@ func TestCommittedBaseDiffCorrectionReentryRunsReturnedContinuationForAdvertised
 			}
 			var terminal []byte
 			switch runtime {
-			case model.AgentClaudeCode, model.AgentCodex:
+			case model.AgentClaudeCode:
 				previous := reviewProviderAdapterFor
 				reviewProviderAdapterFor = func(_ reviewerprovider.Contract, agent model.AgentID) (reviewerprovider.Adapter, error) {
 					if agent != runtime {

@@ -12,7 +12,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 // RoutingSectionID is the managed marker section that owns routing guidance.
@@ -67,23 +66,16 @@ type RoutingOptions struct {
 	// OrchestratorCapability selects only generic instruction text. "small"
 	// explicitly opts into the small variant; empty or unknown uses capable.
 	// Runtime-specific assets ignore this hint. It does not configure models.
-	OrchestratorCapability      string
-	SettingsPath                string
-	ReviewContract              ReviewContractSource
-	CodexPhaseModelAssignments  map[string]string
-	CodexModelAssignments       map[string]model.CodexEffort
-	CodexCarrilModelAssignments map[string]string
-	ClaudeModelAssignments      map[string]model.ClaudeModelAlias
-	ClaudePhaseAssignments      map[string]model.ClaudePhaseAssignment
+	OrchestratorCapability string
+	SettingsPath           string
+	ReviewContract         ReviewContractSource
+	ClaudeModelAssignments map[string]model.ClaudeModelAlias
+	ClaudePhaseAssignments map[string]model.ClaudePhaseAssignment
 	// ClaudeGlobalModules opts the user-global Claude install into a core
 	// CLAUDE.md plus on-demand modules under its config directory. Only a
 	// caller installing the global scope may set it; every other agent and
 	// the default keep the monolithic delivery.
 	ClaudeGlobalModules bool
-	// CodexGlobalModules selects a user-global AGENTS.md core plus on-demand
-	// modules. CLI install and sync enable it by default only for global Codex;
-	// workspace Codex guidance remains monolithic.
-	CodexGlobalModules bool
 }
 
 // InjectRoutingWithOptions installs the organic routing guidance for one
@@ -119,13 +111,6 @@ func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options Rou
 	rendered, err := RenderRouting(agent)
 	if err != nil {
 		return Result{}, err
-	}
-	if agent == model.AgentCodex {
-		if err := system.ValidateCodexHome(targetDir); err != nil {
-			return Result{}, err
-		}
-		rendered += "\n\n### Codex ODD worker assignments\n\nUse the exact model and reasoning_effort for the selected worker class when calling `spawn_agent`; set `fork_turns: \"none\"` for overrides. These assignments apply to ODD delegation, not native RDD review.\n\n" +
-			model.RenderCodexODDAssignments(options.CodexPhaseModelAssignments, options.CodexModelAssignments, options.CodexCarrilModelAssignments)
 	}
 	if agent == model.AgentClaudeCode {
 		rendered += "\n\n### Claude ODD worker assignments\n\nUse the selected role’s values as native Agent `model` and `effort` for ODD, not RDD. Omit `effort` for `default` or when Agent lacks it (requires Claude Code 2.1.292+). General delegation fills only unassigned roles.\n\n" +
@@ -287,8 +272,7 @@ func resolveRoutingDelivery(targetDir string, agent model.AgentID, options Routi
 			paths:        []string{filepath.Join(configDir, routingModuleFile), adapter.SystemPromptFile(targetDir)},
 		}, nil
 
-	case (agent == model.AgentClaudeCode && options.ClaudeGlobalModules) ||
-		(agent == model.AgentCodex && options.CodexGlobalModules):
+	case agent == model.AgentClaudeCode && options.ClaudeGlobalModules:
 		configDir := adapter.GlobalConfigDir(targetDir)
 		if !filepath.IsAbs(configDir) {
 			return routingDelivery{}, fmt.Errorf("%w: %s global modules need an absolute config dir, got %q", ErrInvalidTarget, agent, configDir)

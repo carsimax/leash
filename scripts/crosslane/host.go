@@ -12,16 +12,9 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/cli"
 )
 
-// hostCommandTimeout bounds every command a --with-host lane runs: real
-// reviewer model processes (codex exec)
-// are spawned underneath these commands, so a stalled provider must surface
-// as a bounded lane failure instead of hanging the battery.
+// hostCommandTimeout bounds every command a lane runs, so a stalled provider
+// surfaces as a bounded lane failure instead of hanging the battery.
 const hostCommandTimeout = 12 * time.Minute
-
-// hostStepBudget bounds the negotiated transition follower. A full medium
-// lifecycle is start -> capture -> final capture closure; the budget leaves
-// room for refuter/validator legs without permitting a loop.
-const hostStepBudget = 10
 
 // mergeEnvironment overlays overrides onto the inherited environment,
 // replacing any variable both define so no consumer-dependent duplicate-key
@@ -144,89 +137,6 @@ func hasArgument(input map[string]any, name string) bool {
 	return false
 }
 
-func (b *battery) hostNegotiatedStart(lane, repo, agent string, env []string, risk string) bool {
-	statusDoc, stderr, code := b.statusEnv(repo, agent, env)
-	command := getString(statusDoc, "next_transition", "execute", "command")
-	if getString(statusDoc, "next_transition", "execute", "operation") != "review.start" || command == "" {
-		b.fail(lane, "negotiated start", fmt.Sprintf("exit=%d %s/%s %s", code,
-			getString(statusDoc, "next_transition", "kind"), getString(statusDoc, "next_transition", "reason_code"), firstLine(stderr)))
-		return false
-	}
-	consent, stderr, _ := b.runCommandLineEnv("consent", repo, env, command)
-	if getString(consent, "schema") != "gentle-ai.review-integration.consent/v3" || getString(consent, "action") != "consent_required" {
-		b.fail(lane, "consent envelope surfaced", fmt.Sprintf("schema=%q action=%q %s", getString(consent, "schema"), getString(consent, "action"), firstLine(stderr)))
-		return false
-	}
-	granted := grantedInvocation(consent)
-	if granted == "" {
-		b.fail(lane, "consent envelope surfaced", "no granted choice invocation in envelope")
-		return false
-	}
-	startDoc, stderr, code := b.runCommandLineEnv("start", repo, env, granted)
-	if code != 0 || getString(startDoc, "state") != "reviewing" || getString(startDoc, "risk_level") != risk || risk == "high" && fmt.Sprint(getSlice(startDoc, "selected_lenses")) != "[review-risk review-resilience review-readability review-reliability]" {
-		b.fail(lane, "consent granted round-trip", fmt.Sprintf("exit=%d state=%q risk=%q %s",
-			code, getString(startDoc, "state"), getString(startDoc, "risk_level"), firstLine(stderr)))
-		return false
-	}
-	if err := b.rememberStarted(repo, getString(statusDoc, "target_identity"), startDoc); err != nil {
-		b.fail(lane, "consent granted round-trip", err.Error())
-		return false
-	}
-	b.pass(lane, "consent granted round-trip", "consent/v3 surfaced; granted invocation created a reviewing "+risk+" lineage with its canonical lenses")
-	return true
-}
-
-// hostMediumCandidate writes the shared clean medium-risk candidate: a small
-// committed module plus one uncommitted additive function. Real reviewers
-// usually approve it, keeping the with-host lanes deterministic in practice
-// while a genuine finding still exercises the same transport honestly.
-func (b *battery) hostMediumCandidate(lane, name string) (string, bool) {
-	repo, err := b.scratchRepo(name)
-	if err != nil {
-		b.fail(lane, "scratch repository", err.Error())
-		return "", false
-	}
-	base := "export function add(a, b) {\n  return a + b;\n}\n"
-	err = writeFile(repo, "src/add.js", base)
-	if err == nil {
-		err = commitAll(repo, "feat: add")
-	}
-	if err != nil {
-		b.fail(lane, "scratch repository", err.Error())
-		return "", false
-	}
-	extended := base + "export function double(a) {\n  return add(a, a);\n}\n"
-	if err := writeFile(repo, "src/add.js", extended); err != nil {
-		b.fail(lane, "scratch repository", err.Error())
-		return "", false
-	}
-	return repo, true
-}
-
-// hostCaptureLens satisfies one review.capture-result collect input for a
-// host lane. Compiled runtimes (codex) run the provider-rendered argv, which
-// makes Go spawn the real reviewer process.
-func (b *battery) hostCaptureLens(lane, repo, agent string, env []string, input map[string]any) bool {
-	b.noteHostCost(lane, "1 compiled reviewer subprocess run (capture-result --agent)")
-	capture, stderr, code := b.runJSONEnv("result-artifact", repo, env,
-		append([]string{"review", "capture-result"}, argumentTokens(input)...)...)
-	if code != 0 || !admittedCapture(capture) {
-		b.fail(lane, "reviewer capture admitted", fmt.Sprintf("exit=%d schema=%q admission=%q %s",
-			code, getString(capture, "schema"), getString(capture, "admission_decision"), firstLine(stderr)))
-		return false
-	}
-	b.pass(lane, "reviewer capture admitted", "real reviewer process produced an admitted native capture")
-	switch operationState(capture) {
-	case "approved":
-		b.acknowledgeApproved(lane, "lifecycle acknowledged and burned", repo, agent, env, capture)
-		return false
-	case "correction_required":
-		b.hostCorrectionReentry(lane, "lifecycle correction re-entry", repo, env, capture)
-		return false
-	}
-	return true
-}
-
 // hostCorrectionReentry follows the provider-owned status continuation from a
 // final correction_required capture. Hosts must never rebuild its selectors.
 func (b *battery) hostCorrectionReentry(lane, check, repo string, env []string, closure map[string]any) bool {
@@ -237,79 +147,4 @@ func (b *battery) hostCorrectionReentry(lane, check, repo string, env []string, 
 	}
 	b.pass(lane, check, "provider closure status_continuation re-entered correction planning without host selector reconstruction")
 	return true
-}
-
-// hostFollowToReceipt follows negotiated transitions to the terminal burn.
-func (b *battery) hostFollowToReceipt(lane, repo, agent string, env []string) {
-	const check = "lifecycle acknowledged and burned"
-	for step := 0; step < hostStepBudget; step++ {
-		statusDoc, statusStderr, _ := b.statusEnv(repo, agent, env)
-		kind := getString(statusDoc, "next_transition", "kind")
-		switch kind {
-		case "execute":
-			operation := getString(statusDoc, "next_transition", "execute", "operation")
-			doc, execStderr, code := b.runCommandLineEnv("operation", repo, env, getString(statusDoc, "next_transition", "execute", "command"))
-			if code != 0 {
-				b.fail(lane, check, fmt.Sprintf("%s exit=%d %s", operation, code, firstLine(execStderr)))
-				return
-			}
-			switch operationState(doc) {
-			case "approved":
-				b.acknowledgeApproved(lane, check, repo, agent, env, doc)
-				return
-			case "correction_required":
-				b.hostCorrectionReentry(lane, "lifecycle correction re-entry", repo, env, doc)
-				return
-			}
-		case "collect":
-			input := collectInput(statusDoc)
-			operation, _ := input["capture_operation"].(string)
-			switch operation {
-			case "review.capture-result":
-				if !b.hostCaptureLens(lane, repo, agent, env, input) {
-					return
-				}
-			case "review.capture-refuter", "review.capture-validation":
-				// The provider-rendered argv carries --execute: Go itself
-				// spawns the real locked-down compiled adapter process on
-				// the materialized request.
-				b.noteHostCost(lane, "1 Go-owned "+agent+" role process run ("+operation+")")
-				roleDoc, roleStderr, code := b.runJSONEnv("provider-role", repo, env,
-					append([]string{"review", strings.TrimPrefix(operation, "review.")}, argumentTokens(input)...)...)
-				if code != 0 || !admittedCapture(roleDoc) {
-					b.fail(lane, check, fmt.Sprintf("%s exit=%d state=%q %s", operation, code, operationState(roleDoc), firstLine(roleStderr)))
-					return
-				}
-				switch operationState(roleDoc) {
-				case "approved":
-					b.acknowledgeApproved(lane, check, repo, agent, env, roleDoc)
-					return
-				case "correction_required":
-					b.hostCorrectionReentry(lane, "lifecycle correction re-entry", repo, env, roleDoc)
-					return
-				}
-			default:
-				b.fail(lane, check, fmt.Sprintf("unsupported collect input %q for the with-host tier", operation))
-				return
-			}
-		default:
-			b.fail(lane, check, fmt.Sprintf("unexpected transition %s/%s %s", kind, getString(statusDoc, "next_transition", "reason_code"), firstLine(statusStderr)))
-			return
-		}
-	}
-	b.fail(lane, check, "did not reach a terminal state within the step budget")
-}
-
-// noteHostCost records one real model-spend event for the summary.
-func (b *battery) noteHostCost(lane, note string) {
-	b.hostCosts = append(b.hostCosts, lane+": "+note)
-}
-
-// runHostLanes drives the real host applications end to end.
-func (b *battery) runHostLanes() {
-	if !b.withHost {
-		b.skip(hostCodexLane, "real codex host tier", "pass --with-host to spawn real host applications (dev subscription)")
-		return
-	}
-	b.runHostCodexLane()
 }

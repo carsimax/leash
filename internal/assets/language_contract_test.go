@@ -76,8 +76,8 @@ func TestManagedDirectReplyAssetsEnforceEnglishNoCodeSwitching(t *testing.T) {
 
 func TestODDOrchestratorAssetsEnforceLanguageContract(t *testing.T) {
 	assetPaths := allSDDOrchestratorAssetPaths(t)
-	if len(assetPaths) != 12 {
-		t.Fatalf("ODD orchestrator asset count = %d, want 12", len(assetPaths))
+	if len(assetPaths) != 11 {
+		t.Fatalf("ODD orchestrator asset count = %d, want 11", len(assetPaths))
 	}
 
 	for _, path := range assetPaths {
@@ -102,14 +102,11 @@ func TestODDOrchestratorAssetsEnforceLanguageContract(t *testing.T) {
 	}
 }
 
-// The templated prompts use the shared ODD language section; Codex carries
-// the contract inline. Verify the binding before examining effective wording.
+// The templated prompts use the shared ODD language section. Verify the
+// binding before examining effective wording.
 func oddLanguageContractContent(t *testing.T, path string) string {
 	t.Helper()
 	content := MustRead(path)
-	if path == "codex/orchestrator.md" {
-		return content
-	}
 	const placeholder = "{{GENTLE_AI_ODD_SECTION:Language Domain Contract}}"
 	if strings.Count(content, placeholder) != 1 {
 		t.Fatalf("%s must reference the shared ODD language contract exactly once", path)
@@ -140,7 +137,6 @@ func TestSupportedAgentODDLanguageMatrix(t *testing.T) {
 		{agent: "gemini-cli", path: "gemini/orchestrator.md"},
 		{agent: "cursor", path: "cursor/orchestrator.md"},
 		{agent: "vscode-copilot", path: "generic/orchestrator.md"},
-		{agent: "codex", path: "codex/orchestrator.md"},
 		{agent: "antigravity", path: "antigravity/orchestrator.md"},
 		{agent: "windsurf", path: "windsurf/orchestrator.md"},
 		{agent: "kimi", path: "kimi/orchestrator.md"},

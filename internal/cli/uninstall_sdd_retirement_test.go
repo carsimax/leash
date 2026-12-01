@@ -12,9 +12,14 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
+const (
+	legacySDDPromptUser  = "# My notes\n\nKeep this.\n"
+	legacySDDPromptBlock = "\n<!-- gentle-ai:sdd-orchestrator -->\n# Agent Teams Lite — Orchestrator Instructions\n<!-- /gentle-ai:sdd-orchestrator -->\n"
+)
+
 // uninstallSDDAgents are the runtimes the uninstall retirement tests remove.
 var uninstallSDDAgents = []model.AgentID{
-	model.AgentClaudeCode, model.AgentQwenCode, model.AgentCodex, model.AgentKimi,
+	model.AgentClaudeCode, model.AgentQwenCode, model.AgentKimi,
 	model.AgentKiroIDE, model.AgentCursor,
 }
 
@@ -43,7 +48,6 @@ func TestUninstallRetiresOwnedSDDInventoryForEveryRuntime(t *testing.T) {
 	owned[filepath.Join(home, ".kiro", "agents", "sdd-apply.md")] = releasedSDDRender(t, "kiro-sdd-apply.md")
 	owned[filepath.Join(home, ".cursor", "agents", "sdd-apply.md")] = releasedSDDRender(t, "cursor-sdd-apply.md")
 	kept := map[string][]byte{
-		runtimeFiles.userProfile: runtimeFiles.kept[runtimeFiles.userProfile],
 		filepath.Join(home, ".claude", "commands", "gentle-sdd-verify.md"): edited[filepath.Join(home, ".claude", "commands", "gentle-sdd-verify.md")],
 		filepath.Join(home, ".qwen", "skills", "sdd-apply", "SKILL.md"):    edited[filepath.Join(home, ".qwen", "skills", "sdd-apply", "SKILL.md")],
 		filepath.Join(home, ".kiro", "agents", "sdd-verify.md"):            []byte("my own verifier\n"),
@@ -55,10 +59,10 @@ func TestUninstallRetiresOwnedSDDInventoryForEveryRuntime(t *testing.T) {
 		}
 	}
 	claudePrompt := filepath.Join(home, ".claude", "CLAUDE.md")
-	mustWriteFile(t, claudePrompt, []byte(legacyCodexPromptUser+legacyCodexPromptBlock))
+	mustWriteFile(t, claudePrompt, []byte(legacySDDPromptUser+legacySDDPromptBlock))
 	rewritten := map[string][]byte{
 		filepath.Join(home, ".claude", "settings.json"): []byte(claudeSettingsWithSDDHook),
-		claudePrompt: []byte(legacyCodexPromptUser + legacyCodexPromptBlock),
+		claudePrompt: []byte(legacySDDPromptUser + legacySDDPromptBlock),
 	}
 	for path, data := range runtimeFiles.rewritten {
 		rewritten[path] = data
@@ -100,11 +104,8 @@ func TestUninstallRetiresOwnedSDDInventoryForEveryRuntime(t *testing.T) {
 			t.Errorf("uninstall touched Pi file %s: %v", path, err)
 		}
 	}
-	if got, _ := os.ReadFile(claudePrompt); string(got) != legacyCodexPromptUser {
+	if got, _ := os.ReadFile(claudePrompt); string(got) != legacySDDPromptUser {
 		t.Errorf("CLAUDE.md = %q, want only the user's notes: no routing guidance migrates its SDD block", got)
-	}
-	if got, _ := os.ReadFile(runtimeFiles.prompt); string(got) != legacyCodexPromptUser {
-		t.Errorf("agents.md = %q, want only the user's notes", got)
 	}
 	if got, _ := os.ReadFile(runtimeFiles.hub); strings.Contains(string(got), kimiSDDInclude) {
 		t.Errorf("legacy KIMI.md kept the SDD include: %q", got)

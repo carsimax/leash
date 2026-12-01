@@ -20,7 +20,6 @@ import (
 // boundary, rather than relying on a filename glob that silently grows scope.
 var reviewerAdapterImplementations = map[string]string{
 	"claude_adapter.go": "ClaudeAdapter",
-	"codex_adapter.go":  "CodexAdapter",
 }
 
 // TestAdapterMinimalityGuard protects the Go-owned review boundary. An adapter
@@ -74,7 +73,6 @@ func (adapter *BadAdapter) Review(ctx context.Context, invocation Invocation) ([
 func TestReviewerAdapterGuardRequiresExplicitClassification(t *testing.T) {
 	sources := map[string][]byte{
 		"claude_adapter.go": []byte("package reviewerprovider\ntype ClaudeAdapter struct{}\nfunc (adapter *ClaudeAdapter) Review() {}\n"),
-		"codex_adapter.go":  []byte("package reviewerprovider\ntype CodexAdapter struct{}\nfunc (adapter *CodexAdapter) Review() {}\n"),
 		"future.go": []byte(`package reviewerprovider
 func (adapter *FutureAdapter) Review() {}
 `),

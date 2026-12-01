@@ -357,16 +357,15 @@ func writeInstalledAgentsState(t *testing.T, home string, ids ...model.AgentID) 
 
 // TestDiscoverSelected_HonoursSelectionInBothDirections is the regression test
 // Scope is the intersection: an agent installed but never
-// selected is excluded (the reported bug — Codex and Cursor were rewritten on
+// selected is excluded (the reported bug — Cursor was rewritten on
 // every sync), and an agent selected but not installed is excluded too, so
 // selection never conjures a config directory that is not there.
 func TestDiscoverSelected_HonoursSelectionInBothDirections(t *testing.T) {
 	home := t.TempDir()
 
 	geminiDir := filepath.Join(home, ".config", "gemini")
-	codexDir := filepath.Join(home, ".codex")
 	cursorDir := filepath.Join(home, ".cursor")
-	for _, dir := range []string{geminiDir, codexDir, cursorDir} {
+	for _, dir := range []string{geminiDir, cursorDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatalf("MkdirAll(%q): %v", dir, err)
 		}
@@ -376,7 +375,6 @@ func TestDiscoverSelected_HonoursSelectionInBothDirections(t *testing.T) {
 
 	reg := newStubRegistry(t,
 		stubAdapter{agent: model.AgentGeminiCLI, configDir: geminiDir},
-		stubAdapter{agent: model.AgentCodex, configDir: codexDir},
 		stubAdapter{agent: model.AgentCursor, configDir: cursorDir},
 		stubAdapter{agent: model.AgentClaudeCode, configDir: filepath.Join(home, ".claude")},
 	)
@@ -405,7 +403,7 @@ func TestReadSelectionScope(t *testing.T) {
 		{name: "unreadable state fails closed", malformed: true, wantMode: SelectionScopeUnavailable},
 		{name: "configured empty selection is authoritative", state: &state.InstallState{SelectionConfigured: true}, wantMode: SelectionScopeConfigured},
 		{name: "cooldown state falls back to filesystem", state: &state.InstallState{LastUpdateCheck: &now}, wantMode: SelectionScopeFilesystemFallback},
-		{name: "non-empty selection is authoritative", state: &state.InstallState{InstalledAgents: []string{"gemini-cli", "codex"}}, wantMode: SelectionScopeConfigured, wantIDs: []model.AgentID{model.AgentGeminiCLI, model.AgentCodex}},
+		{name: "non-empty selection is authoritative", state: &state.InstallState{InstalledAgents: []string{"gemini-cli", "cursor"}}, wantMode: SelectionScopeConfigured, wantIDs: []model.AgentID{model.AgentGeminiCLI, model.AgentCursor}},
 	}
 
 	for _, tt := range tests {

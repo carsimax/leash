@@ -45,12 +45,9 @@ func RetiredSDDInventory(adapter agents.Adapter, root string) SDDInventory {
 		inv.Settings = adapter.SettingsPath(root)
 	}
 	files := RetiredSDDRuntimeFiles(adapter.Agent(), root)
-	inv.Dirs.CodexHome, inv.Dirs.KimiHome = files.Dirs.CodexHome, files.Dirs.KimiHome
+	inv.Dirs.KimiHome = files.Dirs.KimiHome
 	if files.Hub != "" {
 		inv.KimiHub = SDDPromptFile{Root: files.Dirs.KimiHome, Path: files.Hub}
-	}
-	if files.Prompt != "" {
-		inv.Blocks = append(inv.Blocks, SDDPromptFile{Root: files.Dirs.CodexHome, Path: files.Prompt, Active: files.Active})
 	}
 	return inv
 }

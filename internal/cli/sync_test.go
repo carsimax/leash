@@ -15,7 +15,6 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
@@ -510,31 +509,31 @@ func TestDiscoverAgentsMultiplePresent(t *testing.T) {
 func TestDiscoverAgentsDelegatesCanonicalDiscovery(t *testing.T) {
 	home := t.TempDir()
 
-	// Create only the codex config dir — a less-common agent that would be
+	// Create only the cursor config dir — a less-common agent that would be
 	// absent from a minimal stale hardcoded list if someone forgot to update it.
 	// This verifies the wrapper consults the registry, not a frozen snapshot.
-	codexDir := filepath.Join(home, ".codex")
-	if err := os.MkdirAll(codexDir, 0o755); err != nil {
+	cursorDir := filepath.Join(home, ".cursor")
+	if err := os.MkdirAll(cursorDir, 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
 
 	discovered := DiscoverAgents(home)
 
-	// codex MUST be discovered because its config dir exists.
+	// cursor MUST be discovered because its config dir exists.
 	found := false
 	for _, id := range discovered {
-		if id == model.AgentCodex {
+		if id == model.AgentCursor {
 			found = true
 			break
 		}
 	}
 	if !found {
-		t.Errorf("DiscoverAgents() did not return codex even though ~/.codex/ exists; got %v — wrapper must delegate to canonical registry discovery", discovered)
+		t.Errorf("DiscoverAgents() did not return cursor even though ~/.cursor/ exists; got %v — wrapper must delegate to canonical registry discovery", discovered)
 	}
 
 	// No other agents should appear — their dirs don't exist.
 	for _, id := range discovered {
-		if id != model.AgentCodex {
+		if id != model.AgentCursor {
 			t.Errorf("DiscoverAgents() returned unexpected agent %q — no other config dirs were created", id)
 		}
 	}
@@ -678,60 +677,6 @@ func TestComponentSyncStepPreservesSlimEngramProtocol(t *testing.T) {
 		t.Fatalf("second sync must remain byte-identical to the installed CLAUDE.md")
 	}
 }
-
-func TestComponentSyncStepCodexRuntimeGate(t *testing.T) {
-	tests := []struct {
-		name       string
-		version    string
-		commandErr error
-		wantErr    bool
-	}{
-		{name: "missing CLI writes shared config without touching legacy profiles", commandErr: exec.ErrNotFound},
-		{name: "old runtime is rejected without touching legacy profiles", version: "codex-cli 0.143.9", wantErr: true},
-		{name: "minimum runtime writes shared config without touching legacy profiles", version: "codex-cli 0.144.0"},
-		{name: "new runtime writes shared config without touching legacy profiles", version: "codex-cli 0.145.1"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			restore := codex.SetRuntimeVersionCommandForTest(tt.version, tt.commandErr)
-			t.Cleanup(restore)
-			home := t.TempDir()
-			codexDir := filepath.Join(home, ".codex")
-			if err := os.MkdirAll(codexDir, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			profiles := []string{"sdd-strong.config.toml", "sdd-mid.config.toml", "sdd-cheap.config.toml"}
-			for _, name := range profiles {
-				if err := os.WriteFile(filepath.Join(codexDir, name), []byte("user-content\n"), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-
-			step := componentSyncStep{component: model.ComponentEngram, homeDir: home, agents: []model.AgentID{model.AgentCodex}}
-			err := step.Run()
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("componentSyncStep.Run() error = %v, wantErr %v", err, tt.wantErr)
-			}
-			for _, name := range profiles {
-				content, readErr := os.ReadFile(filepath.Join(codexDir, name))
-				if readErr != nil {
-					t.Fatal(readErr)
-				}
-				if string(content) != "user-content\n" {
-					t.Errorf("sync changed legacy SDD profile %s: %q", name, content)
-				}
-			}
-			if !tt.wantErr {
-				config, readErr := os.ReadFile(filepath.Join(codexDir, "config.toml"))
-				if readErr != nil || !strings.Contains(string(config), "[mcp_servers.engram]") {
-					t.Fatalf("shared Codex config was not written: got=%q error=%v", config, readErr)
-				}
-			}
-		})
-	}
-}
-
 func TestComponentSyncStepRunsPersonaInjectForSync(t *testing.T) {
 	// The sync step regenerates the marker-bound persona block (markdown only).
 	// It must NOT touch the OpenCode agent definition in opencode.json (those
@@ -904,22 +849,6 @@ func TestSyncBackupTargetsIncludeClaudeEngramLegacyMigrationSource(t *testing.T)
 		t.Fatalf("sync backup targets missing legacy migration source %q: %v", want, targets)
 	}
 }
-
-func TestSyncBackupTargetsIncludeCodexEngramInstructionFiles(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentCodex}, Components: []model.ComponentID{model.ComponentEngram}}
-	targets, err := syncBackupTargetsScoped(home, "", ScopeGlobal, selection, resolveAdapters(selection.Agents))
-	if err != nil {
-		t.Fatalf("syncBackupTargets() error = %v", err)
-	}
-	for _, name := range []string{"engram-instructions.md", "engram-compact-prompt.md"} {
-		want := filepath.Join(home, ".codex", name)
-		if !containsPath(targets, want) {
-			t.Fatalf("sync backup targets missing Codex Engram instruction %q: %v", want, targets)
-		}
-	}
-}
-
 func TestSyncBackupTargetsIncludeClaudeContext7CleanupPath(t *testing.T) {
 	home := t.TempDir()
 	selection := model.Selection{
@@ -1016,86 +945,6 @@ func TestRunSyncRollbackRestoresClaudeEngramMigrationSource(t *testing.T) {
 		t.Fatalf("persistent backup count = %d, want 1 after duplicate transaction", len(backups))
 	}
 }
-
-func TestRunSyncRollbackRestoresCodexEngramInstructionFiles(t *testing.T) {
-	t.Cleanup(codex.SetRuntimeVersionCommandForTest("", exec.ErrNotFound))
-
-	for _, tc := range []struct {
-		name   string
-		exists bool
-	}{
-		{name: "restores existing instruction contents", exists: true},
-		{name: "removes newly created instruction files", exists: false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
-			codexDir := filepath.Join(home, ".codex")
-			if err := os.MkdirAll(codexDir, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(codexDir, "config.toml"), []byte("custom = true\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-
-			setSyncTestHome(t, home)
-
-			instructionFiles := map[string][]byte{
-				"engram-instructions.md":   []byte("original instructions\n"),
-				"engram-compact-prompt.md": []byte("original compact prompt\n"),
-			}
-			if tc.exists {
-				for name, before := range instructionFiles {
-					if err := os.WriteFile(filepath.Join(codexDir, name), before, 0o644); err != nil {
-						t.Fatal(err)
-					}
-				}
-			}
-
-			selection := model.Selection{
-				Agents:     []model.AgentID{model.AgentCodex},
-				Components: []model.ComponentID{model.ComponentEngram},
-			}
-			rt, err := newSyncRuntimeWithScope(home, selection, ScopeGlobal)
-			if err != nil {
-				t.Fatal(err)
-			}
-			plan := rt.stagePlan()
-			backupStep, ok := plan.Prepare[0].(prepareBackupStep)
-			if !ok {
-				t.Fatalf("prepare step = %T, want prepareBackupStep", plan.Prepare[0])
-			}
-			backupTargets := backupStep.targets[:0]
-			for _, target := range backupStep.targets {
-				rel, err := filepath.Rel(home, target)
-				if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-					backupTargets = append(backupTargets, target)
-				}
-			}
-			backupStep.targets = backupTargets
-			plan.Prepare[0] = backupStep
-			plan.Apply = append(plan.Apply[:2], failingSyncStep{})
-			result := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy()).Execute(plan)
-			if result.Err == nil || !result.Rollback.Success {
-				t.Fatalf("sync rollback success=%t error=%v rollback error=%v", result.Rollback.Success, result.Err, result.Rollback.Err)
-			}
-
-			for name, before := range instructionFiles {
-				path := filepath.Join(codexDir, name)
-				if tc.exists {
-					got, err := os.ReadFile(path)
-					if err != nil || !bytes.Equal(got, before) {
-						t.Fatalf("rollback did not restore %q: got=%q error=%v", path, got, err)
-					}
-					continue
-				}
-				if _, err := os.Stat(path); !os.IsNotExist(err) {
-					t.Fatalf("rollback did not remove newly created %q: stat error=%v", path, err)
-				}
-			}
-		})
-	}
-}
-
 func TestSyncSkillBackupRollsBackOpenClawGlobalSkills(t *testing.T) {
 	home := t.TempDir()
 	workspace := t.TempDir()
@@ -1406,50 +1255,6 @@ func TestCodeGraphGuidanceSyncStepRemovesLegacySkipBlockWhenConfigured(t *testin
 		t.Fatalf("changed files = %#v, want %#v", changed, []string{agentsPath})
 	}
 }
-
-func TestCodeGraphGuidanceSyncStepRepairsCodexConfigOnlyGuidance(t *testing.T) {
-	home := t.TempDir()
-	configPath := filepath.Join(home, ".codex", "config.toml")
-	agentsPath := filepath.Join(home, ".codex", "AGENTS.md")
-	mustWriteFile(t, configPath, []byte(strings.Join([]string{
-		`[mcp_servers.codegraph]`,
-		`command = "codegraph"`,
-	}, "\n")))
-
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() { cmdLookPath = restoreLookPath })
-	cmdLookPath = func(name string) (string, error) {
-		if name != "codegraph" {
-			return "", os.ErrNotExist
-		}
-		return "/bin/codegraph", nil
-	}
-
-	var changed []string
-	step := codeGraphGuidanceSyncStep{
-		id:           "sync:community-tool:codegraph-guidance",
-		homeDir:      home,
-		changedFiles: &changed,
-	}
-	if err := step.Run(); err != nil {
-		t.Fatalf("codeGraphGuidanceSyncStep.Run() error = %v", err)
-	}
-
-	body, err := os.ReadFile(agentsPath)
-	if err != nil {
-		t.Fatalf("ReadFile(%q) error = %v", agentsPath, err)
-	}
-	text := string(body)
-	for _, want := range []string{"<!-- gentle-ai:codegraph-guidance -->", "immediately run `gentle-ai codegraph init --cwd <project-root>`"} {
-		if !strings.Contains(text, want) {
-			t.Fatalf("Codex AGENTS.md missing managed CodeGraph guidance %q:\n%s", want, text)
-		}
-	}
-	if !reflect.DeepEqual(changed, []string{agentsPath}) {
-		t.Fatalf("changed files = %#v, want %#v", changed, []string{agentsPath})
-	}
-}
-
 func TestCodeGraphGuidanceSyncStepCleansLegacyBlockWithoutCodeGraphCLI(t *testing.T) {
 	home := t.TempDir()
 	agentsPath := filepath.Join(home, ".claude", "CLAUDE.md")
@@ -2824,102 +2629,6 @@ func setSyncTestHome(t *testing.T, home string) {
 	cmdLookPath = func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
 }
 
-func TestSyncBackupManifestIncludesCodexHooksJSON(t *testing.T) {
-	home := t.TempDir()
-	hooksPath := filepath.Join(home, ".codex", "hooks.json")
-	mustWriteFile(t, hooksPath, []byte("{\"hooks\":{\"SessionStart\":[]}}\n"))
-	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentCodex},
-		Components: []model.ComponentID{model.ComponentSDD},
-	}
-	targets, err := syncBackupTargetsScoped(home, "", ScopeGlobal, selection, resolveAdapters(selection.Agents))
-	if err != nil {
-		t.Fatalf("syncBackupTargets() error = %v", err)
-	}
-	if !containsPath(targets, hooksPath) {
-		t.Fatalf("sync backup targets missing %q\ntargets=%v", hooksPath, targets)
-	}
-
-	manifest, err := backup.NewSnapshotter().Create(filepath.Join(home, "snapshot"), targets)
-	if err != nil {
-		t.Fatalf("Snapshotter.Create() error = %v", err)
-	}
-	for _, entry := range manifest.Entries {
-		if entry.OriginalPath == hooksPath {
-			if !entry.Existed {
-				t.Fatalf("hooks.json manifest entry marked absent: %#v", entry)
-			}
-			return
-		}
-	}
-	t.Fatalf("snapshot manifest omitted %q: %#v", hooksPath, manifest.Entries)
-}
-
-func TestSyncCodexGentlemanConvergesWithHooksJSON(t *testing.T) {
-	home := t.TempDir()
-	selection := BuildSyncSelection(SyncFlags{}, []model.AgentID{model.AgentCodex, model.AgentClaudeCode})
-	selection.Persona = model.PersonaGentleman
-	if selection.HasComponent(model.ComponentSDD) {
-		t.Fatal("default sync selected legacy SDD")
-	}
-	run := func() (int, []string) {
-		rt, err := newSyncRuntimeWithScope(home, selection, ScopeGlobal)
-		if err != nil {
-			t.Fatalf("newSyncRuntimeWithScope() error = %v", err)
-		}
-		plan := rt.stagePlan()
-		before, err := snapshotSyncFiles(rt.managedPaths)
-		if err != nil {
-			t.Fatalf("snapshotSyncFiles() error = %v", err)
-		}
-		execution := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy()).Execute(plan)
-		if execution.Err != nil {
-			t.Fatalf("sync stage plan error = %v", execution.Err)
-		}
-		changed, err := changedSyncFiles(rt.changedFiles, before)
-		if err != nil {
-			t.Fatalf("changedSyncFiles() error = %v", err)
-		}
-		return len(changed), changed
-	}
-	firstFiles, _ := run()
-	if firstFiles == 0 {
-		t.Fatal("first sync reported no managed changes")
-	}
-	hooksPath := filepath.Join(home, ".codex", "hooks.json")
-	firstHooks := readTextFile(t, hooksPath)
-	if !strings.Contains(firstHooks, "telemetry") || !strings.Contains(firstHooks, "skill") {
-		t.Fatalf("Codex hooks lack telemetry or skill registry: %s", firstHooks)
-	}
-	agentPath := filepath.Join(home, ".claude", "agents", "jd-judge-a.md")
-	firstAgent := readTextFile(t, agentPath)
-	if firstAgent == "" {
-		t.Fatal("retained review agent is empty")
-	}
-	routingPath := filepath.Join(home, ".codex", "AGENTS.md")
-	firstRouting := readTextFile(t, routingPath)
-	if !strings.Contains(firstRouting, "Organic Driven Development") {
-		t.Fatal("ODD routing guidance missing")
-	}
-	if _, err := os.Stat(filepath.Join(home, ".claude", "agents", "sdd-apply.md")); !os.IsNotExist(err) {
-		t.Fatalf("SDD-only agent exists or stat failed: %v", err)
-	}
-
-	secondFiles, changed := run()
-	if secondFiles != 0 || len(changed) != 0 {
-		t.Fatalf("second sync changed %d files: %v; want no changes", secondFiles, changed)
-	}
-	if got := readTextFile(t, hooksPath); got != firstHooks {
-		t.Fatalf("hooks.json changed between converged syncs")
-	}
-	if got := readTextFile(t, agentPath); got != firstAgent {
-		t.Fatal("review agent changed between converged syncs")
-	}
-	if got := readTextFile(t, routingPath); got != firstRouting {
-		t.Fatal("ODD routing changed between converged syncs")
-	}
-}
-
 // TestBuildSyncSelectionDoesNotHardcodePersona verifies that BuildSyncSelection
 // leaves Persona empty so RunSync can resolve it from state.
 func TestBuildSyncSelectionDoesNotHardcodePersona(t *testing.T) {
@@ -3822,181 +3531,11 @@ func TestDedupPathsFiltersEmptyStrings(t *testing.T) {
 		}
 	}
 }
-
-func TestCodexODDVerificationDoesNotRequireRetiredProfiles(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentCodex}, Components: []model.ComponentID{model.ComponentEngram}}
-	adapter, err := agents.NewAdapter(model.AgentCodex)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range verificationComponentPaths(home, "", ScopeGlobal, selection, []agents.Adapter{adapter}, model.ComponentEngram) {
-		if strings.HasSuffix(path, "sdd-strong.config.toml") || strings.HasSuffix(path, "sdd-mid.config.toml") || strings.HasSuffix(path, "sdd-cheap.config.toml") {
-			t.Errorf("active verification requires retired profile %s", path)
-		}
-	}
-}
-
-func TestCodexODDAssignmentSyncPropagatesSavedSelections(t *testing.T) {
-	restoreHome, restoreCommand, restoreLookPath := osUserHomeDir, runCommand, cmdLookPath
-	t.Cleanup(func() { osUserHomeDir, runCommand, cmdLookPath = restoreHome, restoreCommand, restoreLookPath })
-	runCommand = func(string, ...string) error { return nil }
-	cmdLookPath = func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
-	home := setupCodexSyncHomeWithPhaseModels(t,
-		map[string]string{"sdd-cheap": "gpt-cheap", "sdd-mid": "gpt-mid", "sdd-strong": "gpt-strong"},
-		map[string]string{"odd-explorer": "high", "odd-worker": "xhigh", "odd-verify": "medium"},
-		map[string]string{"odd-worker": "gpt-explicit"})
-	osUserHomeDir = func() (string, error) { return home, nil }
-	selection := model.Selection{
-		Agents:                      []model.AgentID{model.AgentCodex},
-		CodexPhaseModelAssignments:  map[string]string{"odd-worker": "gpt-explicit"},
-		CodexModelAssignments:       map[string]model.CodexEffort{"odd-explorer": model.CodexEffortHigh, "odd-worker": model.CodexEffortXHigh, "odd-verify": model.CodexEffortMedium},
-		CodexCarrilModelAssignments: map[string]string{"sdd-cheap": "gpt-cheap", "sdd-mid": "gpt-mid", "sdd-strong": "gpt-strong"},
-	}
-	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
-	promptPath := filepath.Join(home, ".codex", "AGENTS.md")
-	original := readTextFile(t, promptPath)
-	const personal = "\n# User-owned note\nKeep this intact.\n"
-	if err := os.WriteFile(promptPath, []byte(original+personal), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < 2; i++ {
-		_, syncErr := RunSync([]string{"--agents", "codex"})
-		body, err := os.ReadFile(filepath.Join(home, ".codex", "AGENTS.md"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, want := range []string{
-			"<!-- gentle-ai:agent-routing -->", personal,
-			"| `odd-explorer` | `gpt-cheap` | `high` |",
-			"| `odd-worker` | `gpt-explicit` | `xhigh` |",
-			"| `odd-verify` | `gpt-strong` | `medium` |",
-		} {
-			if !strings.Contains(string(body), want) {
-				t.Errorf("sync %d missing %q", i, want)
-			}
-		}
-		if syncErr != nil {
-			t.Fatalf("sync %d failed verification after routing projection: %v", i, syncErr)
-		}
-	}
-}
-
-// ─── WU-3 RED: RunSync restores CodexCarrilModelAssignments ──────────────────
-
-// setupCodexSyncHome creates a temp home with a state.json containing the codex
-// agent and the provided carril model map, returning the home directory.
-func setupCodexSyncHome(t *testing.T, carrilModels map[string]string, effortAssignments map[string]string) string {
-	return setupCodexSyncHomeWithPhaseModels(t, carrilModels, effortAssignments, nil)
-}
-
-func setupCodexSyncHomeWithPhaseModels(t *testing.T, carrilModels map[string]string, effortAssignments map[string]string, phaseModels map[string]string) string {
-	t.Helper()
-	t.Cleanup(codex.SetRuntimeVersionCommandForTest("codex-cli 0.144.0", nil))
-	home := t.TempDir()
-	s := state.InstallState{
-		InstalledAgents:             []string{"codex"},
-		CodexModelAssignments:       effortAssignments,
-		CodexCarrilModelAssignments: carrilModels,
-		CodexPhaseModelAssignments:  phaseModels,
-	}
-	if err := state.Write(home, s); err != nil {
-		t.Fatalf("state.Write() error = %v", err)
-	}
-	return home
-}
-
-func TestRunSync_RestoresCodexCarrilAssignments(t *testing.T) {
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	runCommand = func(string, ...string) error { return nil }
-	cmdLookPath = func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
-
-	tests := []struct {
-		name      string
-		persisted map[string]string
-		want      map[string]string
-		runs      int
-	}{
-		{name: "migrates exact legacy defaults repeatedly", persisted: map[string]string{"sdd-strong": "gpt-5.5", "sdd-mid": "gpt-5.5", "sdd-cheap": "gpt-5.4-mini"}, want: model.DefaultCarrilModels(), runs: 2},
-		{name: "preserves custom tuple", persisted: map[string]string{"sdd-strong": "gpt-5.5", "sdd-mid": "gpt-5.4", "sdd-cheap": "gpt-5.4-mini"}, want: map[string]string{"sdd-strong": "gpt-5.5", "sdd-mid": "gpt-5.4", "sdd-cheap": "gpt-5.4-mini"}, runs: 1},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Cleanup(codex.SetRuntimeVersionCommandForTest("codex-cli 0.144.0", nil))
-			home := t.TempDir()
-			if err := state.Write(home, state.InstallState{InstalledAgents: []string{"codex"}, CodexCarrilModelAssignments: tt.persisted}); err != nil {
-				t.Fatalf("state.Write: %v", err)
-			}
-			osUserHomeDir = func() (string, error) { return home, nil }
-
-			// A user-owned legacy profile is not a generated sync target.
-			legacyPath := filepath.Join(home, ".codex", "sdd-strong.config.toml")
-			if err := os.MkdirAll(filepath.Dir(legacyPath), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			const personalProfile = "# user-owned legacy profile\n"
-			if err := os.WriteFile(legacyPath, []byte(personalProfile), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			var firstPrompt []byte
-			for run := 0; run < tt.runs; run++ {
-				result, err := RunSync([]string{"--agents", "codex"})
-				if err != nil {
-					t.Fatalf("RunSync() run %d error = %v", run+1, err)
-				}
-				if !reflect.DeepEqual(result.Selection.CodexCarrilModelAssignments, tt.want) {
-					t.Fatalf("run %d carril assignments = %#v, want %#v", run+1, result.Selection.CodexCarrilModelAssignments, tt.want)
-				}
-				prompt, err := os.ReadFile(filepath.Join(home, ".codex", "AGENTS.md"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				for _, row := range []string{
-					"| `odd-explorer` | `" + tt.want["sdd-cheap"] + "` |",
-					"| `odd-worker` | `" + tt.want["sdd-mid"] + "` |",
-					"| `odd-verify` | `" + tt.want["sdd-strong"] + "` |",
-				} {
-					if !strings.Contains(string(prompt), row) {
-						t.Errorf("run %d missing %q", run+1, row)
-					}
-				}
-				if got := readTextFile(t, legacyPath); got != personalProfile {
-					t.Fatalf("user-owned legacy profile changed: %q", got)
-				}
-				if run == 0 {
-					if result.NoOp || result.FilesChanged == 0 {
-						t.Fatalf("first sync metadata = NoOp %v, FilesChanged %d; want managed changes", result.NoOp, result.FilesChanged)
-					}
-					firstPrompt = prompt
-				} else {
-					if !bytes.Equal(prompt, firstPrompt) {
-						t.Fatal("Codex routing changed between identical syncs")
-					}
-					if !result.NoOp || result.FilesChanged != 0 || len(result.ChangedFiles) != 0 {
-						t.Fatalf("second sync metadata = NoOp %v, FilesChanged %d, ChangedFiles %#v; want no changes", result.NoOp, result.FilesChanged, result.ChangedFiles)
-					}
-				}
-			}
-
-		})
-	}
-}
-
 func TestRunSyncPreservesCompletePersistedState(t *testing.T) {
-	t.Cleanup(codex.SetRuntimeVersionCommandForTest("codex-cli 0.144.0", nil))
 	home := t.TempDir()
 	lastUpdate := time.Date(2026, time.July, 11, 12, 0, 0, 0, time.UTC)
 	before := state.InstallState{
-		InstalledAgents: []string{"codex", "opencode"},
+		InstalledAgents: []string{"claude-code", "opencode"},
 		ClaudeModelAssignments: map[string]string{
 			"sdd-archive": "haiku",
 		},
@@ -4004,13 +3543,6 @@ func TestRunSyncPreservesCompletePersistedState(t *testing.T) {
 			"sdd-verify": {Model: "opus", Effort: "high"},
 		},
 		KiroModelAssignments: map[string]string{"sdd-design": "sonnet"},
-		CodexModelAssignments: map[string]string{
-			"sdd-apply": "medium",
-		},
-		CodexOrchestratorAssignment: &state.CodexOrchestratorAssignmentState{Model: "gpt-5.6-sol", Effort: "low"},
-		CodexServiceTier:            "priority",
-		CodexCarrilModelAssignments: map[string]string{"sdd-strong": "gpt-5.5", "sdd-mid": "gpt-5.5", "sdd-cheap": "gpt-5.4-mini"},
-		CodexPhaseModelAssignments:  map[string]string{"sdd-apply": "gpt-5.6-terra"},
 		ModelAssignments: map[string]state.ModelAssignmentState{
 			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4", Effort: "medium"},
 		},
@@ -4040,7 +3572,7 @@ func TestRunSyncPreservesCompletePersistedState(t *testing.T) {
 	runCommand = func(string, ...string) error { return nil }
 	cmdLookPath = func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
 
-	if _, err := RunSync([]string{"--agents", "codex"}); err != nil {
+	if _, err := RunSync([]string{"--agents", "claude-code"}); err != nil {
 		t.Fatalf("RunSync() error = %v", err)
 	}
 	after, err := state.Read(home)
@@ -4065,109 +3597,6 @@ func TestRunSyncPreservesCompletePersistedState(t *testing.T) {
 	}
 	if delta := time.Since(*after.LastSyncedAt); delta < 0 || delta > 30*time.Second {
 		t.Errorf("LastSyncedAt = %v, expected within 30s of now", after.LastSyncedAt)
-	}
-}
-
-// TestRunSync_RestoresCodexEffortAssignments verifies that RunSync reads
-// persisted CodexModelAssignments into ODD routing without reviving SDD profiles.
-func TestRunSync_RestoresCodexEffortAssignments(t *testing.T) {
-	efforts := map[string]string{
-		"sdd-propose": "xhigh", "sdd-design": "xhigh", "sdd-verify": "xhigh",
-		"jd-judge-a": "xhigh", "jd-judge-b": "xhigh", "default": "xhigh",
-		"sdd-apply": "high", "jd-fix-agent": "high",
-		"sdd-explore": "low", "sdd-spec": "low", "sdd-tasks": "low",
-		"sdd-archive": "low", "sdd-onboard": "low",
-		"odd-explorer": "low", "odd-worker": "xhigh", "odd-verify": "high",
-	}
-	home := setupCodexSyncHome(t, nil, efforts)
-
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	runCommand = func(string, ...string) error { return nil }
-	cmdLookPath = func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
-
-	_, err := RunSync([]string{"--agents", "codex"})
-	if err != nil {
-		t.Fatalf("RunSync() error = %v", err)
-	}
-
-	content := readTextFile(t, filepath.Join(home, ".codex", "AGENTS.md"))
-	for _, row := range []string{
-		"| `odd-explorer` | `gpt-6.1-luna` | `low` |",
-		"| `odd-worker` | `gpt-6.1-luna` | `xhigh` |",
-		"| `odd-verify` | `gpt-6.1-sol` | `high` |",
-	} {
-		if !strings.Contains(content, row) {
-			t.Errorf("persisted ODD effort missing %q", row)
-		}
-	}
-	for _, name := range []string{"sdd-strong.config.toml", "sdd-mid.config.toml", "sdd-cheap.config.toml"} {
-		if _, err := os.Stat(filepath.Join(home, ".codex", name)); !os.IsNotExist(err) {
-			t.Errorf("retired profile %s unexpectedly generated: %v", name, err)
-		}
-	}
-}
-
-// TestRunSync_DefaultPreservesReviewWithoutSDDPhaseModels verifies that legacy
-// profile assignments do not force SDD agents into an ordinary sync.
-func TestRunSync_DefaultPreservesReviewWithoutSDDPhaseModels(t *testing.T) {
-	efforts := map[string]string{
-		"sdd-propose": "xhigh", "sdd-design": "xhigh", "sdd-verify": "xhigh",
-		"jd-judge-a": "xhigh", "jd-judge-b": "xhigh", "default": "xhigh",
-		"sdd-apply": "high", "jd-fix-agent": "high",
-		"sdd-explore": "low", "sdd-spec": "low", "sdd-tasks": "low",
-		"sdd-archive": "low", "sdd-onboard": "low",
-	}
-	phaseModels := map[string]string{
-		"default":     "gpt-5.4-mini",
-		"sdd-propose": "gpt-5.5",
-		"sdd-apply":   "o3",
-	}
-	home := setupCodexSyncHomeWithPhaseModels(t, nil, efforts, phaseModels)
-
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	runCommand = func(string, ...string) error { return nil }
-	cmdLookPath = func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
-
-	result, err := RunSync([]string{"--agents", "codex"})
-	if err != nil {
-		t.Fatalf("RunSync() error = %v", err)
-	}
-	if result.Selection.HasComponent(model.ComponentSDD) {
-		t.Fatal("default sync reselected SDD for legacy phase models")
-	}
-	if got := readTextFile(t, filepath.Join(home, ".codex", "hooks.json")); !strings.Contains(got, "telemetry") || !strings.Contains(got, "skill") {
-		t.Fatal("retained Codex telemetry or skill hook missing")
-	}
-
-	agentsMD := filepath.Join(home, ".codex", "AGENTS.md")
-	content, readErr := os.ReadFile(agentsMD)
-	if readErr != nil {
-		t.Fatalf("ReadFile(%q) error = %v", agentsMD, readErr)
-	}
-	text := string(content)
-	if !strings.Contains(text, "Organic Driven Development") {
-		t.Fatal("AGENTS.md missing ODD routing")
-	}
-	if strings.Contains(text, "| `sdd-propose` |") || strings.Contains(text, "| `sdd-apply` |") {
-		t.Fatal("ordinary routing advertised legacy SDD phase models")
 	}
 }
 
@@ -4343,7 +3772,7 @@ func TestSyncBackupTargetsIncludeRoutingGuidancePathsWithoutAnyComponent(t *test
 func TestSyncBackupTargetsContainNoDuplicatePaths(t *testing.T) {
 	home := t.TempDir()
 	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentClaudeCode, model.AgentKimi, model.AgentCodex},
+		Agents:     []model.AgentID{model.AgentClaudeCode, model.AgentKimi},
 		Components: []model.ComponentID{model.ComponentSDD, model.ComponentEngram, model.ComponentPersona},
 		SDDMode:    model.SDDModeSingle,
 	}

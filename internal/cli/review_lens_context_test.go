@@ -1016,7 +1016,7 @@ func TestReviewProviderRefuterRolePromptRequiresObservableHarm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, runtime := range []model.AgentID{model.AgentCodex, model.AgentClaudeCode} {
+	for _, runtime := range []model.AgentID{model.AgentClaudeCode} {
 		prompt, err := reviewProviderRolePrompt(refuter, runtimeBudgetRolePromptRequest(""), string(runtime))
 		if err != nil {
 			t.Fatal(err)

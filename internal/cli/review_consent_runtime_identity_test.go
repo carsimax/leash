@@ -21,7 +21,7 @@ import (
 // declared binding, exactly like its follow-up invocations already did. The
 // claude-code case is the regression check: it must stay exactly as today.
 func TestNegotiatedConsentEnvelopeBindsTheDeclaredRuntimeIdentity(t *testing.T) {
-	for _, agent := range []string{"codex", "claude-code"} {
+	for _, agent := range []string{"claude-code"} {
 		t.Run(agent, func(t *testing.T) {
 			reviewEnabledHome(t)
 			repo := initReviewCLIRepo(t)

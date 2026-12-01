@@ -5,7 +5,7 @@
 # end to end against live scratch repositories.
 #
 # Usage:
-#   scripts/cross-lane-battery.sh --binary /path/to/gentle-ai [--with-model] [--with-host] [--keep-work]
+#   scripts/cross-lane-battery.sh --binary /path/to/gentle-ai [--with-model] [--keep-work]
 #
 # Deterministic lanes (always run):
 #   claude    - one low-risk full lifecycle to gate allow, plus one medium
@@ -16,13 +16,6 @@
 #               declares both non-blocking and offers no correction route.
 #   schema    - validates every envelope captured above against the published
 #               schemas in contracts/review-integration/.
-#
-# --with-host lanes (REAL host applications, dev subscription):
-#   host-codex    - `codex exec` spawned by the compiled codex adapter runs a
-#                   medium reviewer capture (--agent codex) to the receipt.
-# Every with-host lane is bounded, PASS/FAIL/SKIP(reason) per check, sandboxed
-# where a host store would otherwise be touched, and the summary prints the
-# real model runs spent.
 #
 # Exit code is non-zero when any check fails. Known-red checks (pending
 # fixes referenced in the output) still fail: red is the battery working.

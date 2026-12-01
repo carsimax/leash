@@ -197,7 +197,7 @@ func TestTUIDeduplicatedNativeReviewSnapshotSurvivesPostApplyRollback(t *testing
 				}
 			}
 			t.Cleanup(func() { tuiInstallStagePlan = original })
-			result, orchestrator, _ := ExecuteTUIInstallRecordingCodexServiceTier(home, selection, resolved, system.PlatformProfile{OS: "darwin", Supported: true}, nil)
+			result, orchestrator := ExecuteTUIInstall(home, selection, resolved, system.PlatformProfile{OS: "darwin", Supported: true}, nil)
 			if result.Err != nil {
 				t.Fatalf("apply: %v", result.Err)
 			}
@@ -668,56 +668,14 @@ func TestComponentPathsEngramClaudeUsesUserRegistryAndPreservesWorkspaceScope(t 
 	}
 }
 
-// TestComponentPathsEngramCodexIncludesConfigTOML verifies that componentPaths
-// for ComponentEngram + Codex reports ~/.codex/config.toml as a backup target.
-func TestComponentPathsEngramCodexIncludesConfigTOML(t *testing.T) {
+func TestComponentPathsSDDDeclaresNoHooksJSONForClaude(t *testing.T) {
 	home := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentCodex})
-
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentEngram)
-
-	want := filepath.Join(home, ".codex", "config.toml")
-	if !containsPath(paths, want) {
-		t.Fatalf("componentPaths(engram,codex) missing %q\npaths=%v", want, paths)
-	}
-}
-
-func TestComponentPathsSDDCodexIncludesHooksJSONOnlyForCodex(t *testing.T) {
-	home := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentCodex, model.AgentClaudeCode})
+	adapters := resolveAdapters([]model.AgentID{model.AgentClaudeCode})
 
 	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentSDD)
-	codexHooks := filepath.Join(home, ".codex", "hooks.json")
-	if !containsPath(paths, codexHooks) {
-		t.Fatalf("componentPaths(sdd,codex) missing skill-registry hook %q\npaths=%v", codexHooks, paths)
-	}
 	claudeHooks := filepath.Join(home, ".claude", "hooks.json")
 	if containsPath(paths, claudeHooks) {
 		t.Fatalf("componentPaths(sdd,claude) declared unsupported hooks path %q\npaths=%v", claudeHooks, paths)
-	}
-}
-
-// TestComponentPathsPermissionsCodexContributesNoPaths pins that the
-// Permission component claims nothing under ~/.codex. gentle-ai does not write
-// Codex's permissions config — not a profile, and not the legacy cleanup that
-// used to strip one — so there is no injection target to verify and nothing to
-// snapshot for rollback. A path reappearing here would mean something started
-// writing that file again (#1794).
-func TestComponentPathsPermissionsCodexContributesNoPaths(t *testing.T) {
-	home := t.TempDir()
-	configPath := filepath.Join(home, ".codex", "config.toml")
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	if err := os.WriteFile(configPath, []byte("model = \"gpt-5.5\"\n"), 0o644); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-	adapters := resolveAdapters([]model.AgentID{model.AgentCodex})
-
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, model.Selection{}, adapters, model.ComponentPermission)
-
-	if len(paths) != 0 {
-		t.Fatalf("componentPaths(permissions,codex) = %v, want none", paths)
 	}
 }
 
@@ -933,24 +891,6 @@ func TestInstallRetainedAgentsWithoutSDD(t *testing.T) {
 		})
 	}
 }
-
-func TestInstallCodexTelemetryWithoutSDD(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentCodex}}
-	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
-	path := filepath.Join(home, ".codex", "hooks.json")
-	first := readTextFile(t, path)
-	for _, want := range []string{`"SubagentStop"`, `"Stop"`, `gentle-ai telemetry runtime codex --json`, `gentle-ai skill-registry refresh`} {
-		if !strings.Contains(first, want) {
-			t.Fatalf("missing %q in %s", want, path)
-		}
-	}
-	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
-	if second := readTextFile(t, path); second != first {
-		t.Fatal("second install changed hooks bytes")
-	}
-}
-
 func TestInstallRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

@@ -17,7 +17,6 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
@@ -1106,79 +1105,6 @@ func TestComponentOperationsEngram_GlobalScopeKeepsWorkspaceProjectData(t *testi
 	}
 }
 
-// TestComponentOperationsEngram_CodexRemovesConsolidatedProtocolAssetsWithNoOrphans
-// is the task 2.9 regression assertion: the canonical-asset consolidation
-// (design.md Decision 3) renamed/removed the SOURCE assets
-// (internal/assets/claude/engram-protocol.md, codex/engram-instructions.md,
-// codex/engram-compact-prompt.md -> internal/assets/engram/protocol.md), but
-// the WRITTEN on-disk paths for Codex (~/.codex/engram-instructions.md,
-// ~/.codex/engram-compact-prompt.md) MUST stay byte-identical so the
-// uninstaller keeps covering them with no orphaned files left behind.
-func TestComponentOperationsEngram_CodexRemovesConsolidatedProtocolAssetsWithNoOrphans(t *testing.T) {
-	restore := codex.SetRuntimeVersionCommandForTest("codex-cli 0.144.0", nil)
-	t.Cleanup(restore)
-	homeDir := t.TempDir()
-	workspaceDir := t.TempDir()
-
-	svc, err := NewService(homeDir, workspaceDir, "dev")
-	if err != nil {
-		t.Fatalf("NewService() error = %v", err)
-	}
-	adapter, ok := svc.registry.Get(model.AgentCodex)
-	if !ok {
-		t.Fatal("codex adapter not found in registry")
-	}
-
-	// Actually write the files via the real (post-consolidation) engram
-	// injector, instead of hand-crafting fixtures, so this test fails if the
-	// renderer ever drifts from the on-disk paths the uninstaller expects.
-	if _, err := engram.InjectWithOptions(homeDir, adapter, engram.InjectOptions{}); err != nil {
-		t.Fatalf("engram.InjectWithOptions(codex) error = %v", err)
-	}
-
-	instructionsPath := filepath.Join(homeDir, ".codex", "engram-instructions.md")
-	compactPath := filepath.Join(homeDir, ".codex", "engram-compact-prompt.md")
-	for _, path := range []string{instructionsPath, compactPath} {
-		if _, err := os.Stat(path); err != nil {
-			t.Fatalf("expected engram injection to create %q: %v", path, err)
-		}
-	}
-
-	svc.SetEngramUninstallScope(model.EngramUninstallScopeGlobal)
-
-	ops, targets, err := svc.componentOperations(adapter, model.ComponentEngram)
-	if err != nil {
-		t.Fatalf("componentOperations() error = %v", err)
-	}
-
-	for _, want := range []string{instructionsPath, compactPath} {
-		if !slices.Contains(targets, want) {
-			t.Fatalf("componentOperations() targets missing %q; got: %v", want, targets)
-		}
-	}
-
-	for _, op := range ops {
-		if _, _, err := op.apply(op.path); err != nil {
-			t.Fatalf("op.apply(%q) error = %v", op.path, err)
-		}
-	}
-
-	for _, path := range []string{instructionsPath, compactPath} {
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Fatalf("expected %q to be removed by uninstall, err = %v", path, err)
-		}
-	}
-
-	// No orphaned directory left behind either.
-	if entries, err := os.ReadDir(filepath.Join(homeDir, ".codex")); err == nil {
-		for _, entry := range entries {
-			if strings.HasPrefix(entry.Name(), "engram-") {
-				t.Fatalf("orphaned engram asset left behind after uninstall: %s", entry.Name())
-			}
-		}
-	}
-}
-
 func TestFullAgentClaudeRemovesSkillRegistryHook(t *testing.T) {
 	homeDir := t.TempDir()
 	workspaceDir := t.TempDir()
@@ -1215,7 +1141,7 @@ func TestFullAgentClaudeRemovesSkillRegistryHook(t *testing.T) {
     "SubagentStop": [
       {
         "hooks": [
-          {"type": "command", "command": "gentle-ai telemetry runtime codex --json", "async": true},
+          {"type": "command", "command": "gentle-ai telemetry runtime claude --json", "async": true},
           {"type": "command", "command": "echo subagent keep"}
         ]
       }
@@ -1223,7 +1149,7 @@ func TestFullAgentClaudeRemovesSkillRegistryHook(t *testing.T) {
     "Stop": [
       {
         "hooks": [
-          {"type": "command", "command": "gentle-ai telemetry runtime codex --json", "async": true},
+          {"type": "command", "command": "gentle-ai telemetry runtime claude --json", "async": true},
           {"type": "command", "command": "echo stop keep"}
         ]
       }
@@ -1251,7 +1177,7 @@ func TestFullAgentClaudeRemovesSkillRegistryHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(raw)
-	if strings.Contains(text, "gentle-ai skill-registry refresh") || strings.Contains(text, "gentle-ai telemetry runtime codex") {
+	if strings.Contains(text, "gentle-ai skill-registry refresh") || strings.Contains(text, "gentle-ai telemetry runtime claude") {
 		t.Fatalf("managed hook should be removed:\n%s", text)
 	}
 	if !strings.Contains(text, "echo keep") || !strings.Contains(text, "echo pre") || !strings.Contains(text, "echo subagent keep") || !strings.Contains(text, "echo stop keep") {
@@ -1386,73 +1312,8 @@ func TestFullAgentClaudeRemovesTelemetryHooks(t *testing.T) {
 		t.Fatalf("managed telemetry hook removal failed:\n%s", raw)
 	}
 }
-
-func TestFullAgentCodexRemovesSkillRegistryHook(t *testing.T) {
-	homeDir := t.TempDir()
-	workspaceDir := t.TempDir()
-
-	svc, err := NewService(homeDir, workspaceDir, "dev")
-	if err != nil {
-		t.Fatalf("NewService() error = %v", err)
-	}
-	adapter, ok := svc.registry.Get(model.AgentCodex)
-	if !ok {
-		t.Fatal("codex adapter not found in registry")
-	}
-	hooksPath := filepath.Join(adapter.GlobalConfigDir(homeDir), "hooks.json")
-	if err := os.MkdirAll(filepath.Dir(hooksPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	initial := `{
-  "hooks": {
-    "SessionStart": [
-      {
-        "matcher": "startup|resume|clear|compact",
-        "hooks": [
-          {"type": "command", "command": "gentle-ai skill-registry refresh --quiet --no-gitignore --cwd \"$PWD\" || true"},
-          {"type": "command", "command": "echo keep"}
-        ]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [{"type": "command", "command": "echo pre"}]
-      }
-    ]
-  }
-}`
-	if err := os.WriteFile(hooksPath, []byte(initial), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	built, err := svc.buildPlan([]model.AgentID{adapter.Agent()}, withoutComponent(fullAgentRemovalComponents, model.ComponentSDD))
-	ops := built.operations
-	if err != nil {
-		t.Fatalf("componentOperations() error = %v", err)
-	}
-	for _, op := range ops {
-		if op.typeID == opRewriteFile && op.path == hooksPath {
-			if _, _, err := op.apply(op.path); err != nil {
-				t.Fatalf("Codex hooks rewrite op.apply() error = %v", err)
-			}
-		}
-	}
-	raw, err := os.ReadFile(hooksPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(raw)
-	if strings.Contains(text, "gentle-ai skill-registry refresh") {
-		t.Fatalf("managed hook should be removed:\n%s", text)
-	}
-	if !strings.Contains(text, "echo keep") || !strings.Contains(text, "echo pre") {
-		t.Fatalf("unrelated hooks should be preserved:\n%s", text)
-	}
-}
-
 func TestRetainedHooksOutsideFullAgentRemoval(t *testing.T) {
-	for _, agentID := range []model.AgentID{model.AgentClaudeCode, model.AgentCodex} {
+	for _, agentID := range []model.AgentID{model.AgentClaudeCode} {
 		t.Run(string(agentID), func(t *testing.T) {
 			svc, err := NewService(t.TempDir(), t.TempDir(), "dev")
 			if err != nil {
@@ -1460,20 +1321,6 @@ func TestRetainedHooksOutsideFullAgentRemoval(t *testing.T) {
 			}
 			adapter, _ := svc.registry.Get(agentID)
 			path := adapter.SettingsPath(svc.homeDir)
-			if agentID == model.AgentCodex {
-				path = filepath.Join(adapter.GlobalConfigDir(svc.homeDir), "hooks.json")
-			}
-			for _, components := range [][]model.ComponentID{{model.ComponentPersona}} {
-				p, err := svc.buildPlan([]model.AgentID{agentID}, components)
-				if err != nil {
-					t.Fatal(err)
-				}
-				for _, op := range p.operations {
-					if op.path == path && op.typeID == opRewriteFile && agentID == model.AgentCodex {
-						t.Fatal("component-only removal must not rewrite retained Codex hooks")
-					}
-				}
-			}
 			p, err := svc.buildPlan([]model.AgentID{agentID}, withoutComponent(fullAgentRemovalComponents, model.ComponentSDD))
 			if err != nil {
 				t.Fatal(err)

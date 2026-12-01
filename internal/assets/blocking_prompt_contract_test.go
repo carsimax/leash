@@ -53,7 +53,6 @@ const providerDefectStubPointer = "When a Gentle AI invocation produced it, read
 var blockingPromptRoutes = map[string]blockingPromptRoute{
 	"antigravity/orchestrator.md": {},
 	"claude/orchestrator.md":      {nativeTool: "`AskUserQuestion`"},
-	"codex/orchestrator.md":       {},
 	"cursor/orchestrator.md":      {},
 	"gemini/orchestrator.md":      {},
 	"generic/orchestrator.md":     {},

@@ -48,7 +48,6 @@ type moduleVariantInput struct {
 
 var moduleVariantInputs = []moduleVariantInput{
 	{id: "claude-code", agent: model.AgentClaudeCode, asset: "claude/orchestrator.md"},
-	{id: "codex", agent: model.AgentCodex, asset: "codex/orchestrator.md"},
 	{id: "kilocode", agent: model.AgentKilocode, asset: "opencode/orchestrator.md"},
 	{id: "gemini-cli", agent: model.AgentGeminiCLI, asset: "gemini/orchestrator.md"},
 	{id: "cursor", agent: model.AgentCursor, asset: "cursor/orchestrator.md"},

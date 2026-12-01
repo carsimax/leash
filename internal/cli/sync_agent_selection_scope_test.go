@@ -10,15 +10,15 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 )
 
-// Regression test for issue. The reported machine had Codex and Cursor
+// Regression test for issue. The reported machine had Gemini CLI and Cursor
 // installed but selected only OpenCode. Because the CodeGraph sync steps
 // discovered agents from the filesystem rather than the persisted selection,
-// every sync rewrote ~/.codex/AGENTS.md and ~/.cursor/rules/gentle-ai.mdc.
+// every sync rewrote ~/.gemini/GEMINI.md and ~/.cursor/rules/gentle-ai.mdc.
 func TestSyncNeverWritesOutsideSelectedAgents(t *testing.T) {
 	home := t.TempDir()
 
 	opencodeDir := filepath.Join(home, ".config", "opencode")
-	codexPrompt := filepath.Join(home, ".codex", "AGENTS.md")
+	geminiPrompt := filepath.Join(home, ".gemini", "GEMINI.md")
 	cursorPrompt := filepath.Join(home, ".cursor", "rules", "gentle-ai.mdc")
 
 	// OpenCode is selected and already has effective CodeGraph MCP wiring, so
@@ -36,10 +36,10 @@ func TestSyncNeverWritesOutsideSelectedAgents(t *testing.T) {
 	mustWriteFile(t, filepath.Join(opencodeDir, "AGENTS.md"),
 		[]byte("<!-- gentle-ai:codegraph-guidance -->\nstale\n<!-- /gentle-ai:codegraph-guidance -->\n"))
 
-	// Codex and Cursor exist on the machine but were never selected.
-	codexBefore := "user codex instructions\n"
+	// Gemini CLI and Cursor exist on the machine but were never selected.
+	geminiBefore := "user gemini instructions\n"
 	cursorBefore := "user cursor rules\n"
-	mustWriteFile(t, codexPrompt, []byte(codexBefore))
+	mustWriteFile(t, geminiPrompt, []byte(geminiBefore))
 	mustWriteFile(t, cursorPrompt, []byte(cursorBefore))
 
 	if err := state.Write(home, state.InstallState{
@@ -62,13 +62,13 @@ func TestSyncNeverWritesOutsideSelectedAgents(t *testing.T) {
 		t.Fatalf("RunSyncWithSelection() error = %v", err)
 	}
 	for _, path := range result.ChangedFiles {
-		if strings.Contains(path, string(filepath.Separator)+".codex"+string(filepath.Separator)) ||
+		if strings.Contains(path, string(filepath.Separator)+".gemini"+string(filepath.Separator)) ||
 			strings.Contains(path, string(filepath.Separator)+".cursor"+string(filepath.Separator)) {
 			t.Errorf("sync reported a change in an unselected agent: %q", path)
 		}
 	}
 
-	for path, want := range map[string]string{codexPrompt: codexBefore, cursorPrompt: cursorBefore} {
+	for path, want := range map[string]string{geminiPrompt: geminiBefore, cursorPrompt: cursorBefore} {
 		got, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatalf("ReadFile(%q): %v", path, err)

@@ -8,12 +8,10 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/antigravity"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/codex"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/cursor"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/gemini"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/hermes"
@@ -129,65 +127,8 @@ func claudeAdapter() agents.Adapter      { return claude.NewAdapter() }
 func geminiAdapter() agents.Adapter      { return gemini.NewAdapter() }
 func cursorAdapter() agents.Adapter      { return cursor.NewAdapter() }
 func vscodeAdapter() agents.Adapter      { return vscode.NewAdapter() }
-func codexAdapter() agents.Adapter       { return codex.NewAdapter() }
 func antigravityAdapter() agents.Adapter { return antigravity.NewAdapter() }
 func hermesAdapter() agents.Adapter      { return hermes.NewAdapter() }
-
-// codexInjectedLegacyConfig mirrors a config.toml produced by the retired
-// gentle-dev permission profile injection, wrapped in user-authored content.
-const codexInjectedLegacyConfig = `model = "gpt-5.5"
-approval_policy = "on-request"
-default_permissions = "gentle-dev"
-
-[permissions.gentle-dev]
-description = "Comfortable local development profile with workspace writes, network access, and read-only access to Git and Nix/Home Manager metadata."
-
-[permissions.gentle-dev.network]
-enabled = true
-
-[permissions.gentle-dev.network.domains]
-"*" = "allow"
-
-[permissions.gentle-dev.filesystem]
-glob_scan_max_depth = 6
-":minimal" = "read"
-"~/.config/git" = "read"
-"~/.gitconfig" = "read"
-"~/.local/state/nix/profiles/home-manager/home-path" = "read"
-"~/.nix-profile" = "read"
-"/nix/store" = "read"
-":tmpdir" = "write"
-":slash_tmp" = "write"
-
-[permissions.gentle-dev.filesystem.":root"]
-"." = "read"
-
-[permissions.gentle-dev.filesystem.":workspace_roots"]
-"." = "write"
-".git/**" = "write"
-"**/.env" = "deny"
-"**/*.pem" = "deny"
-"**/*.key" = "deny"
-
-[permissions.gentle-dev.workspace_roots]
-"~" = true
-
-[mcp_servers.engram]
-command = "engram"
-args = ["mcp", "--tools=agent"]
-`
-
-func writeCodexConfig(t *testing.T, home, content string) string {
-	t.Helper()
-	configPath := filepath.Join(home, ".codex", "config.toml")
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	if err := os.WriteFile(configPath, []byte(content), 0o644); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-	return configPath
-}
 
 // TestInjectHermesSkipsPermissions verifies that Hermes returns nil (no file written)
 // because Hermes permission format is undocumented — §14 of spec.
@@ -551,94 +492,6 @@ func TestInjectAntigravitySkipsPermissions(t *testing.T) {
 	overlay := agentOverlay(model.AgentAntigravity)
 	if overlay != nil {
 		t.Errorf("expected nil overlay for Antigravity, got %s", overlay)
-	}
-}
-
-// TestInjectCodexNeverWritesConfig pins the decision that gentle-ai writes
-// nothing to Codex's permissions configuration — neither a profile nor the
-// legacy migration that used to strip one. Codex refuses to load a config that
-// defines a [permissions.*] profile without default_permissions, so a cleanup
-// that removed the pointer while a profile survived stopped Codex from starting
-// at all (#1794). Whoever still carries an old gentle-dev profile keeps it.
-//
-// Byte equality alone is not the assertion: an atomic rewrite that happens to
-// produce identical bytes is still a write. Every fixture is backdated so the
-// modification time proves the file was left alone.
-func TestInjectCodexNeverWritesConfig(t *testing.T) {
-	backdated := time.Date(2020, time.January, 2, 3, 4, 5, 0, time.UTC)
-
-	tests := []struct {
-		name    string
-		content string
-	}{
-		{name: "user reported blocker", content: "approval_policy = \"on-request\"\ndefault_permissions = \"gentle-dev\"\n\n[permissions.gentle-dev]\nnetwork.enabled = true\n"},
-		{name: "fully injected legacy profile", content: codexInjectedLegacyConfig},
-		{name: "residual generated profile", content: "model = \"gpt-5.5\"\n\n[permissions.gentle-dev]\n\n[permissions.gentle-dev.workspace_roots]\n"},
-		{name: "user owned gentle-dev content", content: "approval_policy = \"never\"\ndefault_permissions = \"gentle-dev\"\n\n[permissions.custom]\ndescription = \"user profile\"\n\n[permissions.gentle-dev] # user-owned\nuser_note = \"keep\"\n"},
-		{name: "quoted gentle-dev forms", content: "permissions.\"gentle-dev\".workspace_roots.\"~\" = true\n"},
-		{name: "dotted user value", content: "default_permissions = \"gentle-dev\"\npermissions.gentle-dev.custom_flag = true\n"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			home := t.TempDir()
-			configPath := writeCodexConfig(t, home, tt.content)
-			if err := os.Chtimes(configPath, backdated, backdated); err != nil {
-				t.Fatalf("Chtimes() error = %v", err)
-			}
-
-			result, err := Inject(home, codexAdapter())
-			if err != nil {
-				t.Fatalf("Inject() error = %v", err)
-			}
-			if result.Changed {
-				t.Error("Inject(codex) changed = true, want false")
-			}
-			if len(result.Files) != 0 {
-				t.Errorf("Inject(codex) files = %v, want none", result.Files)
-			}
-
-			content, err := os.ReadFile(configPath)
-			if err != nil {
-				t.Fatalf("read config.toml: %v", err)
-			}
-			if string(content) != tt.content {
-				t.Errorf("config.toml = %q, want byte-identical %q", content, tt.content)
-			}
-
-			info, err := os.Stat(configPath)
-			if err != nil {
-				t.Fatalf("Stat(config.toml) error = %v", err)
-			}
-			if !info.ModTime().UTC().Equal(backdated) {
-				t.Errorf("config.toml mtime = %v, want %v — the file was written, not left alone", info.ModTime().UTC(), backdated)
-			}
-		})
-	}
-}
-
-func TestInjectCodexMissingConfigDoesNothing(t *testing.T) {
-	home := t.TempDir()
-
-	result, err := Inject(home, codexAdapter())
-	if err != nil {
-		t.Fatalf("Inject() error = %v", err)
-	}
-	if result.Changed {
-		t.Fatal("Inject() changed = true, want false for missing config")
-	}
-	if len(result.Files) != 0 {
-		t.Fatalf("Inject() files = %v, want none for missing config", result.Files)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".codex")); !os.IsNotExist(err) {
-		t.Fatalf("Inject() created ~/.codex (stat err = %v), want no file creation", err)
-	}
-}
-
-func TestTargetPathCodexHasNoInjectionTarget(t *testing.T) {
-	home := t.TempDir()
-	if got := TargetPath(home, codexAdapter()); got != "" {
-		t.Fatalf("TargetPath(codex) = %q, want empty (Codex relies on built-in defaults)", got)
 	}
 }
 

@@ -77,7 +77,7 @@ func frozenRuntimeStatusTransition(t *testing.T, repo, lineage string, extra ...
 }
 
 func TestStatusWithoutAgentInheritsFrozenCompiledRuntime(t *testing.T) {
-	for _, runtime := range []model.AgentID{model.AgentClaudeCode, model.AgentCodex} {
+	for _, runtime := range []model.AgentID{model.AgentClaudeCode} {
 		for _, phase := range []struct {
 			name            string
 			refuterRequired bool

@@ -90,7 +90,7 @@ func TestNormalizeInstallFlagsDefaults(t *testing.T) {
 	}
 
 	want := model.Selection{
-		Agents:  []model.AgentID{model.AgentClaudeCode, model.AgentKilocode, model.AgentGeminiCLI, model.AgentCodex, model.AgentCursor, model.AgentVSCodeCopilot, model.AgentAntigravity, model.AgentWindsurf, model.AgentKimi, model.AgentQwenCode, model.AgentKiroIDE, model.AgentOpenClaw, model.AgentTrae, model.AgentHermes, model.AgentGitHubCopilotCLI, model.AgentConductor},
+		Agents:  []model.AgentID{model.AgentClaudeCode, model.AgentKilocode, model.AgentGeminiCLI, model.AgentCursor, model.AgentVSCodeCopilot, model.AgentAntigravity, model.AgentWindsurf, model.AgentKimi, model.AgentQwenCode, model.AgentKiroIDE, model.AgentOpenClaw, model.AgentTrae, model.AgentHermes, model.AgentGitHubCopilotCLI, model.AgentConductor},
 		Persona: model.PersonaGentleman,
 		Preset:  model.PresetFullGentleman,
 		Components: []model.ComponentID{
@@ -323,7 +323,7 @@ func TestRunInstallDryRunSkipsExecution(t *testing.T) {
 func makeDetectionWithAgents(present ...string) system.DetectionResult {
 	var configs []system.ConfigState
 	// Full canonical agent set — mirrors knownAgentConfigDirs in config_scan.go.
-	known := []string{"claude-code", "opencode", "kilocode", "gemini-cli", "cursor", "vscode-copilot", "codex", "antigravity", "windsurf", "kimi", "qwen-code", "kiro-ide", "openclaw", "pi", "trae-ide", "hermes", "github-copilot-cli"}
+	known := []string{"claude-code", "opencode", "kilocode", "gemini-cli", "cursor", "vscode-copilot", "antigravity", "windsurf", "kimi", "qwen-code", "kiro-ide", "openclaw", "pi", "trae-ide", "hermes", "github-copilot-cli"}
 	presentSet := make(map[string]bool, len(present))
 	for _, p := range present {
 		presentSet[p] = true
@@ -337,26 +337,6 @@ func makeDetectionWithAgents(present ...string) system.DetectionResult {
 		})
 	}
 	return system.DetectionResult{Configs: configs}
-}
-
-// TestDefaultAgentsFromDetection_CodexIsIncludedWhenPresent is a regression
-// guard: when the codex config dir exists, defaultAgentsFromDetection must
-// include model.AgentCodex in its result. Previously the switch statement
-// omitted codex, so detection-driven selection silently dropped it.
-func TestDefaultAgentsFromDetection_CodexIsIncludedWhenPresent(t *testing.T) {
-	detection := makeDetectionWithAgents("codex")
-	agents := defaultAgentsFromDetection(detection)
-
-	found := false
-	for _, id := range agents {
-		if id == model.AgentCodex {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Errorf("defaultAgentsFromDetection() did not include codex even though config dir is present; got %v", agents)
-	}
 }
 
 // TestDefaultAgentsFromDetection_AllAgentsMappedCorrectly verifies every
@@ -373,7 +353,6 @@ func TestDefaultAgentsFromDetection_AllAgentsMappedCorrectly(t *testing.T) {
 		{"gemini-cli", model.AgentGeminiCLI},
 		{"cursor", model.AgentCursor},
 		{"vscode-copilot", model.AgentVSCodeCopilot},
-		{"codex", model.AgentCodex},
 		{"antigravity", model.AgentAntigravity},
 		{"windsurf", model.AgentWindsurf},
 		{"kimi", model.AgentKimi},

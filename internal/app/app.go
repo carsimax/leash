@@ -636,7 +636,7 @@ func tuiExecute(
 	profile := cli.ResolveInstallProfile(detection)
 	resolved.PlatformDecision = planner.PlatformDecisionFromProfile(profile)
 
-	execResult, orchestrator, codexServiceTier := cli.ExecuteTUIInstallRecordingCodexServiceTier(homeDir, selection, resolved, profile, onProgress)
+	execResult, orchestrator := cli.ExecuteTUIInstall(homeDir, selection, resolved, profile, onProgress)
 	// The TUI settles asynchronously: keep its deduplicated rollback snapshot
 	// until state persistence succeeds or the failure has been compensated.
 	if orchestrator != nil {
@@ -664,13 +664,6 @@ func tuiExecute(
 			installState.ClaudePhaseAssignments = claudePhaseState
 			installState.KiroModelAssignments = kiroAliasesToStrings(selection.KiroModelAssignments)
 			installState.AntigravityModelAssignments = model.AntigravityModelTiersToStrings(selection.AntigravityModelAssignments)
-			installState.CodexModelAssignments = codexEffortsToStrings(selection.CodexModelAssignments)
-			installState.CodexOrchestratorAssignment = codexOrchestratorToState(selection.CodexOrchestratorAssignment)
-			if codexServiceTier != nil { // only what engram actually left in config.toml
-				installState.CodexServiceTier = *codexServiceTier
-			}
-			installState.CodexCarrilModelAssignments = selection.CodexCarrilModelAssignments
-			installState.CodexPhaseModelAssignments = selection.CodexPhaseModelAssignments
 			installState.ModelAssignments = modelAssignmentsToState(selection.ModelAssignments)
 			installState.Persona = string(selection.Persona)
 			installState.SetSelection(selection)
@@ -762,7 +755,7 @@ func tuiSyncDetailed(homeDir string) tui.SyncDetailedFunc {
 // when some selected agent was skipped.
 func runTUISync(homeDir string, overrides *model.SyncOverrides) ([]string, []string, error) {
 	agentIDs := syncAgentIDs(homeDir, overrides)
-	syncFlags := cli.SyncFlags{IncludePermissions: syncShouldIncludePermissions(agentIDs)}
+	syncFlags := cli.SyncFlags{}
 	selection := cli.BuildSyncSelection(syncFlags, agentIDs)
 
 	// Load persisted model assignments so a plain sync (no overrides)
@@ -826,24 +819,12 @@ func syncAgentIDs(homeDir string, overrides *model.SyncOverrides) []model.AgentI
 	return ids
 }
 
-func syncShouldIncludePermissions(agentIDs []model.AgentID) bool {
-	for _, id := range agentIDs {
-		if id == model.AgentCodex {
-			return true
-		}
-	}
-	return false
-}
-
 func syncArgsForDiscoveredAgents(homeDir string) []string {
 	if persisted, err := state.Read(homeDir); err == nil && persisted.SelectionConfigured {
 		if (model.Selection{Components: persisted.Components}).HasComponent(model.ComponentPermission) {
 			return []string{"--include-permissions"}
 		}
 		return nil
-	}
-	if syncShouldIncludePermissions(cli.DiscoverAgents(homeDir)) {
-		return []string{"--include-permissions"}
 	}
 	return nil
 }
@@ -869,25 +850,6 @@ func applyOverrides(selection *model.Selection, overrides *model.SyncOverrides) 
 	}
 	if overrides.AntigravityModelAssignments != nil {
 		selection.AntigravityModelAssignments = overrides.AntigravityModelAssignments
-	}
-	if overrides.ClearCodexOrchestratorAssignment {
-		selection.CodexOrchestratorAssignment = nil
-		selection.ClearCodexOrchestratorAssignment = true
-	} else if overrides.CodexOrchestratorAssignment != nil {
-		selection.CodexOrchestratorAssignment = overrides.CodexOrchestratorAssignment
-		selection.ClearCodexOrchestratorAssignment = false
-	}
-	if overrides.CodexServiceTier != nil {
-		selection.CodexServiceTier = *overrides.CodexServiceTier
-	}
-	if overrides.CodexModelAssignments != nil {
-		selection.CodexModelAssignments = overrides.CodexModelAssignments
-	}
-	if overrides.CodexCarrilModelAssignments != nil {
-		selection.CodexCarrilModelAssignments = overrides.CodexCarrilModelAssignments
-	}
-	if overrides.CodexPhaseModelAssignments != nil {
-		selection.CodexPhaseModelAssignments = overrides.CodexPhaseModelAssignments
 	}
 	if overrides.SDDMode != "" {
 		selection.SDDMode = overrides.SDDMode
@@ -941,29 +903,6 @@ func loadPersistedAssignments(homeDir string, selection *model.Selection) {
 	if len(selection.AntigravityModelAssignments) == 0 {
 		selection.AntigravityModelAssignments = model.AntigravityModelTiersFromStrings(s.AntigravityModelAssignments)
 	}
-	if len(selection.CodexModelAssignments) == 0 && len(s.CodexModelAssignments) > 0 {
-		m := make(map[string]model.CodexEffort, len(s.CodexModelAssignments))
-		for k, v := range s.CodexModelAssignments {
-			m[k] = model.CodexEffort(v)
-		}
-		selection.CodexModelAssignments = m
-	}
-	if len(selection.CodexCarrilModelAssignments) == 0 && len(s.CodexCarrilModelAssignments) > 0 {
-		selection.CodexCarrilModelAssignments = model.MigrateLegacyCodexCarrilDefaults(s.CodexCarrilModelAssignments)
-	}
-	if len(selection.CodexPhaseModelAssignments) == 0 && len(s.CodexPhaseModelAssignments) > 0 {
-		m := make(map[string]string, len(s.CodexPhaseModelAssignments))
-		for k, v := range s.CodexPhaseModelAssignments {
-			m[k] = v
-		}
-		selection.CodexPhaseModelAssignments = m
-	}
-	if !selection.ClearCodexOrchestratorAssignment && selection.CodexOrchestratorAssignment == nil && s.CodexOrchestratorAssignment != nil {
-		selection.CodexOrchestratorAssignment = codexOrchestratorFromState(s.CodexOrchestratorAssignment)
-	}
-	if model.ValidCodexServiceTier(s.CodexServiceTier) {
-		selection.CodexServiceTier, selection.CodexManagedServiceTier = s.CodexServiceTier, s.CodexServiceTier
-	}
 	if len(selection.ModelAssignments) == 0 && len(s.ModelAssignments) > 0 {
 		m := make(map[string]model.ModelAssignment, len(s.ModelAssignments))
 		for k, v := range s.ModelAssignments {
@@ -976,23 +915,13 @@ func loadPersistedAssignments(homeDir string, selection *model.Selection) {
 // persistAssignments writes the model assignments from selection back to
 // state.json using a read-merge-write pattern so that other fields
 // (InstalledAgents) are not lost.
-//
-// For CodexPhaseModelAssignments the function distinguishes three states:
-//   - nil: not provided (partial sync) — leave the existing state value untouched.
-//   - non-nil, len > 0: new per-phase assignments — write them.
-//   - non-nil, len == 0: explicit clear signal (preset selected) — delete the key.
 func persistAssignments(homeDir string, selection model.Selection) error {
 	hasAssignmentSignal := selection.ClaudeModelAssignments != nil ||
 		selection.ClaudePhaseAssignments != nil ||
 		selection.KiroModelAssignments != nil ||
 		selection.AntigravityModelAssignments != nil ||
-		selection.ModelAssignments != nil ||
-		selection.CodexModelAssignments != nil ||
-		selection.CodexOrchestratorAssignment != nil ||
-		selection.ClearCodexOrchestratorAssignment ||
-		selection.CodexCarrilModelAssignments != nil ||
-		selection.CodexPhaseModelAssignments != nil
-	if len(selection.ClaudeModelAssignments) == 0 && len(selection.ClaudePhaseAssignments) == 0 && len(selection.KiroModelAssignments) == 0 && len(selection.ModelAssignments) == 0 && len(selection.CodexModelAssignments) == 0 && len(selection.CodexCarrilModelAssignments) == 0 && len(selection.CodexPhaseModelAssignments) == 0 && !hasAssignmentSignal {
+		selection.ModelAssignments != nil
+	if len(selection.ClaudeModelAssignments) == 0 && len(selection.ClaudePhaseAssignments) == 0 && len(selection.KiroModelAssignments) == 0 && len(selection.ModelAssignments) == 0 && !hasAssignmentSignal {
 		return nil
 	}
 	// The whole read-modify-write runs under the canonical install-state lock:
@@ -1032,33 +961,6 @@ func persistAssignments(homeDir string, selection model.Selection) error {
 		}
 		if selection.AntigravityModelAssignments != nil {
 			current.AntigravityModelAssignments = model.AntigravityModelTiersToStrings(selection.AntigravityModelAssignments)
-		}
-		if selection.ClearCodexOrchestratorAssignment {
-			current.CodexOrchestratorAssignment = nil
-		} else if selection.CodexOrchestratorAssignment != nil {
-			current.CodexOrchestratorAssignment = codexOrchestratorToState(selection.CodexOrchestratorAssignment)
-		}
-		if selection.CodexModelAssignments != nil {
-			if len(selection.CodexModelAssignments) > 0 {
-				current.CodexModelAssignments = codexEffortsToStrings(selection.CodexModelAssignments)
-			} else {
-				current.CodexModelAssignments = nil
-			}
-		}
-		if selection.CodexCarrilModelAssignments != nil {
-			if len(selection.CodexCarrilModelAssignments) > 0 {
-				current.CodexCarrilModelAssignments = selection.CodexCarrilModelAssignments
-			} else {
-				current.CodexCarrilModelAssignments = nil
-			}
-		}
-		// non-nil, len > 0 → write; non-nil, len == 0 → clear (explicit preset signal); nil → leave untouched.
-		if selection.CodexPhaseModelAssignments != nil {
-			if len(selection.CodexPhaseModelAssignments) > 0 {
-				current.CodexPhaseModelAssignments = selection.CodexPhaseModelAssignments
-			} else {
-				current.CodexPhaseModelAssignments = nil
-			}
 		}
 		if selection.ModelAssignments != nil {
 			if len(selection.ModelAssignments) > 0 {
@@ -1111,19 +1013,6 @@ func claudePhaseAssignmentsToState(m map[string]model.ClaudePhaseAssignment) map
 }
 
 func kiroAliasesToStrings(m map[string]model.KiroModelAlias) map[string]string {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make(map[string]string, len(m))
-	for k, v := range m {
-		out[k] = string(v)
-	}
-	return out
-}
-
-// codexEffortsToStrings converts a typed CodexEffort map to plain strings
-// for JSON serialisation in state.json.
-func codexEffortsToStrings(m map[string]model.CodexEffort) map[string]string {
 	if len(m) == 0 {
 		return nil
 	}
@@ -1194,20 +1083,6 @@ func isExplicitUpdateFlow(args []string) bool {
 		return false
 	}
 	return args[0] == "update" || args[0] == "upgrade"
-}
-
-func codexOrchestratorToState(a *model.CodexOrchestratorAssignment) *state.CodexOrchestratorAssignmentState {
-	if a == nil {
-		return nil
-	}
-	return &state.CodexOrchestratorAssignmentState{Model: a.Model, Effort: string(a.Effort)}
-}
-
-func codexOrchestratorFromState(a *state.CodexOrchestratorAssignmentState) *model.CodexOrchestratorAssignment {
-	if a == nil {
-		return nil
-	}
-	return &model.CodexOrchestratorAssignment{Model: a.Model, Effort: model.CodexEffort(a.Effort)}
 }
 
 // tuiReviewStoreSurvey reports what a review store reset would remove for the

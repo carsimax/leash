@@ -23,12 +23,6 @@ func ClaudeGlobalModulePaths(homeDir string) ([]string, error) {
 	return globalModulePaths(homeDir, model.AgentClaudeCode)
 }
 
-// CodexGlobalModulePaths reports every file RetireCodexGlobalModules may
-// change. It returns nil when no module ledger exists.
-func CodexGlobalModulePaths(homeDir string) ([]string, error) {
-	return globalModulePaths(homeDir, model.AgentCodex)
-}
-
 func globalModulePaths(homeDir string, agent model.AgentID) ([]string, error) {
 	configDir, corePath, present, err := globalModuleLedger(homeDir, agent)
 	if err != nil || !present {
@@ -52,12 +46,6 @@ func globalModulePaths(homeDir string, agent model.AgentID) ([]string, error) {
 // before any module; the same limits apply (see commitOrchestratorCoreAt).
 func RetireClaudeGlobalModules(homeDir string, contract ReviewContractSource) (Result, error) {
 	return retireGlobalModules(homeDir, model.AgentClaudeCode, contract)
-}
-
-// RetireCodexGlobalModules replaces the user-global Codex module core with the
-// monolithic orchestrator and retires only ledger-owned modules.
-func RetireCodexGlobalModules(homeDir string, contract ReviewContractSource) (Result, error) {
-	return retireGlobalModules(homeDir, model.AgentCodex, contract)
 }
 
 func retireGlobalModules(homeDir string, agent model.AgentID, contract ReviewContractSource) (Result, error) {

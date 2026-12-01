@@ -19,7 +19,6 @@ const (
 	sddSkillKind    = "skills/"
 	sddCommandKind  = "commands/"
 	sddWorkflowKind = "workflows/"
-	sddProfileKind  = "profiles/"
 	sddModuleKind   = "modules/"
 	sddSharedDir    = "_shared/"
 )
@@ -48,30 +47,17 @@ func SDDAssetDigest(content string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// RetiredSDDAssetDigest is the registry digest of content installed at key:
-// Codex profiles normalize only their substituted values, every other file
-// through NormalizeSDDAsset.
-func RetiredSDDAssetDigest(key, content string) string {
-	if strings.HasPrefix(key, sddProfileKind) {
-		sum := sha256.Sum256([]byte(NormalizeCodexProfile(content)))
-		return hex.EncodeToString(sum[:])
-	}
-	return SDDAssetDigest(content)
-}
-
 // SDDAssetDirs are the directories where one runtime received retired SDD
 // files. An empty field means the runtime has no such directory.
 type SDDAssetDirs struct {
 	Skills, Commands, Workflows string
-	// CodexHome received the sdd-{strong,mid,cheap} Codex profiles.
-	CodexHome string
 	// KimiHome is the legacy Kimi root (~/.kimi) that received the SDD
 	// orchestrator Jinja module.
 	KimiHome string
 }
 
 // PresentRetiredSDDAssetPaths lists, sorted, the retired SDD skill, slash
-// command, workflow, Codex profile, and Kimi module paths under dirs that
+// command, workflow, and Kimi module paths under dirs that
 // exist and that retirement may touch: none behind a directory that is not a
 // real directory. Install, sync, and upgrade snapshot exactly these, and
 // retirement inspects only the same inventory.
@@ -119,8 +105,6 @@ func retiredSDDAssetItems(agent model.AgentID, dirs SDDAssetDirs) []sddAssetItem
 			add(dirs.Skills, key, sddSkillKind+strings.SplitN(rel, "/", 2)[0])
 		case dirs.Workflows != "" && strings.HasPrefix(key, sddWorkflowKind):
 			add(dirs.Workflows, key, key)
-		case dirs.CodexHome != "" && strings.HasPrefix(key, sddProfileKind):
-			add(dirs.CodexHome, key, key)
 		case dirs.KimiHome != "" && strings.HasPrefix(key, sddModuleKind):
 			add(dirs.KimiHome, key, key)
 		}
@@ -140,7 +124,7 @@ func retiredSDDAssetItems(agent model.AgentID, dirs SDDAssetDirs) []sddAssetItem
 // OwnsRetiredSDDAsset reports whether content is a render some release
 // installed at the registry key.
 func OwnsRetiredSDDAsset(key string, content []byte) bool {
-	return len(content) > 0 && slices.Contains(releasedSDDAssetDigests[key], RetiredSDDAssetDigest(key, string(content)))
+	return len(content) > 0 && slices.Contains(releasedSDDAssetDigests[key], SDDAssetDigest(string(content)))
 }
 
 // AssetRetireResult lists the retired SDD files a retirement removed, the

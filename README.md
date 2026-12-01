@@ -12,7 +12,7 @@
 <p>
 <a href="https://github.com/Gentleman-Programming/gentle-ai/releases"><img src="https://img.shields.io/github/v/release/Gentleman-Programming/gentle-ai?style=for-the-badge&labelColor=1A1218&color=F095C8" alt="Release"></a>
 <a href="https://github.com/Gentleman-Programming/gentle-ai/stargazers"><img src="https://img.shields.io/github/stars/Gentleman-Programming/gentle-ai?style=for-the-badge&labelColor=1A1218&color=F095C8" alt="Stars"></a>
-<img src="https://img.shields.io/badge/agents-16-F095C8?style=for-the-badge&labelColor=1A1218" alt="16 agents">
+<img src="https://img.shields.io/badge/agents-15-F095C8?style=for-the-badge&labelColor=1A1218" alt="15 agents">
 <img src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-D7A0B8?style=for-the-badge&labelColor=1A1218" alt="Platform">
 <a href="LICENSE"><img src="https://img.shields.io/badge/MIT-D7A0B8?style=for-the-badge&labelColor=1A1218" alt="License: MIT"></a>
 </p>
@@ -96,7 +96,6 @@ https://github.com/user-attachments/assets/6d2bc422-a4dd-4ecf-a04b-fcd3bea7fea9
 
 <strong><a href="docs/agents.md#pi">Pi</a></strong> ·
 <strong><a href="docs/agents.md#claude-code">Claude Code</a></strong> ·
-<strong><a href="docs/agents.md#codex">Codex</a></strong> ·
 <strong><a href="docs/agents.md#cursor">Cursor</a></strong> ·
 <strong><a href="docs/agents.md#vs-code-copilot">VS Code Copilot</a></strong> ·
 <strong><a href="docs/agents.md#gemini-cli">Gemini CLI</a></strong> ·
@@ -245,7 +244,7 @@ On a clean machine, the [Gentle Shell installers](https://github.com/Gentleman-P
 
 <img width="100%" src="docs/assets/features/agents.png" alt="The installer configuring multiple agents" />
 
-Gentle-AI brings its shared workflow to Claude Code, Codex, and fourteen more agents. Each integration uses that agent's native capabilities, so available features such as delegation and RDD review can differ.
+Gentle-AI brings its shared workflow to Claude Code and fourteen more agents. Each integration uses that agent's native capabilities, so available features such as delegation and RDD review can differ.
 
 **[Docs →](docs/agents.md)**
 

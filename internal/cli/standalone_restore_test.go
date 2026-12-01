@@ -22,7 +22,6 @@ func standaloneRestoreHome(t *testing.T) string {
 	}
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	t.Setenv("CODEX_HOME", filepath.Join(home, "missing"))
 	originalBackupHome := backup.UserHomeDirFn
 	originalCLIHome := osUserHomeDir
 	backup.UserHomeDirFn = func() (string, error) { return home, nil }

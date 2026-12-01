@@ -111,7 +111,6 @@ func TestDefaultRegistryIncludesAllAgents(t *testing.T) {
 		model.AgentGeminiCLI,
 		model.AgentCursor,
 		model.AgentVSCodeCopilot,
-		model.AgentCodex,
 		model.AgentAntigravity,
 		model.AgentWindsurf,
 		model.AgentQwenCode,

@@ -12,11 +12,27 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 )
 
+// isolatedCLIHome isolates home-related state and restores the CLI home resolver.
+func isolatedCLIHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("APPDATA", filepath.Join(home, "appdata"))
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, "localappdata"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "xdg-config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "xdg-data"))
+	original := osUserHomeDir
+	osUserHomeDir = func() (string, error) { return home, nil }
+	t.Cleanup(func() { osUserHomeDir = original })
+	return home
+}
+
 // redirectedAppDataCLIHome isolates the restore home and redirects %APPDATA%
 // and %LOCALAPPDATA% outside it, as Windows folder redirection does (#6024).
 func redirectedAppDataCLIHome(t *testing.T, goos string) (home, appData string) {
 	t.Helper()
-	home = codexCLIHome(t)
+	home = isolatedCLIHome(t)
 	originalHome := backup.UserHomeDirFn
 	backup.UserHomeDirFn = func() (string, error) { return home, nil }
 	originalGOOS := backup.ConfigRootsGOOS

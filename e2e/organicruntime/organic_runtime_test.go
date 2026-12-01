@@ -15,20 +15,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -314,446 +309,6 @@ func TestClaudeProviderAdapterUsesPinnedNetworkNoneRuntime(t *testing.T) {
 	}
 }
 
-func TestCodexProviderAdapterUsesPinnedLocalRuntime(t *testing.T) {
-	if testing.Short() || strings.TrimSpace(os.Getenv("GENTLE_AI_CODEX_RUNTIME_E2E")) != "1" {
-		t.Skip("set GENTLE_AI_CODEX_RUNTIME_E2E=1 to run the pinned local Codex transport proof")
-	}
-	if runtime.GOOS != "linux" {
-		t.Skip("the Codex egress proof requires Linux strace")
-	}
-	strace, err := exec.LookPath("strace")
-	if err != nil {
-		t.Fatalf("Codex egress isolation unavailable: strace is required: %v", err)
-	}
-	binary, err := exec.LookPath("codex")
-	if err != nil {
-		t.Fatal(err)
-	}
-	version, err := exec.Command(binary, "--version").Output()
-	if err != nil || strings.TrimSpace(string(version)) != "codex-cli 0.147.0" {
-		t.Fatalf("Codex version = %q, %v", strings.TrimSpace(string(version)), err)
-	}
-	harness := newOrganicHarness(t)
-	baseTree := strings.TrimSpace(harness.git("rev-parse", "HEAD^{tree}"))
-	harness.writeFiles(map[string]string{"internal/provider/candidate.go": "package provider\n\nfunc Value() int { return 1 }\n"})
-	harness.git("add", "--", "internal/provider/candidate.go")
-	harness.git("commit", "-qm", "feat: committed Codex correction candidate")
-	const lineage = "codex-loopback-egress-proof"
-	statusPayload := harness.gentle(
-		"review", "status", "--cwd", harness.repo.worktree, "--contract", "gentle-ai.review-integration/v2",
-		"--agent", "codex", "--lineage", lineage, "--base-ref", baseTree, "--committed-only", "--next-transition",
-	)
-	var negotiated organicProviderStatusResult
-	if err := json.Unmarshal(statusPayload, &negotiated); err != nil || negotiated.NextTransition == nil || negotiated.NextTransition.Execute == nil {
-		t.Fatalf("decode committed Codex START: %v\n%s", err, statusPayload)
-	}
-	start := negotiated.NextTransition.Execute
-	stdout, stderr, err := harness.gentleAllowFailure(
-		"review", "start", "--cwd", harness.repo.worktree, "--contract", "gentle-ai.review-integration/v2",
-		"--target", start.argument("target"), "--projection", start.argument("projection"), "--base-ref", baseTree, "--committed-only",
-		"--lineage", lineage, "--agent", "codex", "--consent", "granted", "--focus", "reliability",
-	)
-	if err != nil {
-		t.Fatalf("committed Codex START: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
-	}
-	var started organicStartResult
-	if err := json.Unmarshal([]byte(stdout), &started); err != nil || started.State != "reviewing" || len(started.SelectedLenses) != 1 {
-		t.Fatalf("committed Codex START = %#v, %v\n%s", started, err, stdout)
-	}
-	statusPayload = harness.gentle(
-		"review", "status", "--cwd", harness.repo.worktree, "--contract", "gentle-ai.review-integration/v2",
-		"--agent", "codex", "--lineage", lineage, "--base-ref", baseTree, "--committed-only", "--next-transition",
-	)
-	var reviewing organicProviderStatusResult
-	if err := json.Unmarshal(statusPayload, &reviewing); err != nil {
-		t.Fatalf("decode committed Codex capture STATUS: %v\n%s", err, statusPayload)
-	}
-	binding := organicProviderBinding(t, reviewing)
-	order, err := strconv.Atoi(binding["order"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	response, err := json.Marshal(map[string]any{
-		"subject_hash": binding["subject-hash"],
-		"inspection":   map[string]any{"status": "completed", "paths": []string{"internal/provider/candidate.go"}},
-		"lens":         binding["lens"],
-		"findings": []any{map[string]any{
-			"location": "internal/provider/candidate.go:3", "severity": "CRITICAL",
-			"claim":          "the committed candidate returns the wrong value",
-			"proof_refs":     []string{"internal/provider/candidate.go:3 is introduced by the committed candidate"},
-			"evidence_class": "deterministic", "causal_disposition": "introduced",
-		}},
-		"evidence": []string{"loopback found a candidate-caused blocker in the frozen committed candidate"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var rootRequests, modelRequests, responseRequests int
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Method == http.MethodGet && request.URL.Path == "/" {
-			rootRequests++
-			writer.WriteHeader(http.StatusNoContent)
-			return
-		}
-		if request.Method == http.MethodGet && request.URL.Path == "/v1/models" {
-			modelRequests++
-			writer.Header().Set("Content-Type", "application/json")
-			_, _ = fmt.Fprint(writer, `{"object":"list","data":[{"id":"gpt-5.6-terra","object":"model","created":0,"owned_by":"gentle-ai-loopback"}]}`)
-			return
-		}
-		if request.Method != http.MethodPost || request.URL.Path != "/v1/responses" {
-			t.Errorf("Codex request = %s %s, want GET /, GET /v1/models, or POST /v1/responses", request.Method, request.URL.Path)
-			writer.WriteHeader(http.StatusNotFound)
-			return
-		}
-		responseRequests++
-		body, err := io.ReadAll(request.Body)
-		if err != nil {
-			t.Errorf("read Codex request: %v", err)
-			writer.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		// The severe deterministic finding reaches the refuter inside the
-		// same compiled capture; it corroborates every claim it is asked about.
-		if refuter := codexLoopbackRefuterResponse(body); refuter != nil {
-			writeCodexResponsesLoopback(t, writer, refuter)
-			return
-		}
-		writeCodexResponsesLoopback(t, writer, response)
-	}))
-	defer server.Close()
-
-	proxy := newLoopbackDenyingProxy(t)
-	defer proxy.Close()
-
-	traceBase := filepath.Join(t.TempDir(), "codex-connect")
-	bin := t.TempDir()
-	wrapper := filepath.Join(bin, "codex")
-	if err := os.WriteFile(wrapper, []byte(`#!/bin/sh
-set -eu
-exec "$GENTLE_AI_RUNTIME_TRACE_BINARY" -ff -o "$GENTLE_AI_RUNTIME_TRACE_LOG" -e trace=connect "$GENTLE_AI_RUNTIME_TRACE_TARGET" "$@"
-`), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	environment := append(harness.environment(),
-		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"GENTLE_AI_CODEX_REVIEWER_LOOPBACK_BASE_URL="+server.URL+"/v1",
-		"GENTLE_AI_RUNTIME_TRACE_BINARY="+strace,
-		"GENTLE_AI_RUNTIME_TRACE_LOG="+traceBase,
-		"GENTLE_AI_RUNTIME_TRACE_TARGET="+binary,
-		"HTTP_PROXY="+proxy.URL,
-		"HTTPS_PROXY="+proxy.URL,
-		"ALL_PROXY="+proxy.URL,
-		"http_proxy="+proxy.URL,
-		"https_proxy="+proxy.URL,
-		"all_proxy="+proxy.URL,
-		"NO_PROXY=127.0.0.1,localhost,::1",
-		"no_proxy=127.0.0.1,localhost,::1",
-	)
-	arguments := []string{
-		"review", "capture-result", "--agent", "codex",
-		"--repository-context", binding["repository-context"], "--expected-revision", binding["expected-revision"],
-		"--lineage", binding["lineage"], "--target", binding["target"], "--lens", binding["lens"], "--order", strconv.Itoa(order),
-	}
-	stdout, stderr, err = runOrganicCommand(t, organicBinary, harness.repo.worktree, environment, arguments...)
-	if err != nil {
-		t.Fatalf("registered Codex provider route: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
-	}
-	if responseRequests != 2 {
-		t.Fatalf("registered Codex loopback made %d root, %d model, and %d Responses requests; want one reviewer and one refuter Responses request", rootRequests, modelRequests, responseRequests)
-	}
-	denied := proxy.deniedRequests()
-	if denied == 0 {
-		t.Fatal("Codex made no externally addressed request through the denying proxy; the external-refusal path was not exercised")
-	}
-	connections, err := codexTracedConnectAddresses(traceBase)
-	if err != nil {
-		t.Fatalf("Codex egress trace is unavailable: %v", err)
-	}
-	for _, address := range connections {
-		if !address.IsLoopback() {
-			t.Fatalf("Codex bypassed egress isolation with a non-loopback connect to %s", address)
-		}
-	}
-	t.Logf("Codex egress proof: %d external attempts denied by the loopback proxy; strace observed %d Internet-socket connects, all loopback: %v", denied, len(connections), connections)
-	var terminal struct {
-		organicFinalizeResult
-		StatusContinuation *organicProviderExecute `json:"status_continuation"`
-	}
-	if err := json.Unmarshal([]byte(stdout), &terminal); err != nil {
-		t.Fatalf("decode terminal Codex provider capture: %v\n%s", err, stdout)
-	}
-	if terminal.Operation != "review/capture-result" || terminal.State != organicStateCorrectionRequired || terminal.StatusContinuation == nil {
-		t.Fatalf("registered Codex provider capture did not open committed correction: %#v", terminal)
-	}
-	if terminal.StatusContinuation.Operation != "review.status" {
-		t.Fatalf("Codex committed correction continuation operation = %q, want review.status", terminal.StatusContinuation.Operation)
-	}
-	wantTokens := map[string]bool{
-		"--lineage=" + lineage: false, "--base-ref=" + baseTree: false,
-		"--committed-only=true": false, "--agent=codex": false,
-	}
-	continuationArguments := []string{"review", "status"}
-	for _, argument := range terminal.StatusContinuation.Arguments {
-		continuationArguments = append(continuationArguments, argument.Token)
-		if _, found := wantTokens[argument.Token]; found {
-			wantTokens[argument.Token] = true
-		}
-	}
-	for token, found := range wantTokens {
-		if !found {
-			t.Fatalf("Codex committed correction continuation omitted %q: %#v", token, terminal.StatusContinuation)
-		}
-	}
-	continuationPayload := harness.gentle(continuationArguments...)
-	var correction organicProviderStatusResult
-	if err := json.Unmarshal(continuationPayload, &correction); err != nil {
-		t.Fatalf("decode returned Codex correction STATUS: %v\n%s", err, continuationPayload)
-	}
-	if correction.Authority.LineageID != lineage || correction.Authority.State != organicStateCorrectionRequired ||
-		correction.Projection.BaseTree != baseTree || correction.NextTransition == nil ||
-		correction.NextTransition.ReasonCode != "correction_plan_required" {
-		t.Fatalf("returned Codex committed correction STATUS = %#v", correction)
-	}
-}
-
-// codexTracedConnectAddresses parses one trace per child process. strace -ff
-// avoids interleaving unfinished connect calls from Codex's concurrent workers.
-// Every Internet-socket connection is returned, including failed attempts, so
-// a direct external bypass is rejected before it can be mistaken for isolation.
-func codexTracedConnectAddresses(traceBase string) ([]netip.Addr, error) {
-	paths, err := filepath.Glob(traceBase + ".*")
-	if err != nil {
-		return nil, fmt.Errorf("discover strace output: %w", err)
-	}
-	if len(paths) == 0 {
-		return nil, errors.New("strace produced no child trace files")
-	}
-	sort.Strings(paths)
-	addresses := make([]netip.Addr, 0)
-	for _, path := range paths {
-		trace, err := os.ReadFile(path)
-		if err != nil {
-			return nil, fmt.Errorf("read strace output %q: %w", path, err)
-		}
-		for _, line := range strings.Split(string(trace), "\n") {
-			address, internet, err := codexTracedConnectAddress(line)
-			if err != nil {
-				return nil, fmt.Errorf("parse strace connect %q: %w", line, err)
-			}
-			if internet {
-				addresses = append(addresses, address)
-			}
-		}
-	}
-	if len(addresses) == 0 {
-		return nil, errors.New("strace observed no Internet-socket connects")
-	}
-	return addresses, nil
-}
-
-func codexTracedConnectAddress(line string) (netip.Addr, bool, error) {
-	if !strings.Contains(line, "connect(") {
-		return netip.Addr{}, false, nil
-	}
-	prefix := ""
-	switch {
-	case strings.Contains(line, "sa_family=AF_INET,"):
-		prefix = `sin_addr=inet_addr("`
-	case strings.Contains(line, "sa_family=AF_INET6,"):
-		prefix = `sin6_addr=inet_pton(AF_INET6, "`
-	default:
-		return netip.Addr{}, false, nil
-	}
-	start := strings.Index(line, prefix)
-	if start < 0 {
-		return netip.Addr{}, false, errors.New("missing numeric address")
-	}
-	remaining := line[start+len(prefix):]
-	end := strings.IndexByte(remaining, '"')
-	if end < 0 {
-		return netip.Addr{}, false, errors.New("unterminated numeric address")
-	}
-	address, err := netip.ParseAddr(remaining[:end])
-	if err != nil {
-		return netip.Addr{}, false, err
-	}
-	return address, true, nil
-}
-
-type loopbackDenyingProxy struct {
-	*httptest.Server
-	lock     sync.Mutex
-	requests int
-}
-
-func newLoopbackDenyingProxy(t *testing.T) *loopbackDenyingProxy {
-	t.Helper()
-	proxy := &loopbackDenyingProxy{}
-	proxy.Server = httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if !denyingProxyTargetIsExternal(request) {
-			forwarded := request.Clone(request.Context())
-			forwarded.RequestURI = ""
-			transport := http.DefaultTransport.(*http.Transport).Clone()
-			transport.Proxy = nil
-			defer transport.CloseIdleConnections()
-			response, err := transport.RoundTrip(forwarded)
-			if err != nil {
-				http.Error(writer, fmt.Sprintf("loopback proxy forward: %v", err), http.StatusBadGateway)
-				return
-			}
-			defer response.Body.Close()
-			for name, values := range response.Header {
-				writer.Header()[name] = append([]string{}, values...)
-			}
-			writer.WriteHeader(response.StatusCode)
-			_, _ = io.Copy(writer, response.Body)
-			return
-		}
-		proxy.lock.Lock()
-		proxy.requests++
-		proxy.lock.Unlock()
-		// The proxy is process-scoped through a command's environment. Any
-		// attempted external request receives an explicit refusal instead of a
-		// route to the host network.
-		writer.WriteHeader(http.StatusForbidden)
-	}))
-	return proxy
-}
-
-func (proxy *loopbackDenyingProxy) deniedRequests() int {
-	proxy.lock.Lock()
-	defer proxy.lock.Unlock()
-	return proxy.requests
-}
-
-// loopbackDenyingProxyEnvironment routes every proxied protocol of a child
-// process through the loopback-denying proxy while loopback stays direct, so
-// an external request is refused instead of reaching the host network.
-func loopbackDenyingProxyEnvironment(proxy *loopbackDenyingProxy) []string {
-	return []string{
-		"HTTP_PROXY=" + proxy.URL,
-		"HTTPS_PROXY=" + proxy.URL,
-		"ALL_PROXY=" + proxy.URL,
-		"http_proxy=" + proxy.URL,
-		"https_proxy=" + proxy.URL,
-		"all_proxy=" + proxy.URL,
-		"NO_PROXY=127.0.0.1,localhost,::1",
-		"no_proxy=127.0.0.1,localhost,::1",
-	}
-}
-
-func denyingProxyTargetIsExternal(request *http.Request) bool {
-	host := request.URL.Hostname()
-	if host == "" {
-		host = request.Host
-		if hostname, _, err := net.SplitHostPort(host); err == nil {
-			host = hostname
-		}
-	}
-	host = strings.Trim(host, "[]")
-	if host == "" || strings.EqualFold(host, "localhost") {
-		return false
-	}
-	address, err := netip.ParseAddr(host)
-	return err != nil || !address.IsLoopback()
-}
-
-var (
-	codexLoopbackRequestHash = regexp.MustCompile(`request_hash\\*":\\*"(sha256:[0-9a-f]{64})`)
-	codexLoopbackFindingID   = regexp.MustCompile(`finding_id\\*":\\*"([A-Za-z0-9-]+)`)
-)
-
-// codexLoopbackRefuterResponse answers a provider refuter request carried in
-// a Responses body with a result that corroborates every claim, or returns
-// nil when the body is not a refuter request.
-func codexLoopbackRefuterResponse(body []byte) []byte {
-	if !bytes.Contains(body, []byte("gentle-ai.review-provider-refuter-request/v1")) {
-		return nil
-	}
-	hash := codexLoopbackRequestHash.FindSubmatch(body)
-	if hash == nil {
-		return nil
-	}
-	seen := map[string]bool{}
-	results := []map[string]any{}
-	for _, match := range codexLoopbackFindingID.FindAllSubmatch(body, -1) {
-		id := string(match[1])
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		results = append(results, map[string]any{"finding_id": id, "outcome": "corroborated", "proof_refs": []string{"loopback reproduced the claim in the frozen candidate"}})
-	}
-	payload, err := json.Marshal(map[string]any{"refuter_request_hash": string(hash[1]), "results": results})
-	if err != nil {
-		return nil
-	}
-	return payload
-}
-
-func writeCodexResponsesLoopback(t *testing.T, writer http.ResponseWriter, response []byte) {
-	t.Helper()
-	writer.Header().Set("Content-Type", "text/event-stream")
-	completed := map[string]any{
-		"id":                 "resp_local",
-		"object":             "response",
-		"created_at":         0,
-		"status":             "completed",
-		"error":              nil,
-		"incomplete_details": nil,
-		"instructions":       nil,
-		"model":              "gpt-5.6-terra",
-		"output": []any{map[string]any{
-			"id":     "msg_local",
-			"type":   "message",
-			"status": "completed",
-			"role":   "assistant",
-			"content": []any{map[string]any{
-				"type":        "output_text",
-				"text":        string(response),
-				"annotations": []any{},
-			}},
-		}},
-		"parallel_tool_calls":  false,
-		"previous_response_id": nil,
-		"store":                false,
-		"temperature":          1,
-		"text":                 map[string]any{"format": map[string]string{"type": "text"}},
-		"tool_choice":          "auto",
-		"tools":                []any{},
-		"top_p":                1,
-		"truncation":           "disabled",
-		"usage":                nil,
-		"user":                 nil,
-		"metadata":             map[string]any{},
-	}
-	created := maps.Clone(completed)
-	created["status"] = "in_progress"
-	created["output"] = []any{}
-	for _, event := range []struct {
-		name string
-		data any
-	}{
-		{name: "response.created", data: map[string]any{"type": "response.created", "response": created}},
-		{name: "response.output_item.added", data: map[string]any{"type": "response.output_item.added", "output_index": 0, "item": map[string]any{"id": "msg_local", "type": "message", "status": "in_progress", "role": "assistant", "content": []any{}}}},
-		{name: "response.content_part.added", data: map[string]any{"type": "response.content_part.added", "item_id": "msg_local", "output_index": 0, "content_index": 0, "part": map[string]any{"type": "output_text", "text": "", "annotations": []any{}}}},
-		{name: "response.output_text.delta", data: map[string]any{"type": "response.output_text.delta", "item_id": "msg_local", "output_index": 0, "content_index": 0, "delta": string(response)}},
-		{name: "response.output_text.done", data: map[string]any{"type": "response.output_text.done", "item_id": "msg_local", "output_index": 0, "content_index": 0, "text": string(response)}},
-		{name: "response.content_part.done", data: map[string]any{"type": "response.content_part.done", "item_id": "msg_local", "output_index": 0, "content_index": 0, "part": completed["output"].([]any)[0].(map[string]any)["content"].([]any)[0]}},
-		{name: "response.output_item.done", data: map[string]any{"type": "response.output_item.done", "output_index": 0, "item": completed["output"].([]any)[0]}},
-		{name: "response.completed", data: map[string]any{"type": "response.completed", "response": completed}},
-	} {
-		encoded, err := json.Marshal(event.data)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := fmt.Fprintf(writer, "event: %s\ndata: %s\n\n", event.name, encoded); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
 const organicReviewBindingPrefix = "GENTLE_AI_REVIEW_BINDING "
 
 func TestNativeProviderCaptureResultCLIUsesCompiledAdapters(t *testing.T) {
@@ -763,7 +318,6 @@ func TestNativeProviderCaptureResultCLIUsesCompiledAdapters(t *testing.T) {
 		binary string
 	}{
 		{name: "Claude", agent: "claude-code", binary: "claude"},
-		{name: "Codex", agent: "codex", binary: "codex"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			harness := newOrganicHarness(t)
@@ -799,7 +353,7 @@ func TestNativeProviderCaptureResultCLIUsesCompiledAdapters(t *testing.T) {
 }
 
 func TestNativeProviderCaptureFailureReoffersTheSameBinding(t *testing.T) {
-	for _, test := range []struct{ agent, binary string }{{"claude-code", "claude"}, {"codex", "codex"}} {
+	for _, test := range []struct{ agent, binary string }{{"claude-code", "claude"}} {
 		t.Run(test.agent, func(t *testing.T) {
 			harness := newOrganicHarness(t)
 			harness.writeFiles(map[string]string{"internal/provider/failure.go": "package provider\n\nfunc Failure() int { return 1 }\n"})
@@ -948,7 +502,6 @@ func TestOrganicProviderCaptureFakeWindowsDispatch(t *testing.T) {
 	}{
 		{name: "Unix Claude", goos: "linux", binary: "claude", wantExecutable: "claude", wantPathPrefix: "PATH=/fake-bin:"},
 		{name: "Windows Claude", goos: "windows", binary: "claude", wantExecutable: "claude.exe", wantPathPrefix: "PATH=/fake-bin;", wantPathExt: "PATHEXT=.EXE"},
-		{name: "Windows Codex", goos: "windows", binary: "codex", wantExecutable: "codex.exe", wantPathPrefix: "PATH=/fake-bin;", wantPathExt: "PATHEXT=.EXE"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if got := organicProviderCaptureFakeExecutableName(test.binary, test.goos); got != test.wantExecutable {
@@ -1074,10 +627,6 @@ func (fake organicProviderCaptureFake) assertInvoked(t *testing.T) {
 		if invocation.OutputLastMessage != "" {
 			t.Fatalf("Claude fake received --output-last-message=%q", invocation.OutputLastMessage)
 		}
-	case "codex":
-		if invocation.OutputLastMessage == "" {
-			t.Fatalf("Codex fake did not receive --output-last-message: %q", invocation.Arguments)
-		}
 	default:
 		t.Fatalf("unsupported provider capture fake agent %q", fake.agent)
 	}
@@ -1115,11 +664,6 @@ func runOrganicProviderCaptureFake(agent string) int {
 	switch agent {
 	case "claude-code":
 		_, err = fmt.Fprint(os.Stdout, invocation.Payload)
-	case "codex":
-		if invocation.OutputLastMessage == "" {
-			return 1
-		}
-		err = os.WriteFile(invocation.OutputLastMessage, []byte(invocation.Payload), 0o600)
 	default:
 		return 1
 	}
@@ -1145,7 +689,7 @@ var organicRoutingGuidanceRequiredFragments = []string{
 }
 
 // organicRoutingGuidanceRDDFragments pins the receipt-driven development
-// switch. Only RDD-capable runtimes (Claude Code, Codex, OpenCode) receive
+// switch. Only RDD-capable runtimes (Claude Code) receive
 // it; every other runtime is ODD-only and must not.
 var organicRoutingGuidanceRDDFragments = []string{
 	"gentle-ai review mode enable|disable|status",

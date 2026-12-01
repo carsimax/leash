@@ -1195,55 +1195,6 @@ test_gemini_engram_tools_flag() {
     fi
 }
 
-# ─── Codex parity tests ───────────────────────────────────────────────────────
-
-test_codex_engram_injection() {
-    log_test "Codex: engram injection writes config.toml + instruction files"
-    cleanup_test_env
-
-    if $BINARY install --agent codex --component engram 2>&1; then
-        local config_toml="$HOME/.codex/config.toml"
-        local instructions="$HOME/.codex/engram-instructions.md"
-        local compact="$HOME/.codex/engram-compact-prompt.md"
-
-        assert_file_exists "$config_toml" "Codex config.toml"
-        assert_file_contains "$config_toml" '[mcp_servers.engram]' "config.toml has [mcp_servers.engram]"
-        assert_file_contains "$config_toml" 'command = ".*engram"' "config.toml has correct command"
-        assert_file_contains "$config_toml" '"--tools=agent"' "config.toml has --tools=agent"
-        assert_file_contains "$config_toml" 'model_instructions_file' "config.toml references instruction file"
-        assert_file_contains "$config_toml" 'experimental_compact_prompt_file' "config.toml references compact prompt"
-
-        assert_file_exists "$instructions" "engram-instructions.md"
-        assert_file_contains "$instructions" 'mem_save' "Instructions have memory protocol content"
-
-        assert_file_exists "$compact" "engram-compact-prompt.md"
-        assert_file_contains "$compact" 'FIRST ACTION REQUIRED' "Compact prompt has required sentinel"
-    else
-        log_fail "Codex engram install command failed"
-    fi
-}
-
-test_codex_engram_idempotent() {
-    log_test "Codex: engram injection is idempotent (no duplicate blocks)"
-    cleanup_test_env
-
-    $BINARY install --agent codex --component engram 2>&1 || true
-    $BINARY install --agent codex --component engram 2>&1 || true
-
-    local config_toml="$HOME/.codex/config.toml"
-    if [ -f "$config_toml" ]; then
-        local count
-        count=$(grep -c '\[mcp_servers\.engram\]' "$config_toml" || true)
-        if [ "$count" -ne 1 ]; then
-            log_fail "config.toml has $count [mcp_servers.engram] blocks after 2 runs (want exactly 1)"
-        else
-            log_pass "config.toml has exactly 1 [mcp_servers.engram] block after 2 runs"
-        fi
-    else
-        log_fail "config.toml not found after 2 runs"
-    fi
-}
-
 test_idempotent_skills_claude() {
     log_test "Idempotency: ecosystem skills injection produces same files"
     cleanup_test_env
@@ -1510,34 +1461,6 @@ test_windsurf_persona_and_engram_content() {
     fi
 }
 
-# --- Category 12: Codex context7 TOML injection ---
-
-test_codex_context7_in_toml() {
-    log_test "Codex: context7 component writes [mcp_servers.context7] into config.toml (TOML strategy)"
-    cleanup_test_env
-
-    $BINARY install --agent codex --component context7 2>&1 || true
-
-    local config_toml="$HOME/.codex/config.toml"
-    assert_file_exists "$config_toml" "Codex config.toml created by context7"
-    assert_file_contains "$config_toml" "[mcp_servers.context7]" "Codex config.toml has [mcp_servers.context7] block"
-    assert_file_contains "$config_toml" "https://mcp.context7.com/mcp" "Codex context7 block uses remote MCP URL"
-    assert_file_not_contains "$config_toml" "context7-mcp" "Codex context7 block does not use local npx package"
-
-    # Idempotent: re-running must not duplicate the block.
-    $BINARY install --agent codex --component context7 2>&1 || true
-    local count
-    # `grep -c` prints "0" AND exits 1 on zero matches, so `|| echo 0` would
-    # yield the two-line string "0\n0" and break the numeric comparison below.
-    count=$(grep -c "\[mcp_servers.context7\]" "$config_toml" 2>/dev/null || true)
-    count=${count:-0}
-    if [ "$count" -eq 1 ]; then
-        log_pass "Codex context7 block is idempotent (exactly 1 entry)"
-    else
-        log_fail "Codex context7 block duplicated ($count entries)"
-    fi
-}
-
 # --- Category 7: Injection integrity (guards against issue #4 regression) ---
 
 test_integrity_full_preset_all_skills_nonempty() {
@@ -1799,10 +1722,8 @@ if [ "${RUN_FULL_E2E:-0}" = "1" ]; then
     test_idempotent_theme_opencode
     test_idempotent_full_claude
 
-    # Category 6b: Gemini/Codex engram parity
+    # Category 6b: Gemini engram parity
     test_gemini_engram_tools_flag
-    test_codex_engram_injection
-    test_codex_engram_idempotent
 
     # Category 8: Edge cases
     test_edge_theme_not_in_presets
@@ -1822,9 +1743,6 @@ if [ "${RUN_FULL_E2E:-0}" = "1" ]; then
 
     # Category 11: Windsurf persona + memory remain independent of SDD
     test_windsurf_persona_and_engram_content
-
-    # Category 12: Codex context7 by-design skip
-    test_codex_context7_in_toml
 
     # Category 13: Qwen integration
     test_qwen_engram_injection

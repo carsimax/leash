@@ -16,63 +16,9 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-func TestCodexODDRoutingInjectionPreservesUserTextAndResync(t *testing.T) {
-	home := t.TempDir()
-	paths, err := RoutingPaths(home, model.AgentCodex)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(paths[0]), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	const personal = "# Personal instructions\nNever deploy.\n"
-	if err := os.WriteFile(paths[0], []byte(personal), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	options := RoutingOptions{
-		CodexPhaseModelAssignments:  map[string]string{"odd-worker": "gpt-custom-worker"},
-		CodexModelAssignments:       map[string]model.CodexEffort{"odd-worker": model.CodexEffortXHigh},
-		CodexCarrilModelAssignments: map[string]string{"sdd-cheap": "gpt-custom-cheap", "sdd-strong": "gpt-custom-strong"},
-		ClaudePhaseAssignments:      map[string]model.ClaudePhaseAssignment{"odd-worker": {Model: model.ClaudeModelOpus}},
-	}
-	first, err := InjectRoutingWithOptions(home, model.AgentCodex, options)
-	if err != nil || !first.Changed {
-		t.Fatalf("initial injection: %+v %v", first, err)
-	}
-	body, err := os.ReadFile(paths[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{personal, "<!-- gentle-ai:agent-routing -->", "| `odd-worker` | `gpt-custom-worker` | `xhigh` |", "| `odd-explorer` | `gpt-custom-cheap` |", "| `odd-verify` | `gpt-custom-strong` |"} {
-		if !strings.Contains(string(body), want) {
-			t.Errorf("installed guidance missing %q", want)
-		}
-	}
-	if strings.Contains(string(body), "Claude ODD worker assignments") {
-		t.Error("Codex routing gained the Claude table")
-	}
-	second, err := InjectRoutingWithOptions(home, model.AgentCodex, options)
-	if err != nil || second.Changed {
-		t.Fatalf("identical re-sync: %+v %v", second, err)
-	}
-	updated := options
-	updated.CodexPhaseModelAssignments = map[string]string{"odd-worker": "gpt-new-worker"}
-	if _, err := InjectRoutingWithOptions(home, model.AgentCodex, updated); err != nil {
-		t.Fatal(err)
-	}
-	body, err = os.ReadFile(paths[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(string(body), personal) || !strings.Contains(string(body), "gpt-new-worker") || strings.Contains(string(body), "gpt-custom-worker") {
-		t.Fatalf("re-sync failed to preserve personal text and replace managed assignment")
-	}
-}
-
 func TestClaudeODDRoutingRendersRoleModelTable(t *testing.T) {
 	home := t.TempDir()
-	options := RoutingOptions{CodexPhaseModelAssignments: map[string]string{"odd-worker": "codex-only"}}
-	if _, err := InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
+	if _, err := InjectRoutingWithOptions(home, model.AgentClaudeCode, RoutingOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	body := readFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
@@ -85,7 +31,7 @@ func TestClaudeODDRoutingRendersRoleModelTable(t *testing.T) {
 			t.Errorf("Claude routing missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{"reasoning_effort", "Codex ODD worker assignments", "an unassigned `odd-verify`"} {
+	for _, unwanted := range []string{"reasoning_effort", "an unassigned `odd-verify`"} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("Claude routing unexpectedly contains %q", unwanted)
 		}
@@ -179,8 +125,8 @@ func TestRemoteAuthorizationPrimaryCarriers(t *testing.T) {
 			}
 		})
 	}
-	if covered != 15 {
-		t.Fatalf("covered %d clients, want 15", covered)
+	if covered != 14 {
+		t.Fatalf("covered %d clients, want 14", covered)
 	}
 }
 

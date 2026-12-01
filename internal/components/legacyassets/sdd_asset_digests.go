@@ -355,18 +355,6 @@ var releasedSDDAssetDigests = map[string][]string{
 		"beecede556337e78157e3136f7779455f452395621da215cab5e334c9d5e6787", // v2.8.0 to v2.9.1
 		"1ec10a83b2026757beb93940c2397954a447232b24317dbc713c9c4ffba380b7", // v3.0.0 to v3.7.0
 	},
-	"profiles/sdd-cheap.config.toml": {
-		"ea8ef3cae0dc0aaae96c9c7ec95a15eeda60ff9603ab66dadb5e6ea297b01b51", // v1.36.0 to v1.38.0
-		"43eb337c8b789f6d73b0635962af1669fea39d4b946dab7667965c4790c569fd", // v1.39.0 to v3.7.0
-	},
-	"profiles/sdd-mid.config.toml": {
-		"ea8ef3cae0dc0aaae96c9c7ec95a15eeda60ff9603ab66dadb5e6ea297b01b51", // v1.36.0 to v1.38.0
-		"43eb337c8b789f6d73b0635962af1669fea39d4b946dab7667965c4790c569fd", // v1.39.0 to v3.7.0
-	},
-	"profiles/sdd-strong.config.toml": {
-		"ea8ef3cae0dc0aaae96c9c7ec95a15eeda60ff9603ab66dadb5e6ea297b01b51", // v1.36.0 to v1.38.0
-		"43eb337c8b789f6d73b0635962af1669fea39d4b946dab7667965c4790c569fd", // v1.39.0 to v3.7.0
-	},
 	"skills/_shared/openspec-convention.md": {
 		"fca8045cff4fb1ffe5b4ed3017b36d32f32ab7ea03fa5023cf815d9c56a166ac", // v1.0.6 to v1.3.0
 		"242cbf46d3f9f7d908ae27471ab69beed9ee81c3cd337a1d824b89575b157c0f", // v1.3.1 to v1.8.8

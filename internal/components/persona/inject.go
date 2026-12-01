@@ -12,7 +12,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
 type InjectionResult struct {
@@ -72,11 +71,6 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 	if persona == model.PersonaCustom {
 		return InjectionResult{}, nil
 	}
-	if adapter.Agent() == model.AgentCodex {
-		if err := system.ValidateCodexHome(homeDir); err != nil {
-			return InjectionResult{}, err
-		}
-	}
 	files := make([]string, 0, 3)
 	changed := false
 
@@ -132,31 +126,6 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 				content = strings.TrimRight(content, "\n") + "\n\n" + existing[idx:]
 			}
 			writeResult, err := filemerge.WriteFileAtomic(promptPath, []byte(cursor.WrapRule(content)), 0o644)
-			if err != nil {
-				return InjectionResult{}, err
-			}
-			changed = changed || writeResult.Changed
-			files = append(files, promptPath)
-			break
-		}
-
-		// Codex shares ~/.codex/AGENTS.md with user-authored content and with
-		// other managed sections (engram, SDD) that are appended after persona.
-		// The persona must therefore live inside a <!-- gentle-ai:persona -->
-		// marker section instead of owning the whole file, so install, sync and
-		// uninstall can replace or remove exactly the managed persona content
-		// (issue #981).
-		if adapter.Agent() == model.AgentCodex {
-			existing, err := readFileOrEmpty(promptPath)
-			if err != nil {
-				return InjectionResult{}, err
-			}
-
-			healed := stripExactLegacyPersonaAsset(existing)
-			healed = filemerge.StripLegacyATLBlock(healed)
-			updated := injectPersonaBeforeManagedSections(healed, content)
-
-			writeResult, err := filemerge.WriteFileAtomic(promptPath, []byte(updated), 0o644)
 			if err != nil {
 				return InjectionResult{}, err
 			}
@@ -468,57 +437,6 @@ func isExactLegacyPersonaAsset(existing string) bool {
 		}
 	}
 	return false
-}
-
-// stripExactLegacyPersonaAsset removes installer-owned legacy persona content
-// from existing when it is byte-for-byte one of the known legacy persona
-// assets. Two safe cases are handled:
-//
-//  1. The whole file is the legacy asset (no markers at all) — the old
-//     installer owned the entire file, so it can be replaced wholesale.
-//  2. The pre-marker zone (content before the first <!-- gentle-ai: -->
-//     marker) is exactly the legacy asset, followed by managed sections that
-//     later install steps appended (engram, SDD). Only the installer-owned
-//     zone is removed; every marker section is preserved. This migrates the
-//     markerless persona prose written by installers up to v1.43.2
-//     (issue #981).
-//
-// Anything else — including user content that merely resembles the persona —
-// is returned unchanged.
-func stripExactLegacyPersonaAsset(existing string) string {
-	if strings.TrimSpace(existing) == "" {
-		return existing
-	}
-	firstMarkerIdx := strings.Index(existing, "<!-- gentle-ai:")
-	if firstMarkerIdx < 0 {
-		if isExactLegacyPersonaAsset(existing) {
-			return ""
-		}
-		return existing
-	}
-	if isExactLegacyPersonaAsset(existing[:firstMarkerIdx]) {
-		return existing[firstMarkerIdx:]
-	}
-	return existing
-}
-
-func injectPersonaBeforeManagedSections(existing, content string) string {
-	if strings.Contains(existing, "<!-- gentle-ai:persona -->") {
-		return filemerge.InjectMarkdownSection(existing, "persona", content)
-	}
-
-	firstMarkerIdx := strings.Index(existing, "<!-- gentle-ai:")
-	if firstMarkerIdx < 0 {
-		return filemerge.InjectMarkdownSection(existing, "persona", content)
-	}
-
-	section := filemerge.InjectMarkdownSection("", "persona", content)
-	before := strings.TrimRight(existing[:firstMarkerIdx], "\r\n")
-	after := strings.TrimLeft(existing[firstMarkerIdx:], "\r\n")
-	if before == "" {
-		return section + "\n" + after
-	}
-	return before + "\n\n" + section + "\n" + after
 }
 
 func shouldStripManagedLegacyPersona(existing string) bool {
