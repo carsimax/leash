@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -46,42 +44,6 @@ var updateCheckFn = update.CheckAll
 // to printing the URL to stdout.
 var tuiOpenBrowserFn = func(url string) error {
 	return execCommandFn("open", url).Start()
-}
-
-// advisoryFetchFn is the function used to fetch the advisory manifest.
-// Package-level var so tests can override without network calls.
-var advisoryFetchFn = update.FetchAdvisory
-
-// ansiEscapeRe matches ANSI/VT100 escape sequences (CSI sequences and bare ESC).
-// These must be stripped from remote-controlled content before it is rendered
-// in the TUI to prevent layout corruption or terminal injection attacks.
-var ansiEscapeRe = regexp.MustCompile(`\x1b(?:\[[0-9;]*[A-Za-z]|[^[]|)`)
-
-// sanitizeAdvisoryMessage removes ANSI escape sequences and ASCII control
-// characters from a remote-sourced advisory message, keeping only printable
-// characters (≥ 0x20, excluding DEL 0x7f) and the ASCII space (0x20).
-// The function is pure and allocation-minimal for typical short strings.
-func sanitizeAdvisoryMessage(s string) string {
-	// First pass: strip ANSI escape sequences.
-	s = ansiEscapeRe.ReplaceAllString(s, "")
-	// Second pass: remove remaining control characters (0x00–0x1f, 0x7f).
-	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
-		if r >= 0x20 && r != 0x7f {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
-
-func sanitizeAdvisoryURL(raw string) string {
-	cleaned := sanitizeAdvisoryMessage(strings.TrimSpace(raw))
-	parsed, err := url.ParseRequestURI(cleaned)
-	if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
-		return ""
-	}
-	return parsed.String()
 }
 
 var osStatPathFn = os.Stat
@@ -212,12 +174,6 @@ type UpdateCheckResultMsg struct {
 	State   update.CheckState
 	// Forced marks a zero-TTL refresh result so its failure cannot auto-retry.
 	Forced bool
-}
-
-// AdvisoryMsg is sent when the background advisory manifest fetch completes.
-// Advisory is the zero value (Advisory{}) when there is no message to display.
-type AdvisoryMsg struct {
-	Advisory update.Advisory
 }
 
 // UpgradeDoneMsg is sent when the upgrade operation completes.
@@ -509,13 +465,6 @@ type Model struct {
 	UpdateCheckDone  bool
 	UpdateCheckState update.CheckState
 
-	// AdvisoryMessage holds the informational text from the advisory manifest
-	// fetch, when a non-empty message was returned. Empty string means no
-	// advisory to display. Set asynchronously via AdvisoryMsg.
-	AdvisoryMessage string
-	AdvisoryURL     string
-	AdvisoryScroll  int
-
 	// pipelineRunning tracks whether the pipeline goroutine is active.
 	pipelineRunning bool
 
@@ -753,21 +702,7 @@ func (m Model) updateCheckCommand(ttl time.Duration) tea.Cmd {
 }
 
 func (m Model) Init() tea.Cmd {
-	updateCmd := m.updateCheckCommand(update.UpdateCheckTTL)
-
-	// Fetch the advisory manifest concurrently with the update check.
-	// advisoryFetchFn is a package-level var so tests can override it.
-	// The fetch is fully non-blocking: it runs in its own goroutine and
-	// delivers an AdvisoryMsg when done. Zero latency is added to TUI launch.
-	advisoryCmd := func() tea.Msg {
-		a, ok := advisoryFetchFn(context.Background())
-		if !ok {
-			return AdvisoryMsg{}
-		}
-		return AdvisoryMsg{Advisory: a}
-	}
-
-	return tea.Batch(updateCmd, advisoryCmd)
+	return m.updateCheckCommand(update.UpdateCheckTTL)
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -775,7 +710,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.Width = msg.Width
 		m.Height = msg.Height
-		m.clampAdvisoryScroll()
 		return m, nil
 	case TickMsg:
 		if tuiAnimationsDisabled() {
@@ -959,15 +893,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if update.HasUpdates(m.UpdateResults) && m.Screen == ScreenWelcome {
 			m.setScreen(ScreenUpdatePrompt)
 		}
-		return m, nil
-	case AdvisoryMsg:
-		// Store the advisory message for display on the Welcome screen.
-		// Empty Advisory.Message (no advisory or fetch failed) is a no-op.
-		// Sanitize before storing: strip ANSI escape sequences and control
-		// characters so remote-controlled content cannot corrupt the TUI layout.
-		m.AdvisoryMessage = sanitizeAdvisoryMessage(msg.Advisory.Message)
-		m.AdvisoryURL = sanitizeAdvisoryURL(msg.Advisory.URL)
-		m.AdvisoryScroll = 0
 		return m, nil
 	case UpgradeDoneMsg:
 		if m.Screen != ScreenUpgrade && m.Screen != ScreenUpdatePrompt {
@@ -1188,10 +1113,9 @@ func (m Model) View() string {
 		if m.UpdateCheckDone && update.HasUpdates(m.UpdateResults) {
 			banner = "Updates available: " + update.UpdateSummaryLine(m.UpdateResults)
 		}
-		return screens.RenderWelcomeWithAdvisory(
+		return screens.RenderWelcomeWithViewport(
 			m.Cursor, m.Version, banner, m.UpdateResults, m.UpdateCheckDone && m.UpdateCheckState == update.CheckCompleted, m.hasAgentBuilderEngines(),
 			m.Width, m.Height,
-			screens.WelcomeAdvisory{Message: m.AdvisoryMessage, URL: m.AdvisoryURL, Scroll: m.AdvisoryScroll},
 		)
 	case ScreenUpgrade:
 		return screens.RenderUpgradeWithWidth(m.UpdateResults, m.UpgradeReport, m.UpgradeErr, m.OperationRunning, m.UpdateCheckDone, m.Cursor, m.SpinnerFrame, m.Width)
@@ -1359,18 +1283,6 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.OperationRunning && keyStr != "q" && keyStr != "ctrl+c" {
 		return m, nil
 	}
-	if m.Screen == ScreenWelcome {
-		pageSize, maxScroll := screens.WelcomeAdvisoryScrollBounds(m.AdvisoryMessage, m.AdvisoryURL, m.Width, m.Height)
-		switch keyStr {
-		case "pgup":
-			m.AdvisoryScroll = max(0, m.AdvisoryScroll-pageSize)
-			return m, nil
-		case "pgdown":
-			m.AdvisoryScroll = min(maxScroll, m.AdvisoryScroll+pageSize)
-			return m, nil
-		}
-	}
-
 	switch keyStr {
 	case "ctrl+c", "q":
 		return m, tea.Quit
@@ -1533,11 +1445,6 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, nil
-}
-
-func (m *Model) clampAdvisoryScroll() {
-	_, maxScroll := screens.WelcomeAdvisoryScrollBounds(m.AdvisoryMessage, m.AdvisoryURL, m.Width, m.Height)
-	m.AdvisoryScroll = min(max(0, m.AdvisoryScroll), maxScroll)
 }
 
 func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
