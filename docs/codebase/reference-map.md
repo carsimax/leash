@@ -50,7 +50,7 @@ This appendix maps main docs and source files to responsibilities. Use it to mak
 | `internal/update/` | Update checks and upgrade routing. |
 | `internal/update/upgrade/` | Upgrade execution and report rendering. |
 | `internal/verify/` | Post-apply readiness reporting. |
-| `e2e/` | Docker E2E harness. |
+| `e2e/` | E2E harness. |
 | `testdata/` | Golden fixtures for generated outputs. |
 
 ## Missing-source references

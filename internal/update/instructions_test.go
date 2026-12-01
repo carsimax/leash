@@ -1,6 +1,8 @@
 package update
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -30,4 +32,14 @@ func TestHintsWarnWhenToolResolvesIntoCellar(t *testing.T) {
 			t.Errorf("%sHint = %q, want it to contain `brew uninstall %s`", tool, hint, tool)
 		}
 	}
+}
+
+func readRepositoryFile(t *testing.T, path ...string) string {
+	t.Helper()
+	parts := append([]string{"..", ".."}, path...)
+	data, err := os.ReadFile(filepath.Join(parts...))
+	if err != nil {
+		t.Fatalf("read %s: %v", filepath.Join(path...), err)
+	}
+	return string(data)
 }

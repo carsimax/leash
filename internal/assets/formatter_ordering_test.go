@@ -2,8 +2,6 @@ package assets
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -29,108 +27,6 @@ func TestSDDOrchestratorsRequireSafeFormatterOrdering(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestRequiredChecksFailClosedWhenFormatFails(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	workflow := string(data)
-	guard := "    steps:\n" +
-		"      - name: Require successful Go format\n" +
-		"        if: needs.go-format.result != 'success'\n" +
-		"        run: exit 1\n"
-
-	jobs := []struct{ id, next string }{
-		{id: "unit-tests", next: "windows-runtime"},
-		// The sharded Windows full suite is deliberately NOT here: it lives in
-		// its own workflow while the pre-existing Windows failures it exposed
-		// are paid down, so it is not one of ci.yml's required checks and owes
-		// no fail-closed contract to a go-format job in another file.
-		{id: "windows-runtime", next: "darwin-runtime"},
-		// darwin-runtime is a required check like its siblings, so it owes the
-		// same fail-closed contract. Listing it here is also what keeps the
-		// section slicing honest: a job this list does not know about gets
-		// swallowed into its predecessor's section, and its own guard step
-		// then reads as the predecessor bypassing the format gate.
-		{id: "darwin-runtime", next: "organic-runtime-e2e"},
-		{id: "organic-runtime-e2e", next: "e2e-tests"},
-		{id: "e2e-tests"},
-	}
-	for _, job := range jobs {
-		t.Run(job.id, func(t *testing.T) {
-			marker := "  " + job.id + ":\n"
-			start := strings.Index(workflow, marker)
-			if start < 0 {
-				t.Fatalf("missing required job %q", job.id)
-			}
-			section := workflow[start:]
-			if job.next != "" {
-				end := strings.Index(section, "\n  "+job.next+":")
-				if end < 0 {
-					t.Fatalf("missing job boundary %q", job.next)
-				}
-				section = section[:end]
-			}
-			for _, required := range []string{"    needs: go-format\n", "    if: always()\n", guard} {
-				if !strings.Contains(section, required) {
-					t.Fatalf("%s missing fail-closed contract %q", job.id, required)
-				}
-			}
-
-			expensiveSteps := section[strings.Index(section, guard)+len(guard):]
-			if strings.Contains(expensiveSteps, "\n        if:") || strings.Contains(section, "continue-on-error:") {
-				t.Fatalf("%s can bypass the failed format guard", job.id)
-			}
-		})
-	}
-}
-
-func TestWindowsReleaseBlockerCannotSkipOwnerRebinding(t *testing.T) {
-	workflow, err := os.ReadFile(filepath.Join(
-		"..",
-		"..",
-		".github",
-		"workflows",
-		"ci.yml",
-	))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, required := range []string{
-		"TestRARPrivateOwnerRemainsTokenUserOnly",
-		`GENTLE_AI_REQUIRE_DISTINCT_WINDOWS_TOKEN_OWNER: "1"`,
-	} {
-		if !strings.Contains(string(workflow), required) {
-			t.Fatalf(
-				"Windows release-blocker workflow missing %q",
-				required,
-			)
-		}
-	}
-	if strings.Contains(string(workflow), "internal/deliveryadmission") {
-		t.Fatal(
-			"Windows release-blocker workflow still tests the retired deliveryadmission package",
-		)
-	}
-
-	testSource, err := os.ReadFile(filepath.Join(
-		"..",
-		"reviewtransaction",
-		"rar_path_safety_windows_test.go",
-	))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(
-		string(testSource),
-		`os.Getenv("GENTLE_AI_REQUIRE_DISTINCT_WINDOWS_TOKEN_OWNER") == "1"`,
-	) {
-		t.Fatal(
-			"native Windows owner-rebinding test can skip the release precondition",
-		)
 	}
 }
 

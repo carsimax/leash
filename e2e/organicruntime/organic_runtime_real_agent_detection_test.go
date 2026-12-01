@@ -11,13 +11,9 @@
 // Detect() to find a real installed binary on PATH: install now refuses
 // instead of installing a missing runtime (agentInstallStep in
 // internal/cli/run.go), so without the real binary these cases fail with a
-// refusal, not a skip. `go test ./...` at the repo root (the Unit Tests CI
-// job) never installs agent runtimes, so this case does not compile into it.
-//
-// The organic-runtime-e2e job in .github/workflows/ci.yml installs Claude
-// Code before running `go test -tags real_agent_e2e ./e2e/organicruntime`,
-// and its "Verify real-agent detection E2E is registered" step fails loudly if
-// this test ever stops compiling into that job.
+// refusal, not a skip. `go test ./...` at the repo root never installs agent
+// runtimes, so this case does not compile into it. Run it locally with Claude
+// Code installed: `go test -tags real_agent_e2e ./e2e/organicruntime`.
 package organicruntime_test
 
 import (

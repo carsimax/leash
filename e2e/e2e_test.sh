@@ -6,7 +6,7 @@
 #   RUN_FULL_E2E=1       Tier 2: full install tests (writes to filesystem)
 #   RUN_BACKUP_TESTS=1   Tier 3: backup/restore tests
 #
-# Usage inside Docker:
+# Usage:
 #   ./e2e_test.sh                         # Tier 1 only
 #   RUN_FULL_E2E=1 ./e2e_test.sh          # Tier 1 + 2
 #   RUN_BACKUP_TESTS=1 ./e2e_test.sh      # Tier 1 + 3
@@ -102,7 +102,7 @@ test_dry_run_platform_detection() {
 test_dry_run_detects_linux() {
     log_test "Dry-run detects Linux OS"
 
-    # This test is only meaningful inside the Docker container (Linux).
+    # This test is only meaningful on Linux.
     # Skip gracefully on macOS/other to avoid killing the test run.
     if [[ "$(uname -s)" != "Linux" ]]; then
         log_skip "Not running on Linux — platform detection test skipped"
@@ -967,7 +967,7 @@ test_gga_config() {
     log_test "GGA component writes config file"
     cleanup_test_env
 
-    # GGA binary install may fail in Docker (go install needs time/network),
+    # GGA binary install may fail (go install needs time/network),
     # but we test the output regardless.
     if $BINARY install --agent claude-code --component gga 2>&1; then
         local config="$HOME/.config/gga/config"

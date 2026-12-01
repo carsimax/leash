@@ -31,7 +31,7 @@ Use this page when you know what you need to change but not where it belongs.
 | `internal/update/upgrade/` | External tool upgrade execution and upgrade report rendering. | Install planning or component selection. |
 | `internal/verify/` | Readiness checks and rendered reports. | Mutation side effects. |
 | `docs/` | User and maintainer documentation. | Source-of-truth behavior not backed by code. |
-| `e2e/` | Docker-based end-to-end test harness. | Unit test fixtures. |
+| `e2e/` | End-to-end test harness. | Unit test fixtures. |
 | `testdata/` | Golden files and fixtures. | Generated local machine state. |
 
 ## If you need X, read Y
