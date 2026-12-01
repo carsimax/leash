@@ -203,10 +203,6 @@ FLAGS
                                      workspace refreshes only workspace-scoped files and never mutates global state, telemetry, backups, plugins, or routing guidance; components managed only globally are skipped
   --dry-run                          Preview plan without executing
   --help, -h                         Show this help
-
-PI ENGRAM
-  If the local Engram core lacks instance-id, sync keeps the managed files
-  but exits with a verification error. Upgrade the named core before retrying.
 `)
 }
 

@@ -662,7 +662,6 @@ func tuiExecute(
 			installState.CommunityToolsConfigured = true
 			installState.ClaudeModelAssignments = claudeLegacyAssignmentsForState(selection.ClaudeModelAssignments, claudePhaseState)
 			installState.ClaudePhaseAssignments = claudePhaseState
-			installState.ModelAssignments = modelAssignmentsToState(selection.ModelAssignments)
 			installState.Persona = string(selection.Persona)
 			installState.SetSelection(selection)
 			if writeErr := appStateWriteReconciled(homeDir, installState); writeErr != nil {
@@ -833,9 +832,6 @@ func applyOverrides(selection *model.Selection, overrides *model.SyncOverrides) 
 	if overrides == nil {
 		return
 	}
-	if overrides.ModelAssignments != nil {
-		selection.ModelAssignments = overrides.ModelAssignments
-	}
 	if overrides.ClaudeModelAssignments != nil {
 		selection.ClaudeModelAssignments = overrides.ClaudeModelAssignments
 	}
@@ -848,13 +844,6 @@ func applyOverrides(selection *model.Selection, overrides *model.SyncOverrides) 
 	}
 	if overrides.StrictTDD != nil {
 		selection.StrictTDD = *overrides.StrictTDD
-	}
-	// A persisted component selection loaded earlier via loadPersistedAssignments
-	// may omit the SDD component. When the caller explicitly asked for model
-	// assignment work through this override, that request must not be silently
-	// dropped — see issue #3430.
-	if model.CarriesSDDWork(overrides.ModelAssignments) {
-		selection.EnsureComponent(model.ComponentSDD)
 	}
 }
 
@@ -885,13 +874,6 @@ func loadPersistedAssignments(homeDir string, selection *model.Selection) {
 		}
 		selection.ClaudeModelAssignments = m
 	}
-	if len(selection.ModelAssignments) == 0 && len(s.ModelAssignments) > 0 {
-		m := make(map[string]model.ModelAssignment, len(s.ModelAssignments))
-		for k, v := range s.ModelAssignments {
-			m[k] = model.ModelAssignment{ProviderID: v.ProviderID, ModelID: v.ModelID, Effort: v.Effort}
-		}
-		selection.ModelAssignments = m
-	}
 }
 
 // persistAssignments writes the model assignments from selection back to
@@ -899,9 +881,8 @@ func loadPersistedAssignments(homeDir string, selection *model.Selection) {
 // (InstalledAgents) are not lost.
 func persistAssignments(homeDir string, selection model.Selection) error {
 	hasAssignmentSignal := selection.ClaudeModelAssignments != nil ||
-		selection.ClaudePhaseAssignments != nil ||
-		selection.ModelAssignments != nil
-	if len(selection.ClaudeModelAssignments) == 0 && len(selection.ClaudePhaseAssignments) == 0 && len(selection.ModelAssignments) == 0 && !hasAssignmentSignal {
+		selection.ClaudePhaseAssignments != nil
+	if len(selection.ClaudeModelAssignments) == 0 && len(selection.ClaudePhaseAssignments) == 0 && !hasAssignmentSignal {
 		return nil
 	}
 	// The whole read-modify-write runs under the canonical install-state lock:
@@ -931,13 +912,6 @@ func persistAssignments(homeDir string, selection model.Selection) error {
 				current.ClaudePhaseAssignments = nil
 			}
 			current.ClaudeModelAssignments = nil
-		}
-		if selection.ModelAssignments != nil {
-			if len(selection.ModelAssignments) > 0 {
-				current.ModelAssignments = modelAssignmentsToState(selection.ModelAssignments)
-			} else {
-				current.ModelAssignments = nil
-			}
 		}
 		return state.Write(homeDir, current)
 	})
@@ -978,19 +952,6 @@ func claudePhaseAssignmentsToState(m map[string]model.ClaudePhaseAssignment) map
 			continue
 		}
 		out[k] = state.ClaudePhaseAssignmentState{Model: string(v.Model), Effort: string(v.Effort)}
-	}
-	return out
-}
-
-// modelAssignmentsToState converts model.ModelAssignment maps to the
-// state-serialisable form.
-func modelAssignmentsToState(m map[string]model.ModelAssignment) map[string]state.ModelAssignmentState {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make(map[string]state.ModelAssignmentState, len(m))
-	for k, v := range m {
-		out[k] = state.ModelAssignmentState{ProviderID: v.ProviderID, ModelID: v.ModelID, Effort: v.Effort}
 	}
 	return out
 }

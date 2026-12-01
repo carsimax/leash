@@ -119,21 +119,6 @@ func TestMergeJSONObjectsInvalidNonBOMBaseUnchanged(t *testing.T) {
 	}
 }
 
-func TestRemoveJSONAgentToolsKeepsBOM(t *testing.T) {
-	body := "{\"agent\":{\"build\":{\"tools\":{\"x\":true},\"model\":\"m\"}},\"user\":1}"
-	got, err := RemoveJSONAgentTools([]byte(utf8BOM+body), "build")
-	if err != nil {
-		t.Fatalf("remove: %v", err)
-	}
-	plain, err := RemoveJSONAgentTools([]byte(body), "build")
-	if err != nil {
-		t.Fatalf("remove plain: %v", err)
-	}
-	if !bytes.Equal(got, append([]byte(utf8BOM), plain...)) || strings.Contains(string(got), "tools") {
-		t.Fatalf("BOM output %q, plain %q", got, plain)
-	}
-}
-
 // Repeated install/sync runs over a BOM file must neither stack BOMs nor lose
 // user keys, whatever precedes the root object.
 func TestBOMSurvivesRepeatedMergesWithoutStacking(t *testing.T) {

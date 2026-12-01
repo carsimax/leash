@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"reflect"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -16,9 +15,6 @@ func TestAllAgentsIsClaudeCodeOnly(t *testing.T) {
 	claude := agents[0]
 	if claude.ID != model.AgentClaudeCode || claude.Name != "Claude Code" || claude.Tier != model.TierFull || claude.ConfigPath != "~/.claude" {
 		t.Fatalf("AllAgents()[0] = %+v, want the Claude Code entry", claude)
-	}
-	if got := MVPAgents(); !reflect.DeepEqual(got, agents) {
-		t.Fatalf("MVPAgents() = %v, want %v", got, agents)
 	}
 }
 

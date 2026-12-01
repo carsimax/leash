@@ -152,31 +152,19 @@ func MarshalJSONPreservingPermissions(base []byte, value any) ([]byte, error) {
 // New rules precede existing rules, except an initial catch-all allow remains
 // the fallback before new defaults. Existing rule order and scalar values win.
 func MergeJSONDefaultsForPath(path string, baseJSON, defaultsJSON []byte) ([]byte, error) {
-	return mergeJSONDefaultsForPath(path, baseJSON, defaultsJSON, false)
+	return mergeJSONDefaultsForPath(path, baseJSON, defaultsJSON)
 }
 
-// MergeOpenCodeJSONDefaultsForPath is MergeJSONDefaultsForPath for OpenCode
-// settings writers. It additionally refuses duplicate keys at any depth,
-// escaped spellings of touched keys and comments inside touched JSONC values.
-func MergeOpenCodeJSONDefaultsForPath(path string, baseJSON, defaultsJSON []byte) ([]byte, error) {
-	return mergeJSONDefaultsForPath(path, baseJSON, defaultsJSON, true)
-}
-
-func mergeJSONDefaultsForPath(path string, baseJSON, defaultsJSON []byte, openCode bool) ([]byte, error) {
+func mergeJSONDefaultsForPath(path string, baseJSON, defaultsJSON []byte) ([]byte, error) {
 	_, body := splitJSONBOM(baseJSON)
-	merged, err := mergeJSONDefaultsForPathBody(path, body, defaultsJSON, openCode)
+	merged, err := mergeJSONDefaultsForPathBody(path, body, defaultsJSON)
 	if err != nil {
 		return nil, err
 	}
 	return withJSONBOMOf(baseJSON, merged), nil
 }
 
-func mergeJSONDefaultsForPathBody(path string, baseJSON, defaultsJSON []byte, openCode bool) ([]byte, error) {
-	if openCode {
-		if err := RejectDuplicateJSONKeys(baseJSON); err != nil {
-			return nil, fmt.Errorf("refuse defaults over settings; resolve duplicate keys and retry: %w", err)
-		}
-	}
+func mergeJSONDefaultsForPathBody(path string, baseJSON, defaultsJSON []byte) ([]byte, error) {
 	base, err := unmarshalJSONObject(baseJSON)
 	if err != nil {
 		return nil, fmt.Errorf("refuse defaults over unreadable settings: %w", err)
@@ -198,14 +186,8 @@ func mergeJSONDefaultsForPathBody(path string, baseJSON, defaultsJSON []byte, op
 	}
 	updated := string(baseJSON)
 	for key := range defaults {
-		if openCode && escapedTopLevelJSONCKey(updated, base, key) {
-			return nil, fmt.Errorf("refuse to rewrite JSONC %q with an escaped key spelling; use its unescaped spelling and retry", key)
-		}
 		if topLevelJSONCKeyCount(updated, key) > 1 {
 			return nil, fmt.Errorf("duplicate defaults key %q", key)
-		}
-		if openCode && JSONCTopLevelValueHasComments([]byte(updated), key) {
-			return nil, fmt.Errorf("refuse to rewrite JSONC %q with nested comments; move comments outside this value before retrying", key)
 		}
 		updated = upsertTopLevelJSONCValue(updated, key, string(members[key]))
 	}
@@ -366,138 +348,6 @@ func rejectDuplicateJSONKeys(raw []byte) error {
 	return walk()
 }
 
-// RemoveLegacyOpenCodeAgentMarkers drops only the retired SDD ownership marker
-// from explicitly named agent definitions. JSONC edits remain local to the
-// property, preserving unrelated comments and formatting.
-func RemoveLegacyOpenCodeAgentMarkers(path string, raw []byte, names []string) ([]byte, error) {
-	if err := rejectDuplicateJSONKeys(raw); err != nil {
-		return raw, fmt.Errorf("refuse OpenCode settings with duplicate or malformed keys: %w", err)
-	}
-	root, err := unmarshalJSONObject(raw)
-	if err != nil {
-		return raw, fmt.Errorf("refuse malformed OpenCode settings: %w", err)
-	}
-	agents, _ := root["agent"].(map[string]any)
-	eligible := make([]string, 0, len(names))
-	for _, name := range names {
-		def, _ := agents[name].(map[string]any)
-		if def["__managed_by"] == "gentle-ai/sdd" {
-			eligible = append(eligible, name)
-		}
-	}
-	if len(eligible) == 0 {
-		return raw, nil
-	}
-	if !strings.HasSuffix(path, ".jsonc") && json.Valid(raw) {
-		for _, name := range eligible {
-			delete(agents[name].(map[string]any), "__managed_by")
-		}
-		encoded, err := MarshalJSONPreservingPermissions(raw, root)
-		if err != nil {
-			return nil, err
-		}
-		return append(encoded, '\n'), nil
-	}
-	text := string(raw)
-	if topLevelJSONCKeyCount(text, "agent") != 1 {
-		return raw, fmt.Errorf("duplicate OpenCode agent key")
-	}
-	_, start, end, ok := topLevelJSONCPropertyValueRange(text, "agent")
-	if !ok {
-		return raw, fmt.Errorf("missing OpenCode agent object")
-	}
-	agentText := text[start:end]
-	for _, name := range eligible {
-		if topLevelJSONCKeyCount(agentText, name) != 1 {
-			return raw, fmt.Errorf("duplicate OpenCode agent %q", name)
-		}
-		_, a, b, ok := topLevelJSONCPropertyValueRange(agentText, name)
-		if !ok {
-			return raw, fmt.Errorf("missing OpenCode agent %q", name)
-		}
-		defText := agentText[a:b]
-		if topLevelJSONCKeyCount(defText, "__managed_by") != 1 {
-			return raw, fmt.Errorf("duplicate OpenCode ownership marker in %q", name)
-		}
-		key, value, finish, ok := topLevelJSONCPropertyValueRange(defText, "__managed_by")
-		if !ok {
-			return raw, fmt.Errorf("missing OpenCode ownership marker in %q", name)
-		}
-		// Refuse comments in the property's syntax or immediately before its key:
-		// deleting the property would otherwise silently discard user notes.
-		colon := scanJSONCWhitespaceAndComments(defText, key+len(strconvQuote("__managed_by")))
-		previous := key - 1
-		for previous >= 0 && isJSONWhitespace(defText[previous]) {
-			previous--
-		}
-		boundary := previous
-		for boundary >= 0 && defText[boundary] != ',' && defText[boundary] != '{' {
-			boundary--
-		}
-		if strings.Contains(defText[key+len(strconvQuote("__managed_by")):colon], "/") ||
-			strings.Contains(defText[colon+1:value], "/") ||
-			strings.Contains(defText[boundary+1:key], "/") {
-			return raw, fmt.Errorf("refuse to remove OpenCode marker with attached comment in %q", name)
-		}
-		// The property value is a JSON string. Its scanner may include an
-		// adjacent line comment in the value range; locate the closing quote
-		// independently before deciding which bytes are safe to remove.
-		closing := value + 1
-		for closing < len(defText) {
-			if defText[closing] == '\\' {
-				closing += 2
-				continue
-			}
-			if defText[closing] == '"' {
-				closing++
-				break
-			}
-			closing++
-		}
-		if closing > finish || strings.Contains(defText[closing:finish], "/") {
-			return raw, fmt.Errorf("refuse to remove OpenCode marker with attached comment in %q", name)
-		}
-		// Include a following comma when present, otherwise the preceding comma.
-		after := scanJSONCWhitespaceAndComments(defText, finish)
-		if after < len(defText) && defText[after] == ',' {
-			// A comment between the value and comma may belong to the user.
-			// Refuse rather than deleting it with the marker property.
-			if strings.Contains(defText[finish:after], "/") {
-				return raw, fmt.Errorf("refuse to remove OpenCode marker with attached comment in %q", name)
-			}
-			finish = after + 1
-		} else {
-			before := key - 1
-			for before >= 0 && isJSONWhitespace(defText[before]) {
-				before--
-			}
-			if before >= 0 && defText[before] == ',' {
-				key = before
-			}
-		}
-		agentText = agentText[:a] + defText[:key] + defText[finish:] + agentText[b:]
-	}
-	return []byte(text[:start] + agentText + text[end:]), nil
-}
-
-// JSONCTopLevelKeyIsEscaped reports whether the decoded top-level key is
-// present only under an escaped spelling (for example "\u0061gent"). The JSONC
-// text rewrite cannot locate such a key, so MergeOpenCodeJSONCObjects refuses
-// to touch it; callers use this to refuse before mutating any other file.
-// Unparseable documents report false.
-func JSONCTopLevelKeyIsEscaped(raw []byte, key string) bool {
-	root, err := unmarshalJSONObject(raw)
-	if err != nil {
-		return false
-	}
-	return escapedTopLevelJSONCKey(string(raw), root, key)
-}
-
-func escapedTopLevelJSONCKey(content string, decoded map[string]any, key string) bool {
-	_, present := decoded[key]
-	return present && topLevelJSONCKeyCount(content, key) == 0
-}
-
 // JSONCTopLevelValueHasComments reports whether replacing the named value
 // would discard a comment. Comments elsewhere in the document remain safe.
 func JSONCTopLevelValueHasComments(raw []byte, key string) bool {
@@ -511,38 +361,6 @@ func JSONCTopLevelValueHasComments(raw []byte, key string) bool {
 	}
 	value := []byte(text[start:end])
 	return !bytes.Equal(value, stripJSONComments(value))
-}
-
-// JSONCAgentHasComments reports whether rewriting the agent value would erase
-// user comments. Callers must refuse before mutating any other files when this
-// subtree cannot be safely edited with the current JSONC merge machinery.
-func JSONCAgentHasComments(raw []byte) bool {
-	return JSONCTopLevelValueHasComments(raw, "agent")
-}
-
-func RemoveJSONAgentTools(raw []byte, names ...string) ([]byte, error) {
-	root, err := unmarshalJSONObject(raw)
-	if err != nil {
-		return raw, nil
-	}
-	agents, _ := root["agent"].(map[string]any)
-	changed := false
-	for _, name := range names {
-		if agent, ok := agents[name].(map[string]any); ok {
-			if _, exists := agent["tools"]; exists {
-				delete(agent, "tools")
-				changed = true
-			}
-		}
-	}
-	if !changed {
-		return raw, nil
-	}
-	encoded, err := MarshalJSONPreservingPermissions(raw, root)
-	if err != nil {
-		return nil, err
-	}
-	return withJSONBOMOf(raw, append(encoded, '\n')), nil
 }
 
 func normalizeJSON(raw []byte) []byte {
@@ -1177,4 +995,9 @@ func mergeObjectScope(base map[string]any, overlay map[string]any, permission, p
 	}
 
 	return result
+}
+
+func escapedTopLevelJSONCKey(content string, decoded map[string]any, key string) bool {
+	_, present := decoded[key]
+	return present && topLevelJSONCKeyCount(content, key) == 0
 }

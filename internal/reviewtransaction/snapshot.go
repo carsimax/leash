@@ -2149,10 +2149,6 @@ func (output *boundedGitOutput) Write(payload []byte) (int, error) {
 
 func (output *boundedGitOutput) Bytes() []byte { return output.buffer.Bytes() }
 
-func sanitizedGitEnvironment(environment, extra []string) []string {
-	return sanitizedGitEnvironmentForRun(environment, extra, false)
-}
-
 func sanitizedGitEnvironmentForRun(environment, extra []string, isolateConfig bool) []string {
 	unsafe := map[string]struct{}{
 		"GIT_ALTERNATE_OBJECT_DIRECTORIES": {},

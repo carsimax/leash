@@ -51,33 +51,30 @@ func TestRunDoctor_AgentConfigDirectories(t *testing.T) {
 	}
 }
 
-func TestRunDoctor_AgentConfigSpecialCases(t *testing.T) {
+// TestRunDoctor_RetiredAgentIDsAreIgnored pins S7: agent IDs written by older
+// versions (retired or unrecognized) are neither checked nor reported.
+func TestRunDoctor_RetiredAgentIDsAreIgnored(t *testing.T) {
 	tests := []struct {
 		name, payload, want string
-		dirs                []string
+		wantSyncRemedy      bool
 	}{
-		{"retired agent from an older version", `{"installed_agents":["cursor"]}`, "  [!!]  state:json                     state lists unrecognized agent IDs: cursor; inspect or repair the state file, then re-run 'gentle-ai doctor'", nil},
-		{"unknown", `{"installed_agents":["future-agent"]}`, "  [!!]  state:json                     state lists unrecognized agent IDs: future-agent; inspect or repair the state file, then re-run 'gentle-ai doctor'", nil},
-		{"unknown and missing", `{"installed_agents":["future-agent","claude-code"]}`, "  [!!]  state:json                     state lists unrecognized agent IDs: future-agent; inspect or repair the state file, then re-run 'gentle-ai doctor'; config dirs are missing: claude-code", nil},
+		{"retired agent only", `{"installed_agents":["cursor"]}`, "with no installed agents", false},
+		{"unknown agent only", `{"installed_agents":["future-agent"]}`, "with no installed agents", false},
+		{"retired and claude with missing config", `{"installed_agents":["cursor","claude-code"]}`, "state lists 1 agent(s) whose config dirs are missing: claude-code", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			home := t.TempDir()
-			for _, dir := range tt.dirs {
-				if err := os.MkdirAll(filepath.Join(home, dir), 0o755); err != nil {
-					t.Fatal(err)
+			output := runDoctorAgentConfigFixture(t, t.TempDir(), tt.payload)
+			if !strings.Contains(output, tt.want) {
+				t.Fatalf("missing state result %q:\n%s", tt.want, output)
+			}
+			for _, retired := range []string{"cursor", "future-agent", "unrecognized"} {
+				if strings.Contains(output, retired) {
+					t.Fatalf("doctor reported ignored agent ID %q:\n%s", retired, output)
 				}
 			}
-			output := runDoctorAgentConfigFixture(t, home, tt.payload)
-			if !strings.Contains(output, tt.want+"\n") {
-				t.Fatalf("missing exact state result %q:\n%s", tt.want, output)
-			}
-			if tt.name == "unknown and missing" {
-				if !strings.Contains(output, "       Remedy: Run 'gentle-ai sync' to restore missing config files\n") {
-					t.Fatalf("missing sync remedy for absent managed config:\n%s", output)
-				}
-			} else if strings.Contains(output, "gentle-ai sync") {
-				t.Fatalf("unexpected sync remedy:\n%s", output)
+			if got := strings.Contains(output, "Run 'gentle-ai sync' to restore missing config files"); got != tt.wantSyncRemedy {
+				t.Fatalf("sync remedy present = %v, want %v:\n%s", got, tt.wantSyncRemedy, output)
 			}
 		})
 	}

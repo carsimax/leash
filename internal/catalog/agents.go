@@ -13,31 +13,10 @@ var allAgents = []Agent{
 	{ID: model.AgentClaudeCode, Name: "Claude Code", Tier: model.TierFull, ConfigPath: "~/.claude"},
 }
 
-// mvpAgents are the original MVP agents (Claude Code).
-var mvpAgents = []Agent{
-	{ID: model.AgentClaudeCode, Name: "Claude Code", Tier: model.TierFull, ConfigPath: "~/.claude"},
-}
-
 func AllAgents() []Agent {
 	agents := make([]Agent, len(allAgents))
 	copy(agents, allAgents)
 	return agents
-}
-
-func MVPAgents() []Agent {
-	agents := make([]Agent, len(mvpAgents))
-	copy(agents, mvpAgents)
-	return agents
-}
-
-func IsMVPAgent(agent model.AgentID) bool {
-	for _, current := range mvpAgents {
-		if current.ID == agent {
-			return true
-		}
-	}
-
-	return false
 }
 
 func IsSupportedAgent(agent model.AgentID) bool {

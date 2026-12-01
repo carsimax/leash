@@ -547,13 +547,6 @@ func markdownSectionAgents(t *testing.T) []model.AgentID {
 
 	var selected []model.AgentID
 	for _, agent := range catalog.AllAgents() {
-		adapter, err := agents.NewAdapter(agent.ID)
-		if err != nil {
-			t.Fatalf("NewAdapter(%q) error = %v", agent.ID, err)
-		}
-		if adapter.SystemPromptStrategy() == model.StrategyJinjaModules {
-			continue
-		}
 		selected = append(selected, agent.ID)
 	}
 	if len(selected) != supportedAgentCount {

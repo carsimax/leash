@@ -100,14 +100,6 @@ func InjectWorkspaceWithOptions(workspaceDir string, adapter agents.Adapter, opt
 	return injectWithOptions(workspaceDir, workspaceDir, adapter, opts, false)
 }
 
-func mustJSONString(v any) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		panic(err)
-	}
-	return string(b)
-}
-
 func injectWithOptions(configHomeDir, promptDir string, adapter agents.Adapter, opts InjectOptions, userScope bool) (InjectionResult, error) {
 	if !adapter.SupportsMCP() {
 		return InjectionResult{}, nil
@@ -252,20 +244,6 @@ func claudeEngramPluginEnabled(homeDir string) bool {
 		return false
 	}
 	return settings.EnabledPlugins["engram@engram"]
-}
-
-func mergeJSONFile(path string, overlay []byte) (filemerge.WriteResult, error) {
-	baseJSON, err := osReadFile(path)
-	if err != nil {
-		return filemerge.WriteResult{}, err
-	}
-
-	merged, err := filemerge.MergeJSONObjectsForPath(path, baseJSON, overlay)
-	if err != nil {
-		return filemerge.WriteResult{}, err
-	}
-
-	return filemerge.WriteFileAtomic(path, merged, filemerge.ExistingFileMode(path, 0o644))
 }
 
 var osReadFile = func(path string) ([]byte, error) {

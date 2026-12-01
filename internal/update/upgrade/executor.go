@@ -262,11 +262,6 @@ func presentPaths(paths []string) []string {
 	return present
 }
 
-func isRealDir(path string) bool {
-	info, err := os.Lstat(path)
-	return err == nil && info.IsDir()
-}
-
 func managedGlobalBackupPaths(homeDir string) []string {
 	return []string{
 		state.Path(homeDir),

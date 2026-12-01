@@ -35,10 +35,6 @@ func reviewProviderRoleContractFor(role string) (reviewProviderRoleContract, err
 	return contract, nil
 }
 
-func reviewProviderRoleContracts() []reviewProviderRoleContract {
-	return reviewerprovider.Contracts()
-}
-
 // reviewProviderRequest is the materialized lens invocation. Its fields remain
 // inside Go; adapters receive only Invocation.
 type reviewProviderRequest struct {
@@ -96,16 +92,6 @@ func reviewProviderExtractRoleRaw(role string, raw []byte) ([]byte, error) {
 		return nil, errors.New("review provider result contains no JSON object; return exactly one JSON object and retry capture") // refusal:by-design operator-knowledge: the runtime must provide its final structured result
 	}
 	return payload, nil
-}
-
-// reviewProviderAdmitLensRaw preserves the native pre-capture semantics while
-// keeping durable capture outside this materialization and admission slice.
-func reviewProviderAdmitLensRaw(ctx context.Context, root string, state reviewtransaction.CompactState, frozen reviewtransaction.FrozenCandidateContext, subject reviewtransaction.ArtifactSubject, raw []byte) (reviewtransaction.ReviewerResult, error) {
-	admitted, err := reviewProviderAdmitRaw(ctx, root, state, frozen, subject, reviewProviderRequireEcho, raw)
-	if err != nil {
-		return reviewtransaction.ReviewerResult{}, err
-	}
-	return reviewtransaction.ReviewerResult{SubjectHash: admitted.Result.SubjectHash, Inspection: admitted.Result.Inspection, Lens: admitted.NativeResult.Lens, Findings: admitted.NativeResult.Findings, Evidence: admitted.NativeResult.Evidence}, nil
 }
 
 // reviewProviderMatchLegacySubject recognizes a v1 hash only for the same

@@ -20,9 +20,6 @@ func TestMergeExplicitAgentInstallStatePreservesExistingAssignmentsWhenFreshStat
 	home := t.TempDir()
 	if err := state.Write(home, state.InstallState{
 		InstalledAgents: []string{"claude-code"},
-		ModelAssignments: map[string]state.ModelAssignmentState{
-			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
-		},
 		ClaudeModelAssignments: map[string]string{
 			"sdd-apply": "opus",
 		},
@@ -37,9 +34,6 @@ func TestMergeExplicitAgentInstallStatePreservesExistingAssignmentsWhenFreshStat
 	}
 	if got := merged.InstalledAgents; len(got) != 2 || got[0] != "claude-code" || got[1] != "cursor" {
 		t.Fatalf("InstalledAgents = %#v, want [claude-code cursor]", got)
-	}
-	if merged.ModelAssignments["sdd-init"].ModelID != "claude-sonnet-4" {
-		t.Fatalf("ModelAssignments not preserved: %#v", merged.ModelAssignments)
 	}
 	if merged.ClaudeModelAssignments["sdd-apply"] != "opus" {
 		t.Fatalf("ClaudeModelAssignments not preserved: %#v", merged.ClaudeModelAssignments)

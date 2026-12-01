@@ -26,48 +26,6 @@ func assumeEngramCommandsResolveForTest(t *testing.T) {
 
 // ─── #1635 A: concurrency drift guards on classify and rollback ─────────────
 
-func TestEngramSelectedSettingsPreservePrivateMode(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "opencode.jsonc")
-	if err := os.WriteFile(path, []byte("{\"mcp\":{}}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := mergeJSONFile(path, []byte(`{"mcp":{"engram":{"type":"local"}}}`)); err != nil {
-		t.Fatal(err)
-	}
-	if runtime.GOOS == "windows" {
-		return // POSIX permission bits are not preserved on Windows.
-	}
-	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("settings mode = %v, error = %v; want 0600", info, err)
-	}
-}
-
-// The selected-settings refusal is OpenCode-only; the shared merge helper keeps
-// the base writer behavior for other agents' dotfiles-managed (symlinked) files.
-func TestSharedMergeKeepsBaseWriterBehaviorForSymlinkedSettings(t *testing.T) {
-	dir := t.TempDir()
-	target := filepath.Join(dir, "dotfiles.json")
-	settings := filepath.Join(dir, "settings.json")
-	original := []byte("{\"mcpServers\":{}}\n")
-	if err := os.WriteFile(target, original, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(target, settings); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
-	}
-	_, err := mergeJSONFile(settings, []byte(`{"mcpServers":{"engram":{"command":"engram"}}}`))
-	if err == nil || !strings.Contains(err.Error(), "refusing to read symlink") || strings.Contains(err.Error(), "select a regular settings file") {
-		t.Fatalf("mergeJSONFile() error = %v; want base writer symlink error, not the OpenCode refusal", err)
-	}
-	if link, err := os.Readlink(settings); err != nil || link != target {
-		t.Fatalf("settings symlink changed: %q, %v", link, err)
-	}
-	if got, err := os.ReadFile(target); err != nil || !bytes.Equal(got, original) {
-		t.Fatalf("settings target changed: %q, %v", got, err)
-	}
-}
-
 func claudeAdapter() agents.Adapter { return claude.NewAdapter() }
 
 // assertArgsHaveToolsAgent is a shared helper that validates a JSON file

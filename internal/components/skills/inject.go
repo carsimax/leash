@@ -39,7 +39,7 @@ func InjectWithCapability(homeDir string, adapter agents.Adapter, skillIDs []mod
 	if err != nil {
 		return InjectionResult{}, err
 	}
-	support, err := injectSupportFiles(homeDir, adapter, skillDir, skillIDs)
+	support, err := injectSupportFiles(adapter, skillDir, skillIDs)
 	if err != nil {
 		return InjectionResult{}, err
 	}

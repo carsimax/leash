@@ -96,17 +96,6 @@ const (
 	// StrategyMarkdownSections uses <!-- gentle-ai:ID --> markers to inject sections
 	// into an existing file without clobbering user content (Claude Code CLAUDE.md).
 	StrategyMarkdownSections SystemPromptStrategy = iota
-	// StrategyFileReplace replaces the entire system prompt file (OpenCode AGENTS.md).
-	StrategyFileReplace
-	// StrategyAppendToFile appends content to an existing system prompt file.
-	StrategyAppendToFile
-	// StrategyInstructionsFile writes a dedicated instructions file (e.g. .instructions.md).
-	StrategyInstructionsFile
-	// StrategyJinjaModules writes separate module files that are included into a
-	// thin Jinja2 template (e.g. Kimi's KIMI.md).
-	StrategyJinjaModules
-	// StrategySteeringFile writes a Kiro steering file with inclusion: always frontmatter.
-	StrategySteeringFile
 )
 
 // MCPStrategy defines how MCP server configs are written for an agent.
@@ -116,14 +105,6 @@ const (
 	// StrategySeparateMCPFiles writes one JSON file per server in a dedicated directory
 	// (e.g., ~/.claude/mcp/context7.json).
 	StrategySeparateMCPFiles MCPStrategy = iota
-	// StrategyMergeIntoSettings merges mcpServers into a settings.json file
-	//.
-	StrategyMergeIntoSettings
-	// StrategyMCPConfigFile writes to a dedicated mcp.json config file (e.g., Cursor ~/.cursor/mcp.json).
-	StrategyMCPConfigFile
-	// StrategyMergeIntoYAML merges MCP server blocks into a YAML config file using
-	// comment-preserving hand-rolled helpers (e.g., Hermes ~/.hermes/config.yaml).
-	StrategyMergeIntoYAML
 )
 
 type PresetID string

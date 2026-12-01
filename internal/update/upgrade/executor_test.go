@@ -469,8 +469,8 @@ func TestExecute_ConfigNotMutatedDuringUpgrade(t *testing.T) {
 
 	// Create realistic config files with known contents.
 	configFiles := map[string]string{
-		".claude/CLAUDE.md":           "# Claude config\nThis is my config.\n",
-		".cursor/rules/gentle-ai.mdc": "# Cursor rules\nMy rules.\n",
+		".claude/CLAUDE.md":             "# Claude config\nThis is my config.\n",
+		".claude/commands/gentle-ai.md": "# Command\nMy command.\n",
 	}
 
 	for relPath, content := range configFiles {

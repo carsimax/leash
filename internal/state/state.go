@@ -18,17 +18,6 @@ import (
 const stateDir = ".gentle-ai"
 const stateFile = "state.json"
 
-// ModelAssignmentState is the JSON-serialisable form of a provider+model pair
-// used by OpenCode-style model assignments. It mirrors model.ModelAssignment
-// but lives in the state package to avoid an import cycle.
-// Effort is the reasoning effort level ("" | "low" | "medium" | "high");
-// omitempty ensures backward-compatibility with existing state files.
-type ModelAssignmentState struct {
-	ProviderID string `json:"provider_id"`
-	ModelID    string `json:"model_id"`
-	Effort     string `json:"effort,omitempty"`
-}
-
 // ClaudePhaseAssignmentState is the JSON-serialisable form of a Claude
 // subagent model+effort assignment. Empty Effort means Claude Code default.
 type ClaudePhaseAssignmentState struct {
@@ -62,9 +51,6 @@ type InstallState struct {
 	// ClaudePhaseAssignments maps SDD phase names to Claude model+effort assignments.
 	// It supersedes ClaudeModelAssignments while preserving backward compatibility.
 	ClaudePhaseAssignments map[string]ClaudePhaseAssignmentState `json:"claude_phase_assignments,omitempty"`
-
-	// ModelAssignments maps sub-agent names to provider/model pairs (OpenCode).
-	ModelAssignments map[string]ModelAssignmentState `json:"model_assignments,omitempty"`
 
 	// Persona records the persona the user installed ("gentleman", "neutral",
 	// "custom"). Persisted so that `gentle-ai sync` regenerates the same persona
@@ -259,7 +245,6 @@ func MergeAgents(existing InstallState, newAgents []string) InstallState {
 		StrictTDD:                false,
 		CommunityTools:           existing.CommunityTools,
 		CommunityToolsConfigured: existing.CommunityToolsConfigured,
-		ModelAssignments:         existing.ModelAssignments,
 		ClaudeModelAssignments:   existing.ClaudeModelAssignments,
 		ClaudePhaseAssignments:   existing.ClaudePhaseAssignments,
 		Persona:                  existing.Persona,

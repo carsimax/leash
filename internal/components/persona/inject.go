@@ -138,39 +138,6 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 	return InjectionResult{Changed: changed, Files: files}, nil
 }
 
-// shouldStripManagedLegacyPersona returns true ONLY when the existing file
-// already contains a <!-- gentle-ai:persona --> section. That is the strongest
-// evidence that the pre-marker persona content is stale legacy text written by
-// an older installer, not user-authored content that happens to share headings.
-//
-// We intentionally do NOT trigger on ATL markers, engram markers, sdd markers,
-// or any other managed marker — their presence does not prove that the
-// pre-marker content is installer-owned.
-// isExactLegacyPersonaAsset returns true when the file content is an exact
-// match of one of the known persona assets (gentleman or neutral). This handles
-// the case where an old installer wrote the asset as the entire file with no
-// markers — we can safely replace it because there is zero user content.
-func isExactLegacyPersonaAsset(existing string) bool {
-	trimmed := strings.TrimSpace(existing)
-	if trimmed == "" {
-		return false
-	}
-	for _, assetPath := range []string{
-		"generic/persona-gentleman.md",
-		"generic/persona-neutral.md",
-	} {
-		asset := strings.TrimSpace(assets.MustRead(assetPath))
-		if trimmed == asset {
-			return true
-		}
-	}
-	return false
-}
-
-func shouldStripManagedLegacyPersona(existing string) bool {
-	return strings.Contains(existing, "<!-- gentle-ai:persona -->")
-}
-
 // isGentlemanConversationPersona reports whether the persona keeps the voseo
 // conversation tone. The gentleman-neutral-artifacts legacy alias is remapped
 // to neutral (cli.normalizePersona in internal/cli/validate.go, mirrored at

@@ -4,7 +4,7 @@ import "testing"
 
 // TestReadyMessageForCommandsNamesOnlyTheGivenCommands closes organic-dx
 // Phase 3f task 3f.4: the completion line must name only the agents actually
-// installed, never a fixed "claude or opencode" regardless of selection.
+// installed, never a fixed command list regardless of selection.
 func TestReadyMessageForCommandsNamesOnlyTheGivenCommands(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -12,8 +12,8 @@ func TestReadyMessageForCommandsNamesOnlyTheGivenCommands(t *testing.T) {
 		want     string
 	}{
 		{name: "no runnable commands falls back to the generic ready message", commands: nil, want: readyMessage},
-		{name: "single command", commands: []string{"opencode"}, want: "You're ready. Run `opencode` and start building."},
-		{name: "two commands", commands: []string{"claude", "opencode"}, want: "You're ready. Run `claude` or `opencode` and start building."},
+		{name: "single command", commands: []string{"claude"}, want: "You're ready. Run `claude` and start building."},
+		{name: "two commands", commands: []string{"claude", "claude-dev"}, want: "You're ready. Run `claude` or `claude-dev` and start building."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

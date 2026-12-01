@@ -264,7 +264,6 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 		CommunityToolsConfigured: true,
 		ClaudeModelAssignments:   claudeLegacyAssignmentsForState(input.Selection.ClaudeModelAssignments, claudePhaseState),
 		ClaudePhaseAssignments:   claudePhaseState,
-		ModelAssignments:         modelAssignmentsToState(input.Selection.ModelAssignments),
 		Persona:                  string(input.Selection.Persona),
 	}
 	newState.SetSelection(input.Selection)
@@ -322,7 +321,7 @@ func mergeFullInstallState(existing, fresh state.InstallState) state.InstallStat
 	merged.Preset, merged.SDDMode, merged.StrictTDD = fresh.Preset, fresh.SDDMode, false
 	merged.CommunityTools, merged.CommunityToolsConfigured = fresh.CommunityTools, fresh.CommunityToolsConfigured
 	merged.ClaudeModelAssignments, merged.ClaudePhaseAssignments = fresh.ClaudeModelAssignments, fresh.ClaudePhaseAssignments
-	merged.ModelAssignments, merged.Persona = fresh.ModelAssignments, fresh.Persona
+	merged.Persona = fresh.Persona
 	return merged
 }
 
@@ -349,9 +348,6 @@ func mergeExplicitAgentInstallState(homeDir string, newState state.InstallState,
 	}
 
 	merged := state.MergeAgents(existing, agentIDs)
-	if newState.ModelAssignments != nil {
-		merged.ModelAssignments = newState.ModelAssignments
-	}
 	if newState.ClaudeModelAssignments != nil {
 		merged.ClaudeModelAssignments = newState.ClaudeModelAssignments
 	}
@@ -1196,42 +1192,6 @@ type publishedGuidanceStep struct {
 	changedFiles *[]string
 	before       map[string]syncFileSnapshot
 	createdDir   bool
-}
-
-func (s *publishedGuidanceStep) ID() string { return s.id }
-
-func (s *publishedGuidanceStep) Run() (runErr error) {
-	if _, err := os.Lstat(s.dir); os.IsNotExist(err) {
-		s.createdDir = true
-	}
-	before, err := snapshotSyncFiles(s.paths())
-	if err != nil {
-		return fmt.Errorf("snapshot %s: %w", s.id, err)
-	}
-	s.before = before
-	defer func() {
-		if runErr != nil {
-			runErr = errors.Join(runErr, s.Rollback())
-		}
-	}()
-
-	files, err := s.publish()
-	if err != nil {
-		return err
-	}
-	if s.changedFiles != nil {
-		*s.changedFiles = append(*s.changedFiles, files...)
-	}
-	return nil
-}
-
-func (s *publishedGuidanceStep) Rollback() error {
-	err := restoreSyncFiles(s.before)
-	if s.createdDir {
-		// Only an emptied directory this run created is removed.
-		_ = os.Remove(s.dir)
-	}
-	return err
 }
 
 type prepareBackupStep struct {
@@ -2831,19 +2791,6 @@ func claudePhaseAssignmentsToState(m map[string]model.ClaudePhaseAssignment) map
 			continue
 		}
 		out[k] = state.ClaudePhaseAssignmentState{Model: string(v.Model), Effort: string(v.Effort)}
-	}
-	return out
-}
-
-// modelAssignmentsToState converts model.ModelAssignment maps to the
-// state-serialisable form.
-func modelAssignmentsToState(m map[string]model.ModelAssignment) map[string]state.ModelAssignmentState {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make(map[string]state.ModelAssignmentState, len(m))
-	for k, v := range m {
-		out[k] = state.ModelAssignmentState{ProviderID: v.ProviderID, ModelID: v.ModelID, Effort: v.Effort}
 	}
 	return out
 }

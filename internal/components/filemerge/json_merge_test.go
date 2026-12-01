@@ -43,7 +43,6 @@ func TestJSONCMergesRefuseDuplicateKeysBeforeMapRewrite(t *testing.T) {
 				fn   func(string, []byte, []byte) ([]byte, error)
 			}{
 				{"overlay", MergeJSONObjectsForPath},
-				{"defaults", MergeOpenCodeJSONDefaultsForPath},
 			} {
 				t.Run(merge.name, func(t *testing.T) {
 					got, err := merge.fn("opencode.jsonc", base, []byte(tc.overlay))
@@ -102,13 +101,6 @@ func TestPermissionOrderSurvivesCrossWriterMerge(t *testing.T) {
 	for _, path := range []string{"opencode.json", "opencode.jsonc"} {
 		t.Run(path, func(t *testing.T) {
 			base := []byte(`{"permission":{"bash":{"ssh *":"allow","*":"deny"}},"agent":{"custom":{"permission":{"bash":{"ssh *":"allow","*":"deny"}}}}}`)
-			// Agent-tools retirement is another settings writer outside the
-			// overlay merge; it must use the same serialization authority.
-			base = []byte(strings.Replace(string(base), `"custom":{`, `"custom":{"tools":{"bash":true},`, 1))
-			base, err := RemoveJSONAgentTools(base, "custom")
-			if err != nil {
-				t.Fatal(err)
-			}
 			for _, overlay := range []string{`{"agent":{"gentle-orchestrator":{"prompt":"guidance"}}}`, `{"agent":{"sdd-apply":{"permission":{}}}}`} {
 				got, err := MergeJSONObjectsForPath(path, base, []byte(overlay))
 				if err != nil {
@@ -520,25 +512,6 @@ func TestMergeJSONObjects_Issue278_ReplaceSentinelFixesWildcard(t *testing.T) {
 	t.Logf("CONFIRMED: __replace__ produces exactly %d task keys (no wildcard)", len(task))
 }
 
-func TestJSONCTopLevelKeyIsEscaped(t *testing.T) {
-	for _, tc := range []struct {
-		name, raw string
-		want      bool
-	}{
-		{"escaped touched key", "{\n  // note\n  \"\\u0061gent\": {}\n}\n", true},
-		{"plain key", "{\n  // note\n  \"agent\": {}\n}\n", false},
-		{"absent key", `{"theme":"x"}`, false},
-		{"escaped nested key only", `{"agent":{"\u0067entleman":{}}}`, false},
-		{"unparseable document", `{"\u0061gent":`, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := JSONCTopLevelKeyIsEscaped([]byte(tc.raw), "agent"); got != tc.want {
-				t.Fatalf("JSONCTopLevelKeyIsEscaped() = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
 // exactNumberSettings holds number tokens that float64 decoding would round,
 // reformat or reject (#1672); every rewrite must keep them verbatim.
 const exactNumberSettings = `{"agent":{"gentleman":{"tools":{},"__managed_by":"gentle-ai/sdd"}},` +
@@ -584,13 +557,6 @@ func TestJSONRewritesPreserveExactNumberTokens(t *testing.T) {
 			return MergeJSONObjectsForPath("opencode.jsonc", base, []byte(`{"nested":{"added":true}}`))
 		}},
 		{"defaults", func() ([]byte, error) { return MergeJSONDefaultsForPath("x.json", base, []byte(`{"added":true}`)) }},
-		{"defaults jsonc touched value", func() ([]byte, error) {
-			return MergeOpenCodeJSONDefaultsForPath("x.jsonc", base, []byte(`{"nested":{"added":true}}`))
-		}},
-		{"remove agent tools", func() ([]byte, error) { return RemoveJSONAgentTools(base, "gentleman") }},
-		{"remove legacy markers", func() ([]byte, error) {
-			return RemoveLegacyOpenCodeAgentMarkers("x.json", base, []string{"gentleman"})
-		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := tc.rewrite()

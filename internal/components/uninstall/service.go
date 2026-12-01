@@ -783,13 +783,6 @@ func appendUniqueAgents(existing []model.AgentID, additions ...model.AgentID) []
 	return existing
 }
 
-func firstOrEmpty(items []string) string {
-	if len(items) == 0 {
-		return ""
-	}
-	return items[0]
-}
-
 func manualActionForNonEmptyDirectory(path string) (string, bool) {
 	if path == "" {
 		return "", false
@@ -965,30 +958,6 @@ func skillDirOperations(skillDir string) ([]operation, []string, error) {
 	ops = append(ops, removeRegularFile(marker))
 	ops = append(ops, removeDirIfEmpty(filepath.Join(skillDir, "_shared")))
 	return ops, targets, nil
-}
-
-// isRealPathBelow reports whether path exists below root and neither root nor
-// any entry between root and path is a symlink.
-func isRealPathBelow(root, path string) (bool, error) {
-	rel, err := filepath.Rel(root, path)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return false, err
-	}
-	current := root
-	for _, part := range append([]string{"."}, strings.Split(rel, string(filepath.Separator))...) {
-		current = filepath.Join(current, part)
-		info, err := os.Lstat(current)
-		if os.IsNotExist(err) {
-			return false, nil
-		}
-		if err != nil {
-			return false, err
-		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			return false, nil
-		}
-	}
-	return true, nil
 }
 
 func context7Targets(adapter agents.Adapter, homeDir string) []string {
@@ -1289,18 +1258,6 @@ func removeSkillRegistryHook(raw []byte) ([]byte, bool, error) {
 		return nil, false, err
 	}
 	return append(out, '\n'), true, nil
-}
-
-// isRealDirectory reports whether path is a directory and not a symlink to one.
-func isRealDirectory(path string) (bool, error) {
-	info, err := os.Lstat(path)
-	if os.IsNotExist(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return info.IsDir(), nil
 }
 
 func removeManagedContext7File(path string) operation {

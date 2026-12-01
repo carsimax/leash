@@ -480,9 +480,7 @@ const (
 // reviewProviderRoleBindingArguments builds the binding argument prefix
 // (lineage, expected-revision, target, repository-context, and -- for the
 // targeted validator -- the frozen request-hash) and the input's name,
-// schema, and capture_operation shared by both the compiled --execute
-// rendering and the pi materialize+submission rendering, so the two forms
-// can never drift on which role maps to which schema or operation.
+// schema, and capture_operation for the compiled --execute rendering.
 func reviewProviderRoleBindingArguments(binding ReviewTransitionBinding, role reviewProviderRole, validation *reviewtransaction.TargetedValidationRequest) ([]ReviewTransitionArgument, ReviewTransitionInput, error) {
 	if binding.LineageID == "" || !providerSHA256(binding.Revision) || !providerSHA256(binding.TargetIdentity) ||
 		reviewtransaction.ValidateReviewRepositoryContextHandle(binding.RepositoryContext) != nil {

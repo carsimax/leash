@@ -263,17 +263,6 @@ func CodeGraphManagedPaths(homeDir string) []string {
 	return managed
 }
 
-func readCodeGraphManagedFiles(paths []string) map[string]string {
-	files := make(map[string]string, len(paths))
-	for _, path := range paths {
-		data, err := os.ReadFile(path)
-		if err == nil {
-			files[path] = string(data)
-		}
-	}
-	return files
-}
-
 func injectCodeGraphGuidanceForAgent(homeDir string, adapter agents.Adapter) (string, bool, error) {
 	promptPath := adapter.SystemPromptFile(homeDir)
 	if strings.TrimSpace(promptPath) == "" {

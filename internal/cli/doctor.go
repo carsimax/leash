@@ -389,7 +389,16 @@ func checkStateJSON(homeDir string) CheckResult {
 		}
 	}
 
-	if len(s.InstalledAgents) == 0 {
+	// Retired or unrecognized agent IDs written by older versions are ignored
+	// (S7): only agents this version manages are checked or reported.
+	var installed []string
+	for _, agentID := range s.InstalledAgents {
+		if _, err := agentConfigDir(homeDir, agentID); err == nil {
+			installed = append(installed, agentID)
+		}
+	}
+
+	if len(installed) == 0 {
 		return CheckResult{
 			Name:   id,
 			Status: CheckStatusWarn,
@@ -400,13 +409,8 @@ func checkStateJSON(homeDir string) CheckResult {
 
 	var missing []string
 	var dangling []string
-	var unknown []string
-	for _, agentID := range s.InstalledAgents {
-		dir, err := agentConfigDir(homeDir, agentID)
-		if err != nil {
-			unknown = append(unknown, agentID)
-			continue
-		}
+	for _, agentID := range installed {
+		dir, _ := agentConfigDir(homeDir, agentID)
 		if dir != "" {
 			info, lstatErr := os.Lstat(dir)
 			if os.IsNotExist(lstatErr) {
@@ -451,20 +455,7 @@ func checkStateJSON(homeDir string) CheckResult {
 		if len(missing) > 0 {
 			detail += "; genuinely absent config dirs: " + strings.Join(missing, ", ")
 		}
-		if len(unknown) > 0 {
-			detail += "; unrecognized agent IDs: " + strings.Join(unknown, ", ")
-		}
 		return CheckResult{Name: id, Status: CheckStatusWarn, Detail: detail}
-	}
-
-	if len(unknown) > 0 {
-		detail := fmt.Sprintf("state lists unrecognized agent IDs: %s; inspect or repair the state file, then re-run 'gentle-ai doctor'", strings.Join(unknown, ", "))
-		result := CheckResult{Name: id, Status: CheckStatusWarn, Detail: detail}
-		if len(missing) > 0 {
-			result.Detail += "; config dirs are missing: " + strings.Join(missing, ", ")
-			result.Remedy = doctor.NewRemedy(doctor.RemedySync, "Run 'gentle-ai sync' to restore missing config files")
-		}
-		return result
 	}
 
 	if len(missing) > 0 {
@@ -479,7 +470,7 @@ func checkStateJSON(homeDir string) CheckResult {
 	return CheckResult{
 		Name:   id,
 		Status: CheckStatusPass,
-		Detail: fmt.Sprintf("state file OK — %d agent(s) installed: %s", len(s.InstalledAgents), strings.Join(s.InstalledAgents, ", ")),
+		Detail: fmt.Sprintf("state file OK — %d agent(s) installed: %s", len(installed), strings.Join(installed, ", ")),
 	}
 }
 
@@ -522,9 +513,7 @@ func danglingAncestor(homeDir, path string) (string, error) {
 }
 
 // agentConfigDir uses the same adapter paths as installation and sync. An
-// empty path means a known detection-only agent, not an unrecognized ID. For
-// adapters with several known roots, the first one present wins so a host
-// that predates the preferred root is not reported as missing.
+// empty path means a known detection-only agent, not an unrecognized ID.
 func agentConfigDir(homeDir, agentID string) (string, error) {
 	adapter, err := agents.NewAdapter(model.AgentID(agentID))
 	if err != nil {

@@ -89,7 +89,7 @@ func SupportFilePaths(homeDir string, adapter agents.Adapter, skillIDs []model.S
 }
 
 // injectSupportFiles writes the shared references for one runtime, binding the runtime identity the shared review contract states.
-func injectSupportFiles(homeDir string, adapter agents.Adapter, skillDir string, skillIDs []model.SkillID) (InjectionResult, error) {
+func injectSupportFiles(adapter agents.Adapter, skillDir string, skillIDs []model.SkillID) (InjectionResult, error) {
 	result, err := injectSharedReferences(skillDir, string(adapter.Agent()), filemerge.WriteFileAtomic)
 	if err != nil {
 		return InjectionResult{}, err

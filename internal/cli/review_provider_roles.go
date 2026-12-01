@@ -29,29 +29,6 @@ const maxInconclusiveTargetedValidations = 3
 
 type reviewProviderRole = reviewerprovider.Role
 
-func reviewProviderRoleTaskRequest(ctx context.Context, repo, storeDir string, state reviewtransaction.CompactState, revision string, role reviewProviderRole) (reviewerprovider.Invocation, error) {
-	switch role {
-	case reviewerprovider.RoleRefuter:
-		request, err := reviewProviderNewRefuterRequest(ctx, repo, storeDir, state, revision)
-		if err != nil {
-			return reviewerprovider.Invocation{}, err
-		}
-		return request.Invocation, nil
-	case reviewerprovider.RoleTargetedValidator:
-		correction, err := reviewProviderTargetedValidatorCorrection(ctx, repo, state)
-		if err != nil {
-			return reviewerprovider.Invocation{}, err
-		}
-		request, err := reviewProviderNewTargetedValidatorRequest(ctx, repo, state, revision, correction)
-		if err != nil {
-			return reviewerprovider.Invocation{}, err
-		}
-		return request.Invocation, nil
-	default:
-		return reviewerprovider.Invocation{}, fmt.Errorf("unsupported provider role task %q", role) // refusal:by-design world-action: only compiled provider roles may be invoked
-	}
-}
-
 type reviewProviderRefuterRequest struct {
 	Schema           string                           `json:"schema"`
 	RequestHash      string                           `json:"request_hash"`

@@ -681,7 +681,6 @@ func NewModel(detection system.DetectionResult, version string, installState ...
 		Components:             components,
 		ClaudeModelAssignments: installStateClaudeAssignments(s.ClaudeModelAssignments),
 		ClaudePhaseAssignments: installStateClaudePhaseAssignments(s.ClaudePhaseAssignments),
-		ModelAssignments:       installStateModelAssignments(s.ModelAssignments),
 	}
 
 	return Model{
@@ -744,21 +743,6 @@ func claudePhaseAssignmentsToLegacy(assignments map[string]model.ClaudePhaseAssi
 	for phase, assignment := range assignments {
 		if assignment.Model.Valid() {
 			out[phase] = assignment.Model
-		}
-	}
-	return out
-}
-
-func installStateModelAssignments(assignments map[string]state.ModelAssignmentState) map[string]model.ModelAssignment {
-	if len(assignments) == 0 {
-		return nil
-	}
-	out := make(map[string]model.ModelAssignment, len(assignments))
-	for phase, assignment := range assignments {
-		out[phase] = model.ModelAssignment{
-			ProviderID: assignment.ProviderID,
-			ModelID:    assignment.ModelID,
-			Effort:     assignment.Effort,
 		}
 	}
 	return out
@@ -3018,7 +3002,7 @@ func (m Model) goBack(cmd *tea.Cmd) Model {
 			return m
 		}
 		if prev, ok := m.pickerPreviousScreen(); ok {
-			// No OpenCode; step back through the picker slice.
+			// Step back through the picker slice.
 			m.applyPickerEntry(prev)
 			return m
 		}

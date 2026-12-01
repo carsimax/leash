@@ -39,10 +39,6 @@ func nativeCompatibility(id model.AgentID, target string) codeGraphCompatibility
 	return codeGraphCompatibility{Agent: id, Strategy: codeGraphNative, Target: target, OwnedPaths: codeGraphOwnedPaths, Postcondition: codeGraphPostcondition}
 }
 
-func excludedCompatibility(id model.AgentID) codeGraphCompatibility {
-	return codeGraphCompatibility{Agent: id, Strategy: codeGraphExcluded}
-}
-
 func codeGraphCompatibilityFor(id model.AgentID) (codeGraphCompatibility, bool) {
 	compatibility, ok := codeGraphCompatibilityTable[id]
 	return compatibility, ok

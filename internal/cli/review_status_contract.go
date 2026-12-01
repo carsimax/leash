@@ -1180,18 +1180,11 @@ func (transition ReviewNextTransition) Validate() error {
 				return errors.New("non-reviewer collection transition contains frozen reviewer context")
 			}
 			if input.CaptureOperation == reviewCaptureRefuterCaptureOperation || input.CaptureOperation == reviewCaptureValidationCaptureOperation {
-				// Two forms share these capture operations. The compiled
-				// --execute form is a self-contained executable vector:
-				// exactly the binding arguments plus --agent and
+				// The compiled --execute form is a self-contained executable
+				// vector: exactly the binding arguments plus --agent and
 				// --execute=true, with no submission descriptor -- Go
 				// materializes the role request, runs its own compiled
-				// adapter in process, and admits the raw bytes. The pi
-				// host-relay form carries the same binding arguments plus
-				// --agent and --materialize=true as a read-only prelude, and
-				// its submission descriptor -- the same binding tokens with
-				// the raw provider result substituted into --input -- is what
-				// actually advances authority; Go never spawns anything for
-				// this role (#4611).
+				// adapter in process, and admits the raw bytes (#4611).
 				providerRuntime := model.AgentID(arguments["agent"])
 				argumentCount, schema := 6, reviewRefuterSchemaID
 				if input.CaptureOperation == reviewCaptureValidationCaptureOperation {
@@ -1201,7 +1194,7 @@ func (transition ReviewNextTransition) Validate() error {
 				// it: a hostile envelope with a truncated (or empty) argument
 				// vector must produce this refusal, never a panic.
 				if len(input.Arguments) != argumentCount || len(arguments) != argumentCount {
-					return errors.New("provider role capture transition lacks an exact host-relay binding") // refusal:by-design world-action: only a provider code fix can make the rendered transition advance authority
+					return errors.New("provider role capture transition lacks an exact execute binding") // refusal:by-design world-action: only a provider code fix can make the rendered transition advance authority
 				}
 				if input.CaptureOperation == reviewCaptureValidationCaptureOperation &&
 					(input.ValidationRequest == nil || arguments["request-hash"] != input.ValidationRequest.RequestHash) {
@@ -1210,15 +1203,15 @@ func (transition ReviewNextTransition) Validate() error {
 				if input.Schema != schema ||
 					strings.TrimSpace(arguments["lineage"]) == "" || !validReviewCapabilitySHA256(arguments["expected-revision"]) ||
 					!validReviewCapabilitySHA256(arguments["target"]) || reviewtransaction.ValidateReviewRepositoryContextHandle(arguments["repository-context"]) != nil {
-					return errors.New("provider role capture transition lacks an exact host-relay binding") // refusal:by-design world-action: only a provider code fix can make the rendered transition advance authority
+					return errors.New("provider role capture transition lacks an exact execute binding") // refusal:by-design world-action: only a provider code fix can make the rendered transition advance authority
 				}
 				switch {
 				case reviewProviderCaptureRuntime(providerRuntime):
 					if arguments["execute"] != "true" || input.Submission != nil {
-						return errors.New("provider role capture transition lacks an exact host-relay binding") // refusal:by-design world-action: only a provider code fix can make the rendered transition advance authority
+						return errors.New("provider role capture transition lacks an exact execute binding") // refusal:by-design world-action: only a provider code fix can make the rendered transition advance authority
 					}
 				default:
-					return errors.New("provider role capture transition lacks an exact host-relay binding") // refusal:by-design world-action: only a provider code fix can make the rendered transition advance authority
+					return errors.New("provider role capture transition lacks an exact execute binding") // refusal:by-design world-action: only a provider code fix can make the rendered transition advance authority
 				}
 			}
 			if input.CaptureOperation == reviewCaptureCorrectionPlanOperation &&
@@ -1234,8 +1227,8 @@ func (transition ReviewNextTransition) Validate() error {
 			if input.ValidationRequest != nil {
 				request := input.ValidationRequest
 				externalForm := input.CaptureOperation == "external.run_targeted_validation" && input.Schema == reviewtransaction.TargetedValidationRequestSchema
-				hostRelayForm := input.CaptureOperation == reviewCaptureValidationCaptureOperation
-				if !externalForm && !hostRelayForm ||
+				validationCapture := input.CaptureOperation == reviewCaptureValidationCaptureOperation
+				if !externalForm && !validationCapture ||
 					arguments["lineage"] != request.LineageID || arguments["expected-revision"] != request.ExpectedRevision ||
 					arguments["target"] != request.CorrectionTargetIdentity || reviewtransaction.ValidateTargetedValidationRequest(*request) != nil {
 					return errors.New("targeted validation transition request is invalid")

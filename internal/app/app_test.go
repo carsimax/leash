@@ -1042,9 +1042,6 @@ func TestLoadPersistedAssignmentsPopulatesEmptySelection(t *testing.T) {
 			"orchestrator": "opus",
 			"sdd-apply":    "sonnet",
 		},
-		ModelAssignments: map[string]state.ModelAssignmentState{
-			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
-		},
 	})
 	if err != nil {
 		t.Fatalf("state.Write: %v", err)
@@ -1059,10 +1056,6 @@ func TestLoadPersistedAssignmentsPopulatesEmptySelection(t *testing.T) {
 	if got := selection.ClaudeModelAssignments["sdd-apply"]; got != "sonnet" {
 		t.Errorf("ClaudeModelAssignments[sdd-apply] = %q, want %q", got, "sonnet")
 	}
-	ma := selection.ModelAssignments["sdd-init"]
-	if ma.ProviderID != "anthropic" || ma.ModelID != "claude-sonnet-4" {
-		t.Errorf("ModelAssignments[sdd-init] = %+v, want anthropic/claude-sonnet-4", ma)
-	}
 }
 
 // TestLoadPersistedAssignmentsDoesNotOverrideExisting verifies that when the
@@ -1074,9 +1067,6 @@ func TestLoadPersistedAssignmentsDoesNotOverrideExisting(t *testing.T) {
 	// Seed state with "old" assignments.
 	err := state.Write(home, state.InstallState{
 		ClaudeModelAssignments: map[string]string{"sdd-apply": "haiku"},
-		ModelAssignments: map[string]state.ModelAssignmentState{
-			"sdd-init": {ProviderID: "google", ModelID: "gemini-pro"},
-		},
 	})
 	if err != nil {
 		t.Fatalf("state.Write: %v", err)
@@ -1087,19 +1077,12 @@ func TestLoadPersistedAssignmentsDoesNotOverrideExisting(t *testing.T) {
 		ClaudeModelAssignments: map[string]model.ClaudeModelAlias{
 			"sdd-apply": "opus",
 		},
-		ModelAssignments: map[string]model.ModelAssignment{
-			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
-		},
 	}
 	loadPersistedAssignments(home, &selection)
 
 	// Existing values must be preserved, NOT overwritten.
 	if got := selection.ClaudeModelAssignments["sdd-apply"]; got != "opus" {
 		t.Errorf("ClaudeModelAssignments[sdd-apply] = %q, want %q (should not be overwritten)", got, "opus")
-	}
-	ma := selection.ModelAssignments["sdd-init"]
-	if ma.ProviderID != "anthropic" {
-		t.Errorf("ModelAssignments[sdd-init].ProviderID = %q, want %q (should not be overwritten)", ma.ProviderID, "anthropic")
 	}
 }
 
@@ -1147,16 +1130,12 @@ func TestPersistAssignmentsClearsNonPhaseAssignmentMaps(t *testing.T) {
 		ClaudeModelAssignments: map[string]string{
 			"sdd-apply": "sonnet",
 		},
-		ModelAssignments: map[string]state.ModelAssignmentState{
-			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4"},
-		},
 	}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
 
 	persistAssignments(home, model.Selection{
 		ClaudeModelAssignments: map[string]model.ClaudeModelAlias{},
-		ModelAssignments:       map[string]model.ModelAssignment{},
 	})
 
 	got, err := state.Read(home)
@@ -1165,9 +1144,6 @@ func TestPersistAssignmentsClearsNonPhaseAssignmentMaps(t *testing.T) {
 	}
 	if got.ClaudeModelAssignments != nil {
 		t.Fatalf("ClaudeModelAssignments = %#v, want nil", got.ClaudeModelAssignments)
-	}
-	if got.ModelAssignments != nil {
-		t.Fatalf("ModelAssignments = %#v, want nil", got.ModelAssignments)
 	}
 	if len(got.InstalledAgents) != 4 {
 		t.Fatalf("InstalledAgents = %#v, want preserved agents", got.InstalledAgents)
@@ -1273,43 +1249,6 @@ func TestPersistAssignmentsNoOpWhenEmpty(t *testing.T) {
 	infoAfter, _ := os.Stat(statePath)
 	if infoAfter.ModTime() != infoBefore.ModTime() {
 		t.Errorf("persistAssignments() modified state.json when selection had no assignments")
-	}
-}
-
-// TestModelAssignmentsToStateWiresEffort verifies that modelAssignmentsToState
-// includes the Effort field in the serialisable output.
-func TestModelAssignmentsToStateWiresEffort(t *testing.T) {
-	input := map[string]model.ModelAssignment{
-		"sdd-apply": {ProviderID: "anthropic", ModelID: "claude-opus-4", Effort: "medium"},
-	}
-	got := modelAssignmentsToState(input)
-	s := got["sdd-apply"]
-	if s.Effort != "medium" {
-		t.Errorf("modelAssignmentsToState Effort = %q, want %q", s.Effort, "medium")
-	}
-}
-
-// TestLoadPersistedAssignmentsWiresEffort verifies that loadPersistedAssignments
-// populates the Effort field on the model.ModelAssignment when Effort is stored
-// in state.json.
-func TestLoadPersistedAssignmentsWiresEffort(t *testing.T) {
-	home := t.TempDir()
-
-	err := state.Write(home, state.InstallState{
-		ModelAssignments: map[string]state.ModelAssignmentState{
-			"sdd-apply": {ProviderID: "anthropic", ModelID: "claude-opus-4", Effort: "medium"},
-		},
-	})
-	if err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
-
-	sel := model.Selection{}
-	loadPersistedAssignments(home, &sel)
-
-	a := sel.ModelAssignments["sdd-apply"]
-	if a.Effort != "medium" {
-		t.Errorf("loadPersistedAssignments Effort = %q, want %q", a.Effort, "medium")
 	}
 }
 

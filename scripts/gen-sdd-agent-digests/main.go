@@ -6,8 +6,8 @@
 //
 // It also writes the asset registry (see assets.go): every retired SDD skill, slash
 // command render, proven against the golden renders,
-// plus Codex's SDD profiles and Claude Code's lazy SDD
-// workflow, proven by replaying each release's own writer (see replay.go).
+// plus Claude Code's lazy SDD workflow, proven by replaying each release's
+// own writer (see replay.go).
 //
 // SDD was retired in v4.0.0, so the release set is closed at that tag and
 // later releases never change the registry. Fetch tags first:
@@ -128,7 +128,7 @@ func main() {
 	for _, tag := range tags {
 		templates := map[string]string{}
 		files := map[string]string{}
-		for _, line := range strings.Split(git("ls-tree", "-r", tag, "--", "internal/assets", goldenDir, sddInjectFile, sddCommandsFile, codexProfilesFile, claudeModelFile), "\n") {
+		for _, line := range strings.Split(git("ls-tree", "-r", tag, "--", "internal/assets", goldenDir, sddInjectFile, sddCommandsFile, claudeModelFile), "\n") {
 			fields := strings.Fields(line)
 			if len(fields) != 4 || fields[1] != "blob" {
 				continue

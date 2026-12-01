@@ -68,9 +68,6 @@ func advertisesReviewTransport(t *testing.T, agent model.AgentID) bool {
 
 func TestRenderExplicitOrchestratorsIgnoreModelCapability(t *testing.T) {
 	for _, agent := range orchestratorRuntimes(t) {
-		if orchestratorAsset(agent) == "generic/orchestrator.md" {
-			continue
-		}
 		t.Run(string(agent), func(t *testing.T) {
 			want, err := RenderOrchestratorWithSource(agent, nil)
 			if err != nil {
