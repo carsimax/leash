@@ -141,8 +141,8 @@ const engramCoreTagPattern = `^v[0-9]+\.[0-9]+\.[0-9]+$`
 // fails if checksums.txt is unavailable, if the archive is not listed, or if
 // the digest does not match.
 //
-// This is the non-brew installation method for Linux and Windows.
-// On macOS, brew handles engram transitively and this should not be called.
+// This is the installation method on every platform, macOS included: the
+// darwin release archives are verified against checksums.txt like the rest.
 func DownloadLatestBinary(profile system.PlatformProfile, isBeta bool) (string, error) {
 	// Beta channel: install from HEAD via go install rather than a release archive.
 	// This mirrors the installBetaEngramFromMain path used at install time.

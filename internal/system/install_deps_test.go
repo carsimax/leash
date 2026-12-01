@@ -6,14 +6,6 @@ import (
 	"testing"
 )
 
-func TestInstallHintGitDarwin(t *testing.T) {
-	profile := PlatformProfile{OS: "darwin", PackageManager: "brew"}
-	hint := installHintGit(profile)
-	if hint != "brew install git" {
-		t.Fatalf("installHintGit(darwin) = %q", hint)
-	}
-}
-
 func TestInstallHintGitUbuntu(t *testing.T) {
 	profile := PlatformProfile{OS: "linux", PackageManager: "apt", LinuxDistro: "ubuntu"}
 	hint := installHintGit(profile)
@@ -35,14 +27,6 @@ func TestInstallHintGitSilverblue(t *testing.T) {
 	hint := installHintGit(profile)
 	if hint != "rpm-ostree install -y --apply-live git" {
 		t.Fatalf("installHintGit(silverblue) = %q, want %q", hint, "rpm-ostree install -y --apply-live git")
-	}
-}
-
-func TestInstallHintNodeDarwin(t *testing.T) {
-	profile := PlatformProfile{OS: "darwin", PackageManager: "brew"}
-	hint := installHintNode(profile)
-	if hint != "brew install node" {
-		t.Fatalf("installHintNode(darwin) = %q", hint)
 	}
 }
 
@@ -100,37 +84,11 @@ func TestInstallHintsSilverblueAllDeps(t *testing.T) {
 	}
 }
 
-func TestInstallHintBrew(t *testing.T) {
-	hint := installHintBrew()
-	if !strings.Contains(hint, "Homebrew") {
-		t.Fatalf("installHintBrew() = %q, want Homebrew URL", hint)
-	}
-}
-
-func TestInstallHintGoDarwin(t *testing.T) {
-	profile := PlatformProfile{OS: "darwin", PackageManager: "brew"}
-	hint := installHintGo(profile)
-	if hint != "brew install go" {
-		t.Fatalf("installHintGo(darwin) = %q", hint)
-	}
-}
-
 func TestInstallHintGoUbuntu(t *testing.T) {
 	profile := PlatformProfile{OS: "linux", PackageManager: "apt", LinuxDistro: "ubuntu"}
 	hint := installHintGo(profile)
 	if !strings.Contains(hint, "apt-get install") {
 		t.Fatalf("installHintGo(ubuntu) = %q", hint)
-	}
-}
-
-func TestInstallCommandsForDepGitDarwin(t *testing.T) {
-	profile := PlatformProfile{OS: "darwin", PackageManager: "brew"}
-	cmds := InstallCommandsForDep("git", profile)
-	if len(cmds) != 1 {
-		t.Fatalf("git darwin commands = %d, want 1", len(cmds))
-	}
-	if cmds[0][0] != "brew" || cmds[0][1] != "install" || cmds[0][2] != "git" {
-		t.Fatalf("git darwin command = %v", cmds[0])
 	}
 }
 
@@ -168,31 +126,15 @@ func TestInstallCommandsForDepNodeFedoraHasTwoSteps(t *testing.T) {
 }
 
 func TestInstallCommandsForDepNpmReturnsNil(t *testing.T) {
-	profile := PlatformProfile{OS: "darwin", PackageManager: "brew"}
+	profile := PlatformProfile{OS: "darwin"}
 	cmds := InstallCommandsForDep("npm", profile)
 	if cmds != nil {
 		t.Fatalf("npm commands = %v, want nil (comes with node)", cmds)
 	}
 }
 
-func TestInstallCommandsForDepBrewOnLinuxReturnsNil(t *testing.T) {
-	profile := PlatformProfile{OS: "linux", PackageManager: "apt"}
-	cmds := InstallCommandsForDep("brew", profile)
-	if cmds != nil {
-		t.Fatalf("brew on linux = %v, want nil", cmds)
-	}
-}
-
-func TestInstallCommandsForDepBrewOnDarwin(t *testing.T) {
-	profile := PlatformProfile{OS: "darwin", PackageManager: "brew"}
-	cmds := InstallCommandsForDep("brew", profile)
-	if len(cmds) != 1 {
-		t.Fatalf("brew darwin commands = %d, want 1", len(cmds))
-	}
-}
-
 func TestInstallCommandsForDepUnknownReturnsNil(t *testing.T) {
-	profile := PlatformProfile{OS: "darwin", PackageManager: "brew"}
+	profile := PlatformProfile{OS: "darwin"}
 	cmds := InstallCommandsForDep("unknown_tool", profile)
 	if cmds != nil {
 		t.Fatalf("unknown tool commands = %v, want nil", cmds)
@@ -257,14 +199,14 @@ func TestFormatMissingDepsMessageAllPresent(t *testing.T) {
 func TestFormatMissingDepsMessageWithMissing(t *testing.T) {
 	report := DependencyReport{
 		Dependencies: []Dependency{
-			{Name: "node", Required: true, Installed: false, InstallHint: "brew install node"},
+			{Name: "node", Required: true, Installed: false, InstallHint: "install node from https://nodejs.org/"},
 		},
 		AllPresent:      false,
 		MissingRequired: []string{"node"},
 	}
 
 	msg := FormatMissingDepsMessage(report)
-	if !strings.Contains(msg, "node") || !strings.Contains(msg, "brew install node") {
+	if !strings.Contains(msg, "node") || !strings.Contains(msg, "https://nodejs.org/") {
 		t.Fatalf("missing deps message = %q", msg)
 	}
 }
@@ -331,17 +273,8 @@ func TestInstallCommandsForDepCurlWindowsReturnsNil(t *testing.T) {
 	}
 }
 
-func TestInstallCommandsForDepBrewOnWindowsReturnsNil(t *testing.T) {
-	profile := PlatformProfile{OS: "windows", PackageManager: "winget"}
-	cmds := InstallCommandsForDep("brew", profile)
-	if cmds != nil {
-		t.Fatalf("brew on windows = %v, want nil", cmds)
-	}
-}
-
 func TestInstallCommandsFullMatrix(t *testing.T) {
 	profiles := []PlatformProfile{
-		{OS: "darwin", PackageManager: "brew"},
 		{OS: "linux", PackageManager: "apt", LinuxDistro: "ubuntu"},
 		{OS: "linux", PackageManager: "pacman", LinuxDistro: "arch"},
 		{OS: "linux", PackageManager: "dnf", LinuxDistro: LinuxDistroFedora},

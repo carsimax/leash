@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -19,18 +18,13 @@ var cmdLookPath = exec.LookPath
 var osStat = os.Stat
 var osGetenv = os.Getenv
 
-// cmdBrewHelpTrust probes capability without changing Homebrew's trust state.
-var cmdBrewHelpTrust = func(brew string) error {
-	return exec.Command(brew, "help", "trust").Run()
-}
-
 var cmdGoVersion = func() ([]byte, error) {
 	return exec.Command("go", "version").Output()
 }
 
 // CommandSequence represents an ordered list of commands to run in sequence.
-// Each inner slice is a single command with its arguments (e.g., ["brew", "install", "engram"]).
-// Multi-step installs (e.g., tap + install) are expressed as multiple entries.
+// Each inner slice is a single command with its arguments (e.g., ["git", "clone", "..."]).
+// Multi-step installs (e.g., fetch + install.sh) are expressed as multiple entries.
 type CommandSequence = [][]string
 
 type Resolver interface {
@@ -129,8 +123,6 @@ func (profileResolver) ResolveDependencyInstall(profile system.PlatformProfile, 
 	}
 
 	switch profile.PackageManager {
-	case "brew":
-		return CommandSequence{{"brew", "install", dependency}}, nil
 	case "apt":
 		return CommandSequence{{"sudo", "apt-get", "install", "-y", dependency}}, nil
 	case "pacman":
@@ -152,12 +144,9 @@ func (profileResolver) ResolveDependencyInstall(profile system.PlatformProfile, 
 }
 
 // resolveGGAInstall returns the correct install command sequence for GGA per platform.
-// - Homebrew: tap + scoped formula trust (when supported) + reinstall
-// - linux: git clone + install.sh (GGA is a pure Bash project, NOT a Go module)
+// - linux and darwin: git clone + install.sh (GGA is a pure Bash project, NOT a Go module)
 func resolveGGAInstall(profile system.PlatformProfile) (CommandSequence, error) {
 	switch profile.PackageManager {
-	case "brew":
-		return resolveHomebrewComponentInstall("gga", "reinstall"), nil
 	case "winget":
 		// On Windows, use Git Bash explicitly to avoid bare "bash" resolving to
 		// C:\Windows\System32\bash.exe (WSL), which cannot run the script.
@@ -174,8 +163,9 @@ func resolveGGAInstall(profile system.PlatformProfile) (CommandSequence, error) 
 		// Linux install is git clone + install.sh and never touches the
 		// manager, so re-enumerating managers would silently narrow the
 		// probe's list (issue #2499). The gate keeps a probe-rejected Linux
-		// profile (empty PackageManager) on the unsupported arm.
-		if profile.OS == "linux" && profile.PackageManager != "" {
+		// profile (empty PackageManager) on the unsupported arm. macOS has no
+		// manager and uses the same script, which installs without sudo.
+		if (profile.OS == "linux" && profile.PackageManager != "") || profile.OS == "darwin" {
 			const tmpDir = "/tmp/gentleman-guardian-angel"
 			tagRef := "refs/tags/v" + versions.GGAVersion
 			return CommandSequence{
@@ -192,32 +182,6 @@ func resolveGGAInstall(profile system.PlatformProfile) (CommandSequence, error) 
 			profile.OS, profile.LinuxDistro, profile.PackageManager,
 		)
 	}
-}
-
-// resolveHomebrewExecutable mirrors the CLI runner fallback so the capability
-// probe can find Homebrew even when the inherited PATH omits its standard prefix.
-func resolveHomebrewExecutable() string {
-	if path, err := cmdLookPath("brew"); err == nil {
-		return path
-	}
-	for _, binDir := range []string{"/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin"} {
-		path := filepath.Join(binDir, "brew")
-		info, err := osStat(path)
-		if err == nil && info.Mode().IsRegular() && (runtime.GOOS == "windows" || info.Mode().Perm()&0o111 != 0) {
-			return path
-		}
-	}
-	return "brew"
-}
-
-// resolveHomebrewComponentInstall trusts only the selected formula, never the
-// whole tap. Older Homebrew versions without `trust` keep their existing flow.
-func resolveHomebrewComponentInstall(formula, action string) CommandSequence {
-	commands := CommandSequence{{"brew", "tap", "Gentleman-Programming/homebrew-tap"}}
-	if cmdBrewHelpTrust(resolveHomebrewExecutable()) == nil {
-		commands = append(commands, []string{"brew", "trust", "--formula", "gentleman-programming/tap/" + formula})
-	}
-	return append(commands, []string{"brew", action, formula})
 }
 
 func bashScriptPath(profile system.PlatformProfile, path string) string {
@@ -277,7 +241,6 @@ func gitBashPath() string {
 
 // validateGoForModuleInstall checks that Go ≥1.24 is installed and GO111MODULE is not
 // disabled before attempting `go install`. Returns an actionable error if any check fails.
-// MUST NOT be called for brew-based installs (brew manages Go transitively).
 func validateGoForModuleInstall(profile system.PlatformProfile) error {
 	if _, err := cmdLookPath("go"); err != nil {
 		return fmt.Errorf(
@@ -320,21 +283,14 @@ func validateGoForModuleInstall(profile system.PlatformProfile) error {
 }
 
 // resolveEngramInstall returns the correct install command sequence for Engram per platform.
-// - Homebrew: tap + scoped formula trust (when supported) + install
-// - linux/windows: returns an error — callers must use engram.DownloadLatestBinary() instead.
+// Every platform returns an error — callers must use engram.DownloadLatestBinary() instead.
 //
 // The go install method has been removed because it required Go 1.24+ which most
 // users on Linux/Windows don't have. Pre-built binaries are available at:
 // https://github.com/Gentleman-Programming/engram/releases
 func resolveEngramInstall(profile system.PlatformProfile) (CommandSequence, error) {
-	switch profile.PackageManager {
-	case "brew":
-		// macOS (or Linux with Homebrew): brew manages Go transitively — no preflight needed.
-		return resolveHomebrewComponentInstall("engram", "install"), nil
-	default:
-		return nil, fmt.Errorf(
-			"engram on %q/%q uses direct binary download — use engram.DownloadLatestBinary() instead of CommandSequence",
-			profile.OS, profile.PackageManager,
-		)
-	}
+	return nil, fmt.Errorf(
+		"engram on %q/%q uses direct binary download — use engram.DownloadLatestBinary() instead of CommandSequence",
+		profile.OS, profile.PackageManager,
+	)
 }

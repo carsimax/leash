@@ -39,7 +39,7 @@ The installer detects the platform automatically at runtime — there is no flag
 
 | Platform | Package manager | Example install command |
 |---|---|---|
-| macOS | `brew` | `brew install --cask claude-code` |
+| macOS | none (hints only) | `npm install -g @anthropic-ai/claude-code` |
 | Ubuntu/Debian | `apt` | `sudo npm install -g @anthropic-ai/claude-code` |
 | Arch | `pacman` | `sudo npm install -g @anthropic-ai/claude-code` |
 | Fedora/RHEL family | `dnf` | `sudo npm install -g @anthropic-ai/claude-code` |

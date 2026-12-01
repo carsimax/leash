@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -1261,8 +1260,8 @@ func (m Model) View() string {
 	case ScreenComplete:
 		return screens.RenderComplete(screens.CompletePayload{
 			ConfiguredAgents:    len(m.Selection.Agents),
-			InstalledComponents: installedComponentCount(m.Selection.Components, m.Execution.DeferredComponents),
-			GGAInstalled:        hasSelectedComponent(m.Selection.Components, model.ComponentGGA) && !slices.Contains(m.Execution.DeferredComponents, model.ComponentGGA),
+			InstalledComponents: len(m.Selection.Components),
+			GGAInstalled:        hasSelectedComponent(m.Selection.Components, model.ComponentGGA),
 			FailedSteps:         extractFailedSteps(m.Execution),
 			RollbackPerformed:   len(m.Execution.Rollback.Steps) > 0,
 			RollbackComplete:    m.Execution.Rollback.Success,
@@ -2670,10 +2669,7 @@ func (m Model) startUninstall() tea.Cmd {
 			if execErr != nil {
 				return UninstallDoneMsg{Result: result, Err: fmt.Errorf("uninstall succeeded but failed to locate binary: %w", execErr)}
 			}
-			if isHomebrewManagedBinary(execPath) {
-				result.ManualActions = append(result.ManualActions,
-					"Homebrew-managed install detected. Run 'brew uninstall gentle-ai' to remove the executable cleanly.")
-			} else if removeErr := osRemoveFn(execPath); removeErr != nil {
+			if removeErr := osRemoveFn(execPath); removeErr != nil {
 				return UninstallDoneMsg{Result: result, Err: fmt.Errorf("uninstall succeeded but failed to remove binary at %q: %w", execPath, removeErr)}
 			}
 		}
@@ -3174,16 +3170,6 @@ func (m Model) optionCount() int {
 	}
 }
 
-func isHomebrewManagedBinary(execPath string) bool {
-	path := filepath.ToSlash(filepath.Clean(execPath))
-	if strings.Contains(path, "/Cellar/") {
-		return true
-	}
-	return strings.HasPrefix(path, "/opt/homebrew/") ||
-		strings.HasPrefix(path, "/usr/local/Homebrew/") ||
-		strings.HasPrefix(path, "/home/linuxbrew/.linuxbrew/")
-}
-
 func setOSExecutableForTest(path string, err error) func() {
 	original := osExecutableFn
 	osExecutableFn = func() (string, error) {
@@ -3628,18 +3614,6 @@ func hasSelectedComponent(components []model.ComponentID, target model.Component
 		}
 	}
 	return false
-}
-
-// installedComponentCount counts the selected components whose install was not
-// deferred for a missing prerequisite.
-func installedComponentCount(selected, deferred []model.ComponentID) int {
-	count := 0
-	for _, c := range selected {
-		if !slices.Contains(deferred, c) {
-			count++
-		}
-	}
-	return count
 }
 
 func (m Model) shouldShowUninstallEngramScopeSelection() bool {

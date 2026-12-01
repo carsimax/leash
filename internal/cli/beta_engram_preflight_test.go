@@ -14,7 +14,7 @@ func TestBetaEngramPreflightStopsBeforeBackupAndApply(t *testing.T) {
 	original := cmdLookPath
 	t.Cleanup(func() { cmdLookPath = original })
 	profiles := []system.PlatformProfile{
-		{OS: "darwin", PackageManager: "brew", Supported: true},
+		{OS: "darwin", Supported: true},
 		{OS: "linux", PackageManager: "apt", Supported: true},
 		{OS: "windows", PackageManager: "winget", Supported: true},
 	}

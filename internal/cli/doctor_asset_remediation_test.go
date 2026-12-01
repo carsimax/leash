@@ -43,7 +43,7 @@ func TestRunDoctor_AssetVersionRemediation(t *testing.T) {
 	}
 	spaces := filepath.Join(home, "pinned build", "gentle-ai")
 	apostrophe := filepath.Join(home, "user's build", "gentle-ai")
-	other := filepath.Join(home, "homebrew", "gentle-ai")
+	other := filepath.Join(home, "other-prefix", "gentle-ai")
 	for _, tc := range []struct {
 		name, invoked, pathCopy, goos, want string
 		execErr                             error

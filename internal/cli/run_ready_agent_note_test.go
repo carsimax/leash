@@ -28,7 +28,7 @@ func TestWithPostInstallNotesNamesOnlyTheInstalledRunnableAgents(t *testing.T) {
 			report := verify.Report{Ready: true, FinalNote: verify.ReadyMessage}
 			resolved := planner.ResolvedPlan{Agents: tt.agents}
 
-			updated := withPostInstallNotes(report, resolved, false)
+			updated := withPostInstallNotes(report, resolved)
 			hasClaude := strings.Contains(updated.FinalNote, "`claude`")
 			if hasClaude != tt.wantClaude {
 				t.Fatalf("FinalNote names claude = %v, want %v: %q", hasClaude, tt.wantClaude, updated.FinalNote)
@@ -48,7 +48,7 @@ func TestWithPostInstallNotesDoesNotOverrideAnAlreadyCustomizedFinalNote(t *test
 	report := verify.Report{Ready: true, FinalNote: "You're ready."}
 	resolved := planner.ResolvedPlan{Agents: []model.AgentID{model.AgentClaudeCode}}
 
-	updated := withPostInstallNotes(report, resolved, false)
+	updated := withPostInstallNotes(report, resolved)
 	if updated.FinalNote != "You're ready." {
 		t.Fatalf("FinalNote changed unexpectedly: %q", updated.FinalNote)
 	}

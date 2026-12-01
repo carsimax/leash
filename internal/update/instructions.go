@@ -1,8 +1,6 @@
 package update
 
 import (
-	"fmt"
-
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
@@ -22,23 +20,25 @@ func updateHint(tool ToolInfo, profile system.PlatformProfile) string {
 	}
 }
 
-func updateHintForOwnership(tool ToolInfo, profile system.PlatformProfile, ownership HomebrewOwnership) string {
-	if profile.PackageManager == "brew" && ownership != HomebrewNone {
-		return fmt.Sprintf("brew upgrade --%s %s", ownership, tool.Name)
-	}
-	return updateHint(tool, profile)
-}
-
-func engramHint(profile system.PlatformProfile) string {
-	if profile.PackageManager == "brew" && homebrewPackageInstalled("engram") {
-		return "brew upgrade engram"
+func engramHint(_ system.PlatformProfile) string {
+	if hint := homebrewManagedHint("engram"); hint != "" {
+		return hint
 	}
 	return "gentle-ai upgrade (downloads pre-built binary)"
 }
 
-func ggaHint(profile system.PlatformProfile) string {
-	if profile.PackageManager == "brew" && homebrewPackageInstalled("gga") {
-		return "brew upgrade gga"
+func ggaHint(_ system.PlatformProfile) string {
+	if hint := homebrewManagedHint("gga"); hint != "" {
+		return hint
 	}
-	return "See https://github.com/Gentleman-Programming/gentleman-guardian-angel"
+	return "gentle-ai upgrade (git clone + install.sh), or see https://github.com/Gentleman-Programming/gentleman-guardian-angel"
+}
+
+// homebrewManagedHint returns the Homebrew warning when tool resolves to a
+// Homebrew-managed binary; gentle-ai neither upgrades it nor runs brew.
+func homebrewManagedHint(tool string) string {
+	if path, err := lookPath(tool); err == nil && system.IsHomebrewManagedPath(path) {
+		return system.HomebrewManagedWarning(tool)
+	}
+	return ""
 }

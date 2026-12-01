@@ -81,7 +81,7 @@ var (
 	// When set, it is called instead of the default filesystem check.
 	ggaAvailableCheck func(system.PlatformProfile) bool
 
-	// engramDownloadFn is the function used to download the engram binary on non-brew platforms.
+	// engramDownloadFn is the function used to download the engram binary on every platform.
 	// Package-level var for testability — tests can replace this to avoid real HTTP calls.
 	// Always uses the stable (release) path; beta channel at install time is handled
 	// separately via installBetaEngramFromMain.
@@ -224,9 +224,6 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	if result.Execution.Err != nil {
 		return result, fmt.Errorf("execute install pipeline: %w", result.Execution.Err)
 	}
-	if runtime.state.ggaInstallDeferred {
-		result.ManualActions = append(result.ManualActions, GGAHomebrewDeferredAction)
-	}
 	result.ManualActions = append(result.ManualActions, runtime.state.nativeReviewActions...)
 	result.ManualActions = append(result.ManualActions, runtime.state.retiredSDDActions...)
 	result.Verify = runPostApplyVerification(postApplyVerificationInput{
@@ -237,7 +234,7 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 		Resolved:     resolved,
 		State:        runtime.state,
 	})
-	result.Verify = withPostInstallNotes(result.Verify, resolved, runtime.state.ggaInstallDeferred)
+	result.Verify = withPostInstallNotes(result.Verify, resolved)
 	var verificationErr error
 	if !result.Verify.Ready {
 		verificationErr = fmt.Errorf("post-apply verification failed:\n%s", verify.RenderReport(result.Verify))
@@ -381,10 +378,10 @@ func mergeExplicitAgentInstallState(homeDir string, newState state.InstallState,
 	return merged, nil
 }
 
-func withPostInstallNotes(report verify.Report, resolved planner.ResolvedPlan, ggaInstallDeferred bool) verify.Report {
+func withPostInstallNotes(report verify.Report, resolved planner.ResolvedPlan) verify.Report {
 	report = withReadyAgentRunNote(report, resolved)
 	report = withFailedVerificationNote(report, resolved)
-	if hasComponent(resolved.OrderedComponents, model.ComponentGGA) && report.Ready && !ggaInstallDeferred {
+	if hasComponent(resolved.OrderedComponents, model.ComponentGGA) && report.Ready {
 		report.FinalNote = report.FinalNote + "\n\nGGA is now installed globally. To enable project hooks, run in each repo:\n- gga init\n- gga install"
 	}
 	report = withGoInstallPathNote(report, resolved)
@@ -458,14 +455,11 @@ func runnableAgentCommands(agentIDs []model.AgentID) []string {
 }
 
 // withGoInstallPathNote appends a PATH guidance note when engram was installed
-// on a non-brew platform (Linux/Windows). Since engram is now installed via
-// direct binary download to /usr/local/bin or ~/.local/bin, this note helps
+// on any platform. Since engram is installed via direct binary download to
+// /usr/local/bin or ~/.local/bin, this note helps
 // users who may need to add the install directory to their PATH.
 func withGoInstallPathNote(report verify.Report, resolved planner.ResolvedPlan) verify.Report {
 	if !hasComponent(resolved.OrderedComponents, model.ComponentEngram) {
-		return report
-	}
-	if resolved.PlatformDecision.PackageManager == "brew" {
 		return report
 	}
 	binDir := goInstallBinDir()
@@ -651,7 +645,6 @@ type runtimeState struct {
 	compatibilityTransaction compatibilityRefreshTransaction
 	ggaConfigCreationSkipped bool
 	ggaNotices               []string
-	ggaInstallDeferred       bool
 
 	// engramVersionResolved, engramVersion, and engramVersionErr cache the
 	// single `engram version` invocation performed by componentApplyStep.Run
@@ -672,30 +665,12 @@ func (s *runtimeState) recordGGAInjection(result gga.InjectionResult) {
 	}
 }
 
-func (s *runtimeState) recordGGAInstallDeferred() {
-	if s != nil {
-		s.ggaInstallDeferred = true
-	}
-}
-
 // ggaManualActions returns the completion actions owed by the GGA steps.
 func (s *runtimeState) ggaManualActions() []string {
 	if s == nil {
 		return nil
 	}
-	actions := append([]string(nil), s.ggaNotices...)
-	if s.ggaInstallDeferred {
-		actions = append(actions, GGAHomebrewDeferredAction)
-	}
-	return actions
-}
-
-// deferredComponents returns the components whose install was deferred.
-func (s *runtimeState) deferredComponents() []model.ComponentID {
-	if s == nil || !s.ggaInstallDeferred {
-		return nil
-	}
-	return []model.ComponentID{model.ComponentGGA}
+	return append([]string(nil), s.ggaNotices...)
 }
 
 func (s *runtimeState) skipsGGAConfigVerification(homeDir string, component model.ComponentID, path string) bool {
@@ -1443,7 +1418,7 @@ func resolveAdapters(agentIDs []model.AgentID) []agents.Adapter {
 }
 
 func shouldRefreshWindowsEngram(profile system.PlatformProfile, resolvedPath string, pathEntries []string) bool {
-	if profile.OS != "windows" || profile.PackageManager == "brew" || strings.TrimSpace(resolvedPath) == "" {
+	if profile.OS != "windows" || strings.TrimSpace(resolvedPath) == "" {
 		return false
 	}
 	return len(engramBinaryDirsOnPath(pathEntries, profile.OS)) > 1
@@ -1532,7 +1507,7 @@ func (s componentApplyStep) Run() error {
 		engramCommand := "engram"
 		var installErr error
 		if callerBinary, ok := engram.CallerBinary(); ok {
-			// A caller-supplied Engram is used as is: no brew, download, go
+			// A caller-supplied Engram is used as is: no download, go
 			// install or PATH change. RunPreparedInstall already checked it runs.
 			engramCommand = callerBinary
 		} else if betaEngramRequiresGo(s.channel, s.component) {
@@ -1543,21 +1518,8 @@ func (s componentApplyStep) Run() error {
 			engramCommand = binaryPath
 		} else if installedPath, found := resolveEngramInstalledPath(s.profile); !found {
 			// Engram not on PATH — install it.
-			if s.profile.PackageManager == "brew" {
-				// macOS (or Linux with Homebrew): use brew tap + brew install.
-				commands, err := engram.InstallCommand(s.profile)
-				if err != nil {
-					return fmt.Errorf("resolve install command for component %q: %w", s.component, err)
-				}
-				commands = withResolvedBrewCommand(commands)
-				installErr = runCommandSequence(commands)
-				if installErr == nil {
-					if installedPath, found := resolveEngramInstalledPath(s.profile); found {
-						engramCommand = installedPath
-					}
-				}
-			} else if binaryPath, err := engramDownloadFn(s.profile); err != nil {
-				// Linux / Windows: download the pre-built binary from GitHub Releases.
+			if binaryPath, err := engramDownloadFn(s.profile); err != nil {
+				// Download the pre-built binary from GitHub Releases (all platforms).
 				// No Go required — engram ships pre-built binaries.
 				installErr = fmt.Errorf("download engram binary: %w", err)
 			} else {
@@ -1602,6 +1564,7 @@ func (s componentApplyStep) Run() error {
 			}
 			fmt.Fprintf(os.Stderr, "WARNING: multiple engram.exe entries were found on PATH and %s resolved first. Refreshed managed Engram at %s and moved %s ahead of the stale entry in the user PATH.\n", installedPath, binaryPath, binDir)
 		} else {
+			warnIfHomebrewManaged("engram", installedPath)
 			engramCommand = installedPath
 		}
 		setupMode := engram.ParseSetupMode(os.Getenv(engram.SetupModeEnvVar))
@@ -1731,12 +1694,10 @@ func (s componentApplyStep) Run() error {
 		return nil
 	case model.ComponentGGA:
 		installGGA := !ggaAvailable(s.profile)
-		if installGGA && s.profile.PackageManager == "brew" && !homebrewAvailable() {
-			// Missing Homebrew is an optional prerequisite, not a failed install
-			// (#3018): record a manual action and still apply the GGA
-			// configuration below. A present Homebrew that fails still fails.
-			s.state.recordGGAInstallDeferred()
-			installGGA = false
+		if !installGGA {
+			if path, found := findGGAExecutable(s.profile); found {
+				warnIfHomebrewManaged("gga", path)
+			}
 		}
 		if installGGA {
 			// GGA not found on any known PATH — install it.
@@ -1749,7 +1710,7 @@ func (s componentApplyStep) Run() error {
 			if err != nil {
 				return fmt.Errorf("resolve install command for component %q: %w", s.component, err)
 			}
-			installErr := runCommandSequence(withResolvedBrewCommand(commands))
+			installErr := runCommandSequence(commands)
 			if installErr != nil {
 				if ggaAvailable(s.profile) {
 					// The GGA install script uses `set -e` and `read -p` for
@@ -1870,7 +1831,6 @@ func ExecuteTUIInstall(homeDir string, selection model.Selection, resolved plann
 	orchestrator := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy(), pipeline.WithFailurePolicy(pipeline.ContinueOnError), pipeline.WithProgressFunc(onProgress), pipeline.WithTerminalCleanup(runtime.state.cleanupRollbackSnapshot))
 	result := orchestrator.Execute(tuiInstallStagePlan(runtime))
 	result.ManualActions = append(result.ManualActions, runtime.state.ggaManualActions()...)
-	result.DeferredComponents = runtime.state.deferredComponents()
 	result.ManualActions = append(result.ManualActions, runtime.state.nativeReviewActions...)
 	result.ManualActions = append(result.ManualActions, runtime.state.retiredSDDActions...)
 	return result, orchestrator
@@ -1886,23 +1846,22 @@ func RenderInstallManualActions(result InstallResult) string {
 	return "\nManual actions required:\n- " + strings.Join(actions, "\n- ") + "\n"
 }
 
-// ResolveInstallProfile returns the platform profile from detection, defaulting to darwin/brew.
+// ResolveInstallProfile returns the platform profile from detection, defaulting to darwin.
 func ResolveInstallProfile(detection system.DetectionResult) system.PlatformProfile {
 	if detection.System.Profile.OS != "" {
 		return detection.System.Profile
 	}
 
 	return system.PlatformProfile{
-		OS:             "darwin",
-		PackageManager: "brew",
-		Supported:      true,
+		OS:        "darwin",
+		Supported: true,
 	}
 }
 
 // ggaAvailable reports whether the gga binary is reachable. gga is often
 // installed to ~/.local/bin (the default for install.sh on Linux and macOS)
 // or ~/bin (the default for install.sh on Windows), which may not be on PATH.
-// On macOS with Homebrew, gga may be in /opt/homebrew/bin or /usr/local/bin.
+// On macOS, install.sh may place it in /usr/local/bin.
 // We check the filesystem directly to avoid spawning a subprocess and to work
 // regardless of whether the install directory has been added to PATH.
 func ggaAvailable(profile system.PlatformProfile) bool {
@@ -1920,18 +1879,10 @@ func ggaAvailable(profile system.PlatformProfile) bool {
 	if _, err := osStat(filepath.Join(homeDir, ".local", "bin", "gga")); err == nil {
 		return true
 	}
-	// Check well-known Homebrew prefixes for macOS (arm64 and x86).
-	// gga may be installed via brew but not yet in the shell PATH
-	// (e.g. new terminal session, Rosetta environment mismatch).
-	if profile.OS == "darwin" || profile.PackageManager == "brew" {
-		for _, brewBin := range []string{
-			"/opt/homebrew/bin/gga",
-			"/usr/local/bin/gga",
-		} {
-			if _, err := osStat(brewBin); err == nil {
-				return true
-			}
-		}
+	// A copy under a Homebrew prefix counts as present (never installed over);
+	// it may not be in the shell PATH yet.
+	if _, found := findGGAExecutable(profile); found {
+		return true
 	}
 	if profile.OS == "windows" {
 		if _, err := osStat(filepath.Join(homeDir, "bin", "gga")); err == nil {
@@ -1970,58 +1921,38 @@ func standardHomebrewExecutable(name string) (string, bool) {
 }
 
 // resolveEngramInstalledPath finds an existing Engram even when the installer's
-// inherited PATH omits a standard Homebrew prefix (#4020).
+// inherited PATH omits the directory it lives in (#4020).
 func resolveEngramInstalledPath(profile system.PlatformProfile) (string, bool) {
 	if path, err := cmdLookPath("engram"); err == nil {
 		return path, true
 	}
-	if profile.OS == "darwin" || profile.PackageManager == "brew" {
+	if profile.OS == "darwin" {
 		return standardHomebrewExecutable("engram")
 	}
 	return "", false
 }
 
-// GGAHomebrewDeferredAction is the manual action recorded when a GGA install is
-// skipped because Homebrew is not available. Completion renderers use it to
-// avoid reporting that GGA was installed.
-const GGAHomebrewDeferredAction = "gga was not installed because Homebrew is not available. Install Homebrew (https://brew.sh), then run `gentle-ai install --component gga`."
-
-// homebrewAvailable reports whether brew is on PATH or at a standard Homebrew
-// prefix, the same locations resolveBrewCommand uses.
-func homebrewAvailable() bool {
-	if _, err := cmdLookPath("brew"); err == nil {
-		return true
+// findGGAExecutable locates an existing gga on PATH or, on macOS, in the
+// standard bin directories that PATH may omit.
+func findGGAExecutable(profile system.PlatformProfile) (string, bool) {
+	if path, err := cmdLookPath("gga"); err == nil {
+		return path, true
 	}
-	_, found := standardHomebrewExecutable("brew")
-	return found
+	if profile.OS == "darwin" {
+		return standardHomebrewExecutable("gga")
+	}
+	return "", false
 }
 
-// resolveBrewCommand avoids environment-sensitive shell profile probing. The
-// inherited PATH and Homebrew's documented standard prefixes are sufficient.
-func resolveBrewCommand() string {
-	if path, err := cmdLookPath("brew"); err == nil {
-		return path
+// warnIfHomebrewManaged prints the Homebrew warning when an existing tool
+// resolves to a Homebrew-managed path. gentle-ai never installs over it and
+// never runs brew; the user decides whether to uninstall it.
+func warnIfHomebrewManaged(tool, path string) bool {
+	if !system.IsHomebrewManagedPath(path) {
+		return false
 	}
-	if path, found := standardHomebrewExecutable("brew"); found {
-		return path
-	}
-	return "brew"
-}
-
-func withResolvedBrewCommand(commands [][]string) [][]string {
-	brewPath := ""
-	rewritten := make([][]string, len(commands))
-	for i, command := range commands {
-		if len(command) > 0 && command[0] == "brew" {
-			if brewPath == "" {
-				brewPath = resolveBrewCommand()
-			}
-			rewritten[i] = append([]string{brewPath}, command[1:]...)
-			continue
-		}
-		rewritten[i] = command
-	}
-	return rewritten
+	fmt.Fprintf(os.Stderr, "WARNING: %s (%s)\n", system.HomebrewManagedWarning(tool), path)
+	return true
 }
 
 // runCommandSequence runs each command in the sequence one at a time, stopping on first error.
@@ -2067,55 +1998,8 @@ func runCommandSequenceWithProgress(commands [][]string, progress pipeline.Progr
 	return nil
 }
 
-// homebrewNoSideEffectEnv are the environment variables executeCommand adds
-// to a brew invocation so gentle-ai's own tap/install/reinstall steps never
-// trigger Homebrew's slow, network-dependent auto-update or its
-// post-install cache cleanup as a side effect of an unrelated install.
-var homebrewNoSideEffectEnv = []string{
-	"HOMEBREW_NO_AUTO_UPDATE=1",
-	"HOMEBREW_NO_INSTALL_CLEANUP=1",
-}
-
-// commandEnv returns the environment executeCommand should use for name,
-// derived from base (typically os.Environ()). When name's base is "brew"
-// (matching both the literal command and resolveBrewCommand's resolved
-// absolute path) and the invocation is not the user-requested "brew
-// update"/"brew upgrade" path (see internal/update/upgrade's own
-// brewUpgrade), it adds homebrewNoSideEffectEnv, never overriding a value
-// already present in base — an explicit user override always wins.
-func commandEnv(name string, args []string, base []string) []string {
-	if filepath.Base(name) != "brew" {
-		return base
-	}
-	if len(args) > 0 && (args[0] == "update" || args[0] == "upgrade") {
-		return base
-	}
-
-	// Copy so appending never writes into the caller's backing array.
-	env := append([]string(nil), base...)
-	for _, kv := range homebrewNoSideEffectEnv {
-		key := strings.SplitN(kv, "=", 2)[0]
-		if !envHasKey(env, key) {
-			env = append(env, kv)
-		}
-	}
-	return env
-}
-
-// envHasKey reports whether env already sets key, regardless of value.
-func envHasKey(env []string, key string) bool {
-	prefix := key + "="
-	for _, kv := range env {
-		if strings.HasPrefix(kv, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
 func executeCommand(name string, args ...string) error {
 	cmd := exec.Command(name, args...)
-	cmd.Env = commandEnv(name, args, os.Environ())
 	system.EnsureCommandDir(cmd)
 
 	if streamCommandOutput {

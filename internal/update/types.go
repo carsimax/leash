@@ -19,7 +19,6 @@ const (
 type InstallMethod string
 
 const (
-	InstallBrew   InstallMethod = "brew"
 	InstallBinary InstallMethod = "binary"
 	// InstallScript downloads and executes the project's install.sh via pipe.
 	// Used for tools that distribute via shell scripts rather than pre-built binaries

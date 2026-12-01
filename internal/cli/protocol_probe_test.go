@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/telemetry"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/testenv"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/testsupport"
@@ -51,9 +52,6 @@ var telemetryTestSpawnRecorder *telemetry.RecordingSpawner
 // e.g. TestRunInstallRefusesMissingKimiRegardlessOfUVPresence for that
 // opposite, deliberately-kept case.
 func TestMain(m *testing.M) {
-	if os.Getenv("GENTLE_AI_TEST_BREW_FIXTURE") == "1" {
-		os.Exit(runPortableBrewFixture())
-	}
 	// Neutralize ambient runtime-dir overrides (XDG_CONFIG_HOME) before
 	// anything else, including before the stand-in re-exec branch below: a
 	// developer shell exporting them would otherwise redirect these tests into
@@ -109,6 +107,11 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 
+	// Never reach GitHub from a test: tests that exercise the download path
+	// replace this stub.
+	engramDownloadFn = func(system.PlatformProfile) (string, error) {
+		return "", errors.New("engram download not available in tests")
+	}
 	verifyEngramVersion = func() (string, error) {
 		return "", errors.New("engram version not available in tests")
 	}

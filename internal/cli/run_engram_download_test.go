@@ -548,62 +548,6 @@ func TestRunInstallWindowsFailsWhenShadowedEngramPathIsNotInUserPath(t *testing.
 	}
 }
 
-// TestRunInstallMacOSEngramStillUsesBrew verifies macOS unchanged.
-func TestRunInstallMacOSEngramStillUsesBrew(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	restoreStat := osStat
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-		osStat = restoreStat
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = missingBinaryLookPath
-	// Force resolveEngramInstalledPath's Homebrew-prefix fallback (#4020) to
-	// report "not found" regardless of the real machine running this test,
-	// so this test still exercises the genuinely-missing install path.
-	osStat = func(name string) (os.FileInfo, error) { return nil, os.ErrNotExist }
-	recorder := &commandRecorder{}
-	runCommand = recorder.record
-
-	// DownloadFn should NOT be called for macOS (brew handles it).
-	origDownloadFn := engramDownloadFn
-	engramDownloadFn = func(profile system.PlatformProfile) (string, error) {
-		t.Error("DownloadLatestBinary should NOT be called on macOS (brew handles it)")
-		return "", nil
-	}
-	t.Cleanup(func() { engramDownloadFn = origDownloadFn })
-
-	detection := macOSDetectionResult()
-	result, err := RunInstall(
-		[]string{"--agent", "claude-code", "--component", "engram"},
-		detection,
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false")
-	}
-
-	// Must use brew install engram.
-	commands := recorder.get()
-	foundBrew := false
-	for _, cmd := range commands {
-		if strings.Contains(cmd, "brew install engram") {
-			foundBrew = true
-		}
-	}
-	if !foundBrew {
-		t.Fatalf("expected brew install engram on macOS, got commands: %v", commands)
-	}
-}
-
 func TestRunInstallBetaEngramUsesMainGoInstallAndInstalledBinary(t *testing.T) {
 	home := t.TempDir()
 	gobin := filepath.Join(home, "go-bin")

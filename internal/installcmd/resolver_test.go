@@ -127,24 +127,6 @@ func TestValidateGoForModuleInstall(t *testing.T) {
 	}
 }
 
-func TestResolveEngramBrewBypassesGoValidation(t *testing.T) {
-	// On macOS, brew manages Go — validation must be skipped entirely.
-	origLookPath := cmdLookPath
-	cmdLookPath = func(file string) (string, error) {
-		return "", fmt.Errorf("go not found")
-	}
-	t.Cleanup(func() { cmdLookPath = origLookPath })
-
-	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew"}
-	cmds, err := resolveEngramInstall(profile)
-	if err != nil {
-		t.Fatalf("resolveEngramInstall() unexpected error = %v", err)
-	}
-	if len(cmds) == 0 {
-		t.Fatal("resolveEngramInstall() returned empty CommandSequence")
-	}
-}
-
 func TestResolveDependencyInstall(t *testing.T) {
 	r := NewResolver()
 
@@ -156,10 +138,10 @@ func TestResolveDependencyInstall(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name:    "darwin resolves brew command",
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
+			name:    "darwin has no package manager and returns error",
+			profile: system.PlatformProfile{OS: "darwin"},
 			dep:     "somepkg",
-			want:    CommandSequence{{"brew", "install", "somepkg"}},
+			wantErr: true,
 		},
 		{
 			name:    "ubuntu resolves apt command",
@@ -199,7 +181,7 @@ func TestResolveDependencyInstall(t *testing.T) {
 		},
 		{
 			name:    "empty dependency returns error",
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
+			profile: system.PlatformProfile{OS: "darwin"},
 			dep:     "",
 			wantErr: true,
 		},
@@ -302,7 +284,7 @@ func TestResolveAgentInstall(t *testing.T) {
 	}{
 		{
 			name:    "claude-code on darwin uses npm without sudo",
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
+			profile: system.PlatformProfile{OS: "darwin"},
 			agent:   model.AgentClaudeCode,
 			want:    CommandSequence{{"npm", "install", "-g", "--ignore-scripts", "@anthropic-ai/claude-code@latest"}},
 		},
@@ -353,7 +335,7 @@ func TestResolveAgentInstall(t *testing.T) {
 
 		{
 			name:    "unsupported agent returns error",
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
+			profile: system.PlatformProfile{OS: "darwin"},
 			agent:   "unsupported",
 			wantErr: true,
 		},
@@ -390,7 +372,7 @@ func TestValidateAgentInstallPreflight(t *testing.T) {
 			// ClaudeCode requires npm. This case verifies that npm being present
 			// is sufficient for the preflight to pass.
 			name:    "claude-code with npm present passes preflight",
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true},
+			profile: system.PlatformProfile{OS: "darwin", Supported: true},
 			agent:   model.AgentClaudeCode,
 			lookPath: func(file string) (string, error) {
 				if file == "npm" {
@@ -464,10 +446,6 @@ func TestValidateAgentInstallPreflight(t *testing.T) {
 }
 
 func TestResolveComponentInstall(t *testing.T) {
-	// Keep the pre-trust command sequences deterministic on every host.
-	original := cmdBrewHelpTrust
-	cmdBrewHelpTrust = func(string) error { return fmt.Errorf("unknown command: trust") }
-	t.Cleanup(func() { cmdBrewHelpTrust = original })
 	r := NewResolver()
 
 	tests := []struct {
@@ -478,10 +456,10 @@ func TestResolveComponentInstall(t *testing.T) {
 		wantErr   bool
 	}{
 		{
-			name:      "engram on darwin uses brew tap and install",
-			profile:   system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
+			name:      "engram on darwin returns error (uses DownloadLatestBinary instead)",
+			profile:   system.PlatformProfile{OS: "darwin"},
 			component: model.ComponentEngram,
-			want:      CommandSequence{{"brew", "tap", "Gentleman-Programming/homebrew-tap"}, {"brew", "install", "engram"}},
+			wantErr:   true,
 		},
 		// Linux and Windows engram now use DownloadLatestBinary() — resolver returns error.
 		// These cases are handled by run.go's componentApplyStep directly.
@@ -504,10 +482,17 @@ func TestResolveComponentInstall(t *testing.T) {
 			wantErr:   true,
 		},
 		{
-			name:      "gga on darwin uses brew tap and reinstall",
-			profile:   system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
+			name:      "gga on darwin uses git clone and install.sh",
+			profile:   system.PlatformProfile{OS: "darwin"},
 			component: model.ComponentGGA,
-			want:      CommandSequence{{"brew", "tap", "Gentleman-Programming/homebrew-tap"}, {"brew", "reinstall", "gga"}},
+			want: CommandSequence{
+				{"rm", "-rf", "/tmp/gentleman-guardian-angel"},
+				{"mkdir", "-p", "/tmp/gentleman-guardian-angel"},
+				{"git", "init", "/tmp/gentleman-guardian-angel"},
+				{"git", "-C", "/tmp/gentleman-guardian-angel", "fetch", "--depth=1", "https://github.com/Gentleman-Programming/gentleman-guardian-angel.git", "refs/tags/v" + versions.GGAVersion + ":refs/tags/v" + versions.GGAVersion},
+				{"git", "-C", "/tmp/gentleman-guardian-angel", "checkout", "-f", "refs/tags/v" + versions.GGAVersion},
+				{"bash", "/tmp/gentleman-guardian-angel/install.sh"},
+			},
 		},
 		{
 			name:      "gga on ubuntu uses git clone and install.sh",
@@ -599,7 +584,7 @@ func TestResolveComponentInstall(t *testing.T) {
 		},
 		{
 			name:      "unsupported component returns error",
-			profile:   system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
+			profile:   system.PlatformProfile{OS: "darwin"},
 			component: "unsupported",
 			wantErr:   true,
 		},

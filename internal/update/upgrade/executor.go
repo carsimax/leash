@@ -504,7 +504,7 @@ func ExecuteWithOptions(ctx context.Context, results []update.UpdateResult, prof
 			ToolName:   r.Tool.Name,
 			OldVersion: r.InstalledVersion,
 			NewVersion: r.LatestVersion,
-			Method:     effectiveMethod(r.Tool, profile),
+			Method:     r.Tool.InstallMethod,
 			Status:     UpgradeSkipped,
 			ManualHint: fmt.Sprintf("source build — upgrade manually or install a release binary from https://github.com/Gentleman-Programming/%s/releases", r.Tool.Repo),
 		})
@@ -518,7 +518,7 @@ func ExecuteWithOptions(ctx context.Context, results []update.UpdateResult, prof
 			ToolName:   r.Tool.Name,
 			OldVersion: r.InstalledVersion,
 			NewVersion: r.LatestVersion,
-			Method:     effectiveMethod(r.Tool, profile),
+			Method:     r.Tool.InstallMethod,
 			Status:     UpgradeSkipped,
 			ManualHint: hint,
 		})
@@ -527,7 +527,7 @@ func ExecuteWithOptions(ctx context.Context, results []update.UpdateResult, prof
 	// Executable tools: run upgrade strategy.
 	for _, candidate := range executable {
 		r := candidate.result
-		method := effectiveMethod(r.Tool, profile)
+		method := r.Tool.InstallMethod
 		msg := fmt.Sprintf("Upgrading %s via %s (%s → %s)", r.Tool.Name, method, r.InstalledVersion, r.LatestVersion)
 		sp := NewSpinner(pw, msg)
 		toolResult := executeOne(ctx, r, profile, dryRun)
@@ -582,7 +582,7 @@ func executeOne(ctx context.Context, r update.UpdateResult, profile system.Platf
 		ToolName:   r.Tool.Name,
 		OldVersion: r.InstalledVersion,
 		NewVersion: r.LatestVersion,
-		Method:     effectiveMethod(r.Tool, profile),
+		Method:     r.Tool.InstallMethod,
 	}
 
 	if dryRun {
@@ -607,13 +607,4 @@ func executeOne(ctx context.Context, r update.UpdateResult, profile system.Platf
 	}
 
 	return base
-}
-
-// effectiveMethod resolves the upgrade strategy for a managed tool: Homebrew
-// when Homebrew confirms it owns the tool, otherwise its declared InstallMethod.
-func effectiveMethod(tool update.ToolInfo, profile system.PlatformProfile) update.InstallMethod {
-	if profile.PackageManager == "brew" && homebrewPackageInstalled(tool.Name) {
-		return update.InstallBrew
-	}
-	return tool.InstallMethod
 }

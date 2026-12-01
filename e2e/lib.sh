@@ -47,7 +47,7 @@ log_info()  { printf "${BLUE}[INFO]${NC}  %s\n" "$1"; }
 # Resolution priority (highest → lowest):
 #   1. ./gentle-ai in the current repo directory (freshly built local binary)
 #   2. ~/gentle-ai (explicit copy in home)
-#   3. gentle-ai on PATH (system-installed, e.g. Homebrew)
+#   3. gentle-ai on PATH (system-installed)
 # This ensures `go build ./cmd/gentle-ai && bash e2e/e2e_test.sh` always
 # tests the locally built binary rather than the installed release version.
 resolve_binary() {

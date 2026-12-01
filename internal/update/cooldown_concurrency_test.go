@@ -44,7 +44,7 @@ func TestCheckAllWithCooldown_ConcurrentReviewModeDisablePreservesMode(t *testin
 		checkAllWithCooldownReport(
 			ctx,
 			"1.0.0",
-			system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
+			system.PlatformProfile{OS: "darwin"},
 			home,
 			6*time.Hour,
 			func() time.Time { return now },
@@ -127,7 +127,7 @@ func TestCheckAllWithCooldown_ContendedPersistenceRejectsReviewModeDisable(t *te
 		checkAllWithCooldownReport(
 			ctx,
 			"1.0.0",
-			system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
+			system.PlatformProfile{OS: "darwin"},
 			home,
 			6*time.Hour,
 			func() time.Time { return now },

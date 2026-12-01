@@ -30,14 +30,6 @@ func OverrideGetenv(fn func(string) string) (restore func()) {
 	return func() { osGetenv = prev }
 }
 
-// OverrideBrewHelpTrust replaces cmdBrewHelpTrust with fn and returns a restore
-// function, so tests never run the real `brew help trust` probe.
-func OverrideBrewHelpTrust(fn func(brew string) error) (restore func()) {
-	prev := cmdBrewHelpTrust
-	cmdBrewHelpTrust = fn
-	return func() { cmdBrewHelpTrust = prev }
-}
-
 // OverrideStat replaces osStat with fn and returns a restore function.
 func OverrideStat(fn func(string) (os.FileInfo, error)) (restore func()) {
 	prev := osStat

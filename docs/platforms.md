@@ -9,28 +9,39 @@
 
 | Platform | Package Manager | Status |
 |----------|----------------|--------|
-| macOS (Apple Silicon + Intel) | Homebrew | Supported |
+| macOS (Apple Silicon + Intel) | none (engram: release download, gga: git clone + `install.sh`) | Supported (install prerequisites manually) |
 | Linux (Ubuntu/Debian) | apt | Supported |
 | Linux (Arch) | pacman | Supported |
 | Linux (Fedora/RHEL family) | dnf | Supported |
 | Linux (Fedora Silverblue) | rpm-ostree | Supported |
-| Linux (any distro, via Homebrew on Linux) | Homebrew | Supported (install prerequisites manually) |
 | Linux (Alpine) | apk | Supported (install prerequisites manually) |
 | Linux (openSUSE, SUSE Linux Enterprise) | zypper | Supported (install prerequisites manually) |
 | Linux (NixOS) | nix | Supported (install prerequisites manually) |
 | Linux (Gentoo) | emerge | Supported (install prerequisites manually) |
 | Windows 10/11 | `go install` (Go toolchain) | Supported (binary distribution held) |
 
-On Linux, support depends on which package manager is on `PATH`, not on the distribution name, so derivatives (Linux Mint, Pop!_OS, Manjaro, Rocky Linux, etc.) work too. Gentle AI checks `brew`, `apt`, `dnf`, `rpm-ostree`, `pacman`, `apk`, `zypper`, `nix`, `emerge` in that order and uses the first one it finds. `rpm-ostree` is considered only on OSTree-booted systems, where it wins over `dnf` (see [Precedence](#fedora-silverblue-rpm-ostree-notes)). "Install prerequisites manually" means that when Git, curl, or Node.js is missing, `gentle-ai install` prints a download link instead of a package-manager command. For a missing npm, it asks you to install Node.js first on every platform.
+On Linux, support depends on which package manager is on `PATH`, not on the distribution name, so derivatives (Linux Mint, Pop!_OS, Manjaro, Rocky Linux, etc.) work too. Gentle AI checks `apt`, `dnf`, `rpm-ostree`, `pacman`, `apk`, `zypper`, `nix`, `emerge` in that order and uses the first one it finds. `rpm-ostree` is considered only on OSTree-booted systems, where it wins over `dnf` (see [Precedence](#fedora-silverblue-rpm-ostree-notes)). "Install prerequisites manually" means that when Git, curl, or Node.js is missing, `gentle-ai install` prints a hint instead of running a package-manager command. For a missing npm, it asks you to install Node.js first on every platform.
 
 Release archives are currently produced for macOS and Linux only. Windows source compatibility remains supported, but official Windows executable/archive assets and Scoop publication are temporarily unavailable.
+
+---
+
+## macOS Notes
+
+Gentle AI never uses Homebrew, on any OS. On macOS:
+
+- **Engram** is installed and upgraded from the GitHub release archive (`darwin` asset, verified against `checksums.txt` with SHA-256) into `/usr/local/bin`, or `~/.local/bin` when that is not writable.
+- **GGA** is installed and upgraded by cloning the pinned release tag and running `bash install.sh`, which installs without `sudo` or Homebrew.
+- **CodeGraph** keeps its npm/pnpm install.
+- **Git, Node.js and Go** are never installed for you; when missing, `gentle-ai install` prints a hint only: `xcode-select --install` for git, <https://nodejs.org/> or nvm for Node.js, <https://go.dev/dl/> for Go. curl ships with macOS.
+- **Existing Homebrew copies:** if `engram` or `gga` resolves to a Homebrew-managed binary (under `/opt/homebrew`, `/usr/local/Cellar` or `/home/linuxbrew/.linuxbrew`), install and upgrade leave it alone and print a warning containing `brew uninstall engram gga` (naming the affected tools). Run it yourself, then rerun `gentle-ai install`; Gentle AI never runs `brew`.
 
 ---
 
 ## Fedora Silverblue (rpm-ostree) Notes
 
 - **Package Layering and Live Application:** On Fedora Silverblue hosts, system dependencies are layered with `rpm-ostree install -y --apply-live <package>`. The `--apply-live` flag creates a transient overlayfs over `/usr` so newly installed binaries are immediately available in the active session without requiring a reboot.
-- **Precedence:** When Homebrew on Linux (`brew`) is present on an `rpm-ostree` host, Homebrew takes precedence because it installs packages entirely into user space (`/home/linuxbrew/.linuxbrew`) and does not modify the immutable sysroot. On mutable Fedora, `dnf` takes precedence when both managers are on `PATH`. On OSTree-booted Fedora Silverblue, `rpm-ostree` takes precedence over `dnf`.
+- **Precedence:** On mutable Fedora, `dnf` takes precedence when both managers are on `PATH`. On OSTree-booted Fedora Silverblue, `rpm-ostree` takes precedence over `dnf`.
 - **Degraded Path (Pending Deployments):** If an OS upgrade or prior package operation has already staged a pending deployment, `rpm-ostree` will refuse `--apply-live`. In this state, stage the installation without live-apply and reboot to apply the layered deployment:
 
   ```bash

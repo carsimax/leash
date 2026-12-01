@@ -55,7 +55,7 @@ func TestInstallPlannerParityWithTUISelection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve() error = %v", err)
 	}
-	wantResolved.PlatformDecision = planner.PlatformDecision{OS: "darwin", PackageManager: "brew", Supported: true}
+	wantResolved.PlatformDecision = planner.PlatformDecision{OS: "darwin", Supported: true}
 
 	if !reflect.DeepEqual(result.Resolved, wantResolved) {
 		t.Fatalf("resolved mismatch\ncli=%#v\ntui=%#v", result.Resolved, wantResolved)
@@ -253,7 +253,7 @@ func TestRunArgsSyncNoAgentsIsNoOp(t *testing.T) {
 // --- Batch E: macOS parity regression and Linux cross-verification ---
 
 func TestMacOSDefaultProfileFallbackWhenDetectionEmpty(t *testing.T) {
-	// When DetectionResult is zero-value (no profile), CLI defaults to macOS/brew.
+	// When DetectionResult is zero-value (no profile), CLI defaults to macOS without a package manager.
 	detection := system.DetectionResult{}
 	result, err := runInstallForParity([]string{"--dry-run"}, detection)
 	if err != nil {
@@ -263,8 +263,8 @@ func TestMacOSDefaultProfileFallbackWhenDetectionEmpty(t *testing.T) {
 	if result.Resolved.PlatformDecision.OS != "darwin" {
 		t.Fatalf("default platform decision OS = %q, want darwin", result.Resolved.PlatformDecision.OS)
 	}
-	if result.Resolved.PlatformDecision.PackageManager != "brew" {
-		t.Fatalf("default platform decision PM = %q, want brew", result.Resolved.PlatformDecision.PackageManager)
+	if result.Resolved.PlatformDecision.PackageManager != "" {
+		t.Fatalf("default platform decision PM = %q, want none", result.Resolved.PlatformDecision.PackageManager)
 	}
 	if !result.Resolved.PlatformDecision.Supported {
 		t.Fatalf("default platform decision Supported = false, want true")
@@ -319,7 +319,7 @@ func TestLinuxDryRunPreservesSameResolverOutputAsMacOS(t *testing.T) {
 }
 
 func TestGuardFlowMacOSProfileExplicitlyPasses(t *testing.T) {
-	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}
+	profile := system.PlatformProfile{OS: "darwin", Supported: true}
 	if err := system.EnsureSupportedPlatform(profile); err != nil {
 		t.Fatalf("macOS profile should pass guard, got %v", err)
 	}

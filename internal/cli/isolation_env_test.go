@@ -107,7 +107,7 @@ func TestEngramStepUsesCallerSuppliedBinary(t *testing.T) {
 	step := componentApplyStep{
 		component: model.ComponentEngram, homeDir: home, workspaceDir: t.TempDir(), scope: ScopeGlobal,
 		agents: []model.AgentID{model.AgentClaudeCode}, selection: model.Selection{Components: []model.ComponentID{model.ComponentEngram}},
-		profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}, channel: ChannelStable, state: state,
+		profile: system.PlatformProfile{OS: "darwin", Supported: true}, channel: ChannelStable, state: state,
 	}
 	if err := step.Run(); err != nil {
 		t.Fatalf("engram step error = %v", err)

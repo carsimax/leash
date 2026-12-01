@@ -29,7 +29,7 @@ func TestRunUpdate_ReturnsErrorWhenChecksFail(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	err := runUpdate(context.Background(), "1.0.0", system.PlatformProfile{OS: "darwin", PackageManager: "brew"}, &buf)
+	err := runUpdate(context.Background(), "1.0.0", system.PlatformProfile{OS: "darwin"}, &buf)
 	if err == nil {
 		t.Fatal("runUpdate() error = nil, want non-nil")
 	}
@@ -78,7 +78,7 @@ func TestRunUpgrade_ReturnsErrorBeforeExecutingWhenAllChecksFail(t *testing.T) {
 	// parsed once in RunArgs, not raw CLI args. The check must run with the
 	// forwarded tool filter, and execution must be skipped on check failure.
 	var buf bytes.Buffer
-	err := runUpgrade(context.Background(), upgradeArgs{noBackup: true}, system.DetectionResult{System: system.SystemInfo{Profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}}}, &buf)
+	err := runUpgrade(context.Background(), upgradeArgs{noBackup: true}, system.DetectionResult{System: system.SystemInfo{Profile: system.PlatformProfile{OS: "darwin", Supported: true}}}, &buf)
 	if err == nil {
 		t.Fatal("runUpgrade() error = nil, want non-nil")
 	}
@@ -131,7 +131,7 @@ func TestPartialUpdateChecks(t *testing.T) {
 					return upgrade.UpgradeReport{}
 				}
 				var out bytes.Buffer
-				profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}
+				profile := system.PlatformProfile{OS: "darwin", Supported: true}
 				var err error
 				if command == "update" {
 					err = runUpdate(context.Background(), "1.0.0", profile, &out)
@@ -221,7 +221,7 @@ func TestTUIUpgrade_DoesNotRestartBeforeModelCanRenderReport(t *testing.T) {
 		return upgrade.UpgradeReport{Results: []upgrade.ToolUpgradeResult{{ToolName: "gentle-ai", NewVersion: "1.36.2", Status: upgrade.UpgradeSucceeded}}}
 	}
 
-	report := tuiUpgrade(system.PlatformProfile{OS: "darwin", PackageManager: "brew"}, os.TempDir())(context.Background(), nil)
+	report := tuiUpgrade(system.PlatformProfile{OS: "darwin"}, os.TempDir())(context.Background(), nil)
 	if len(report.Results) != 1 || report.Results[0].ToolName != "gentle-ai" {
 		t.Fatalf("tuiUpgrade() report = %#v", report)
 	}
@@ -261,7 +261,7 @@ func TestRunUpgrade_ForwardsParsedArgsOnceWithoutReparsing(t *testing.T) {
 	setupMockHome(t, home)
 
 	var buf bytes.Buffer
-	err := runUpgrade(context.Background(), upgradeArgs{dryRun: true, noBackup: true, toolFilter: []string{"engram", "gga"}}, system.DetectionResult{System: system.SystemInfo{Profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}}}, &buf)
+	err := runUpgrade(context.Background(), upgradeArgs{dryRun: true, noBackup: true, toolFilter: []string{"engram", "gga"}}, system.DetectionResult{System: system.SystemInfo{Profile: system.PlatformProfile{OS: "darwin", Supported: true}}}, &buf)
 	if err != nil {
 		t.Fatalf("runUpgrade() error = %v, want nil", err)
 	}
@@ -338,7 +338,7 @@ func TestRunUpgrade_NonGentleAIUpgradeDoesNotPrintDoctorAdvisory(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	err := runUpgrade(context.Background(), upgradeArgs{}, system.DetectionResult{System: system.SystemInfo{Profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}}}, &buf)
+	err := runUpgrade(context.Background(), upgradeArgs{}, system.DetectionResult{System: system.SystemInfo{Profile: system.PlatformProfile{OS: "darwin", Supported: true}}}, &buf)
 	if err != nil {
 		t.Fatalf("runUpgrade() error = %v", err)
 	}

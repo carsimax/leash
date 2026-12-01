@@ -198,7 +198,7 @@ The installer’s **Community Tools** screen offers opt-in integrations that are
 
 ### sync
 
-Refresh managed assets to the current version. Run it after replacing or upgrading the `gentle-ai` binary, including with `brew upgrade`, `gentle-ai upgrade`, or `go install`. It does NOT reinstall binaries (engram, GGA) — only updates managed prompts, skills, MCP configs, and agent guidance.
+Refresh managed assets to the current version. Run it after replacing or upgrading the `gentle-ai` binary, including after `git pull && go build`. It does NOT reinstall binaries (engram, GGA) — only updates managed prompts, skills, MCP configs, and agent guidance.
 
 GGA sync preserves your existing literal provider. With no selected agents, it also preserves the entire existing config byte-for-byte: custom patterns, timeout, comments and formatting remain intact while the starter `AGENTS.md` can refresh. Mapped selections still regenerate managed defaults while retaining the literal provider; this is not a general config merge.
 
@@ -282,19 +282,7 @@ After any upgrade or manual binary replacement, run `gentle-ai sync` to refresh 
 
 If GitHub rate-limits update checks, export `GITHUB_TOKEN` or `GH_TOKEN` before running `gentle-ai update`/`upgrade`.
 
-If Homebrew refuses an upgrade from an untrusted tap, trust only the artifact Homebrew names and retry the upgrade:
-
-```bash
-# Formula tools, for example gga
-brew trust --formula gentleman-programming/tap/gga
-brew upgrade gga
-
-# Cask tools, for example engram
-brew trust --cask gentleman-programming/tap/engram
-brew upgrade engram
-```
-
-If you choose to install several tools from this tap, run `brew trust gentleman-programming/tap` instead. This broader option trusts all current and future formulas, casks, and external commands published in the tap.
+`upgrade` installs engram from the GitHub release (checksum-verified) and gga from a git clone of the release tag plus `bash install.sh`, on every OS. It never runs `brew`: if a tool resolves to a Homebrew-managed binary, the upgrade is skipped with a warning containing `brew uninstall <tool>`; run that yourself and then `gentle-ai install`.
 
 `gentle-ai` has no self-update: `update` and `upgrade` print `git pull && go build -o gentle-ai ./cmd/gentle-ai` as the way to update it.
 
@@ -369,7 +357,7 @@ A caller that keeps everything in its own folder sets these variables. Each one 
 | Variable | What moves | Path rule |
 | --- | --- | --- |
 | `GENTLE_AI_HOME` | Gentle AI's own state | Replaces `~/.gentle-ai`: `state.json` (and its lock), `managed-assets.manifest.json`, `managed-assets.journal`, `telemetry.json` (and its lock), `backups/`. Install, sync, restore and backup deletion all use it. |
-| `GENTLE_AI_ENGRAM_BIN` | The Engram binary | An existing executable file. Install runs `<file> version` before writing anything, then uses that file for `engram setup` and agent configuration: no `brew`, no download, no `go install`, no PATH or registry change. While it is set, dependency detection runs no `git`, `curl`, `node`, `npm`, `brew` or `go` command and no `npm config get prefix`, because those probes only feed warnings and Engram acquisition. |
+| `GENTLE_AI_ENGRAM_BIN` | The Engram binary | An existing executable file. Install runs `<file> version` before writing anything, then uses that file for `engram setup` and agent configuration: no download, no `go install`, no PATH or registry change. While it is set, dependency detection runs no `git`, `curl`, `node`, `npm` or `go` command and no `npm config get prefix`, because those probes only feed warnings and Engram acquisition. |
 
 Engram's memory data (`~/.engram`) is not moved.
 
@@ -405,7 +393,7 @@ For both flags, the first value set wins: the CLI flag, then a non-empty env var
 
 ```bash
 # First time: install everything
-brew install gentleman-programming/tap/gentle-ai
+git clone https://github.com/carsimax/leash.git && cd leash && go build -o gentle-ai ./cmd/gentle-ai
 gentle-ai install --agent claude-code --preset full-gentleman
 
 # After pulling new changes: rebuild + sync
@@ -419,44 +407,14 @@ gentle-ai uninstall --agent claude-code --component persona
 gentle-ai install --agent claude-code --preset full-gentleman
 ```
 
-### Homebrew upgrade troubleshooting
-
-Homebrew 6 can require explicit trust for non-official taps and, on Linux, can
-sandbox builds with Bubblewrap. `gentle-ai upgrade`
-auto-trusts only the Gentle AI formula. For the broader tap-wide trust option,
-see the [update and upgrade guidance](#update--upgrade). Manual upgrades may
-still need this one-time command:
-
-```bash
-brew trust --formula gentleman-programming/tap/gga
-brew upgrade gga
-```
-
-On Linux, if Homebrew reports that Bubblewrap cannot create a rootless sandbox,
-there is nothing for Gentle AI to install: Bubblewrap is already present, but the
-host blocks the rootless namespace primitives it needs. This is a security
-tradeoff and should be an explicit admin decision. If your policy allows it,
-fix the host namespace policy first:
-
-```bash
-sudo sysctl -w kernel.unprivileged_userns_clone=1
-sudo sysctl -w user.max_user_namespaces=28633
-sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-```
-
-Use `HOMEBREW_NO_SANDBOX_LINUX=1 brew upgrade gga` only as a final
-workaround when your distro policy forbids the namespace settings; it disables
-Homebrew's Linux sandbox for that command.
-
-
 ---
 
 ## Dependency Management
 
 `gentle-ai` auto-detects prerequisites before installation and provides platform-specific guidance:
 
-- **Detected tools**: git, curl, node, npm, brew, go
+- **Detected tools**: git, curl, node, npm, go
 - **Version checks**: validates minimum versions where applicable
-- **Platform-aware hints**: suggests `brew install`, `apt install`, `pacman -S`, `dnf install`, or `winget install` depending on your OS
+- **Platform-aware hints**: suggests `apt install`, `pacman -S`, `dnf install`, or `winget install` depending on your OS; on macOS it prints hints only (`xcode-select --install`, nodejs.org, go.dev/dl)
 - **Node LTS alignment**: on apt/dnf systems, Node.js hints use NodeSource LTS bootstrap before package install
 - **Dependency-first approach**: detects what's installed, calculates what's needed, shows the full dependency tree before installing anything, then verifies each dependency after installation

@@ -51,7 +51,7 @@ func TestClaudeODDWorkspaceSyncRefreshesProjectRoutingTable(t *testing.T) {
 	}
 	t.Chdir(workspace)
 	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}
-	install, err := newInstallRuntime(home, ScopeWorkspace, ChannelStable, selection, planner.ResolvedPlan{Agents: selection.Agents}, system.PlatformProfile{PackageManager: "brew"})
+	install, err := newInstallRuntime(home, ScopeWorkspace, ChannelStable, selection, planner.ResolvedPlan{Agents: selection.Agents}, system.PlatformProfile{PackageManager: "apt"})
 	if err != nil {
 		t.Fatal(err)
 	}

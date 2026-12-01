@@ -83,6 +83,9 @@ func TestRunArgs_UpgradeToolFilter(t *testing.T) {
 	}
 
 	out := buf.String()
+	// The fixed manual-update hint legitimately names gentle-ai; drop it so
+	// only per-tool output is checked.
+	out = strings.ReplaceAll(out, "gentle-ai is updated manually: git pull && go build -o gentle-ai ./cmd/gentle-ai", "")
 	// Output should only mention engram or no-upgrades, not gentle-ai or gga.
 	// This is a soft check since the tool may not be installed.
 	if strings.Contains(out, "gentle-ai") && !strings.Contains(out, "engram") {
@@ -201,7 +204,7 @@ func TestRenderUpgradeReport_PerToolSemantics_Deterministic(t *testing.T) {
 					OldVersion: "1.0.0",
 					NewVersion: "2.0.0",
 					Status:     upgrade.UpgradeFailed,
-					Err:        errors.New("brew upgrade gga: exit status 1"),
+					Err:        errors.New("install.sh failed for gga: exit status 1"),
 				},
 			},
 			wantContains:   []string{"gga", "FAILED", "exit status 1", "[!!]"},

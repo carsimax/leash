@@ -95,19 +95,6 @@ func TestWithGoInstallPathNoteAddsNoteWhenNotInPATH(t *testing.T) {
 	}
 }
 
-func TestWithGoInstallPathNoteSkipsWhenBrew(t *testing.T) {
-	report := verify.Report{Ready: true, FinalNote: "You're ready."}
-	resolved := planner.ResolvedPlan{
-		OrderedComponents: []model.ComponentID{model.ComponentEngram},
-		PlatformDecision:  planner.PlatformDecision{PackageManager: "brew"},
-	}
-
-	updated := withGoInstallPathNote(report, resolved)
-	if updated.FinalNote != report.FinalNote {
-		t.Fatalf("FinalNote should be unchanged for brew, got: %q", updated.FinalNote)
-	}
-}
-
 func TestWithGoInstallPathNoteSkipsWhenInPATH(t *testing.T) {
 	t.Setenv("GOBIN", "")
 	t.Setenv("GOPATH", "")

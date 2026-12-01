@@ -504,7 +504,6 @@ func TestResolveGitHubToken_EmptyWhenNoEnvAndNoGh(t *testing.T) {
 // --- TestCheckAll ---
 
 func TestCheckAll(t *testing.T) {
-	mockNoHomebrew(t)
 	// Set up fake GitHub API that returns different versions per repo.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -562,7 +561,7 @@ func TestCheckAll(t *testing.T) {
 	pluginHome := t.TempDir()
 	userHomeDir = func() (string, error) { return pluginHome, nil }
 
-	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}
+	profile := system.PlatformProfile{OS: "darwin", Supported: true}
 	results := CheckAll(context.Background(), "1.5.0", profile)
 
 	if len(results) != 2 {
@@ -577,7 +576,6 @@ func TestCheckAll(t *testing.T) {
 }
 
 func TestCheckSingleTool_EngramUsesBinaryReleaseChannel(t *testing.T) {
-	mockNoHomebrew(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -618,7 +616,7 @@ func TestCheckSingleTool_EngramUsesBinaryReleaseChannel(t *testing.T) {
 		return exec.Command("false")
 	}
 
-	result := checkSingleTool(context.Background(), Tools[0], "dev", system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true})
+	result := checkSingleTool(context.Background(), Tools[0], "dev", system.PlatformProfile{OS: "darwin", Supported: true})
 	assertResult(t, result, "engram", UpToDate, "1.15.13", "1.15.13")
 	if result.ReleaseURL != "https://github.com/Gentleman-Programming/engram/releases/tag/v1.15.13" {
 		t.Fatalf("ReleaseURL = %q, want binary channel release", result.ReleaseURL)
@@ -691,7 +689,7 @@ func TestCheckFiltered_FetchErrorPreservesCheckFailedForMissingTool(t *testing.T
 	lookPath = func(string) (string, error) { return "", fmt.Errorf("not found") }
 	execCommand = func(name string, args ...string) *exec.Cmd { return mockCmd("false") }
 
-	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}
+	profile := system.PlatformProfile{OS: "darwin", Supported: true}
 	results := CheckFiltered(context.Background(), "1.0.0", profile, []string{"engram"})
 
 	if len(results) != 1 {
@@ -705,8 +703,8 @@ func TestCheckFiltered_FetchErrorPreservesCheckFailedForMissingTool(t *testing.T
 // --- TestUpdateHint ---
 
 func TestUpdateHint(t *testing.T) {
-	origHomebrewPackageInstalled := homebrewPackageInstalled
-	t.Cleanup(func() { homebrewPackageInstalled = origHomebrewPackageInstalled })
+	origLookPath := lookPath
+	t.Cleanup(func() { lookPath = origLookPath })
 
 	tests := []struct {
 		name          string
@@ -716,16 +714,16 @@ func TestUpdateHint(t *testing.T) {
 		want          string
 	}{
 		{
-			name:          "engram macOS brew-owned",
+			name:          "engram macOS Homebrew-managed",
 			tool:          ToolInfo{Name: "engram"},
-			profile:       system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
+			profile:       system.PlatformProfile{OS: "darwin"},
 			brewInstalled: true,
-			want:          "brew upgrade engram",
+			want:          system.HomebrewManagedWarning("engram"),
 		},
 		{
-			name:    "engram macOS non-brew",
+			name:    "engram macOS",
 			tool:    ToolInfo{Name: "engram"},
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
+			profile: system.PlatformProfile{OS: "darwin"},
 			want:    "gentle-ai upgrade (downloads pre-built binary)",
 		},
 		{
@@ -741,36 +739,39 @@ func TestUpdateHint(t *testing.T) {
 			want:    "gentle-ai upgrade (downloads pre-built binary)",
 		},
 		{
-			name:          "gga macOS brew-owned",
+			name:          "gga macOS Homebrew-managed",
 			tool:          ToolInfo{Name: "gga"},
-			profile:       system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
+			profile:       system.PlatformProfile{OS: "darwin"},
 			brewInstalled: true,
-			want:          "brew upgrade gga",
+			want:          system.HomebrewManagedWarning("gga"),
 		},
 		{
-			name:    "gga macOS non-brew",
+			name:    "gga macOS",
 			tool:    ToolInfo{Name: "gga"},
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
-			want:    "See https://github.com/Gentleman-Programming/gentleman-guardian-angel",
+			profile: system.PlatformProfile{OS: "darwin"},
+			want:    "gentle-ai upgrade (git clone + install.sh), or see https://github.com/Gentleman-Programming/gentleman-guardian-angel",
 		},
 		{
 			name:    "gga linux",
 			tool:    ToolInfo{Name: "gga"},
 			profile: system.PlatformProfile{OS: "linux", PackageManager: "apt"},
-			want:    "See https://github.com/Gentleman-Programming/gentleman-guardian-angel",
+			want:    "gentle-ai upgrade (git clone + install.sh), or see https://github.com/Gentleman-Programming/gentleman-guardian-angel",
 		},
 		{
 			name:    "unknown tool",
 			tool:    ToolInfo{Name: "unknown"},
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
+			profile: system.PlatformProfile{OS: "darwin"},
 			want:    "",
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			homebrewPackageInstalled = func(toolName string) bool {
-				return toolName == tc.tool.Name && tc.brewInstalled
+			lookPath = func(name string) (string, error) {
+				if name == tc.tool.Name && tc.brewInstalled {
+					return "/opt/homebrew/bin/" + name, nil
+				}
+				return "", fmt.Errorf("not found")
 			}
 
 			got := updateHint(tc.tool, tc.profile)
@@ -778,38 +779,6 @@ func TestUpdateHint(t *testing.T) {
 				t.Fatalf("updateHint(%q, %q) = %q, want %q", tc.tool.Name, tc.profile.OS, got, tc.want)
 			}
 		})
-	}
-}
-
-func TestHomebrewPackageInstalledWithRequiresActiveBrewPath(t *testing.T) {
-	brewPrefix := filepath.Join(t.TempDir(), "opt", "gentle-ai")
-	brewBin := filepath.Join(brewPrefix, "bin", "gentle-ai")
-	nonBrewBin := filepath.Join(t.TempDir(), "gentle-ai")
-
-	run := func(name string, args ...string) *exec.Cmd {
-		if name != "brew" {
-			return mockCmd("false")
-		}
-		if len(args) >= 3 && args[0] == "list" && args[1] == "--formula" && args[2] == "gentle-ai" {
-			return mockCmd("true")
-		}
-		if len(args) == 2 && args[0] == "--prefix" && args[1] == "gentle-ai" {
-			return mockCmd("echo", brewPrefix)
-		}
-		return mockCmd("false")
-	}
-
-	if !homebrewPackageInstalledWith(run, func(string) (string, error) { return brewBin, nil }, "gentle-ai") {
-		t.Fatal("expected brew-owned active path to be treated as Homebrew installed")
-	}
-	if homebrewPackageInstalledWith(run, func(string) (string, error) { return nonBrewBin, nil }, "gentle-ai") {
-		t.Fatal("expected shadowing non-brew active path to avoid Homebrew")
-	}
-	if homebrewPackageInstalledWith(func(string, ...string) *exec.Cmd { return mockCmd("false") }, func(string) (string, error) { return brewBin, nil }, "gentle-ai") {
-		t.Fatal("expected brew list failure to avoid Homebrew")
-	}
-	if homebrewPackageInstalledWith(func(string, ...string) *exec.Cmd { return mockCmd("true") }, func(string) (string, error) { return "", fmt.Errorf("not found") }, "gentle-ai") {
-		t.Fatal("expected active path lookup failure to avoid Homebrew")
 	}
 }
 
@@ -1015,7 +984,7 @@ func TestCheckFiltered_SubsetOfTools(t *testing.T) {
 		return mockCmd("false")
 	}
 
-	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}
+	profile := system.PlatformProfile{OS: "darwin", Supported: true}
 
 	// Request only "engram" — should return exactly 1 result.
 	results := CheckFiltered(context.Background(), "1.0.0", profile, []string{"engram"})
@@ -1050,7 +1019,7 @@ func TestCheckFiltered_EmptyFilter(t *testing.T) {
 	lookPath = func(string) (string, error) { return "", fmt.Errorf("not found") }
 	execCommand = func(name string, args ...string) *exec.Cmd { return mockCmd("false") }
 
-	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}
+	profile := system.PlatformProfile{OS: "darwin", Supported: true}
 
 	// nil filter → all tools (same as CheckAll).
 	results := CheckFiltered(context.Background(), "1.0.0", profile, nil)
@@ -1083,7 +1052,7 @@ func TestCheckFiltered_UnknownToolIgnored(t *testing.T) {
 	lookPath = func(string) (string, error) { return "", fmt.Errorf("not found") }
 	execCommand = func(name string, args ...string) *exec.Cmd { return mockCmd("false") }
 
-	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}
+	profile := system.PlatformProfile{OS: "darwin", Supported: true}
 
 	results := CheckFiltered(context.Background(), "1.0.0", profile, []string{"no-such-tool"})
 	if len(results) != 0 {
@@ -1093,7 +1062,6 @@ func TestCheckFiltered_UnknownToolIgnored(t *testing.T) {
 
 // TestNoUpdatesPath verifies CheckFiltered returns correct statuses when nothing needs updating.
 func TestNoUpdatesPath(t *testing.T) {
-	mockNoHomebrew(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -1162,7 +1130,7 @@ func TestNoUpdatesPath(t *testing.T) {
 	}
 	Tools = []ToolInfo{Tools[0], Tools[1]}
 
-	profile := system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true}
+	profile := system.PlatformProfile{OS: "darwin", Supported: true}
 
 	results := CheckFiltered(context.Background(), "1.0.0", profile, nil)
 	if len(results) != 2 {
@@ -1186,6 +1154,9 @@ func TestNoUpdatesPath(t *testing.T) {
 // no longer returns "go install..." — it should reflect binary download.
 // This is the regression test for issue #160.
 func TestEngramHintNoBrew(t *testing.T) {
+	origLookPath := lookPath
+	t.Cleanup(func() { lookPath = origLookPath })
+	lookPath = func(string) (string, error) { return "", fmt.Errorf("not found") }
 	tests := []struct {
 		name    string
 		profile system.PlatformProfile

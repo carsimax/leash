@@ -20,7 +20,7 @@ func TestGGAAvailableDetectsViaLookPath(t *testing.T) {
 	}
 	t.Cleanup(func() { cmdLookPath = origLookPath })
 
-	if !ggaAvailable(system.PlatformProfile{OS: "darwin", PackageManager: "brew"}) {
+	if !ggaAvailable(system.PlatformProfile{OS: "darwin"}) {
 		t.Fatal("ggaAvailable() = false, want true when gga is on PATH")
 	}
 }
@@ -88,14 +88,15 @@ func TestGGAAvailableDetectsViaHomebrewOptPrefix(t *testing.T) {
 		osStat = origStat
 	})
 
-	if !ggaAvailable(system.PlatformProfile{OS: "darwin", PackageManager: "brew"}) {
+	if !ggaAvailable(system.PlatformProfile{OS: "darwin"}) {
 		t.Fatal("ggaAvailable() = false, want true when gga is at /opt/homebrew/bin/gga")
 	}
 }
 
 // TestGGAAvailableDetectsViaHomebrewUsrLocalPrefix verifies that ggaAvailable
-// returns true when gga exists at /usr/local/bin/gga (Intel Mac Homebrew default).
+// returns true when gga exists at /usr/local/bin/gga (install.sh default on macOS).
 func TestGGAAvailableDetectsViaHomebrewUsrLocalPrefix(t *testing.T) {
+	fixture := writeFakeExecutable(t, 0o755)
 	origLookPath := cmdLookPath
 	origHomeDir := osUserHomeDir
 	origStat := osStat
@@ -107,7 +108,7 @@ func TestGGAAvailableDetectsViaHomebrewUsrLocalPrefix(t *testing.T) {
 			return nil, os.ErrNotExist
 		case "/usr/local/bin/gga":
 			// Simulate gga present here.
-			return os.Stat(os.DevNull)
+			return os.Stat(fixture)
 		default:
 			return nil, os.ErrNotExist
 		}
@@ -118,7 +119,7 @@ func TestGGAAvailableDetectsViaHomebrewUsrLocalPrefix(t *testing.T) {
 		osStat = origStat
 	})
 
-	if !ggaAvailable(system.PlatformProfile{OS: "darwin", PackageManager: "brew"}) {
+	if !ggaAvailable(system.PlatformProfile{OS: "darwin"}) {
 		t.Fatal("ggaAvailable() = false, want true when gga is at /usr/local/bin/gga")
 	}
 }
@@ -138,7 +139,7 @@ func TestGGAAvailableReturnsFalseWhenNotFound(t *testing.T) {
 		osStat = origStat
 	})
 
-	if ggaAvailable(system.PlatformProfile{OS: "darwin", PackageManager: "brew"}) {
+	if ggaAvailable(system.PlatformProfile{OS: "darwin"}) {
 		t.Fatal("ggaAvailable() = true, want false when gga is not installed anywhere")
 	}
 }

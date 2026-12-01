@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/testenv"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/versions"
 )
 
@@ -50,33 +49,28 @@ func fileExistsForTest(path string) bool {
 	return err == nil
 }
 
-func TestMain(m *testing.M) {
-	testenv.RunBrewProbeFixture()
-	os.Exit(m.Run())
-}
-
 func TestInstallCommandByProfile(t *testing.T) {
 	cloneDst := filepath.Join(os.TempDir(), "gentleman-guardian-angel")
 	bash := resolveGitBashForTest()
 	scriptPath := strings.ReplaceAll(filepath.Join(cloneDst, "install.sh"), `\`, "/")
 
 	tests := []struct {
-		name      string
-		profile   system.PlatformProfile
-		want      [][]string
-		wantErr   bool
-		brewTrust bool
+		name    string
+		profile system.PlatformProfile
+		want    [][]string
+		wantErr bool
 	}{
 		{
-			name:      "darwin trusts formula before reinstall",
-			profile:   system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
-			want:      [][]string{{"brew", "tap", "Gentleman-Programming/homebrew-tap"}, {"brew", "trust", "--formula", "gentleman-programming/tap/gga"}, {"brew", "reinstall", "gga"}},
-			brewTrust: true,
-		},
-		{
-			name:    "darwin uses brew tap and reinstall",
-			profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew"},
-			want:    [][]string{{"brew", "tap", "Gentleman-Programming/homebrew-tap"}, {"brew", "reinstall", "gga"}},
+			name:    "darwin uses git clone and install.sh, never brew",
+			profile: system.PlatformProfile{OS: "darwin", Supported: true},
+			want: [][]string{
+				{"rm", "-rf", "/tmp/gentleman-guardian-angel"},
+				{"mkdir", "-p", "/tmp/gentleman-guardian-angel"},
+				{"git", "init", "/tmp/gentleman-guardian-angel"},
+				{"git", "-C", "/tmp/gentleman-guardian-angel", "fetch", "--depth=1", "https://github.com/Gentleman-Programming/gentleman-guardian-angel.git", "refs/tags/v" + versions.GGAVersion + ":refs/tags/v" + versions.GGAVersion},
+				{"git", "-C", "/tmp/gentleman-guardian-angel", "checkout", "-f", "refs/tags/v" + versions.GGAVersion},
+				{"bash", "/tmp/gentleman-guardian-angel/install.sh"},
+			},
 		},
 		{
 			name:    "ubuntu uses git clone and install.sh",
@@ -136,9 +130,6 @@ func TestInstallCommandByProfile(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if tt.profile.PackageManager == "brew" {
-				testenv.BrewProbe(t, tt.brewTrust)
-			}
 			command, err := InstallCommand(tt.profile)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("InstallCommand() error = %v, wantErr %v", err, tt.wantErr)

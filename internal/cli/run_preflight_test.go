@@ -131,7 +131,7 @@ func TestCheckDependenciesStepDoesNotRequireUVForOtherAgents(t *testing.T) {
 
 	step := checkDependenciesStep{
 		id:      "prepare:check-dependencies",
-		profile: system.PlatformProfile{OS: "darwin", PackageManager: "brew", Supported: true},
+		profile: system.PlatformProfile{OS: "darwin", Supported: true},
 		selection: model.Selection{
 			Agents: []model.AgentID{model.AgentClaudeCode},
 		},

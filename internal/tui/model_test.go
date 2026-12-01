@@ -15,7 +15,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/cli"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	componentuninstall "github.com/gentleman-programming/gentle-ai/v5/internal/components/uninstall"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -1568,41 +1567,7 @@ func TestUninstallConfirm_CleanInstallRunsSyncAfterUninstall(t *testing.T) {
 	}
 }
 
-func TestStartUninstall_FullRemoveHomebrewManagedBinaryAddsManualAction(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.UninstallMode = model.UninstallModeFullRemove
-	m.UninstallAgents = []model.AgentID{model.AgentClaudeCode}
-	m.UninstallComponents = []model.ComponentID{model.ComponentSDD}
-	m.UninstallFn = func(agentIDs []model.AgentID, componentIDs []model.ComponentID) (componentuninstall.Result, error) {
-		return componentuninstall.Result{}, nil
-	}
-
-	restoreExec := setOSExecutableForTest("/opt/homebrew/bin/gentle-ai", nil)
-	defer restoreExec()
-
-	removeCalled := false
-	restoreRemove := setOSRemoveForTest(func(path string) error {
-		removeCalled = true
-		return nil
-	})
-	defer restoreRemove()
-
-	msg := m.startUninstall()().(UninstallDoneMsg)
-	if msg.Err != nil {
-		t.Fatalf("UninstallDoneMsg.Err = %v, want nil", msg.Err)
-	}
-	if removeCalled {
-		t.Fatal("os.Remove should not be called for Homebrew-managed install path")
-	}
-	if len(msg.Result.ManualActions) == 0 {
-		t.Fatal("ManualActions should include Homebrew uninstall guidance")
-	}
-	if !strings.Contains(msg.Result.ManualActions[0], "brew uninstall gentle-ai") {
-		t.Fatalf("manual action = %q, want brew uninstall guidance", msg.Result.ManualActions[0])
-	}
-}
-
-func TestStartUninstall_FullRemoveNonBrewRemovesBinary(t *testing.T) {
+func TestStartUninstall_FullRemoveRemovesBinary(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.UninstallMode = model.UninstallModeFullRemove
 	m.UninstallAgents = []model.AgentID{model.AgentClaudeCode}
@@ -5035,37 +5000,6 @@ func TestNoAnimationPreservesSyncOperationCommand(t *testing.T) {
 	}
 	if !called {
 		t.Fatal("sync operation command was not executed")
-	}
-}
-
-func TestCompletionViewOmitsGGAInstalledWhenInstallDeferred(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenComplete
-	m.Selection.Components = []model.ComponentID{model.ComponentGGA}
-
-	if view := m.View(); !strings.Contains(view, "GGA was installed globally") {
-		t.Fatalf("view without a deferred install should report GGA as installed:\n%s", view)
-	}
-
-	m.Execution.DeferredComponents = []model.ComponentID{model.ComponentGGA}
-	m.Execution.ManualActions = []string{cli.GGAHomebrewDeferredAction}
-	view := m.View()
-	if strings.Contains(view, "GGA was installed globally") {
-		t.Fatalf("view reports GGA as installed although its install was deferred:\n%s", view)
-	}
-	if !strings.Contains(view, "Install Homebrew") {
-		t.Fatalf("view is missing the Homebrew manual action:\n%s", view)
-	}
-}
-
-func TestInstalledComponentCountExcludesDeferredComponents(t *testing.T) {
-	selected := []model.ComponentID{model.ComponentPersona, model.ComponentGGA}
-
-	if got := installedComponentCount(selected, nil); got != 2 {
-		t.Fatalf("installedComponentCount() without deferrals = %d, want 2", got)
-	}
-	if got := installedComponentCount(selected, []model.ComponentID{model.ComponentGGA}); got != 1 {
-		t.Fatalf("installedComponentCount() with GGA deferred = %d, want 1", got)
 	}
 }
 

@@ -34,8 +34,8 @@ func TestDetectFromInputsMarksSupportedMacOS(t *testing.T) {
 		t.Fatalf("expected OS darwin, got %q", result.System.OS)
 	}
 
-	if result.System.Profile.PackageManager != "brew" {
-		t.Fatalf("expected brew package manager for macOS, got %q", result.System.Profile.PackageManager)
+	if result.System.Profile.PackageManager != "" {
+		t.Fatalf("expected no package manager for macOS, got %q", result.System.Profile.PackageManager)
 	}
 }
 
@@ -177,17 +177,7 @@ func TestResolvePlatformProfileMatrix(t *testing.T) {
 			name:          "darwin profile",
 			goos:          "darwin",
 			wantOS:        "darwin",
-			wantPM:        "brew",
-			wantSupported: true,
-		},
-		{
-			name:          "linux with brew",
-			goos:          "linux",
-			osRelease:     "ID=debian\n",
-			tools:         map[string]ToolStatus{"brew": {Name: "brew", Installed: true}},
-			wantOS:        "linux",
-			wantPM:        "brew",
-			wantDistro:    LinuxDistroDebian,
+			wantPM:        "",
 			wantSupported: true,
 		},
 		{
@@ -294,7 +284,7 @@ func TestResolvePlatformProfileMatrix(t *testing.T) {
 
 // TestGoAvailableInPlatformProfile asserts that GoAvailable in PlatformProfile
 // reflects whether `go` is present in the tools map. This is the detection signal
-// used by effectiveMethod to implement the brew → go-install → binary auto-detect order.
+// used for the go-install auto-detect.
 func TestGoAvailableInPlatformProfile(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -313,7 +303,7 @@ func TestGoAvailableInPlatformProfile(t *testing.T) {
 		},
 		{
 			name:        "go not in tools map → GoAvailable false",
-			tools:       map[string]ToolStatus{"brew": {Name: "brew", Installed: true}},
+			tools:       map[string]ToolStatus{"git": {Name: "git", Installed: true}},
 			wantGoAvail: false,
 		},
 		{

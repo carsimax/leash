@@ -95,7 +95,7 @@ func TestResolveEngramInstalledPathRejectsNonExecutableFile(t *testing.T) {
 	}
 }
 
-func TestRepro4020RunInstallUsesOffPathEngramWithoutInvokingBrew(t *testing.T) {
+func TestRepro4020RunInstallUsesOffPathEngram(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Homebrew's standard install prefixes are macOS/Linux-only; this fallback never runs on Windows")
 	}
@@ -150,101 +150,5 @@ func TestRepro4020RunInstallUsesOffPathEngramWithoutInvokingBrew(t *testing.T) {
 	}
 	if !foundSetup {
 		t.Fatalf("RunInstall() commands = %v, want setup through %s", recorder.get(), wantEngram)
-	}
-}
-
-func TestRunInstallFreshBrewInstallUsesInstalledBinaryForVersionProbeAndSetup(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Homebrew's standard install prefixes are macOS/Linux-only; this fallback never runs on Windows")
-	}
-	home := t.TempDir()
-	brewFixture := writeFakeExecutable(t, 0o755)
-	engramFixture := writeFakeExecutable(t, 0o755)
-	const brewPath = "/opt/homebrew/bin/brew"
-	const engramPath = "/opt/homebrew/bin/engram"
-
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	restoreStat := osStat
-	restoreVersionCommand := verifyEngramVersionCommand
-	restoreProbeCommand := probeEngramProtocolFlagCommand
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-		osStat = restoreStat
-		verifyEngramVersionCommand = restoreVersionCommand
-		probeEngramProtocolFlagCommand = restoreProbeCommand
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = missingBinaryLookPath
-	installed := false
-	osStat = func(name string) (os.FileInfo, error) {
-		switch name {
-		case brewPath:
-			return os.Stat(brewFixture)
-		case engramPath:
-			if installed {
-				return os.Stat(engramFixture)
-			}
-		}
-		return nil, os.ErrNotExist
-	}
-
-	recorder := &commandRecorder{}
-	runCommand = func(name string, args ...string) error {
-		if err := recorder.record(name, args...); err != nil {
-			return err
-		}
-		if name == brewPath && len(args) == 2 && args[0] == "install" && args[1] == "engram" {
-			installed = true
-		}
-		return nil
-	}
-	var versionCommand, probeCommand string
-	verifyEngramVersionCommand = func(command string) (string, error) {
-		versionCommand = command
-		return "engram 1.20.0", nil
-	}
-	probeEngramProtocolFlagCommand = func(_ context.Context, command string) (string, error) {
-		probeCommand = command
-		return "Usage: engram setup <slug> --protocol=full", nil
-	}
-
-	if _, err := RunInstall([]string{"--agent", "claude-code", "--component", "engram"}, macOSDetectionResult()); err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-	if !installed {
-		t.Fatal("RunInstall() did not execute the fixture Homebrew install")
-	}
-	if versionCommand != engramPath || probeCommand != engramPath {
-		t.Fatalf("Engram probes used version=%q probe=%q, want newly installed %q", versionCommand, probeCommand, engramPath)
-	}
-	foundSetup := false
-	for _, command := range recorder.get() {
-		if strings.HasPrefix(command, engramPath+" setup ") {
-			foundSetup = true
-		}
-		if strings.HasPrefix(command, "engram setup ") {
-			t.Fatalf("RunInstall() used unresolved Engram after Brew install: %v", recorder.get())
-		}
-	}
-	if !foundSetup {
-		t.Fatalf("RunInstall() commands = %v, want setup through newly installed %s", recorder.get(), engramPath)
-	}
-}
-
-func TestResolveBrewCommandRejectsNonExecutableStandardPrefix(t *testing.T) {
-	restoreLookPath := cmdLookPath
-	cmdLookPath = missingBinaryLookPath
-	t.Cleanup(func() { cmdLookPath = restoreLookPath })
-
-	fixture := writeFakeExecutable(t, 0o644)
-	useStandardPathFixture(t, "/opt/homebrew/bin/brew", fixture)
-
-	if got := resolveBrewCommand(); got != "brew" {
-		t.Fatalf("resolveBrewCommand() = %q, want bare brew for a non-executable file", got)
 	}
 }

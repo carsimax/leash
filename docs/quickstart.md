@@ -4,10 +4,8 @@
 
 ### macOS
 
-- Homebrew installed and available in PATH.
-- `git` available.
-- If Homebrew requires trust, run `brew trust --formula gentleman-programming/tap/gentle-ai` once for Gentle AI™ only.
-  - To install several tools from this tap, use `brew trust gentleman-programming/tap` instead. It trusts all current and future formulas, casks, and external commands published in the tap.
+- No package manager is needed. Engram comes from the GitHub release download and GGA from a git clone plus `install.sh`.
+- `git` available (`xcode-select --install` if missing). When Node.js or Go is missing, `gentle-ai install` prints a hint only (<https://nodejs.org/> or nvm; <https://go.dev/dl/>).
 
 ### Ubuntu/Debian (and derivatives like Linux Mint, Pop!\_OS)
 
@@ -15,7 +13,6 @@
 - `sudo` access for package installs.
 - `git` available.
 - If Node.js is missing, `gentle-ai install` prints this install hint: NodeSource LTS setup + `apt-get install -y nodejs` (npm comes bundled).
-- If using Homebrew on Linux, Bubblewrap may require unprivileged user namespaces; see `docs/usage.md#homebrew-upgrade-troubleshooting`.
 
 ### Arch Linux (and derivatives like Manjaro, EndeavourOS)
 
@@ -31,16 +28,13 @@
 - `git` available.
 - If Node.js is missing, `gentle-ai install` prints this install hint: NodeSource LTS setup + `dnf install -y nodejs` (npm comes bundled).
 
-### Homebrew component installs
+### Existing Homebrew copies of Engram or GGA
 
-When you select Engram or GGA, Gentle AI taps the repository and, if
-`brew help trust` succeeds, runs `brew trust --formula` for only the selected
-component before installing it. This applies to macOS and Homebrew on Linux;
-it does not trust the entire tap. Older Homebrew versions without `trust`
-keep the tap-and-install flow. The capability probe checks PATH first, then
-Homebrew's standard prefixes (`/opt/homebrew`, `/usr/local`, and
-`/home/linuxbrew/.linuxbrew`) so Engram installs still authorize the formula
-when Homebrew is outside PATH.
+Gentle AI never runs `brew`. If `engram` or `gga` already resolves to a
+Homebrew-managed binary, install and upgrade do not touch it and print a
+warning containing `brew uninstall engram gga` (naming the affected tool). Run
+that yourself, then rerun `gentle-ai install` to switch to the release download
+(Engram) or git clone plus `install.sh` (GGA).
 
 ### All platforms
 
@@ -67,7 +61,7 @@ git clone https://github.com/carsimax/leash.git && cd leash && go build -o gentl
 gentle-ai version
 ```
 
-To update, run `git pull && go build -o gentle-ai ./cmd/gentle-ai`, then `gentle-ai sync` to refresh the managed assets. Tools that Homebrew manages keep updating through Homebrew. `GENTLE_AI_CHANNEL=beta` only affects how `gentle-ai upgrade` installs `engram`.
+To update, run `git pull && go build -o gentle-ai ./cmd/gentle-ai`, then `gentle-ai sync` to refresh the managed assets. `GENTLE_AI_CHANNEL=beta` only affects how `gentle-ai upgrade` installs `engram`.
 
 ## Run
 

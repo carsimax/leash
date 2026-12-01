@@ -46,8 +46,8 @@ FLAGS
 
 ISOLATED INSTALLS (absolute paths; all unset by default)
   GENTLE_AI_HOME=<dir>               Gentle AI state, backups and telemetry state instead of ~/.gentle-ai
-  GENTLE_AI_ENGRAM_BIN=<file>        Use this Engram executable: no brew, download, go install or PATH change,
-                                     and dependency detection runs no git, curl, node, npm, brew or go command
+  GENTLE_AI_ENGRAM_BIN=<file>        Use this Engram executable: no download, go install or PATH change,
+                                     and dependency detection runs no git, curl, node, npm or go command
 
 ORPHAN MODIFIERS
   Rerun gentle-ai install with the required consumer added to your existing
