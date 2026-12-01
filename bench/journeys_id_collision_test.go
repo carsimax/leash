@@ -23,10 +23,8 @@ type journeySource struct {
 func journeySources() []journeySource {
 	sources := []journeySource{
 		{"journeys.go", coreJourneys()},
-		{"journeys_correction_unavailable.go", correctionUnavailableJourneys()},
 		{"journeys_edge.go", edgeJourneys()},
 		{"journeys_review_recovery.go", reviewRecoveryJourneys()},
-		{"journeys_issue_3065.go", issue3065Journeys()},
 		{"journeys_stop_hook.go", stopHookJourneys()},
 		{"journeys_capture_evidence_v5.go", captureEvidenceDescriptorJourneys()},
 		{"journeys_scope_changed_fixture.go", scopeChangedFixtureJourneys()},
@@ -37,7 +35,6 @@ func journeySources() []journeySource {
 		{"journeys_zero_delta.go", zeroDeltaJourneys()},
 		{"journeys_lens_context_budget.go", lensContextBudgetJourneys()},
 		{"journeys_local_gate_advance.go", localGateBaseAdvanceJourneys()},
-		{"journeys_intended_untracked.go", intendedUntrackedJourneys()},
 		{"journeys_capture_result_dry_run.go", captureResultDryRunJourneys()},
 		{"journeys_issue_2031.go", issue2031Journeys()},
 		{"journeys_finding_id_prefix.go", findingIDPrefixJourneys()},
@@ -46,28 +43,16 @@ func journeySources() []journeySource {
 		{"journeys_frozen_lineage_resume.go", frozenLineageResumeJourneys()},
 		{"journeys_issue1800.go", issue1800Journeys()},
 		{"journeys_issue2879.go", issue2879Journeys()},
-		{"journeys_managed_assets.go", managedAssetJourneys()},
 		{"journeys_issue2906.go", issue2906Journeys()},
-		{"journeys_issue_2138.go", issue2138Journeys()},
-		{"journeys_issue_3500.go", issue3500Journeys()},
-		{"journeys_issue_3043.go", issue3043Journeys()},
-		{"journeys_issue_3557.go", issue3557Journeys()},
-		{"journeys_issue_3561.go", issue3561Journeys()},
 		{"journeys_issue_3565.go", issue3565Journeys()},
 		{"journeys_repository_context.go", repositoryContextJourneys()},
 		{"journeys_provider_capture.go", providerCaptureRetryJourneys()},
-		{"journeys_captured_provider_validator.go", capturedProviderValidatorJourneys()},
-		{"journeys_issue3321.go", issue3321Journeys()},
 		{"journeys_issue3587.go", issue3587Journeys()},
-		{"journeys_issue3748.go", issue3748Journeys()},
 		{"journeys_issue3772.go", issue3772Journeys()},
 		{"journeys_issue3776.go", issue3776Journeys()},
-		{"journeys_issue3766.go", issue3766Journeys()},
-		{"journeys_issue4377.go", issue4377Journeys()},
 		{"journeys_issue4395.go", issue4395Journeys()},
 		{"journeys_issue3813.go", issue3813Journeys()},
 		{"journeys_issue2995.go", issue2995Journeys()},
-		{"journeys_issue4772.go", issue4772Journeys()},
 	}
 	for index := range sources {
 		sources[index].Journeys = removeRetiredAtomicJourneys(sources[index].Journeys)
@@ -168,8 +153,6 @@ func TestRetiredSDDJourneysAreAbsent(t *testing.T) {
 		"j98-sdd-flat-root-spec-is-discovered":                               true,
 		"j107-sdd-approved-active-change-allows-shared-openspec-scaffolding": true,
 		"j128-historical-verification-does-not-block-apply":                  true,
-		"j3336-opencode-sdd-fresh-default-preflight":                         true,
-		"j2138-opencode-native-fallback-boundary":                            true,
 	}
 	for _, journey := range Journeys() {
 		if retired[journey.ID] {

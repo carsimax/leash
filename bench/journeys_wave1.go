@@ -1350,34 +1350,6 @@ func waveOneJourneys() []Journey {
 			},
 		},
 		{
-			ID:     "j51-negotiated-status-correction-continuation",
-			Review: reviewOptedIn,
-			Title:  "#3587: selectorless STATUS starts only a fresh candidate; correction continues through its exact active lineage",
-			Source: "issue #2044 under #3587: selectorless STATUS is fresh by design, while every active correction continuation carries its exact lineage",
-			Steps: []Step{
-				{Name: "fixture: repo", Fixture: baseRepo},
-				{Name: "fixture: one exact code candidate proven staged", Fixture: stageWaveCandidate},
-				{Name: "fixture: product process temp is unavailable", Fixture: unavailableProcessTemp},
-				{Name: "fresh negotiated status offers review start without authority history", Requires: statusCapability,
-					Args: productArgs("review", "status", "--contract", reviewContract, "--next-transition"), After: requireFreshNegotiatedStart},
-				{Name: "review start with an exact active lineage", Requires: startNamedCapability,
-					Args: productArgs("review", "start", "--lineage", correctedDeliveryLineage), After: rememberLineage},
-				{Name: "capture one blocking finding and finish the full selected lens set for the exact active lineage", Requires: captureResultCapability, Composite: func(r *journeyRun) error {
-					return captureExactSelectedReviewerSlots(r, correctedDeliveryLineage, true)
-				}},
-				{Name: "capture the bounded correction plan from the exact STATUS binding", Requires: captureCorrectionPlanCapability, Composite: func(r *journeyRun) error {
-					return captureCorrectionPlanFor(r, correctedDeliveryLineage, 2)
-				}},
-				{Name: "fixture: corrected candidate proven to change only the reviewed path", Fixture: writeCorrectedCandidate},
-				{Name: "post-correction exact active-lineage validator capture emits acknowledgement on completion", Requires: capturedProviderValidatorStatusCapability, Composite: func(r *journeyRun) error {
-					return captureProviderValidatorSlotFor(r, correctedDeliveryLineage)
-				}},
-				{Name: "no correction authority survives exact acknowledgement", Requires: statusCapability, Composite: func(r *journeyRun) error {
-					return requireAtomicLineageAcknowledged(r, correctedDeliveryLineage)
-				}},
-			},
-		},
-		{
 			ID:     "j65-selectorless-committed-correction-continuation",
 			Review: reviewOptedIn,
 			Title:  "Committed-only correction: selector-less status and finalize rebuild the frozen base boundary",

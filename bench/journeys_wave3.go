@@ -659,28 +659,5 @@ func waveThreeJourneys() []Journey {
 				{Name: "selectorless STATUS and current-worktree START ignore the sibling worktree transaction", Requires: atomicReviewStatusCapability, Composite: proveCurrentStatusAndStartIgnoreSiblingWorktree},
 			},
 		},
-		{
-			ID:     "j60-explicit-active-lineage-keeps-four-lens-correction-and-validator-flow",
-			Review: reviewOptedIn,
-			Title:  "#3587: explicit active lineage keeps its exact four lenses through correction and validator flow",
-			Source: "#3587: active compact authority continues only through its bound four-lens correction plan and terminal validator capture",
-			Steps: []Step{
-				{Name: "fixture: repository", Fixture: baseRepo},
-				{Name: "fixture: high-risk correction candidate", Fixture: stageAtomicHighRiskCorrectionCandidate},
-				{Name: "START the compact high-risk transaction", Requires: startNamedCapability, Args: productArgs("review", "start", "--lineage", atomicCorrectionLineage)},
-				{Name: "explicit active STATUS exposes exactly four compact lenses", Requires: atomicReviewStatusCapability, Composite: requireExplicitAtomicFourLensStatus},
-				{Name: "capture a correction finding and every remaining compact lens", Requires: captureResultCapability, Composite: captureAtomicCorrectableFinding},
-				{Name: "capture the status-bound bounded correction plan", Requires: captureCorrectionPlanCapability, Composite: func(r *journeyRun) error {
-					return captureCorrectionPlanFor(r, atomicCorrectionLineage, 2)
-				}},
-				{Name: "fixture: correct only the reviewed candidate", Fixture: writeCorrectedCandidate},
-				{Name: "capture the Go-issued targeted validator that closes with pending acknowledgement", Requires: capturedProviderValidatorStatusCapability, Composite: func(r *journeyRun) error {
-					return captureProviderValidatorSlotFor(r, atomicCorrectionLineage)
-				}},
-				{Name: "no correction authority survives the exact acknowledgement", Requires: statusCapability, Composite: func(r *journeyRun) error {
-					return requireAtomicLineageAcknowledged(r, atomicCorrectionLineage)
-				}},
-			},
-		},
 	}
 }

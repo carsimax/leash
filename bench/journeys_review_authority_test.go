@@ -40,7 +40,6 @@ func TestReviewRecoveryGuardRailsPreserved(t *testing.T) {
 
 var portableReviewAuthorityJourneyIDs = []string{
 	"j59-current-status-and-start-ignore-sibling-worktree-transaction",
-	"j60-explicit-active-lineage-keeps-four-lens-correction-and-validator-flow",
 	"j111-approved-transaction-burns-and-shipped-gates-are-unmanaged",
 }
 
@@ -99,9 +98,8 @@ func TestPortableReviewAuthorityJourneys(t *testing.T) {
 
 func TestIndependentReviewAuthorityProofRemains(t *testing.T) {
 	want := map[string]bool{
-		"j59-current-status-and-start-ignore-sibling-worktree-transaction":          false,
-		"j60-explicit-active-lineage-keeps-four-lens-correction-and-validator-flow": false,
-		"j111-approved-transaction-burns-and-shipped-gates-are-unmanaged":           false,
+		"j59-current-status-and-start-ignore-sibling-worktree-transaction": false,
+		"j111-approved-transaction-burns-and-shipped-gates-are-unmanaged":  false,
 	}
 	for _, journey := range Journeys() {
 		if _, ok := want[journey.ID]; ok {

@@ -315,10 +315,16 @@ func TestRunTTYToleratesASlowFirstFrameUnderLoad(t *testing.T) {
 		{silence: 700 * time.Millisecond, text: "ENABLED globally.\r\n"},
 	}, false)
 	observation, err := runTTYWithTimeout(&exec.Cmd{}, terminal, []string{"review-mode"}, func(reader *bufio.Reader, writer io.WriteCloser) error {
-		return waitForReviewModeTTY(reader, "RDD is currently ENABLED globally.", "", "", func() error {
-			_, err := io.WriteString(writer, "q")
-			return err
-		})
+		var screen strings.Builder
+		for !strings.Contains(screen.String(), "RDD is currently ENABLED globally.") {
+			b, err := reader.ReadByte()
+			if err != nil {
+				return fmt.Errorf("read TUI: %w; output: %q", err, screen.String())
+			}
+			screen.WriteByte(b)
+		}
+		_, err := io.WriteString(writer, "q")
+		return err
 	}, time.Second, terminal.wait)
 	if err != nil {
 		t.Fatalf("runTTY killed an exchange that never stopped making progress: %v", err)

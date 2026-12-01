@@ -23,8 +23,7 @@ import (
 // repository, and (when the journey needs one) a local bare remote. Nothing
 // here ever touches the user's real config or repositories.
 type Sandbox struct {
-	policyRuntimeBin string
-	Binary           string
+	Binary string
 	// PathOverride is prepended to PATH for journeys that need a deterministic
 	// local runtime probe without depending on the host installation.
 	PathOverride string
@@ -47,8 +46,6 @@ type Sandbox struct {
 	// product binary without the bench_fixture tag never reads this
 	// variable at all.
 	BenchCrashAtPhase string
-	// PiReviewRelayContract is injected only by journeys that act as the Pi host.
-	PiReviewRelayContract string
 
 	// Journey state carried between steps.
 	Lineage  string
@@ -77,11 +74,6 @@ func newSandbox(binary, root string) (*Sandbox, error) {
 		TracePath: filepath.Join(root, "git-trace.log"),
 		Scratch:   map[string]string{},
 	}
-	var err error
-	sandbox.policyRuntimeBin, err = installPolicyRuntimeFixture(root)
-	if err != nil {
-		return nil, err
-	}
 	return sandbox, nil
 }
 
@@ -89,9 +81,6 @@ func newSandbox(binary, root string) (*Sandbox, error) {
 // PATH is inherited because the product shells out to git.
 func (s *Sandbox) env() []string {
 	path := os.Getenv("PATH")
-	if s.policyRuntimeBin != "" {
-		path = s.policyRuntimeBin + string(os.PathListSeparator) + path
-	}
 	if s.PathOverride != "" {
 		path = s.PathOverride + string(os.PathListSeparator) + path
 	}
@@ -118,9 +107,6 @@ func (s *Sandbox) env() []string {
 	}
 	if s.BenchCrashAtPhase != "" {
 		env = append(env, "GENTLE_AI_BENCH_CRASH_AT_PHASE="+s.BenchCrashAtPhase)
-	}
-	if s.PiReviewRelayContract != "" {
-		env = append(env, "GENTLE_PI_REVIEW_RELAY_CONTRACT="+s.PiReviewRelayContract)
 	}
 	// Set last so a journey that poisons the process temp directory overrides
 	// the sandbox's own writable TMP/TEMP/TMPDIR defaults above.
