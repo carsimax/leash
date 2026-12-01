@@ -1,6 +1,9 @@
 package update
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestGentleAISourceInstallCommandSameMajorStaysV4 pins current-major
 // stable behavior: an unresolved beta commit cannot produce a safe source
@@ -58,5 +61,18 @@ func TestGentleAISourceInstallCommandCrossMajorDerivesFromVersion(t *testing.T) 
 				t.Errorf("GentleAISourceInstallCommand(%q) = %q, want %q", tc.version, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestWindowsUpgradeContainsNoRemoteBinaryOrScriptPath(t *testing.T) {
+	for name, content := range map[string]string{
+		"strategy.go":     readRepositoryFile(t, "internal", "update", "upgrade", "strategy.go"),
+		"instructions.go": readRepositoryFile(t, "internal", "update", "instructions.go"),
+	} {
+		for _, forbidden := range []string{"Install-ViaBinary", "_windows_", "scripts/install.ps1", "ExecutionPolicy", "checksumsUrl"} {
+			if strings.Contains(content, forbidden) {
+				t.Errorf("%s retains forbidden Windows distribution path %q", name, forbidden)
+			}
+		}
 	}
 }

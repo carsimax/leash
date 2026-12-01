@@ -22,7 +22,7 @@ Objective: strip collaboration/contribution code and non-contributing markdown; 
 - T1 — S1 — delegated writer — done (commit: see git log, `chore: remove historical and process markdown`)
 - T2 — S2 — delegated writer + verifier — done (commit `chore: remove repository collaboration tooling`)
 - T3 — S3 — delegated writer + verifier — done (commit `feat(skills)!: drop collaboration skills from catalog`)
-- T4 — S4 — explore, then delegated writer + verifier — in progress
+- T4 — S4 — explore, then delegated writer + verifier — done (commit `chore: remove release publishing and installers`)
 
 ## Log
 
@@ -34,3 +34,4 @@ Objective: strip collaboration/contribution code and non-contributing markdown; 
 - L6 (user decisions for S4): Instaladores — "Borrarlos (recomendado)"; Windows CI — "Borrarla (recomendado)"; Self-upgrade — "Conservarlo por ahora (recomendado)".
 - L7 (evidence): T2 verifier PASS on all 5 checks. Full `go test ./internal/... ./cmd/...` fails only the two known pre-existing packages (internal/update, internal/components/reviewassets).
 - L8 (evidence): T3 removed 4 catalog skills. Verifier PASS on catalog/assets/tests/e2e, found blocker: sync failed when state.json listed a retired skill whose dir was gone. Fixed in internal/cli/run.go selectedSkillIDs (filters IDs not in catalog.MVPSkills()), RED->GREEN via TestRunSyncIgnoresPersistedSkillsRemovedFromCatalog. No retired-skill cleanup exists: already-installed copies stay on disk.
+- L9 (evidence): T4 removed release/promote/signpath/windows-full-suite workflows, goreleaser, signing/release scripts, install.sh/ps1, five release packages plus internal/releaseprovenance, and their tests. Also removed scripts/test-install-module-path.sh and the ci.yml job installer-module-path: that script only sourced the deleted installers (follows from L6, contradicts the S4 KEEP text). Verifier PASS; advisories applied. internal/update tests now pass (the bash 3.2 failures went away with the scripts). Upgrade instructions still point at the upstream repo's install.sh by decision (self-upgrade kept).

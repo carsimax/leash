@@ -56,9 +56,7 @@ when Homebrew is outside PATH.
   unsigned is ever fetched. With Go on `PATH`, `gentle-ai upgrade` updates
   itself automatically by running `go install …/cmd/gentle-ai@vX.Y.Z` pinned to
   the release tag and verified against the Go checksum database; without Go it
-  fails closed and just prints that command. See [platforms.md](platforms.md)
-  and the
-  [restoration gate](release-signing.md#windows-distribution-restoration-gate).
+  fails closed and just prints that command. See [platforms.md](platforms.md).
 
 ```powershell
 # Stable channel: v5.0.0
@@ -114,19 +112,9 @@ $env:GENTLE_AI_CHANNEL="beta"; gentle-ai upgrade
 
 On macOS, Linux, and Windows with Go on `PATH`, `gentle-ai upgrade` can advance the beta binary from `main` and update other managed tools. If the installed binary reports a release version, beta compares that tag’s commit with the checked `main` commit. It skips reinstalling when the commits match and offers an update only when `main` is proven to descend from the tag. A rollback, divergence, or an unavailable comparison leaves the installed binary alone without suggesting an install. If the tag itself cannot be resolved, both `update` and `upgrade` print a manual `go install` command pinned to the checked `main` commit; neither replaces the binary automatically.
 
-If you re-run an installer, pass beta explicitly because both installers default to stable:
-
-```bash
-# macOS / Linux
-curl -fsSL https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/scripts/install.sh | bash -s -- --channel beta
-
-# Windows (PowerShell)
-$env:GENTLE_AI_CHANNEL="beta"; irm https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/scripts/install.ps1 | iex
-```
-
 > **Go module proxy cache**: `proxy.golang.org` can lag behind new commits on `main` for up to several hours. If manual `go install ...@main` does not update to the newest commit, bypass the cache with `GOPROXY=direct go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@main` (PowerShell: `$env:GOPROXY="direct"; go install github.com/gentleman-programming/gentle-ai/v5/cmd/gentle-ai@main`).
 
-The managed install scripts select the latest version for their chosen channel and do not accept arbitrary release pins. Use `go install` with an exact tag when you need a reproducible prerelease or stable version.
+Use `go install` with an exact tag when you need a reproducible prerelease or stable version.
 
 ## Run
 

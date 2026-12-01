@@ -23,18 +23,6 @@ env:
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"
 
 jobs:
-  installer-module-path:
-    name: Installer Module Path Tests
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout exact event candidate
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd  # v5.0.1
-        with:
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Run installer module path derivation tests
-        run: bash scripts/test-install-module-path.sh
-
   go-format:
     name: Go Format
     runs-on: ubuntu-latest
@@ -155,7 +143,7 @@ jobs:
     needs: go-format
     if: always()
     runs-on: windows-latest
-    # Release blockers only; the full suite moved to windows-full-suite. Must
+    # Release blockers only (no full Windows suite). Must
     # exceed the sum of its own step budgets, or a step can never reach its
     # limit -- the previous 30 here killed a 35-minute step at exactly 30m on
     # every push to main, reporting `cancelled` for the whole run and blocking

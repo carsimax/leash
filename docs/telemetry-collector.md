@@ -408,9 +408,9 @@ daily maintenance run (see [Retention](#retention)) to finish before
 closing the database, so a shutdown mid-rollup never races a closed
 connection.
 
-**Building it**: `cmd/gentle-telemetry` is not currently wired into
-`.goreleaser.yaml`. The existing config builds a single binary
-(`cmd/gentle-ai`) with release hooks specific to that binary (provider
+**Building it**: `cmd/gentle-telemetry` is not wired into any
+release pipeline (the repo no longer publishes releases; the former
+`.goreleaser.yaml` built only `cmd/gentle-ai`, with release hooks specific to that binary: provider
 contract bundling, release provenance, minisign signing); bolting a second,
 unrelated binary onto the same `archives:`/`builds:` block would either
 duplicate those hooks unnecessarily or silently bundle `gentle-telemetry`

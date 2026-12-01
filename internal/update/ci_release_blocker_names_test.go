@@ -53,3 +53,13 @@ func TestCIWorkflowNamedTestsExist(t *testing.T) {
 		t.Errorf("ci.yml names %s but no such test function exists", n)
 	}
 }
+
+func readRepositoryFile(t *testing.T, path ...string) string {
+	t.Helper()
+	parts := append([]string{"..", ".."}, path...)
+	data, err := os.ReadFile(filepath.Join(parts...))
+	if err != nil {
+		t.Fatalf("read %s: %v", filepath.Join(path...), err)
+	}
+	return string(data)
+}

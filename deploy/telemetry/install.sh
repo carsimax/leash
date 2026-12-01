@@ -19,7 +19,7 @@
 #       --with-victoria-metrics --with-grafana
 #
 # gentle-telemetry (cmd/gentle-telemetry) is not yet wired into
-# .goreleaser.yaml — see docs/telemetry-collector.md for why — so there is
+# any release pipeline (the repo no longer publishes releases), so there is
 # no published release asset today. Use --local-source to build from a
 # checkout until that changes; --release-tag is kept for when it does.
 #
