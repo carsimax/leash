@@ -2,7 +2,6 @@ package communitytool
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -50,7 +49,7 @@ func TestCodeGraphCompatibilityStrategies(t *testing.T) {
 		strategy codeGraphStrategy
 		agents   []model.AgentID
 	}{
-		{codeGraphNative, []model.AgentID{model.AgentClaudeCode, model.AgentCursor, model.AgentGeminiCLI, model.AgentHermes, model.AgentAntigravity, model.AgentKiroIDE, model.AgentGitHubCopilotCLI}},
+		{codeGraphNative, []model.AgentID{model.AgentClaudeCode, model.AgentCursor, model.AgentHermes, model.AgentKiroIDE, model.AgentGitHubCopilotCLI}},
 		{codeGraphExcluded, []model.AgentID{model.AgentKilocode, model.AgentVSCodeCopilot, model.AgentWindsurf, model.AgentKimi, model.AgentQwenCode, model.AgentOpenClaw, model.AgentTrae, model.AgentConductor}},
 	}
 	for _, tt := range tests {
@@ -129,46 +128,12 @@ func TestClaudeGlobalConfigRequiresValidMCPServersEntry(t *testing.T) {
 	}
 }
 
-func TestAntigravityRequiresCanonicalCodeGraphEntry(t *testing.T) {
-	home := t.TempDir()
-	reg, _ := agents.NewDefaultRegistry()
-	adapter, _ := reg.Get(model.AgentAntigravity)
-	path := filepath.Join(home, ".gemini", "antigravity", "mcp_config.json")
-	absoluteCommand := filepath.Join(home, "bin", "codegraph")
-	absoluteWindowsCommand := filepath.Join(home, "bin", "CODEGRAPH.EXE")
-	for _, tt := range []struct {
-		name, data string
-		want       bool
-	}{
-		{"valid bare command", `{"mcpServers":{"codegraph":{"command":"codegraph","args":["serve","--mcp"]}}}`, true},
-		{"valid absolute command", fmt.Sprintf(`{"mcpServers":{"codegraph":{"command":%q,"args":["serve","--mcp"]}}}`, absoluteCommand), true},
-		{"valid absolute Windows executable", fmt.Sprintf(`{"mcpServers":{"codegraph":{"command":%q,"args":["serve","--mcp"]}}}`, absoluteWindowsCommand), true},
-		{"bare Windows executable", `{"mcpServers":{"codegraph":{"command":"codegraph.exe","args":["serve","--mcp"]}}}`, false},
-		{"relative dot command", `{"mcpServers":{"codegraph":{"command":"./codegraph","args":["serve","--mcp"]}}}`, false},
-		{"relative nested command", `{"mcpServers":{"codegraph":{"command":"tools/codegraph","args":["serve","--mcp"]}}}`, false},
-		{"relative trailing separator", `{"mcpServers":{"codegraph":{"command":"codegraph/","args":["serve","--mcp"]}}}`, false},
-		{"unrelated key", `{"mcpServers":{"not-codegraph":{"command":"codegraph"}}}`, false},
-		{"wrong command", `{"mcpServers":{"codegraph":{"command":"other-codegraph","args":["serve","--mcp"]}}}`, false},
-		{"missing args", `{"mcpServers":{"codegraph":{"command":"codegraph"}}}`, false},
-		{"wrong args", `{"mcpServers":{"codegraph":{"command":"codegraph","args":["mcp"]}}}`, false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			mustWrite(t, path, tt.data)
-			_, got := hasCodeGraphToolWiring(home, adapter)
-			if got != tt.want {
-				t.Fatalf("configured = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestCodeGraphNativeOwnedPaths(t *testing.T) {
 	t.Setenv("COPILOT_HOME", "")
 	home := t.TempDir()
 	reg, _ := agents.NewDefaultRegistry()
 	tests := map[model.AgentID][]string{
 		model.AgentClaudeCode:       {filepath.Join(home, ".claude.json")},
-		model.AgentAntigravity:      {filepath.Join(home, ".gemini", "config", "mcp_config.json"), filepath.Join(home, ".gemini", "antigravity", "mcp_config.json")},
 		model.AgentKiroIDE:          {filepath.Join(home, ".kiro", "settings", "mcp.json")},
 		model.AgentGitHubCopilotCLI: {filepath.Join(home, ".copilot", "mcp-config.json"), filepath.Join(home, ".copilot", "settings.json")},
 	}

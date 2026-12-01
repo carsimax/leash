@@ -34,10 +34,8 @@ type codeGraphCompatibility struct {
 var codeGraphCompatibilityTable = map[model.AgentID]codeGraphCompatibility{
 	model.AgentClaudeCode:    nativeCompatibility(model.AgentClaudeCode, "claude"),
 	model.AgentKilocode:      excludedCompatibility(model.AgentKilocode),
-	model.AgentGeminiCLI:     nativeCompatibility(model.AgentGeminiCLI, "gemini"),
 	model.AgentCursor:        nativeCompatibility(model.AgentCursor, "cursor"),
 	model.AgentVSCodeCopilot: excludedCompatibility(model.AgentVSCodeCopilot),
-	model.AgentAntigravity:   nativeCompatibility(model.AgentAntigravity, "antigravity"),
 	model.AgentWindsurf:      excludedCompatibility(model.AgentWindsurf),
 	model.AgentKimi:          excludedCompatibility(model.AgentKimi),
 	model.AgentQwenCode:      excludedCompatibility(model.AgentQwenCode),
@@ -90,11 +88,6 @@ func codeGraphToolWiringPaths(homeDir string, adapter agents.Adapter) []string {
 	switch adapter.Agent() {
 	case model.AgentClaudeCode:
 		return []string{filepath.Join(homeDir, ".claude.json")}
-	case model.AgentAntigravity:
-		return []string{
-			filepath.Join(homeDir, ".gemini", "config", "mcp_config.json"),
-			filepath.Join(homeDir, ".gemini", "antigravity", "mcp_config.json"),
-		}
 	case model.AgentKiroIDE:
 		return []string{filepath.Join(homeDir, ".kiro", "settings", "mcp.json")}
 	default:
@@ -121,11 +114,6 @@ func hasCodeGraphToolWiring(homeDir string, adapter agents.Adapter) (string, boo
 		}
 		return path, hasCanonicalCodeGraphServer(data)
 	}
-	if adapter.Agent() == model.AgentAntigravity {
-		path := antigravityCodeGraphMCPConfigPath(homeDir)
-		data, err := os.ReadFile(path)
-		return path, err == nil && hasCanonicalAntigravityCodeGraphServer(data)
-	}
 	if detector, ok := adapter.(agents.EffectiveCodeGraphWiringDetector); ok {
 		if path, configured := detector.EffectiveCodeGraphWiring(homeDir); configured {
 			return path, true
@@ -146,21 +134,6 @@ func hasCodeGraphToolWiring(homeDir string, adapter agents.Adapter) (string, boo
 	return "", false
 }
 
-// antigravityCodeGraphMCPConfigPath mirrors CodeGraph's Antigravity target:
-// current Antigravity uses the unified config when either its migration marker
-// or the unified MCP file exists. Older installations use the legacy path.
-func antigravityCodeGraphMCPConfigPath(homeDir string) string {
-	unifiedDir := filepath.Join(homeDir, ".gemini", "config")
-	unifiedPath := filepath.Join(unifiedDir, "mcp_config.json")
-	if _, err := os.Stat(filepath.Join(unifiedDir, ".migrated")); err == nil {
-		return unifiedPath
-	}
-	if _, err := os.Stat(unifiedPath); err == nil {
-		return unifiedPath
-	}
-	return filepath.Join(homeDir, ".gemini", "antigravity", "mcp_config.json")
-}
-
 func hasCanonicalCodeGraphServer(data []byte) bool {
 	var config struct {
 		MCPServers map[string]json.RawMessage `json:"mcpServers"`
@@ -173,33 +146,6 @@ func hasCanonicalCodeGraphServer(data []byte) bool {
 	}
 	raw, ok := config.MCPServers["codegraph"]
 	return ok && json.Unmarshal(raw, &server) == nil && server.Command == "codegraph"
-}
-
-func hasCanonicalAntigravityCodeGraphServer(data []byte) bool {
-	var config struct {
-		MCPServers map[string]json.RawMessage `json:"mcpServers"`
-	}
-	if json.Unmarshal(data, &config) != nil {
-		return false
-	}
-	var server struct {
-		Command string   `json:"command"`
-		Args    []string `json:"args"`
-	}
-	raw, ok := config.MCPServers["codegraph"]
-	if !ok || json.Unmarshal(raw, &server) != nil {
-		return false
-	}
-	if server.Command != "codegraph" {
-		if !filepath.IsAbs(server.Command) {
-			return false
-		}
-		command := filepath.Base(server.Command)
-		if command != "codegraph" && !strings.EqualFold(command, "codegraph.exe") {
-			return false
-		}
-	}
-	return slices.Equal(server.Args, []string{"serve", "--mcp"})
 }
 
 func detectedCodeGraphTargets(homeDir string) []string {

@@ -66,8 +66,7 @@ func fullyPopulatedInstallState() InstallState {
 		ClaudePhaseAssignments: map[string]ClaudePhaseAssignmentState{
 			"sdd-apply": {Model: "opus", Effort: "max"},
 		},
-		KiroModelAssignments:        map[string]string{"sdd-design": "opus"},
-		AntigravityModelAssignments: map[string]string{"jd-judge-a": "pro"},
+		KiroModelAssignments: map[string]string{"sdd-design": "opus"},
 		ModelAssignments: map[string]ModelAssignmentState{
 			"sdd-init": {ProviderID: "anthropic", ModelID: "claude-sonnet-4", Effort: "medium"},
 		},
@@ -80,9 +79,9 @@ func fullyPopulatedInstallState() InstallState {
 	}
 }
 
-func TestLegacyStateWithoutAntigravityModelAssignmentsLoads(t *testing.T) {
+func TestLegacyStateWithAntigravityFieldsLoads(t *testing.T) {
 	home := t.TempDir()
-	legacy := []byte(`{"installed_agents":["antigravity"],"kiro_model_assignments":{"default":"auto"}}`)
+	legacy := []byte(`{"installed_agents":["antigravity","gemini-cli"],"antigravity_model_assignments":{"jd-judge-a":"pro"},"kiro_model_assignments":{"default":"auto"}}`)
 	if err := os.MkdirAll(Dir(home), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +92,7 @@ func TestLegacyStateWithoutAntigravityModelAssignmentsLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.AntigravityModelAssignments != nil || got.KiroModelAssignments["default"] != "auto" {
+	if got.KiroModelAssignments["default"] != "auto" {
 		t.Fatalf("legacy state changed on load: %#v", got)
 	}
 }

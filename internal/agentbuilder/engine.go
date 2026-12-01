@@ -25,8 +25,6 @@ func NewEngine(agentID model.AgentID) GenerationEngine {
 	switch agentID {
 	case model.AgentClaudeCode:
 		return &ClaudeEngine{}
-	case model.AgentGeminiCLI:
-		return &GeminiEngine{}
 	default:
 		return nil
 	}
@@ -49,27 +47,6 @@ func (e *ClaudeEngine) Generate(ctx context.Context, prompt string) (string, err
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("claude generate: %w\nstderr: %s", err, stderr.String())
-	}
-	return string(out), nil
-}
-
-// GeminiEngine drives Gemini CLI via `gemini -p "{prompt}"`.
-type GeminiEngine struct{}
-
-func (e *GeminiEngine) Agent() model.AgentID { return model.AgentGeminiCLI }
-
-func (e *GeminiEngine) Available() bool {
-	_, err := exec.LookPath("gemini")
-	return err == nil
-}
-
-func (e *GeminiEngine) Generate(ctx context.Context, prompt string) (string, error) {
-	cmd := exec.CommandContext(ctx, "gemini", "-p", prompt)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("gemini generate: %w\nstderr: %s", err, stderr.String())
 	}
 	return string(out), nil
 }

@@ -110,7 +110,6 @@ func resolveKimiInstall(profile system.PlatformProfile) (CommandSequence, error)
 var npmBasedAgents = map[model.AgentID]struct{}{
 	model.AgentClaudeCode: {},
 	model.AgentKilocode:   {},
-	model.AgentGeminiCLI:  {},
 	model.AgentQwenCode:   {},
 }
 

@@ -562,8 +562,7 @@ func preserveManagedSections(existing, newPersona string, persona model.PersonaI
 	}
 
 	// The new persona is written as the leading body, so a marked persona
-	// section in the preserved tail is a second copy. Releases that appended
-	// Antigravity sections to the shared ~/.gemini/GEMINI.md left one (#5608).
+	// section in the preserved tail is a second copy.
 	managedSuffix := existing[idx:]
 	if strings.Contains(managedSuffix, "<!-- /gentle-ai:persona -->") {
 		managedSuffix = strings.TrimLeft(filemerge.InjectMarkdownSection(managedSuffix, "persona", ""), "\n")

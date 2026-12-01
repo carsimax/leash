@@ -11,10 +11,8 @@ func TestSupportsReceiptDrivenDevelopmentIsTheClosedRDDRuntimeSet(t *testing.T) 
 	}{
 		{AgentClaudeCode, true},
 		{AgentKilocode, false},
-		{AgentGeminiCLI, false},
 		{AgentCursor, false},
 		{AgentVSCodeCopilot, false},
-		{AgentAntigravity, false},
 		{AgentWindsurf, false},
 		{AgentKimi, false},
 		{AgentQwenCode, false},

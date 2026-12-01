@@ -469,8 +469,8 @@ func TestExecute_ConfigNotMutatedDuringUpgrade(t *testing.T) {
 
 	// Create realistic config files with known contents.
 	configFiles := map[string]string{
-		".claude/CLAUDE.md": "# Claude config\nThis is my config.\n",
-		".gemini/GEMINI.md": "# Gemini config\nMy rules.\n",
+		".claude/CLAUDE.md":           "# Claude config\nThis is my config.\n",
+		".cursor/rules/gentle-ai.mdc": "# Cursor rules\nMy rules.\n",
 	}
 
 	for relPath, content := range configFiles {
@@ -548,7 +548,6 @@ func TestConfigPathsForBackup_CoversManagedAgentPaths(t *testing.T) {
 		".claude/CLAUDE.md":                  "# Claude",
 		".claude/themes/gentleman.json":      `{"name":"gentleman"}`,
 		".claude/themes/gentleman-cute.json": `{"name":"Gentleman Cute"}`,
-		".gemini/GEMINI.md":                  "# Gemini",
 		".cursor/rules/gentle-ai.mdc":        "# Cursor rules",
 		".kimi/agent-routing.md":             "# Kimi orchestrator and routing",
 	}
@@ -804,7 +803,7 @@ func TestExecute_SuccessfulSnapshotHasNoWarning(t *testing.T) {
 
 // TestConfigPathsForBackup_CoversRegistryAgentsNotInOldList verifies that
 // configPathsForBackup covers managed paths for agents from the full registry,
-// not just the previous hardcoded 4-agent list (claude, gemini,
+// not just the previous hardcoded 4-agent list (claude,
 // cursor). qwen-code (~/.qwen) was NOT in the old hardcoded list.
 func TestConfigPathsForBackup_CoversRegistryAgentsNotInOldList(t *testing.T) {
 	homeDir := t.TempDir()
@@ -878,8 +877,8 @@ func TestConfigPathsForBackup_GGAExtrasAreIncluded(t *testing.T) {
 
 // TestEnumerateFilesInDir_ExcludesSubdirs verifies that enumerateFilesInDir skips
 // directories whose base name appears in the excludeDirNames set at ANY depth.
-// This is critical for agents like Gemini where heavy runtime dirs
-// (browser_recordings/) are nested 2+ levels deep (e.g. ~/.gemini/antigravity/browser_recordings/).
+// This is critical where heavy runtime dirs (e.g. browser_recordings/) are
+// nested 2+ levels deep (e.g. ~/.agent/browser_recordings/).
 func TestEnumerateFilesInDir_ExcludesSubdirs(t *testing.T) {
 	root := t.TempDir()
 
@@ -907,9 +906,9 @@ func TestEnumerateFilesInDir_ExcludesSubdirs(t *testing.T) {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	// Excluded subdir at depth 2 — simulates ~/.gemini/antigravity/browser_recordings/.
+	// Excluded subdir at depth 2 — simulates ~/.agent/browser_recordings/.
 	// Must also be skipped.
-	nestedExcludedFile := filepath.Join(root, "antigravity", "browser_recordings", "video.dat")
+	nestedExcludedFile := filepath.Join(root, "agent", "browser_recordings", "video.dat")
 	if err := os.MkdirAll(filepath.Dir(nestedExcludedFile), 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
@@ -917,8 +916,8 @@ func TestEnumerateFilesInDir_ExcludesSubdirs(t *testing.T) {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	// Config file NEXT TO excluded dir inside antigravity — must be included.
-	nestedConfigFile := filepath.Join(root, "antigravity", "config.toml")
+	// Config file NEXT TO excluded dir inside agent — must be included.
+	nestedConfigFile := filepath.Join(root, "agent", "config.toml")
 	if err := os.WriteFile(nestedConfigFile, []byte(`[settings]`), 0o644); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
@@ -1062,17 +1061,6 @@ func TestConfigPathsForBackup_ExcludesRuntimeDirs(t *testing.T) {
 
 	claudeExcludes := []string{"projects", "sessions", "plugins", "cache", "backups"}
 
-	// --- Gemini: config file (keep) + runtime dirs (exclude) ---
-	geminiConfig := filepath.Join(homeDir, ".gemini", "GEMINI.md")
-	if err := os.MkdirAll(filepath.Dir(geminiConfig), 0o755); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
-	if err := os.WriteFile(geminiConfig, []byte("# Gemini"), 0o644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	geminiExcludes := []string{"browser_recordings", "brain", "conversations"}
-
 	// Create excluded dirs with files for all agents.
 	type agentExclude struct {
 		base     string
@@ -1080,7 +1068,6 @@ func TestConfigPathsForBackup_ExcludesRuntimeDirs(t *testing.T) {
 	}
 	agents := []agentExclude{
 		{filepath.Join(homeDir, ".claude"), claudeExcludes},
-		{filepath.Join(homeDir, ".gemini"), geminiExcludes},
 	}
 
 	var excludedFiles []string
@@ -1097,16 +1084,6 @@ func TestConfigPathsForBackup_ExcludesRuntimeDirs(t *testing.T) {
 		}
 	}
 
-	// Gemini Antigravity temp dir is nested under antigravity/ and must also be excluded.
-	geminiAntigravityTmpFile := filepath.Join(homeDir, ".gemini", "antigravity", "tmp", "artifact.json")
-	if err := os.MkdirAll(filepath.Dir(geminiAntigravityTmpFile), 0o755); err != nil {
-		t.Fatalf("MkdirAll gemini antigravity tmp: %v", err)
-	}
-	if err := os.WriteFile(geminiAntigravityTmpFile, []byte("temp runtime data"), 0o644); err != nil {
-		t.Fatalf("WriteFile gemini antigravity tmp: %v", err)
-	}
-	excludedFiles = append(excludedFiles, geminiAntigravityTmpFile)
-
 	paths := configPathsForBackup(homeDir)
 	pathSet := make(map[string]struct{}, len(paths))
 	for _, p := range paths {
@@ -1114,7 +1091,7 @@ func TestConfigPathsForBackup_ExcludesRuntimeDirs(t *testing.T) {
 	}
 
 	// Config files must be present.
-	for _, cfg := range []string{claudeConfig, geminiConfig} {
+	for _, cfg := range []string{claudeConfig} {
 		if _, ok := pathSet[cfg]; !ok {
 			t.Errorf("configPathsForBackup missing config file %q", cfg)
 		}
@@ -1133,7 +1110,7 @@ func TestConfigPathsForBackup_ExcludesRuntimeDirs(t *testing.T) {
 // not just directly under the walked root. For example, mcp/cache/data.json is
 // excluded because "cache" matches the exclude list even at depth 2. This is the
 // accepted tradeoff — we skip all dirs named "cache" regardless of nesting to
-// ensure heavy runtime dirs like ~/.gemini/antigravity/browser_recordings/ are
+// ensure heavy runtime dirs like ~/.agent/browser_recordings/ are
 // always excluded without requiring path-specific rules.
 func TestEnumerateFilesInDir_ExcludesNestedSameNameDir(t *testing.T) {
 	root := t.TempDir()
@@ -1269,15 +1246,15 @@ func TestEnumerateFilesInDir_CaseInsensitiveExclude(t *testing.T) {
 // lists a subset of agents, configPathsForBackup backs up only those agents'
 // config paths — NOT all detected config dirs.
 //
-// Scenario: state.json has 1 agent (claude-code); filesystem also has gemini-cli.
-// Backup must include claude-code paths but NOT gemini-cli paths.
+// Scenario: state.json has 1 agent (claude-code); filesystem also has cursor.
+// Backup must include claude-code paths but NOT cursor paths.
 func TestConfigPathsForBackup_StateWinsOverFilesystem(t *testing.T) {
 	homeDir := t.TempDir()
 
 	// Create both agent config dirs on disk (simulates filesystem detection).
 	claudeDir := filepath.Join(homeDir, ".claude")
-	geminiDir := filepath.Join(homeDir, ".gemini")
-	for _, dir := range []string{claudeDir, geminiDir} {
+	cursorDir := filepath.Join(homeDir, ".cursor")
+	for _, dir := range []string{claudeDir, cursorDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatalf("mkdir %s: %v", dir, err)
 		}
@@ -1287,10 +1264,13 @@ func TestConfigPathsForBackup_StateWinsOverFilesystem(t *testing.T) {
 	if err := os.WriteFile(claudeSettings, []byte(`{}`), 0o644); err != nil {
 		t.Fatalf("write %s: %v", claudeSettings, err)
 	}
-	// Write a gemini config file that should NOT be backed up (not in state).
-	geminiSettings := filepath.Join(geminiDir, "settings.json")
-	if err := os.WriteFile(geminiSettings, []byte(`{}`), 0o644); err != nil {
-		t.Fatalf("write %s: %v", geminiSettings, err)
+	// Write a cursor managed file that should NOT be backed up (not in state).
+	cursorRules := filepath.Join(cursorDir, "rules", "gentle-ai.mdc")
+	if err := os.MkdirAll(filepath.Dir(cursorRules), 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", cursorRules, err)
+	}
+	if err := os.WriteFile(cursorRules, []byte(`rules`), 0o644); err != nil {
+		t.Fatalf("write %s: %v", cursorRules, err)
 	}
 
 	// Write state.json with only claude-code — this is the user's explicit selection.
@@ -1306,9 +1286,9 @@ func TestConfigPathsForBackup_StateWinsOverFilesystem(t *testing.T) {
 		pathSet[p] = struct{}{}
 	}
 
-	// Gemini settings must NOT appear in backup — not in state.json.
-	if _, ok := pathSet[geminiSettings]; ok {
-		t.Errorf("configPathsForBackup included gemini-cli settings %q which is not in state.json; state.json should be the source of truth", geminiSettings)
+	// Cursor rules must NOT appear in backup — not in state.json.
+	if _, ok := pathSet[cursorRules]; ok {
+		t.Errorf("configPathsForBackup included cursor rules %q which is not in state.json; state.json should be the source of truth", cursorRules)
 	}
 }
 

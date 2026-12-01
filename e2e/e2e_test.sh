@@ -1177,24 +1177,6 @@ test_idempotent_engram_claude() {
     fi
 }
 
-# ─── Gemini parity tests ─────────────────────────────────────────────────────
-
-test_gemini_engram_tools_flag() {
-    log_test "Gemini: engram injection uses --tools=agent"
-    cleanup_test_env
-
-    if $BINARY install --agent gemini-cli --component engram 2>&1; then
-        local settings="$HOME/.gemini/settings.json"
-        assert_file_exists "$settings" "Gemini settings.json"
-        assert_file_contains "$settings" '"mcpServers"' "Has mcpServers key"
-        assert_file_contains "$settings" '"engram"' "Has engram entry"
-        assert_file_contains "$settings" '"--tools=agent"' "Engram args include --tools=agent"
-        assert_valid_json "$settings" "settings.json is valid JSON"
-    else
-        log_fail "Gemini engram install command failed"
-    fi
-}
-
 test_idempotent_skills_claude() {
     log_test "Idempotency: ecosystem skills injection produces same files"
     cleanup_test_env
@@ -1721,9 +1703,6 @@ if [ "${RUN_FULL_E2E:-0}" = "1" ]; then
     test_idempotent_skills_claude
     test_idempotent_theme_opencode
     test_idempotent_full_claude
-
-    # Category 6b: Gemini engram parity
-    test_gemini_engram_tools_flag
 
     # Category 8: Edge cases
     test_edge_theme_not_in_presets

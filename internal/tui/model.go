@@ -443,7 +443,6 @@ const (
 	ScreenReviewStoreResetResult
 	// ScreenReviewMode displays and changes the global review-mode switch.
 	ScreenReviewMode
-	ScreenAntigravityModelPicker
 )
 
 type Model struct {
@@ -459,18 +458,17 @@ type Model struct {
 	Version        string
 	SpinnerFrame   int
 
-	Selection              model.Selection
-	Detection              system.DetectionResult
-	DependencyPlan         planner.ResolvedPlan
-	Review                 planner.ReviewPayload
-	Progress               ProgressState
-	Execution              pipeline.ExecutionResult
-	Backups                []backup.Manifest
-	ClaudeModelPicker      screens.ClaudeModelPickerState
-	KiroModelPicker        screens.KiroModelPickerState
-	AntigravityModelPicker screens.AntigravityModelPickerState
-	SkillPicker            []model.SkillID
-	Err                    error
+	Selection         model.Selection
+	Detection         system.DetectionResult
+	DependencyPlan    planner.ResolvedPlan
+	Review            planner.ReviewPayload
+	Progress          ProgressState
+	Execution         pipeline.ExecutionResult
+	Backups           []backup.Manifest
+	ClaudeModelPicker screens.ClaudeModelPickerState
+	KiroModelPicker   screens.KiroModelPickerState
+	SkillPicker       []model.SkillID
+	Err               error
 
 	// SelectedBackup holds the manifest chosen on ScreenBackups, used by the
 	// restore confirmation and result screens.
@@ -679,15 +677,14 @@ func NewModel(detection system.DetectionResult, version string, installState ...
 	components := componentsForPreset(model.PresetFullGentleman, model.PersonaGentleman)
 
 	selection := model.Selection{
-		Agents:                      agents,
-		Persona:                     model.PersonaGentleman,
-		Preset:                      model.PresetFullGentleman,
-		Components:                  components,
-		ClaudeModelAssignments:      installStateClaudeAssignments(s.ClaudeModelAssignments),
-		ClaudePhaseAssignments:      installStateClaudePhaseAssignments(s.ClaudePhaseAssignments),
-		KiroModelAssignments:        installStateKiroAssignments(s.KiroModelAssignments),
-		AntigravityModelAssignments: model.AntigravityModelTiersFromStrings(s.AntigravityModelAssignments),
-		ModelAssignments:            installStateModelAssignments(s.ModelAssignments),
+		Agents:                 agents,
+		Persona:                model.PersonaGentleman,
+		Preset:                 model.PresetFullGentleman,
+		Components:             components,
+		ClaudeModelAssignments: installStateClaudeAssignments(s.ClaudeModelAssignments),
+		ClaudePhaseAssignments: installStateClaudePhaseAssignments(s.ClaudePhaseAssignments),
+		KiroModelAssignments:   installStateKiroAssignments(s.KiroModelAssignments),
+		ModelAssignments:       installStateModelAssignments(s.ModelAssignments),
 	}
 
 	return Model{
@@ -1274,8 +1271,6 @@ func (m Model) View() string {
 		return screens.RenderClaudeModelPicker(m.ClaudeModelPicker, m.Cursor, m.Height)
 	case ScreenKiroModelPicker:
 		return screens.RenderKiroModelPicker(m.KiroModelPicker, m.Cursor)
-	case ScreenAntigravityModelPicker:
-		return screens.RenderAntigravityModelPicker(m.AntigravityModelPicker, m.Cursor)
 	case ScreenCommunityTools:
 		return screens.RenderCommunityTools(m.Selection.CommunityTools, m.Cursor, m.CommunityToolStatuses, m.CommunityToolStatusLoading, m.CommunityToolStatusErr)
 	case ScreenCommunityToolInstalling:
@@ -1419,40 +1414,6 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 				} else if next, ok := m.pickerNextScreen(); ok {
 					return m, m.advanceToNextPickerScreen(next)
 				}
-			}
-			return m, nil
-		}
-	}
-
-	if m.Screen == ScreenAntigravityModelPicker {
-		wasInCustomMode := m.AntigravityModelPicker.InCustomMode
-		handled, updated := screens.HandleAntigravityModelPickerNav(keyStr, &m.AntigravityModelPicker, m.Cursor)
-		if handled {
-			if wasInCustomMode != m.AntigravityModelPicker.InCustomMode {
-				m.Cursor = 0
-			}
-			if updated != nil {
-				m.Selection.AntigravityModelAssignments = updated
-				if m.ModelConfigMode {
-					m.ModelConfigMode = false
-					m.PendingSyncOverrides = &model.SyncOverrides{
-						TargetAgents:                []model.AgentID{model.AgentAntigravity},
-						AntigravityModelAssignments: updated,
-					}
-					m = m.withResetSyncState()
-					m.setScreen(ScreenSync)
-					return m, nil
-				}
-				if next, ok := m.pickerNextScreen(); ok {
-					return m, m.advanceToNextPickerScreen(next)
-				}
-				// Custom preset: the Antigravity picker is the last installer step
-				// before optional community tools, skills, and review.
-				if m.shouldShowCommunityToolsScreen() {
-					m.setScreen(ScreenCommunityTools)
-					return m, nil
-				}
-				return m.continueAfterCommunityTools()
 			}
 			return m, nil
 		}
@@ -1916,11 +1877,7 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			m.ModelConfigMode = true
 			m.KiroModelPicker = screens.NewKiroModelPickerStateFromAssignments(m.Selection.KiroModelAssignments)
 			m.setScreen(ScreenKiroModelPicker)
-		case 2: // Configure Antigravity models
-			m.ModelConfigMode = true
-			m.AntigravityModelPicker = screens.NewAntigravityModelPickerStateFromAssignments(m.Selection.AntigravityModelAssignments)
-			m.setScreen(ScreenAntigravityModelPicker)
-		case 3: // Back
+		case 2: // Back
 			m.setScreen(ScreenWelcome)
 		}
 		return m, nil
@@ -2058,18 +2015,6 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
-	case ScreenAntigravityModelPicker:
-		if !m.AntigravityModelPicker.InCustomMode && m.Cursor == screens.AntigravityModelPickerOptionCount(m.AntigravityModelPicker)-1 {
-			if m.ModelConfigMode {
-				m.ModelConfigMode = false
-				m.setScreen(ScreenModelConfig)
-				return m, nil
-			}
-			if prev, ok := m.pickerPreviousScreen(); ok {
-				m.applyPickerEntry(prev)
-			}
-			return m, nil
-		}
 	case ScreenCommunityTools:
 		return m.confirmCommunityTools()
 	case ScreenCommunityToolResult:
@@ -2147,9 +2092,7 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 		default:
 			// "Back" — in custom preset, return to the screen that preceded SkillPicker.
 			if m.Selection.Preset == model.PresetCustom {
-				if m.shouldShowAntigravityModelPickerScreen() {
-					m.setScreen(ScreenAntigravityModelPicker)
-				} else if m.shouldShowClaudeModelPickerScreen() {
+				if m.shouldShowClaudeModelPickerScreen() {
 					m.setScreen(ScreenClaudeModelPicker)
 				} else {
 					m.setScreen(ScreenDependencyTree)
@@ -3101,7 +3044,7 @@ func (m Model) goBack(cmd *tea.Cmd) Model {
 	}
 
 	// ModelConfigMode: pickers reached via Model Config shortcut return to ScreenModelConfig.
-	if m.ModelConfigMode && (m.Screen == ScreenClaudeModelPicker || m.Screen == ScreenKiroModelPicker || m.Screen == ScreenAntigravityModelPicker) {
+	if m.ModelConfigMode && (m.Screen == ScreenClaudeModelPicker || m.Screen == ScreenKiroModelPicker) {
 		m.ModelConfigMode = false
 		m.setScreen(ScreenModelConfig)
 		return m
@@ -3111,9 +3054,7 @@ func (m Model) goBack(cmd *tea.Cmd) Model {
 	// In custom preset, agent pickers precede SkillPicker.
 	if m.Screen == ScreenSkillPicker {
 		if m.Selection.Preset == model.PresetCustom {
-			if m.shouldShowAntigravityModelPickerScreen() {
-				m.setScreen(ScreenAntigravityModelPicker)
-			} else if m.shouldShowKiroModelPickerScreen() {
+			if m.shouldShowKiroModelPickerScreen() {
 				m.setScreen(ScreenKiroModelPicker)
 			} else if m.shouldShowClaudeModelPickerScreen() {
 				m.setScreen(ScreenClaudeModelPicker)
@@ -3155,13 +3096,6 @@ func (m Model) goBack(cmd *tea.Cmd) Model {
 	}
 
 	if m.Screen == ScreenKiroModelPicker {
-		if prev, ok := m.pickerPreviousScreen(); ok {
-			m.applyPickerEntry(prev)
-			return m
-		}
-	}
-
-	if m.Screen == ScreenAntigravityModelPicker {
 		if prev, ok := m.pickerPreviousScreen(); ok {
 			m.applyPickerEntry(prev)
 			return m
@@ -3334,8 +3268,6 @@ func (m Model) optionCount() int {
 		return screens.ClaudeModelPickerOptionCount(m.ClaudeModelPicker)
 	case ScreenKiroModelPicker:
 		return screens.KiroModelPickerOptionCount(m.KiroModelPicker)
-	case ScreenAntigravityModelPicker:
-		return screens.AntigravityModelPickerOptionCount(m.AntigravityModelPicker)
 	case ScreenCommunityTools:
 		return screens.CommunityToolsOptionCount()
 	case ScreenCommunityToolInstalling:
@@ -3601,10 +3533,6 @@ func (m Model) goBackFromCommunityTools() Model {
 		m.setScreen(ScreenWelcome)
 		return m
 	}
-	if m.shouldShowAntigravityModelPickerScreen() {
-		m.setScreen(ScreenAntigravityModelPicker)
-		return m
-	}
 	if m.shouldShowKiroModelPickerScreen() {
 		m.setScreen(ScreenKiroModelPicker)
 		return m
@@ -3700,16 +3628,12 @@ func detectedAgentIDs(detection system.DetectionResult) []model.AgentID {
 		switch strings.TrimSpace(cfg.Agent) {
 		case string(model.AgentClaudeCode):
 			selected = append(selected, model.AgentClaudeCode)
-		case string(model.AgentGeminiCLI):
-			selected = append(selected, model.AgentGeminiCLI)
 		case string(model.AgentCursor):
 			selected = append(selected, model.AgentCursor)
 		case string(model.AgentVSCodeCopilot):
 			selected = append(selected, model.AgentVSCodeCopilot)
 		case string(model.AgentGitHubCopilotCLI):
 			selected = append(selected, model.AgentGitHubCopilotCLI)
-		case string(model.AgentAntigravity):
-			selected = append(selected, model.AgentAntigravity)
 		case string(model.AgentWindsurf):
 			selected = append(selected, model.AgentWindsurf)
 		case string(model.AgentQwenCode):
@@ -3794,13 +3718,6 @@ func (m Model) shouldShowKiroModelPickerScreen() bool {
 	return m.ModelConfigMode
 }
 
-// shouldShowAntigravityModelPickerScreen is the only phase picker kept in the
-// installer route: agy agent tiers are chosen when Antigravity is installed.
-// Configure models opens it directly instead of through this chain.
-func (m Model) shouldShowAntigravityModelPickerScreen() bool {
-	return m.Selection.HasAgent(model.AgentAntigravity)
-}
-
 // pickerFlowSlice returns the ordered conditional picker chain for the current
 // Selection, filtered by shouldShow* predicates. ScreenPreset is always the
 // first anchor. In non-custom mode ScreenDependencyTree is always the last
@@ -3821,9 +3738,6 @@ func (m Model) pickerFlowSlice() []Screen {
 	}
 	if m.shouldShowKiroModelPickerScreen() {
 		s = append(s, ScreenKiroModelPicker)
-	}
-	if m.shouldShowAntigravityModelPickerScreen() {
-		s = append(s, ScreenAntigravityModelPicker)
 	}
 	if !custom {
 		// Non-custom: DependencyTree is the last anchor.
@@ -3883,8 +3797,6 @@ func (m *Model) applyPickerEntry(next Screen) tea.Cmd {
 		)
 	case ScreenKiroModelPicker:
 		m.KiroModelPicker = screens.NewKiroModelPickerStateFromAssignments(m.Selection.KiroModelAssignments)
-	case ScreenAntigravityModelPicker:
-		m.AntigravityModelPicker = screens.NewAntigravityModelPickerStateFromAssignments(m.Selection.AntigravityModelAssignments)
 	}
 	m.setScreen(next)
 	return discoveryCmd
@@ -3934,7 +3846,6 @@ func (m Model) isScrollableScreen() bool {
 func detectAgentBuilderEngines() []model.AgentID {
 	candidateIDs := []model.AgentID{
 		model.AgentClaudeCode,
-		model.AgentGeminiCLI,
 	}
 	var available []model.AgentID
 	for _, id := range candidateIDs {
@@ -4054,8 +3965,6 @@ func agentBuilderSkillsDirIn(home string, agentID model.AgentID) (string, bool) 
 	switch agentID {
 	case model.AgentClaudeCode:
 		return filepath.Join(home, ".claude", "skills"), true
-	case model.AgentGeminiCLI:
-		return filepath.Join(home, ".gemini", "skills"), true
 	case model.AgentKimi:
 		if info, err := osStatPathFn(filepath.Join(home, ".kimi-code")); err != nil {
 			if !os.IsNotExist(err) {

@@ -446,7 +446,6 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 		rollbackRestoreStep{id: "apply:rollback-restore", state: r.state, homeDir: r.homeDir, workspaceDir: r.workspaceDir},
 	}
 	// Before every prompt writer.
-	apply = append(apply, geminiLegacyRootSteps("sync:agent:gemini-legacy-root", r.homeDir, r.workspaceDir, r.scope, r.agentIDs, &r.changedFiles)...)
 
 	for _, component := range installOrderedComponents(r.selection.Components) {
 		apply = append(apply, componentSyncStep{
@@ -523,8 +522,6 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 	}
 
 	// After every prompt writer, including CodeGraph guidance.
-	apply = append(apply, geminiModulesSteps("sync:agent:gemini-modules", r.homeDir, r.workspaceDir, r.scope, r.agentIDs, &r.changedFiles)...)
-	apply = append(apply, antigravityRulesSteps("sync:agent:antigravity-rules", r.homeDir, r.workspaceDir, r.scope, r.agentIDs, &r.changedFiles)...)
 
 	return pipeline.StagePlan{Prepare: prepare, Apply: apply}
 }
@@ -564,9 +561,6 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 			}
 		}
 		if component == model.ComponentEngram {
-			for _, path := range antigravityLegacyEngramPluginPaths(homeDir, workspaceDir, scope, componentAdapters) {
-				paths[path] = struct{}{}
-			}
 			for _, adapter := range componentAdapters {
 				if adapter.Agent() == model.AgentClaudeCode {
 					// Scope the declared engram MCP target like the sync step
@@ -678,12 +672,6 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 		for _, path := range communitytool.CodeGraphManagedPaths(homeDir) {
 			paths[path] = struct{}{}
 		}
-	}
-	for _, path := range antigravityRulesBackupPaths(homeDir, workspaceDir, scope, selection.Agents) {
-		paths[path] = struct{}{}
-	}
-	for _, path := range geminiModulesBackupPaths(homeDir, workspaceDir, scope, selection.Agents) {
-		paths[path] = struct{}{}
 	}
 
 	targets := make([]string, 0, len(paths))
@@ -1702,9 +1690,6 @@ func RunSync(args []string) (SyncResult, error) {
 		}
 		selection.KiroModelAssignments = m
 	}
-	if len(selection.AntigravityModelAssignments) == 0 {
-		selection.AntigravityModelAssignments = model.AntigravityModelTiersFromStrings(persistedState.AntigravityModelAssignments)
-	}
 
 	// Resolve persona from the already-read state. This covers both the dry-run
 	// branch (which returns early) and the normal path (which delegates to
@@ -1951,7 +1936,7 @@ func runPostSyncVerificationWithState(homeDir, workspaceDir string, scope Instal
 		}
 		paths := syncComponentPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, componentAdapters, component)
 		if component == model.ComponentEngram {
-			paths = verificationComponentPaths(homeDir, workspaceDir, scope, selection, componentAdapters, component)
+			paths = componentPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, componentAdapters, component)
 		}
 		for _, path := range paths {
 			if state.skipsGGAConfigVerification(homeDir, component, path) {

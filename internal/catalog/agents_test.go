@@ -7,32 +7,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-func TestAllAgentsIncludesAntigravity(t *testing.T) {
-	agents := AllAgents()
-
-	for _, agent := range agents {
-		if agent.ID != model.AgentAntigravity {
-			continue
-		}
-
-		if agent.Name != "Google Antigravity" {
-			t.Fatalf("Antigravity Name = %q, want Google Antigravity", agent.Name)
-		}
-
-		if agent.Tier != model.TierFull {
-			t.Fatalf("Antigravity Tier = %q, want %q", agent.Tier, model.TierFull)
-		}
-
-		if agent.ConfigPath != "~/.gemini/config" {
-			t.Fatalf("Antigravity ConfigPath = %q, want ~/.gemini/config", agent.ConfigPath)
-		}
-
-		return
-	}
-
-	t.Fatalf("AllAgents() missing %s", model.AgentAntigravity)
-}
-
 func TestAllAgentsIncludesHermes(t *testing.T) {
 	agents := AllAgents()
 

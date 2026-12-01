@@ -293,9 +293,6 @@ func digest(domain string, payload []byte) string {
 }
 
 var featureClaimsByAgent = map[model.AgentID]AgentFeatureClaims{
-	model.AgentAntigravity: {
-		FileSubAgents: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
 	// Conductor inherits Claude Code configuration and is managed through Claude
 	// Code's own adapter surface, so Gentle AI claims no write capabilities for
 	// it: no skills, MCP, system prompt, or other managed file writes.
@@ -306,9 +303,6 @@ var featureClaimsByAgent = map[model.AgentID]AgentFeatureClaims{
 	},
 	model.AgentCursor: {
 		FileSubAgents: true, Skills: true, SystemPrompt: true, MCP: true,
-	},
-	model.AgentGeminiCLI: {
-		Skills: true, SystemPrompt: true, MCP: true,
 	},
 	model.AgentGitHubCopilotCLI: {
 		Skills: true, SystemPrompt: true, MCP: true,

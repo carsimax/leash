@@ -60,14 +60,6 @@ var claudeCodeOverlayJSON = []byte(`{
 }
 `)
 
-// geminiCLIOverlayJSON sets Gemini CLI to "auto_edit" mode (auto-approve edit tools).
-var geminiCLIOverlayJSON = []byte(`{
-  "general": {
-    "defaultApprovalMode": "auto_edit"
-  }
-}
-`)
-
 // qwenCodeOverlayJSON sets Qwen Code to "auto_edit" mode (auto-approve edits, manual approval for shell commands).
 var qwenCodeOverlayJSON = []byte(`{
   "permissions": {
@@ -90,14 +82,8 @@ func agentOverlay(id model.AgentID) []byte {
 		return claudeCodeOverlayJSON
 	case model.AgentKilocode:
 		return openCodeOverlayJSON
-	case model.AgentGeminiCLI:
-		return geminiCLIOverlayJSON
 	case model.AgentQwenCode:
 		return qwenCodeOverlayJSON
-	case model.AgentAntigravity:
-		// Antigravity manages permissions via IDE UI (Artifact Review Policy /
-		// Terminal Command Auto Execution). No injectable settings.json schema.
-		return nil
 	case model.AgentVSCodeCopilot:
 		return vscodeCopilotOverlayJSON
 	case model.AgentCursor:

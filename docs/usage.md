@@ -155,7 +155,7 @@ First-time setup — detects your tools, configures agents, injects all componen
 ```bash
 # Full ecosystem for multiple agents
 gentle-ai install \
-  --agent claude-code,opencode,gemini-cli \
+  --agent claude-code,opencode \
   --preset full-gentleman
 
 # Minimal setup for Cursor
@@ -345,8 +345,6 @@ For Codex, efforts and speed come from the installed runtime (`codex debug model
 - **Effort.** The Custom picker offers only the reasoning efforts each model advertises. `max` and `ultra` appear only on models that list them. Without discovery, the picker falls back to `low`–`xhigh`.
 - **Speed.** After you choose a preset, the picker asks for speed only when the runtime advertises a service tier for that preset's orchestrator model. Fast is a service tier, not a reasoning effort. Gentle AI writes it once as the top-level `service_tier` in the Codex `config.toml` (under a valid `CODEX_HOME` for the real user home, or `<home>/.codex` for an isolated home or an unset/empty override), and Codex workers inherit that setting.
 - **Standard.** Choosing Standard removes only the `service_tier` value Gentle AI wrote, and only while the config still holds that exact value. A `service_tier` you set yourself is never changed.
-
-For Antigravity, you choose the agy model tier of each Judgment Day agent: `inherit` (the session model, agy's default), `flash_lite`, `flash`, or `pro`. The picker appears in the installer whenever Antigravity is selected, and later under **Configure Models → Configure Antigravity models**. Presets: **inherit**, **performance** (`pro` for every role), **economy** (`flash` judges, `flash_lite` fix agent), and **custom**. Gentle AI writes the tier to the `model:` frontmatter of `~/.gemini/config/agents/jd-*.md` and stores it in `state.json`, so `gentle-ai sync` keeps it. An unknown or missing tier renders `inherit`. agy has no per-agent effort setting, and ODD delegation keeps the session model.
 
 ### Codex configuration root
 

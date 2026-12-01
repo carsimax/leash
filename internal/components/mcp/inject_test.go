@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/antigravity"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/hermes"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kilocode"
@@ -33,12 +32,11 @@ func cursorAdapter(t *testing.T) agents.Adapter {
 	return adapter
 }
 
-func antigravityAdapter() agents.Adapter { return antigravity.NewAdapter() }
-func claudeAdapter() agents.Adapter      { return claude.NewAdapter() }
-func hermesAdapter() agents.Adapter      { return hermes.NewAdapter() }
-func kilocodeAdapter() agents.Adapter    { return kilocode.NewAdapter() }
-func kimiAdapter() agents.Adapter        { return kimi.NewAdapter() }
-func openclawAdapter() agents.Adapter    { return openclaw.NewAdapter() }
+func claudeAdapter() agents.Adapter   { return claude.NewAdapter() }
+func hermesAdapter() agents.Adapter   { return hermes.NewAdapter() }
+func kilocodeAdapter() agents.Adapter { return kilocode.NewAdapter() }
+func kimiAdapter() agents.Adapter     { return kimi.NewAdapter() }
+func openclawAdapter() agents.Adapter { return openclaw.NewAdapter() }
 
 func assertOnlyKeys(t *testing.T, path string, object map[string]any, keys ...string) {
 	t.Helper()
@@ -87,20 +85,6 @@ func readMCPServersContext7Entry(t *testing.T, path string) map[string]any {
 	}
 
 	return context7
-}
-
-// assertAntigravityContext7Schema asserts the mcpServers.context7 entry in an
-// Antigravity mcp_config.json is a valid remote entry with no legacy local keys.
-func assertAntigravityContext7Schema(t *testing.T, path string) {
-	t.Helper()
-
-	context7 := readMCPServersContext7Entry(t, path)
-
-	if got := context7["serverUrl"]; got != "https://mcp.context7.com/mcp" {
-		t.Fatalf("%q mcpServers.context7.serverUrl = %#v; want context7 remote URL", path, got)
-	}
-
-	assertOnlyKeys(t, path, context7, "serverUrl")
 }
 
 // assertKimiContext7Schema asserts the mcpServers.context7 entry in a Kimi
@@ -782,98 +766,6 @@ func TestInjectVSCodeWritesContext7ToMCPConfigFile(t *testing.T) {
 	}
 	if strings.Contains(text, `"mcpServers"`) {
 		t.Fatal("mcp.json should use 'servers' key, not 'mcpServers'")
-	}
-}
-
-func TestInjectAntigravityPreservesLegacyContext7LocalConfig(t *testing.T) {
-	home := t.TempDir()
-	adapter := antigravityAdapter()
-	configPath := adapter.MCPConfigPath(home, "context7")
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll error = %v", err)
-	}
-
-	legacy := `{
-	  "mcpServers": {
-	    "context7": {
-	      "command": "npx",
-	      "args": ["-y", "@upstash/context7-mcp"],
-	      "env": {"TOKEN": "x"}
-	    }
-	  }
-	}`
-	if err := os.WriteFile(configPath, []byte(legacy), 0o644); err != nil {
-		t.Fatalf("WriteFile(mcp_config.json) error = %v", err)
-	}
-
-	first, err := Inject(home, home, adapter)
-	if err != nil {
-		t.Fatalf("Inject() first error = %v", err)
-	}
-	if first.Changed {
-		t.Fatal("Inject() changed a configured Context7 entry")
-	}
-
-	assertContext7FileUnchanged(t, configPath, legacy)
-
-	second, err := Inject(home, home, adapter)
-	if err != nil {
-		t.Fatalf("Inject() second error = %v", err)
-	}
-	if second.Changed {
-		t.Fatalf("Inject() second changed = true; expected idempotent context7 rewrite")
-	}
-
-	assertContext7FileUnchanged(t, configPath, legacy)
-}
-
-// #5657: on agy's migrated layout the variant mcp_config.json is a symlink
-// into the shared ~/.gemini/config root. Re-installs must write the shared
-// file directly instead of refusing to read the symlink.
-func TestInjectAntigravityMigratedLayoutReinstallsThroughSharedConfig(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation requires elevated privileges on Windows")
-	}
-	home := t.TempDir()
-	sharedDir := filepath.Join(home, ".gemini", "config")
-	cliDir := filepath.Join(home, ".gemini", "antigravity-cli")
-	for _, dir := range []string{sharedDir, cliDir} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatalf("MkdirAll(%q) error = %v", dir, err)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(sharedDir, ".migrated"), nil, 0o644); err != nil {
-		t.Fatalf("WriteFile(.migrated) error = %v", err)
-	}
-	sharedPath := filepath.Join(sharedDir, "mcp_config.json")
-	if err := os.WriteFile(sharedPath, []byte(`{"mcpServers":{"codegraph":{"command":"codegraph","args":["serve","--mcp"]}}}`+"\n"), 0o644); err != nil {
-		t.Fatalf("WriteFile(%q) error = %v", sharedPath, err)
-	}
-	linkPath := filepath.Join(cliDir, "mcp_config.json")
-	if err := os.Symlink(sharedPath, linkPath); err != nil {
-		t.Fatalf("Symlink(%q) error = %v", linkPath, err)
-	}
-
-	for _, run := range []string{"install", "re-install"} {
-		result, err := Inject(home, home, antigravityAdapter())
-		if err != nil {
-			t.Fatalf("Inject(antigravity) %s error = %v", run, err)
-		}
-		if len(result.Files) != 1 || result.Files[0] != sharedPath {
-			t.Fatalf("Inject(antigravity) %s files = %v, want [%q]", run, result.Files, sharedPath)
-		}
-	}
-
-	assertAntigravityContext7Schema(t, sharedPath)
-	shared, err := os.ReadFile(sharedPath)
-	if err != nil {
-		t.Fatalf("ReadFile(%q) error = %v", sharedPath, err)
-	}
-	if !strings.Contains(string(shared), `"codegraph"`) {
-		t.Fatalf("shared MCP config lost the unrelated codegraph server:\n%s", shared)
-	}
-	if info, err := os.Lstat(linkPath); err != nil || info.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("variant MCP config %q must remain a symlink into the shared root; lstat err = %v", linkPath, err)
 	}
 }
 

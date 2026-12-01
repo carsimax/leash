@@ -27,15 +27,15 @@ func TestPresetSelectionNextScreenFlowMatrix(t *testing.T) {
 		preset model.PresetID
 		want   Screen
 	}{
-		{"full Gemini", []model.AgentID{model.AgentGeminiCLI}, model.PresetFullGentleman, ScreenDependencyTree},
-		{"ecosystem Gemini", []model.AgentID{model.AgentGeminiCLI}, model.PresetEcosystemOnly, ScreenDependencyTree},
-		{"minimal Gemini", []model.AgentID{model.AgentGeminiCLI}, model.PresetMinimal, ScreenDependencyTree},
-		{"custom Gemini", []model.AgentID{model.AgentGeminiCLI}, model.PresetCustom, ScreenDependencyTree},
 		{"full Cursor", []model.AgentID{model.AgentCursor}, model.PresetFullGentleman, ScreenDependencyTree},
 		{"ecosystem Cursor", []model.AgentID{model.AgentCursor}, model.PresetEcosystemOnly, ScreenDependencyTree},
 		{"minimal Cursor", []model.AgentID{model.AgentCursor}, model.PresetMinimal, ScreenDependencyTree},
 		{"custom Cursor", []model.AgentID{model.AgentCursor}, model.PresetCustom, ScreenDependencyTree},
-		{"full picker agents", []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentGeminiCLI}, model.PresetFullGentleman, ScreenDependencyTree},
+		{"full Cursor", []model.AgentID{model.AgentCursor}, model.PresetFullGentleman, ScreenDependencyTree},
+		{"ecosystem Cursor", []model.AgentID{model.AgentCursor}, model.PresetEcosystemOnly, ScreenDependencyTree},
+		{"minimal Cursor", []model.AgentID{model.AgentCursor}, model.PresetMinimal, ScreenDependencyTree},
+		{"custom Cursor", []model.AgentID{model.AgentCursor}, model.PresetCustom, ScreenDependencyTree},
+		{"full picker agents", []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentCursor}, model.PresetFullGentleman, ScreenDependencyTree},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m := NewModel(system.DetectionResult{}, "dev")
@@ -73,8 +73,8 @@ func TestCustomPresetPostComponentFlowMatrix(t *testing.T) {
 		components []model.ComponentID
 		want       Screen
 	}{
-		{"Gemini Engram", model.AgentGeminiCLI, []model.ComponentID{model.ComponentEngram}, ScreenInstallReviewMode},
-		{"Gemini Skills", model.AgentGeminiCLI, []model.ComponentID{model.ComponentSkills}, ScreenSkillPicker},
+		{"Cursor Engram", model.AgentCursor, []model.ComponentID{model.ComponentEngram}, ScreenInstallReviewMode},
+		{"Cursor Skills", model.AgentCursor, []model.ComponentID{model.ComponentSkills}, ScreenSkillPicker},
 		{"Cursor Skills", model.AgentCursor, []model.ComponentID{model.ComponentSkills}, ScreenSkillPicker},
 		{"Cursor Engram", model.AgentCursor, []model.ComponentID{model.ComponentEngram}, ScreenInstallReviewMode},
 	} {
@@ -120,10 +120,10 @@ func TestInstallNavigationRoundTrips(t *testing.T) {
 	}{
 		{"minimal Cursor", model.AgentCursor, model.PresetMinimal, nil, []Screen{ScreenDependencyTree}, []Screen{ScreenPreset}},
 		{"full Cursor", model.AgentCursor, model.PresetFullGentleman, nil, []Screen{ScreenDependencyTree}, []Screen{ScreenPreset}},
-		{"minimal Gemini", model.AgentGeminiCLI, model.PresetMinimal, nil, []Screen{ScreenDependencyTree}, []Screen{ScreenPreset}},
-		{"full Gemini", model.AgentGeminiCLI, model.PresetFullGentleman, nil, []Screen{ScreenDependencyTree}, []Screen{ScreenPreset}},
+		{"minimal Cursor", model.AgentCursor, model.PresetMinimal, nil, []Screen{ScreenDependencyTree}, []Screen{ScreenPreset}},
+		{"full Cursor", model.AgentCursor, model.PresetFullGentleman, nil, []Screen{ScreenDependencyTree}, []Screen{ScreenPreset}},
 		{"custom Cursor Skills", model.AgentCursor, model.PresetCustom, []model.ComponentID{model.ComponentSDD, model.ComponentSkills}, []Screen{ScreenSkillPicker}, []Screen{ScreenDependencyTree}},
-		{"custom OpenCode Skills", model.AgentGeminiCLI, model.PresetCustom, []model.ComponentID{model.ComponentSDD, model.ComponentSkills}, []Screen{ScreenSkillPicker}, []Screen{ScreenDependencyTree}},
+		{"custom OpenCode Skills", model.AgentCursor, model.PresetCustom, []model.ComponentID{model.ComponentSDD, model.ComponentSkills}, []Screen{ScreenSkillPicker}, []Screen{ScreenDependencyTree}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m := NewModel(system.DetectionResult{}, "dev")

@@ -108,12 +108,6 @@ func SetupAgentSlug(agent model.AgentID) (string, bool) {
 		return "kilocode", true
 	case model.AgentClaudeCode:
 		return "claude-code", true
-	case model.AgentGeminiCLI:
-		return "gemini-cli", true
-	case model.AgentAntigravity:
-		// Antigravity relies on Gemini's engram setup surface; the engram binary
-		// does not currently expose a native "antigravity" slug.
-		return "gemini-cli", true
 	case model.AgentWindsurf:
 		return "windsurf", true
 	case model.AgentCursor, model.AgentVSCodeCopilot:

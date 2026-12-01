@@ -1,7 +1,6 @@
 package uninstall
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -18,7 +17,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -168,7 +166,7 @@ type stubSnapshotter struct{}
 func TestPartialUninstallKeepsSharedGGAWhileOtherAgentInstalled(t *testing.T) {
 	homeDir := t.TempDir()
 	if err := state.Write(homeDir, state.InstallState{
-		InstalledAgents: []string{"claude-code", "gemini-cli"},
+		InstalledAgents: []string{"claude-code", "qwen-code"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +185,7 @@ func TestPartialUninstallKeepsSharedGGAWhileOtherAgentInstalled(t *testing.T) {
 	}
 	svc.snapshotter = stubSnapshotter{}
 
-	result, err := svc.PartialUninstall([]model.AgentID{model.AgentGeminiCLI}, allManagedComponents)
+	result, err := svc.PartialUninstall([]model.AgentID{model.AgentQwenCode}, allManagedComponents)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +219,7 @@ func TestPartialUninstallKeepsSharedGGAWhileOtherAgentInstalled(t *testing.T) {
 func TestPartialUninstallRemovesSharedGGAOnLastAgent(t *testing.T) {
 	homeDir := t.TempDir()
 	if err := state.Write(homeDir, state.InstallState{
-		InstalledAgents: []string{"gemini-cli"},
+		InstalledAgents: []string{"qwen-code"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +238,7 @@ func TestPartialUninstallRemovesSharedGGAOnLastAgent(t *testing.T) {
 	}
 	svc.snapshotter = stubSnapshotter{}
 
-	result, err := svc.PartialUninstall([]model.AgentID{model.AgentGeminiCLI}, allManagedComponents)
+	result, err := svc.PartialUninstall([]model.AgentID{model.AgentQwenCode}, allManagedComponents)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +264,7 @@ func TestPartialUninstallRemovesSharedGGAOnLastAgent(t *testing.T) {
 func TestPartialUninstallExplicitGGARequestSkippedWhileSharedWithAnotherAgent(t *testing.T) {
 	homeDir := t.TempDir()
 	if err := state.Write(homeDir, state.InstallState{
-		InstalledAgents: []string{"claude-code", "gemini-cli"},
+		InstalledAgents: []string{"claude-code", "qwen-code"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +283,7 @@ func TestPartialUninstallExplicitGGARequestSkippedWhileSharedWithAnotherAgent(t 
 	}
 	svc.snapshotter = stubSnapshotter{}
 
-	result, err := svc.PartialUninstall([]model.AgentID{model.AgentGeminiCLI}, []model.ComponentID{model.ComponentGGA})
+	result, err := svc.PartialUninstall([]model.AgentID{model.AgentQwenCode}, []model.ComponentID{model.ComponentGGA})
 	if err != nil {
 		t.Fatalf("explicit --components gga while shared should be skipped, not fail: %v", err)
 	}
@@ -343,7 +341,7 @@ func TestReconcileSharedComponentsWithUnreadableState(t *testing.T) {
 
 	t.Run("default components keep GGA and continue", func(t *testing.T) {
 		components, note, err := svc.reconcileSharedComponents(
-			[]model.AgentID{model.AgentGeminiCLI}, slices.Clone(allManagedComponents), false)
+			[]model.AgentID{model.AgentQwenCode}, slices.Clone(allManagedComponents), false)
 		if err != nil {
 			t.Fatalf("reconcileSharedComponents() error = %v, want nil (fail closed, don't abort)", err)
 		}
@@ -360,7 +358,7 @@ func TestReconcileSharedComponentsWithUnreadableState(t *testing.T) {
 
 	t.Run("explicit gga request fails instead of silently skipping", func(t *testing.T) {
 		_, _, err := svc.reconcileSharedComponents(
-			[]model.AgentID{model.AgentGeminiCLI}, []model.ComponentID{model.ComponentGGA}, true)
+			[]model.AgentID{model.AgentQwenCode}, []model.ComponentID{model.ComponentGGA}, true)
 		if err == nil {
 			t.Fatal("reconcileSharedComponents() error = nil, want an error for an explicit --components gga request when state is unreadable")
 		}
@@ -999,9 +997,9 @@ func TestComponentOperationsEngram_ProjectScopeRemovesWorkspaceDataOnly(t *testi
 		t.Fatalf("NewService() error = %v", err)
 	}
 
-	adapter, ok := svc.registry.Get(model.AgentGeminiCLI)
+	adapter, ok := svc.registry.Get(model.AgentQwenCode)
 	if !ok {
-		t.Fatal("gemini adapter not found in registry")
+		t.Fatal("qwen adapter not found in registry")
 	}
 
 	settingsPath := adapter.SettingsPath(homeDir)
@@ -1055,9 +1053,9 @@ func TestComponentOperationsEngram_GlobalScopeKeepsWorkspaceProjectData(t *testi
 		t.Fatalf("NewService() error = %v", err)
 	}
 
-	adapter, ok := svc.registry.Get(model.AgentGeminiCLI)
+	adapter, ok := svc.registry.Get(model.AgentQwenCode)
 	if !ok {
-		t.Fatal("gemini adapter not found in registry")
+		t.Fatal("qwen adapter not found in registry")
 	}
 
 	settingsPath := adapter.SettingsPath(homeDir)
@@ -1360,12 +1358,12 @@ func TestUpdateStateAfterUninstallReReadsLatestStateAfterLockContention(t *testi
 		t.Fatal(err)
 	}
 	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{string(model.AgentGeminiCLI), "claude-code"},
+		InstalledAgents: []string{string(model.AgentQwenCode), "claude-code"},
 		RDDMode:         string(reviewtransaction.RDDModeOn),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := updateStateAfterUninstall(home, []model.AgentID{model.AgentGeminiCLI}); err == nil || !strings.Contains(err.Error(), "acquire install state lock") {
+	if _, err := updateStateAfterUninstall(home, []model.AgentID{model.AgentQwenCode}); err == nil || !strings.Contains(err.Error(), "acquire install state lock") {
 		t.Fatalf("contended uninstall state update error = %v", err)
 	}
 	contended, err := state.Read(home)
@@ -1376,12 +1374,12 @@ func TestUpdateStateAfterUninstallReReadsLatestStateAfterLockContention(t *testi
 		t.Fatal(err)
 	}
 
-	removed, err := updateStateAfterUninstall(home, []model.AgentID{model.AgentGeminiCLI})
+	removed, err := updateStateAfterUninstall(home, []model.AgentID{model.AgentQwenCode})
 	if err != nil {
 		t.Fatalf("updateStateAfterUninstall() error = %v", err)
 	}
-	if len(removed) != 1 || removed[0] != model.AgentGeminiCLI {
-		t.Fatalf("removed = %v, want [gemini-cli]", removed)
+	if len(removed) != 1 || removed[0] != model.AgentQwenCode {
+		t.Fatalf("removed = %v, want [qwen-code]", removed)
 	}
 	got, err := state.Read(home)
 	if err != nil {
@@ -1526,67 +1524,6 @@ func TestPartialUninstallLeavesNonJSONNativeSettingsUntouched(t *testing.T) {
 	}
 }
 
-// antigravityEngramPluginForTest injects Engram for Antigravity through the
-// real install path and returns the plugin directory it wrote (#779).
-func antigravityEngramPluginForTest(t *testing.T, svc *Service, homeDir string) (string, agents.Adapter) {
-	t.Helper()
-	engram.SetLookPathForTest(t, "/opt/homebrew/bin/engram", "")
-	adapter, ok := svc.registry.Get(model.AgentAntigravity)
-	if !ok {
-		t.Fatal("Antigravity adapter not found in registry")
-	}
-	if _, err := engram.Inject(homeDir, adapter); err != nil {
-		t.Fatalf("engram.Inject(antigravity) error = %v", err)
-	}
-	pluginDir := filepath.Join(homeDir, ".gemini", "config", "plugins", "gentle-ai-engram")
-	for _, name := range []string{"plugin.json", "mcp_config.json", "hooks.json"} {
-		if _, err := os.Stat(filepath.Join(pluginDir, name)); err != nil {
-			t.Fatalf("install did not write plugin asset %q: %v", name, err)
-		}
-	}
-	return pluginDir, adapter
-}
-
-// TestComponentOperationsEngramAntigravityRemovesLegacyPlugin covers a host
-// that never re-ran install after the plugin moved to the shared config root
-// (#5930): uninstall also retires the managed plugin under antigravity-cli.
-func TestComponentOperationsEngramAntigravityRemovesLegacyPlugin(t *testing.T) {
-	homeDir := t.TempDir()
-	svc, err := NewService(homeDir, t.TempDir(), "dev")
-	if err != nil {
-		t.Fatalf("NewService() error = %v", err)
-	}
-	pluginDir, adapter := antigravityEngramPluginForTest(t, svc, homeDir)
-	legacyDir := filepath.Join(homeDir, ".gemini", "antigravity-cli", "plugins", "gentle-ai-engram")
-	if err := os.MkdirAll(legacyDir, 0o755); err != nil {
-		t.Fatalf("MkdirAll(legacy) error = %v", err)
-	}
-	for _, name := range []string{"plugin.json", "mcp_config.json", "hooks.json"} {
-		raw, readErr := os.ReadFile(filepath.Join(pluginDir, name))
-		if readErr != nil {
-			t.Fatalf("ReadFile(%q) error = %v", name, readErr)
-		}
-		if err := os.WriteFile(filepath.Join(legacyDir, name), raw, 0o644); err != nil {
-			t.Fatalf("WriteFile(legacy %q) error = %v", name, err)
-		}
-	}
-
-	targets := applyEngramUninstallForTest(t, svc, adapter)
-
-	for _, name := range []string{"plugin.json", "mcp_config.json", "hooks.json"} {
-		path := filepath.Join(legacyDir, name)
-		if !slices.Contains(targets, path) {
-			t.Fatalf("uninstall targets missing legacy plugin asset %q: %v", path, targets)
-		}
-		if _, statErr := os.Lstat(path); !os.IsNotExist(statErr) {
-			t.Fatalf("legacy managed plugin asset %q must be removed; lstat error = %v", path, statErr)
-		}
-	}
-	if _, statErr := os.Lstat(legacyDir); !os.IsNotExist(statErr) {
-		t.Fatalf("empty legacy plugin directory must be removed; lstat error = %v", statErr)
-	}
-}
-
 func applyEngramUninstallForTest(t *testing.T, svc *Service, adapter agents.Adapter) []string {
 	t.Helper()
 	ops, targets, err := svc.componentOperations(adapter, model.ComponentEngram)
@@ -1599,66 +1536,4 @@ func applyEngramUninstallForTest(t *testing.T, svc *Service, adapter agents.Adap
 		}
 	}
 	return targets
-}
-
-// TestComponentOperationsEngramAntigravityRemovesManagedPlugin is #779's
-// surviving defect: #5065 made Antigravity Engram registration plugin-owned,
-// but uninstall kept rewriting only the legacy mcpServers.engram entry, so
-// Antigravity kept loading Engram from plugins/gentle-ai-engram after an
-// uninstall.
-func TestComponentOperationsEngramAntigravityRemovesManagedPlugin(t *testing.T) {
-	homeDir := t.TempDir()
-	svc, err := NewService(homeDir, t.TempDir(), "dev")
-	if err != nil {
-		t.Fatalf("NewService() error = %v", err)
-	}
-	pluginDir, adapter := antigravityEngramPluginForTest(t, svc, homeDir)
-
-	targets := applyEngramUninstallForTest(t, svc, adapter)
-
-	for _, name := range []string{"plugin.json", "mcp_config.json", "hooks.json"} {
-		path := filepath.Join(pluginDir, name)
-		if !slices.Contains(targets, path) {
-			t.Fatalf("uninstall targets missing plugin asset %q (backup would not cover it): %v", path, targets)
-		}
-		if _, statErr := os.Lstat(path); !os.IsNotExist(statErr) {
-			t.Fatalf("managed plugin asset %q must be removed; lstat error = %v", path, statErr)
-		}
-	}
-	if _, statErr := os.Lstat(pluginDir); !os.IsNotExist(statErr) {
-		t.Fatalf("empty plugin directory must be removed; lstat error = %v", statErr)
-	}
-}
-
-// TestComponentOperationsEngramAntigravityPreservesEditedPluginAsset pins the
-// ownership boundary: uninstall removes only plugin assets byte-identical to
-// what gentle-ai writes, so a user-edited asset and its directory survive.
-func TestComponentOperationsEngramAntigravityPreservesEditedPluginAsset(t *testing.T) {
-	homeDir := t.TempDir()
-	svc, err := NewService(homeDir, t.TempDir(), "dev")
-	if err != nil {
-		t.Fatalf("NewService() error = %v", err)
-	}
-	pluginDir, adapter := antigravityEngramPluginForTest(t, svc, homeDir)
-	edited := filepath.Join(pluginDir, "hooks.json")
-	custom := []byte("{\"my-own-hook\": {}}\n")
-	if err := os.WriteFile(edited, custom, 0o644); err != nil {
-		t.Fatalf("WriteFile(edited hooks) error = %v", err)
-	}
-
-	applyEngramUninstallForTest(t, svc, adapter)
-
-	got, readErr := os.ReadFile(edited)
-	if readErr != nil {
-		t.Fatalf("user-edited plugin asset must survive uninstall: %v", readErr)
-	}
-	if !bytes.Equal(got, custom) {
-		t.Fatalf("user-edited plugin asset changed during uninstall:\n%s", got)
-	}
-	for _, name := range []string{"plugin.json", "mcp_config.json"} {
-		path := filepath.Join(pluginDir, name)
-		if _, statErr := os.Lstat(path); !os.IsNotExist(statErr) {
-			t.Fatalf("managed plugin asset %q must be removed; lstat error = %v", path, statErr)
-		}
-	}
 }

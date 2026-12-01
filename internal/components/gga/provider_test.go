@@ -95,12 +95,12 @@ func TestInjectUnmappedPreservesWholeConfig(t *testing.T) {
 				t.Fatal(err)
 			}
 			// Positive control: mapped selection still regenerates managed defaults.
-			res, err := Inject(home, []model.AgentID{model.AgentGeminiCLI})
+			res, err := Inject(home, []model.AgentID{model.AgentClaudeCode})
 			if err != nil {
 				t.Fatal(err)
 			}
 			got, err := os.ReadFile(path)
-			want := strings.Replace(string(BuildConfig("gemini")), `PROVIDER="gemini"`, "PROVIDER='opencode'", 1)
+			want := strings.Replace(string(BuildConfig("claude")), `PROVIDER="claude"`, "PROVIDER='opencode'", 1)
 			if err != nil || string(got) != want || !res.ConfigChanged {
 				t.Fatalf("mapped defaults no longer refreshed: %+v, %q (%v)", res, got, err)
 			}
@@ -201,9 +201,7 @@ func TestInjectProviderInitialization(t *testing.T) {
 		agents []model.AgentID
 		want   string
 	}{
-		{"claude priority", []model.AgentID{model.AgentGeminiCLI, model.AgentClaudeCode}, "claude"},
-		{"gemini", []model.AgentID{model.AgentGeminiCLI}, "gemini"},
-		{"antigravity", []model.AgentID{model.AgentAntigravity}, "gemini"},
+		{"claude priority", []model.AgentID{model.AgentCursor, model.AgentClaudeCode}, "claude"},
 		{"mixed", []model.AgentID{model.AgentCursor, model.AgentClaudeCode}, "claude"},
 		{"mixed reversed", []model.AgentID{model.AgentClaudeCode, model.AgentCursor}, "claude"},
 	} {

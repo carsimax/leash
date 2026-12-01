@@ -663,7 +663,6 @@ func tuiExecute(
 			installState.ClaudeModelAssignments = claudeLegacyAssignmentsForState(selection.ClaudeModelAssignments, claudePhaseState)
 			installState.ClaudePhaseAssignments = claudePhaseState
 			installState.KiroModelAssignments = kiroAliasesToStrings(selection.KiroModelAssignments)
-			installState.AntigravityModelAssignments = model.AntigravityModelTiersToStrings(selection.AntigravityModelAssignments)
 			installState.ModelAssignments = modelAssignmentsToState(selection.ModelAssignments)
 			installState.Persona = string(selection.Persona)
 			installState.SetSelection(selection)
@@ -848,9 +847,6 @@ func applyOverrides(selection *model.Selection, overrides *model.SyncOverrides) 
 	if overrides.KiroModelAssignments != nil {
 		selection.KiroModelAssignments = overrides.KiroModelAssignments
 	}
-	if overrides.AntigravityModelAssignments != nil {
-		selection.AntigravityModelAssignments = overrides.AntigravityModelAssignments
-	}
 	if overrides.SDDMode != "" {
 		selection.SDDMode = overrides.SDDMode
 	}
@@ -900,9 +896,6 @@ func loadPersistedAssignments(homeDir string, selection *model.Selection) {
 		}
 		selection.KiroModelAssignments = m
 	}
-	if len(selection.AntigravityModelAssignments) == 0 {
-		selection.AntigravityModelAssignments = model.AntigravityModelTiersFromStrings(s.AntigravityModelAssignments)
-	}
 	if len(selection.ModelAssignments) == 0 && len(s.ModelAssignments) > 0 {
 		m := make(map[string]model.ModelAssignment, len(s.ModelAssignments))
 		for k, v := range s.ModelAssignments {
@@ -919,7 +912,6 @@ func persistAssignments(homeDir string, selection model.Selection) error {
 	hasAssignmentSignal := selection.ClaudeModelAssignments != nil ||
 		selection.ClaudePhaseAssignments != nil ||
 		selection.KiroModelAssignments != nil ||
-		selection.AntigravityModelAssignments != nil ||
 		selection.ModelAssignments != nil
 	if len(selection.ClaudeModelAssignments) == 0 && len(selection.ClaudePhaseAssignments) == 0 && len(selection.KiroModelAssignments) == 0 && len(selection.ModelAssignments) == 0 && !hasAssignmentSignal {
 		return nil
@@ -958,9 +950,6 @@ func persistAssignments(homeDir string, selection model.Selection) error {
 			} else {
 				current.KiroModelAssignments = nil
 			}
-		}
-		if selection.AntigravityModelAssignments != nil {
-			current.AntigravityModelAssignments = model.AntigravityModelTiersToStrings(selection.AntigravityModelAssignments)
 		}
 		if selection.ModelAssignments != nil {
 			if len(selection.ModelAssignments) > 0 {

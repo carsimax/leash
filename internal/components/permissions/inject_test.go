@@ -10,10 +10,8 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/antigravity"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/cursor"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/gemini"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/hermes"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kilocode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/vscode"
@@ -123,12 +121,10 @@ func TestRemoteCommandApprovalDefaults(t *testing.T) {
 	}
 }
 
-func claudeAdapter() agents.Adapter      { return claude.NewAdapter() }
-func geminiAdapter() agents.Adapter      { return gemini.NewAdapter() }
-func cursorAdapter() agents.Adapter      { return cursor.NewAdapter() }
-func vscodeAdapter() agents.Adapter      { return vscode.NewAdapter() }
-func antigravityAdapter() agents.Adapter { return antigravity.NewAdapter() }
-func hermesAdapter() agents.Adapter      { return hermes.NewAdapter() }
+func claudeAdapter() agents.Adapter { return claude.NewAdapter() }
+func cursorAdapter() agents.Adapter { return cursor.NewAdapter() }
+func vscodeAdapter() agents.Adapter { return vscode.NewAdapter() }
+func hermesAdapter() agents.Adapter { return hermes.NewAdapter() }
 
 // TestInjectHermesSkipsPermissions verifies that Hermes returns nil (no file written)
 // because Hermes permission format is undocumented — §14 of spec.
@@ -348,44 +344,6 @@ func TestInjectClaudeCodeUsesBypassPermissions(t *testing.T) {
 	}
 }
 
-func TestInjectGeminiCLIUsesAutoEditMode(t *testing.T) {
-	home := t.TempDir()
-
-	result, err := Inject(home, geminiAdapter())
-	if err != nil {
-		t.Fatalf("Inject() error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatal("Inject() changed = false")
-	}
-
-	settingsPath := filepath.Join(home, ".gemini", "settings.json")
-	content, err := os.ReadFile(settingsPath)
-	if err != nil {
-		t.Fatalf("read settings file: %v", err)
-	}
-
-	var settings map[string]any
-	if err := json.Unmarshal(content, &settings); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-
-	general, ok := settings["general"].(map[string]any)
-	if !ok {
-		t.Fatalf("general node missing: %#v", settings)
-	}
-
-	mode, ok := general["defaultApprovalMode"].(string)
-	if !ok || mode != "auto_edit" {
-		t.Fatalf("expected defaultApprovalMode=auto_edit, got %q", mode)
-	}
-
-	// Ensure no Claude Code keys leaked
-	if _, exists := settings["permissions"]; exists {
-		t.Fatal("gemini settings should not contain 'permissions' key")
-	}
-}
-
 func TestInjectVSCodeCopilotUsesAutoApprove(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
@@ -485,13 +443,6 @@ func TestInjectCursorSkipsPermissions(t *testing.T) {
 	}
 	if len(result.Files) != 0 {
 		t.Fatalf("Inject() for Cursor should return no files, got %v", result.Files)
-	}
-}
-
-func TestInjectAntigravitySkipsPermissions(t *testing.T) {
-	overlay := agentOverlay(model.AgentAntigravity)
-	if overlay != nil {
-		t.Errorf("expected nil overlay for Antigravity, got %s", overlay)
 	}
 }
 

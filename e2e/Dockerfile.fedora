@@ -34,7 +34,6 @@ RUN curl -fsSL https://rpm.nodesource.com/setup_lts.x | bash - && \
 # each adapter's InstallCommand), so there is no pin to reuse here either.
 RUN npm install --global opencode-ai@1.18.10 && \
     npm install --global @anthropic-ai/claude-code@latest && \
-    npm install --global @google/gemini-cli@latest && \
     npm install --global @qwen-code/qwen-code@latest
 
 # ---------------------------------------------------------------------------

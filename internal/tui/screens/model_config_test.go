@@ -8,21 +8,21 @@ import (
 // ─── ModelConfigOptions ────────────────────────────────────────────────────
 
 // TestModelConfigOptions_Count verifies that ModelConfigOptions returns exactly
-// 4 items: Claude, Kiro, Antigravity, and Back.
+// 3 items: Claude, Kiro, and Back.
 func TestModelConfigOptions_Count(t *testing.T) {
 	opts := ModelConfigOptions()
-	if len(opts) != 4 {
-		t.Fatalf("ModelConfigOptions() len = %d, want 4; got %v", len(opts), opts)
+	if len(opts) != 3 {
+		t.Fatalf("ModelConfigOptions() len = %d, want 3; got %v", len(opts), opts)
 	}
 }
 
 // TestModelConfigOptions_Order verifies the exact order of options:
-// Claude → Kiro → Antigravity → Back.
+// Claude → Kiro → Back.
 func TestModelConfigOptions_Order(t *testing.T) {
 	opts := ModelConfigOptions()
 
 	// wantKeywords defines the expected order by a unique keyword per option.
-	wantKeywords := []string{"Claude", "Kiro", "Antigravity", "Back"}
+	wantKeywords := []string{"Claude", "Kiro", "Back"}
 
 	if len(opts) != len(wantKeywords) {
 		t.Fatalf("ModelConfigOptions() len = %d, want %d; got %v", len(opts), len(wantKeywords), opts)

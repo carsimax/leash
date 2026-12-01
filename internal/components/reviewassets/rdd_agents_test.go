@@ -46,7 +46,7 @@ func TestNativeAgentManifestShipsReviewAgentsOnlyToRDDRuntimes(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"jd-fix-agent.md", "jd-judge-a.md", "jd-judge-b.md"} {
-		for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentCursor, model.AgentAntigravity} {
+		for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentCursor} {
 			if !containsName(NativeAgentManifest[agent], want) {
 				t.Errorf("%s lost Judgment Day agent %s", agent, want)
 			}
@@ -65,7 +65,7 @@ func TestNativeAgentManifestShipsReviewAgentsOnlyToRDDRuntimes(t *testing.T) {
 func TestFreshInstallOnNonRDDRuntimesInstallsNoReviewAgents(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range []model.AgentID{model.AgentCursor, model.AgentKiroIDE, model.AgentKimi, model.AgentAntigravity} {
+	for _, agent := range []model.AgentID{model.AgentCursor, model.AgentKiroIDE, model.AgentKimi} {
 		t.Run(string(agent), func(t *testing.T) {
 			t.Parallel()
 
@@ -296,7 +296,7 @@ func TestNativeAgentPathsCoverRetiredAgents(t *testing.T) {
 			}
 		}
 	}
-	if !NativeAgentsSupported(model.AgentCursor) || NativeAgentsSupported(model.AgentGeminiCLI) {
+	if !NativeAgentsSupported(model.AgentCursor) || NativeAgentsSupported(model.AgentWindsurf) {
 		t.Fatal("native agent support must cover cleanup-only runtimes and nothing else")
 	}
 }

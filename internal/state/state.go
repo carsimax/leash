@@ -68,10 +68,6 @@ type InstallState struct {
 	// written before Kiro had its own picker options.
 	KiroModelAssignments map[string]string `json:"kiro_model_assignments,omitempty"`
 
-	// AntigravityModelAssignments maps Antigravity native agent roles to an agy
-	// model tier (inherit|flash_lite|flash|pro). Absent = every role inherits.
-	AntigravityModelAssignments map[string]string `json:"antigravity_model_assignments,omitempty"`
-
 	// ModelAssignments maps sub-agent names to provider/model pairs (OpenCode).
 	ModelAssignments map[string]ModelAssignmentState `json:"model_assignments,omitempty"`
 
@@ -257,28 +253,27 @@ func MergeAgents(existing InstallState, newAgents []string) InstallState {
 	}
 
 	return InstallState{
-		InstalledAgents:             merged,
-		InstalledBinaryVersion:      existing.InstalledBinaryVersion,
-		ManagedAssetDigest:          existing.ManagedAssetDigest,
-		SelectionConfigured:         existing.SelectionConfigured,
-		Components:                  existing.Components,
-		Skills:                      existing.Skills,
-		Preset:                      existing.Preset,
-		SDDMode:                     existing.SDDMode,
-		StrictTDD:                   false,
-		CommunityTools:              existing.CommunityTools,
-		CommunityToolsConfigured:    existing.CommunityToolsConfigured,
-		ModelAssignments:            existing.ModelAssignments,
-		ClaudeModelAssignments:      existing.ClaudeModelAssignments,
-		ClaudePhaseAssignments:      existing.ClaudePhaseAssignments,
-		KiroModelAssignments:        existing.KiroModelAssignments,
-		AntigravityModelAssignments: existing.AntigravityModelAssignments,
-		Persona:                     existing.Persona,
-		PersonaPresent:              existing.PersonaPresent,
-		LastUpdateCheck:             existing.LastUpdateCheck,
-		PendingSync:                 existing.PendingSync,
-		RDDMode:                     existing.RDDMode,
-		RDDModeRecordedAt:           existing.RDDModeRecordedAt,
+		InstalledAgents:          merged,
+		InstalledBinaryVersion:   existing.InstalledBinaryVersion,
+		ManagedAssetDigest:       existing.ManagedAssetDigest,
+		SelectionConfigured:      existing.SelectionConfigured,
+		Components:               existing.Components,
+		Skills:                   existing.Skills,
+		Preset:                   existing.Preset,
+		SDDMode:                  existing.SDDMode,
+		StrictTDD:                false,
+		CommunityTools:           existing.CommunityTools,
+		CommunityToolsConfigured: existing.CommunityToolsConfigured,
+		ModelAssignments:         existing.ModelAssignments,
+		ClaudeModelAssignments:   existing.ClaudeModelAssignments,
+		ClaudePhaseAssignments:   existing.ClaudePhaseAssignments,
+		KiroModelAssignments:     existing.KiroModelAssignments,
+		Persona:                  existing.Persona,
+		PersonaPresent:           existing.PersonaPresent,
+		LastUpdateCheck:          existing.LastUpdateCheck,
+		PendingSync:              existing.PendingSync,
+		RDDMode:                  existing.RDDMode,
+		RDDModeRecordedAt:        existing.RDDModeRecordedAt,
 
 		LastSyncedAt: existing.LastSyncedAt,
 	}

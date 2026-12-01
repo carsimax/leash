@@ -318,8 +318,8 @@ func TestSkillRegistryTraeDirectoryIsProjectMarker(t *testing.T) {
 
 func TestSkillRegistrySourceUnionOrderAndEmptyRows(t *testing.T) {
 	project, home := registryFixture(t)
-	projectRoots := []string{"skills", ".claude/skills", ".gemini/skills", ".trae/skills", ".cursor/skills", ".github/skills", ".qwen/skills", ".kiro/skills", ".openclaw/skills", ".pi/skills", ".agent/skills", ".agents/skills", ".atl/skills", ".hermes/skills"}
-	userRoots := []string{".pi/agent/skills", ".config/agents/skills", ".agents/skills", ".kimi-code/skills", ".kimi/skills", ".config/kilo/skills", ".claude/skills", ".gemini/skills", ".gemini/config/skills", ".gemini/antigravity/skills", ".gemini/antigravity-desktop/skills", ".gemini/antigravity-cli/skills", ".cursor/skills", ".copilot/skills", ".codeium/windsurf/skills", ".qwen/skills", ".kiro/skills", ".openclaw/skills", ".hermes/skills", ".trae/skills"}
+	projectRoots := []string{"skills", ".claude/skills", ".trae/skills", ".cursor/skills", ".github/skills", ".qwen/skills", ".kiro/skills", ".openclaw/skills", ".pi/skills", ".agent/skills", ".agents/skills", ".atl/skills", ".hermes/skills"}
+	userRoots := []string{".pi/agent/skills", ".config/agents/skills", ".agents/skills", ".kimi-code/skills", ".kimi/skills", ".config/kilo/skills", ".claude/skills", ".cursor/skills", ".copilot/skills", ".codeium/windsurf/skills", ".qwen/skills", ".kiro/skills", ".openclaw/skills", ".hermes/skills", ".trae/skills"}
 	var sources []string
 	for _, root := range projectRoots {
 		path := filepath.FromSlash(root)

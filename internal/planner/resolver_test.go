@@ -19,7 +19,7 @@ func TestResolverSkillsAloneResolvesWithoutSDDOrEngram(t *testing.T) {
 	resolver := NewResolver(MVPGraph())
 
 	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI},
+		Agents:     []model.AgentID{model.AgentClaudeCode, model.AgentCursor},
 		Components: []model.ComponentID{model.ComponentSkills},
 	}
 
@@ -28,7 +28,7 @@ func TestResolverSkillsAloneResolvesWithoutSDDOrEngram(t *testing.T) {
 		t.Fatalf("Resolve() returned error: %v", err)
 	}
 
-	if !reflect.DeepEqual(plan.Agents, []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI}) {
+	if !reflect.DeepEqual(plan.Agents, []model.AgentID{model.AgentClaudeCode, model.AgentCursor}) {
 		t.Fatalf("Resolve() agents = %v", plan.Agents)
 	}
 

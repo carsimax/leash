@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/gemini"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kilocode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/openclaw"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/qwen"
@@ -39,7 +38,7 @@ var telemetryTestSpawnRecorder *telemetry.RecordingSpawner
 // invocations exactly — see the exact-argv assertions in
 // run_integration_test.go).
 //
-// It does the same for claude/gemini/qwen/kilocode/openclaw's own
+// It does the same for claude/qwen/kilocode/openclaw's own
 // LookPathOverride: since gentle-ai now refuses instead of installing a
 // missing agent runtime (agentInstallStep in run.go), the many tests in this
 // package whose real target is protocol forwarding, engram provisioning,
@@ -78,7 +77,6 @@ func TestMain(m *testing.M) {
 		}
 		agentPresent := func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
 		claude.LookPathOverride = agentPresent
-		gemini.LookPathOverride = agentPresent
 		qwen.LookPathOverride = agentPresent
 		kilocode.LookPathOverride = agentPresent
 		openclaw.LookPathOverride = agentPresent
@@ -128,7 +126,6 @@ func TestMain(m *testing.M) {
 
 	agentPresent := func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
 	claude.LookPathOverride = agentPresent
-	gemini.LookPathOverride = agentPresent
 	qwen.LookPathOverride = agentPresent
 	kilocode.LookPathOverride = agentPresent
 	openclaw.LookPathOverride = agentPresent

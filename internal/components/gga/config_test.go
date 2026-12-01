@@ -24,16 +24,6 @@ func TestProviderForAgents(t *testing.T) {
 			want:   "claude",
 		},
 		{
-			name:   "gemini-cli maps to gemini",
-			agents: []model.AgentID{model.AgentGeminiCLI},
-			want:   "gemini",
-		},
-		{
-			name:   "both claude and gemini defaults to claude",
-			agents: []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI},
-			want:   "claude",
-		},
-		{
 			name:   "empty agents have no mapping",
 			agents: []model.AgentID{},
 			want:   "",
@@ -47,11 +37,6 @@ func TestProviderForAgents(t *testing.T) {
 			name:   "cursor only has no mapping",
 			agents: []model.AgentID{model.AgentCursor},
 			want:   "",
-		},
-		{
-			name:   "antigravity maps to gemini",
-			agents: []model.AgentID{model.AgentAntigravity},
-			want:   "gemini",
 		},
 	}
 
@@ -222,7 +207,7 @@ get_pr_files "$2" "$FILE_PATTERNS" "$EXCLUDE_PATTERNS"
 }
 
 func TestBuildConfigDifferentProviders(t *testing.T) {
-	for _, provider := range []string{"claude", "opencode", "gemini", "ollama:llama3.2"} {
+	for _, provider := range []string{"claude", "opencode", "ollama:llama3.2"} {
 		config := string(BuildConfig(provider))
 		expected := `PROVIDER="` + provider + `"`
 		if !strings.Contains(config, expected) {

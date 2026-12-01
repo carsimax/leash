@@ -25,8 +25,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/antigravityrules"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/geminimodules"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/legacyassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
@@ -114,15 +112,6 @@ var backupExcludeSubdirs = map[string]bool{
 	"session-env":     true, // session environment snapshots
 	"shell-snapshots": true, // shell state snapshots
 	"troubleshooting": true, // troubleshooting artifacts
-
-	// === Gemini CLI / Antigravity (~/.gemini/, ~/.gemini/antigravity/) ===
-	"browser_recordings":          true, // Antigravity browser recordings (can be 3+ GB)
-	"antigravity-browser-profile": true, // Chromium profile data (250+ MB)
-	"brain":                       true, // Antigravity memory/brain data (300+ MB)
-	"conversations":               true, // Gemini conversation history
-	"context_state":               true, // Gemini context state
-	"html_artifacts":              true, // generated HTML artifacts
-	"tmp":                         true, // Antigravity temporary runtime artifacts
 }
 
 // configPathsForBackup returns the explicit Gentle AI-managed file paths that
@@ -265,24 +254,6 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 	}
 
 	switch adapter.Agent() {
-	case model.AgentAntigravity:
-		// The upgraded binary's sync republishes the staged guidance as agy
-		// rules and retires the sections older releases appended to GEMINI.md.
-		owned, err := antigravityrules.OwnedRulePaths(homeDir)
-		if err != nil {
-			writeBackupDiagnostic(diagnostics, "backup: skipping Antigravity rules: %v", err)
-		}
-		add(owned...)
-		add(presentPaths([]string{antigravityrules.LegacyPromptPath(homeDir)})...)
-	case model.AgentGeminiCLI:
-		// The upgraded binary's sync moves the guidance older releases wrote
-		// into GEMINI.md to the staging file and republishes the modules
-		// GEMINI.md imports.
-		if _, err := geminimodules.OwnedModulePaths(homeDir); err != nil {
-			writeBackupDiagnostic(diagnostics, "backup: Gemini CLI module manifest unreadable: %v", err)
-		}
-		// Owned and to-be-written modules, the manifest, staging and root.
-		add(presentPaths(geminimodules.ManagedPaths(homeDir))...)
 	case model.AgentClaudeCode:
 		add(claude.UserConfigPath(homeDir))
 		add(theme.VisualThemePaths(homeDir, adapter)...)

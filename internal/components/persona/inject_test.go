@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/antigravity"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/hermes"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kilocode"
@@ -22,12 +21,11 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-func antigravityAdapter() agents.Adapter { return antigravity.NewAdapter() }
-func claudeAdapter() agents.Adapter      { return claude.NewAdapter() }
-func hermesAdapter() agents.Adapter      { return hermes.NewAdapter() }
-func kimiAdapter() agents.Adapter        { return kimi.NewAdapter() }
-func kilocodeAdapter() agents.Adapter    { return kilocode.NewAdapter() }
-func openclawAdapter() agents.Adapter    { return openclaw.NewAdapter() }
+func claudeAdapter() agents.Adapter   { return claude.NewAdapter() }
+func hermesAdapter() agents.Adapter   { return hermes.NewAdapter() }
+func kimiAdapter() agents.Adapter     { return kimi.NewAdapter() }
+func kilocodeAdapter() agents.Adapter { return kilocode.NewAdapter() }
+func openclawAdapter() agents.Adapter { return openclaw.NewAdapter() }
 
 var claudeOutputStyleLanguageGuardrails = []string{
 	"Determine the reply language from the latest actual user request",
@@ -448,62 +446,6 @@ func TestInjectCustomClaudeDoesNothing(t *testing.T) {
 	}
 }
 
-func TestInjectAntigravityGentlemanWritesMarkedPersonaSection(t *testing.T) {
-	home := t.TempDir()
-	// Antigravity stages guidance outside GEMINI.md; antigravityrules
-	// publishes the marker sections as agy rules (#5676, #5608).
-	promptPath := antigravityAdapter().SystemPromptFile(home)
-	if err := os.MkdirAll(filepath.Dir(promptPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	if err := os.WriteFile(promptPath, []byte("# User Gemini rules\n"), 0o644); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	result, err := Inject(home, antigravityAdapter(), model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject() error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("Inject() changed = false")
-	}
-
-	content, err := os.ReadFile(promptPath)
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-	text := string(content)
-	for _, want := range []string{
-		"# User Gemini rules",
-		"<!-- gentle-ai:persona -->",
-		"Senior Architect",
-		"<!-- /gentle-ai:persona -->",
-	} {
-		if !strings.Contains(text, want) {
-			t.Fatalf("staged prompt missing %q; got:\n%s", want, text)
-		}
-	}
-
-	second, err := Inject(home, antigravityAdapter(), model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject() second error = %v", err)
-	}
-	if second.Changed {
-		t.Fatalf("Inject() second changed = true; want false")
-	}
-
-	content, err = os.ReadFile(promptPath)
-	if err != nil {
-		t.Fatalf("ReadFile() after second inject error = %v", err)
-	}
-	if got := strings.Count(string(content), "<!-- gentle-ai:persona -->"); got != 1 {
-		t.Fatalf("persona marker count = %d, want 1", got)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".gemini", "GEMINI.md")); !os.IsNotExist(err) {
-		t.Fatalf("Antigravity persona must not write GEMINI.md; stat err = %v", err)
-	}
-}
-
 func TestInjectOpenClawWritesPersonaToWorkspaceSoulAndNotAgents(t *testing.T) {
 	workspace := t.TempDir()
 	adapter := openclawAdapter()
@@ -917,47 +859,6 @@ func TestInjectCursorGentlemanWritesRulesFileWithRealContent(t *testing.T) {
 	if !strings.Contains(text, "Contextual Skill Loading") {
 		t.Fatal("Cursor persona missing contextual skill loading directive")
 	}
-}
-
-func TestInjectGeminiGentlemanWritesSystemPromptWithRealContent(t *testing.T) {
-	home := t.TempDir()
-
-	geminiAdapter, err := agents.NewAdapter("gemini-cli")
-	if err != nil {
-		t.Fatalf("NewAdapter(gemini-cli) error = %v", err)
-	}
-
-	result, injectErr := Inject(home, geminiAdapter, model.PersonaGentleman)
-	if injectErr != nil {
-		t.Fatalf("Inject(gemini) error = %v", injectErr)
-	}
-
-	if !result.Changed {
-		t.Fatal("Inject(gemini, gentleman) changed = false")
-	}
-
-	path := geminiAdapter.SystemPromptFile(home)
-	content, readErr := os.ReadFile(path)
-	if readErr != nil {
-		t.Fatalf("ReadFile(%q) error = %v", path, readErr)
-	}
-
-	text := string(content)
-	if !strings.Contains(text, "Senior Architect") {
-		t.Fatal("Gemini persona missing 'Senior Architect'")
-	}
-	assertLanguageGuardrails(t, text,
-		[]string{
-			"Match the user's current language in your REPLY ONLY",
-			"Do not switch languages unless the user does, asks you to, or you are quoting/translating content.",
-			"When replying to the user in English, keep the full reply in natural English with the same warm energy.",
-		},
-		[]string{
-			`Say "déjame verificar"`,
-			"Spanish input → Rioplatense Spanish",
-			"English input → same warm energy",
-		},
-	)
 }
 
 func TestInjectVSCodeGentlemanWritesInstructionsFile(t *testing.T) {
@@ -1726,7 +1627,6 @@ func TestPersonaContentNonHermesNeutralUnchanged(t *testing.T) {
 	}
 
 	agentIDs := []model.AgentID{
-		model.AgentGeminiCLI,
 		model.AgentCursor,
 	}
 	for _, agent := range agentIDs {
@@ -1740,19 +1640,17 @@ func TestPersonaContentNonHermesNeutralUnchanged(t *testing.T) {
 }
 
 // TestPersonaContentResidualDispatchAllAgents is a table-driven regression test
-// covering every model.AgentID constant (15 total): Claude Code and Kimi
+// covering every model.AgentID constant (13 total): Claude Code and Kimi
 // receive the residual (tone-free) persona asset when residual=true; all other
-// 13 agents receive the full persona section unaffected by the residual flag.
+// 11 agents receive the full persona section unaffected by the residual flag.
 // Neutral's generic/persona-neutral.md remains the byte-identical fallback for
 // every non-{Claude,Kimi} agent (Hermes keeps its own dedicated neutral asset).
 func TestPersonaContentResidualDispatchAllAgents(t *testing.T) {
 	allAgents := []model.AgentID{
 		model.AgentClaudeCode,
 		model.AgentKilocode,
-		model.AgentGeminiCLI,
 		model.AgentCursor,
 		model.AgentVSCodeCopilot,
-		model.AgentAntigravity,
 		model.AgentWindsurf,
 		model.AgentKimi,
 		model.AgentQwenCode,
@@ -1826,10 +1724,8 @@ func TestResidualChannelAllAgents(t *testing.T) {
 	allAgentIDs := []model.AgentID{
 		model.AgentClaudeCode,
 		model.AgentKilocode,
-		model.AgentGeminiCLI,
 		model.AgentCursor,
 		model.AgentVSCodeCopilot,
-		model.AgentAntigravity,
 		model.AgentWindsurf,
 		model.AgentKimi,
 		model.AgentQwenCode,

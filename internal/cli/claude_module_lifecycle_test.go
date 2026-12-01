@@ -131,9 +131,9 @@ func TestClaudeInstalledModulePilotLeavesOtherRoutingUnchanged(t *testing.T) {
 		{
 			name:   "other agents beside an installed Claude pilot",
 			pilot:  true,
-			agents: []model.AgentID{model.AgentGeminiCLI},
+			agents: []model.AgentID{model.AgentWindsurf},
 			scope:  ScopeGlobal,
-			want:   func(t *testing.T, home, _ string) []string { return prompt(t, home, model.AgentGeminiCLI) },
+			want:   func(t *testing.T, home, _ string) []string { return prompt(t, home, model.AgentWindsurf) },
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

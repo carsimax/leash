@@ -250,7 +250,7 @@ func TestInjectVisualThemesIsIdempotentForClaude(t *testing.T) {
 
 func TestInjectVisualThemesSkipsUnsupportedAdapter(t *testing.T) {
 	home := t.TempDir()
-	adapter, _ := agents.NewAdapter(model.AgentGeminiCLI)
+	adapter, _ := agents.NewAdapter(model.AgentCursor)
 
 	result, err := InjectVisualThemes(home, adapter)
 	if err != nil {
@@ -260,7 +260,7 @@ func TestInjectVisualThemesSkipsUnsupportedAdapter(t *testing.T) {
 		t.Fatalf("InjectVisualThemes() = %#v, want no-op for unsupported adapter", result)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".claude", "themes", "gentleman.json")); !os.IsNotExist(err) {
-		t.Fatalf("InjectVisualThemes() should not write Claude files for Gemini; stat error = %v", err)
+		t.Fatalf("InjectVisualThemes() should not write Claude files for Cursor; stat error = %v", err)
 	}
 }
 

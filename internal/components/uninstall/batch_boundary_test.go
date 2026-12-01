@@ -21,13 +21,13 @@ import (
 func TestPartialUninstallCommitsSucceededAgentsWhenAnotherAgentFails(t *testing.T) {
 	home := t.TempDir()
 	claudeSettings := filepath.Join(home, ".claude", "settings.json")
-	geminiSettings := filepath.Join(home, ".gemini", "settings.json")
-	geminiPrompt := filepath.Join(home, ".gemini", "GEMINI.md")
+	qwenSettings := filepath.Join(home, ".qwen", "settings.json")
+	qwenPrompt := filepath.Join(home, ".qwen", "QWEN.md")
 
 	writeBatchFile(t, claudeSettings, `{"theme":"gentleman","outputStyle":"gentleman","env":{"MY_VAR":"1"}}`)
-	writeBatchFile(t, geminiSettings, `{"theme":"gentleman",`)
-	writeBatchFile(t, geminiPrompt, "<!-- gentle-ai:persona -->\nmanaged\n<!-- /gentle-ai:persona -->\n")
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"claude-code", "gemini-cli"}}); err != nil {
+	writeBatchFile(t, qwenSettings, `{"theme":"gentleman",`)
+	writeBatchFile(t, qwenPrompt, "<!-- gentle-ai:persona -->\nmanaged\n<!-- /gentle-ai:persona -->\n")
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"claude-code", "qwen-code"}}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -37,16 +37,16 @@ func TestPartialUninstallCommitsSucceededAgentsWhenAnotherAgentFails(t *testing.
 	}
 	svc.snapshotter = stubSnapshotter{}
 
-	result, err := svc.PartialUninstall([]model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI}, nil)
+	result, err := svc.PartialUninstall([]model.AgentID{model.AgentClaudeCode, model.AgentQwenCode}, nil)
 	if err == nil {
-		t.Fatal("PartialUninstall() error = nil, want the gemini cleanup failure surfaced")
+		t.Fatal("PartialUninstall() error = nil, want the qwen cleanup failure surfaced")
 	}
-	if want := fmt.Sprintf("%q", geminiSettings); !strings.Contains(err.Error(), want) {
+	if want := fmt.Sprintf("%q", qwenSettings); !strings.Contains(err.Error(), want) {
 		t.Fatalf("PartialUninstall() error = %v, want it to name the representation %s", err, want)
 	}
 
-	if !slices.Equal(result.FailedAgents, []model.AgentID{model.AgentGeminiCLI}) {
-		t.Fatalf("FailedAgents = %v, want [gemini-cli]", result.FailedAgents)
+	if !slices.Equal(result.FailedAgents, []model.AgentID{model.AgentQwenCode}) {
+		t.Fatalf("FailedAgents = %v, want [qwen-code]", result.FailedAgents)
 	}
 	if !slices.Equal(result.AgentsRemovedFromState, []model.AgentID{model.AgentClaudeCode}) {
 		t.Fatalf("AgentsRemovedFromState = %v, want [claude-code]", result.AgentsRemovedFromState)
@@ -58,7 +58,7 @@ func TestPartialUninstallCommitsSucceededAgentsWhenAnotherAgentFails(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(current.InstalledAgents, []string{"gemini-cli"}) {
+	if !slices.Equal(current.InstalledAgents, []string{"qwen-code"}) {
 		t.Fatalf("state.json installed_agents = %v, want only the agent that failed", current.InstalledAgents)
 	}
 
@@ -71,7 +71,7 @@ func TestPartialUninstallCommitsSucceededAgentsWhenAnotherAgentFails(t *testing.
 	}
 
 	if !slices.ContainsFunc(result.ManualActions, func(action string) bool {
-		return strings.Contains(action, "gemini-cli") && strings.Contains(action, geminiSettings)
+		return strings.Contains(action, "qwen-code") && strings.Contains(action, qwenSettings)
 	}) {
 		t.Fatalf("ManualActions = %v, want the failed agent and its path reported", result.ManualActions)
 	}

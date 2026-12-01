@@ -29,8 +29,7 @@ func TestMergeExplicitAgentInstallStatePreservesExistingAssignmentsWhenFreshStat
 		KiroModelAssignments: map[string]string{
 			"sdd-design": "auto",
 		},
-		AntigravityModelAssignments: map[string]string{"jd-judge-b": "flash"},
-		Persona:                     "neutral",
+		Persona: "neutral",
 	}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
@@ -50,9 +49,6 @@ func TestMergeExplicitAgentInstallStatePreservesExistingAssignmentsWhenFreshStat
 	}
 	if merged.KiroModelAssignments["sdd-design"] != "auto" {
 		t.Fatalf("KiroModelAssignments not preserved: %#v", merged.KiroModelAssignments)
-	}
-	if merged.AntigravityModelAssignments["jd-judge-b"] != "flash" {
-		t.Fatalf("AntigravityModelAssignments not preserved: %#v", merged.AntigravityModelAssignments)
 	}
 	if merged.Persona != "neutral" {
 		t.Fatalf("Persona = %q, want existing neutral", merged.Persona)

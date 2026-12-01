@@ -5,10 +5,8 @@ type AgentID string
 const (
 	AgentClaudeCode    AgentID = "claude-code"
 	AgentKilocode      AgentID = "kilocode"
-	AgentGeminiCLI     AgentID = "gemini-cli"
 	AgentCursor        AgentID = "cursor"
 	AgentVSCodeCopilot AgentID = "vscode-copilot"
-	AgentAntigravity   AgentID = "antigravity"
 	AgentWindsurf      AgentID = "windsurf"
 	AgentKimi          AgentID = "kimi"
 	AgentQwenCode      AgentID = "qwen-code"
@@ -132,7 +130,7 @@ const (
 	// (e.g., ~/.claude/mcp/context7.json).
 	StrategySeparateMCPFiles MCPStrategy = iota
 	// StrategyMergeIntoSettings merges mcpServers into a settings.json file
-	// (e.g., OpenCode, Gemini CLI).
+	//.
 	StrategyMergeIntoSettings
 	// StrategyMCPConfigFile writes to a dedicated mcp.json config file (e.g., Cursor ~/.cursor/mcp.json).
 	StrategyMCPConfigFile

@@ -8,10 +8,8 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/antigravity"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/cursor"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/gemini"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kiro"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/vscode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/windsurf"
@@ -24,13 +22,11 @@ import (
 
 var update = flag.Bool("update", false, "update golden files")
 
-func claudeAdapter() agents.Adapter      { return claude.NewAdapter() }
-func cursorAdapter() agents.Adapter      { return cursor.NewAdapter() }
-func geminiAdapter() agents.Adapter      { return gemini.NewAdapter() }
-func vscodeAdapter() agents.Adapter      { return vscode.NewAdapter() }
-func antigravityAdapter() agents.Adapter { return antigravity.NewAdapter() }
-func windsurfAdapter() agents.Adapter    { return windsurf.NewAdapter() }
-func kiroAdapter() agents.Adapter        { return kiro.NewAdapter() }
+func claudeAdapter() agents.Adapter   { return claude.NewAdapter() }
+func cursorAdapter() agents.Adapter   { return cursor.NewAdapter() }
+func vscodeAdapter() agents.Adapter   { return vscode.NewAdapter() }
+func windsurfAdapter() agents.Adapter { return windsurf.NewAdapter() }
+func kiroAdapter() agents.Adapter     { return kiro.NewAdapter() }
 
 // ---------------------------------------------------------------------------
 // Existing golden tests (context7 and presets)
@@ -339,56 +335,6 @@ func TestGoldenCombined_Windsurf(t *testing.T) {
 	// global_rules.md retains the persona section.
 	globalRules := readTestFile(t, filepath.Join(home, ".codeium", "windsurf", "memories", "global_rules.md"))
 	assertGolden(t, "combined-windsurf-global-rules.golden", globalRules)
-}
-
-// ---------------------------------------------------------------------------
-// Antigravity golden tests
-// ---------------------------------------------------------------------------
-
-func TestGoldenPersona_Antigravity_Gentleman(t *testing.T) {
-	home := t.TempDir()
-
-	result, err := persona.Inject(home, antigravityAdapter(), model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("persona.Inject(antigravity, gentleman) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("persona.Inject(antigravity, gentleman) changed = false")
-	}
-
-	rulesFile := readTestFile(t, antigravityAdapter().SystemPromptFile(home))
-	assertGolden(t, "persona-antigravity-gentleman.golden", rulesFile)
-}
-
-func TestGoldenEngram_Antigravity(t *testing.T) {
-	home := t.TempDir()
-
-	engram.SetLookPathForTest(t, "/opt/homebrew/bin/engram", "")
-
-	result, err := engram.Inject(home, antigravityAdapter())
-	if err != nil {
-		t.Fatalf("engram.Inject(antigravity) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatalf("engram.Inject(antigravity) changed = false")
-	}
-
-	// #797: Engram registration for Antigravity is plugin-owned only; the
-	// plugin MCP config uses the canonical agent tool profile
-	// (args ["mcp", "--tools=agent"]).
-	pluginMCPJSON := readTestFile(t, filepath.Join(home, ".gemini", "config", "plugins", "gentle-ai-engram", "mcp_config.json"))
-	assertGolden(t, "engram-antigravity-mcp.golden", pluginMCPJSON)
-
-	// The global ~/.gemini/config/mcp_config.json is shared with other MCP
-	// servers and must never be written for Engram.
-	globalMCPPath := filepath.Join(home, ".gemini", "config", "mcp_config.json")
-	if _, err := os.Stat(globalMCPPath); !os.IsNotExist(err) {
-		t.Fatalf("global Antigravity MCP config %q must not be written for Engram; stat err = %v", globalMCPPath, err)
-	}
-
-	// The staged prompt must contain the engram-protocol section.
-	rulesFile := readTestFile(t, antigravityAdapter().SystemPromptFile(home))
-	assertGolden(t, "engram-antigravity-rulesmd.golden", rulesFile)
 }
 
 // ---------------------------------------------------------------------------

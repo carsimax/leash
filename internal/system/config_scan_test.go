@@ -26,9 +26,9 @@ func TestScanConfigs_ReturnsAllKnownAgentsWithExistsFlag(t *testing.T) {
 	configs := ScanConfigs(home)
 
 	// Must return at least as many entries as the registry has adapters with
-	// a non-empty GlobalConfigDir. Currently 15 agents are supported.
-	if len(configs) < 15 {
-		t.Fatalf("ScanConfigs() returned %d entries, want >= 15; got %v", len(configs), configs)
+	// a non-empty GlobalConfigDir. Currently 13 agents are supported.
+	if len(configs) < 13 {
+		t.Fatalf("ScanConfigs() returned %d entries, want >= 13; got %v", len(configs), configs)
 	}
 
 	// Find claude — must be Exists=true.
@@ -73,10 +73,8 @@ func TestScanConfigs_AgentFieldMatchesModelAgentID(t *testing.T) {
 	knownAgents := map[string]bool{
 		"claude-code":    false,
 		"kilocode":       false,
-		"gemini-cli":     false,
 		"cursor":         false,
 		"vscode-copilot": false,
-		"antigravity":    false,
 		"windsurf":       false,
 		"kimi":           false,
 		"qwen-code":      false,
@@ -136,7 +134,7 @@ func TestScanConfigs_IsDirectorySetForExistingDirs(t *testing.T) {
 	home := t.TempDir()
 
 	// Create two agent dirs.
-	for _, rel := range []string{".claude", ".gemini"} {
+	for _, rel := range []string{".claude", ".cursor"} {
 		if err := os.MkdirAll(filepath.Join(home, rel), 0o755); err != nil {
 			t.Fatalf("MkdirAll(%q): %v", rel, err)
 		}
@@ -144,7 +142,7 @@ func TestScanConfigs_IsDirectorySetForExistingDirs(t *testing.T) {
 
 	configs := ScanConfigs(home)
 
-	claudeFound, geminiFound := false, false
+	claudeFound, cursorFound := false, false
 	for _, c := range configs {
 		switch c.Agent {
 		case "claude-code":
@@ -152,10 +150,10 @@ func TestScanConfigs_IsDirectorySetForExistingDirs(t *testing.T) {
 			if !c.Exists || !c.IsDirectory {
 				t.Errorf("claude-code: Exists=%v IsDirectory=%v, want both true", c.Exists, c.IsDirectory)
 			}
-		case "gemini-cli":
-			geminiFound = true
+		case "cursor":
+			cursorFound = true
 			if !c.Exists || !c.IsDirectory {
-				t.Errorf("gemini-cli: Exists=%v IsDirectory=%v, want both true", c.Exists, c.IsDirectory)
+				t.Errorf("cursor: Exists=%v IsDirectory=%v, want both true", c.Exists, c.IsDirectory)
 			}
 		}
 	}
@@ -163,8 +161,8 @@ func TestScanConfigs_IsDirectorySetForExistingDirs(t *testing.T) {
 	if !claudeFound {
 		t.Error("ScanConfigs() missing claude-code entry")
 	}
-	if !geminiFound {
-		t.Error("ScanConfigs() missing gemini-cli entry")
+	if !cursorFound {
+		t.Error("ScanConfigs() missing cursor entry")
 	}
 }
 

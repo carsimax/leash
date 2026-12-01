@@ -93,7 +93,7 @@ func TestAgentSelectionToggleAndContinue(t *testing.T) {
 		t.Fatalf("screen changed with no selected agents: %v", state.Screen)
 	}
 
-	state.Selection.Agents = []model.AgentID{model.AgentGeminiCLI}
+	state.Selection.Agents = []model.AgentID{model.AgentWindsurf}
 	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	state = updated.(Model)
 
@@ -646,7 +646,7 @@ func TestShouldShowClaudeModelPickerScreen(t *testing.T) {
 		},
 		{
 			name:       "OpenCode + SDD = false",
-			agents:     []model.AgentID{model.AgentGeminiCLI},
+			agents:     []model.AgentID{model.AgentWindsurf},
 			components: []model.ComponentID{model.ComponentEngram, model.ComponentSDD},
 			want:       false,
 		},
@@ -1165,7 +1165,7 @@ func TestStandaloneCommunityToolsLoadsStatusBeforeInstall(t *testing.T) {
 			CLI:  communitytool.AvailabilityAvailable,
 			Agents: []communitytool.AgentStatus{
 				{Agent: model.AgentClaudeCode, Name: "Claude Code", Detected: true, Configured: true, Status: communitytool.AgentStatusConfigured},
-				{Agent: model.AgentGeminiCLI, Name: "Gemini CLI", Detected: true, Configured: false, Status: communitytool.AgentStatusMissing},
+				{Agent: model.AgentWindsurf, Name: "Windsurf", Detected: true, Configured: false, Status: communitytool.AgentStatusMissing},
 			},
 		}
 	}
@@ -1187,7 +1187,7 @@ func TestStandaloneCommunityToolsLoadsStatusBeforeInstall(t *testing.T) {
 		t.Fatal("status loading should be false after status message")
 	}
 	out := state.View()
-	for _, want := range []string{"CodeGraph CLI: available", "Claude Code: configured", "Gemini CLI: missing"} {
+	for _, want := range []string{"CodeGraph CLI: available", "Claude Code: configured", "Windsurf: missing"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("status view missing %q; output:\n%s", want, out)
 		}
@@ -1379,7 +1379,7 @@ func TestUninstallModeScreen_CleanInstallNavigatesToConfirm(t *testing.T) {
 }
 
 func TestUninstallModeScreen_FullSkipsEngramScopeSelection(t *testing.T) {
-	m := NewModel(system.DetectionResult{Configs: []system.ConfigState{{Agent: string(model.AgentGeminiCLI), Exists: true}}}, "dev")
+	m := NewModel(system.DetectionResult{Configs: []system.ConfigState{{Agent: string(model.AgentWindsurf), Exists: true}}}, "dev")
 	m.Screen = ScreenUninstallMode
 	m.Cursor = 1 // Full Uninstall option
 
@@ -1398,7 +1398,7 @@ func TestUninstallScreen_ContinueNavigatesToComponents(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenUninstall
 	m.UninstallMode = model.UninstallModePartial
-	m.UninstallAgents = []model.AgentID{model.AgentGeminiCLI}
+	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
 	m.Cursor = len(screens.UninstallAgentOptions())
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -1425,10 +1425,10 @@ func TestUninstallComponents_ContinueNavigatesToConfirm(t *testing.T) {
 }
 
 func TestUninstallComponents_ContinueWithoutEngramSkipsScopeSelection(t *testing.T) {
-	m := NewModel(system.DetectionResult{Configs: []system.ConfigState{{Agent: string(model.AgentGeminiCLI), Exists: true}}}, "dev")
+	m := NewModel(system.DetectionResult{Configs: []system.ConfigState{{Agent: string(model.AgentWindsurf), Exists: true}}}, "dev")
 	m.Screen = ScreenUninstallComponents
 	m.UninstallMode = model.UninstallModePartial
-	m.UninstallAgents = []model.AgentID{model.AgentGeminiCLI}
+	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
 	m.UninstallComponents = []model.ComponentID{model.ComponentSDD}
 	m.Cursor = len(screens.UninstallComponentOptions())
 
@@ -1460,12 +1460,12 @@ func TestUninstallConfirm_EnterExecutesAndNavigatesToResult(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenUninstallConfirm
 	m.UninstallMode = model.UninstallModePartial
-	m.UninstallAgents = []model.AgentID{model.AgentGeminiCLI}
+	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
 	m.UninstallComponents = []model.ComponentID{model.ComponentSDD, model.ComponentPersona}
 	m.Cursor = 0
 	m.UninstallFn = func(agentIDs []model.AgentID, componentIDs []model.ComponentID) (componentuninstall.Result, error) {
-		if len(agentIDs) != 1 || agentIDs[0] != model.AgentGeminiCLI {
-			t.Fatalf("agentIDs = %v, want [%s]", agentIDs, model.AgentGeminiCLI)
+		if len(agentIDs) != 1 || agentIDs[0] != model.AgentWindsurf {
+			t.Fatalf("agentIDs = %v, want [%s]", agentIDs, model.AgentWindsurf)
 		}
 		if len(componentIDs) != 2 || componentIDs[0] != model.ComponentSDD || componentIDs[1] != model.ComponentPersona {
 			t.Fatalf("componentIDs = %v, want [%s %s]", componentIDs, model.ComponentSDD, model.ComponentPersona)
@@ -1527,7 +1527,7 @@ func TestUninstallConfirm_CleanInstallRunsSyncAfterUninstall(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenUninstallConfirm
 	m.UninstallMode = model.UninstallModeCleanInstall
-	m.UninstallAgents = []model.AgentID{model.AgentGeminiCLI}
+	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
 	m.UninstallComponents = []model.ComponentID{model.ComponentSDD}
 	m.Cursor = 0
 
@@ -1588,7 +1588,7 @@ func TestUninstallConfirm_CleanInstallRunsSyncAfterUninstall(t *testing.T) {
 func TestStartUninstall_FullRemoveHomebrewManagedBinaryAddsManualAction(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.UninstallMode = model.UninstallModeFullRemove
-	m.UninstallAgents = []model.AgentID{model.AgentGeminiCLI}
+	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
 	m.UninstallComponents = []model.ComponentID{model.ComponentSDD}
 	m.UninstallFn = func(agentIDs []model.AgentID, componentIDs []model.ComponentID) (componentuninstall.Result, error) {
 		return componentuninstall.Result{}, nil
@@ -1622,7 +1622,7 @@ func TestStartUninstall_FullRemoveHomebrewManagedBinaryAddsManualAction(t *testi
 func TestStartUninstall_FullRemoveNonBrewRemovesBinary(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.UninstallMode = model.UninstallModeFullRemove
-	m.UninstallAgents = []model.AgentID{model.AgentGeminiCLI}
+	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
 	m.UninstallComponents = []model.ComponentID{model.ComponentSDD}
 	m.UninstallFn = func(agentIDs []model.AgentID, componentIDs []model.ComponentID) (componentuninstall.Result, error) {
 		return componentuninstall.Result{}, nil
@@ -1650,7 +1650,7 @@ func TestStartUninstall_FullRemoveNonBrewRemovesBinary(t *testing.T) {
 func TestStartUninstall_UsesEngramScopeUninstallWhenSelected(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.UninstallMode = model.UninstallModePartial
-	m.UninstallAgents = []model.AgentID{model.AgentGeminiCLI}
+	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
 	m.UninstallComponents = []model.ComponentID{model.ComponentEngram}
 	m.UninstallEngramScopeSelected = true
 	m.UninstallEngramScope = model.EngramUninstallScopeProject
@@ -1688,7 +1688,7 @@ func TestUninstallComponents_ContinueWithEngramProjectScopeNavigatesToSubSelecti
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenUninstallComponents
 	m.UninstallMode = model.UninstallModePartial
-	m.UninstallAgents = []model.AgentID{model.AgentGeminiCLI}
+	m.UninstallAgents = []model.AgentID{model.AgentWindsurf}
 	m.UninstallComponents = []model.ComponentID{model.ComponentEngram}
 	m.Cursor = len(screens.UninstallComponentOptions())
 
@@ -1816,13 +1816,13 @@ func TestModelConfigKiroPickerPreloadsPersistedAssignments(t *testing.T) {
 	}
 }
 
-// TestModelConfig_BackNavigation verifies that selecting cursor 3 (Back) from
+// TestModelConfig_BackNavigation verifies that selecting cursor 2 (Back) from
 // ScreenModelConfig returns to ScreenWelcome.
-// Index 2 is "Configure Antigravity models"; Back is at index 3.
+// Index 0 is Claude, 1 is Kiro; Back is at index 2.
 func TestModelConfig_BackNavigation(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenModelConfig
-	m.Cursor = 3 // Back is at index 3
+	m.Cursor = 2 // Back is at index 2
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	state := updated.(Model)
@@ -1886,7 +1886,7 @@ func TestInstallerPlanBackReturnsToPreset(t *testing.T) {
 			m := NewModel(system.DetectionResult{}, "dev")
 			m.Screen = ScreenDependencyTree
 			m.Selection.Preset = model.PresetFullGentleman
-			m.Selection.Agents = []model.AgentID{model.AgentGeminiCLI, model.AgentKiroIDE, model.AgentClaudeCode}
+			m.Selection.Agents = []model.AgentID{model.AgentWindsurf, model.AgentKiroIDE, model.AgentClaudeCode}
 			m.Cursor = 1 // Back
 			updated, _ := m.Update(tea.KeyMsg{Type: key})
 			if got := updated.(Model).Screen; got != ScreenPreset {
@@ -1993,7 +1993,7 @@ func TestKiroPickerEscNonCustomWithoutClaudeGoesToPreset(t *testing.T) {
 // makeDetectionWithAgents builds a DetectionResult with the specified agents
 // marked as Exists=true. All other agents are absent.
 func makeDetectionWithAgents(present ...string) system.DetectionResult {
-	known := []string{"claude-code", "opencode", "gemini-cli", "cursor", "vscode-copilot", "antigravity", "windsurf", "qwen-code", "hermes", "github-copilot-cli"}
+	known := []string{"claude-code", "opencode", "cursor", "vscode-copilot", "windsurf", "qwen-code", "hermes", "github-copilot-cli"}
 	presentSet := make(map[string]bool, len(present))
 	for _, p := range present {
 		presentSet[p] = true
@@ -2583,7 +2583,7 @@ func TestPreselectedAgents_AllKnownAgentsMappedCorrectly(t *testing.T) {
 		wantID      model.AgentID
 	}{
 		{"claude-code", model.AgentClaudeCode},
-		{"gemini-cli", model.AgentGeminiCLI},
+		{"windsurf", model.AgentWindsurf},
 		{"cursor", model.AgentCursor},
 		{"vscode-copilot", model.AgentVSCodeCopilot},
 		{"hermes", model.AgentHermes},
@@ -2631,34 +2631,34 @@ func TestAgentsToManage_StateTakesPriorityOverDetection(t *testing.T) {
 		{
 			name:        "empty state falls back to filesystem detection",
 			stateAgents: nil,
-			detectedIDs: []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI},
-			want:        []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI},
+			detectedIDs: []model.AgentID{model.AgentClaudeCode, model.AgentWindsurf},
+			want:        []model.AgentID{model.AgentClaudeCode, model.AgentWindsurf},
 			desc:        "first-time install: state.json absent, filesystem detection is the source",
 		},
 		{
 			name:        "state with 2 agents wins when filesystem has 4",
-			stateAgents: []string{string(model.AgentClaudeCode), string(model.AgentGeminiCLI)},
+			stateAgents: []string{string(model.AgentClaudeCode), string(model.AgentWindsurf)},
 			detectedIDs: []model.AgentID{
 				model.AgentClaudeCode,
-				model.AgentGeminiCLI,
-				model.AgentGeminiCLI,
+				model.AgentWindsurf,
+				model.AgentWindsurf,
 				model.AgentCursor,
 			},
-			want: []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI},
+			want: []model.AgentID{model.AgentClaudeCode, model.AgentWindsurf},
 			desc: "state.json wins: only persisted agents are returned, not all 4 detected",
 		},
 		{
 			name:        "unconfigured empty state falls back to filesystem detection",
 			stateAgents: []string{},
-			detectedIDs: []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI},
-			want:        []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI},
+			detectedIDs: []model.AgentID{model.AgentClaudeCode, model.AgentWindsurf},
+			want:        []model.AgentID{model.AgentClaudeCode, model.AgentWindsurf},
 			desc:        "cooldown-like state is not an installation selection and falls back to detection",
 		},
 		{
 			name:                "configured empty selection is authoritative",
 			stateAgents:         []string{},
 			selectionConfigured: true,
-			detectedIDs:         []model.AgentID{model.AgentClaudeCode, model.AgentGeminiCLI},
+			detectedIDs:         []model.AgentID{model.AgentClaudeCode, model.AgentWindsurf},
 			want:                nil,
 			desc:                "a saved empty selection must not reselect detected agents",
 		},
@@ -2692,7 +2692,7 @@ func TestAgentsToManage_StateTakesPriorityOverDetection(t *testing.T) {
 // agents — not all detected config dirs.
 func TestPreselectedAgents_StateWinsOverDetection(t *testing.T) {
 	// 4 agents "detected" on filesystem.
-	detection := makeDetectionWithAgents("claude-code", "opencode", "gemini-cli", "cursor")
+	detection := makeDetectionWithAgents("claude-code", "opencode", "windsurf", "cursor")
 
 	// state.json only lists 1 agent (the user's deliberate selection).
 	installState := state.InstallState{
@@ -2713,20 +2713,20 @@ func TestPreselectedAgents_StateWinsOverDetection(t *testing.T) {
 // supplied InstallState for pre-selection instead of detection.
 func TestNewModel_StateAgentsArePreselected(t *testing.T) {
 	// Filesystem: 3 agents detected.
-	detection := makeDetectionWithAgents("claude-code", "gemini-cli", "cursor")
+	detection := makeDetectionWithAgents("claude-code", "windsurf", "cursor")
 
 	// state.json: only 1 agent.
 	installState := state.InstallState{
-		InstalledAgents: []string{string(model.AgentGeminiCLI)},
+		InstalledAgents: []string{string(model.AgentWindsurf)},
 	}
 
 	m := NewModel(detection, "dev", installState)
 
 	if len(m.Selection.Agents) != 1 {
-		t.Fatalf("NewModel Selection.Agents = %v, want [%s]", m.Selection.Agents, model.AgentGeminiCLI)
+		t.Fatalf("NewModel Selection.Agents = %v, want [%s]", m.Selection.Agents, model.AgentWindsurf)
 	}
-	if m.Selection.Agents[0] != model.AgentGeminiCLI {
-		t.Errorf("Selection.Agents[0] = %q, want %q", m.Selection.Agents[0], model.AgentGeminiCLI)
+	if m.Selection.Agents[0] != model.AgentWindsurf {
+		t.Errorf("Selection.Agents[0] = %q, want %q", m.Selection.Agents[0], model.AgentWindsurf)
 	}
 }
 
@@ -2737,7 +2737,7 @@ func TestDependencyTreeEnterBackNavigatesToPreset(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenDependencyTree
 	m.Selection.Preset = model.PresetFullGentleman // non-custom
-	m.Selection.Agents = []model.AgentID{model.AgentGeminiCLI}
+	m.Selection.Agents = []model.AgentID{model.AgentWindsurf}
 	m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
 	m.Selection.SDDMode = model.SDDModeSingle
 	// cursor == 1 → the "Back" option in DependencyTreeOptions() = ["Continue", "Back"]
@@ -2908,7 +2908,7 @@ func TestCustomReviewBackWithLegacySingleMode(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenReview
 	m.Selection.Preset = model.PresetCustom
-	m.Selection.Agents = []model.AgentID{model.AgentGeminiCLI}
+	m.Selection.Agents = []model.AgentID{model.AgentWindsurf}
 	// No Skills → shouldShowSkillPickerScreen() = false.
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD}
 	m.Selection.SDDMode = model.SDDModeSingle
@@ -2929,7 +2929,7 @@ func TestCustomReviewBackWithLegacyMultiMode(t *testing.T) {
 	m.Screen = ScreenReview
 	m.Selection.Preset = model.PresetCustom
 	// OpenCode + SDD Multi → shouldShowSDDModeScreen()=true.
-	m.Selection.Agents = []model.AgentID{model.AgentGeminiCLI}
+	m.Selection.Agents = []model.AgentID{model.AgentWindsurf}
 	// No Skills → shouldShowSkillPickerScreen() = false.
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD}
 	m.Selection.SDDMode = model.SDDModeMulti
@@ -3120,7 +3120,7 @@ func TestCustomSkillPickerBackGoesToComponents(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenSkillPicker
 	m.Selection.Preset = model.PresetCustom
-	m.Selection.Agents = []model.AgentID{model.AgentGeminiCLI}
+	m.Selection.Agents = []model.AgentID{model.AgentWindsurf}
 	m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
 	m.Selection.SDDMode = model.SDDModeSingle
 	// cursor > len(allSkills)+1 → the "Back" option (default case in switch).
@@ -4986,7 +4986,7 @@ func TestPickerFlowSlice(t *testing.T) {
 	allPickerAgents := []model.AgentID{
 		model.AgentClaudeCode,
 		model.AgentKiroIDE,
-		model.AgentGeminiCLI,
+		model.AgentWindsurf,
 	}
 
 	tests := []struct {
@@ -5021,7 +5021,7 @@ func TestPickerFlowSlice(t *testing.T) {
 			setup: func(t *testing.T) Model {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentGeminiCLI}
+				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentWindsurf}
 				return m
 			},
 			wantSlice: []Screen{ScreenPreset, ScreenDependencyTree},
@@ -5083,7 +5083,7 @@ func TestPickerPreviousScreen(t *testing.T) {
 		m.Selection.Agents = []model.AgentID{
 			model.AgentClaudeCode,
 			model.AgentKiroIDE,
-			model.AgentGeminiCLI,
+			model.AgentWindsurf,
 		}
 		m.Selection.Components = []model.ComponentID{model.ComponentEngram}
 		return m
@@ -5198,7 +5198,7 @@ func TestPickerBackRowRegression(t *testing.T) {
 			setup: func(t *testing.T) Model {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Screen = ScreenDependencyTree
-				m.Selection.Agents = []model.AgentID{model.AgentGeminiCLI}
+				m.Selection.Agents = []model.AgentID{model.AgentWindsurf}
 				m.Selection.Components = components
 				m.Selection.Preset = model.PresetMinimal
 				m.Cursor = depTreeBackRow
@@ -5239,7 +5239,7 @@ func TestPickerBackRowRegression(t *testing.T) {
 func TestGoBackCustomSkipsRetiredModelPicker(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen, m.Selection.Preset, m.Selection.SDDMode = ScreenInstallReviewMode, model.PresetCustom, model.SDDModeMulti
-	m.Selection.Agents = []model.AgentID{model.AgentGeminiCLI}
+	m.Selection.Agents = []model.AgentID{model.AgentWindsurf}
 	m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if got := updated.(Model); got.Screen != ScreenDependencyTree || cmd != nil {
@@ -5301,7 +5301,7 @@ func TestDependencyTreeForward(t *testing.T) {
 				m := NewModel(system.DetectionResult{}, "dev")
 				m.Screen = ScreenDependencyTree
 				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentGeminiCLI}
+				m.Selection.Agents = []model.AgentID{model.AgentWindsurf}
 				m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
 				m.Selection.SDDMode = model.SDDModeSingle
 				m.Cursor = len(screens.AllComponents())
@@ -5522,119 +5522,6 @@ func TestInstalledComponentCountExcludesDeferredComponents(t *testing.T) {
 	}
 }
 
-func TestInstallerShowsAntigravityModelPickerOnlyWhenAntigravitySelected(t *testing.T) {
-	for _, tt := range []struct {
-		name   string
-		agents []model.AgentID
-		want   Screen
-	}{
-		{"Antigravity", []model.AgentID{model.AgentAntigravity}, ScreenAntigravityModelPicker},
-		{"Antigravity with Claude", []model.AgentID{model.AgentClaudeCode, model.AgentAntigravity}, ScreenAntigravityModelPicker},
-		{"Claude only", []model.AgentID{model.AgentClaudeCode}, ScreenDependencyTree},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			m := NewModel(system.DetectionResult{}, "dev")
-			m.Screen = ScreenPreset
-			m.Selection.Agents = tt.agents
-			m.Cursor = presetCursor(t, model.PresetFullGentleman)
-			updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-			if got := updated.(Model).Screen; got != tt.want {
-				t.Fatalf("Preset confirm: screen = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestInstallerAntigravityPickerConfirmContinuesInstallFlow(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPreset
-	m.InstallFlowActive = true
-	m.Selection.Agents = []model.AgentID{model.AgentAntigravity}
-	m.Cursor = presetCursor(t, model.PresetFullGentleman)
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(Model)
-	m.Cursor = 1 // performance
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(Model)
-	if m.Screen != ScreenCommunityTools || m.PendingSyncOverrides != nil {
-		t.Fatalf("picker confirm: screen = %v, overrides %+v; want community tools without sync", m.Screen, m.PendingSyncOverrides)
-	}
-	if !reflect.DeepEqual(m.Selection.AntigravityModelAssignments, model.AntigravityModelPresetPerformance()) {
-		t.Fatalf("Selection.AntigravityModelAssignments = %v", m.Selection.AntigravityModelAssignments)
-	}
-	if back := m.goBackFromCommunityTools(); back.Screen != ScreenAntigravityModelPicker {
-		t.Fatalf("community tools back: screen = %v, want Antigravity picker", back.Screen)
-	}
-	m.Screen = ScreenAntigravityModelPicker
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if got := updated.(Model).Screen; got != ScreenPreset {
-		t.Fatalf("picker Esc: screen = %v, want Preset", got)
-	}
-}
-
-func TestInstallerCustomPresetRoutesThroughAntigravityPicker(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenDependencyTree
-	m.Selection.Preset = model.PresetCustom
-	m.Selection.Agents = []model.AgentID{model.AgentAntigravity}
-	m.Cursor = len(screens.AllComponents())
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(Model)
-	if m.Screen != ScreenAntigravityModelPicker {
-		t.Fatalf("custom continue: screen = %v, want Antigravity picker", m.Screen)
-	}
-	m.Cursor = 0
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if got := updated.(Model).Screen; got == ScreenAntigravityModelPicker || got == ScreenSync {
-		t.Fatalf("custom picker confirm stayed or synced: screen = %v", got)
-	}
-}
-
-func TestInstallerAntigravityPickerPreloadsPersistedTiers(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev", state.InstallState{
-		AntigravityModelAssignments: map[string]string{"jd-judge-a": "pro", "jd-judge-b": "ultra"},
-	})
-	m.Screen = ScreenPreset
-	m.Selection.Agents = []model.AgentID{model.AgentAntigravity}
-	m.Cursor = presetCursor(t, model.PresetFullGentleman)
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	picker := updated.(Model).AntigravityModelPicker
-	if want := map[string]model.AntigravityModelTier{"jd-judge-a": model.AntigravityModelPro}; picker.Preset != screens.AntigravityPresetCustom || !reflect.DeepEqual(picker.CustomAssignments, want) {
-		t.Fatalf("picker = %+v, want custom %v (unknown tiers dropped)", picker, want)
-	}
-}
-
-func TestModelConfigAntigravityPickerSyncsSelectedTiers(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev", state.InstallState{
-		AntigravityModelAssignments: map[string]string{"jd-fix-agent": "flash"},
-	})
-	m.Screen = ScreenModelConfig
-	m.Cursor = 2
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(Model)
-	if m.Screen != ScreenAntigravityModelPicker || !m.ModelConfigMode || m.AntigravityModelPicker.CustomAssignments["jd-fix-agent"] != model.AntigravityModelFlash {
-		t.Fatalf("ModelConfig cursor=2: screen = %v, mode %t, picker %+v", m.Screen, m.ModelConfigMode, m.AntigravityModelPicker)
-	}
-	for _, key := range []tea.KeyMsg{{Type: tea.KeyEsc}, {Type: tea.KeyEnter}} {
-		back := m
-		back.Cursor = screens.AntigravityModelPickerOptionCount(back.AntigravityModelPicker) - 1
-		updated, _ = back.Update(key)
-		if got := updated.(Model); got.Screen != ScreenModelConfig || got.ModelConfigMode {
-			t.Fatalf("%s from picker: screen = %v, mode %t; want ModelConfig", key, got.Screen, got.ModelConfigMode)
-		}
-	}
-	m.Cursor = 1 // performance
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m = updated.(Model)
-	want := &model.SyncOverrides{
-		TargetAgents:                []model.AgentID{model.AgentAntigravity},
-		AntigravityModelAssignments: model.AntigravityModelPresetPerformance(),
-	}
-	if m.Screen != ScreenSync || !reflect.DeepEqual(m.PendingSyncOverrides, want) {
-		t.Fatalf("picker confirm: screen = %v, overrides %+v; want sync with %+v", m.Screen, m.PendingSyncOverrides, want)
-	}
-}
-
 func TestMultiAgentTUIInstallKeepsAllAgentsInPlan(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -5643,7 +5530,7 @@ func TestMultiAgentTUIInstallKeepsAllAgentsInPlan(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenAgents
 	m.InstallFlowActive = true
-	m.Selection.Agents = []model.AgentID{model.AgentGeminiCLI, model.AgentClaudeCode}
+	m.Selection.Agents = []model.AgentID{model.AgentWindsurf, model.AgentClaudeCode}
 	m.Cursor = len(screensAgentOptions())
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -5679,7 +5566,7 @@ func TestMultiAgentTUIInstallKeepsAllAgentsInPlan(t *testing.T) {
 		t.Fatalf("after community tools screen = %v, want %v", state.Screen, ScreenDependencyTree)
 	}
 
-	wantAgents := []model.AgentID{model.AgentGeminiCLI, model.AgentClaudeCode}
+	wantAgents := []model.AgentID{model.AgentWindsurf, model.AgentClaudeCode}
 	if !reflect.DeepEqual(state.DependencyPlan.Agents, wantAgents) {
 		t.Fatalf("dependency agents = %v, want %v", state.DependencyPlan.Agents, wantAgents)
 	}
@@ -5852,7 +5739,7 @@ func TestPickerNextScreen(t *testing.T) {
 		t.Helper()
 		m := NewModel(system.DetectionResult{}, "dev")
 		m.Selection.Preset = model.PresetFullGentleman
-		m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentGeminiCLI}
+		m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentKiroIDE, model.AgentWindsurf}
 		return m
 	}
 

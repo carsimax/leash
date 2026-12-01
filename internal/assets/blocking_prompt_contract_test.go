@@ -51,17 +51,15 @@ const providerDefectHandoffCanonicalPath = "skills/_shared/provider-defect-repor
 const providerDefectStubPointer = "When a Gentle AI invocation produced it, read `_shared/provider-defect-report.md` from the runtime's installed skills directory and follow it before any report, consent prompt, or GitHub operation."
 
 var blockingPromptRoutes = map[string]blockingPromptRoute{
-	"antigravity/orchestrator.md": {},
-	"claude/orchestrator.md":      {nativeTool: "`AskUserQuestion`"},
-	"cursor/orchestrator.md":      {},
-	"gemini/orchestrator.md":      {},
-	"generic/orchestrator.md":     {},
-	"hermes/orchestrator.md":      {},
-	"kimi/orchestrator.md":        {},
-	"kiro/orchestrator.md":        {},
-	"opencode/orchestrator.md":    {nativeTool: "`question`"},
-	"qwen/orchestrator.md":        {},
-	"windsurf/orchestrator.md":    {},
+	"claude/orchestrator.md":   {nativeTool: "`AskUserQuestion`"},
+	"cursor/orchestrator.md":   {},
+	"generic/orchestrator.md":  {},
+	"hermes/orchestrator.md":   {},
+	"kimi/orchestrator.md":     {},
+	"kiro/orchestrator.md":     {},
+	"opencode/orchestrator.md": {nativeTool: "`question`"},
+	"qwen/orchestrator.md":     {},
+	"windsurf/orchestrator.md": {},
 }
 
 func TestCoordinatorOrchestratorsCarryLosslessBlockingPromptRule(t *testing.T) {

@@ -13,7 +13,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -331,7 +330,6 @@ func TestComponentPathsSDDIncludesSystemPromptForPromptFileAdapters(t *testing.T
 	home := t.TempDir()
 	adapters := resolveAdapters([]model.AgentID{
 		model.AgentClaudeCode,
-		model.AgentGeminiCLI,
 		model.AgentCursor,
 		model.AgentVSCodeCopilot,
 	})
@@ -392,9 +390,9 @@ func TestComponentPathsClaudeRetainsReviewAndRouting(t *testing.T) {
 func TestComponentPathsSDDIncludesSkillsAndSharedConventions(t *testing.T) {
 	home := t.TempDir()
 	selection := model.Selection{Skills: []model.SkillID{model.SkillGoTesting, model.SkillJudgmentDay}}
-	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, selection, resolveAdapters([]model.AgentID{model.AgentGeminiCLI}), model.ComponentSkills)
+	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, selection, resolveAdapters([]model.AgentID{model.AgentCursor}), model.ComponentSkills)
 	for _, skill := range []string{"go-testing", "judgment-day"} {
-		want := filepath.Join(home, ".gemini", "skills", skill, "SKILL.md")
+		want := filepath.Join(home, ".cursor", "skills", skill, "SKILL.md")
 		if !containsPath(paths, want) {
 			t.Errorf("retained skill missing: %s", want)
 		}
@@ -683,7 +681,6 @@ func TestComponentPathsPermissionsSkipsAgentsWithoutInjectionTarget(t *testing.T
 	home := t.TempDir()
 	adapters := resolveAdapters([]model.AgentID{
 		model.AgentCursor,
-		model.AgentAntigravity,
 		model.AgentHermes,
 	})
 
@@ -706,7 +703,6 @@ func TestComponentPathsPermissionsIncludesAgentsWithInjectionTarget(t *testing.T
 		model.AgentClaudeCode,
 		model.AgentClaudeCode,
 		model.AgentKilocode,
-		model.AgentGeminiCLI,
 		model.AgentQwenCode,
 		model.AgentVSCodeCopilot,
 	})
@@ -1171,33 +1167,6 @@ func TestComponentPathsVisualThemesMatchSelectedAdapter(t *testing.T) {
 	}
 }
 
-// TestBackupTargetsEngramAntigravityIncludePluginStagingFiles pins that the
-// Antigravity Engram plugin assets Engram injection writes stay install backup
-// targets, so a failed install or sync can restore the plugin staging files
-// (PR #1643). Plugin staging lives under the shared ~/.gemini/config root agy
-// 1.4 loads (#5930).
-func TestBackupTargetsEngramAntigravityIncludePluginStagingFiles(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentAntigravity}, Components: []model.ComponentID{model.ComponentEngram}}
-	resolved := planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: selection.Components}
-
-	targets, err := backupTargets(home, "", ScopeGlobal, selection, resolved)
-	if err != nil {
-		t.Fatalf("backupTargets() error = %v", err)
-	}
-	pluginDir := engram.AntigravityPluginDir(home)
-	for _, want := range []string{
-		filepath.Join(pluginDir, "mcp_config.json"),
-		filepath.Join(pluginDir, "hooks.json"),
-		filepath.Join(pluginDir, "plugin.json"),
-		filepath.Join(home, ".gemini", "antigravity-cli", "settings.json"),
-	} {
-		if !containsPath(targets, want) {
-			t.Fatalf("backupTargets missing Antigravity plugin staging path %q; targets=%v", want, targets)
-		}
-	}
-}
-
 func TestBackupTargetsContainNoDuplicatePaths(t *testing.T) {
 	home := t.TempDir()
 	agentIDs := []model.AgentID{model.AgentClaudeCode, model.AgentKimi}
@@ -1332,39 +1301,4 @@ func TestLegacyTriggerCleanupFailsClosedOnUnsafeJSONC(t *testing.T) {
 // installBackupTargets without the Claude module opt-in.
 func backupTargets(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, resolved planner.ResolvedPlan) ([]string, error) {
 	return installBackupTargets(homeDir, workspaceDir, scope, selection, resolved, false)
-}
-
-// TestComponentPathsAntigravityUsesSharedConfigRoot pins agy 1.4's shared
-// ~/.gemini/config root for backup and verification paths, and proves the
-// Gemini CLI and Claude Code paths that share these helpers are unchanged.
-func TestComponentPathsAntigravityUsesSharedConfigRoot(t *testing.T) {
-	home := t.TempDir()
-	adapters := resolveAdapters([]model.AgentID{model.AgentAntigravity, model.AgentGeminiCLI, model.AgentClaudeCode})
-	selection := model.Selection{Skills: []model.SkillID{model.SkillGoTesting}}
-
-	context7 := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, selection, adapters, model.ComponentContext7)
-	skills := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, selection, adapters, model.ComponentSkills)
-
-	for _, tc := range []struct {
-		paths []string
-		want  string
-	}{
-		{context7, filepath.Join(home, ".gemini", "config", "mcp_config.json")},
-		{context7, filepath.Join(home, ".gemini", "settings.json")},
-		{skills, filepath.Join(home, ".gemini", "config", "skills", "go-testing", "SKILL.md")},
-		{skills, filepath.Join(home, ".gemini", "skills", "go-testing", "SKILL.md")},
-		{skills, filepath.Join(home, ".claude", "skills", "go-testing", "SKILL.md")},
-	} {
-		if !containsPath(tc.paths, tc.want) {
-			t.Errorf("component paths missing %q\npaths=%v", tc.want, tc.paths)
-		}
-	}
-	for _, unwanted := range []string{
-		filepath.Join(home, ".gemini", "antigravity-cli", "mcp_config.json"),
-		filepath.Join(home, ".gemini", "antigravity-cli", "skills", "go-testing", "SKILL.md"),
-	} {
-		if containsPath(context7, unwanted) || containsPath(skills, unwanted) {
-			t.Errorf("component paths must not target the variant directory %q", unwanted)
-		}
-	}
 }

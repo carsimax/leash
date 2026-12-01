@@ -461,9 +461,9 @@ func TestDiscoverAgentsReturnsEmptyWhenNoConfigDirsPresent(t *testing.T) {
 func TestDiscoverAgentsDoesNotReturnAgentsWithMissingConfigDir(t *testing.T) {
 	home := t.TempDir()
 
-	// Only the Gemini CLI dir
-	geminiDir := filepath.Join(home, ".gemini")
-	if err := os.MkdirAll(geminiDir, 0o755); err != nil {
+	// Only the Windsurf dir
+	windsurfDir := filepath.Join(home, ".codeium", "windsurf")
+	if err := os.MkdirAll(windsurfDir, 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
 
@@ -476,20 +476,20 @@ func TestDiscoverAgentsDoesNotReturnAgentsWithMissingConfigDir(t *testing.T) {
 		}
 	}
 
-	// gemini-cli SHOULD be returned
-	if !slices.Contains(discovered, model.AgentGeminiCLI) {
-		t.Errorf("DiscoverAgents() expected gemini-cli when ~/.gemini/ exists, got %v", discovered)
+	// windsurf SHOULD be returned
+	if !slices.Contains(discovered, model.AgentWindsurf) {
+		t.Errorf("DiscoverAgents() expected windsurf when ~/.codeium/windsurf exists, got %v", discovered)
 	}
 }
 
 func TestDiscoverAgentsMultiplePresent(t *testing.T) {
 	home := t.TempDir()
 
-	// Create both Claude and Gemini CLI config dirs
+	// Create both Claude and Windsurf config dirs
 	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
-	if err := os.MkdirAll(filepath.Join(home, ".gemini"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(home, ".codeium", "windsurf"), 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
 
@@ -2259,7 +2259,7 @@ func TestDiscoverAgentsFallsBackToFSDiscoveryWhenStateEmpty(t *testing.T) {
 func TestDiscoverAgentsStateMultipleAgents(t *testing.T) {
 	home := t.TempDir()
 
-	agents := []string{"claude-code", "cursor", "gemini-cli"}
+	agents := []string{"claude-code", "cursor", "windsurf"}
 	if err := state.Write(home, state.InstallState{InstalledAgents: agents}); err != nil {
 		t.Fatalf("state.Write() error = %v", err)
 	}
@@ -2269,7 +2269,7 @@ func TestDiscoverAgentsStateMultipleAgents(t *testing.T) {
 	want := []model.AgentID{
 		model.AgentClaudeCode,
 		model.AgentCursor,
-		model.AgentGeminiCLI,
+		model.AgentWindsurf,
 	}
 	if !reflect.DeepEqual(discovered, want) {
 		t.Errorf("DiscoverAgents() multi-state = %v, want %v", discovered, want)

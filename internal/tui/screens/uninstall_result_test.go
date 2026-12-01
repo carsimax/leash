@@ -46,7 +46,7 @@ func TestRenderUninstallResultFailureShowsManualActions(t *testing.T) {
 func TestRenderUninstallConfirmIncludesEngramProjectScopeDetails(t *testing.T) {
 	out := RenderUninstallConfirm(
 		model.UninstallModePartial,
-		[]model.AgentID{model.AgentGeminiCLI},
+		[]model.AgentID{model.AgentCursor},
 		[]model.ComponentID{model.ComponentEngram},
 		model.EngramUninstallScopeProject,
 		true,

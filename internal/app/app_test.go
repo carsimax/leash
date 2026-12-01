@@ -552,7 +552,7 @@ func boolPtr(b bool) *bool { return &b }
 
 func TestTuiSyncTargetAgentsOverridePersistedInstallState(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentGeminiCLI)}}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentCursor)}}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
 
@@ -567,14 +567,14 @@ func TestTuiSyncTargetAgentsOverridePersistedInstallState(t *testing.T) {
 
 func TestTuiSyncTargetAgentsFallsBackToDiscoveredAgents(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentGeminiCLI)}}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentCursor)}}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
 
 	got := syncAgentIDs(home, nil)
 
-	if len(got) != 1 || got[0] != model.AgentGeminiCLI {
-		t.Fatalf("syncAgentIDs(nil) = %v, want [%s]", got, model.AgentGeminiCLI)
+	if len(got) != 1 || got[0] != model.AgentCursor {
+		t.Fatalf("syncAgentIDs(nil) = %v, want [%s]", got, model.AgentCursor)
 	}
 }
 
@@ -583,7 +583,7 @@ func TestTuiSyncSelectionPreservesCustomPermissionExclusion(t *testing.T) {
 	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"opencode"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentSkills}, Skills: []model.SkillID{model.SkillCommentWriter}, Preset: model.PresetCustom}); err != nil {
 		t.Fatal(err)
 	}
-	selection := model.Selection{Agents: []model.AgentID{model.AgentGeminiCLI}, Components: []model.ComponentID{model.ComponentPermission}, Preset: model.PresetFullGentleman}
+	selection := model.Selection{Agents: []model.AgentID{model.AgentCursor}, Components: []model.ComponentID{model.ComponentPermission}, Preset: model.PresetFullGentleman}
 	loadPersistedAssignments(home, &selection)
 	if selection.HasComponent(model.ComponentPermission) || !reflect.DeepEqual(selection.Skills, []model.SkillID{model.SkillCommentWriter}) || selection.Preset != model.PresetCustom {
 		t.Fatalf("TUI sync replaced custom selection: %#v", selection)
@@ -2282,32 +2282,6 @@ func TestRunArgs_UpgradeUnsupportedOptionStopsBeforeAnyEffect(t *testing.T) {
 				t.Fatalf("RunArgs(upgrade %s) error not identifiable: %v", token, err)
 			}
 		})
-	}
-}
-
-func TestAntigravityModelAssignmentsOverridePersistAndRestore(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{}
-	applyOverrides(&selection, &model.SyncOverrides{
-		AntigravityModelAssignments: map[string]model.AntigravityModelTier{"jd-judge-a": model.AntigravityModelPro},
-	})
-	if err := persistAssignments(home, selection); err != nil {
-		t.Fatalf("persistAssignments: %v", err)
-	}
-	got, err := state.Read(home)
-	if err != nil || got.AntigravityModelAssignments["jd-judge-a"] != "pro" {
-		t.Fatalf("persisted Antigravity tiers = %#v, err %v", got.AntigravityModelAssignments, err)
-	}
-	restored := model.Selection{}
-	loadPersistedAssignments(home, &restored)
-	if restored.AntigravityModelAssignments["jd-judge-a"] != model.AntigravityModelPro {
-		t.Fatalf("restored Antigravity tiers = %#v", restored.AntigravityModelAssignments)
-	}
-	if err := persistAssignments(home, model.Selection{AntigravityModelAssignments: map[string]model.AntigravityModelTier{}}); err != nil {
-		t.Fatalf("persistAssignments clear: %v", err)
-	}
-	if got, _ := state.Read(home); got.AntigravityModelAssignments != nil {
-		t.Fatalf("empty override must reset Antigravity tiers, got %#v", got.AntigravityModelAssignments)
 	}
 }
 

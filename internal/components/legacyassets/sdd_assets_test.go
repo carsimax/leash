@@ -59,7 +59,7 @@ func TestRetiredSDDAssetInventoryMatchesRegistry(t *testing.T) {
 	if !slices.Equal(registered, enumerated) {
 		t.Fatalf("registry commands %v differ from enumerated %v", registered, enumerated)
 	}
-	paths := inventoryPaths(model.AgentGeminiCLI, SDDAssetDirs{Skills: "skills", Commands: "commands"})
+	paths := inventoryPaths(model.AgentCursor, SDDAssetDirs{Skills: "skills", Commands: "commands"})
 	for _, path := range paths {
 		if strings.HasPrefix(filepath.Base(path), "gentle-") {
 			t.Errorf("Non-Claude inventory lists Claude-only command %s", path)
@@ -107,7 +107,7 @@ func TestRetireSDDAssetsRemovesOnlyOwnedFiles(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	res, err := RetireSDDAssets(model.AgentGeminiCLI, dirs)
+	res, err := RetireSDDAssets(model.AgentCursor, dirs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestRetireSDDAssetsRemovesOnlyOwnedFiles(t *testing.T) {
 		t.Errorf("ManualActions = %v", actions)
 	}
 
-	again, err := RetireSDDAssets(model.AgentGeminiCLI, dirs)
+	again, err := RetireSDDAssets(model.AgentCursor, dirs)
 	if err != nil || len(again.Removed) != 0 || !slices.Equal(again.Preserved, res.Preserved) {
 		t.Fatalf("second retirement = %+v, %v", again, err)
 	}

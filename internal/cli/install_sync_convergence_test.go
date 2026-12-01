@@ -81,7 +81,7 @@ func assertSameManagedTree(t *testing.T, step string, before, after map[string]s
 // install layout.
 func TestInstallThenSyncConverges(t *testing.T) {
 	for _, agent := range []string{
-		"claude-code", "gemini-cli", "cursor", "kiro-ide",
+		"claude-code", "windsurf", "cursor", "kiro-ide",
 		"kilocode", "hermes", "qwen-code", "vscode-copilot",
 	} {
 		t.Run(agent, func(t *testing.T) {
@@ -112,7 +112,7 @@ func TestCodeGraphInstallThenSyncConverges(t *testing.T) {
 		agent        model.AgentID
 		wantGuidance bool
 	}{
-		{model.AgentClaudeCode, true}, {model.AgentGeminiCLI, true},
+		{model.AgentClaudeCode, true},
 		{model.AgentCursor, true}, {model.AgentKiroIDE, true}, {model.AgentHermes, true},
 		{model.AgentKilocode, false}, {model.AgentQwenCode, false}, {model.AgentVSCodeCopilot, false},
 	} {

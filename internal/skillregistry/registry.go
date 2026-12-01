@@ -64,11 +64,6 @@ func UserSkillDirs(home string) []string {
 		// Agent-specific global skill locations supported by Gentle AI adapters.
 		filepath.Join(home, ".config", "kilo", "skills"),
 		filepath.Join(home, ".claude", "skills"),
-		filepath.Join(home, ".gemini", "skills"),
-		filepath.Join(home, ".gemini", "config", "skills"),
-		filepath.Join(home, ".gemini", "antigravity", "skills"),
-		filepath.Join(home, ".gemini", "antigravity-desktop", "skills"),
-		filepath.Join(home, ".gemini", "antigravity-cli", "skills"),
 		filepath.Join(home, ".cursor", "skills"),
 		filepath.Join(home, ".copilot", "skills"),
 		filepath.Join(home, ".codeium", "windsurf", "skills"),
@@ -87,7 +82,6 @@ func ProjectSkillDirs(cwd string) []string {
 
 		// Agent-native workspace skill locations.
 		filepath.Join(cwd, ".claude", "skills"),
-		filepath.Join(cwd, ".gemini", "skills"),
 		filepath.Join(cwd, ".trae", "skills"),
 		filepath.Join(cwd, ".cursor", "skills"),
 		filepath.Join(cwd, ".github", "skills"),

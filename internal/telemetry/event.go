@@ -37,9 +37,9 @@ func sanitizeVersion(v string) string {
 // cannot import Go constants).
 var knownAgents = map[string]bool{
 	string(model.AgentClaudeCode): true, string(model.AgentKilocode): true,
-	string(model.AgentGeminiCLI): true, string(model.AgentCursor): true, string(model.AgentVSCodeCopilot): true,
-	string(model.AgentAntigravity): true, string(model.AgentWindsurf): true,
-	string(model.AgentKimi): true, string(model.AgentQwenCode): true, string(model.AgentKiroIDE): true,
+	string(model.AgentCursor): true, string(model.AgentVSCodeCopilot): true,
+	string(model.AgentWindsurf): true,
+	string(model.AgentKimi):     true, string(model.AgentQwenCode): true, string(model.AgentKiroIDE): true,
 	string(model.AgentOpenClaw): true, string(model.AgentTrae): true,
 	string(model.AgentHermes): true, string(model.AgentConductor): true,
 	string(model.AgentGitHubCopilotCLI): true,

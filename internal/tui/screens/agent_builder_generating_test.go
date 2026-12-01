@@ -55,7 +55,7 @@ func TestRenderABGenerating_WithError_FocusesCursor(t *testing.T) {
 
 func TestRenderABGenerating_NoError_ShowsSpinner(t *testing.T) {
 	// Without error, should show spinner/loading text.
-	out := RenderABGenerating("gemini", 1, nil, 0)
+	out := RenderABGenerating("cursor", 1, nil, 0)
 	if !strings.Contains(out, "Running") {
 		t.Errorf("expected 'Running' spinner text; output:\n%s", out)
 	}

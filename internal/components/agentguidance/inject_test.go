@@ -125,8 +125,8 @@ func TestRemoteAuthorizationPrimaryCarriers(t *testing.T) {
 			}
 		})
 	}
-	if covered != 14 {
-		t.Fatalf("covered %d clients, want 14", covered)
+	if covered != 12 {
+		t.Fatalf("covered %d clients, want 12", covered)
 	}
 }
 

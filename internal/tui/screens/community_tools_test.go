@@ -28,11 +28,11 @@ func TestRenderCommunityToolsShowsStatusLoadingAndAgentState(t *testing.T) {
 		CLI:  communitytool.AvailabilityAvailable,
 		Agents: []communitytool.AgentStatus{
 			{Agent: model.AgentClaudeCode, Name: "Claude Code", Detected: true, Configured: true, Status: communitytool.AgentStatusConfigured, Path: "/tmp/.claude/mcp/codegraph.json"},
-			{Agent: model.AgentGeminiCLI, Name: "Gemini CLI", Detected: true, Configured: false, Status: communitytool.AgentStatusMissing, Path: "/tmp/.gemini"},
+			{Agent: model.AgentHermes, Name: "Hermes", Detected: true, Configured: false, Status: communitytool.AgentStatusMissing, Path: "/tmp/.hermes"},
 		},
 	}
 	out := RenderCommunityTools(nil, 0, []communitytool.Status{status}, false, nil)
-	for _, want := range []string{"CodeGraph CLI: available", "Agent wiring: 2 detected • 1 configured • 1 missing", "Claude Code: configured", "Gemini CLI: missing"} {
+	for _, want := range []string{"CodeGraph CLI: available", "Agent wiring: 2 detected • 1 configured • 1 missing", "Claude Code: configured", "Hermes: missing"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("status output missing %q; output:\n%s", want, out)
 		}
@@ -46,12 +46,12 @@ func TestRenderCommunityToolResultShowsPartialContextOnError(t *testing.T) {
 			Tool: model.CommunityToolCodeGraph,
 			CLI:  communitytool.AvailabilityMissing,
 			Agents: []communitytool.AgentStatus{
-				{Agent: model.AgentGeminiCLI, Name: "Gemini CLI", Detected: true, Configured: false, Status: communitytool.AgentStatusMissing},
+				{Agent: model.AgentHermes, Name: "Hermes", Detected: true, Configured: false, Status: communitytool.AgentStatusMissing},
 			},
 		},
 	}
 	out := RenderCommunityToolResult([]communitytool.Result{result}, assertErr("validation failed"))
-	for _, want := range []string{"Community tool setup failed", "validation failed", "CodeGraph: CLI missing", "Gemini CLI: missing"} {
+	for _, want := range []string{"Community tool setup failed", "validation failed", "CodeGraph: CLI missing", "Hermes: missing"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("result output missing %q; output:\n%s", want, out)
 		}
@@ -65,7 +65,7 @@ func TestCommunityToolScreensShowPendingSeparately(t *testing.T) {
 		Agents: []communitytool.AgentStatus{
 			{Agent: model.AgentCursor, Name: "Cursor", Detected: true, Status: "pending"},
 			{Agent: model.AgentClaudeCode, Name: "Claude Code", Detected: true, Configured: true, Status: communitytool.AgentStatusConfigured},
-			{Agent: model.AgentGeminiCLI, Name: "Gemini CLI", Detected: true, Status: communitytool.AgentStatusMissing},
+			{Agent: model.AgentHermes, Name: "Hermes", Detected: true, Status: communitytool.AgentStatusMissing},
 		},
 	}
 	for name, out := range map[string]string{
@@ -73,7 +73,7 @@ func TestCommunityToolScreensShowPendingSeparately(t *testing.T) {
 		"result":    RenderCommunityToolResult([]communitytool.Result{{Tool: status.Tool, StatusAfter: &status}}, nil),
 	} {
 		t.Run(name, func(t *testing.T) {
-			for _, want := range []string{"1 configured • 1 missing • 1 pending", "Cursor: pending", "Claude Code: configured", "Gemini CLI: missing"} {
+			for _, want := range []string{"1 configured • 1 missing • 1 pending", "Cursor: pending", "Claude Code: configured", "Hermes: missing"} {
 				if !strings.Contains(out, want) {
 					t.Fatalf("missing %q; output:\n%s", want, out)
 				}

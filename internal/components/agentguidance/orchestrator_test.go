@@ -474,7 +474,7 @@ func TestRenderOrchestratorFailsClosedWithoutReviewContractSource(t *testing.T) 
 	if _, err := RenderOrchestrator(model.AgentClaudeCode); !errors.Is(err, ErrMissingReviewContract) {
 		t.Fatalf("RenderOrchestrator(claude) error = %v, want ErrMissingReviewContract", err)
 	}
-	if _, err := RenderOrchestrator(model.AgentGeminiCLI); err != nil {
-		t.Fatalf("RenderOrchestrator(gemini) error = %v; a runtime without review transport needs no contract", err)
+	if _, err := RenderOrchestrator(model.AgentCursor); err != nil {
+		t.Fatalf("RenderOrchestrator(cursor) error = %v; a runtime without review transport needs no contract", err)
 	}
 }

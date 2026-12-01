@@ -85,7 +85,7 @@ func assertRejectsOppositeFailureContract(t *testing.T, surface string, content 
 // installed outputs, one per protocol variant:
 //   - Claude Code CLAUDE.md — slim section (engram version above the
 //     Decision 1 floor, the surface where the bug was reproduced)
-//   - Antigravity staged prompt — full section
+//   - Cursor rules file — full section
 func TestDeliveryGuarantee_InstalledOutputs(t *testing.T) {
 	t.Run("claude-slim", func(t *testing.T) {
 		home := t.TempDir()
@@ -104,20 +104,20 @@ func TestDeliveryGuarantee_InstalledOutputs(t *testing.T) {
 		assertRejectsOppositeFailureContract(t, "claude CLAUDE.md (slim)", claudeMD, installedSlimFailureContract, slimPositiveFailureContract, slimOppositeFailureContract)
 	})
 
-	t.Run("antigravity-full", func(t *testing.T) {
+	t.Run("cursor-full", func(t *testing.T) {
 		home := t.TempDir()
 		engram.SetLookPathForTest(t, "/opt/homebrew/bin/engram", "")
 
-		result, err := engram.Inject(home, antigravityAdapter())
+		result, err := engram.Inject(home, cursorAdapter())
 		if err != nil {
-			t.Fatalf("engram.Inject(antigravity) error = %v", err)
+			t.Fatalf("engram.Inject(cursor) error = %v", err)
 		}
 		if !result.Changed {
-			t.Fatal("engram.Inject(antigravity) changed = false")
+			t.Fatal("engram.Inject(cursor) changed = false")
 		}
 
-		rulesFile := readTestFile(t, antigravityAdapter().SystemPromptFile(home))
-		assertDeliveryGuarantee(t, "antigravity staged prompt (full)", rulesFile, installedFullFailureContract)
-		assertRejectsOppositeFailureContract(t, "antigravity staged prompt (full)", rulesFile, installedFullFailureContract, fullPositiveFailureContract, fullOppositeFailureContract)
+		rulesFile := readTestFile(t, cursorAdapter().SystemPromptFile(home))
+		assertDeliveryGuarantee(t, "cursor rules file (full)", rulesFile, installedFullFailureContract)
+		assertRejectsOppositeFailureContract(t, "cursor rules file (full)", rulesFile, installedFullFailureContract, fullPositiveFailureContract, fullOppositeFailureContract)
 	})
 }

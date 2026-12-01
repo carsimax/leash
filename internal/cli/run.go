@@ -24,11 +24,9 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agenthooks"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/antigravityrules"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/geminimodules"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/legacyassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mcp"
@@ -263,16 +261,15 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	// overwrite semantics so the TUI selection is the source of truth.
 	claudePhaseState := claudePhaseAssignmentsToState(input.Selection.ClaudePhaseAssignments)
 	newState := state.InstallState{
-		InstalledAgents:             agentIDs,
-		InstalledBinaryVersion:      AppVersion,
-		CommunityTools:              communityToolIDsToStrings(input.Selection.CommunityTools),
-		CommunityToolsConfigured:    true,
-		ClaudeModelAssignments:      claudeLegacyAssignmentsForState(input.Selection.ClaudeModelAssignments, claudePhaseState),
-		ClaudePhaseAssignments:      claudePhaseState,
-		KiroModelAssignments:        kiroAliasesToStrings(input.Selection.KiroModelAssignments),
-		AntigravityModelAssignments: model.AntigravityModelTiersToStrings(input.Selection.AntigravityModelAssignments),
-		ModelAssignments:            modelAssignmentsToState(input.Selection.ModelAssignments),
-		Persona:                     string(input.Selection.Persona),
+		InstalledAgents:          agentIDs,
+		InstalledBinaryVersion:   AppVersion,
+		CommunityTools:           communityToolIDsToStrings(input.Selection.CommunityTools),
+		CommunityToolsConfigured: true,
+		ClaudeModelAssignments:   claudeLegacyAssignmentsForState(input.Selection.ClaudeModelAssignments, claudePhaseState),
+		ClaudePhaseAssignments:   claudePhaseState,
+		KiroModelAssignments:     kiroAliasesToStrings(input.Selection.KiroModelAssignments),
+		ModelAssignments:         modelAssignmentsToState(input.Selection.ModelAssignments),
+		Persona:                  string(input.Selection.Persona),
 	}
 	newState.SetSelection(input.Selection)
 	writer, err := deriveManagedAssetWriter()
@@ -330,7 +327,6 @@ func mergeFullInstallState(existing, fresh state.InstallState) state.InstallStat
 	merged.CommunityTools, merged.CommunityToolsConfigured = fresh.CommunityTools, fresh.CommunityToolsConfigured
 	merged.ClaudeModelAssignments, merged.ClaudePhaseAssignments = fresh.ClaudeModelAssignments, fresh.ClaudePhaseAssignments
 	merged.KiroModelAssignments = fresh.KiroModelAssignments
-	merged.AntigravityModelAssignments = fresh.AntigravityModelAssignments
 	merged.ModelAssignments, merged.Persona = fresh.ModelAssignments, fresh.Persona
 	return merged
 }
@@ -370,9 +366,6 @@ func mergeExplicitAgentInstallState(homeDir string, newState state.InstallState,
 	}
 	if newState.KiroModelAssignments != nil {
 		merged.KiroModelAssignments = newState.KiroModelAssignments
-	}
-	if newState.AntigravityModelAssignments != nil {
-		merged.AntigravityModelAssignments = newState.AntigravityModelAssignments
 	}
 	if !merged.SelectionConfigured && newState.SelectionConfigured {
 		// A metadata-only or legacy state has no selection to preserve.
@@ -798,7 +791,6 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 	prepare = append([]pipeline.Step{checkDependenciesStep{id: "prepare:check-dependencies", profile: r.profile, homeDir: r.homeDir, selection: r.selection, resolved: r.resolved, channel: r.channel}}, prepare...)
 	apply = append(apply, rollbackRestoreStep{id: "apply:rollback-restore", state: r.state, homeDir: r.homeDir, workspaceDir: r.workspaceDir})
 	// Before every prompt writer.
-	apply = append(apply, geminiLegacyRootSteps("agent:gemini-legacy-root", r.homeDir, r.workspaceDir, r.scope, r.resolved.Agents, nil)...)
 
 	// Before installing components, ensure modular agents have their system prompt hub.
 	// This ensures that SDD or Engram can inject their modules even if Persona is skipped.
@@ -866,8 +858,6 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 	}
 
 	// After every prompt writer, including community-tool guidance.
-	apply = append(apply, geminiModulesSteps("agent:gemini-modules", r.homeDir, r.workspaceDir, r.scope, r.resolved.Agents, nil)...)
-	apply = append(apply, antigravityRulesSteps("agent:antigravity-rules", r.homeDir, r.workspaceDir, r.scope, r.resolved.Agents, nil)...)
 
 	if needsCompatibilitySkillsRefresh(r.resolved.OrderedComponents) {
 		apply = append(apply, compatibilitySkillsRefreshStep{
@@ -902,11 +892,10 @@ func (s nativeReviewAgentStep) Run() error {
 	adapter := resolveAdapters([]model.AgentID{s.agent})[0]
 	target := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
 	res, err := reviewassets.InstallNativeAgents(target, adapter, reviewassets.InstallOptions{
-		ClaudeModelAssignments:      s.selection.ClaudeModelAssignments,
-		ClaudePhaseAssignments:      s.selection.ClaudePhaseAssignments,
-		KiroModelAssignments:        s.selection.KiroModelAssignments,
-		AntigravityModelAssignments: s.selection.AntigravityModelAssignments,
-		CodeGraphGuidanceMarkdown:   nativeReviewCodeGraphGuidanceMarkdown(s.homeDir, s.selection.CommunityTools),
+		ClaudeModelAssignments:    s.selection.ClaudeModelAssignments,
+		ClaudePhaseAssignments:    s.selection.ClaudePhaseAssignments,
+		KiroModelAssignments:      s.selection.KiroModelAssignments,
+		CodeGraphGuidanceMarkdown: nativeReviewCodeGraphGuidanceMarkdown(s.homeDir, s.selection.CommunityTools),
 	})
 	if err != nil {
 		return fmt.Errorf("install native review agents for %q: %w", s.agent, err)
@@ -1375,58 +1364,6 @@ func (s *publishedGuidanceStep) Rollback() error {
 		_ = os.Remove(s.dir)
 	}
 	return err
-}
-
-// antigravityRulesSteps schedules the publisher once when Antigravity is
-// selected; it writes beside the scoped prompt the writers staged. It
-// publishes the staged guidance as size-capped agy rule files, then retires
-// the sections older releases appended to the GEMINI.md agy also loads
-// (#5676, #1989, #5608).
-func antigravityRulesSteps(id, homeDir, workspaceDir string, scope InstallScope, agentIDs []model.AgentID, changedFiles *[]string) []pipeline.Step {
-	if !containsAgent(agentIDs, model.AgentAntigravity) {
-		return nil
-	}
-	baseDir := ResolveAgentConfigDir(scope, homeDir, workspaceDir)
-	return []pipeline.Step{&publishedGuidanceStep{
-		id:           id,
-		dir:          antigravityrules.RulesDir(baseDir),
-		paths:        func() []string { return antigravityRulesBackupPaths(homeDir, workspaceDir, scope, agentIDs) },
-		changedFiles: changedFiles,
-		publish: func() ([]string, error) {
-			published, err := antigravityrules.Publish(baseDir)
-			if err != nil {
-				return nil, fmt.Errorf("publish Antigravity rules: %w", err)
-			}
-			geminiCLIManaged := antigravityrules.GeminiCLIManaged(homeDir, agentIDs)
-			migrated, err := antigravityrules.MigrateLegacyPrompt(baseDir, geminiCLIManaged)
-			files := append(published.Files, migrated.Files...)
-			if err != nil {
-				return files, fmt.Errorf("retire Antigravity sections from GEMINI.md: %w", err)
-			}
-			if geminiCLIManaged {
-				return files, nil
-			}
-			// Without a managed Gemini CLI nothing imports the modules an
-			// earlier install published; they are Gentle AI's own leftovers.
-			retired, err := geminimodules.Retire(baseDir)
-			if err != nil {
-				return files, fmt.Errorf("retire Gemini CLI guidance modules: %w", err)
-			}
-			return append(files, retired.Files...), nil
-		},
-	}}
-}
-
-// antigravityRulesBackupPaths lists the rule files the publisher may write or
-// remove, the legacy GEMINI.md it may rewrite, and the Gemini CLI modules it
-// may retire.
-func antigravityRulesBackupPaths(homeDir, workspaceDir string, scope InstallScope, agentIDs []model.AgentID) []string {
-	if !containsAgent(agentIDs, model.AgentAntigravity) {
-		return nil
-	}
-	baseDir := ResolveAgentConfigDir(scope, homeDir, workspaceDir)
-	paths := append(antigravityrules.ManagedPaths(baseDir), antigravityrules.LegacyPromptPath(baseDir))
-	return append(paths, geminimodules.ManagedPaths(baseDir)...)
 }
 
 type prepareBackupStep struct {
@@ -2421,11 +2358,6 @@ func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, sele
 				}
 			}
 		}
-		if component == model.ComponentEngram {
-			for _, path := range antigravityLegacyEngramPluginPaths(homeDir, workspaceDir, scope, adapters) {
-				paths[path] = struct{}{}
-			}
-		}
 		// Persona backup captures every managed output-style file, not just the
 		// selected one, so a failed persona switch can restore the file its
 		// cleanup removed. Backup-only: verification stays on the selected file.
@@ -2457,12 +2389,6 @@ func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, sele
 		paths[path] = struct{}{}
 	}
 	for _, path := range retiredSDDAssetBackupPaths(homeDir, workspaceDir, scope, resolved.Agents) {
-		paths[path] = struct{}{}
-	}
-	for _, path := range antigravityRulesBackupPaths(homeDir, workspaceDir, scope, resolved.Agents) {
-		paths[path] = struct{}{}
-	}
-	for _, path := range geminiModulesBackupPaths(homeDir, workspaceDir, scope, resolved.Agents) {
 		paths[path] = struct{}{}
 	}
 	for _, adapter := range adapters {
@@ -2652,15 +2578,6 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 				if p := adapter.MCPConfigPath(targetDir, "engram"); p != "" {
 					paths = append(paths, p)
 				}
-				if adapter.Agent() == model.AgentAntigravity {
-					if p := adapter.SettingsPath(homeDir); p != "" {
-						paths = append(paths, p)
-					}
-					// Engram registration is plugin-owned (#797); declaring
-					// the assets snapshots them, so sync reports only plugin
-					// files whose bytes really changed (#5614).
-					paths = append(paths, engram.AntigravityPluginAssetPaths(targetDir)...)
-				}
 			case model.StrategyMergeIntoYAML:
 				if p := adapter.MCPConfigPath(targetDir, "engram"); p != "" {
 					paths = append(paths, p)
@@ -2829,19 +2746,6 @@ func componentInjectionDirScoped(homeDir, workspaceDir string, scope InstallScop
 	return ResolveAgentConfigDir(scope, homeDir, workspaceDir)
 }
 
-// antigravityLegacyEngramPluginPaths returns the Engram plugin assets older
-// gentle-ai versions wrote under antigravity-cli/plugins. Engram injection
-// retires them (#5930), so they are backup-only targets: never verified.
-func antigravityLegacyEngramPluginPaths(homeDir, workspaceDir string, scope InstallScope, adapters []agents.Adapter) []string {
-	var paths []string
-	for _, adapter := range adapters {
-		if adapter.Agent() == model.AgentAntigravity {
-			paths = append(paths, engram.AntigravityLegacyPluginAssetPaths(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))...)
-		}
-	}
-	return paths
-}
-
 func nativeReviewCodeGraphGuidanceMarkdown(homeDir string, selected []model.CommunityToolID) string {
 	if !shouldInjectNativeReviewCodeGraphGuidance(homeDir, selected) {
 		return ""
@@ -2903,35 +2807,6 @@ func sddSubAgentPaths(homeDir string, adapter agents.Adapter) []string {
 	return paths
 }
 
-// verificationComponentPaths excludes Antigravity's global mcp_config.json from active health checks.
-// Antigravity Engram registration is plugin-owned (#797): Engram only
-// removes a managed duplicate from the global config and never creates it. The
-// shared component path inventory retains them for snapshots and rollback of
-// user-owned files.
-func verificationComponentPaths(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, adapters []agents.Adapter, component model.ComponentID) []string {
-	paths := componentPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, adapters, component)
-	if component != model.ComponentEngram {
-		return paths
-	}
-	excluded := make(map[string]bool)
-	for _, adapter := range adapters {
-		targetDir := componentPathDirScoped(homeDir, workspaceDir, scope, adapter, component)
-		switch adapter.Agent() {
-		case model.AgentAntigravity:
-			if config := adapter.MCPConfigPath(targetDir, "engram"); config != "" {
-				excluded[config] = true
-			}
-		}
-	}
-	active := make([]string, 0, len(paths))
-	for _, path := range paths {
-		if !excluded[path] {
-			active = append(active, path)
-		}
-	}
-	return active
-}
-
 type postApplyVerificationInput struct {
 	HomeDir      string
 	WorkspaceDir string
@@ -2955,7 +2830,7 @@ func runPostApplyVerification(input postApplyVerificationInput) verify.Report {
 			// install command, so its files are not required here.
 			continue
 		}
-		for _, path := range verificationComponentPaths(input.HomeDir, input.WorkspaceDir, input.Scope, input.Selection, adapters, component) {
+		for _, path := range componentPathsWithWorkspaceScoped(input.HomeDir, input.WorkspaceDir, input.Scope, input.Selection, adapters, component) {
 			if path == "" || input.State.skipsGGAConfigVerification(input.HomeDir, component, path) {
 				continue
 			}
@@ -3020,7 +2895,6 @@ func runPostApplyVerification(input postApplyVerificationInput) verify.Report {
 	if hasComponent(input.Resolved.OrderedComponents, model.ComponentEngram) {
 		checks = append(checks, engramHealthChecks(input.State, input.Resolved.Agents)...)
 	}
-	checks = append(checks, antigravityCollisionCheck(input.Resolved.Agents)...)
 
 	results := verify.RunChecks(context.Background(), checks)
 	return verify.BuildReport(results)
@@ -3094,42 +2968,6 @@ func engramHealthChecks(state *runtimeState, agentIDs []model.AgentID) []verify.
 // binary so the warning that reports it is actionable on its own.
 func engramInstallCommand(agentIDs []model.AgentID) string {
 	return fmt.Sprintf("gentle-ai install --agent %s --components engram", joinAgentIDs(agentIDs))
-}
-
-// antigravityCollisionCheck returns a soft verify check that warns the user
-// when Antigravity and Gemini CLI are selected together. Antigravity reads its
-// Gentle AI guidance from published agy rules, but agy also loads the
-// ~/.gemini/GEMINI.md Gemini CLI owns, which keeps only user content and the
-// import lines agy does not expand.
-func antigravityCollisionCheck(agents []model.AgentID) []verify.Check {
-	hasAntigravitySurface := false
-	hasGemini := false
-	for _, id := range agents {
-		if id == model.AgentAntigravity {
-			hasAntigravitySurface = true
-		}
-		if id == model.AgentGeminiCLI {
-			hasGemini = true
-		}
-	}
-	if !hasAntigravitySurface || !hasGemini {
-		return nil
-	}
-	return []verify.Check{
-		{
-			ID:          "verify:antigravity:rules-collision",
-			Description: "Antigravity also loads the Gemini CLI prompt ~/.gemini/GEMINI.md",
-			Soft:        true,
-			Run: func(context.Context) error {
-				// refusal:by-design human-authority: keeping Gemini CLI selected beside Antigravity is the user's choice
-				return fmt.Errorf(
-					"Antigravity loads its Gentle AI guidance from ~/.gemini/config/rules/gentle-ai-*.md and also loads ~/.gemini/GEMINI.md, which Gemini CLI owns.\n" +
-						"Gemini CLI keeps only your content and @./gentle-ai/... import lines there, which Antigravity does not expand, so its sessions do not load the Gemini CLI guidance.\n" +
-						"Keep Gemini CLI selected only if you also use it; otherwise remove it from your Gentle AI selection.",
-				)
-			},
-		},
-	}
 }
 
 func engramPathGuidance(shellPath string) string {

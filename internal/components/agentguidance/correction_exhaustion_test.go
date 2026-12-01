@@ -9,8 +9,8 @@ import (
 // the public renders and the installed worker asset. They prove prompt text,
 // not model compliance.
 const (
-	// The wording is compact because the gate is always-on core: Antigravity's
-	// always-on rules must stay within AlwaysOnBudgetBytes without demoting the
+	// The wording is compact because the gate is always-on core: the
+	// always-on core must stay compact without demoting the
 	// routing core (S4: never raise prompt budgets).
 	//
 	// The worker-local stop ends its cycle, not the unit; the parent, not

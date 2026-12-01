@@ -9,33 +9,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-func TestFactoryResolvesAntigravityAdapter(t *testing.T) {
-	adapter, err := NewAdapter(model.AgentAntigravity)
-	if err != nil {
-		t.Fatalf("NewAdapter(%q) returned error: %v", model.AgentAntigravity, err)
-	}
-
-	if got := adapter.Agent(); got != model.AgentAntigravity {
-		t.Fatalf("adapter.Agent() = %q, want %q", got, model.AgentAntigravity)
-	}
-}
-
-func TestDefaultRegistryIncludesAntigravity(t *testing.T) {
-	registry, err := NewDefaultRegistry()
-	if err != nil {
-		t.Fatalf("NewDefaultRegistry() returned error: %v", err)
-	}
-
-	adapter, ok := registry.Get(model.AgentAntigravity)
-	if !ok {
-		t.Fatalf("registry missing %s adapter", model.AgentAntigravity)
-	}
-
-	if got := adapter.Agent(); got != model.AgentAntigravity {
-		t.Fatalf("registry adapter.Agent() = %q, want %q", got, model.AgentAntigravity)
-	}
-}
-
 func TestDefaultRegistrySupportedAgentsMatchesFactoryAgents(t *testing.T) {
 	registry, err := NewDefaultRegistry()
 	if err != nil {
@@ -43,11 +16,9 @@ func TestDefaultRegistrySupportedAgentsMatchesFactoryAgents(t *testing.T) {
 	}
 
 	want := []model.AgentID{
-		model.AgentAntigravity,
 		model.AgentClaudeCode,
 		model.AgentConductor,
 		model.AgentCursor,
-		model.AgentGeminiCLI,
 		model.AgentGitHubCopilotCLI,
 		model.AgentHermes,
 		model.AgentKilocode,
@@ -147,7 +118,7 @@ func TestScanConfigsAgreesWithAdapterGlobalConfigDir(t *testing.T) {
 		cfg[c.Agent] = c.Path
 	}
 	reg, _ := NewDefaultRegistry()
-	skip := map[model.AgentID]bool{model.AgentAntigravity: true, model.AgentKiroIDE: true}
+	skip := map[model.AgentID]bool{model.AgentKiroIDE: true}
 	for _, id := range reg.SupportedAgents() {
 		if a, ok := reg.Get(id); ok && !skip[id] && cfg[string(id)] != a.GlobalConfigDir(home) {
 			t.Errorf("agent %q: ScanConfigs=%q, want %q", id, cfg[string(id)], a.GlobalConfigDir(home))

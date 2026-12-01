@@ -113,7 +113,7 @@ func TestInjectRoutingWithoutReviewContractSourceFailsClosedAndWritesNothing(t *
 	}
 
 	// A runtime without receipt-driven development needs no contract source.
-	if _, err := InjectRoutingWithOptions(t.TempDir(), model.AgentGeminiCLI, RoutingOptions{}); err != nil {
-		t.Fatalf("InjectRoutingWithOptions(gemini) error = %v; an ODD-only runtime needs no contract", err)
+	if _, err := InjectRoutingWithOptions(t.TempDir(), model.AgentCursor, RoutingOptions{}); err != nil {
+		t.Fatalf("InjectRoutingWithOptions(cursor) error = %v; an ODD-only runtime needs no contract", err)
 	}
 }

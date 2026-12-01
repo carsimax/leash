@@ -458,7 +458,7 @@ func TestCheckStateJSON_AgentConfigDirSymlinkLoop(t *testing.T) {
 }
 
 func TestCheckStateJSON_DanglingAndAbsentConfigDirsSuppressSync(t *testing.T) {
-	homeDir, configDir, _ := setupDanglingClaudeFixture(t, `{"installed_agents":["claude-code","gemini-cli"]}`, "")
+	homeDir, configDir, _ := setupDanglingClaudeFixture(t, `{"installed_agents":["claude-code","windsurf"]}`, "")
 
 	got := checkStateJSON(homeDir)
 
@@ -468,7 +468,7 @@ func TestCheckStateJSON_DanglingAndAbsentConfigDirsSuppressSync(t *testing.T) {
 	if got.Remedy != nil {
 		t.Fatalf("mixed dangling/absent config dirs must suppress sync, got %+v", got.Remedy)
 	}
-	for _, want := range []string{configDir, "genuinely absent config dirs: gemini-cli", "inspect or repair", "gentle-ai doctor"} {
+	for _, want := range []string{configDir, "genuinely absent config dirs: windsurf", "inspect or repair", "gentle-ai doctor"} {
 		if !strings.Contains(got.Detail, want) {
 			t.Fatalf("mixed result missing %q: %s", want, got.Detail)
 		}

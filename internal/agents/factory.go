@@ -3,12 +3,10 @@ package agents
 import (
 	"fmt"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/antigravity"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/conductor"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/copilotcli"
 	cursoradapter "github.com/gentleman-programming/gentle-ai/v5/internal/agents/cursor"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/gemini"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/hermes"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kilocode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/kimi"
@@ -24,10 +22,8 @@ import (
 var defaultAgentIDs = []model.AgentID{
 	model.AgentClaudeCode,
 	model.AgentKilocode,
-	model.AgentGeminiCLI,
 	model.AgentCursor,
 	model.AgentVSCodeCopilot,
-	model.AgentAntigravity,
 	model.AgentWindsurf,
 	model.AgentKimi,
 	model.AgentQwenCode,
@@ -45,14 +41,10 @@ func NewAdapter(agent model.AgentID) (Adapter, error) {
 		return claude.NewAdapter(), nil
 	case model.AgentKilocode:
 		return kilocode.NewAdapter(), nil
-	case model.AgentGeminiCLI:
-		return gemini.NewAdapter(), nil
 	case model.AgentCursor:
 		return cursoradapter.NewAdapter(), nil
 	case model.AgentVSCodeCopilot:
 		return vscode.NewAdapter(), nil
-	case model.AgentAntigravity:
-		return antigravity.NewAdapter(), nil
 	case model.AgentWindsurf:
 		return windsurf.NewAdapter(), nil
 	case model.AgentKimi:

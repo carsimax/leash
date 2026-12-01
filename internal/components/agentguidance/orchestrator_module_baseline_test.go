@@ -49,9 +49,7 @@ type moduleVariantInput struct {
 var moduleVariantInputs = []moduleVariantInput{
 	{id: "claude-code", agent: model.AgentClaudeCode, asset: "claude/orchestrator.md"},
 	{id: "kilocode", agent: model.AgentKilocode, asset: "opencode/orchestrator.md"},
-	{id: "gemini-cli", agent: model.AgentGeminiCLI, asset: "gemini/orchestrator.md"},
 	{id: "cursor", agent: model.AgentCursor, asset: "cursor/orchestrator.md"},
-	{id: "antigravity", agent: model.AgentAntigravity, asset: "antigravity/orchestrator.md"},
 	{id: "windsurf", agent: model.AgentWindsurf, asset: "windsurf/orchestrator.md"},
 	{id: "kimi/legacy", agent: model.AgentKimi, asset: "kimi/orchestrator.md"},
 	{id: "kimi/current", agent: model.AgentKimi, kimiCurrent: true, asset: "kimi/orchestrator.md"},

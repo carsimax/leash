@@ -1,19 +1,18 @@
 package model
 
 type Selection struct {
-	Agents                      []AgentID
-	Components                  []ComponentID
-	Skills                      []SkillID
-	Persona                     PersonaID
-	Preset                      PresetID
-	SDDMode                     SDDModeID
-	StrictTDD                   bool
-	ModelAssignments            map[string]ModelAssignment       // key = sub-agent name (e.g., "sdd-init")
-	ClaudeModelAssignments      map[string]ClaudeModelAlias      // key = phase name; value = fable|opus|sonnet|haiku
-	ClaudePhaseAssignments      map[string]ClaudePhaseAssignment // key = phase name; value = Claude model+effort
-	KiroModelAssignments        map[string]KiroModelAlias        // key = phase name; value = Kiro-native model alias
-	AntigravityModelAssignments map[string]AntigravityModelTier  // key = native agent role; value = agy model tier
-	CommunityTools              []CommunityToolID                // optional cross-agent community tools/plugins
+	Agents                 []AgentID
+	Components             []ComponentID
+	Skills                 []SkillID
+	Persona                PersonaID
+	Preset                 PresetID
+	SDDMode                SDDModeID
+	StrictTDD              bool
+	ModelAssignments       map[string]ModelAssignment       // key = sub-agent name (e.g., "sdd-init")
+	ClaudeModelAssignments map[string]ClaudeModelAlias      // key = phase name; value = fable|opus|sonnet|haiku
+	ClaudePhaseAssignments map[string]ClaudePhaseAssignment // key = phase name; value = Claude model+effort
+	KiroModelAssignments   map[string]KiroModelAlias        // key = phase name; value = Kiro-native model alias
+	CommunityTools         []CommunityToolID                // optional cross-agent community tools/plugins
 }
 
 func (s Selection) HasCommunityTool(tool CommunityToolID) bool {
@@ -84,12 +83,11 @@ type SyncOverrides struct {
 	// TargetAgents forces TUI sync to run the adapter(s) affected by the
 	// override, even when persisted install state omits them. This is used by
 	// model/profile configurators, where the user picked a concrete target agent.
-	TargetAgents                []AgentID
-	ModelAssignments            map[string]ModelAssignment       // nil = no override; empty map = reset to defaults
-	ClaudeModelAssignments      map[string]ClaudeModelAlias      // nil = no override; empty map = reset to defaults
-	ClaudePhaseAssignments      map[string]ClaudePhaseAssignment // nil = no override; empty map = reset to defaults
-	KiroModelAssignments        map[string]KiroModelAlias        // nil = no override; empty map = reset to defaults
-	AntigravityModelAssignments map[string]AntigravityModelTier  // nil = no override; empty map = reset to defaults
-	SDDMode                     SDDModeID                        // "" = no override; when non-empty, overrides the sync's default SDD mode
-	StrictTDD                   *bool                            // nil = no override; non-nil = override strict TDD mode
+	TargetAgents           []AgentID
+	ModelAssignments       map[string]ModelAssignment       // nil = no override; empty map = reset to defaults
+	ClaudeModelAssignments map[string]ClaudeModelAlias      // nil = no override; empty map = reset to defaults
+	ClaudePhaseAssignments map[string]ClaudePhaseAssignment // nil = no override; empty map = reset to defaults
+	KiroModelAssignments   map[string]KiroModelAlias        // nil = no override; empty map = reset to defaults
+	SDDMode                SDDModeID                        // "" = no override; when non-empty, overrides the sync's default SDD mode
+	StrictTDD              *bool                            // nil = no override; non-nil = override strict TDD mode
 }

@@ -39,8 +39,8 @@ var coreTools = []string{"gentle-ai", "gga", "engram"}
 
 // agentToolBinaries maps an agent ID from state.json's InstalledAgents to the
 // CLI binary name exec.LookPath should resolve. An empty string means "no CLI
-// binary to check" — typically IDE-only agents like cursor, windsurf, or
-// antigravity that do not ship a standalone executable on PATH.
+// binary to check" — typically IDE-only agents like cursor or windsurf
+// that do not ship a standalone executable on PATH.
 //
 // Keep this map in sync with the agentID → binary convention used by the
 // adapters under internal/agents/*/adapter.go. Unknown agent IDs are ignored
@@ -48,7 +48,6 @@ var coreTools = []string{"gentle-ai", "gga", "engram"}
 // failures.
 var agentToolBinaries = map[string]string{
 	"claude-code":    "claude",
-	"gemini-cli":     "gemini",
 	"kilocode":       "kilo",
 	"kiro-ide":       "kiro",
 	"kimi":           "kimi",
@@ -534,13 +533,6 @@ func danglingAncestor(homeDir, path string) (string, error) {
 	return "", nil
 }
 
-// configDirsProvider is implemented by adapters whose configuration may live
-// in one of several known roots, such as Antigravity before and after its
-// shared ~/.gemini/config root.
-type configDirsProvider interface {
-	ConfigDirs(homeDir string) []string
-}
-
 // agentConfigDir uses the same adapter paths as installation and sync. An
 // empty path means a known detection-only agent, not an unrecognized ID. For
 // adapters with several known roots, the first one present wins so a host
@@ -552,13 +544,6 @@ func agentConfigDir(homeDir, agentID string) (string, error) {
 	}
 	if !adapter.SupportsSkills() && !adapter.SupportsSystemPrompt() && !adapter.SupportsMCP() {
 		return "", nil
-	}
-	if provider, ok := adapter.(configDirsProvider); ok {
-		for _, dir := range provider.ConfigDirs(homeDir) {
-			if _, err := os.Lstat(dir); err == nil {
-				return dir, nil
-			}
-		}
 	}
 	return adapter.GlobalConfigDir(homeDir), nil
 }
