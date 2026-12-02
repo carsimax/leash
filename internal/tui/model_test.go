@@ -894,113 +894,66 @@ func TestUpgradePhaseCompletedClearsUpdateResults(t *testing.T) {
 	}
 }
 
-// ─── T16: Welcome screen 7-item menu navigation ────────────────────────────
+// ─── Welcome menu ───────────────────────────────────────────────────────────
 
-// TestWelcomeMenu_InstallNavigation verifies cursor 0 (Install) goes to ScreenDetection.
-func TestWelcomeMenu_InstallNavigation(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenWelcome
-	m.Cursor = 0
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenDetection {
-		t.Fatalf("cursor=0 (Install): screen = %v, want %v", state.Screen, ScreenDetection)
+func welcomeCursor(t *testing.T, m Model, label string) int {
+	t.Helper()
+	for idx, opt := range screens.WelcomeOptions(m.UpdateResults, m.UpdateCheckDone) {
+		if opt == label {
+			return idx
+		}
 	}
+	t.Fatalf("welcome menu has no %q option", label)
+	return -1
 }
 
-// TestWelcomeMenu_UpgradeNavigation verifies cursor 1 (Upgrade tools) goes to ScreenUpgrade.
-func TestWelcomeMenu_UpgradeNavigation(t *testing.T) {
+// TestWelcomeMenuOptionsAndRoutes pins the exact welcome menu and proves each
+// label routes to its own screen, so an added or removed entry cannot shift actions.
+func TestWelcomeMenuOptionsAndRoutes(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenWelcome
-	m.UpdateCheckDone = true // Skip update-check-pending spinner.
-	m.Cursor = 1
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenUpgrade {
-		t.Fatalf("cursor=1 (Upgrade): screen = %v, want %v", state.Screen, ScreenUpgrade)
+	m.UpdateCheckDone = true // fixed "Upgrade tools (up to date)" label, no spinner
+	want := []string{
+		"Start installation",
+		"Upgrade tools (up to date)",
+		"Sync configs",
+		"Upgrade + Sync",
+		"Configure models",
+		"Manage backups",
+		"Reset review store",
+		"Receipt-Driven Development",
+		"Managed uninstall",
+		"Community Tools",
+		"Quit",
 	}
-}
-
-// TestWelcomeMenu_SyncNavigation verifies cursor 2 (Sync configs) goes to ScreenSync.
-func TestWelcomeMenu_SyncNavigation(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenWelcome
-	m.Cursor = 2
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenSync {
-		t.Fatalf("cursor=2 (Sync): screen = %v, want %v", state.Screen, ScreenSync)
+	got := screens.WelcomeOptions(m.UpdateResults, m.UpdateCheckDone)
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("WelcomeOptions() = %q, want %q", got, want)
 	}
-}
 
-// TestWelcomeMenu_UpgradeSyncNavigation verifies cursor 3 (Upgrade+Sync) goes to ScreenUpgradeSync.
-func TestWelcomeMenu_UpgradeSyncNavigation(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenWelcome
-	m.UpdateCheckDone = true
-	m.Cursor = 3
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenUpgradeSync {
-		t.Fatalf("cursor=3 (Upgrade+Sync): screen = %v, want %v", state.Screen, ScreenUpgradeSync)
+	routes := map[string]Screen{
+		"Start installation":         ScreenDetection,
+		"Upgrade tools (up to date)": ScreenUpgrade,
+		"Sync configs":               ScreenSync,
+		"Upgrade + Sync":             ScreenUpgradeSync,
+		"Configure models":           ScreenModelConfig,
+		"Manage backups":             ScreenBackups,
+		"Managed uninstall":          ScreenUninstallMode,
 	}
-}
-
-// TestWelcomeMenu_ConfigureModelsNavigation verifies cursor 4 goes to ScreenModelConfig.
-func TestWelcomeMenu_ConfigureModelsNavigation(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenWelcome
-	m.Cursor = 4
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenModelConfig {
-		t.Fatalf("cursor=4 (Configure Models): screen = %v, want %v", state.Screen, ScreenModelConfig)
+	for label, screen := range routes {
+		m.Screen = ScreenWelcome
+		m.Cursor = welcomeCursor(t, m, label)
+		updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		if got := updated.(Model).Screen; got != screen {
+			t.Errorf("%q: screen = %v, want %v", label, got, screen)
+		}
 	}
-}
 
-// TestWelcomeMenu_BackupsNavigation verifies cursor 6 goes to ScreenBackups.
-func TestWelcomeMenu_BackupsNavigation(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenWelcome
-	m.Cursor = 6
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenBackups {
-		t.Fatalf("cursor=6 (Backups): screen = %v, want %v", state.Screen, ScreenBackups)
-	}
-}
-
-func TestWelcomeMenu_UninstallNavigation(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenWelcome
-	m.Cursor = 9
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenUninstallMode {
-		t.Fatalf("cursor=9 (Managed uninstall): screen = %v, want %v", state.Screen, ScreenUninstallMode)
-	}
-}
-
-// TestWelcomeMenu_OptionCount verifies the 12 retained welcome options.
-func TestWelcomeMenu_OptionCount(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	opts := screens.WelcomeOptions(m.UpdateResults, m.UpdateCheckDone, true)
-	if len(opts) != 12 {
-		t.Fatalf("WelcomeOptions() len = %d, want 12; got %v", len(opts), opts)
+	m.Cursor = welcomeCursor(t, m, "Quit")
+	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter}); cmd == nil {
+		t.Fatal("Quit returned no command")
+	} else if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Fatal("Quit did not quit")
 	}
 }
 
@@ -2696,13 +2649,12 @@ func TestPinErrClearedOnScreenReentry(t *testing.T) {
 		t.Fatalf("Esc from ScreenBackups: screen = %v, want ScreenWelcome", afterEsc.Screen)
 	}
 
-	// Navigate back to ScreenBackups (cursor 8 on Welcome → enter, since
-	// slice 3b inserts "Uninstall OpenCode Plugin" at index 7).
-	afterEsc.Cursor = 6
+	// Navigate back to ScreenBackups through the welcome menu.
+	afterEsc.Cursor = welcomeCursor(t, afterEsc, "Manage backups")
 	updated2, _ := afterEsc.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	afterReturn := updated2.(Model)
 	if afterReturn.Screen != ScreenBackups {
-		t.Fatalf("Enter cursor=6 from ScreenWelcome: screen = %v, want ScreenBackups", afterReturn.Screen)
+		t.Fatalf("Enter Manage backups from ScreenWelcome: screen = %v, want ScreenBackups", afterReturn.Screen)
 	}
 
 	// PinErr must be cleared on re-entry.

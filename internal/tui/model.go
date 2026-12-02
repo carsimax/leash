@@ -11,9 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agentbuilder"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
@@ -53,13 +51,6 @@ var osRemoveFn = os.Remove
 var execCommandFn = exec.Command
 var communityToolInstallFn = communitytool.Install
 var communityToolStatusFn = communitytool.DetectStatus
-
-// agentBuilderEngineAvailableFn reports whether an agent-builder engine binary
-// is on PATH. Tests may override it to count or fake PATH probes.
-var agentBuilderEngineAvailableFn = func(id model.AgentID) bool {
-	engine := agentbuilder.NewEngine(id)
-	return engine != nil && engine.Available()
-}
 
 func containsString(values []string, target string) bool {
 	for _, value := range values {
@@ -205,18 +196,6 @@ type UpgradePhaseCompletedMsg struct {
 	Err    error
 }
 
-// AgentBuilderGeneratedMsg is sent when the AI generation goroutine completes.
-type AgentBuilderGeneratedMsg struct {
-	Agent *agentbuilder.GeneratedAgent
-	Err   error
-}
-
-// AgentBuilderInstallDoneMsg is sent when the agent installation goroutine completes.
-type AgentBuilderInstallDoneMsg struct {
-	Results []agentbuilder.InstallResult
-	Err     error
-}
-
 // ReviewStoreResetSurveyedMsg carries the read-only survey of the review
 // store. Err is non-nil when the store could not be read at all, which is
 // itself a reason to show the screen rather than fail silently.
@@ -268,22 +247,6 @@ type CommunityToolInstallationDoneMsg struct {
 type CommunityToolStatusLoadedMsg struct {
 	Statuses []communitytool.Status
 	Err      error
-}
-
-// AgentBuilderState holds all transient state for the agent-builder TUI flow.
-type AgentBuilderState struct {
-	AvailableEngines []model.AgentID
-	SelectedEngine   model.AgentID
-	Textarea         textarea.Model
-	Generating       bool
-	GenerationCancel context.CancelFunc
-	Generated        *agentbuilder.GeneratedAgent
-	GenerationErr    error
-	ConflictWarning  string
-	Installing       bool
-	InstallResults   []agentbuilder.InstallResult
-	InstallErr       error
-	PreviewScroll    int
 }
 
 // UpgradeFunc is the signature of the function injected to perform tool upgrades.
@@ -361,14 +324,6 @@ const (
 	ScreenUninstallEngramScope
 	ScreenUninstallConfirm
 	ScreenUninstallResult
-	ScreenCustomAgents
-	ScreenCustomAgentDelete
-	ScreenAgentBuilderEngine
-	ScreenAgentBuilderPrompt
-	ScreenAgentBuilderGenerating
-	ScreenAgentBuilderPreview
-	ScreenAgentBuilderInstalling
-	ScreenAgentBuilderComplete
 	// ScreenUpdatePrompt is shown BEFORE ScreenWelcome when an update is available
 	// at launch. No snooze or skip state is persisted — shown on every launch with
 	// a pending update. Keys: u=update+quit, c/Enter=keep→Welcome, v=view changes.
@@ -385,10 +340,6 @@ const (
 )
 
 type Model struct {
-	// agentBuilderEngines is detected once in NewModel so View and optionCount
-	// never probe PATH per frame (#268).
-	agentBuilderEngines []model.AgentID
-
 	Screen         Screen
 	PreviousScreen Screen
 	Width          int
@@ -544,14 +495,6 @@ type Model struct {
 	// Engram cleanup scope when the current flow requires it.
 	UninstallWithEngramScopeFn UninstallWithEngramScopeFunc
 
-	// AgentBuilder holds the transient state for the agent-builder TUI flow.
-	AgentBuilder AgentBuilderState
-
-	// CustomAgents holds the list and deletion selection for custom agents.
-	CustomAgentsList          []agentbuilder.RegistryEntry
-	CustomAgentsErr           error
-	CustomAgentDeleteSelected map[string]bool
-
 	// ReviewStoreResetSurveyFn reports what a review store reset would
 	// remove, without removing anything. Injected so the TUI never has to
 	// know how a repository is resolved.
@@ -616,7 +559,6 @@ func NewModel(detection system.DetectionResult, version string, installState ...
 	}
 
 	return Model{
-		agentBuilderEngines:   detectAgentBuilderEngines(),
 		Screen:                ScreenWelcome,
 		Version:               version,
 		Selection:             selection,
@@ -726,46 +668,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.Screen == ScreenUpdatePrompt && !m.UpdateCheckDone {
 			m.SpinnerFrame = (m.SpinnerFrame + 1) % 10
 			return m, tickCmd()
-		}
-		// Keep spinner running for agent builder generating/installing screens.
-		if m.AgentBuilder.Generating || m.AgentBuilder.Installing {
-			m.SpinnerFrame = (m.SpinnerFrame + 1) % 10
-			return m, tickCmd()
-		}
-		return m, nil
-	case AgentBuilderGeneratedMsg:
-		// If generation was cancelled (Esc while generating), ignore the result.
-		if !m.AgentBuilder.Generating {
-			return m, nil
-		}
-		m.AgentBuilder.Generating = false
-		if msg.Err != nil {
-			m.AgentBuilder.GenerationErr = msg.Err
-			// Stay on generating screen to show error.
-		} else {
-			m.AgentBuilder.Generated = msg.Agent
-			m.AgentBuilder.GenerationErr = nil
-			// Check for builtin conflict and set warning before showing preview.
-			if msg.Agent != nil && agentbuilder.HasConflictWithBuiltin(msg.Agent.Name) {
-				m.AgentBuilder.ConflictWarning = fmt.Sprintf(
-					"Warning: '%s' conflicts with a built-in skill. It will be installed as '%s-custom'.",
-					msg.Agent.Name, msg.Agent.Name,
-				)
-			} else {
-				m.AgentBuilder.ConflictWarning = ""
-			}
-			m.setScreen(ScreenAgentBuilderPreview)
-		}
-		return m, nil
-	case AgentBuilderInstallDoneMsg:
-		m.AgentBuilder.Installing = false
-		if msg.Err != nil {
-			m.AgentBuilder.InstallErr = msg.Err
-			m.setScreen(ScreenAgentBuilderPreview)
-		} else {
-			m.AgentBuilder.InstallResults = msg.Results
-			m.AgentBuilder.InstallErr = nil
-			m.setScreen(ScreenAgentBuilderComplete)
 		}
 		return m, nil
 	case ReviewStoreResetSurveyedMsg:
@@ -947,23 +849,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.Screen == ScreenRenameBackup {
 			return m.handleRenameInput(msg)
 		}
-		// Delegate to textarea when on the agent builder prompt screen,
-		// unless the user pressed Esc (to go back) or Tab (to continue).
-		if m.Screen == ScreenAgentBuilderPrompt {
-			if msg.String() == "esc" {
-				return m.handleKeyPress(msg)
-			}
-			if msg.String() == "tab" || msg.String() == "ctrl+enter" {
-				if m.AgentBuilder.Textarea.Value() != "" {
-					return m.startGeneration()
-				}
-				return m, nil
-			}
-			// All other keys go to the textarea.
-			var taCmd tea.Cmd
-			m.AgentBuilder.Textarea, taCmd = m.AgentBuilder.Textarea.Update(msg)
-			return m, taCmd
-		}
 		return m.handleKeyPress(msg)
 	}
 
@@ -1109,7 +994,7 @@ func (m Model) View() string {
 			banner = "Updates available: " + update.UpdateSummaryLine(m.UpdateResults)
 		}
 		return screens.RenderWelcomeWithViewport(
-			m.Cursor, m.Version, banner, m.UpdateResults, m.UpdateCheckDone && m.UpdateCheckState == update.CheckCompleted, m.hasAgentBuilderEngines(),
+			m.Cursor, m.Version, banner, m.UpdateResults, m.UpdateCheckDone && m.UpdateCheckState == update.CheckCompleted,
 			m.Width, m.Height,
 		)
 	case ScreenUpgrade:
@@ -1201,25 +1086,6 @@ func (m Model) View() string {
 		return screens.RenderDeleteResult(m.SelectedBackup, m.DeleteErr)
 	case ScreenRenameBackup:
 		return screens.RenderRenameBackup(m.SelectedBackup, m.BackupRenameText, m.BackupRenamePos)
-	case ScreenCustomAgents:
-		return screens.RenderCustomAgents(m.CustomAgentsList, m.Cursor, m.CustomAgentsErr, m.hasAgentBuilderEngines())
-	case ScreenCustomAgentDelete:
-		return screens.RenderCustomAgentDelete(m.CustomAgentsList, m.CustomAgentDeleteSelected, m.Cursor)
-	case ScreenAgentBuilderEngine:
-		return screens.RenderABEngine(m.AgentBuilder.AvailableEngines, m.Cursor)
-	case ScreenAgentBuilderPrompt:
-		return screens.RenderABPrompt(m.AgentBuilder.Textarea)
-	case ScreenAgentBuilderGenerating:
-		engineName := string(m.AgentBuilder.SelectedEngine)
-		return screens.RenderABGenerating(engineName, m.SpinnerFrame, m.AgentBuilder.GenerationErr, m.Cursor)
-	case ScreenAgentBuilderPreview:
-		targets := m.agentBuilderInstallTargets()
-		return screens.RenderABPreview(m.AgentBuilder.Generated, targets, m.AgentBuilder.PreviewScroll, m.Height, m.Cursor, m.AgentBuilder.InstallErr, m.AgentBuilder.ConflictWarning)
-	case ScreenAgentBuilderInstalling:
-		engineName := string(m.AgentBuilder.SelectedEngine)
-		return screens.RenderABInstalling(engineName, m.SpinnerFrame, m.AgentBuilder.InstallErr)
-	case ScreenAgentBuilderComplete:
-		return screens.RenderABComplete(m.AgentBuilder.Generated, m.AgentBuilder.InstallResults)
 	case ScreenUpdatePrompt:
 		return screens.RenderUpdatePrompt(m.UpdateResults, m.Cursor, m.SpinnerFrame, m.UpdateCheckDone)
 	default:
@@ -1274,13 +1140,6 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+c", "q":
 		return m, tea.Quit
 	case "up":
-		// On the preview screen, up arrow scrolls content up.
-		if m.Screen == ScreenAgentBuilderPreview {
-			if m.AgentBuilder.PreviewScroll > 0 {
-				m.AgentBuilder.PreviewScroll--
-			}
-			return m, nil
-		}
 		count := m.optionCount()
 		if count > 0 {
 			if m.Cursor > 0 {
@@ -1298,11 +1157,6 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case "down":
-		// On the preview screen, down arrow scrolls content down.
-		if m.Screen == ScreenAgentBuilderPreview {
-			m.AgentBuilder.PreviewScroll++
-			return m, nil
-		}
 		count := m.optionCount()
 		if m.Cursor+1 < count {
 			m.Cursor++
@@ -1367,14 +1221,6 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.toggleCurrentUninstallEngramScope()
 		case ScreenCommunityTools:
 			m.toggleCurrentCommunityTool()
-		case ScreenCustomAgentDelete:
-			if m.Cursor < len(m.CustomAgentsList) {
-				name := m.CustomAgentsList[m.Cursor].Name
-				if m.CustomAgentDeleteSelected == nil {
-					m.CustomAgentDeleteSelected = make(map[string]bool)
-				}
-				m.CustomAgentDeleteSelected[name] = !m.CustomAgentDeleteSelected[name]
-			}
 		}
 		return m, nil
 	case "r":
@@ -1387,15 +1233,6 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	case "d":
-		if m.Screen == ScreenCustomAgents && len(m.CustomAgentsList) > 0 {
-			m.CustomAgentsErr = nil
-			m.CustomAgentDeleteSelected = make(map[string]bool)
-			if m.Cursor < len(m.CustomAgentsList) {
-				m.CustomAgentDeleteSelected[m.CustomAgentsList[m.Cursor].Name] = true
-			}
-			m.setScreen(ScreenCustomAgentDelete)
-			return m, nil
-		}
 		// Delete: only when on ScreenBackups and cursor is on a backup item (not "Back").
 		if m.Screen == ScreenBackups && m.Cursor < len(m.Backups) {
 			m.SelectedBackup = m.Backups[m.Cursor]
@@ -1429,19 +1266,22 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 	switch m.Screen {
 	case ScreenWelcome:
-		options := screens.WelcomeOptions(m.UpdateResults, m.UpdateCheckDone, m.hasAgentBuilderEngines())
-		if m.Cursor >= 0 && m.Cursor < len(options) {
-			switch options[m.Cursor] {
-			case "Quit":
-				return m, tea.Quit
-			}
+		options := screens.WelcomeOptions(m.UpdateResults, m.UpdateCheckDone)
+		if m.Cursor < 0 || m.Cursor >= len(options) {
+			return m, nil
 		}
-		switch m.Cursor {
-		case 0:
+		// Dispatch on the label, not the index, so adding or removing an entry
+		// cannot silently shift actions. The upgrade label carries a status suffix.
+		label := options[m.Cursor]
+		if strings.HasPrefix(label, "Upgrade tools") {
+			label = "Upgrade tools"
+		}
+		switch label {
+		case "Start installation":
 			// The standalone Community Tools menu clears this selection on exit.
 			m.Selection.CommunityTools = defaultCommunityTools()
 			m.setScreen(ScreenDetection)
-		case 1:
+		case "Upgrade tools":
 			m = m.withResetOperationState()
 			m.setScreen(ScreenUpgrade)
 			if m.UpdateCheckDone && m.UpdateCheckState != update.CheckCompleted {
@@ -1452,10 +1292,10 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			if !m.UpdateCheckDone {
 				return m, tickCmd()
 			}
-		case 2:
+		case "Sync configs":
 			m = m.withResetOperationState()
 			m.setScreen(ScreenSync)
-		case 3:
+		case "Upgrade + Sync":
 			m = m.withResetOperationState()
 			m.setScreen(ScreenUpgradeSync)
 			if m.UpdateCheckDone && m.UpdateCheckState != update.CheckCompleted {
@@ -1466,53 +1306,28 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			if !m.UpdateCheckDone {
 				return m, tickCmd()
 			}
-		case 4:
+		case "Configure models":
 			m.setScreen(ScreenModelConfig)
-		case 5:
-			m.CustomAgentsErr = nil
-			m.setScreen(ScreenCustomAgents)
-			return m, nil
-		default:
-			next := 6
-
-			if m.Cursor == next {
-				m.setScreen(ScreenBackups)
-				return m, nil
-			}
-			next++
-
-			if m.Cursor == next {
-				return m.startReviewStoreResetSurvey()
-			}
-			next++
-
-			if m.Cursor == next {
-				return m.startReviewModeLoad()
-			}
-			next++
-
-			if m.Cursor == next {
-				m.setScreen(ScreenUninstallMode)
-				return m, nil
-			}
-			next++
-
-			if m.Cursor == next {
-				m.CommunityToolsStandalone = true
-				m.CommunityToolResults = nil
-				m.CommunityToolErr = nil
-				m.CommunityToolStatuses = nil
-				m.CommunityToolStatusErr = nil
-				m.CommunityToolStatusLoading = true
-				m.Selection.CommunityTools = nil
-				m.setScreen(ScreenCommunityTools)
-				return m, m.startCommunityToolStatusDetection()
-			}
-			next++
-
-			if m.Cursor == next {
-				return m, tea.Quit
-			}
+		case "Manage backups":
+			m.setScreen(ScreenBackups)
+		case "Reset review store":
+			return m.startReviewStoreResetSurvey()
+		case "Receipt-Driven Development":
+			return m.startReviewModeLoad()
+		case "Managed uninstall":
+			m.setScreen(ScreenUninstallMode)
+		case "Community Tools":
+			m.CommunityToolsStandalone = true
+			m.CommunityToolResults = nil
+			m.CommunityToolErr = nil
+			m.CommunityToolStatuses = nil
+			m.CommunityToolStatusErr = nil
+			m.CommunityToolStatusLoading = true
+			m.Selection.CommunityTools = nil
+			m.setScreen(ScreenCommunityTools)
+			return m, m.startCommunityToolStatusDetection()
+		case "Quit":
+			return m, tea.Quit
 		}
 	case ScreenUninstallMode:
 		m.refreshUninstallEngramScope()
@@ -1682,62 +1497,6 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			m.setScreen(ScreenWelcome)
 		}
 		return m, nil
-	case ScreenCustomAgents:
-		agentCount := len(m.CustomAgentsList)
-		switch {
-		case m.Cursor < agentCount:
-			m.CustomAgentsErr = nil
-			m.CustomAgentDeleteSelected = map[string]bool{
-				m.CustomAgentsList[m.Cursor].Name: true,
-			}
-			m.setScreen(ScreenCustomAgentDelete)
-		case m.Cursor == agentCount:
-			m.agentBuilderEngines = detectAgentBuilderEngines()
-			if !m.hasAgentBuilderEngines() {
-				return m, nil
-			}
-			m.AgentBuilder = AgentBuilderState{}
-			m.AgentBuilder.AvailableEngines = m.agentBuilderEngines
-			ta := textarea.New()
-			ta.Placeholder = "Describe what you want your agent to do..."
-			ta.Focus()
-			ta.SetWidth(60)
-			ta.SetHeight(5)
-			m.AgentBuilder.Textarea = ta
-			m.setScreen(ScreenAgentBuilderEngine)
-		case m.Cursor == agentCount+1:
-			m.setScreen(ScreenWelcome)
-		}
-		return m, nil
-	case ScreenCustomAgentDelete:
-		agentCount := len(m.CustomAgentsList)
-		if agentCount == 0 {
-			m.setScreen(ScreenCustomAgents)
-			return m, nil
-		}
-		deleteIdx := agentCount
-		cancelIdx := agentCount + 1
-		switch m.Cursor {
-		case deleteIdx:
-			registryPath := customAgentsRegistryPath()
-			var toDelete []string
-			for name, selected := range m.CustomAgentDeleteSelected {
-				if selected {
-					toDelete = append(toDelete, name)
-				}
-			}
-			adapters := m.buildAgentBuilderAdapters()
-			err := agentbuilder.Uninstall(registryPath, toDelete, adapters)
-			m.CustomAgentDeleteSelected = nil
-			m.setScreen(ScreenCustomAgents)
-			if err != nil {
-				m.CustomAgentsErr = err
-			}
-		case cancelIdx:
-			m.setScreen(ScreenCustomAgents)
-			m.CustomAgentDeleteSelected = nil
-		}
-		return m, nil
 	case ScreenDetection:
 		if m.Cursor == 0 {
 			if next, ok := m.pickerNextScreen(); ok {
@@ -1875,51 +1634,6 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 		// Enter on the result screen returns to backup selection.
 		// Refresh the backup list to reflect any changes from the delete.
 		m = m.finishBackupResult(true)
-	case ScreenAgentBuilderEngine:
-		engines := m.AgentBuilder.AvailableEngines
-		if m.Cursor < len(engines) {
-			m.AgentBuilder.SelectedEngine = engines[m.Cursor]
-			m.setScreen(ScreenAgentBuilderPrompt)
-		} else {
-			// "Back" option.
-			m.setScreen(ScreenWelcome)
-		}
-	case ScreenAgentBuilderPrompt:
-		if m.AgentBuilder.Textarea.Value() != "" {
-			return m.startGeneration()
-		}
-	case ScreenAgentBuilderGenerating:
-		// Only interactive when an error is shown (retry/back).
-		if m.AgentBuilder.GenerationErr != nil {
-			if m.Cursor == 0 {
-				// Retry.
-				return m.startGeneration()
-			}
-			// Back.
-			m.AgentBuilder.GenerationErr = nil
-			m.setScreen(ScreenAgentBuilderPrompt)
-		}
-	case ScreenAgentBuilderPreview:
-		switch m.Cursor {
-		case 0:
-			// Install — guard against nil generated agent.
-			if m.AgentBuilder.Generated == nil {
-				return m, nil
-			}
-			return m.startInstallation()
-		case 1:
-			// Regenerate — go back to generating.
-			return m.startGeneration()
-		default:
-			// Back.
-			m.setScreen(ScreenAgentBuilderPrompt)
-		}
-	case ScreenAgentBuilderInstalling:
-		if !m.AgentBuilder.Installing {
-			m.setScreen(ScreenAgentBuilderComplete)
-		}
-	case ScreenAgentBuilderComplete:
-		m.setScreen(ScreenCustomAgents)
 	case ScreenUpdatePrompt:
 		// Cursor maps to: 0=Update now, 1=View changes, 2=Keep current version.
 		// Enter always confirms the currently highlighted option.
@@ -2561,11 +2275,6 @@ func (m Model) goBack(cmd *tea.Cmd) Model {
 		return m
 	}
 
-	// Block going back while agent installation is in progress.
-	if m.AgentBuilder.Installing {
-		return m
-	}
-
 	// Esc on the update prompt dismisses it and proceeds to Welcome
 	// (equivalent to "Keep current version").
 	if m.Screen == ScreenUpdatePrompt {
@@ -2588,35 +2297,6 @@ func (m Model) goBack(cmd *tea.Cmd) Model {
 		m.CommunityToolErr = nil
 		m.setScreen(ScreenWelcome)
 		return m
-	}
-
-	// Agent builder back navigation.
-	switch m.Screen {
-	case ScreenAgentBuilderComplete:
-		m.setScreen(ScreenCustomAgents)
-		return m
-	case ScreenAgentBuilderEngine:
-		m.setScreen(ScreenCustomAgents)
-		return m
-	case ScreenAgentBuilderInstalling:
-		// Can't go back while installing — guard above handles this.
-		return m
-	case ScreenAgentBuilderGenerating:
-		if m.AgentBuilder.GenerationErr != nil {
-			// Error state: allow going back.
-			m.AgentBuilder.GenerationErr = nil
-			m.setScreen(ScreenAgentBuilderPrompt)
-			return m
-		}
-		if m.AgentBuilder.Generating {
-			// Cancel in-progress generation and navigate back to prompt.
-			if m.AgentBuilder.GenerationCancel != nil {
-				m.AgentBuilder.GenerationCancel()
-			}
-			m.AgentBuilder.Generating = false
-			m.setScreen(ScreenAgentBuilderPrompt)
-			return m
-		}
 	}
 
 	// ScreenUninstallConfirm: dynamic back navigation based on uninstall mode.
@@ -2714,9 +2394,6 @@ func (m *Model) setScreen(next Screen) {
 	if next == ScreenUninstallMode {
 		m.refreshUninstallEngramScope()
 	}
-	if next == ScreenCustomAgents {
-		m.loadCustomAgents()
-	}
 }
 
 // handleRenameInput processes key events when the rename backup screen is active.
@@ -2772,7 +2449,7 @@ func (m Model) optionCount() int {
 	}
 	switch m.Screen {
 	case ScreenWelcome:
-		return len(screens.WelcomeOptions(m.UpdateResults, m.UpdateCheckDone, m.hasAgentBuilderEngines()))
+		return len(screens.WelcomeOptions(m.UpdateResults, m.UpdateCheckDone))
 	case ScreenUpgrade:
 		if m.UpgradeReport != nil || m.UpgradeErr != nil {
 			return 0
@@ -2847,25 +2524,6 @@ func (m Model) optionCount() int {
 		return 0
 	case ScreenRenameBackup:
 		return 0 // text input mode — no cursor navigation
-	case ScreenCustomAgents:
-		return screens.CustomAgentsOptionCount(m.CustomAgentsList)
-	case ScreenCustomAgentDelete:
-		return screens.CustomAgentDeleteOptionCount(m.CustomAgentsList)
-	case ScreenAgentBuilderEngine:
-		return len(m.AgentBuilder.AvailableEngines) + 1 // engines + Back
-	case ScreenAgentBuilderPrompt:
-		return 0 // textarea mode — cursor navigation via textarea
-	case ScreenAgentBuilderGenerating:
-		if m.AgentBuilder.GenerationErr != nil {
-			return 2 // Retry + Back
-		}
-		return 0 // generating — no cursor navigation
-	case ScreenAgentBuilderPreview:
-		return len(screens.ABPreviewActions()) // Install + Regenerate + Back
-	case ScreenAgentBuilderInstalling:
-		return 0 // no cursor navigation while installing
-	case ScreenAgentBuilderComplete:
-		return 0
 	case ScreenUpdatePrompt:
 		return len(screens.UpdatePromptOptions()) // Update now / View changes / Keep current
 	default:
@@ -3211,72 +2869,6 @@ func (m Model) isScrollableScreen() bool {
 	return m.Screen == ScreenBackups
 }
 
-// detectAgentBuilderEngines scans for supported AI agent binaries on PATH and
-// returns the list of available AgentIDs.
-func detectAgentBuilderEngines() []model.AgentID {
-	candidateIDs := []model.AgentID{
-		model.AgentClaudeCode,
-	}
-	var available []model.AgentID
-	for _, id := range candidateIDs {
-		if agentBuilderEngineAvailableFn(id) {
-			available = append(available, id)
-		}
-	}
-	return available
-}
-
-// hasAgentBuilderEngines reports whether any supported AI agent binary was
-// detected; it reads the stored result and never probes PATH.
-func (m Model) hasAgentBuilderEngines() bool {
-	return len(m.agentBuilderEngines) > 0
-}
-
-// agentBuilderInstallTargets returns the list of install target paths for the preview screen.
-// Each path is the full destination: {SkillsDir}/{agent.Name}/SKILL.md
-func (m Model) agentBuilderInstallTargets() []string {
-	adapters := m.buildAgentBuilderAdapters()
-	agent := m.AgentBuilder.Generated
-	targets := make([]string, 0, len(adapters))
-	for _, a := range adapters {
-		if agent != nil {
-			targets = append(targets, filepath.Join(a.SkillsDir, agent.Name, "SKILL.md"))
-		} else {
-			targets = append(targets, a.SkillsDir)
-		}
-	}
-	return targets
-}
-
-// buildAgentBuilderAdapters returns the AdapterInfo list for all detected agents.
-func (m Model) buildAgentBuilderAdapters() []agentbuilder.AdapterInfo {
-	var adapters []agentbuilder.AdapterInfo
-	for _, cfg := range m.Detection.Configs {
-		if !cfg.Exists {
-			continue
-		}
-		agentID := model.AgentID(strings.TrimSpace(cfg.Agent))
-		if skillsDir, ok := agentBuilderSkillsDir(agentID); ok {
-			adapters = append(adapters, agentbuilder.AdapterInfo{
-				AgentID:   agentID,
-				SkillsDir: skillsDir,
-			})
-		}
-	}
-	// Fallback: if no agents detected via config, use all engines that are available.
-	if len(adapters) == 0 {
-		for _, id := range m.AgentBuilder.AvailableEngines {
-			if skillsDir, ok := agentBuilderSkillsDir(id); ok {
-				adapters = append(adapters, agentbuilder.AdapterInfo{
-					AgentID:   id,
-					SkillsDir: skillsDir,
-				})
-			}
-		}
-	}
-	return adapters
-}
-
 // homeDir returns the current user's home directory path, or "" if it cannot
 // be resolved. Callers that use the result for cooldown state must treat "" as
 // "no persistence" (always-check, never write) to avoid routing state under
@@ -3289,164 +2881,4 @@ func homeDir() string {
 		return h
 	}
 	return ""
-}
-
-// customAgentsRegistryPath resolves the user custom-agent registry file.
-func customAgentsRegistryPath() string {
-	return filepath.Join(homeDir(), ".config", "gentle-ai", "custom-agents.json")
-}
-
-// loadCustomAgents populates CustomAgentsList from the custom-agents.json registry.
-func (m *Model) loadCustomAgents() {
-	registryPath := customAgentsRegistryPath()
-	reg, err := agentbuilder.LoadRegistry(registryPath)
-	if err != nil {
-		m.CustomAgentsList = nil
-		m.CustomAgentsErr = err
-		return
-	}
-	m.CustomAgentsList = reg.Agents
-	m.CustomAgentsErr = nil
-}
-
-// buildInstalledAgentIDs returns the list of AgentIDs from the adapter list.
-func buildInstalledAgentIDs(adapters []agentbuilder.AdapterInfo) []model.AgentID {
-	ids := make([]model.AgentID, 0, len(adapters))
-	for _, a := range adapters {
-		ids = append(ids, a.AgentID)
-	}
-	return ids
-}
-
-// agentBuilderSkillsDir returns the skills directory for the given agent and a
-// flag indicating whether the path was found among the well-known agents.
-func agentBuilderSkillsDir(agentID model.AgentID) (string, bool) {
-	return agentBuilderSkillsDirIn(homeDir(), agentID)
-}
-
-// agentBuilderSkillsDirIn resolves the skills directory for agentID under the
-// given home directory; ok=false when the agent has no skills directory.
-func agentBuilderSkillsDirIn(home string, agentID model.AgentID) (string, bool) {
-	if agentID == model.AgentClaudeCode {
-		return filepath.Join(home, ".claude", "skills"), true
-	}
-	return "", false
-}
-
-// startGeneration launches the AI generation goroutine and transitions to the
-// generating screen.
-func (m Model) startGeneration() (tea.Model, tea.Cmd) {
-	m.AgentBuilder.Generating = true
-	m.AgentBuilder.GenerationErr = nil
-	m.AgentBuilder.Generated = nil
-	m.setScreen(ScreenAgentBuilderGenerating)
-
-	engineID := m.AgentBuilder.SelectedEngine
-	userInput := m.AgentBuilder.Textarea.Value()
-
-	adapters := m.buildAgentBuilderAdapters()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	m.AgentBuilder.GenerationCancel = cancel
-
-	return m, tea.Batch(tickCmd(), func() tea.Msg {
-		defer cancel()
-
-		engine := agentbuilder.NewEngine(engineID)
-		if engine == nil {
-			return AgentBuilderGeneratedMsg{
-				Err: fmt.Errorf("no engine available for %s", engineID),
-			}
-		}
-
-		installedAgents := buildInstalledAgentIDs(adapters)
-		prompt := agentbuilder.ComposePrompt(userInput, installedAgents)
-
-		raw, err := engine.Generate(ctx, prompt)
-		if err != nil {
-			return AgentBuilderGeneratedMsg{Err: err}
-		}
-
-		agent, err := agentbuilder.Parse(raw)
-		if err != nil {
-			return AgentBuilderGeneratedMsg{Err: err}
-		}
-
-		return AgentBuilderGeneratedMsg{Agent: agent}
-	})
-}
-
-// startInstallation launches the agent installation goroutine.
-func (m Model) startInstallation() (tea.Model, tea.Cmd) {
-	m.AgentBuilder.Installing = true
-	m.AgentBuilder.InstallErr = nil
-	m.setScreen(ScreenAgentBuilderInstalling)
-
-	agent := m.AgentBuilder.Generated
-	adapters := m.buildAgentBuilderAdapters()
-	engineID := m.AgentBuilder.SelectedEngine
-
-	return m, tea.Batch(tickCmd(), func() (msg tea.Msg) {
-		// Recover from panics so the spinner never runs forever.
-		defer func() {
-			if r := recover(); r != nil {
-				msg = AgentBuilderInstallDoneMsg{
-					Err: fmt.Errorf("install panicked: %v", r),
-				}
-			}
-		}()
-
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-		defer cancel()
-		_ = ctx // timeout enforced; Install itself is synchronous
-
-		// Resolve agent name, applying conflict suffix if needed.
-		installAgent := agent
-		if agentbuilder.HasConflictWithBuiltin(agent.Name) {
-			// Shallow copy so we don't mutate the generated agent in state.
-			copy := *agent
-			copy.Name = agent.Name + "-custom"
-			installAgent = &copy
-		}
-
-		results, err := agentbuilder.Install(installAgent, adapters, "")
-		if err != nil {
-			return AgentBuilderInstallDoneMsg{Results: results, Err: err}
-		}
-
-		// Persist entry to registry.
-		registryPath := filepath.Join(homeDir(), ".config", "gentle-ai", "custom-agents.json")
-		_ = os.MkdirAll(filepath.Dir(registryPath), 0755)
-		if reg, loadErr := agentbuilder.LoadRegistry(registryPath); loadErr == nil {
-			// Collect IDs of agents that were successfully installed.
-			var installedIDs []model.AgentID
-			for _, r := range results {
-				if r.Success {
-					installedIDs = append(installedIDs, r.AgentID)
-				}
-			}
-			entry := agentbuilder.RegistryEntry{
-				Name:             installAgent.Name,
-				Title:            installAgent.Title,
-				Description:      installAgent.Description,
-				CreatedAt:        time.Now(),
-				GenerationEngine: engineID,
-				InstalledAgents:  installedIDs,
-			}
-			// Update existing entry if present; otherwise append.
-			if existing := reg.FindByName(installAgent.Name); existing != nil {
-				existing.Title = entry.Title
-				existing.Description = entry.Description
-				existing.CreatedAt = entry.CreatedAt
-				existing.GenerationEngine = entry.GenerationEngine
-				existing.InstalledAgents = entry.InstalledAgents
-			} else {
-				reg.Add(entry)
-			}
-			// Best-effort save — ignore save errors.
-			_ = agentbuilder.SaveRegistry(registryPath, reg)
-		}
-
-		return AgentBuilderInstallDoneMsg{Results: results, Err: nil}
-	})
 }

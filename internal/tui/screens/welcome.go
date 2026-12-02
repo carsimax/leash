@@ -14,7 +14,7 @@ const (
 )
 
 // WelcomeOptions returns the welcome menu options.
-func WelcomeOptions(updateResults []update.UpdateResult, updateCheckDone bool, hasEngines bool) []string {
+func WelcomeOptions(updateResults []update.UpdateResult, updateCheckDone bool) []string {
 	upgradeLabel := "Upgrade tools"
 	if updateCheckDone && update.HasUpdates(updateResults) {
 		upgradeLabel = "Upgrade tools ★"
@@ -22,36 +22,32 @@ func WelcomeOptions(updateResults []update.UpdateResult, updateCheckDone bool, h
 		upgradeLabel = "Upgrade tools (up to date)"
 	}
 
-	_ = hasEngines
-
 	opts := []string{
 		"Start installation",
 		upgradeLabel,
 		"Sync configs",
 		"Upgrade + Sync",
 		"Configure models",
-		"Manage Custom Agents",
+		"Manage backups",
+		"Reset review store",
+		"Receipt-Driven Development",
+		"Managed uninstall",
+		"Community Tools",
+		"Quit",
 	}
-
-	opts = append(opts, "Manage backups")
-	opts = append(opts, "Reset review store")
-	opts = append(opts, "Receipt-Driven Development")
-	opts = append(opts, "Managed uninstall")
-	opts = append(opts, "Community Tools")
-	opts = append(opts, "Quit")
 	return opts
 }
 
-func RenderWelcome(cursor int, version string, updateBanner string, updateResults []update.UpdateResult, updateCheckDone bool, hasEngines bool) string {
-	return RenderWelcomeWithWidth(cursor, version, updateBanner, updateResults, updateCheckDone, hasEngines, 0)
+func RenderWelcome(cursor int, version string, updateBanner string, updateResults []update.UpdateResult, updateCheckDone bool) string {
+	return RenderWelcomeWithWidth(cursor, version, updateBanner, updateResults, updateCheckDone, 0)
 }
 
-func RenderWelcomeWithWidth(cursor int, version string, updateBanner string, updateResults []update.UpdateResult, updateCheckDone bool, hasEngines bool, width int) string {
-	return RenderWelcomeWithViewport(cursor, version, updateBanner, updateResults, updateCheckDone, hasEngines, width, 0)
+func RenderWelcomeWithWidth(cursor int, version string, updateBanner string, updateResults []update.UpdateResult, updateCheckDone bool, width int) string {
+	return RenderWelcomeWithViewport(cursor, version, updateBanner, updateResults, updateCheckDone, width, 0)
 }
 
-func RenderWelcomeWithViewport(cursor int, version string, updateBanner string, updateResults []update.UpdateResult, updateCheckDone bool, hasEngines bool, width int, height int) string {
-	options := WelcomeOptions(updateResults, updateCheckDone, hasEngines)
+func RenderWelcomeWithViewport(cursor int, version string, updateBanner string, updateResults []update.UpdateResult, updateCheckDone bool, width int, height int) string {
+	options := WelcomeOptions(updateResults, updateCheckDone)
 	menuCursor := cursor
 	minimum := func() string {
 		return renderWelcomeMinimum(width, height, cursor)
