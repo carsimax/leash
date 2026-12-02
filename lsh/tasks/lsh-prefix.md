@@ -25,7 +25,7 @@ Branch: `refactor/lsh-prefix` · Delivery: ask-on-risk, local work-unit commits 
 - T1 [S1-S6, S8] Mechanical rename: literals, paths, env vars, asset and skill names, goldens. Route: inline (script). Status: done (commit below).
 - T2 [S7] Legacy migration: state dir, markers, hooks, retired assets, review store cleanup, with tests. Route: inline. Status: done.
 - T3 [S4] Prose pass over ODD/RDD acronyms in assets and docs. Route: inline. Status: pending.
-- T4 Install the `lsh` binary, run a real `sync`, and remove `~/go/bin/gentle-ai`. Route: inline. Status: pending.
+- T4 Install the `lsh` binary, run a real `sync`, and remove `~/go/bin/gentle-ai`. Route: inline. Status: done.
 - T5 [S9] Rewrite the README with mermaid diagrams, and clean up about and contributions. Route: inline. Status: pending.
 
 ## Log
@@ -52,3 +52,7 @@ Branch: `refactor/lsh-prefix` · Delivery: ask-on-risk, local work-unit commits 
   - The legacy `.git/gentle-ai` store is removed when the store root resolves.
   - E2E on a copy of the real home: migration plus `lsh sync` OK, 0 `gentle-ai` left in CLAUDE.md/settings, no duplicate blocks or hooks, and the second sync reported "No files changed".
   - The full suite, vet and the deadcode ratchet pass.
+- L8 Incident:
+  - `go test ./internal/app` ran `RunArgs` against the real HOME and migrated `~/.gentle-ai` to `~/.lsh` before T4. The result matches the e2e run.
+  - Mitigation: `go install ./cmd/lsh` right away, then a real `lsh sync` (35 files; the second sync reported "No files changed"). `~/go/bin/gentle-ai` is removed.
+  - Fix: `internal/app/main_test.go` gives the tests a throwaway HOME.
