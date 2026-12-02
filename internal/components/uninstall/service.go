@@ -346,6 +346,19 @@ func (s *Service) buildPlan(agentIDs []model.AgentID, componentIDs []model.Compo
 		for _, path := range paths {
 			backupTargets[path] = struct{}{}
 		}
+		// The leash themes are managed assets of the same complete removal.
+		adapter, _ := s.registry.Get(model.AgentClaudeCode)
+		themesDir := reviewassets.ThemesDir(adapter, s.homeDir)
+		for _, name := range reviewassets.ThemeFileNames(model.AgentClaudeCode) {
+			path := filepath.Join(themesDir, name)
+			backupTargets[path] = struct{}{}
+			op := removeFile(path)
+			op.agents = []model.AgentID{model.AgentClaudeCode}
+			operationsByKey[operationKey(op)] = op
+		}
+		dirOp := removeDirIfEmpty(themesDir)
+		dirOp.agents = []model.AgentID{model.AgentClaudeCode}
+		operationsByKey[operationKey(dirOp)] = dirOp
 	}
 
 	orderedTargets := make([]string, 0, len(backupTargets))

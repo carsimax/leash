@@ -1,6 +1,7 @@
 ---
 name: lsh-work
 description: Scoped implementation writer for bounded ODD work. Edits code, runs focused tests, and returns review-ready evidence without committing.
+color: orange
 model: {{CLAUDE_MODEL}}
 {{CLAUDE_EFFORT_FRONTMATTER}}
 tools: Read, Edit, Write, Glob, Grep, Bash, {{ENGRAM_TOOL_PREFIX}}mem_save

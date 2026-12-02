@@ -690,3 +690,29 @@ func withoutComponent(componentIDs []model.ComponentID, excluded model.Component
 	}
 	return kept
 }
+
+func TestCompleteUninstallRemovesLeashThemes(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	themes := filepath.Join(home, ".claude", "themes")
+	for _, name := range []string{"leash-dark.json", "leash-light.json"} {
+		writeBatchFile(t, filepath.Join(themes, name), "{}")
+	}
+	writeBatchFile(t, filepath.Join(themes, "mine.json"), "{}")
+	svc, err := NewService(home, t.TempDir(), "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.snapshotter = stubSnapshotter{}
+	if _, err := svc.CompleteUninstall(); err != nil {
+		t.Fatalf("CompleteUninstall: %v", err)
+	}
+	for _, name := range []string{"leash-dark.json", "leash-light.json"} {
+		if _, err := os.Stat(filepath.Join(themes, name)); !os.IsNotExist(err) {
+			t.Fatalf("%s not removed: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(themes, "mine.json")); err != nil {
+		t.Fatalf("user theme removed: %v", err)
+	}
+}

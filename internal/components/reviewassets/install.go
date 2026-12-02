@@ -165,6 +165,12 @@ func InstallNativeAgents(home string, adapter agents.Adapter, opts InstallOption
 		result.Changed = true
 		result.Files = append(result.Files, ledgerFile)
 	}
+	themes, err := InstallThemes(home, adapter)
+	if err != nil {
+		return rollback(err)
+	}
+	result.Changed = result.Changed || themes.Changed
+	result.Files = append(result.Files, themes.Files...)
 	return result, nil
 }
 

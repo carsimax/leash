@@ -1,0 +1,25 @@
+{
+  "name": "Leash Light",
+  "base": "light",
+  "overrides": {
+    "claude": "#C15F3C",
+    "promptBorder": "#C15F3C",
+    "permission": "#C15F3C",
+    "text": "#1F1E1D",
+    "inactive": "#6B675E",
+    "subtle": "#B1ADA1",
+    "success": "#4E7A3A",
+    "error": "#B23A2E",
+    "warning": "#9A6A12",
+    "suggestion": "#3E5F8A",
+    "planMode": "#3E5F8A",
+    "orange_FOR_SUBAGENTS_ONLY": "#C15F3C",
+    "red_FOR_SUBAGENTS_ONLY": "#B23A2E",
+    "yellow_FOR_SUBAGENTS_ONLY": "#9A6A12",
+    "green_FOR_SUBAGENTS_ONLY": "#4E7A3A",
+    "cyan_FOR_SUBAGENTS_ONLY": "#2F6F68",
+    "blue_FOR_SUBAGENTS_ONLY": "#3E5F8A",
+    "purple_FOR_SUBAGENTS_ONLY": "#5E4E86",
+    "pink_FOR_SUBAGENTS_ONLY": "#9A4F5A"
+  }
+}

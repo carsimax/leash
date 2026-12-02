@@ -1565,6 +1565,10 @@ func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, sele
 			for _, name := range names {
 				paths[filepath.Join(dir, name)] = struct{}{}
 			}
+			themesDir := reviewassets.ThemesDir(adapter, componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))
+			for _, name := range reviewassets.ThemeFileNames(adapter.Agent()) {
+				paths[filepath.Join(themesDir, name)] = struct{}{}
+			}
 		}
 	}
 	adapterSkillPaths, err := adapterSkillBackupTargets(homeDir, workspaceDir, scope, selection, adapters)

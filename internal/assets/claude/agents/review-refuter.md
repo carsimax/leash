@@ -1,6 +1,7 @@
 ---
 name: review-refuter
 description: Detached read-only refuter for one transaction-wide batch of inferential severe findings.
+color: purple
 model: {{CLAUDE_MODEL}}
 {{CLAUDE_EFFORT_FRONTMATTER}}
 tools: []
