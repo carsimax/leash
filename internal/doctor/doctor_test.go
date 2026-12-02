@@ -12,7 +12,7 @@ func TestToolCheckID(t *testing.T) {
 		tool string
 		want CheckID
 	}{
-		{tool: "gentle-ai", want: "tool:gentle-ai"},
+		{tool: "lsh", want: "tool:lsh"},
 		{tool: "engram", want: "tool:engram"},
 	}
 	for _, tt := range tests {

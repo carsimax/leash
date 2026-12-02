@@ -18,9 +18,9 @@ import (
 func TestClaudeODDRoutingCarriesSavedAssignments(t *testing.T) {
 	selection := model.Selection{
 		Agents:                 []model.AgentID{model.AgentClaudeCode},
-		ClaudeModelAssignments: map[string]model.ClaudeModelAlias{"odd-verify": model.ClaudeModelHaiku},
+		ClaudeModelAssignments: map[string]model.ClaudeModelAlias{"lsh-verify": model.ClaudeModelHaiku},
 		ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{
-			"odd-worker": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortMax},
+			"lsh-work": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortMax},
 		},
 	}
 	for _, operation := range []string{"install", "sync"} {
@@ -32,7 +32,7 @@ func TestClaudeODDRoutingCarriesSavedAssignments(t *testing.T) {
 				runSyncInjectionSteps(t, home, selection)
 			}
 			body := readTextFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
-			for _, row := range []string{"| `odd-explorer` | `haiku` | `medium` |", "| `odd-worker` | `opus` | `max` |", "| `odd-verify` | `haiku` | `default` |"} {
+			for _, row := range []string{"| `lsh-explore` | `haiku` | `medium` |", "| `lsh-work` | `opus` | `max` |", "| `lsh-verify` | `haiku` | `default` |"} {
 				if !strings.Contains(body, row) {
 					t.Errorf("routing missing %q", row)
 				}
@@ -57,7 +57,7 @@ func TestClaudeODDWorkspaceSyncRefreshesProjectRoutingTable(t *testing.T) {
 	}
 	runInstallInjectionSteps(t, install)
 	project := filepath.Join(workspace, ".claude", "CLAUDE.md")
-	if body := readTextFile(t, project); !strings.Contains(body, "| `odd-worker` | `sonnet` | `medium` |") {
+	if body := readTextFile(t, project); !strings.Contains(body, "| `lsh-work` | `sonnet` | `medium` |") {
 		t.Fatalf("workspace install wrote no default ODD row:\n%s", body)
 	}
 	settings := filepath.Join(workspace, ".claude", "settings.json")
@@ -65,7 +65,7 @@ func TestClaudeODDWorkspaceSyncRefreshesProjectRoutingTable(t *testing.T) {
 	const settingsBefore = "{}\n"
 	mustWriteFile(t, settings, []byte(settingsBefore))
 
-	selection.ClaudePhaseAssignments = map[string]model.ClaudePhaseAssignment{"odd-worker": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}}
+	selection.ClaudePhaseAssignments = map[string]model.ClaudePhaseAssignment{"lsh-work": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}}
 	sync, err := newSyncRuntimeWithScope(home, selection, ScopeWorkspace)
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func TestClaudeODDWorkspaceSyncRefreshesProjectRoutingTable(t *testing.T) {
 	if result := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy()).Execute(plan); result.Err != nil {
 		t.Fatalf("workspace sync: %v", result.Err)
 	}
-	if body := readTextFile(t, project); !strings.Contains(body, "| `odd-worker` | `opus` | `high` |") {
+	if body := readTextFile(t, project); !strings.Contains(body, "| `lsh-work` | `opus` | `high` |") {
 		t.Error("workspace sync left the project routing table stale")
 	}
 	if got := readTextFile(t, settings); got != settingsBefore {

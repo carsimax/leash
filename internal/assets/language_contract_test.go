@@ -97,13 +97,13 @@ func TestODDOrchestratorAssetsEnforceLanguageContract(t *testing.T) {
 func oddLanguageContractContent(t *testing.T, path string) string {
 	t.Helper()
 	content := MustRead(path)
-	const placeholder = "{{GENTLE_AI_ODD_SECTION:Language Domain Contract}}"
+	const placeholder = "{{LSH_ODD_SECTION:Language Domain Contract}}"
 	if strings.Count(content, placeholder) != 1 {
 		t.Fatalf("%s must reference the shared ODD language contract exactly once", path)
 	}
-	shared := MustRead("skills/_shared/odd-orchestrator-sections.md")
-	const start = "<!-- odd-orchestrator-section:Language Domain Contract:start -->"
-	const end = "<!-- odd-orchestrator-section:Language Domain Contract:end -->"
+	shared := MustRead("skills/_shared/lsh-orchestrator-sections.md")
+	const start = "<!-- lsh-orchestrator-section:Language Domain Contract:start -->"
+	const end = "<!-- lsh-orchestrator-section:Language Domain Contract:end -->"
 	from := strings.Index(shared, start)
 	to := strings.Index(shared, end)
 	if from < 0 || to <= from {
@@ -245,8 +245,8 @@ func allReviewLifecycleAssetPaths(t *testing.T) []string {
 		}
 	}
 	for _, runtime := range []string{"claude"} {
-		for _, role := range []string{"fix-agent", "judge-a", "judge-b"} {
-			paths = append(paths, runtime+"/agents/jd-"+role+".md")
+		for _, role := range []string{"fix", "judge-a", "judge-b"} {
+			paths = append(paths, runtime+"/agents/lsh-"+role+".md")
 		}
 	}
 	return paths

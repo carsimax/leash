@@ -19,7 +19,7 @@ import (
 // #5256 U1a: the private installer for user-global orchestrator modules,
 // driven only by the core transaction for global delivery and uninstall. It
 // owns only the module files and their ledger under
-// <runtime config dir>/gentle-ai/orchestrator; the
+// <runtime config dir>/lsh/orchestrator; the
 // core that points at them, its ownership and the cross-file ordering belong
 // to that transaction.
 //
@@ -42,9 +42,9 @@ import (
 // prepareOrchestratorModuleRemoval reuses the same plan with nothing
 // referenced, to retire the pilot on uninstall (U2c).
 
-// orchestratorModuleLedgerName records the bytes Gentle AI installed for each
+// orchestratorModuleLedgerName records the bytes lsh installed for each
 // module file, next to the modules.
-const orchestratorModuleLedgerName = ".gentle-ai-orchestrator-module-ownership.json"
+const orchestratorModuleLedgerName = ".lsh-orchestrator-module-ownership.json"
 
 // orchestratorModuleLedger is the module ledger's own type, so JSON decode
 // errors name it; its layout is the shared managedownership ledger.
@@ -75,7 +75,7 @@ type orchestratorModuleInstall struct {
 
 // prepareOrchestratorModuleInstall plans installing modules under configDir,
 // the absolute runtime config directory. configDir may itself be or sit under
-// a symlink, as the atomic writer allows; the gentle-ai/orchestrator
+// a symlink, as the atomic writer allows; the lsh/orchestrator
 // directories this installer owns must be real directories when present.
 //
 // A referenced module is written when absent or hash-owned by the ledger,
@@ -121,7 +121,7 @@ func prepareDesiredOrchestratorModules(configDir string, desired map[string][]by
 	if !filepath.IsAbs(configDir) {
 		return nil, fmt.Errorf("orchestrator module config directory %q is not absolute", configDir)
 	}
-	dir := filepath.Join(configDir, "gentle-ai", "orchestrator")
+	dir := filepath.Join(configDir, "lsh", "orchestrator")
 	for _, path := range []string{filepath.Dir(dir), dir} {
 		info, err := os.Lstat(path)
 		if os.IsNotExist(err) {
@@ -178,7 +178,7 @@ func prepareDesiredOrchestratorModules(configDir string, desired map[string][]by
 		want, referenced := desired[file]
 		switch {
 		case referenced && present && !owned && !bytes.Equal(data, want):
-			return nil, fmt.Errorf("orchestrator module %s is modified or not owned by Gentle AI", path)
+			return nil, fmt.Errorf("orchestrator module %s is modified or not owned by lsh", path)
 		case referenced:
 			p.ledger.Files[file] = managedownership.Hash(want)
 			if !present || !bytes.Equal(data, want) {

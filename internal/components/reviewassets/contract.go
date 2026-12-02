@@ -11,7 +11,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
 )
 
-const identityPlaceholder = "{{GENTLE_AI_RUNTIME_AGENT_ID}}"
+const identityPlaceholder = "{{LSH_RUNTIME_AGENT_ID}}"
 
 const concurrentGroup = "### Concurrent Reviewer Group (MANDATORY)\n\n" +
 	"When one fresh `collect.inputs` set contains multiple distinct independent `review.capture-result` reviewer slots, launch every returned capture operation concurrently in provider order: start all without waiting between launches, then wait for every result. For canonical 4R, preserve `review-risk`, `review-resilience`, `review-readability`, `review-reliability` order.\n\n" +

@@ -15,8 +15,8 @@ func TestV9ReleaseSchemaMatchesGoBoundaryRejections(t *testing.T) {
 	schema := compileWholeNativeStatusSchema(t, "status-v9.schema.json")
 	for _, reason := range []string{"correction_request_unavailable", reviewCorrectionContextBudgetCode} {
 		for _, tc := range []struct{ name, command, detail string }{
-			{"escaped carriage return", "gentle-ai review abandon --cwd \"a\\\rb\"", "manual release"},
-			{"Unicode blank detail", "gentle-ai review abandon --cwd /repo", "\u00a0"},
+			{"escaped carriage return", "lsh review abandon --cwd \"a\\\rb\"", "manual release"},
+			{"Unicode blank detail", "lsh review abandon --cwd /repo", "\u00a0"},
 		} {
 			t.Run(reason+"/"+tc.name, func(t *testing.T) {
 				c := &ReviewStopContinuation{Operation: "abandon", Command: tc.command, Detail: tc.detail}

@@ -212,9 +212,9 @@ func awaitSignal(t *testing.T, ctx context.Context, signal <-chan struct{}, mess
 func buildCandidateBinary(t *testing.T) string {
 	t.Helper()
 	started := time.Now()
-	binary, output, err := testsupport.Build(repositoryRoot(t), "./cmd/gentle-ai")
+	binary, output, err := testsupport.Build(repositoryRoot(t), "./cmd/lsh")
 	if err != nil {
-		t.Fatalf("build candidate gentle-ai binary failed after %s: %v\n%s", time.Since(started), err, output)
+		t.Fatalf("build candidate lsh binary failed after %s: %v\n%s", time.Since(started), err, output)
 	}
 	return binary
 }

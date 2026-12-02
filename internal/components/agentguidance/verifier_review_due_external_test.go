@@ -22,7 +22,7 @@ func TestVerifierReviewDueContract(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !model.SupportsReceiptDrivenDevelopment(a.ID) {
-				for _, bad := range []string{"review_due", "gentle-ai review mode", "Medium/high relays"} {
+				for _, bad := range []string{"review_due", "lsh review mode", "Medium/high relays"} {
 					if strings.Contains(text, bad) {
 						t.Errorf("non-RDD guidance carries %q", bad)
 					}

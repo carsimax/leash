@@ -10,7 +10,7 @@ import (
 
 // gentleShellParityHeadings lists every orchestrator section the runtime must
 // install exactly once. When a runtime-agnostic section is added, port it into
-// `internal/assets/skills/_shared/odd-orchestrator-sections.md` and add its
+// `internal/assets/skills/_shared/lsh-orchestrator-sections.md` and add its
 // heading here deliberately. harness-continuity S8 retired the Key Learnings
 // closing block on both sides; TestRenderedOrchestratorsCarryNoKeyLearningsRitual
 // pins its absence.
@@ -22,8 +22,8 @@ import (
 //
 // Deliberately absent: Organic feature continuity and the memory lifecycle
 // rule (owned by the routing block's ODD protocol and the Engram protocol),
-// Gentle AI RDD ownership (RDD-specific), Judgment Day dispatch (owned by the
-// judgment-day skill), and every Pi-only binding (phase signaling, subagent
+// lsh RDD ownership (RDD-specific), Judgment Day dispatch (owned by the
+// lsh-judgment skill), and every Pi-only binding (phase signaling, subagent
 // model routing, background policy, and runtime overlays).
 var gentleShellParityHeadings = []string{
 	// Orchestrator core restored from v3.7.0.
@@ -54,7 +54,7 @@ var gentleShellOnlyContent = []string{
 	"subagent_result",
 	"ask_user_choice",
 	"gentle_review",
-	"jd-fix-agent",
+	"lsh-fix",
 	"Judgment Day activation",
 	"Judgment Day correction batch",
 	"Exact authorized severe IDs",

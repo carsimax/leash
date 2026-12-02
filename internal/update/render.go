@@ -62,7 +62,7 @@ func RenderCLI(results []UpdateResult) string {
 	if unknownVersions > 0 {
 		fmt.Fprintf(&b, "Update state could not be determined for %d tool(s).\n", unknownVersions)
 	}
-	fmt.Fprintf(&b, "gentle-ai is updated manually: %s\n", GentleAIManualUpdateHint)
+	fmt.Fprintf(&b, "lsh is updated manually: %s\n", LshManualUpdateHint)
 
 	return b.String()
 }

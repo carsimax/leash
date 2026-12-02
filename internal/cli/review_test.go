@@ -120,7 +120,7 @@ func writeReviewCLIJSON(t *testing.T, path string, value any) {
 func reviewCLIAuthorityRoot(t *testing.T, repo string) string {
 	t.Helper()
 	commonDir := filepath.Clean(strings.TrimSpace(runReviewCLIGit(t, repo, "rev-parse", "--path-format=absolute", "--git-common-dir")))
-	return filepath.Join(commonDir, "gentle-ai", "review-transactions")
+	return filepath.Join(commonDir, "lsh", "review-transactions")
 }
 
 // writeReconcileCLIRecord persists one compact-v2 record directly to disk
@@ -132,7 +132,7 @@ func writeReconcileCLIRecord(t *testing.T, repo string, state reviewtransaction.
 	if err != nil {
 		t.Fatal(err)
 	}
-	record := reviewtransaction.CompactRecord{Schema: "gentle-ai.review-state-record/v2", Revision: revision, State: state}
+	record := reviewtransaction.CompactRecord{Schema: "lsh.review-state-record/v2", Revision: revision, State: state}
 	payload, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
 		t.Fatal(err)

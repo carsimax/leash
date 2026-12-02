@@ -123,9 +123,9 @@ func TestNativeReviewCodeGraphGuidanceMarkdownOnlyWhenSelected(t *testing.T) {
 			setupHome: func(t *testing.T, home string) {
 				mustWriteFile(t, filepath.Join(home, ".claude", "CLAUDE.md"), []byte(strings.Join([]string{
 					"existing Claude guidance",
-					"<!-- gentle-ai:codegraph-guidance -->",
-					"CodeGraph guidance with `gentle-ai codegraph init --cwd <project-root>`",
-					"<!-- /gentle-ai:codegraph-guidance -->",
+					"<!-- lsh:codegraph-guidance -->",
+					"CodeGraph guidance with `lsh codegraph init --cwd <project-root>`",
+					"<!-- /lsh:codegraph-guidance -->",
 				}, "\n")))
 			},
 			lookPath: func(string) (string, error) { return "/bin/codegraph", nil },
@@ -173,7 +173,7 @@ func TestNativeReviewCodeGraphGuidanceMarkdownOnlyWhenSelected(t *testing.T) {
 				}
 				return
 			}
-			if !strings.Contains(got, "gentle-ai codegraph init --cwd <project-root>") {
+			if !strings.Contains(got, "lsh codegraph init --cwd <project-root>") {
 				t.Fatalf("CodeGraph guidance missing search-order rule:\n%s", got)
 			}
 		})
@@ -358,7 +358,7 @@ func TestCommunityToolInstallStepKeepsTheLegacyInstallerWithoutForce(t *testing.
 }
 
 // TestRunInstallForwardsForceCommunityToolsToTheInstallRuntime drives the real
-// CLI entry point: `gentle-ai install --force-community-tools` must reach the
+// CLI entry point: `lsh install --force-community-tools` must reach the
 // install runtime that builds the community-tool step, not a test-only struct
 // field.
 func TestRunInstallForwardsForceCommunityToolsToTheInstallRuntime(t *testing.T) {

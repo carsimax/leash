@@ -16,7 +16,7 @@ type Result struct {
 	Files   []string
 }
 
-const claudeSkillRegistryCommand = `gentle-ai skill-registry refresh --quiet --no-gitignore --cwd "${CLAUDE_PROJECT_DIR:-$PWD}" || true`
+const claudeSkillRegistryCommand = `lsh skill-registry refresh --quiet --no-gitignore --cwd "${CLAUDE_PROJECT_DIR:-$PWD}" || true`
 
 // InstallSkillRegistry installs startup refresh hooks without selecting SDD.
 func InstallSkillRegistry(homeDir string, adapter agents.Adapter) (Result, error) {

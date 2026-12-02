@@ -23,7 +23,7 @@ func TestRunDoctor_AssetVersionRemediation(t *testing.T) {
 	})
 
 	home := t.TempDir()
-	statePath := filepath.Join(home, ".gentle-ai", "state.json")
+	statePath := filepath.Join(home, ".lsh", "state.json")
 	if err := os.MkdirAll(filepath.Dir(statePath), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -32,16 +32,16 @@ func TestRunDoctor_AssetVersionRemediation(t *testing.T) {
 	pathDirsFn = func() []string { return nil }
 	availableBytesFn = func(string) (int64, error) { return 1024 * 1024 * 1024, nil }
 
-	simple := filepath.ToSlash(filepath.Join(home, "pinned", "gentle-ai"))
+	simple := filepath.ToSlash(filepath.Join(home, "pinned", "lsh"))
 	// Temp dirs can contain characters outside the bare allowlist (the "~" of
 	// Windows 8.3 names such as RUNNER~1), which the continuation must quote.
 	simpleWord := simple
 	if !managedAssetsBareExecutable.MatchString(simple) {
 		simpleWord = "'" + simple + "'"
 	}
-	spaces := filepath.Join(home, "pinned build", "gentle-ai")
-	apostrophe := filepath.Join(home, "user's build", "gentle-ai")
-	other := filepath.Join(home, "other-prefix", "gentle-ai")
+	spaces := filepath.Join(home, "pinned build", "lsh")
+	apostrophe := filepath.Join(home, "user's build", "lsh")
+	other := filepath.Join(home, "other-prefix", "lsh")
 	for _, tc := range []struct {
 		name, invoked, pathCopy, goos, want string
 		execErr                             error
@@ -52,7 +52,7 @@ func TestRunDoctor_AssetVersionRemediation(t *testing.T) {
 		{name: "POSIX spaces", invoked: spaces, pathCopy: other, want: "'" + spaces + "' sync"},
 		{name: "POSIX apostrophe", invoked: apostrophe, pathCopy: other, want: "'" + strings.ReplaceAll(apostrophe, "'", `'\''`) + "' sync"},
 		{name: "lookup failure", pathCopy: other, execErr: errors.New("unavailable")},
-		{name: "relative identity", invoked: "gentle-ai", pathCopy: other},
+		{name: "relative identity", invoked: "lsh", pathCopy: other},
 		{name: "multiline identity", invoked: simple + "\nunsafe", pathCopy: other},
 		{name: "matching assets", invoked: simple, pathCopy: simple, matching: true},
 	} {
@@ -67,7 +67,7 @@ func TestRunDoctor_AssetVersionRemediation(t *testing.T) {
 			}
 			osExecutableDoctor = func() (string, error) { return tc.invoked, tc.execErr }
 			lookPathFn = func(name string) (string, error) {
-				if name == "gentle-ai" {
+				if name == "lsh" {
 					return tc.pathCopy, nil
 				}
 				return filepath.Join(home, name), nil
@@ -84,13 +84,13 @@ func TestRunDoctor_AssetVersionRemediation(t *testing.T) {
 			}
 			want := "installed assets match running binary version (" + AppVersion + ")"
 			if !tc.matching {
-				want = "installed assets were configured by gentle-ai v0.9.0, but running binary is " + AppVersion
+				want = "installed assets were configured by lsh v0.9.0, but running binary is " + AppVersion
 				if tc.want == "" {
 					want += " — cannot determine the absolute invoked executable path; run sync using the absolute path of this running build to update installed assets"
 				} else {
 					want += " — run `" + tc.want + "` to update installed assets"
 					if tc.invoked != tc.pathCopy {
-						want += "; gentle-ai on PATH resolves to " + tc.pathCopy + ", which differs from the running executable; use the invoked path above"
+						want += "; lsh on PATH resolves to " + tc.pathCopy + ", which differs from the running executable; use the invoked path above"
 					}
 				}
 			}

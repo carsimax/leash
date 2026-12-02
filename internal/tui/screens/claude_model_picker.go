@@ -10,12 +10,12 @@ import (
 
 // claudePhases is the ordered list of model-assignment keys shown by the picker.
 var claudePhases = []string{
-	"odd-explorer",
-	"odd-worker",
-	"odd-verify",
-	"jd-judge-a",
-	"jd-judge-b",
-	"jd-fix-agent",
+	"lsh-explore",
+	"lsh-work",
+	"lsh-verify",
+	"lsh-judge-a",
+	"lsh-judge-b",
+	"lsh-fix",
 	"risk",
 	"readability",
 	"reliability",
@@ -27,18 +27,18 @@ var claudePhases = []string{
 // claudePhaseLabels are the human-readable labels for each configurable
 // agent role (ODD, JD, and RDD).
 var claudePhaseLabels = map[string]string{
-	"odd-explorer": "ODD Explorer",
-	"odd-worker":   "ODD Worker",
-	"odd-verify":   "ODD Verify",
-	"jd-judge-a":   "JD Judge A",
-	"jd-judge-b":   "JD Judge B",
-	"jd-fix-agent": "JD Fix Agent",
-	"risk":         "RDD Risk",
-	"readability":  "RDD Readability",
-	"reliability":  "RDD Reliability",
-	"resilience":   "RDD Resilience",
-	"refuter":      "RDD Refuter",
-	"validator":    "RDD Validator",
+	"lsh-explore": "ODD Explorer",
+	"lsh-work":    "ODD Worker",
+	"lsh-verify":  "ODD Verify",
+	"lsh-judge-a": "JD Judge A",
+	"lsh-judge-b": "JD Judge B",
+	"lsh-fix":     "JD Fix Agent",
+	"risk":        "RDD Risk",
+	"readability": "RDD Readability",
+	"reliability": "RDD Reliability",
+	"resilience":  "RDD Resilience",
+	"refuter":     "RDD Refuter",
+	"validator":   "RDD Validator",
 }
 
 // claudeAliasOrder defines the display order in the model selection screen.

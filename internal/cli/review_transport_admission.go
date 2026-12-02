@@ -12,7 +12,7 @@ const reviewTransportCapabilityUnsupportedCode = "review_transport_capability_un
 
 var reviewTransportCapabilityUnsupportedReason = reviewPreflightReason{
 	Code:       reviewTransportCapabilityUnsupportedCode,
-	Message:    "The active runtime does not advertise review transport capability; to keep working without receipt review here, run `gentle-ai review mode disable --scope clone --cwd <repo>`.",
+	Message:    "The active runtime does not advertise review transport capability; to keep working without receipt review here, run `lsh review mode disable --scope clone --cwd <repo>`.",
 	NextAction: "stop",
 }
 
@@ -31,7 +31,7 @@ var reviewTransportCapabilityForAgent = capabilitymanifest.ForAgent
 //
 // An absent agent identity (the manual/non-agent compatibility path) is not
 // gated at all: there is no adapter here to admit or deny, and direct
-// `gentle-ai review start` remains compatibility-supported for explicit,
+// `lsh review start` remains compatibility-supported for explicit,
 // manual, non-negotiated callers. A supplied identity that is unrecognised
 // (capabilitymanifest.ForAgent returns ErrUnsupportedAgent), whose manifest
 // does not advertise ContractReviewTransportV1 (Pi today — it declares only

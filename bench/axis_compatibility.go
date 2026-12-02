@@ -12,7 +12,7 @@ import (
 // collect). The direct, manual, non-negotiated surfaces the project
 // explicitly KEPT for "explicit/manual non-negotiated callers" --
 // internal/assets/skills/_shared/review-ledger-contract.md: "Direct
-// `gentle-ai review start` remains compatibility-supported for
+// `lsh review start` remains compatibility-supported for
 // explicit/manual non-negotiated callers" -- were never in the corpus at
 // all. A direct `review start --base-ref ... --committed-only` could create a
 // lineage no reviewer lens could ever complete, and NOTHING in ~57 journeys
@@ -52,7 +52,7 @@ const compatibilityAxis = "compatibility"
 
 // compatBaseDiffCandidate reproduces the issue #2447 repro shape: a base
 // commit, a feature branch, and a committed candidate on top -- exactly the
-// sequence `gentle-ai review start --base-ref <base-sha> --committed-only`
+// sequence `lsh review start --base-ref <base-sha> --committed-only`
 // was reported against.
 func compatBaseDiffCandidate(sandbox *Sandbox) error {
 	if err := baseRepo(sandbox); err != nil {
@@ -82,7 +82,7 @@ func compatDirectBaseDiffStartArgs(sandbox *Sandbox) []string {
 }
 
 // compatDirectBaseDiffRefusesTwice is the counted step: it drives the direct
-// route once, asserts the refusal names a runnable `gentle-ai` continuation,
+// route once, asserts the refusal names a runnable `lsh` continuation,
 // then drives the IDENTICAL call again and asserts byte-identical output.
 // A trap that had created a lineage on the first call would behave
 // differently on the second (resume, collision, or a different error), so
@@ -107,7 +107,7 @@ func compatDirectBaseDiffRefusesTwice(r *journeyRun) error {
 
 // compatAssertNamedRefusal is the detector for cw01: the
 // observation must be a genuine block (nonzero exit) whose emitted bytes
-// name a runnable `gentle-ai <verb> ...` continuation. It reuses the same
+// name a runnable `lsh <verb> ...` continuation. It reuses the same
 // HasRunnableCommand detector the corpus's own Classify function uses, so a
 // journey's private assertion and the corpus's own in_band/out_of_band
 // bookkeeping can never silently disagree about the same bytes.
@@ -116,7 +116,7 @@ func compatAssertNamedRefusal(observation Observation, what string) error {
 		return fmt.Errorf("%s succeeded, want an up-front refusal: %s", what, observation.Stdout)
 	}
 	if !HasRunnableCommand(observation.Stdout + "\n" + observation.Stderr) {
-		return fmt.Errorf("%s refused but named no runnable `gentle-ai` continuation: stdout=%q stderr=%q",
+		return fmt.Errorf("%s refused but named no runnable `lsh` continuation: stdout=%q stderr=%q",
 			what, observation.Stdout, observation.Stderr)
 	}
 	return nil

@@ -61,7 +61,7 @@ func containsString(values []string, target string) bool {
 // TickMsg drives the spinner animation on the installing screen.
 type TickMsg time.Time
 
-const noAnimationEnv = "GENTLE_AI_NO_ANIMATION"
+const noAnimationEnv = "LSH_NO_ANIMATION"
 
 func tuiAnimationsDisabled() bool {
 	return os.Getenv(noAnimationEnv) == "1"
@@ -678,7 +678,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Err != nil {
 			m.Progress.AppendLog("FAILED: save global RDD mode — %s", msg.Err)
 			m.Execution.ManualActions = append(m.Execution.ManualActions,
-				"RDD mode was not saved. Retry with `gentle-ai review mode enable --scope global`.")
+				"RDD mode was not saved. Retry with `lsh review mode enable --scope global`.")
 		}
 		return m, nil
 	case ReviewStoreResetDoneMsg:
@@ -2305,7 +2305,7 @@ func (m *Model) buildDependencyPlan() {
 	m.DependencyPlan = resolved
 }
 
-// agentsToManage returns the canonical list of agents gentle-ai should manage.
+// agentsToManage returns the canonical list of agents lsh should manage.
 // A persisted selection is authoritative, including a deliberately configured
 // empty selection. Only state without an install selection falls back to detected
 // agents, then to the first-install catalog default.

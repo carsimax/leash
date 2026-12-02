@@ -41,19 +41,19 @@ func TestMVPSkillsIncludeRequestedBundledSkillsWithCanonicalNames(t *testing.T) 
 		model.SkillCreator:           "skill-creator",
 		model.SkillSkillRegistry:     "skill-registry",
 		model.SkillCognitiveDoc:      "cognitive-doc-design",
-		model.SkillJudgmentDay:       "judgment-day",
+		model.SkillJudgmentDay:       "lsh-judgment",
 		model.SkillSDDInit:           "sdd-init",
 		model.SkillSDDResearch:       "sdd-research",
 		model.SkillImprover:          "skill-improver",
-		model.SkillRDDDefectWorkflow: "rdd-defect-workflow",
-		model.SkillGentleAIBench:     "gentle-ai-bench",
+		model.SkillRDDDefectWorkflow: "lsh-review-defect-workflow",
+		model.SkillLshBench:          "lsh-bench",
 	}
 
 	found := make(map[model.SkillID]string)
 	for _, skill := range MVPSkills() {
 		found[skill.ID] = skill.Name
 		if skill.Name == "judgement-day" {
-			t.Fatalf("catalog uses non-canonical spelling %q; want judgment-day", skill.Name)
+			t.Fatalf("catalog uses non-canonical spelling %q; want lsh-judgment", skill.Name)
 		}
 	}
 

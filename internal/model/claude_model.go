@@ -128,7 +128,7 @@ func ResolveClaudeAssignment(legacy map[string]ClaudeModelAlias, phases map[stri
 func RenderClaudeODDAssignments(legacy map[string]ClaudeModelAlias, phases map[string]ClaudePhaseAssignment) string {
 	var b strings.Builder
 	b.WriteString("| ODD worker class | Model | Effort |\n|---|---|---|\n")
-	for _, role := range []string{"odd-explorer", "odd-worker", "odd-verify"} {
+	for _, role := range []string{"lsh-explore", "lsh-work", "lsh-verify"} {
 		assignment := ResolveClaudeAssignment(legacy, phases, role)
 		effort := string(assignment.Effort)
 		if assignment.Effort == ClaudeEffortDefault {
@@ -163,18 +163,18 @@ func ClaudeDefaultAssignments() map[string]ClaudePhaseAssignment {
 	sonnet := ClaudePhaseAssignment{Model: ClaudeModelSonnet, Effort: ClaudeEffortMedium}
 	haiku := ClaudePhaseAssignment{Model: ClaudeModelHaiku, Effort: ClaudeEffortMedium}
 	return map[string]ClaudePhaseAssignment{
-		"odd-explorer": haiku,
-		"odd-worker":   sonnet,
-		"odd-verify":   opus,
-		"jd-judge-a":   opus,
-		"jd-judge-b":   sonnet,
-		"jd-fix-agent": sonnet,
-		"risk":         opus,
-		"readability":  sonnet,
-		"reliability":  sonnet,
-		"resilience":   sonnet,
-		"refuter":      opus,
-		"validator":    opus,
-		"default":      sonnet,
+		"lsh-explore": haiku,
+		"lsh-work":    sonnet,
+		"lsh-verify":  opus,
+		"lsh-judge-a": opus,
+		"lsh-judge-b": sonnet,
+		"lsh-fix":     sonnet,
+		"risk":        opus,
+		"readability": sonnet,
+		"reliability": sonnet,
+		"resilience":  sonnet,
+		"refuter":     opus,
+		"validator":   opus,
+		"default":     sonnet,
 	}
 }

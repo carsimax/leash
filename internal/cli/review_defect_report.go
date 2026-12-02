@@ -19,7 +19,7 @@ import (
 )
 
 // reviewDefectReportDirName is the subdirectory under the repository's
-// Git-common-dir "gentle-ai" root (the same convention repository_locator.go
+// Git-common-dir "lsh" root (the same convention repository_locator.go
 // and store.go already use) that holds generated reports. It is never
 // inside the working tree and is never committed — see the maintainer
 // decision recorded in organic-dx tasks.md against 3b.8/3b.9.
@@ -56,11 +56,11 @@ type reviewDefectReport struct {
 	Generated time.Time
 }
 
-// reviewGentleAIVersionAndCommit resolves the build's own version/commit the
+// reviewLshVersionAndCommit resolves the build's own version/commit the
 // same way internal/app.ResolveVersion does, without importing internal/app
 // (this package must not depend on the top-level command dispatcher).
 // AppVersion is the build's stamped version, handed to this package by
-// internal/app at startup. It is the same string `gentle-ai --version` prints.
+// internal/app at startup. It is the same string `lsh --version` prints.
 //
 // Reading build info alone was wrong and a tester caught it: for any stamped
 // build the module pseudo-version disagrees with what --version reports, so
@@ -68,7 +68,7 @@ type reviewDefectReport struct {
 // 2.2.0-rc.1. Doctor exists precisely to say which build is running, and the
 // defect report carries this value to whoever has to reproduce the fault, so
 // two answers for one binary is a defect in both.
-func reviewGentleAIVersionAndCommit() (string, string) {
+func reviewLshVersionAndCommit() (string, string) {
 	version, commit := "dev", "unknown"
 	if stamped := strings.TrimSpace(AppVersion); stamped != "" && stamped != "dev" {
 		version = stamped
@@ -92,7 +92,7 @@ func reviewGentleAIVersionAndCommit() (string, string) {
 // This is the one privacy boundary every tool-fault site must cross before
 // any caller-supplied string reaches a rendered report.
 func newReviewDefectReport(input reviewDefectReportInput) reviewDefectReport {
-	version, commit := reviewGentleAIVersionAndCommit()
+	version, commit := reviewLshVersionAndCommit()
 	return reviewDefectReport{
 		Version: version, Commit: commit, OS: runtime.GOOS, Arch: runtime.GOARCH,
 		Input:     reviewScrubDefectReportInput(input),
@@ -118,12 +118,12 @@ var (
 	reviewDefectReportEnvAssignmentRegexp = regexp.MustCompile(`\b[A-Z][A-Z0-9_]{2,}=\S+`)
 	// reviewDefectReportPublicIdentifierRegexp matches the product's own
 	// public identifiers: contract and schema ids such as
-	// gentle-ai.review-integration/v2 or
-	// gentle-ai.review-integration.status/v7. None of them describe a
+	// lsh.review-integration/v2 or
+	// lsh.review-integration.status/v7. None of them describe a
 	// filesystem or a secret, and a
 	// report that hides them tells the reader to run a command that does not
 	// exist (#3443). Every other KEY=VALUE token and every path still redact.
-	reviewDefectReportPublicIdentifierRegexp = regexp.MustCompile(`gentle-ai\.[A-Za-z0-9.-]+/v[0-9]+`)
+	reviewDefectReportPublicIdentifierRegexp = regexp.MustCompile(`lsh\.[A-Za-z0-9.-]+/v[0-9]+`)
 )
 
 // reviewDefectReportPlaceholder is the shape a protected public identifier
@@ -196,13 +196,13 @@ func reviewScrubDefectReportIdentifierValue(value string) string {
 func (report reviewDefectReport) render() string {
 	var body strings.Builder
 	fmt.Fprintf(&body, "# Bug Description\n\n")
-	fmt.Fprintf(&body, "Gentle AI reached a tool-internal fault state (`%s`) that should never happen. %s\n\n",
+	fmt.Fprintf(&body, "lsh reached a tool-internal fault state (`%s`) that should never happen. %s\n\n",
 		report.Input.ReasonCode, report.Input.TerminalPrecondition)
 	fmt.Fprintf(&body, "## Steps to Reproduce\n\n")
 	fmt.Fprintf(&body, "Not automatically captured. Re-run the operation that surfaced this:\n\n```\n%s\n```\n\n", report.Input.Operation)
 	fmt.Fprintf(&body, "## Expected Behavior\n\nThe operation completes, or reports a caller-actionable stop.\n\n")
 	fmt.Fprintf(&body, "## Actual Behavior\n\n%s\n\n", report.Input.ErrorMessage)
-	fmt.Fprintf(&body, "## Gentle AI Version\n\n%s (%s)\n\n", report.Version, report.Commit)
+	fmt.Fprintf(&body, "## lsh Version\n\n%s (%s)\n\n", report.Version, report.Commit)
 	fmt.Fprintf(&body, "## Operating System\n\n%s/%s\n\n", report.OS, report.Arch)
 	fmt.Fprintf(&body, "## AI Agent / Client\n\nUnspecified (filled automatically; edit if known)\n\n")
 	fmt.Fprintf(&body, "## Affected Area\n\nCLI (commands, flags)\n\n")
@@ -243,7 +243,7 @@ func reviewDefectReportFileName(reasonCode, content string) string {
 }
 
 // writeReviewDefectReport writes the rendered report under
-// <GitCommonDir>/gentle-ai/defect-reports/ and returns the absolute path.
+// <GitCommonDir>/lsh/defect-reports/ and returns the absolute path.
 // GitCommonDir keeps this outside the working tree (repository_locator.go's
 // existing convention), so it never pollutes `git status` and is never
 // committed.
@@ -252,7 +252,7 @@ func writeReviewDefectReport(ctx context.Context, root string, report reviewDefe
 	if err != nil {
 		return "", fmt.Errorf("resolve repository identity for defect report: %w", err)
 	}
-	dir := filepath.Join(lease.Identity().GitCommonDir, "gentle-ai", reviewDefectReportDirName)
+	dir := filepath.Join(lease.Identity().GitCommonDir, "lsh", reviewDefectReportDirName)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create defect report directory: %w", err)
 	}

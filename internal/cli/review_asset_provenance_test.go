@@ -125,7 +125,7 @@ func TestNegotiatedReviewStartClassifiesStaleManagedAssetsBeforeAuthority(t *tes
 	// #3299, #4170: the failure names the exact candidate-preserving sync
 	// continuation instead of leaving the caller to guess "run sync" from the
 	// cause prose. #4434: the command is anchored to the invoking executable,
-	// so it cannot resolve to a different `gentle-ai` through PATH.
+	// so it cannot resolve to a different `lsh` through PATH.
 	if failure.Continuation == nil || failure.Continuation.Operation != "sync" ||
 		failure.Continuation.Command != managedAssetsTestContinuationCommand(t, "claude-code") || failure.Continuation.Agent != "claude-code" ||
 		len(failure.Continuation.StaleAssets) != 1 || failure.Continuation.StaleAssets[0] != "sha256:stale" {
@@ -224,8 +224,8 @@ func TestManagedAssetsGateRefusalIsTypedForEveryCaller(t *testing.T) {
 func TestManagedAssetsNarrationMatchesTheAgentlessContinuation(t *testing.T) {
 	statement := reviewStopReasonNarration["managed_assets_outdated"]
 	for _, want := range []string{
-		"`gentle-ai sync`",
-		"`gentle-ai sync --agent " + reviewUndeclaredRuntimeIdentitySlot + "`",
+		"`lsh sync`",
+		"`lsh sync --agent " + reviewUndeclaredRuntimeIdentitySlot + "`",
 		"the one the last sync recorded and the one this binary carries",
 		"still differ after a sync that completed successfully (a failed or partial sync",
 	} {
@@ -233,7 +233,7 @@ func TestManagedAssetsNarrationMatchesTheAgentlessContinuation(t *testing.T) {
 			t.Errorf("managed_assets_outdated narration lacks %q: %q", want, statement)
 		}
 	}
-	if strings.HasPrefix(statement, "Run `gentle-ai sync --agent") || strings.Contains(statement, "stops before it starts") {
+	if strings.HasPrefix(statement, "Run `lsh sync --agent") || strings.Contains(statement, "stops before it starts") {
 		t.Errorf("managed_assets_outdated narration still reads as a START-only refusal: %q", statement)
 	}
 }
@@ -406,7 +406,7 @@ func TestNegotiatedBoundStatusResumesSameCaptureAfterManagedAssetsConverge(t *te
 			// Execute only the advertised continuation against the test-managed home.
 			argv := splitContinuationCommand(continuation.Command)
 			run := exec.Command(argv[0], argv[1:]...)
-			run.Env = append(os.Environ(), "GENTLE_AI_TEST_CLI_STANDIN=1")
+			run.Env = append(os.Environ(), "LSH_TEST_CLI_STANDIN=1")
 			if output, err := run.CombinedOutput(); err != nil {
 				t.Fatalf("advertised sync failed: %v\n%s", err, output)
 			}
@@ -489,7 +489,7 @@ func TestManagedAssetsStopTransitionCarriesExactlyOneSignal(t *testing.T) {
 	// caller reading both would not know which one to trust.
 	executeWithContinuation := converged
 	bogusTransition := *converged.NextTransition
-	bogusTransition.Continuation = &ReviewStopContinuation{Operation: "sync", Command: "gentle-ai sync --agent claude-code", Agent: "claude-code"}
+	bogusTransition.Continuation = &ReviewStopContinuation{Operation: "sync", Command: "lsh sync --agent claude-code", Agent: "claude-code"}
 	executeWithContinuation.NextTransition = &bogusTransition
 	if err := executeWithContinuation.Validate(); err == nil {
 		t.Fatal("STATUS accepted a sync continuation attached to an executable START transition")
@@ -497,8 +497,8 @@ func TestManagedAssetsStopTransitionCarriesExactlyOneSignal(t *testing.T) {
 }
 
 // TestManagedAssetsContinuationUsesInvokingExecutable is the RED-first proof
-// for #4434: a STATUS or START refusal produced by one Gentle AI binary must
-// offer a continuation that runs THAT binary, not whatever `gentle-ai` happens
+// for #4434: a STATUS or START refusal produced by one lsh binary must
+// offer a continuation that runs THAT binary, not whatever `lsh` happens
 // to resolve to on PATH. The continuation used to hard-code the unqualified
 // executable name while describing itself as the exact runnable recovery, so
 // with a different global binary first on PATH the offered sync wrote that
@@ -536,27 +536,27 @@ func TestManagedAssetsContinuationUsesInvokingExecutable(t *testing.T) {
 	// reports: paths quote with single quotes (no POSIX shell expands anything
 	// inside them, so $ and backticks survive literally), a path over the safe
 	// bare class stays bare, and
-	// an unresolvable executable keeps the historical bare `gentle-ai` form
+	// an unresolvable executable keeps the historical bare `lsh` form
 	// instead of guessing a path it cannot prove.
 	for name, tc := range map[string]struct {
 		executable func() (string, error)
 		want       string
 	}{
 		"posix path with shell expansion uses single quotes": {
-			executable: func() (string, error) { return `/opt/$HOME/gentle-ai`, nil },
-			want:       `'/opt/$HOME/gentle-ai' sync --agent claude-code`,
+			executable: func() (string, error) { return `/opt/$HOME/lsh`, nil },
+			want:       `'/opt/$HOME/lsh' sync --agent claude-code`,
 		},
 		"posix path with an embedded single quote escapes it": {
-			executable: func() (string, error) { return `/opt/o'brien/gentle-ai`, nil },
-			want:       `'/opt/o'\''brien/gentle-ai' sync --agent claude-code`,
+			executable: func() (string, error) { return `/opt/o'brien/lsh`, nil },
+			want:       `'/opt/o'\''brien/lsh' sync --agent claude-code`,
 		},
 		"posix path over the safe bare class stays bare": {
-			executable: func() (string, error) { return `/opt/gentle-ai/bin/gentle-ai`, nil },
-			want:       `/opt/gentle-ai/bin/gentle-ai sync --agent claude-code`,
+			executable: func() (string, error) { return `/opt/lsh/bin/lsh`, nil },
+			want:       `/opt/lsh/bin/lsh sync --agent claude-code`,
 		},
 		"unresolvable executable keeps the bare fallback": {
 			executable: func() (string, error) { return "", errors.New("unresolvable") },
-			want:       `gentle-ai sync --agent claude-code`,
+			want:       `lsh sync --agent claude-code`,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -569,7 +569,7 @@ func TestManagedAssetsContinuationUsesInvokingExecutable(t *testing.T) {
 			})
 			// Keep these renderer cases focused on os.Executable. A relative
 			// argv[0] remains only the final compatibility fallback.
-			os.Args = append([]string{"gentle-ai"}, os.Args[1:]...)
+			os.Args = append([]string{"lsh"}, os.Args[1:]...)
 			continuation := managedAssetsContinuation("claude-code", []string{"sha256:stale"})
 			if continuation.Command != tc.want {
 				t.Fatalf("continuation command = %q, want %q", continuation.Command, tc.want)
@@ -581,9 +581,9 @@ func TestManagedAssetsContinuationUsesInvokingExecutable(t *testing.T) {
 	}
 
 	// The published contract itself must refuse a shell-significant bare
-	// executable token: `/opt/$HOME/gentle-ai sync` unquoted is exactly the
+	// executable token: `/opt/$HOME/lsh sync` unquoted is exactly the
 	// shape a POSIX shell would expand into the wrong binary.
-	if validManagedAssetsContinuationCommand(`/opt/$HOME/gentle-ai sync --agent pi`) {
+	if validManagedAssetsContinuationCommand(`/opt/$HOME/lsh sync --agent pi`) {
 		t.Fatal("published pattern accepted a shell-significant bare executable token")
 	}
 
@@ -595,10 +595,10 @@ func TestManagedAssetsContinuationUsesInvokingExecutable(t *testing.T) {
 	for name, tc := range map[string]struct {
 		path string
 	}{
-		"posix safe path":             {`/opt/gentle-ai/bin/gentle-ai`},
-		"posix path with expansion":   {`/opt/$HOME/gentle-ai`},
-		"posix path with apostrophe":  {`/opt/o'brien/gentle-ai`},
-		"posix path with backslashes": {`/opt/we ird\x\gentle-ai`},
+		"posix safe path":             {`/opt/lsh/bin/lsh`},
+		"posix path with expansion":   {`/opt/$HOME/lsh`},
+		"posix path with apostrophe":  {`/opt/o'brien/lsh`},
+		"posix path with backslashes": {`/opt/we ird\x\lsh`},
 	} {
 		t.Run("round-trip "+name, func(t *testing.T) {
 			rendered := managedAssetsExecutableToken(tc.path)
@@ -611,7 +611,7 @@ func TestManagedAssetsContinuationUsesInvokingExecutable(t *testing.T) {
 
 	// End to end: a stale-assets STATUS stop produced by THIS (test) binary
 	// names THIS binary's own path in its continuation, so running the exact
-	// advertised command cannot reach a different `gentle-ai` through PATH.
+	// advertised command cannot reach a different `lsh` through PATH.
 	home, repo := reviewEnabledHome(t), initReviewCLIRepo(t)
 	writeReviewStartCandidate(t, repo, "docs/invoking-executable.md", "# Candidate\n", 0o644)
 	staleManagedReviewerAssets(t, home)
@@ -650,7 +650,7 @@ func TestManagedAssetsContinuationUsesInvokingExecutable(t *testing.T) {
 	// operator would paste it, proving the quoting survives expansion
 	// rather than merely decoding it ourselves.
 	run = exec.Command("sh", "-c", status.NextTransition.Continuation.Command)
-	run.Env = append(os.Environ(), "GENTLE_AI_TEST_CLI_STANDIN=1")
+	run.Env = append(os.Environ(), "LSH_TEST_CLI_STANDIN=1")
 	if out, err := run.CombinedOutput(); err != nil {
 		t.Fatalf("executing the advertised continuation %q failed: %v\n%s", status.NextTransition.Continuation.Command, err, out)
 	}
@@ -669,7 +669,7 @@ func TestManagedAssetsContinuationUsesInvokingExecutable(t *testing.T) {
 }
 
 func TestManagedAssetsContinuationRejectsUnsafeExecutableIdentities(t *testing.T) {
-	absoluteArgvZero := filepath.Join(t.TempDir(), "gentle-ai")
+	absoluteArgvZero := filepath.Join(t.TempDir(), "lsh")
 	for _, test := range []struct {
 		name       string
 		executable string
@@ -693,13 +693,13 @@ func TestManagedAssetsContinuationRejectsUnsafeExecutableIdentities(t *testing.T
 			name:       "multiline argv zero falls through to canonical fallback",
 			resolveErr: errors.New("executable unavailable"),
 			argvZero:   filepath.Join(t.TempDir(), "gentle\rai"),
-			want:       "gentle-ai sync --agent claude-code",
+			want:       "lsh sync --agent claude-code",
 		},
 		{
 			name:       "relative argv zero falls through to canonical fallback",
 			resolveErr: errors.New("executable unavailable"),
-			argvZero:   "gentle-ai",
-			want:       "gentle-ai sync --agent claude-code",
+			argvZero:   "lsh",
+			want:       "lsh sync --agent claude-code",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

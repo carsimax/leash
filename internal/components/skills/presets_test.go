@@ -36,7 +36,7 @@ func TestDefaultSkillsIncludeAllButContributors(t *testing.T) {
 	}
 
 	contributorOnly := map[model.SkillID]bool{
-		model.SkillGentleAIBench:     true,
+		model.SkillLshBench:          true,
 		model.SkillRDDDefectWorkflow: true,
 	}
 	if len(selectableOnly) != len(contributorOnly) {
@@ -54,7 +54,7 @@ func TestDefaultSkillsExcludeContributorSkills(t *testing.T) {
 	for _, skill := range DefaultSkills() {
 		present[skill] = true
 	}
-	for _, skill := range []model.SkillID{model.SkillRDDDefectWorkflow, model.SkillGentleAIBench} {
+	for _, skill := range []model.SkillID{model.SkillRDDDefectWorkflow, model.SkillLshBench} {
 		if present[skill] {
 			t.Errorf("DefaultSkills() includes contributor skill %q", skill)
 		}
@@ -84,7 +84,7 @@ func TestAllSkillIDsIncludesEveryKnownSkill(t *testing.T) {
 		model.SkillJudgmentDay,
 		model.SkillImprover,
 		model.SkillGoTesting,
-		model.SkillGentleAIBench,
+		model.SkillLshBench,
 	}
 
 	skillSet := make(map[model.SkillID]struct{}, len(all))

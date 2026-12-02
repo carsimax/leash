@@ -34,7 +34,7 @@ func TestHelpRequestPrintsDerivedUsageAndSucceeds(t *testing.T) {
 				"list",
 				"yes",
 				"list available backups without restoring",
-				"gentle-ai restore [--list | latest | <id>] [--yes]",
+				"lsh restore [--list | latest | <id>] [--yes]",
 			},
 		},
 	} {
@@ -75,7 +75,7 @@ func TestRestoreAnswersHelpAndRejectsUnknownFlagAfterPositional(t *testing.T) {
 			}
 			for _, want := range []string{
 				"list available backups without restoring",
-				"gentle-ai restore [--list | latest | <id>] [--yes]",
+				"lsh restore [--list | latest | <id>] [--yes]",
 			} {
 				if !strings.Contains(output, want) {
 					t.Fatalf("restore backup-001 %s usage omits %q:\n%s", flagName, want, output)
@@ -112,7 +112,7 @@ func TestRestoreHelpAnswersBeforeHomeResolution(t *testing.T) {
 			}
 			output := stdout.String()
 			for _, want := range []string{
-				"gentle-ai restore [--list | latest | <id>] [--yes]",
+				"lsh restore [--list | latest | <id>] [--yes]",
 				"list available backups without restoring",
 			} {
 				if !strings.Contains(output, want) {

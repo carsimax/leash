@@ -19,9 +19,9 @@ func TestReviewProviderArtifactV1ContractsArePinned(t *testing.T) {
 	// rctx2_ handle every current START/STATUS envelope emits and the historical
 	// rctx1_ handle the Go transport still decodes. Deliberate, not drift.
 	want := map[string]string{
-		"schemas/admitted-result.schema.json":   "7796e8dbba331434594108c902dfab7ec46f691fa447a9259a78f2448111b0de",
-		"schemas/artifact-subject.schema.json":  "f7dcd934e27e8f3735a37f3d0ec8048dd8ccc1811b9df61124a1dcbf8a03f40e",
-		"schemas/capabilities-v1.4.schema.json": "926b61c8ac0f870f09214f6bd8af1b035c5b72f14f0b83c0d4a7bdbb277f5447",
+		"schemas/admitted-result.schema.json":   "16865b959c6fefe7da538ee8b0f628d6fcd99b77c398f5d60f0165670468343e",
+		"schemas/artifact-subject.schema.json":  "6c2fb21dfd6f75597495b3ceb3830c47e5e48a530618d3ab7cada1e77d290668",
+		"schemas/capabilities-v1.4.schema.json": "7520624f3674b8bb633e2b2c7c8accdac3d5adeb7f2b53dc6b90858fcb80f2be",
 		// Frozen v1 START artifacts do not project the v3 replay or retired
 		// stale-burn fields.
 		//
@@ -30,9 +30,9 @@ func TestReviewProviderArtifactV1ContractsArePinned(t *testing.T) {
 		//
 		// rdd-risk-gated S14: the risk reason enums admit the agent_escalation
 		// code and signal START publishes for --escalate-item. Deliberate, not drift.
-		"schemas/start-v2.schema.json":             "0e5667ff9d396f3ecaa20f90b8223174701c23741d80a07c5b713e4bb18df5bb",
-		"schemas/status-v2.schema.json":            "7c51627d133592839ba4afa860b358b68109afd5f70ee998cd421f563201b23e",
-		"schemas/transition-execution.schema.json": "d7cd641db6a7d9396df128f207da2823e646d0e8ea9a648a2e3876845718ef27",
+		"schemas/start-v2.schema.json":             "37462d3acc9ae469ad36895fff581a52b985283c6cab79de6cca5ffbbf8d6899",
+		"schemas/status-v2.schema.json":            "44f471775d6c43d9003f6d44956681d9042985434f1e0ebecc580a16c661be34",
+		"schemas/transition-execution.schema.json": "0b4cb34d06ffb38c24e0099f68d157d314f84eed13ec41a09d2a3ac624095a63",
 	}
 	for name, expected := range want {
 		payload, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
@@ -49,17 +49,17 @@ func TestReviewProviderArtifactV1ContractsArePinned(t *testing.T) {
 func TestReviewProviderArtifactV20ContractsArePinned(t *testing.T) {
 	root := filepath.Join("..", "..", "contracts", "review-integration", "v2")
 	want := map[string]string{
-		"fixtures/capabilities.fixture.json": "8d5e1a8491db1a5a2f6329e8c1d5cd210dd175e0525ff4d51fa914351d2fcf08",
-		"fixtures/consent.fixture.json":      "66a3a9d7d3fe1b8956739616f333f8e38c2515bf8e0030e65f5213b415d48ad2",
+		"fixtures/capabilities.fixture.json": "b34e7cdcb55325f3ca622a806a548b700a5e948953e8c8cd02e1d783863949fe",
+		"fixtures/consent.fixture.json":      "4d703ba0e0801a6d3e100f11246e395927a13f03950f8d1fa02af87ad9047fd4",
 		// issue #3922 / #4199 / gentle-pi#543: the native-git reviewer_result
 		// collect input no longer inlines changed_path_manifest -- it is
 		// already committed to by artifact_subject.changed_path_manifest_sha256
 		// -- so this fixture legitimately dropped that array. Deliberate, not
 		// drift.
-		"fixtures/status.fixture.json":     "3fc2539d5bcaa8dc3ed650ba7f5e8915856a3d9f8caf1cfcb1b0354ecacbe0f8",
-		"schemas/capabilities.schema.json": "df1d1d36bfb8b7816d3eb1c44c1350b4a36e27ac321922963add9dd25ed5a1a2",
-		"schemas/consent.schema.json":      "b2b4465338497f11927de91cb2e5da12b6cb4a1039afe05aebe1abbf53b21858",
-		"schemas/status.schema.json":       "3b257b417270744061dc943a97537e253e36e34de4591b0400e3c38ea3efde80",
+		"fixtures/status.fixture.json":     "485e36383e1bed7e328729df3496fd9dd123a37cd1957b4e6f027a40996754f7",
+		"schemas/capabilities.schema.json": "8e085dcf04ebbe18942f3267d90afaed3ae31f7e8589f6cb8f8f44ca2480fec5",
+		"schemas/consent.schema.json":      "d448d9d74ea0cad0588bf45c40a5e16fbb4635503e217cb0c13e08cad8958eef",
+		"schemas/status.schema.json":       "c3536bd0e9cf680c7f558b79d4c2f8568777877375949f2ca486393576cad3e9",
 	}
 	for name, expected := range want {
 		payload, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
@@ -76,12 +76,12 @@ func TestReviewProviderArtifactV20ContractsArePinned(t *testing.T) {
 func TestReviewProviderArtifactV21ContractsArePinned(t *testing.T) {
 	root := filepath.Join("..", "..", "contracts", "review-integration", "v2")
 	want := map[string]string{
-		"fixtures/capabilities-v2.1.fixture.json": "96d157898c2bed6d028203999c081fcbb7992fb91a61f27b7eaab80c95245bd6",
+		"fixtures/capabilities-v2.1.fixture.json": "56c40bf9f9a1b111d258b5ef56881cbcb566402077b840195125a914cb787d33",
 		// issue #2659: consent-v3 embeds a freshly minted target_identity;
 		// the purified identity domain legitimately changed that hash.
 		// Deliberate, not drift.
-		"fixtures/consent-v3.fixture.json":      "9b2f173bc35ac985ab07e3d97cba1d5a9f2cb6e25162addc03a78858b7deb081",
-		"schemas/capabilities-v2.1.schema.json": "95d2b8b46e9be6e6fbc874fc763029cb7994951336c8974dc1694834d64bf06e",
+		"fixtures/consent-v3.fixture.json":      "aa120370720852872ee1ab801275bf72235328def7f4c29b710fa5a2876a3f9b",
+		"schemas/capabilities-v2.1.schema.json": "417af059ba9b025dbc9991537398f489c1310aa7f593490fa8c26edf20515d1e",
 		// Cross-lane battery conformance fix: the schema pinned the choice
 		// invocations to `--agent claude-code`, but the live emitter omits the
 		// agent token when the caller declared no runtime (the pinned fixture
@@ -89,8 +89,8 @@ func TestReviewProviderArtifactV21ContractsArePinned(t *testing.T) {
 		// (claude-code) when there is one. The schema now follows the emitter.
 		// The agent enum is narrowed to claude-code, the only supported agent.
 		// Deliberate, not drift.
-		"schemas/consent-v3.schema.json": "6723a0d94e2e64515b489d0e6636eed5ee4aac6078c666d51ee39fa2f4dc0df9",
-		"schemas/status.schema.json":     "3b257b417270744061dc943a97537e253e36e34de4591b0400e3c38ea3efde80",
+		"schemas/consent-v3.schema.json": "fa156394a2f82ab3a6a4bc79d61861c13cba215986a4167d377ac991c2484402",
+		"schemas/status.schema.json":     "c3536bd0e9cf680c7f558b79d4c2f8568777877375949f2ca486393576cad3e9",
 	}
 	for name, expected := range want {
 		payload, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
@@ -107,7 +107,7 @@ func TestReviewProviderArtifactV21ContractsArePinned(t *testing.T) {
 func TestReviewProviderArtifactV25StatusContractsArePinned(t *testing.T) {
 	root := filepath.Join("..", "..", "contracts", "review-integration", "v2")
 	want := map[string]string{
-		"fixtures/status-v5.fixture.json": "da401836833192a400493787b256b5f19b3a5ec5fd325ad45d8dcaeadfeea81e",
+		"fixtures/status-v5.fixture.json": "500c5230568eb18428f0435823a93648039f17742786a88efd19392e7271957f",
 		// Cross-lane battery conformance fix: live negotiated STATUS publishes
 		// the top-level repository_context reference (review_status_contract.go's
 		// ReviewTargetStatusResult, populated since the recovered-units merges),
@@ -133,8 +133,8 @@ func TestReviewProviderArtifactV25StatusContractsArePinned(t *testing.T) {
 		//
 		// rdd-risk-gated S14: the risk reason enums admit the agent_escalation
 		// code and signal START publishes for --escalate-item. Deliberate, not drift.
-		"schemas/start.schema.json":     "05271848b0619c73f4a9a66b5a1ad1d04d2bf975c9c91ffcd63749981a56c300",
-		"schemas/status-v5.schema.json": "8f6d05bd4ed64abc765bd7ce9ae8bed0470448cd260fc0a94dc5929b88f42a18",
+		"schemas/start.schema.json":     "ab186ec04ff9d3233850b83303a94c3da6925a8880e0cdba95f6d9e4013be921",
+		"schemas/status-v5.schema.json": "fee1361119ff576c4a0cca7f4fd4c1e1390cbaa11f2c8d966050bd88f9223cda",
 	}
 	for name, expected := range want {
 		payload, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
@@ -155,8 +155,8 @@ func TestReviewProviderArtifactV25StatusContractsArePinned(t *testing.T) {
 func TestReviewProviderArtifactV23StartContractsArePinned(t *testing.T) {
 	root := filepath.Join("..", "..", "contracts", "review-integration", "v2")
 	want := map[string]string{
-		"fixtures/capabilities-v2.3.fixture.json": "ed5fb324791eec28287c621f19dffd69323120f61ce537e7b329fc018a29fe42",
-		"fixtures/start-v4.fixture.json":          "639a6e78b40cb5e000ec15265fd444c243e28594035c7d376c378142162bfb02",
+		"fixtures/capabilities-v2.3.fixture.json": "b8ca7e284e43aa24bb26f4e6166fd1bb1793888692d8dc67dd6ce5cdf6f90d91",
+		"fixtures/start-v4.fixture.json":          "14d3a880e82264054804db5bc01a2a9b5c29641c83d6dfb6775e06764ff88894",
 		// rdd-risk-gated S14 (A3): the feature_name enum admits
 		// start_agent_escalation and start_request_context, which capabilities
 		// v2.6 advertises for review start --escalate-item/--escalate-reason and
@@ -169,7 +169,7 @@ func TestReviewProviderArtifactV23StartContractsArePinned(t *testing.T) {
 		// verify-always-rdd-high S8: the same enum admits start_lens_selection,
 		// which capabilities v2.6 advertises for START and STATUS --lenses;
 		// the v2.3 optional count still stays exactly 15. Deliberate, not drift.
-		"schemas/capabilities-v2.3.schema.json": "c1bc328459af44233943dd7f9414cd3d9bc95079d14f4a732a8719a17cb849e4",
+		"schemas/capabilities-v2.3.schema.json": "9e5000bee30a1487a782dd6eae256253fa9e5aa2e13fbe04cd878af055688b69",
 		// rdd-risk-gated S15: the risk reason enums admit the dangerous_sink
 		// code and signal the classifier already publishes. Deliberate, not drift.
 		//
@@ -179,7 +179,7 @@ func TestReviewProviderArtifactV23StartContractsArePinned(t *testing.T) {
 		// issues #5136/#4516: the handle also admits the sealed rctx3 shape
 		// OpenCode hosts receive; rctx1/rctx2 are unchanged. Deliberate, not
 		// drift.
-		"schemas/start-v4.schema.json": "28efd5a6545cc72de2f978565af3bfe74098bcded3999f1738fe14308fcd121d",
+		"schemas/start-v4.schema.json": "898cae477d35a78e58cf54d80960c255491dde492a0d08bbb5a2e4c40fa8f280",
 	}
 	for name, expected := range want {
 		payload, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
@@ -196,7 +196,7 @@ func TestReviewProviderArtifactV23StartContractsArePinned(t *testing.T) {
 func TestReviewProviderArtifactV24IntendedUntrackedContractsArePinned(t *testing.T) {
 	root := filepath.Join("..", "..", "contracts", "review-integration", "v2")
 	want := map[string]string{
-		"schemas/capabilities-v2.4.schema.json": "fc4d55dbad6b19cc4c289e8ed94bd1839800ca2892e449640459b668e0c7b0b5",
+		"schemas/capabilities-v2.4.schema.json": "775a85d48e8a0ab07d651b425f642345adb9d5023754e358bee866e8829db836",
 		// Issue #4821: an absolute document ID restores sibling $ref resolution;
 		// the wire envelope identity remains unchanged. Deliberate, not drift.
 		//
@@ -204,8 +204,8 @@ func TestReviewProviderArtifactV24IntendedUntrackedContractsArePinned(t *testing
 		// sole implementation authority decodes (`[]string`, one repo-relative
 		// path per entry), not the changed-path objects the schema used to
 		// advertise. Deliberate, not drift.
-		"schemas/intended-untracked-selection.schema.json": "ba58b45bd641ee9ae662832cc054273b38b32cb253c2940a596bd26a3b2dc2ed",
-		"schemas/status-v6.schema.json":                    "0aa731e4d3961d678b4e51a6be0af93f2de82a4a326c3366e2fbe6a3e687236c",
+		"schemas/intended-untracked-selection.schema.json": "9b588cb8768a0249d283efffcdfdfc130b6c5baed453c7f46fc664aeecd851fe",
+		"schemas/status-v6.schema.json":                    "5353f0ccc898b48890d28a8cc0490f0e161db7e5738386f144e0c3de7cc265d4",
 	}
 	for name, expected := range want {
 		payload, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
@@ -221,15 +221,15 @@ func TestReviewProviderArtifactV24IntendedUntrackedContractsArePinned(t *testing
 
 // TestReviewProviderArtifactConformanceSchemasArePinned pins the schemas the
 // cross-lane battery conformance work first published: the delivery gate
-// result (gentle-ai.review-gate-result/v1), among others.
+// result (lsh.review-gate-result/v1), among others.
 func TestReviewProviderArtifactConformanceSchemasArePinned(t *testing.T) {
 	root := filepath.Join("..", "..", "contracts", "review-integration", "v2")
 	want := map[string]string{
-		"schemas/gate-result.schema.json": "afe5e2a030fae9949305811bcac0a6dbc8b4f28802fa61d1e31e58e895f9fcae",
+		"schemas/gate-result.schema.json": "af11e9bb9823c8a1b42f31fa560e6c92e8762467bd920257ccfd468e6d967666",
 		// issues #4223/#4226/#4453: last-event-closure publishes rejected
 		// targeted-validator evidence, terminal escalation, and complete admitted
 		// reviewer results before acknowledgement. Deliberate, not drift.
-		"schemas/last-event-closure.schema.json": "d0fa6e52fbe0cf22862ac0ab31f76996885dd9454b5dbe70eca17e7416af5d56",
+		"schemas/last-event-closure.schema.json": "2b51e0852df33466968fcdd6671cc9eebdbd8562ed4bb00210fae80df8dfee17",
 		// issue #3894: start/v4 publishes the reviewing status continuation, so
 		// transition-execution gains the start_status_execution definition it
 		// references. Deliberate, not drift.
@@ -237,7 +237,7 @@ func TestReviewProviderArtifactConformanceSchemasArePinned(t *testing.T) {
 		// repository-context row, so a foreign process cwd fails closed.
 		// issues #5136/#4516: the repository-context row also admits the
 		// sealed rctx3 shape.
-		"schemas/transition-execution.schema.json": "fcddf353a243d0e6d6553742e8c180c71a110465d9676f74b149f26b9e3cffd8",
+		"schemas/transition-execution.schema.json": "7908de50cb092454bf5068b2181826a2af26b53196e7ac133e456d03f3f87f2e",
 	}
 	for name, expected := range want {
 		payload, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
@@ -265,7 +265,7 @@ func TestReviewProviderArtifactStatusV7ContractsArePinned(t *testing.T) {
 		// issues #3299, #4170: a stale managed-asset digest now fails STATUS's
 		// own preflight, before a START is ever offered, as a typed
 		// managed_assets_outdated "stop" that carries the exact
-		// candidate-preserving `gentle-ai sync` continuation (see
+		// candidate-preserving `lsh sync` continuation (see
 		// failure.schema.json#/$defs/managed_assets_continuation). Deliberate,
 		// not drift.
 		// issue #3442: next_transition gained a third oneOf branch for the
@@ -277,8 +277,8 @@ func TestReviewProviderArtifactStatusV7ContractsArePinned(t *testing.T) {
 		//
 		// issue #4226: status/v7 documents the CompactEscalationEvidence contract
 		// on terminal escalation. Deliberate, not drift.
-		"schemas/status-v7.schema.json":         "277abd6aed05ff7358fc32374bf524c9c3d10d3760d42c68c4e8a235e2f86968",
-		"schemas/capabilities-v2.5.schema.json": "9fcdb1717a54bcd4f73d4dee1283d9ec2f27cccbb5d54804ee8b40a6ed2db553",
+		"schemas/status-v7.schema.json":         "b40b38504f0f0fed8c2ef4b143d477be6cbbe8f18fe11f534e23b1cafb167fd4",
+		"schemas/capabilities-v2.5.schema.json": "ae3db0e483dd293a15d9af0579ff8c4b3660ece57bc6e71791db5c0d454ad7fb",
 	}
 	for name, expected := range want {
 		payload, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
@@ -426,15 +426,15 @@ func TestReviewProviderArtifactSchemasAreStrictAndBound(t *testing.T) {
 		name string
 		id   string
 	}{
-		{name: "artifact-subject.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v1/schemas/artifact-subject.schema.json"},
-		{name: "admitted-result.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v1/schemas/admitted-result.schema.json"},
+		{name: "artifact-subject.schema.json", id: "https://lsh.dev/contracts/review-integration/v1/schemas/artifact-subject.schema.json"},
+		{name: "admitted-result.schema.json", id: "https://lsh.dev/contracts/review-integration/v1/schemas/admitted-result.schema.json"},
 		{name: "correction-plan-request.schema.json", id: reviewtransaction.CorrectionPlanRequestSchemaID},
-		{name: "result-artifact-v2.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v1/schemas/result-artifact-v2.schema.json"},
-		{name: "start-v2.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v1/schemas/start-v2.schema.json"},
-		{name: "status-v2.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v1/schemas/status-v2.schema.json"},
-		{name: "transition-execution.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v1/schemas/transition-execution.schema.json"},
+		{name: "result-artifact-v2.schema.json", id: "https://lsh.dev/contracts/review-integration/v1/schemas/result-artifact-v2.schema.json"},
+		{name: "start-v2.schema.json", id: "https://lsh.dev/contracts/review-integration/v1/schemas/start-v2.schema.json"},
+		{name: "status-v2.schema.json", id: "https://lsh.dev/contracts/review-integration/v1/schemas/status-v2.schema.json"},
+		{name: "transition-execution.schema.json", id: "https://lsh.dev/contracts/review-integration/v1/schemas/transition-execution.schema.json"},
 		{name: "authority-repair-assessment.schema.json", id: reviewtransaction.AuthorityRepairAssessmentSchemaID},
-		{name: "repair.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v1/schemas/repair.schema.json"},
+		{name: "repair.schema.json", id: "https://lsh.dev/contracts/review-integration/v1/schemas/repair.schema.json"},
 	}
 	documents := make(map[string]map[string]any, len(tests))
 	for _, tt := range tests {
@@ -516,8 +516,8 @@ func TestReviewProviderArtifactSchemasAreStrictAndBound(t *testing.T) {
 		name string
 		id   string
 	}{
-		{name: "artifact-subject.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v2/schemas/artifact-subject.schema.json"},
-		{name: "admitted-result.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v2/schemas/admitted-result.schema.json"},
+		{name: "artifact-subject.schema.json", id: "https://lsh.dev/contracts/review-integration/v2/schemas/artifact-subject.schema.json"},
+		{name: "admitted-result.schema.json", id: "https://lsh.dev/contracts/review-integration/v2/schemas/admitted-result.schema.json"},
 		{name: "start.schema.json", id: ReviewIntegrationStartSchemaIDV3},
 		{name: "start-v4.schema.json", id: ReviewIntegrationStartSchemaIDV4},
 		{name: "status.schema.json", id: ReviewIntegrationStatusSchemaIDV3},
@@ -534,14 +534,14 @@ func TestReviewProviderArtifactSchemasAreStrictAndBound(t *testing.T) {
 		{name: "capabilities-v2.4.schema.json", id: ReviewIntegrationCapabilitiesSchemaIDV24},
 		{name: "capabilities-v2.5.schema.json", id: ReviewIntegrationCapabilitiesSchemaIDV25},
 		{name: "capabilities-v2.6.schema.json", id: ReviewIntegrationCapabilitiesSchemaIDV26},
-		{name: "intended-untracked-selection.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v2/schemas/intended-untracked-selection.schema.json"},
+		{name: "intended-untracked-selection.schema.json", id: "https://lsh.dev/contracts/review-integration/v2/schemas/intended-untracked-selection.schema.json"},
 		{name: "consent.schema.json", id: ReviewIntegrationConsentSchemaIDV2},
 		{name: "consent-v3.schema.json", id: ReviewIntegrationConsentSchemaIDV3},
 		{name: "failure.schema.json", id: ReviewIntegrationFailureSchemaIDV2},
 		{name: "operation.schema.json", id: ReviewIntegrationOperationSchemaIDV2},
 		{name: "repair.schema.json", id: ReviewIntegrationRepairSchemaIDV2},
-		{name: "gate-result.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v2/schemas/gate-result.schema.json"},
-		{name: "last-event-closure.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v2/schemas/last-event-closure.schema.json"},
+		{name: "gate-result.schema.json", id: "https://lsh.dev/contracts/review-integration/v2/schemas/gate-result.schema.json"},
+		{name: "last-event-closure.schema.json", id: "https://lsh.dev/contracts/review-integration/v2/schemas/last-event-closure.schema.json"},
 	}
 	v2Documents := make(map[string]map[string]any, len(v2Schemas))
 	for _, tt := range v2Schemas {

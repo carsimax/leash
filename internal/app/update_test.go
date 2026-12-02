@@ -181,9 +181,9 @@ func envContains(values []string, needle string) bool {
 	return false
 }
 
-// TestRunUpgrade_DryRunDoesNotRestartAfterGentleAIUpgrade verifies that a dry-run
+// TestRunUpgrade_DryRunDoesNotRestartAfterLshUpgrade verifies that a dry-run
 // upgrade prints no restart-guidance message (no actual upgrade occurred).
-func TestRunUpgrade_DryRunDoesNotRestartAfterGentleAIUpgrade(t *testing.T) {
+func TestRunUpgrade_DryRunDoesNotRestartAfterLshUpgrade(t *testing.T) {
 	origCheckFiltered := updateCheckFiltered
 	origUpgradeExecuteWithOptions := upgradeExecuteWithOptions
 	t.Cleanup(func() {
@@ -192,10 +192,10 @@ func TestRunUpgrade_DryRunDoesNotRestartAfterGentleAIUpgrade(t *testing.T) {
 	})
 
 	updateCheckFiltered = func(context.Context, string, system.PlatformProfile, []string) []update.UpdateResult {
-		return []update.UpdateResult{{Tool: update.ToolInfo{Name: "gentle-ai"}, Status: update.UpdateAvailable}}
+		return []update.UpdateResult{{Tool: update.ToolInfo{Name: "lsh"}, Status: update.UpdateAvailable}}
 	}
 	upgradeExecuteWithOptions = func(context.Context, []update.UpdateResult, system.PlatformProfile, string, bool, upgrade.ExecuteOptions) upgrade.UpgradeReport {
-		return upgrade.UpgradeReport{DryRun: true, Results: []upgrade.ToolUpgradeResult{{ToolName: "gentle-ai", NewVersion: "1.36.2", Status: upgrade.UpgradeSucceeded}}}
+		return upgrade.UpgradeReport{DryRun: true, Results: []upgrade.ToolUpgradeResult{{ToolName: "lsh", NewVersion: "1.36.2", Status: upgrade.UpgradeSucceeded}}}
 	}
 
 	var buf bytes.Buffer
@@ -218,11 +218,11 @@ func TestTUIUpgrade_DoesNotRestartBeforeModelCanRenderReport(t *testing.T) {
 	})
 
 	upgradeExecute = func(context.Context, []update.UpdateResult, system.PlatformProfile, string, bool, ...io.Writer) upgrade.UpgradeReport {
-		return upgrade.UpgradeReport{Results: []upgrade.ToolUpgradeResult{{ToolName: "gentle-ai", NewVersion: "1.36.2", Status: upgrade.UpgradeSucceeded}}}
+		return upgrade.UpgradeReport{Results: []upgrade.ToolUpgradeResult{{ToolName: "lsh", NewVersion: "1.36.2", Status: upgrade.UpgradeSucceeded}}}
 	}
 
 	report := tuiUpgrade(system.PlatformProfile{OS: "darwin"}, os.TempDir())(context.Background(), nil)
-	if len(report.Results) != 1 || report.Results[0].ToolName != "gentle-ai" {
+	if len(report.Results) != 1 || report.Results[0].ToolName != "lsh" {
 		t.Fatalf("tuiUpgrade() report = %#v", report)
 	}
 }
@@ -245,7 +245,7 @@ func TestRunUpgrade_ForwardsParsedArgsOnceWithoutReparsing(t *testing.T) {
 	updateCheckFiltered = func(_ context.Context, _ string, _ system.PlatformProfile, filters []string) []update.UpdateResult {
 		checkCalls++
 		checkFilters = filters
-		return []update.UpdateResult{{Tool: update.ToolInfo{Name: "gentle-ai"}, Status: update.UpToDate}}
+		return []update.UpdateResult{{Tool: update.ToolInfo{Name: "lsh"}, Status: update.UpToDate}}
 	}
 
 	var execDryRun, execSkipBackup bool
@@ -293,10 +293,10 @@ func TestRunUpgrade_DryRunDoesNotPrintDoctorAdvisory(t *testing.T) {
 	})
 
 	updateCheckFiltered = func(context.Context, string, system.PlatformProfile, []string) []update.UpdateResult {
-		return []update.UpdateResult{{Tool: update.ToolInfo{Name: "gentle-ai"}, Status: update.UpdateAvailable}}
+		return []update.UpdateResult{{Tool: update.ToolInfo{Name: "lsh"}, Status: update.UpdateAvailable}}
 	}
 	upgradeExecuteWithOptions = func(context.Context, []update.UpdateResult, system.PlatformProfile, string, bool, upgrade.ExecuteOptions) upgrade.UpgradeReport {
-		return upgrade.UpgradeReport{DryRun: true, Results: []upgrade.ToolUpgradeResult{{ToolName: "gentle-ai", NewVersion: "1.36.2", Status: upgrade.UpgradeSucceeded}}}
+		return upgrade.UpgradeReport{DryRun: true, Results: []upgrade.ToolUpgradeResult{{ToolName: "lsh", NewVersion: "1.36.2", Status: upgrade.UpgradeSucceeded}}}
 	}
 
 	var buf bytes.Buffer
@@ -304,15 +304,15 @@ func TestRunUpgrade_DryRunDoesNotPrintDoctorAdvisory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runUpgrade() error = %v", err)
 	}
-	if strings.Contains(buf.String(), "gentle-ai doctor") {
-		t.Fatalf("dry-run output must NOT mention 'gentle-ai doctor' advisory:\n%s", buf.String())
+	if strings.Contains(buf.String(), "lsh doctor") {
+		t.Fatalf("dry-run output must NOT mention 'lsh doctor' advisory:\n%s", buf.String())
 	}
 }
 
-// TestRunUpgrade_NonGentleAIUpgradeDoesNotPrintDoctorAdvisory verifies that
-// upgrading a tool other than gentle-ai (e.g. engram, gga) does NOT trigger
-// the doctor advisory. The advisory is gated on gentle-ai specifically.
-func TestRunUpgrade_NonGentleAIUpgradeDoesNotPrintDoctorAdvisory(t *testing.T) {
+// TestRunUpgrade_NonLshUpgradeDoesNotPrintDoctorAdvisory verifies that
+// upgrading a tool other than lsh (e.g. engram, gga) does NOT trigger
+// the doctor advisory. The advisory is gated on lsh specifically.
+func TestRunUpgrade_NonLshUpgradeDoesNotPrintDoctorAdvisory(t *testing.T) {
 	origCheckFiltered := updateCheckFiltered
 	origUpgradeExecuteWithOptions := upgradeExecuteWithOptions
 	t.Cleanup(func() {
@@ -343,23 +343,23 @@ func TestRunUpgrade_NonGentleAIUpgradeDoesNotPrintDoctorAdvisory(t *testing.T) {
 		t.Fatalf("runUpgrade() error = %v", err)
 	}
 	if strings.Contains(buf.String(), "ecosystem health after upgrade") {
-		t.Fatalf("non-gentle-ai upgrade must NOT print post-upgrade doctor advisory:\n%s", buf.String())
+		t.Fatalf("non-lsh upgrade must NOT print post-upgrade doctor advisory:\n%s", buf.String())
 	}
 }
 
-// gentle-ai is a fork build updated by hand: `upgrade gentle-ai` goes through the
+// lsh is a fork build updated by hand: `upgrade lsh` goes through the
 // real check and executor, attempts nothing, and prints the manual hint.
-func TestRunUpgradeGentleAIIsManualOnly(t *testing.T) {
+func TestRunUpgradeLshIsManualOnly(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 
 	var buf bytes.Buffer
-	err := runUpgrade(context.Background(), upgradeArgs{toolFilter: []string{"gentle-ai"}, dryRun: true}, system.DetectionResult{System: system.SystemInfo{Profile: system.PlatformProfile{OS: "linux", Supported: true}}}, &buf)
+	err := runUpgrade(context.Background(), upgradeArgs{toolFilter: []string{"lsh"}, dryRun: true}, system.DetectionResult{System: system.SystemInfo{Profile: system.PlatformProfile{OS: "linux", Supported: true}}}, &buf)
 	if err != nil {
 		t.Fatalf("runUpgrade() error = %v", err)
 	}
-	if !strings.Contains(buf.String(), "git pull && go build -o gentle-ai ./cmd/gentle-ai") {
+	if !strings.Contains(buf.String(), "git pull && go build -o lsh ./cmd/lsh") {
 		t.Fatalf("runUpgrade() output missing manual hint:\n%s", buf.String())
 	}
 }

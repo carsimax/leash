@@ -8,7 +8,7 @@ Use non-interactive mode for CI, scripts, or reproducible local setup.
 ## Command
 
 ```bash
-go run ./cmd/gentle-ai install [flags]
+go run ./cmd/lsh install [flags]
 ```
 
 ## Supported flags
@@ -20,20 +20,20 @@ go run ./cmd/gentle-ai install [flags]
 - `--channel`: `stable` (default), `beta`, or `nightly` (alias for `beta`).
 - `--dry-run`: render plan without executing.
 
-`gentle-ai sync` accepts the same `--scope` and background-subagent flags and env vars. See [Usage](usage.md#cli-flags-sync).
+`lsh sync` accepts the same `--scope` and background-subagent flags and env vars. See [Usage](usage.md#cli-flags-sync).
 
 ## Environment variables
 
 | Variable | Values | Description |
 |----------|--------|-------------|
-| `GENTLE_AI_INSTALL_SCOPE` | `global` \| `workspace` | Sets the install scope without a flag. Useful in CI. Equivalent to `--scope`. Default: `global`. |
-| `GENTLE_AI_CHANNEL` | `stable` \| `beta` \| `nightly` | Equivalent to `--channel`. Default: `stable`. |
+| `LSH_INSTALL_SCOPE` | `global` \| `workspace` | Sets the install scope without a flag. Useful in CI. Equivalent to `--scope`. Default: `global`. |
+| `LSH_CHANNEL` | `stable` \| `beta` \| `nightly` | Equivalent to `--channel`. Default: `stable`. |
 
 `workspace` scope is not Claude-only: it applies to the selected agents' agent-scoped files such as system prompts, skills, agent guidance, and persona files. Global-only integrations, like package installs or agent settings that must live in the tool's global config, remain global.
 
 ## Platform behavior
 
-gentle-ai supports macOS only; the installer refuses to run on any other OS. It drives no package manager on macOS (hints only), and the example Claude Code install command is `npm install -g @anthropic-ai/claude-code`.
+lsh supports macOS only; the installer refuses to run on any other OS. It drives no package manager on macOS (hints only), and the example Claude Code install command is `npm install -g @anthropic-ai/claude-code`.
 
 The `--dry-run` output includes a `Platform decision` line showing `os` and `status`.
 
@@ -42,7 +42,7 @@ The `--dry-run` output includes a `Platform decision` line showing `os` and `sta
 macOS (or any supported platform — same flags, platform is auto-detected):
 
 ```bash
-go run ./cmd/gentle-ai install \
+go run ./cmd/lsh install \
   --agent claude-code \
   --component engram,skills \
   --skill go-testing \

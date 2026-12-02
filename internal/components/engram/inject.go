@@ -119,7 +119,7 @@ func injectWithOptions(configHomeDir, promptDir string, adapter agents.Adapter, 
 			break
 		}
 		// Engram v1.10.3+ writes an absolute path for the command field when
-		// `engram setup <agent>` is invoked. gentle-ai's Inject() runs after
+		// `engram setup <agent>` is invoked. lsh's Inject() runs after
 		// engram setup, so we must preserve any absolute command path already
 		// present instead of silently overwriting it with the relative "engram".
 		// See: https://github.com/Gentleman-Programming/gentle-ai/issues (engram absolute path regression)
@@ -182,7 +182,7 @@ func injectWithOptions(configHomeDir, promptDir string, adapter agents.Adapter, 
 func injectClaudeUserConfig(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
 	// The plugin and direct MCP entry expose the same Engram tools. When the
 	// plugin is enabled, suppress direct registration without deleting any
-	// existing entry: matching config shape is not proof that gentle-ai owns it.
+	// existing entry: matching config shape is not proof that lsh owns it.
 	if claudeEngramPluginEnabled(homeDir) {
 		return InjectionResult{}, nil
 	}
@@ -337,7 +337,7 @@ func executableFromCommandValue(command any) (string, bool) {
 // Code).
 //
 // Engram v1.10.3+ writes an absolute command path when `engram setup` is run.
-// gentle-ai runs Inject() after setup, so we must not overwrite that absolute
+// lsh runs Inject() after setup, so we must not overwrite that absolute
 // path with the relative "engram" string from defaultEngramServerJSON.
 //
 // Logic:

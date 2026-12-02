@@ -14,7 +14,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pathquote"
 )
 
-const CompactReclaimRecordSchema = "gentle-ai.review-reclaim-record/v1"
+const CompactReclaimRecordSchema = "lsh.review-reclaim-record/v1"
 
 const (
 	CompactReclaimPrepared  = "prepared"
@@ -175,9 +175,9 @@ func compactReclaimAuthorityRefusal(ctx context.Context, repo, lineageID, artifa
 	refused := fmt.Sprintf("review reclaim refused: store entry %q holds authoritative artifact %q, and reclaim only quarantines entries that never held authority.", lineageID, artifact)
 	eligibility, err := InspectCompactPristineAbandonment(ctx, repo, lineageID)
 	if err != nil || !eligibility.Eligible {
-		return fmt.Errorf("%s Capture the complete machine-readable diagnosis with `gentle-ai review inspect-authority --cwd %s` and escalate that report", refused, pathquote.Quote(repo))
+		return fmt.Errorf("%s Capture the complete machine-readable diagnosis with `lsh review inspect-authority --cwd %s` and escalate that report", refused, pathquote.Quote(repo))
 	}
-	return fmt.Errorf("%s `gentle-ai review abandon` declares it lost and quarantines it whole: %s", refused, compactAbandonCommandText(repo, lineageID, eligibility))
+	return fmt.Errorf("%s `lsh review abandon` declares it lost and quarantines it whole: %s", refused, compactAbandonCommandText(repo, lineageID, eligibility))
 }
 
 // quarantineCompactStoreEntry runs the shared two-phase audited move for one
@@ -252,11 +252,11 @@ func quarantineCompactStoreEntry(ctx context.Context, base, dir string, record C
 // before a quarantine operation can create, inspect, or rename inside them.
 func ensureCanonicalReviewQuarantineRoot(base, quarantineRoot string) error {
 	commonDir := filepath.Dir(filepath.Dir(base))
-	if filepath.Clean(base) != filepath.Join(commonDir, "gentle-ai", "review-transactions") ||
+	if filepath.Clean(base) != filepath.Join(commonDir, "lsh", "review-transactions") ||
 		filepath.Clean(quarantineRoot) != filepath.Join(base, "quarantine") {
 		return errors.New("review quarantine refused noncanonical authority root")
 	}
-	for _, component := range []string{"gentle-ai", "review-transactions", "quarantine"} {
+	for _, component := range []string{"lsh", "review-transactions", "quarantine"} {
 		path := filepath.Join(commonDir, component)
 		if component == "review-transactions" {
 			path = base
@@ -295,7 +295,7 @@ func persistCompactReclaimRecord(record CompactReclaimRecord) error {
 
 // AuthorityDispositionClosureManifestSchema identifies
 // AuthorityDispositionClosureManifest's shape.
-const AuthorityDispositionClosureManifestSchema = "gentle-ai.review-authority-disposition-closure-manifest/v1"
+const AuthorityDispositionClosureManifestSchema = "lsh.review-authority-disposition-closure-manifest/v1"
 
 // AuthorityDispositionClosureManifest is Wave 6's forensic-only record of an
 // N-node closure disposition (design decision D5): written once, inside the

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gentle-ai.dev/contracts/review-integration/v1/schemas/capabilities-v1.4.schema.json",
-  "title": "Gentle AI review integration capabilities protocol 1.4",
+  "$id": "https://lsh.dev/contracts/review-integration/v1/schemas/capabilities-v1.4.schema.json",
+  "title": "lsh review integration capabilities protocol 1.4",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -20,10 +20,10 @@
   ],
   "properties": {
     "schema": {
-      "const": "gentle-ai.review-integration.capabilities/v1.4"
+      "const": "lsh.review-integration.capabilities/v1.4"
     },
     "contract": {
-      "const": "gentle-ai.review-integration/v1"
+      "const": "lsh.review-integration/v1"
     },
     "protocol": {
       "type": "object",
@@ -51,7 +51,7 @@
       ],
       "properties": {
         "name": {
-          "const": "gentle-ai"
+          "const": "lsh"
         },
         "version": {
           "type": "string",
@@ -179,26 +179,26 @@
       "uniqueItems": true,
       "items": {
         "enum": [
-          "gentle-ai.review-admitted-result/v1",
-          "gentle-ai.review-artifact-subject/v1",
-          "gentle-ai.review-authority-repair-assessment/v1",
-          "gentle-ai.review-authority-status/v1",
-          "gentle-ai.review-gate-request/v1",
-          "gentle-ai.review-integration.capabilities/v1.4",
-          "gentle-ai.review-integration.failure/v1",
-          "gentle-ai.review-final-verification-incident/v1",
-          "gentle-ai.review-integration.operation/v1",
-          "gentle-ai.review-integration.projection/v1",
-          "gentle-ai.review-integration.repair/v1",
-          "gentle-ai.review-integration.start/v2",
-          "gentle-ai.review-integration.status/v2",
-          "gentle-ai.review-receipt/v1",
-          "gentle-ai.review-receipt/v2",
-          "gentle-ai.review-result-artifact/v2",
-          "gentle-ai.review-targeted-validation-request/v1",
-          "https://gentle-ai.dev/schema/review/refuter/v1",
-          "https://gentle-ai.dev/schema/review/reviewer/v1",
-          "https://gentle-ai.dev/schema/review/validator/v1"
+          "lsh.review-admitted-result/v1",
+          "lsh.review-artifact-subject/v1",
+          "lsh.review-authority-repair-assessment/v1",
+          "lsh.review-authority-status/v1",
+          "lsh.review-gate-request/v1",
+          "lsh.review-integration.capabilities/v1.4",
+          "lsh.review-integration.failure/v1",
+          "lsh.review-final-verification-incident/v1",
+          "lsh.review-integration.operation/v1",
+          "lsh.review-integration.projection/v1",
+          "lsh.review-integration.repair/v1",
+          "lsh.review-integration.start/v2",
+          "lsh.review-integration.status/v2",
+          "lsh.review-receipt/v1",
+          "lsh.review-receipt/v2",
+          "lsh.review-result-artifact/v2",
+          "lsh.review-targeted-validation-request/v1",
+          "https://lsh.dev/schema/review/refuter/v1",
+          "https://lsh.dev/schema/review/reviewer/v1",
+          "https://lsh.dev/schema/review/validator/v1"
         ]
       }
     },
@@ -381,7 +381,7 @@
       ],
       "properties": {
         "command": {
-          "const": "gentle-ai review status --cwd <repo> --contract gentle-ai.review-integration/v1 --next-transition"
+          "const": "lsh review status --cwd <repo> --contract lsh.review-integration/v1 --next-transition"
         },
         "target_selector_variants": {
           "type": "array",

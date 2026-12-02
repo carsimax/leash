@@ -28,7 +28,7 @@ func Inject(homeDir string, adapter agents.Adapter, persona model.PersonaID) (In
 	return injectInternal(homeDir, adapter, persona)
 }
 
-// InjectForSync regenerates the persona assets that `gentle-ai sync` manages;
+// InjectForSync regenerates the persona assets that `lsh sync` manages;
 // it is the same write as Inject.
 func InjectForSync(homeDir string, adapter agents.Adapter, persona model.PersonaID) (InjectionResult, error) {
 	return injectInternal(homeDir, adapter, persona)

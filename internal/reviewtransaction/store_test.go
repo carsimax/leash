@@ -178,8 +178,8 @@ func TestCancelledCompactStartDoesNotCreateLockInode(t *testing.T) {
 }
 
 func TestStoreLockIsReleasedWhenOwnerProcessExits(t *testing.T) {
-	if os.Getenv("GENTLE_AI_LOCK_EXIT_HELPER") == "1" {
-		lock, err := acquireStoreLock(os.Getenv("GENTLE_AI_LOCK_EXIT_PATH"))
+	if os.Getenv("LSH_LOCK_EXIT_HELPER") == "1" {
+		lock, err := acquireStoreLock(os.Getenv("LSH_LOCK_EXIT_PATH"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -188,7 +188,7 @@ func TestStoreLockIsReleasedWhenOwnerProcessExits(t *testing.T) {
 	}
 	path := filepath.Join(canonicalTempDir(t), "review-store", "LOCK")
 	command := exec.Command(os.Args[0], "-test.run=^TestStoreLockIsReleasedWhenOwnerProcessExits$")
-	command.Env = append(os.Environ(), "GENTLE_AI_LOCK_EXIT_HELPER=1", "GENTLE_AI_LOCK_EXIT_PATH="+path)
+	command.Env = append(os.Environ(), "LSH_LOCK_EXIT_HELPER=1", "LSH_LOCK_EXIT_PATH="+path)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("lock owner helper: %v\n%s", err, output)
 	}
@@ -298,7 +298,7 @@ func TestRepositoryIdentityIgnoresHostileGitSelectionEnvironment(t *testing.T) {
 		t.Fatalf("CompactAuthoritativeStore() under hostile Git environment error = %v", err)
 	}
 	wantCommonDir := strings.TrimSpace(gitSnapshotWithoutLocalEnv(t, repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-	wantStore := filepath.Join(wantCommonDir, "gentle-ai", "review-transactions", "v2", "hostile-env-lineage")
+	wantStore := filepath.Join(wantCommonDir, "lsh", "review-transactions", "v2", "hostile-env-lineage")
 	if store.Dir != wantStore {
 		t.Fatalf("authoritative store = %q, want %q", store.Dir, wantStore)
 	}
@@ -314,7 +314,7 @@ func TestCompactAuthoritativeStorePreservesLinkedWorktreeCommonDirectory(t *test
 		t.Fatalf("CompactAuthoritativeStore(linked worktree) error = %v", err)
 	}
 	wantCommonDir := strings.TrimSpace(gitSnapshotWithoutLocalEnv(t, repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-	want := filepath.Join(wantCommonDir, "gentle-ai", "review-transactions", "v2", "worktree-lineage")
+	want := filepath.Join(wantCommonDir, "lsh", "review-transactions", "v2", "worktree-lineage")
 	if store.Dir != want {
 		t.Fatalf("linked-worktree store = %q, want common store %q", store.Dir, want)
 	}
@@ -327,7 +327,7 @@ func TestCompactAuthoritativeStoreUsesRepositoryCommonDirectoryAndCanonicalLinea
 		t.Fatalf("CompactAuthoritativeStore() error = %v", err)
 	}
 	commonDir := strings.TrimSpace(gitSnapshot(t, repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-	want := filepath.Join(commonDir, "gentle-ai", "review-transactions", "v2", "trusted-lineage-1")
+	want := filepath.Join(commonDir, "lsh", "review-transactions", "v2", "trusted-lineage-1")
 	if store.Dir != want {
 		t.Fatalf("authoritative store = %q, want %q", store.Dir, want)
 	}

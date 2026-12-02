@@ -57,7 +57,7 @@ func TestReviewModePrivateGlobalPrevalidation(t *testing.T) {
 				var output bytes.Buffer
 				if err := RunReviewMode(args, &output); err == nil {
 					t.Fatalf("unsupported combination accepted: %v", args)
-				} else if (suffix[0] == "--scope" || strings.HasPrefix(suffix[0], "--expected-revision")) && !strings.Contains(err.Error(), "gentle-ai review mode help") {
+				} else if (suffix[0] == "--scope" || strings.HasPrefix(suffix[0], "--expected-revision")) && !strings.Contains(err.Error(), "lsh review mode help") {
 					t.Fatalf("refusal missing runnable help: %v", err)
 				}
 				if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {

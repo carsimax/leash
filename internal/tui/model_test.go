@@ -566,14 +566,14 @@ func TestClaudeModelPickerConfirmStoresDefaultAssignments(t *testing.T) {
 	if state.Screen != ScreenClaudeModelPicker {
 		t.Fatalf("screen = %v, want %v", state.Screen, ScreenClaudeModelPicker)
 	}
-	if got := state.Selection.ClaudeModelAssignments["odd-explorer"]; got != model.ClaudeModelHaiku {
-		t.Fatalf("odd-explorer = %q, want %q", got, model.ClaudeModelHaiku)
+	if got := state.Selection.ClaudeModelAssignments["lsh-explore"]; got != model.ClaudeModelHaiku {
+		t.Fatalf("lsh-explore = %q, want %q", got, model.ClaudeModelHaiku)
 	}
 	if got := state.Selection.ClaudeModelAssignments["default"]; got != model.ClaudeModelSonnet {
 		t.Fatalf("default = %q, want %q", got, model.ClaudeModelSonnet)
 	}
-	if got := state.Selection.ClaudeModelAssignments["odd-worker"]; got != model.ClaudeModelSonnet {
-		t.Fatalf("odd-worker = %q, want %q", got, model.ClaudeModelSonnet)
+	if got := state.Selection.ClaudeModelAssignments["lsh-work"]; got != model.ClaudeModelSonnet {
+		t.Fatalf("lsh-work = %q, want %q", got, model.ClaudeModelSonnet)
 	}
 	if _, exists := state.Selection.ClaudeModelAssignments["sdd-archive"]; exists {
 		t.Fatal("default assignments introduced retired SDD role")
@@ -1181,7 +1181,7 @@ func TestStartUninstall_FullRemoveRemovesBinary(t *testing.T) {
 		return componentuninstall.Result{}, nil
 	}
 
-	restoreExec := setOSExecutableForTest("/tmp/gentle-ai", nil)
+	restoreExec := setOSExecutableForTest("/tmp/lsh", nil)
 	defer restoreExec()
 
 	removedPath := ""
@@ -1195,8 +1195,8 @@ func TestStartUninstall_FullRemoveRemovesBinary(t *testing.T) {
 	if msg.Err != nil {
 		t.Fatalf("UninstallDoneMsg.Err = %v, want nil", msg.Err)
 	}
-	if removedPath != "/tmp/gentle-ai" {
-		t.Fatalf("os.Remove path = %q, want %q", removedPath, "/tmp/gentle-ai")
+	if removedPath != "/tmp/lsh" {
+		t.Fatalf("os.Remove path = %q, want %q", removedPath, "/tmp/lsh")
 	}
 }
 
@@ -2394,10 +2394,10 @@ func executeUpgradeSyncSequence(t *testing.T, m Model) []tea.Msg {
 	return msgs
 }
 
-// TestStartUpgradeSync_DoesNotSetPendingSyncWhenGentleAINotUpgraded verifies
-// that when gentle-ai was NOT upgraded (e.g. only engram was upgraded), the
+// TestStartUpgradeSync_DoesNotSetPendingSyncWhenLshNotUpgraded verifies
+// that when lsh was NOT upgraded (e.g. only engram was upgraded), the
 // syncCmd branch does NOT set PendingSync, and sync proceeds normally via SyncFn.
-func TestStartUpgradeSync_DoesNotSetPendingSyncWhenGentleAINotUpgraded(t *testing.T) {
+func TestStartUpgradeSync_DoesNotSetPendingSyncWhenLshNotUpgraded(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -2406,7 +2406,7 @@ func TestStartUpgradeSync_DoesNotSetPendingSyncWhenGentleAINotUpgraded(t *testin
 	m.Screen = ScreenUpgradeSync
 	m.OperationRunning = true
 
-	// UpgradeFn reports only engram upgraded, not gentle-ai.
+	// UpgradeFn reports only engram upgraded, not lsh.
 	m.UpgradeFn = func(_ context.Context, _ []update.UpdateResult) upgrade.UpgradeReport {
 		return upgrade.UpgradeReport{
 			Results: []upgrade.ToolUpgradeResult{
@@ -2425,10 +2425,10 @@ func TestStartUpgradeSync_DoesNotSetPendingSyncWhenGentleAINotUpgraded(t *testin
 
 	// SyncFn must have been called (not the deferred-PendingSync path).
 	if !syncCalled {
-		t.Errorf("SyncFn was not called — expected normal sync when gentle-ai was not upgraded")
+		t.Errorf("SyncFn was not called — expected normal sync when lsh was not upgraded")
 	}
 
-	// PendingSync must NOT be set when gentle-ai was not upgraded.
+	// PendingSync must NOT be set when lsh was not upgraded.
 	// state.json may not exist at all if nothing wrote it; that is expected and
 	// means PendingSync was never set (correct). Any other read error is
 	// unexpected and should fail the test loudly.
@@ -2439,7 +2439,7 @@ func TestStartUpgradeSync_DoesNotSetPendingSyncWhenGentleAINotUpgraded(t *testin
 		}
 		// File absent → PendingSync was never set — correct.
 	} else if s.PendingSync {
-		t.Errorf("PendingSync = true after non-gentle-ai upgrade, want false")
+		t.Errorf("PendingSync = true after non-lsh upgrade, want false")
 	}
 
 	// Verify SyncDoneMsg arrived.
@@ -2575,7 +2575,7 @@ func TestWelcomeView_MinimumResizePreservesNonzeroCursor(t *testing.T) {
 // makeUpdateResult returns a minimal UpdateResult with the given status and release URL.
 func makeUpdateResult(status update.UpdateStatus, releaseURL string) update.UpdateResult {
 	return update.UpdateResult{
-		Tool:             update.ToolInfo{Name: "gentle-ai"},
+		Tool:             update.ToolInfo{Name: "lsh"},
 		Status:           status,
 		InstalledVersion: "1.0.0",
 		LatestVersion:    "2.0.0",
@@ -3321,7 +3321,7 @@ func TestGoBackSkipsRetiredModelPicker(t *testing.T) {
 
 func setNoAnimationEnv(t *testing.T, value *string) {
 	t.Helper()
-	const name = "GENTLE_AI_NO_ANIMATION"
+	const name = "LSH_NO_ANIMATION"
 	previous, wasSet := os.LookupEnv(name)
 	t.Cleanup(func() {
 		if wasSet {

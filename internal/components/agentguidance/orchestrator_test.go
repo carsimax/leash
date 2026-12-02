@@ -12,10 +12,10 @@ import (
 )
 
 const (
-	orchestratorOpenMarker       = "<!-- gentle-ai:" + OrchestratorSectionID + " -->"
-	orchestratorCloseMarker      = "<!-- /gentle-ai:" + OrchestratorSectionID + " -->"
-	legacyOrchestratorOpenMarker = "<!-- gentle-ai:sdd-orchestrator -->"
-	routingOpenMarkerForTest     = "<!-- gentle-ai:" + RoutingSectionID + " -->"
+	orchestratorOpenMarker       = "<!-- lsh:" + OrchestratorSectionID + " -->"
+	orchestratorCloseMarker      = "<!-- /lsh:" + OrchestratorSectionID + " -->"
+	legacyOrchestratorOpenMarker = "<!-- lsh:sdd-orchestrator -->"
+	routingOpenMarkerForTest     = "<!-- lsh:" + RoutingSectionID + " -->"
 )
 
 // orchestratorRuntimes lists every agent whose installed prompt carries the
@@ -107,7 +107,7 @@ func TestInjectRoutingInstallsOrchestratorForEveryRuntime(t *testing.T) {
 			if strings.Index(prompt, orchestratorOpenMarker) > strings.Index(prompt, routingOpenMarkerForTest) {
 				t.Fatal("orchestrator block must precede the routing block it points to")
 			}
-			if strings.Contains(prompt, "{{GENTLE_AI_") {
+			if strings.Contains(prompt, "{{LSH_") {
 				t.Fatalf("installed prompt carries an unresolved placeholder:\n%s", prompt)
 			}
 
@@ -136,7 +136,7 @@ func TestInjectRoutingInstallsOrchestratorForEveryRuntime(t *testing.T) {
 				wantReview = 1
 			}
 			for _, heading := range []string{
-				"Gentle AI Provider Defect Handoff",
+				"lsh Provider Defect Handoff",
 				"Receipt-driven development is user-owned",
 				"Native Compact Review Orchestration",
 			} {

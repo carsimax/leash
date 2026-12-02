@@ -1,8 +1,8 @@
 // Package organicruntime_test proves the journeys a configured agent actually
-// performs once Gentle AI stopped owning implementation: the agent implements
-// organically, and Gentle AI's authority begins only after a candidate exists.
+// performs once lsh stopped owning implementation: the agent implements
+// organically, and lsh's authority begins only after a candidate exists.
 //
-// Every assertion here is driven through the real gentle-ai binary and the real
+// Every assertion here is driven through the real lsh binary and the real
 // `review` command surface against real Git repositories and a real bare remote.
 // There is no runtime fixture, no TLS control plane, and no bearer session: the
 // retired control plane cannot be proven, only the shipped product can.
@@ -32,17 +32,17 @@ import (
 // never escalates its own route. Re-executing the compiled test binary keeps
 // that real without adding a language runtime dependency to the suite.
 const (
-	organicActorRoleEnvironment                     = "GENTLE_AI_ORGANIC_ACTOR_ROLE"
-	organicActorRepoEnvironment                     = "GENTLE_AI_ORGANIC_ACTOR_REPO"
-	organicActorPathEnvironment                     = "GENTLE_AI_ORGANIC_ACTOR_PATH"
-	organicActorBodyEnvironment                     = "GENTLE_AI_ORGANIC_ACTOR_BODY"
-	organicActorMessageEnvironment                  = "GENTLE_AI_ORGANIC_ACTOR_MESSAGE"
-	organicActorBinaryEnvironment                   = "GENTLE_AI_ORGANIC_ACTOR_BINARY"
-	organicTestBinaryEnvironment                    = "GENTLE_AI_ORGANIC_TEST_BINARY"
-	organicProviderCaptureFakeAgentEnvironment      = "GENTLE_AI_ORGANIC_PROVIDER_CAPTURE_FAKE_AGENT"
-	organicProviderCaptureFakePayloadEnvironment    = "GENTLE_AI_ORGANIC_PROVIDER_CAPTURE_FAKE_PAYLOAD"
-	organicProviderCaptureFakeFailureEnvironment    = "GENTLE_AI_ORGANIC_PROVIDER_CAPTURE_FAKE_FAILURE"
-	organicProviderCaptureFakeInvocationEnvironment = "GENTLE_AI_ORGANIC_PROVIDER_CAPTURE_FAKE_INVOCATION"
+	organicActorRoleEnvironment                     = "LSH_ORGANIC_ACTOR_ROLE"
+	organicActorRepoEnvironment                     = "LSH_ORGANIC_ACTOR_REPO"
+	organicActorPathEnvironment                     = "LSH_ORGANIC_ACTOR_PATH"
+	organicActorBodyEnvironment                     = "LSH_ORGANIC_ACTOR_BODY"
+	organicActorMessageEnvironment                  = "LSH_ORGANIC_ACTOR_MESSAGE"
+	organicActorBinaryEnvironment                   = "LSH_ORGANIC_ACTOR_BINARY"
+	organicTestBinaryEnvironment                    = "LSH_ORGANIC_TEST_BINARY"
+	organicProviderCaptureFakeAgentEnvironment      = "LSH_ORGANIC_PROVIDER_CAPTURE_FAKE_AGENT"
+	organicProviderCaptureFakePayloadEnvironment    = "LSH_ORGANIC_PROVIDER_CAPTURE_FAKE_PAYLOAD"
+	organicProviderCaptureFakeFailureEnvironment    = "LSH_ORGANIC_PROVIDER_CAPTURE_FAKE_FAILURE"
+	organicProviderCaptureFakeInvocationEnvironment = "LSH_ORGANIC_PROVIDER_CAPTURE_FAKE_INVOCATION"
 
 	organicActorRoleDirect    = "direct"
 	organicActorRoleDelegated = "delegated"
@@ -63,8 +63,8 @@ const (
 	organicStateValidating         = "validating"
 	organicStateCorrectionRequired = "correction_required"
 
-	organicGateSchema = "gentle-ai.review-gate-result/v1"
-	organicModeSchema = "gentle-ai.review-mode/v1"
+	organicGateSchema = "lsh.review-gate-result/v1"
+	organicModeSchema = "lsh.review-mode/v1"
 
 	organicGateAllow = "allow"
 	organicModeOff   = "off"
@@ -170,7 +170,7 @@ func runOrganicActor(role string) int {
 func assertOrganicDelegatedWorkerStaysInRoute(repo string) error {
 	binary := os.Getenv(organicActorBinaryEnvironment)
 	if binary == "" {
-		return errors.New("delegated actor has no gentle-ai binary to observe authority with")
+		return errors.New("delegated actor has no lsh binary to observe authority with")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), organicLocalTimeout)
 	defer cancel()
@@ -241,7 +241,7 @@ func TestOrganicDirectoryIdentityAcceptsCanonicalAliases(t *testing.T) {
 	}
 }
 
-const organicReviewBindingPrefix = "GENTLE_AI_REVIEW_BINDING "
+const organicReviewBindingPrefix = "LSH_REVIEW_BINDING "
 
 func TestNativeProviderCaptureResultCLIUsesCompiledAdapters(t *testing.T) {
 	for _, test := range []struct {
@@ -320,7 +320,7 @@ func organicProviderStart(t *testing.T, harness *organicHarness, lineage, agent 
 	}
 	transition := status.NextTransition.Execute
 	stdout, stderr, err := harness.gentleAllowFailure("review", "start", "--cwd", harness.repo.worktree,
-		"--contract", "gentle-ai.review-integration/v2", "--target", transition.argument("target"), "--projection", transition.argument("projection"),
+		"--contract", "lsh.review-integration/v2", "--target", transition.argument("target"), "--projection", transition.argument("projection"),
 		"--lineage", lineage, "--agent", agent, "--consent", "granted", "--focus", "reliability")
 	if err != nil {
 		t.Fatalf("provider START: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
@@ -390,7 +390,7 @@ func (execute organicProviderExecute) argument(name string) string {
 
 func organicProviderStatus(t *testing.T, harness *organicHarness, lineage, agent string) organicProviderStatusResult {
 	t.Helper()
-	payload := harness.gentle("review", "status", "--cwd", harness.repo.worktree, "--contract", "gentle-ai.review-integration/v2", "--agent", agent, "--lineage", lineage, "--next-transition", "--projection", "workspace")
+	payload := harness.gentle("review", "status", "--cwd", harness.repo.worktree, "--contract", "lsh.review-integration/v2", "--agent", agent, "--lineage", lineage, "--next-transition", "--projection", "workspace")
 	var status organicProviderStatusResult
 	if err := json.Unmarshal(payload, &status); err != nil {
 		t.Fatalf("decode provider status: %v\n%s", err, payload)
@@ -577,7 +577,7 @@ var organicRoutingGuidanceRequiredFragments = []string{
 // switch. Only RDD-capable runtimes (Claude Code) receive
 // it; every other runtime is ODD-only and must not.
 var organicRoutingGuidanceRDDFragments = []string{
-	"gentle-ai review mode enable|disable|status",
+	"lsh review mode enable|disable|status",
 	"disabled/unmanaged",
 }
 
@@ -860,7 +860,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 
 				stdout, stderr, err := harness.gentleAllowFailure(
 					"review", "start", "--cwd", harness.repo.worktree,
-					"--contract", "gentle-ai.review-integration/v2", "--target", start.argument("target"), "--projection", start.argument("projection"),
+					"--contract", "lsh.review-integration/v2", "--target", start.argument("target"), "--projection", start.argument("projection"),
 					"--lineage", lineage, "--agent", "claude-code", "--consent", "granted", "--policy", policy,
 				)
 				if err == nil {
@@ -881,7 +881,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 				if !strings.Contains(failure.Cause, "read facade review policy") {
 					t.Fatalf("policy preflight cause = %q, want wrapped policy read", failure.Cause)
 				}
-				if _, statErr := os.Stat(filepath.Join(harness.commonDir(), "gentle-ai", "defect-reports")); !os.IsNotExist(statErr) {
+				if _, statErr := os.Stat(filepath.Join(harness.commonDir(), "lsh", "defect-reports")); !os.IsNotExist(statErr) {
 					t.Fatalf("policy preflight created a defect-report entry: %v", statErr)
 				}
 			})
@@ -937,7 +937,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 		start := status.NextTransition.Execute
 		stdout, stderr, err := harness.gentleAllowFailure(
 			"review", "start", "--cwd", harness.repo.worktree,
-			"--contract", "gentle-ai.review-integration/v2", "--target", start.argument("target"), "--projection", start.argument("projection"),
+			"--contract", "lsh.review-integration/v2", "--target", start.argument("target"), "--projection", start.argument("projection"),
 			"--lineage", lineage, "--agent", "claude-code", "--consent", "granted",
 		)
 		if err != nil {
@@ -961,7 +961,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 
 		stdout, stderr, err := harness.gentleAllowFailure(
 			"review", "status", "--cwd", harness.repo.worktree,
-			"--contract", "gentle-ai.review-integration/v2", "--agent", "claude-code", "--next-transition",
+			"--contract", "lsh.review-integration/v2", "--agent", "claude-code", "--next-transition",
 		)
 		if err != nil {
 			t.Fatalf("fresh selector-free STATUS: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
@@ -979,7 +979,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 
 		stdout, stderr, err = harness.gentleAllowFailure(
 			"review", "status", "--cwd", harness.repo.worktree,
-			"--contract", "gentle-ai.review-integration/v2", "--agent", "claude-code", "--next-transition",
+			"--contract", "lsh.review-integration/v2", "--agent", "claude-code", "--next-transition",
 			"--workspace-overlay", "--projection", "staged", "--base-ref", "HEAD",
 		)
 		if err != nil {
@@ -1011,7 +1011,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 		start := status.NextTransition.Execute
 		stdout, stderr, err := harness.gentleAllowFailure(
 			"review", "start", "--cwd", harness.repo.worktree,
-			"--contract", "gentle-ai.review-integration/v2", "--target", start.argument("target"), "--projection", start.argument("projection"),
+			"--contract", "lsh.review-integration/v2", "--target", start.argument("target"), "--projection", start.argument("projection"),
 			"--lineage", lineage, "--agent", "claude-code", "--consent", "granted",
 		)
 		if err != nil {
@@ -1048,7 +1048,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 			t.Fatal("differing result replaced an occupied reviewer slot")
 		}
 		if !strings.Contains(conflictStderr, "reviewer_result_slot_occupied") ||
-			!strings.Contains(conflictStderr, "gentle-ai review status --cwd <repo> --contract gentle-ai.review-integration/v2 --next-transition") ||
+			!strings.Contains(conflictStderr, "lsh review status --cwd <repo> --contract lsh.review-integration/v2 --next-transition") ||
 			!strings.Contains(conflictStderr, "authoritative continuation") {
 			t.Fatalf("occupied-slot continuation = %q", conflictStderr)
 		}
@@ -1061,7 +1061,7 @@ func TestOrganicRuntimeCurrentReviewHardening(t *testing.T) {
 		if continued.NextTransition == nil || continued.NextTransition.Kind != "collect" || continued.NextTransition.ReasonCode != "reviewer_results_required" {
 			t.Fatalf("occupied-slot STATUS continuation = %#v", continued.NextTransition)
 		}
-		if _, statErr := os.Stat(filepath.Join(harness.commonDir(), "gentle-ai", "defect-reports")); !os.IsNotExist(statErr) {
+		if _, statErr := os.Stat(filepath.Join(harness.commonDir(), "lsh", "defect-reports")); !os.IsNotExist(statErr) {
 			t.Fatalf("occupied-slot conflict created a defect-report entry: %v", statErr)
 		}
 	})
@@ -1188,7 +1188,7 @@ func TestOrganicKillSwitchStopsAtTheDeliveryBoundary(t *testing.T) {
 
 	// Zero effects: no review authority, no additional compare-and-swap
 	// generation, and a remote that never moved.
-	if _, err := os.Stat(filepath.Join(harness.commonDir(), "gentle-ai", "review-transactions", "v2")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(harness.commonDir(), "lsh", "review-transactions", "v2")); !os.IsNotExist(err) {
 		t.Fatalf("a disabled start still created review authority: %v", err)
 	}
 	if after := harness.reviewModeGenerations(); !equalOrganicStrings(after, generationsAfterDisable) {
@@ -1376,7 +1376,7 @@ func TestOrganicTerminalAuthoritySurvivesWithdrawalAndReplaysWithoutEffect(t *te
 	if _, _, err := harness.gentleAllowFailure("review", "finalize", "--cwd", harness.repo.worktree, "--lineage", lineage); err == nil {
 		t.Fatal("terminal finalize replay reused burned authority")
 	}
-	if _, err := os.Stat(filepath.Join(harness.commonDir(), "gentle-ai", "review-transactions", "v2", lineage)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(harness.commonDir(), "lsh", "review-transactions", "v2", lineage)); !os.IsNotExist(err) {
 		t.Fatalf("terminal replay recreated authority: %v", err)
 	}
 
@@ -1479,7 +1479,7 @@ func (harness *organicHarness) gentle(arguments ...string) []byte {
 	harness.t.Helper()
 	stdout, stderr, err := runOrganicCommand(harness.t, organicBinary, harness.repo.worktree, harness.environment(), arguments...)
 	if err != nil {
-		harness.t.Fatalf("gentle-ai %v: %v\nstdout:\n%s\nstderr:\n%s", arguments, err, stdout, stderr)
+		harness.t.Fatalf("lsh %v: %v\nstdout:\n%s\nstderr:\n%s", arguments, err, stdout, stderr)
 	}
 	return []byte(stdout)
 }
@@ -1603,7 +1603,7 @@ func organicAcknowledgementStatusSelectors(started organicStartResult) []string 
 func organicApprovedAcknowledgementStatus(t *testing.T, harness *organicHarness, lineage string, selectors ...string) *organicProviderExecute {
 	t.Helper()
 	arguments := []string{
-		"review", "status", "--cwd", harness.repo.worktree, "--contract", "gentle-ai.review-integration/v2",
+		"review", "status", "--cwd", harness.repo.worktree, "--contract", "lsh.review-integration/v2",
 		"--lineage", lineage, "--next-transition",
 	}
 	arguments = append(arguments, selectors...)
@@ -1691,7 +1691,7 @@ func (harness *organicHarness) assertReviewAcknowledgedAndBurned(lineage string,
 	if _, _, err := harness.gentleAllowFailure(exact...); err == nil {
 		harness.t.Fatal("replayed acknowledgement recreated or burned authority")
 	}
-	authority := filepath.Join(harness.commonDir(), "gentle-ai", "review-transactions", "v2", lineage)
+	authority := filepath.Join(harness.commonDir(), "lsh", "review-transactions", "v2", lineage)
 	if _, err := os.Stat(authority); !os.IsNotExist(err) {
 		harness.t.Fatalf("approved review %q retained authority after acknowledgement at %q: %v", lineage, authority, err)
 	}
@@ -1828,15 +1828,15 @@ func (harness *organicHarness) enableReview() organicModeResult {
 }
 
 // organicNamedContinuation returns the argument tokens of the first
-// `gentle-ai ...` command a product message names, read exactly as an operator
+// `lsh ...` command a product message names, read exactly as an operator
 // would: to the end of the line, stopping at the first `<placeholder>` whose
 // value the operator supplies.
 func organicNamedContinuation(t *testing.T, message string) []string {
 	t.Helper()
-	const product = "gentle-ai "
+	const product = "lsh "
 	index := strings.Index(message, product)
 	if index < 0 {
-		t.Fatalf("message names no runnable gentle-ai command: %q", message)
+		t.Fatalf("message names no runnable lsh command: %q", message)
 	}
 	tail := message[index+len(product):]
 	if cut := strings.IndexAny(tail, "\n"); cut >= 0 {
@@ -1851,19 +1851,19 @@ func organicNamedContinuation(t *testing.T, message string) []string {
 		tokens = append(tokens, token)
 	}
 	if len(tokens) == 0 {
-		t.Fatalf("message names no runnable gentle-ai command: %q", message)
+		t.Fatalf("message names no runnable lsh command: %q", message)
 	}
 	return tokens
 }
 
-// runNamedReviewStart dispatches a `gentle-ai review start ...` continuation
+// runNamedReviewStart dispatches a `lsh review start ...` continuation
 // read out of a product message, with the working directory already at the
 // repository so the invocation runs exactly as printed. extra carries only an
 // operator-supplied placeholder value the message asked for.
 func (harness *organicHarness) runNamedReviewStart(tokens []string, extra ...string) organicStartResult {
 	harness.t.Helper()
 	if len(tokens) < 2 || tokens[0] != "review" || tokens[1] != "start" {
-		harness.t.Fatalf("named continuation is %v, want gentle-ai review start", tokens)
+		harness.t.Fatalf("named continuation is %v, want lsh review start", tokens)
 	}
 	payload := harness.gentle(append(append([]string{}, tokens...), extra...)...)
 	var started organicStartResult
@@ -1877,7 +1877,7 @@ func (harness *organicHarness) runNamedReviewStart(tokens []string, extra ...str
 // records. Their count is how a rejected operation proves it wrote nothing.
 func (harness *organicHarness) reviewModeGenerations() []string {
 	harness.t.Helper()
-	root := filepath.Join(harness.commonDir(), "gentle-ai", "review-mode", "rar-authority", "v1", "rdd-mode")
+	root := filepath.Join(harness.commonDir(), "lsh", "review-mode", "rar-authority", "v1", "rdd-mode")
 	entries, err := os.ReadDir(root)
 	if os.IsNotExist(err) {
 		return nil
@@ -1899,7 +1899,7 @@ func (harness *organicHarness) reviewModeGenerations() []string {
 // prove it changed nothing at all, not merely that it reported the same state.
 func (harness *organicHarness) lineageDigest(lineage string) string {
 	harness.t.Helper()
-	root := filepath.Join(harness.commonDir(), "gentle-ai", "review-transactions", "v2", lineage)
+	root := filepath.Join(harness.commonDir(), "lsh", "review-transactions", "v2", lineage)
 	var builder strings.Builder
 	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
@@ -1927,7 +1927,7 @@ func (harness *organicHarness) lineageDigest(lineage string) string {
 
 func (harness *organicHarness) assertSingleReviewLineage(expected string) {
 	harness.t.Helper()
-	root := filepath.Join(harness.commonDir(), "gentle-ai", "review-transactions", "v2")
+	root := filepath.Join(harness.commonDir(), "lsh", "review-transactions", "v2")
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		harness.t.Fatalf("read review authority: %v", err)
@@ -1960,7 +1960,7 @@ func (harness *organicHarness) hasSDDArtifacts() bool {
 
 func (harness *organicHarness) sddArtifact() (string, bool) {
 	harness.t.Helper()
-	root := filepath.Join(harness.commonDir(), "gentle-ai")
+	root := filepath.Join(harness.commonDir(), "lsh")
 	entries, err := os.ReadDir(root)
 	if os.IsNotExist(err) {
 		return "", false
@@ -2304,7 +2304,7 @@ func harnessCorrectionStatus(t *testing.T, harness *organicHarness, lineage stri
 	t.Helper()
 	payload := harness.gentle(
 		"review", "status", "--cwd", harness.repo.worktree, "--lineage", lineage,
-		"--contract", "gentle-ai.review-integration/v2", "--next-transition",
+		"--contract", "lsh.review-integration/v2", "--next-transition",
 	)
 	var status organicCorrectionStatus
 	if err := json.Unmarshal(payload, &status); err != nil {
@@ -2425,18 +2425,18 @@ func buildOrganicBinary(workspace string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path := filepath.Join(workspace, "gentle-ai")
+	path := filepath.Join(workspace, "lsh")
 	ctx, cancel := context.WithTimeout(context.Background(), organicSetupTimeout)
 	defer cancel()
-	command := organicCommandContext(ctx, "go", "build", "-trimpath", "-o", path, "./cmd/gentle-ai")
+	command := organicCommandContext(ctx, "go", "build", "-trimpath", "-o", path, "./cmd/lsh")
 	command.Dir = moduleRoot
 	command.Env = os.Environ()
 	if output, err := command.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("build the gentle-ai test binary: %w\n%s", err, output)
+		return "", fmt.Errorf("build the lsh test binary: %w\n%s", err, output)
 	}
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() {
-		return "", fmt.Errorf("built gentle-ai binary %q is unusable: %v", path, err)
+		return "", fmt.Errorf("built lsh binary %q is unusable: %v", path, err)
 	}
 	return path, nil
 }
@@ -2497,12 +2497,12 @@ func equalOrganicStrings(left, right []string) bool {
 // bash tool, so the implementation step is a real child process of a real agent.
 func organicActorToolCommand(t *testing.T) string {
 	t.Helper()
-	return organicToolCommand(t, "GENTLE_AI_ORGANIC_ACTOR_EXECUTABLE")
+	return organicToolCommand(t, "LSH_ORGANIC_ACTOR_EXECUTABLE")
 }
 
 func organicReviewToolCommand(t *testing.T, arguments ...string) string {
 	t.Helper()
-	return organicToolCommand(t, "GENTLE_AI_ORGANIC_BINARY", arguments...)
+	return organicToolCommand(t, "LSH_ORGANIC_BINARY", arguments...)
 }
 
 // organicToolCommand turns one fixture-authored argv into the string the

@@ -69,6 +69,6 @@ func formatPlatformDecision(decision planner.PlatformDecision) string {
 	}
 
 	// distro and package-manager stay in the line so the dry-run format is stable;
-	// gentle-ai drives no package manager on macOS.
+	// lsh drives no package manager on macOS.
 	return fmt.Sprintf("os=%s distro=n/a package-manager=n/a status=%s", osName, status)
 }

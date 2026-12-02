@@ -26,7 +26,7 @@ func TestCommittedLegacyRepairRecordsStayOpaqueReadableHistory(t *testing.T) {
 		`"legacy_alias_repair":{"lineage_id":"legacy-old","head_revision":"sha256:` +
 		`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","disposition":"quarantine-approved-historical-alias","operations":["review/validate-fix"]},` +
 		`"legacy_fix_scope_quarantine":{"lineage_id":"legacy-old","anomalies":[{"code":"complete_fix_scope_expansion"}]}`
-	payload := []byte(`{"schema":"gentle-ai.review-reclaim-record/v1","status":"committed","lineage_id":"legacy-old",` +
+	payload := []byte(`{"schema":"lsh.review-reclaim-record/v1","status":"committed","lineage_id":"legacy-old",` +
 		`"reason":"retire","actor":"maintainer@example.com","reclaimed_at":"2026-01-01T00:00:00Z",` +
 		`"source_path":"/gone","quarantine_path":"` + filepath.ToSlash(quarantine) + `","residue":["HEAD"],` + proofs + "}\n")
 	recordPath := filepath.Join(quarantine, "reclaim-record.json")

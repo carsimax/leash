@@ -74,12 +74,12 @@ const (
 	reviewLensContextBindingHeader = reviewtransaction.ReviewerBindingMarker
 	reviewLensContextContextHeader = reviewtransaction.ReviewerContextMarker
 	reviewLensContextTerminator    = reviewtransaction.ReviewerContextTerminator
-	reviewLensContextNameStatus    = "GENTLE_AI_REVIEW_NAME_STATUS"
-	reviewLensContextNumstat       = "GENTLE_AI_REVIEW_NUMSTAT"
-	reviewLensContextInstruction   = "GENTLE_AI_REVIEW_INSTRUCTION"
-	reviewLensContextResultSchema  = "GENTLE_AI_REVIEW_RESULT_SCHEMA"
-	reviewLensContextPatch         = "GENTLE_AI_REVIEW_PATCH"
-	reviewLensContextGenerated     = "GENTLE_AI_REVIEW_GENERATED"
+	reviewLensContextNameStatus    = "LSH_REVIEW_NAME_STATUS"
+	reviewLensContextNumstat       = "LSH_REVIEW_NUMSTAT"
+	reviewLensContextInstruction   = "LSH_REVIEW_INSTRUCTION"
+	reviewLensContextResultSchema  = "LSH_REVIEW_RESULT_SCHEMA"
+	reviewLensContextPatch         = "LSH_REVIEW_PATCH"
+	reviewLensContextGenerated     = "LSH_REVIEW_GENERATED"
 )
 
 // reviewLensContextBinding is the machine data a relaying orchestrator used to
@@ -122,7 +122,7 @@ const (
 	reviewLensContextBudgetAction = "immutable candidate evidence is never truncated and retrying this candidate cannot succeed; " +
 		"split the candidate into a chained sequence of smaller reviewable commits, each under the budget, then refresh the exact native next transition by running " +
 		reviewNextTransitionRefreshCommand + " and execute the returned transition for the reduced scope"
-	reviewLensContextStartBudgetRefreshCommand = "gentle-ai review status --contract " + ReviewIntegrationContractV2 + " --next-transition --base-ref HEAD~1 --committed-only"
+	reviewLensContextStartBudgetRefreshCommand = "lsh review status --contract " + ReviewIntegrationContractV2 + " --next-transition --base-ref HEAD~1 --committed-only"
 	reviewLensContextStartBudgetAction         = "no review authority was created, so nothing has to be abandoned or repaired; " +
 		"immutable candidate evidence is never truncated and retrying this exact candidate cannot succeed, so split it into a chained sequence of smaller reviewable commits, each under the budget; " +
 		"from the repository with a smaller commit checked out, refresh the exact native next transition by running `" + reviewLensContextStartBudgetRefreshCommand +
@@ -237,7 +237,7 @@ func runReviewLensContext(args []string, help io.Writer, deps reviewLensContextD
 	}
 	if flags.NArg() != 0 || strings.TrimSpace(*repositoryContext) == "" || strings.TrimSpace(*lens) == "" ||
 		requested.LineageID == "" || requested.TargetIdentity == "" || requested.Revision == "" {
-		return nil, reviewPreflightError(errors.New("review lens-context requires the exact provider-issued repository context, lineage, target, expected revision, and lens carried by the collect transition; run `gentle-ai review lens-context --help` for the closed command form"))
+		return nil, reviewPreflightError(errors.New("review lens-context requires the exact provider-issued repository context, lineage, target, expected revision, and lens carried by the collect transition; run `lsh review lens-context --help` for the closed command form"))
 	}
 
 	authority, err := resolveReviewLensAuthority(ctx, deps, *cwd, strings.TrimSpace(*repositoryContext), strings.TrimSpace(*lens), requested)
@@ -796,7 +796,7 @@ func reviewLensContextInstructionText(binding reviewLensContextBinding, paths in
 	if !found {
 		return "", reviewLensContextRefusal("lens_context_lens_not_selected", reviewLensContextRefreshAction)
 	}
-	return fmt.Sprintf(`You are the %s lens of one bounded Gentle AI review. %s
+	return fmt.Sprintf(`You are the %s lens of one bounded lsh review. %s
 
 Scope. The %s sections below are the complete and only view of this candidate: all %d changed paths are represented in the canonical manifest order carried by %s. Authored paths and dependency lockfiles carry full immutable patches; other generated paths carry immutable metadata summaries without content hunks. Do not read the working tree, the index, HEAD, or any other file, and do not run any command. Nothing outside these sections is part of this candidate, and anything you cannot see here is not evidence.
 

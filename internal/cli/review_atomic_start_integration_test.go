@@ -97,7 +97,7 @@ func TestAtomicStartPlainRouteAlwaysCreatesCompact(t *testing.T) {
 	if _, err := atomicCompactStartStore(t, repo, result.LineageID).Load(); err != nil {
 		t.Fatalf("plain START did not create compact authority: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(repo, ".git", "gentle-ai", "review-transactions", "v1")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(repo, ".git", "lsh", "review-transactions", "v1")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("real CLI START reached legacy v1 authority: %v", err)
 	}
 }

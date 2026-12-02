@@ -10,7 +10,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-const wantGentleAIManualHint = "git pull && go build -o gentle-ai ./cmd/gentle-ai"
+const wantLshManualHint = "git pull && go build -o lsh ./cmd/lsh"
 
 type recordingTransport struct {
 	mu   sync.Mutex
@@ -24,8 +24,8 @@ func (rt *recordingTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	return &http.Response{StatusCode: http.StatusNotFound, Body: http.NoBody, Header: http.Header{}, Request: req}, nil
 }
 
-// gentle-ai is a fork build updated by hand: the check must not query anything for it.
-func TestCheckAllNeverQueriesGentleAI(t *testing.T) {
+// lsh is a fork build updated by hand: the check must not query anything for it.
+func TestCheckAllNeverQueriesLsh(t *testing.T) {
 	orig := httpClient
 	rt := &recordingTransport{}
 	httpClient = &http.Client{Transport: rt}
@@ -34,23 +34,23 @@ func TestCheckAllNeverQueriesGentleAI(t *testing.T) {
 	results := CheckAll(context.Background(), "1.0.0", system.PlatformProfile{OS: "darwin"})
 
 	for _, r := range results {
-		if r.Tool.Name == "gentle-ai" {
-			t.Fatalf("CheckAll returned a gentle-ai result: %+v", r)
+		if r.Tool.Name == "lsh" {
+			t.Fatalf("CheckAll returned a lsh result: %+v", r)
 		}
 	}
 	for _, u := range rt.urls {
-		if strings.Contains(u, "/gentle-ai/") || strings.Contains(u, "/gentle-ai@") {
-			t.Fatalf("CheckAll queried gentle-ai: %s", u)
+		if strings.Contains(u, "/lsh/") || strings.Contains(u, "/lsh@") {
+			t.Fatalf("CheckAll queried lsh: %s", u)
 		}
 	}
-	if got := len(CheckFiltered(context.Background(), "1.0.0", system.PlatformProfile{OS: "darwin"}, []string{"gentle-ai"})); got != 0 {
-		t.Fatalf("CheckFiltered(gentle-ai) = %d results, want 0", got)
+	if got := len(CheckFiltered(context.Background(), "1.0.0", system.PlatformProfile{OS: "darwin"}, []string{"lsh"})); got != 0 {
+		t.Fatalf("CheckFiltered(lsh) = %d results, want 0", got)
 	}
 }
 
-func TestRenderCLIShowsGentleAIManualHint(t *testing.T) {
+func TestRenderCLIShowsLshManualHint(t *testing.T) {
 	out := RenderCLI([]UpdateResult{{Tool: ToolInfo{Name: "engram"}, InstalledVersion: "1.0.0", LatestVersion: "1.0.0", Status: UpToDate}})
-	if !strings.Contains(out, wantGentleAIManualHint) {
-		t.Fatalf("RenderCLI missing %q:\n%s", wantGentleAIManualHint, out)
+	if !strings.Contains(out, wantLshManualHint) {
+		t.Fatalf("RenderCLI missing %q:\n%s", wantLshManualHint, out)
 	}
 }

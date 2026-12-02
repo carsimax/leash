@@ -53,7 +53,7 @@ func TestInstallClaudeHooksRollbackWithoutPersona(t *testing.T) {
 					}
 					plan := priorPlan(rt)
 					plan.Apply = append(plan.Apply, claudeHooksRollbackFailureStep{run: func() error {
-						observed = strings.Count(readTextFile(t, settings), "gentle-ai review stop-hook --agent claude-code") == 2
+						observed = strings.Count(readTextFile(t, settings), "lsh review stop-hook --agent claude-code") == 2
 						return failure
 					}})
 					return plan
@@ -76,8 +76,8 @@ func TestInstallClaudeHooksRollbackWithoutPersona(t *testing.T) {
 					t.Error("install/rollback changed opposite-scope settings")
 				}
 				// Backups are expected, but no install state may be published on failure.
-				statePath := filepath.Join(home, ".gentle-ai", "state.json")
-				if _, exists := before[filepath.Join(".gentle-ai", "state.json")]; !exists {
+				statePath := filepath.Join(home, ".lsh", "state.json")
+				if _, exists := before[filepath.Join(".lsh", "state.json")]; !exists {
 					if _, err := os.Stat(statePath); !os.IsNotExist(err) {
 						t.Errorf("failed install published state: %v", err)
 					}
@@ -136,7 +136,7 @@ func TestInstallClaudeHooksRespectScope(t *testing.T) {
 			for event, entries := range settings.Hooks {
 				for _, entry := range entries {
 					for _, hook := range entry.Hooks {
-						if strings.HasPrefix(hook.Command, "gentle-ai ") || strings.Contains(hook.Command, "gentle-ai skill-registry refresh") {
+						if strings.HasPrefix(hook.Command, "lsh ") || strings.Contains(hook.Command, "lsh skill-registry refresh") {
 							got[event]++
 						}
 						if hook.Command == "echo personal" {

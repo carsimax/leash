@@ -16,7 +16,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-const stateDir = ".gentle-ai"
+const stateDir = ".lsh"
 const stateFile = "state.json"
 
 // ClaudePhaseAssignmentState is the JSON-serialisable form of a Claude
@@ -37,7 +37,7 @@ type InstallState struct {
 	Preset                 model.PresetID      `json:"preset,omitempty"`
 	SDDMode                model.SDDModeID     `json:"sdd_mode,omitempty"`
 	StrictTDD              bool                `json:"-"` // decoded only for legacy compatibility; never persisted or used for routing
-	// CommunityTools records optional tools explicitly selected in the Gentle AI
+	// CommunityTools records optional tools explicitly selected in the lsh
 	// installer. Configured distinguishes a completed empty selection from legacy
 	// state files that predate persistence of this choice.
 	CommunityTools           []string `json:"community_tools,omitempty"`
@@ -45,7 +45,7 @@ type InstallState struct {
 
 	// ClaudeModelAssignments maps SDD phase names (e.g. "sdd-explore") to a
 	// Claude model alias ("fable", "opus", "sonnet", "haiku"). Persisted so that
-	// `gentle-ai sync` preserves the user's model choices instead of falling
+	// `lsh sync` preserves the user's model choices instead of falling
 	// back to the "balanced" preset every time.
 	ClaudeModelAssignments map[string]string `json:"claude_model_assignments,omitempty"`
 
@@ -69,7 +69,7 @@ type InstallState struct {
 	// state files that lack the field entirely).
 	LastUpdateCheck *time.Time `json:"last_update_check,omitempty"`
 
-	// PendingSync is a legacy flag from the removed gentle-ai self-upgrade. It is
+	// PendingSync is a legacy flag from the removed lsh self-upgrade. It is
 	// no longer set or acted on, but is preserved so existing state files
 	// round-trip unchanged. Omitted from JSON when false.
 	PendingSync bool `json:"pending_sync,omitempty"`
@@ -313,7 +313,7 @@ func MergeAgents(existing InstallState, newAgents []string) InstallState {
 }
 
 // Write persists the full install state to disk under the given home directory.
-// It creates the .gentle-ai directory if it does not already exist.
+// It creates the .lsh directory if it does not already exist.
 func Write(homeDir string, s InstallState) error {
 	dir := Dir(homeDir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {

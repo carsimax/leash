@@ -201,11 +201,11 @@ func TestManifestRejectsWeakenedRoutingFacts(t *testing.T) {
 func TestEveryManifestKeepsWorkRoutingDormantAndHashesCanonically(t *testing.T) {
 	t.Parallel()
 
-	const wantRoutingDigest = "sha256:1c343ca2792be730e02b35f1655a19884a2672dc0d2915ef2afb33b6ac01bc1c"
+	const wantRoutingDigest = "sha256:7a8b2db0e1e8f5c2ccdf4c5bc223f7e79261adea19c9c7e1de1231af417c1c5c"
 	// Digests pin the providers with an enforceable fresh-reviewer
 	// boundary: Claude Code's generated reviewer has no live tools.
 	wantManifestDigests := map[model.AgentID]string{
-		model.AgentClaudeCode: "sha256:0644de1b6539cffee24ed3d673b450bf1f460fe5db7e8f05c5a0911aace8b280",
+		model.AgentClaudeCode: "sha256:51b988fed26cc23156c0b64da9b16718a6f9f81a87a642533bb0198436fd084f",
 	}
 
 	for agent, wantDigest := range wantManifestDigests {
@@ -283,7 +283,7 @@ func TestEveryManifestDigestStaysByteStable(t *testing.T) {
 	t.Parallel()
 
 	wantDigests := map[model.AgentID]string{
-		model.AgentClaudeCode: "sha256:0644de1b6539cffee24ed3d673b450bf1f460fe5db7e8f05c5a0911aace8b280",
+		model.AgentClaudeCode: "sha256:51b988fed26cc23156c0b64da9b16718a6f9f81a87a642533bb0198436fd084f",
 	}
 
 	allAgents := make([]model.AgentID, 0, len(wantDigests))

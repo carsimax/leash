@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	ReviewValidateSchema = "gentle-ai.review-gate-result/v1"
+	ReviewValidateSchema = "lsh.review-gate-result/v1"
 )
 
 type ReviewValidateResult struct {
@@ -25,7 +25,7 @@ type ReviewValidateResult struct {
 	Context reviewtransaction.GateContext `json:"context"`
 	// Delivery names what governs delivery when the answer is not the receipt
 	// itself. It is an additive, omitted-by-default extension of
-	// gentle-ai.review-gate-result/v1: every projection that already shipped
+	// lsh.review-gate-result/v1: every projection that already shipped
 	// keeps its exact field set, and only a candidate that is unmanaged by the
 	// user's own choice carries the extra token. It never carries an approval.
 	Delivery reviewtransaction.RDDDelivery `json:"delivery,omitempty"`
@@ -50,7 +50,7 @@ func newReviewFlagSet(name string, stdout io.Writer, details string) *flag.FlagS
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(stdout)
 	flags.Usage = func() {
-		_, _ = fmt.Fprintf(stdout, "Usage: gentle-ai %s [flags]\n\n%s\n\nFlags:\n", name, details)
+		_, _ = fmt.Fprintf(stdout, "Usage: lsh %s [flags]\n\n%s\n\nFlags:\n", name, details)
 		flags.VisitAll(func(current *flag.Flag) {
 			placeholder := " <value>"
 			if boolean, ok := current.Value.(interface{ IsBoolFlag() bool }); ok && boolean.IsBoolFlag() {
@@ -215,7 +215,7 @@ func (err ReviewGateDeniedError) Error() string {
 	// the operator supplied. When the gate froze both sides of the comparison,
 	// the terminal states both. No command is named because none is derivable
 	// here -- what unblocks this is rebuilding the publication on the reviewed
-	// base, and that is a fact about the repository, not a gentle-ai
+	// base, and that is a fact about the repository, not a lsh
 	// invocation.
 	if mismatch := err.Context.BaseMismatch; mismatch != nil && strings.TrimSpace(err.Reason) != "" {
 		return fmt.Sprintf("%s: %s: the reviewed base is %s, but this target was derived from %s",
@@ -292,7 +292,7 @@ func reviewRunnableCommand(operation string) string {
 	if !dotted {
 		return trimmed
 	}
-	return "gentle-ai review " + strings.ReplaceAll(verb, "_", "-")
+	return "lsh review " + strings.ReplaceAll(verb, "_", "-")
 }
 
 func (err ReviewGateDeniedError) Unwrap() error { return err.Cause }
@@ -331,7 +331,7 @@ func reviewDiscoveryDenialContinuation(denial *reviewtransaction.GateDenial) str
 	}
 	switch ReviewReceiptDiscoveryKind(denial.Code) {
 	case ReviewReceiptMissing, ReviewReceiptUnrelated:
-		return "no terminal review receipt governs this candidate; review it with gentle-ai review start"
+		return "no terminal review receipt governs this candidate; review it with lsh review start"
 	}
 	return ""
 }

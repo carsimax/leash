@@ -1,0 +1,44 @@
+# lsh-prefix
+
+Objective: rename the `gentle-ai`, ODD, RDD and judgment-day (`jd-`) prefixes to the single prefix `lsh`, and migrate the existing on-disk state.
+Branch: `refactor/lsh-prefix` · Delivery: ask-on-risk, local work-unit commits · Runner: `scripts/test.sh -count=1`, `go vet ./...`
+
+## Specs
+
+- S1: Use one prefix for everything: "Renombrar gentle-ai,odd,rdd,jd a un solo prefijo". The prefix is `lsh`. The binary is `lsh`, built from `cmd/lsh`. Env vars `GENTLE_AI_*` become `LSH_*`. The display name "Gentle AI" becomes "lsh".
+- S2: The Go module path `github.com/gentleman-programming/gentle-ai/v5` stays unchanged. Upstream GitHub links stay unchanged.
+- S3: Rename the ODD worker classes `odd-explorer`, `odd-worker` and `odd-verify` to `lsh-explore`, `lsh-work` and `lsh-verify`. The feature documents move from `odd/tasks/` to `lsh/tasks/`.
+- S4: Rename the RDD skill `rdd-defect-workflow` to `lsh-review-defect-workflow`. In prose, "RDD" becomes "review".
+- S5: Rename the judgment-day assets: `jd-judge-a/b` becomes `lsh-judge-a/b`, `jd-fix-agent` becomes `lsh-fix`, and `judgment-day` becomes `lsh-judgment`.
+- S6 (option "A+"): Rename the review protocol identifiers as well: contract IDs, schema IDs and hash domains (`gentle-ai.review-*` becomes `lsh.review-*`). Existing review history becomes unreadable. Each repo's old `.git/gentle-ai/` store is removed the first time the new store opens in that repo.
+- S7: Migration on `sync`/startup:
+  - Move `~/.gentle-ai` to `~/.lsh` once.
+  - Rewrite markdown markers `<!-- gentle-ai:ID -->` to `<!-- lsh:ID -->` instead of duplicating the blocks.
+  - Replace the old `gentle-ai ...` hook commands in `~/.claude/settings.json`.
+  - Remove the installed `jd-*` agents and the `judgment-day` and `rdd-defect-workflow` skills.
+  - Keep the ownership ledgers.
+- S8: Historical feature documents under `odd/tasks/` keep their text. They only move.
+- S9 (L5): The README describes leash, not Gentle AI. It is simpler and uses mermaid diagrams for the flows. Remove the Gentle AI references in "about" and in the contributions.
+
+## Tasks
+
+- T1 [S1-S6, S8] Mechanical rename: literals, paths, env vars, asset and skill names, goldens. Route: inline (script). Status: done (commit below).
+- T2 [S7] Legacy migration: state dir, markers, hooks, retired assets, review store cleanup, with tests. Route: inline. Status: pending.
+- T3 [S4] Prose pass over ODD/RDD acronyms in assets and docs. Route: inline. Status: pending.
+- T4 Install the `lsh` binary, run a real `sync`, and remove `~/go/bin/gentle-ai`. Route: inline. Status: pending.
+- T5 [S9] Rewrite the README with mermaid diagrams, and clean up about and contributions. Route: inline. Status: pending.
+
+## Log
+
+- L1 (2026-12-02): "Renombrar gentle-ai,odd,rdd,jd a un solo prefijo, es un refactor grande."
+- L2: User: "que recominedas para cada caso, no es necesario leash". Proposed `lsh` together with the per-case table. User: "ok vamos asi". The Go module stays.
+- L3: Explorer map: there is no single binary-name constant. State lives under `internal/state` (`StateDirName`, `GENTLE_AI_HOME`). Markers live in `filemerge/section.go`. Retired cleanup lives in `internal/cli/retired_cleanup.go` and `internal/components/retired/`. Ten repos have a `.git/gentle-ai` review store.
+- L4: Asked A (rename the protocol IDs too) vs B (freeze them). User: "A+".
+- L5 (2026-12-02): User: "aprovecha para el tema del readme ya no deberia hablar de genltle ai si no de leash y sigue apareceindo tambien en el about y las contribuciones de gentle ai. para el readme algo mas simple usndo diagramas de mermaid para representar los flujos,"
+- L6 T1 evidence:
+  - `go vet ./...`, `scripts/test.sh -count=1` and the bench module all pass. The deadcode ratchet reports no new unreachable functions.
+  - The renamed schema IDs feed the hash domains, which changed every pinned digest. I re-pinned the digests and regenerated the contract fixtures: subject hashes, manifest digests and consent fixtures.
+  - I removed the 11 tests that required upstream v2.2.x records to be classified as historical, including the `authority_disposition_issue2995_test.go` file. Under S6 those records are unreadable by design.
+  - The upstream historical fixtures keep their original bytes as provenance.
+  - Follow-up candidate: the historical v2.2.x compat code (`forensicHistoricalCompactRecord` and related) is now unreachable for real data.
+  - The README is deferred to T5.

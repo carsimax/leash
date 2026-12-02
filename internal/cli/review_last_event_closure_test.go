@@ -911,7 +911,7 @@ func TestRecoverySuccessorContinuation(t *testing.T) {
 	predecessorOutput, predecessorErr := continuationProbeRun(t, predecessorArgs)
 	var predecessorFailure ReviewIntegrationFailure
 	decodeStrictReviewJSON(t, predecessorOutput, &predecessorFailure)
-	want := "recovery predecessor already has successor " + recovered.LineageID + "; inspect the existing authority with the requested repository as the working directory; re-run: gentle-ai review inspect-authority"
+	want := "recovery predecessor already has successor " + recovered.LineageID + "; inspect the existing authority with the requested repository as the working directory; re-run: lsh review inspect-authority"
 	if predecessorErr == nil || predecessorFailure.Code != "invalid_request" || predecessorFailure.Phase != "preflight" || predecessorFailure.MutationOutcome != "not_started" || predecessorFailure.Cause != want {
 		t.Fatalf("predecessor STATUS did not retain its no-fork refusal: %v\n%s", predecessorErr, predecessorOutput)
 	}
@@ -942,7 +942,7 @@ func TestRecoverySuccessorContinuation(t *testing.T) {
 			// fields; the refusal must not carry a continuation either.
 			failure := decodeReviewIntegrationFailure(t, output)
 			cause := "review status --request-context, --escalate-item, and --escalate-reason only preflight a fresh START, but the next transition is collect \"reviewer_results_required\"; " +
-				"rerun `gentle-ai review status --contract " + ReviewIntegrationContractV2 + " --next-transition` without them and follow its transition, then pass them again to the STATUS that offers review.start"
+				"rerun `lsh review status --contract " + ReviewIntegrationContractV2 + " --next-transition` without them and follow its transition, then pass them again to the STATUS that offers review.start"
 			if failure.Operation != "review.status" || failure.Phase != "preflight" || failure.Code != "invalid_request" ||
 				failure.MutationOutcome != ReviewMutationNotStarted || failure.NextAction != "correct_request" || failure.Cause != cause || failure.Continuation != nil {
 				t.Fatalf("mismatched selector STATUS returned the wrong refusal:\n%s", output)
@@ -1146,6 +1146,6 @@ func continuationProbeRun(t *testing.T, args []string) ([]byte, error) {
 	if err != nil {
 		exit = 1
 	}
-	t.Logf("gentle-ai review %q: CLI exit %d", args, exit)
+	t.Logf("lsh review %q: CLI exit %d", args, exit)
 	return stdout.Bytes(), err
 }

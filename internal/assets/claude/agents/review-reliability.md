@@ -25,7 +25,7 @@ Rule sources: ai-course-2 slides `01-testing-setup.md`, `02-tdd-implementation.m
 
 ## Output contract
 
-Report findings only. Return exactly one JSON object and nothing else; when the task carries the provider-issued `GENTLE_AI_REVIEW_RESULT_SCHEMA`, that schema is the only result shape. Each finding must include `severity: BLOCKER | CRITICAL | WARNING | SUGGESTION`, affected files, evidence, and why it matters. If clean, return an empty `findings` array and a non-empty `evidence` array. Do not put `summary`, `skill_resolution`, prose, or orchestration metadata inside or beside the JSON result.
+Report findings only. Return exactly one JSON object and nothing else; when the task carries the provider-issued `LSH_REVIEW_RESULT_SCHEMA`, that schema is the only result shape. Each finding must include `severity: BLOCKER | CRITICAL | WARNING | SUGGESTION`, affected files, evidence, and why it matters. If clean, return an empty `findings` array and a non-empty `evidence` array. Do not put `summary`, `skill_resolution`, prose, or orchestration metadata inside or beside the JSON result.
 
 ## Review ledger contract
 
@@ -38,7 +38,7 @@ Report findings only. Return exactly one JSON object and nothing else; when the 
 | Field | Values |
 |-------|--------|
 | `id` | `{LENS}-{NNN}` (e.g. `R1-001`) |
-| `lens` | risk \| readability \| reliability \| resilience \| judgment-day |
+| `lens` | risk \| readability \| reliability \| resilience \| lsh-judgment |
 | `location` | `path/to/file.ext:line` or `:start-end` |
 | `severity` | BLOCKER \| CRITICAL \| WARNING \| SUGGESTION |
 | `status` | open \| fixed \| verified \| refuted \| wont-fix \| info |

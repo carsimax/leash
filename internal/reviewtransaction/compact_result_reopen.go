@@ -12,9 +12,9 @@ import (
 )
 
 const (
-	AdmittedReviewerResultSchema           = "gentle-ai.review-admitted-result/v2"
+	AdmittedReviewerResultSchema           = "lsh.review-admitted-result/v2"
 	CompactResultReopenOperation           = "review/reopen-results"
-	compactResultReopenAuthorizationSchema = "gentle-ai.review-result-reopen-authorization/v1"
+	compactResultReopenAuthorizationSchema = "lsh.review-result-reopen-authorization/v1"
 	compactReviewerResultSizeLimit         = 4 << 20
 )
 

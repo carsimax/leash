@@ -19,7 +19,7 @@ The registry is an **index** of skill names, triggers, scopes, and exact `SKILL.
 Resolution order:
 
 1. Read the current `.atl/skill-registry.md` disk index. Do not substitute a stale Engram or session copy.
-2. No disk index found → proceed without project skills and warn the user to run `gentle-ai skill-registry refresh`.
+2. No disk index found → proceed without project skills and warn the user to run `lsh skill-registry refresh`.
 
 ### Step 2: Match Relevant Skills
 
@@ -67,5 +67,5 @@ If a sub-agent reports anything other than `paths-injected`, the orchestrator MU
 ## Integration Points
 
 - **ODD Orchestrator**: resolves paths for bounded exploration, implementation and verification delegations.
-- **judgment-day**: resolves paths before Judge A, Judge B, and Fix Agent.
+- **lsh-judgment**: resolves paths before Judge A, Judge B, and Fix Agent.
 - **pr-review and future delegators**: use this protocol when launching sub-agents.

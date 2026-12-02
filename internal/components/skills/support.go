@@ -21,7 +21,7 @@ import (
 const (
 	// runtimeAgentIDPlaceholder is the identity slot the shared review ledger
 	// contract carries; it is bound to the runtime that receives the bytes.
-	runtimeAgentIDPlaceholder = "{{GENTLE_AI_RUNTIME_AGENT_ID}}"
+	runtimeAgentIDPlaceholder = "{{LSH_RUNTIME_AGENT_ID}}"
 	sharedDirName             = "_shared"
 	// compatibilityRuntimeSlot binds the shared ~/.agents/skills root, which
 	// every runtime reads, to a generic slot instead of one runtime identity.
@@ -31,7 +31,7 @@ const (
 // internalSharedSources are embedded under skills/_shared as source material
 // for rendered prompts only. No installed text references them and v3.7.0
 // never installed them.
-var internalSharedSources = map[string]bool{"odd-orchestrator-sections.md": true}
+var internalSharedSources = map[string]bool{"lsh-orchestrator-sections.md": true}
 
 // SharedReferencePaths returns every skills/_shared file the skills
 // component writes into skillDir.

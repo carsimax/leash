@@ -16,13 +16,13 @@ import (
 )
 
 // ManifestSchema is the on-disk identity; bump the suffix on incompatible changes.
-const ManifestSchema = "gentle-ai.managed-assets/v1"
+const ManifestSchema = "lsh.managed-assets/v1"
 
 const (
 	manifestFileName = "managed-assets.manifest.json"
 	journalFileName  = "managed-assets.journal"
 	journalCapBytes  = 1 << 20 // 1 MiB
-	StateDirName     = ".gentle-ai"
+	StateDirName     = ".lsh"
 )
 
 // Producer is the binary identity that wrote a manifest.

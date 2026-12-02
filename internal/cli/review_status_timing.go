@@ -12,7 +12,7 @@ import (
 
 var reviewStatusPhaseTimingsWriter io.Writer = os.Stderr
 
-const reviewStatusPhaseTimingsEnvVar = "GENTLE_AI_STATUS_PHASE_TIMINGS"
+const reviewStatusPhaseTimingsEnvVar = "LSH_STATUS_PHASE_TIMINGS"
 
 func reviewStatusPhaseTimingsEnabled(args []string) bool {
 	enabled := reviewStatusPhaseTimingsEnvEnabled()

@@ -10,8 +10,8 @@ import (
 // #5256 marks the shared orchestrator text that may move into on-demand
 // modules with whole-line fragment markers:
 //
-//	<!-- odd-orchestrator-fragment:<module>.<part>:start -->
-//	<!-- odd-orchestrator-fragment:<module>.<part>:end -->
+//	<!-- lsh-orchestrator-fragment:<module>.<part>:start -->
+//	<!-- lsh-orchestrator-fragment:<module>.<part>:end -->
 //
 // This file owns only that marker grammar: decoding a document into ordered
 // byte spans and stripping the exact marker lines. It knows nothing about
@@ -19,15 +19,15 @@ import (
 
 // orchestratorFragmentMarkerToken identifies a fragment marker in any form; a
 // line carrying it that is not a well-formed marker line fails closed.
-const orchestratorFragmentMarkerToken = "odd-orchestrator-fragment:"
+const orchestratorFragmentMarkerToken = "lsh-orchestrator-fragment:"
 
 var errInvalidOrchestratorFragments = errors.New("invalid orchestrator module fragments")
 
 // orchestratorFragmentMarkerLine matches one whole well-formed marker line;
 // stripping exactly these lines restores the bytes the markers were added to.
-var orchestratorFragmentMarkerLine = regexp.MustCompile(`(?m)^<!-- odd-orchestrator-fragment:[a-z]+\.[a-z0-9-]+:(?:start|end) -->\n`)
+var orchestratorFragmentMarkerLine = regexp.MustCompile(`(?m)^<!-- lsh-orchestrator-fragment:[a-z]+\.[a-z0-9-]+:(?:start|end) -->\n`)
 
-var orchestratorFragmentMarker = regexp.MustCompile(`^<!-- odd-orchestrator-fragment:([a-z]+\.[a-z0-9-]+):(start|end) -->$`)
+var orchestratorFragmentMarker = regexp.MustCompile(`^<!-- lsh-orchestrator-fragment:([a-z]+\.[a-z0-9-]+):(start|end) -->$`)
 
 var orchestratorFragmentID = regexp.MustCompile(`^[a-z]+\.[a-z0-9-]+$`)
 

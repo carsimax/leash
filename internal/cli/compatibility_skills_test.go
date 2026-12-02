@@ -21,7 +21,7 @@ func temporaryUserHome(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	home, err := os.MkdirTemp(root, ".gentle-ai-compatibility-test-")
+	home, err := os.MkdirTemp(root, ".lsh-compatibility-test-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestRunSyncDryRunMatchesZeroAgentCompatibilityRefresh(t *testing.T) {
 	if err != nil || dryRun.NoOp || !slices.ContainsFunc(dryRun.Plan.Apply, func(step pipeline.Step) bool { return step.ID() == "sync:compatibility-skills-refresh" }) {
 		t.Fatalf("compatibility refresh plan missing without agents: no-op=%t, err=%v", dryRun.NoOp, err)
 	}
-	backupRoot := filepath.Join(home, ".gentle-ai", "backups")
+	backupRoot := filepath.Join(home, ".lsh", "backups")
 	if _, statErr := os.Stat(backupRoot); !os.IsNotExist(statErr) {
 		t.Fatalf("agentless compatibility dry-run created backup root %q: %v", backupRoot, statErr)
 	}
@@ -501,7 +501,7 @@ func TestAdapterSkillFilesAreBackupTargets(t *testing.T) {
 		// Shared references are owned by the skills component again (#4471);
 		// only retired SDD skill paths must stay out of the snapshot.
 		for _, name := range embeddedSharedFileNames(t) {
-			if name == "odd-orchestrator-sections.md" {
+			if name == "lsh-orchestrator-sections.md" {
 				// Internal render source; never installed (v3.7.0 parity).
 				continue
 			}

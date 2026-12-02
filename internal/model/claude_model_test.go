@@ -45,19 +45,19 @@ func TestClaudeModelAliasString(t *testing.T) {
 // defaults: every role ships with an explicit model and medium effort.
 func TestClaudeDefaultAssignmentsMatchRoleTable(t *testing.T) {
 	want := map[string]model.ClaudeModelAlias{
-		"risk":         model.ClaudeModelOpus,
-		"readability":  model.ClaudeModelSonnet,
-		"reliability":  model.ClaudeModelSonnet,
-		"resilience":   model.ClaudeModelSonnet,
-		"refuter":      model.ClaudeModelOpus,
-		"validator":    model.ClaudeModelOpus,
-		"jd-judge-a":   model.ClaudeModelOpus,
-		"jd-judge-b":   model.ClaudeModelSonnet,
-		"jd-fix-agent": model.ClaudeModelSonnet,
-		"odd-explorer": model.ClaudeModelHaiku,
-		"odd-worker":   model.ClaudeModelSonnet,
-		"odd-verify":   model.ClaudeModelOpus,
-		"default":      model.ClaudeModelSonnet,
+		"risk":        model.ClaudeModelOpus,
+		"readability": model.ClaudeModelSonnet,
+		"reliability": model.ClaudeModelSonnet,
+		"resilience":  model.ClaudeModelSonnet,
+		"refuter":     model.ClaudeModelOpus,
+		"validator":   model.ClaudeModelOpus,
+		"lsh-judge-a": model.ClaudeModelOpus,
+		"lsh-judge-b": model.ClaudeModelSonnet,
+		"lsh-fix":     model.ClaudeModelSonnet,
+		"lsh-explore": model.ClaudeModelHaiku,
+		"lsh-work":    model.ClaudeModelSonnet,
+		"lsh-verify":  model.ClaudeModelOpus,
+		"default":     model.ClaudeModelSonnet,
 	}
 	got := model.ClaudeDefaultAssignments()
 	if len(got) != len(want) {
@@ -134,42 +134,42 @@ func TestRenderClaudeODDAssignmentsResolvesRoleModelsAndEfforts(t *testing.T) {
 	}{
 		{
 			name: "no assignments uses the role defaults",
-			want: []string{"| `odd-explorer` | `haiku` | `medium` |", "| `odd-worker` | `sonnet` | `medium` |", "| `odd-verify` | `opus` | `medium` |"},
+			want: []string{"| `lsh-explore` | `haiku` | `medium` |", "| `lsh-work` | `sonnet` | `medium` |", "| `lsh-verify` | `opus` | `medium` |"},
 		},
 		{
 			name:   "phase assignment wins over legacy and default",
-			legacy: map[string]model.ClaudeModelAlias{"odd-worker": model.ClaudeModelHaiku, "default": model.ClaudeModelHaiku},
-			phases: map[string]model.ClaudePhaseAssignment{"odd-worker": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}},
-			want:   []string{"| `odd-explorer` | `haiku` | `medium` |", "| `odd-worker` | `opus` | `high` |", "| `odd-verify` | `opus` | `medium` |"},
+			legacy: map[string]model.ClaudeModelAlias{"lsh-work": model.ClaudeModelHaiku, "default": model.ClaudeModelHaiku},
+			phases: map[string]model.ClaudePhaseAssignment{"lsh-work": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}},
+			want:   []string{"| `lsh-explore` | `haiku` | `medium` |", "| `lsh-work` | `opus` | `high` |", "| `lsh-verify` | `opus` | `medium` |"},
 		},
 		{
 			name: "unassigned roles keep their role default, not the general row",
 			phases: map[string]model.ClaudePhaseAssignment{
-				"default":      {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortXHigh},
-				"odd-explorer": {Model: model.ClaudeModelSonnet, Effort: model.ClaudeEffortLow},
+				"default":     {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortXHigh},
+				"lsh-explore": {Model: model.ClaudeModelSonnet, Effort: model.ClaudeEffortLow},
 			},
-			want: []string{"| `odd-explorer` | `sonnet` | `low` |", "| `odd-worker` | `sonnet` | `medium` |", "| `odd-verify` | `opus` | `medium` |"},
+			want: []string{"| `lsh-explore` | `sonnet` | `low` |", "| `lsh-work` | `sonnet` | `medium` |", "| `lsh-verify` | `opus` | `medium` |"},
 		},
 		{
 			name: "role with default effort keeps its own model",
 			phases: map[string]model.ClaudePhaseAssignment{
-				"default":      {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortLow},
-				"odd-explorer": {Model: model.ClaudeModelHaiku},
+				"default":     {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortLow},
+				"lsh-explore": {Model: model.ClaudeModelHaiku},
 			},
-			want: []string{"| `odd-explorer` | `haiku` | `default` |"},
+			want: []string{"| `lsh-explore` | `haiku` | `default` |"},
 		},
 		{
 			name: "invalid assignment falls back like sync restore",
 			phases: map[string]model.ClaudePhaseAssignment{
 				"default":    {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortLow},
-				"odd-verify": {Model: model.ClaudeModelHaiku, Effort: "bogus"},
+				"lsh-verify": {Model: model.ClaudeModelHaiku, Effort: "bogus"},
 			},
-			want: []string{"| `odd-verify` | `opus` | `medium` |"},
+			want: []string{"| `lsh-verify` | `opus` | `medium` |"},
 		},
 		{
 			name:   "invalid phase model falls back",
-			phases: map[string]model.ClaudePhaseAssignment{"odd-verify": {Model: "bogus", Effort: model.ClaudeEffortMax}},
-			want:   []string{"| `odd-verify` | `opus` | `medium` |"},
+			phases: map[string]model.ClaudePhaseAssignment{"lsh-verify": {Model: "bogus", Effort: model.ClaudeEffortMax}},
+			want:   []string{"| `lsh-verify` | `opus` | `medium` |"},
 		},
 	}
 	for _, tt := range tests {

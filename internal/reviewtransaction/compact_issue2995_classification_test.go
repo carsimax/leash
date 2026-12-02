@@ -8,7 +8,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
@@ -127,54 +126,6 @@ func issue2995SHA(t *testing.T, seed string) string {
 	t.Helper()
 	sum := sha256.Sum256([]byte(seed))
 	return "sha256:" + hex.EncodeToString(sum[:])
-}
-
-// TestIssue2995ReleasedApprovedRecordClassifiesOutdatedNotMalformed pins the
-// approved fixture: a released v2.2.0 approved record whose retired
-// lens_results projection is NON-empty must classify as outdated compact
-// authority through the OutdatedIdentity proof, not as malformed damage, and
-// it must never load as operational state.
-func TestIssue2995ReleasedApprovedRecordClassifiesOutdatedNotMalformed(t *testing.T) {
-	payload := issue2995FixtureBytes(t, "released-v2.2.0-approved-review-state.json")
-	classification, semantic := issue2995Classify(t, payload, issue2995ApprovedLineage)
-	if classification != compactInspectionEntryOutdated {
-		problem := ""
-		if semantic != nil {
-			problem = semantic.Problem
-		}
-		t.Fatalf("released v2.2.0 approved record classified %q (typed semantic error: %v) with problem %q, want %q", classification, semantic != nil, problem, compactInspectionEntryOutdated)
-	}
-	if semantic == nil || !semantic.OutdatedIdentity {
-		t.Fatalf("released approved record lacks the OutdatedIdentity proof: %+v", semantic)
-	}
-	if !strings.Contains(semantic.Problem, "identity does not match its metadata") {
-		t.Fatalf("outdated classification problem %q does not name the retired snapshot identity", semantic.Problem)
-	}
-}
-
-// TestIssue2995ReleasedEscalatedRecordClassifiesOutdatedWithoutNewerReleaseWrap
-// pins the escalated fixture: a released v2.2.0 escalated record carrying the
-// v2.5.0-deleted top-level result_dispositions array must classify as
-// outdated compact authority. Misattributing those bytes to a newer release
-// (ErrCompactAuthorityFromNewerRelease) is exactly the dishonesty #2995
-// removes.
-func TestIssue2995ReleasedEscalatedRecordClassifiesOutdatedWithoutNewerReleaseWrap(t *testing.T) {
-	payload := issue2995FixtureBytes(t, "released-v2.2.0-escalated-review-state.json")
-	_, err := parseCompactRecord(payload, issue2995EscalatedLineage)
-	if err == nil {
-		t.Fatal("released escalated record loaded as operational state; the #2743 clean break must keep it unloadable")
-	}
-	if errors.Is(err, ErrCompactAuthorityFromNewerRelease) {
-		t.Fatalf("released v2.2.0 bytes were misattributed to a newer release: %v", err)
-	}
-	classification, semantic := issue2995Classify(t, payload, issue2995EscalatedLineage)
-	if classification != compactInspectionEntryOutdated {
-		problem := ""
-		if semantic != nil {
-			problem = semantic.Problem
-		}
-		t.Fatalf("released v2.2.0 escalated record classified %q (typed semantic error: %v) with problem %q, want %q", classification, semantic != nil, problem, compactInspectionEntryOutdated)
-	}
 }
 
 // TestIssue2995DamagedBytesRemainMalformed proves the tolerance is not a

@@ -58,7 +58,7 @@ func TestChangedPathManifestGeneratedFieldPreservesLegacyJSONAndDigest(t *testin
 	if err != nil {
 		t.Fatalf("legacy manifest digest: %v", err)
 	}
-	if digest != "sha256:64d028ff676fb4ef10f2d4a3488d568854b364b4cc4399578b5932d144d2347b" {
+	if digest != "sha256:8bd4b582a3c47b04dc49eb4d921cb51eea66dc1e55cc4ff8eab63dd8c6469ea3" {
 		t.Fatalf("legacy manifest digest = %q, want the published digest", digest)
 	}
 
@@ -917,11 +917,11 @@ func installShowObjectFormatRejectingGitShim(t *testing.T) {
 		"    exit 0\n" +
 		"  fi\n" +
 		"done\n" +
-		"exec \"$GENTLE_AI_TEST_REAL_GIT\" \"$@\"\n"
+		"exec \"$LSH_TEST_REAL_GIT\" \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(shimDir, "git"), []byte(shim), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("GENTLE_AI_TEST_REAL_GIT", realGit)
+	t.Setenv("LSH_TEST_REAL_GIT", realGit)
 	t.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 

@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-const TransactionSchema = "gentle-ai.review-transaction/v1"
+const TransactionSchema = "lsh.review-transaction/v1"
 
 type Mode string
 
@@ -234,7 +234,7 @@ func LensResultHash(result LensResult) string {
 		Findings []Finding `json:"findings"`
 		Evidence []string  `json:"evidence"`
 	}{Lens: result.Lens, Findings: result.Findings, Evidence: result.Evidence})
-	sum := sha256.Sum256(append([]byte("gentle-ai.lens-result/v1\x00"), payload...))
+	sum := sha256.Sum256(append([]byte("lsh.lens-result/v1\x00"), payload...))
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
@@ -318,7 +318,7 @@ func validateLensFinding(finding Finding, allowMissingSevereLocation bool) error
 // not evidence of the correction that changed the candidate tree.
 func FixDeltaHashForSnapshot(snapshot Snapshot) string {
 	hash := sha256.New()
-	hash.Write([]byte("gentle-ai.fix-delta/v1\x00"))
+	hash.Write([]byte("lsh.fix-delta/v1\x00"))
 	for _, value := range []string{snapshot.BaseTree, snapshot.CandidateTree, snapshot.PathsDigest, snapshot.IntendedUntrackedProof} {
 		writeLengthPrefixed(hash, []byte(value))
 	}

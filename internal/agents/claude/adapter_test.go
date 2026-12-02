@@ -12,7 +12,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-// TestMergeUserConfigForcesOAuthFileTo0600OnContentChange pins gentle-ai#5006(F5):
+// TestMergeUserConfigForcesOAuthFileTo0600OnContentChange pins lsh#5006(F5):
 // the OAuth-bearing ~/.claude.json must always end at 0600, tightening it if the
 // file was created insecurely, even though rewriting an existing file otherwise
 // preserves its current mode by default.

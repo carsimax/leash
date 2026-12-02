@@ -6,8 +6,8 @@ import (
 )
 
 const (
-	LedgerSchema         = "gentle-ai.review-ledger/v1"
-	CanonicalEmptyLedger = `{"schema":"gentle-ai.review-ledger/v1","findings":[]}`
+	LedgerSchema         = "lsh.review-ledger/v1"
+	CanonicalEmptyLedger = `{"schema":"lsh.review-ledger/v1","findings":[]}`
 )
 
 type ledgerEnvelope struct {

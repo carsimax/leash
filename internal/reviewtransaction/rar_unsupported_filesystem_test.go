@@ -35,7 +35,7 @@ func TestUnsupportedAuthorityFilesystemErrorNamesARunnableContinuation(t *testin
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			message := tt.err.Error()
-			for _, want := range []string{tt.want, "gentle-ai review mode disable --scope global", "NTFS or ReFS"} {
+			for _, want := range []string{tt.want, "lsh review mode disable --scope global", "NTFS or ReFS"} {
 				if !strings.Contains(message, want) {
 					t.Fatalf("message %q does not contain %q", message, want)
 				}

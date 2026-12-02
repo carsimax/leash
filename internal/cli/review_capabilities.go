@@ -16,26 +16,26 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const ReviewIntegrationContractV2 = "gentle-ai.review-integration/v2"
-const ReviewIntegrationCapabilitiesSchemaV2 = "gentle-ai.review-integration.capabilities/v2"
-const ReviewIntegrationCapabilitiesSchemaIDV2 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/capabilities.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV21 = "gentle-ai.review-integration.capabilities/v2.1"
-const ReviewIntegrationCapabilitiesSchemaIDV21 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/capabilities-v2.1.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV22 = "gentle-ai.review-integration.capabilities/v2.2"
-const ReviewIntegrationCapabilitiesSchemaIDV22 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/capabilities-v2.2.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV23 = "gentle-ai.review-integration.capabilities/v2.3"
-const ReviewIntegrationCapabilitiesSchemaIDV23 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/capabilities-v2.3.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV24 = "gentle-ai.review-integration.capabilities/v2.4"
-const ReviewIntegrationCapabilitiesSchemaIDV24 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/capabilities-v2.4.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV25 = "gentle-ai.review-integration.capabilities/v2.5"
-const ReviewIntegrationCapabilitiesSchemaIDV25 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/capabilities-v2.5.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV26 = "gentle-ai.review-integration.capabilities/v2.6"
-const ReviewIntegrationCapabilitiesSchemaIDV26 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/capabilities-v2.6.schema.json"
+const ReviewIntegrationContractV2 = "lsh.review-integration/v2"
+const ReviewIntegrationCapabilitiesSchemaV2 = "lsh.review-integration.capabilities/v2"
+const ReviewIntegrationCapabilitiesSchemaIDV2 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities.schema.json"
+const ReviewIntegrationCapabilitiesSchemaV21 = "lsh.review-integration.capabilities/v2.1"
+const ReviewIntegrationCapabilitiesSchemaIDV21 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.1.schema.json"
+const ReviewIntegrationCapabilitiesSchemaV22 = "lsh.review-integration.capabilities/v2.2"
+const ReviewIntegrationCapabilitiesSchemaIDV22 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.2.schema.json"
+const ReviewIntegrationCapabilitiesSchemaV23 = "lsh.review-integration.capabilities/v2.3"
+const ReviewIntegrationCapabilitiesSchemaIDV23 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.3.schema.json"
+const ReviewIntegrationCapabilitiesSchemaV24 = "lsh.review-integration.capabilities/v2.4"
+const ReviewIntegrationCapabilitiesSchemaIDV24 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.4.schema.json"
+const ReviewIntegrationCapabilitiesSchemaV25 = "lsh.review-integration.capabilities/v2.5"
+const ReviewIntegrationCapabilitiesSchemaIDV25 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.5.schema.json"
+const ReviewIntegrationCapabilitiesSchemaV26 = "lsh.review-integration.capabilities/v2.6"
+const ReviewIntegrationCapabilitiesSchemaIDV26 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.6.schema.json"
 
 const (
-	reviewRefuterSchemaID   = "https://gentle-ai.dev/schema/review/refuter/v1"
-	reviewReviewerSchemaID  = "https://gentle-ai.dev/schema/review/reviewer/v1"
-	reviewValidatorSchemaID = "https://gentle-ai.dev/schema/review/validator/v1"
+	reviewRefuterSchemaID   = "https://lsh.dev/schema/review/refuter/v1"
+	reviewReviewerSchemaID  = "https://lsh.dev/schema/review/reviewer/v1"
+	reviewValidatorSchemaID = "https://lsh.dev/schema/review/validator/v1"
 )
 
 // reviewNextTransitionRefreshCommand is the single wording source for the
@@ -44,7 +44,7 @@ const (
 // repository-context capture-binding mismatch refusal in review_artifact.go
 // both name this same runnable command instead of only describing the
 // concept, so they cannot drift from each other.
-const reviewNextTransitionRefreshCommand = "gentle-ai review status --cwd <repo> --contract " + ReviewIntegrationContractV2 + " --next-transition"
+const reviewNextTransitionRefreshCommand = "lsh review status --cwd <repo> --contract " + ReviewIntegrationContractV2 + " --next-transition"
 
 var reviewCapabilitiesBuildInfoReader = debug.ReadBuildInfo
 var reviewCapabilitiesExecutablePath = os.Executable
@@ -151,7 +151,7 @@ func RunReviewCapabilities(args []string, stdout io.Writer) error {
 
 func validateReviewIntegrationContract(contract string) error {
 	if contract != ReviewIntegrationContractV2 {
-		return fmt.Errorf("unsupported review integration contract %q; retry with gentle-ai review capabilities --contract %s", contract, ReviewIntegrationContractV2)
+		return fmt.Errorf("unsupported review integration contract %q; retry with lsh review capabilities --contract %s", contract, ReviewIntegrationContractV2)
 	}
 	return nil
 }
@@ -159,7 +159,7 @@ func validateReviewIntegrationContract(contract string) error {
 func buildReviewCapabilities() (ReviewCapabilitiesResult, error) {
 	version := strings.TrimSpace(AppVersion)
 	if version == "" {
-		return ReviewCapabilitiesResult{}, errors.New("gentle-ai package version is unavailable")
+		return ReviewCapabilitiesResult{}, errors.New("lsh package version is unavailable")
 	}
 	build, err := reviewCapabilitiesBuildIdentity(version)
 	if err != nil {
@@ -170,7 +170,7 @@ func buildReviewCapabilities() (ReviewCapabilitiesResult, error) {
 		return ReviewCapabilitiesResult{}, err
 	}
 	result := reviewCapabilitiesStaticSurface()
-	result.Package = ReviewCapabilitiesPackage{Name: "gentle-ai", Version: version, ReleaseChannel: reviewReleaseChannel(version)}
+	result.Package = ReviewCapabilitiesPackage{Name: "lsh", Version: version, ReleaseChannel: reviewReleaseChannel(version)}
 	result.Build = build
 	result.Executable = ReviewCapabilitiesExecutable{
 		SHA256: executableDigest, Evidence: "self-reported", Verification: "compare-with-published-manifest",
@@ -322,23 +322,23 @@ func reviewCapabilitiesBuildDigest(packageVersion string, build ReviewCapabiliti
 		VCS: build.VCS, VCSRevision: build.VCSRevision, VCSTime: build.VCSTime, VCSModified: build.VCSModified,
 	}
 	payload, _ := json.Marshal(preimage)
-	sum := sha256.Sum256(append([]byte("gentle-ai.review-build-identity/v1\x00"), payload...))
+	sum := sha256.Sum256(append([]byte("lsh.review-build-identity/v1\x00"), payload...))
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 func reviewCapabilitiesExecutableDigest() (string, error) {
 	path, err := reviewCapabilitiesExecutablePath()
 	if err != nil {
-		return "", fmt.Errorf("resolve gentle-ai executable: %w", err)
+		return "", fmt.Errorf("resolve lsh executable: %w", err)
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		return "", fmt.Errorf("open gentle-ai executable: %w", err)
+		return "", fmt.Errorf("open lsh executable: %w", err)
 	}
 	defer file.Close()
 	hash := sha256.New()
 	if _, err := io.Copy(hash, file); err != nil {
-		return "", fmt.Errorf("hash gentle-ai executable: %w", err)
+		return "", fmt.Errorf("hash lsh executable: %w", err)
 	}
 	return "sha256:" + hex.EncodeToString(hash.Sum(nil)), nil
 }
@@ -364,7 +364,7 @@ func (result ReviewCapabilitiesResult) Validate() error {
 	if result.Bootstrap != nil && !reflect.DeepEqual(result.Bootstrap, static.Bootstrap) {
 		return errors.New("capability bootstrap does not match the negotiated contract") // refusal:by-design world-action: provider-generated bootstrap requires a code fix, not an operator command
 	}
-	if result.Package.Name != "gentle-ai" || strings.TrimSpace(result.Package.Version) == "" || result.Package.ReleaseChannel != reviewReleaseChannel(result.Package.Version) {
+	if result.Package.Name != "lsh" || strings.TrimSpace(result.Package.Version) == "" || result.Package.ReleaseChannel != reviewReleaseChannel(result.Package.Version) {
 		return errors.New("capability package identity is invalid")
 	}
 	if strings.TrimSpace(result.Build.GoVersion) == "" || (result.Build.VCSModified != "true" && result.Build.VCSModified != "false" && result.Build.VCSModified != "unknown") ||

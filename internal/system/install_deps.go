@@ -3,7 +3,7 @@ package system
 import "fmt"
 
 // InstallHintForDep returns the human-readable macOS install hint for the named
-// dependency. gentle-ai never installs system dependencies on macOS: hints only.
+// dependency. lsh never installs system dependencies on macOS: hints only.
 // Returns an empty string for unknown dependency names.
 func InstallHintForDep(name string, _ PlatformProfile) string {
 	switch name {

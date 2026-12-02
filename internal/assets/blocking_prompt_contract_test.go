@@ -48,7 +48,7 @@ func providerDefectRouteForPublishedFix(installedBuild, fixChannel string, publi
 const providerDefectHandoffCanonicalPath = "skills/_shared/provider-defect-report.md"
 
 // providerDefectStubPointer is the load pointer each orchestrator stub carries.
-const providerDefectStubPointer = "When a Gentle AI invocation produced it, read `_shared/provider-defect-report.md` from the runtime's installed skills directory and follow it before any report, consent prompt, or GitHub operation."
+const providerDefectStubPointer = "When a lsh invocation produced it, read `_shared/provider-defect-report.md` from the runtime's installed skills directory and follow it before any report, consent prompt, or GitHub operation."
 
 var blockingPromptRoutes = map[string]blockingPromptRoute{
 	"claude/orchestrator.md": {nativeTool: "`AskUserQuestion`"},
@@ -187,13 +187,13 @@ func TestNativeBlockingPromptRulesRetainInteractiveUIWithFailClosedFallback(t *t
 	}
 }
 
-func TestCoordinatorOrchestratorsCarryGentleAIProviderDefectHandoff(t *testing.T) {
+func TestCoordinatorOrchestratorsCarryLshProviderDefectHandoff(t *testing.T) {
 	requirements := []struct {
 		name string
 		text string
 	}{
 		{name: "admissibility before lossless relay", text: "Before losslessly relaying any blocking choice envelope, classify its semantic admissibility"},
-		{name: "direct repair prohibition", text: "never offer to switch to, inspect, modify, or directly repair the Gentle AI repository"},
+		{name: "direct repair prohibition", text: "never offer to switch to, inspect, modify, or directly repair the lsh repository"},
 		{name: "invalid upstream envelope", text: "reject it as semantically inadmissible and issue this separate orchestrator-owned handoff envelope"},
 		{name: "localized consent", text: "Ask the user first, in the active orchestrator conversation language"},
 		{name: "explicit consent", text: "for explicit consent to report the apparent defect"},
@@ -201,7 +201,7 @@ func TestCoordinatorOrchestratorsCarryGentleAIProviderDefectHandoff(t *testing.T
 		{name: "exact answer tokens", text: "`report_and_continue`, `continue_without_reporting`, `stop_here`"},
 		{name: "localized labels", text: "Localize their labels and descriptions without changing these semantics"},
 		{name: "no internal labels", text: "do not expose machine or internal codes in user-facing labels"},
-		{name: "report and continue choice", text: "**Report the Gentle AI defect and continue**: Only after explicit consent and that final privacy scan"},
+		{name: "report and continue choice", text: "**Report the lsh defect and continue**: Only after explicit consent and that final privacy scan"},
 		{name: "continue without reporting choice", text: "**Continue without reporting**: Perform no GitHub search, write, comment, or label, and no report-side privacy scan is required."},
 		{name: "fixed repository", text: "`Gentleman-Programming/gentle-ai`"},
 		{name: "definitive equivalent lookup", text: "complete a definitive lookup across open and closed issues for an equivalent defect or canonical tracker"},
@@ -226,14 +226,14 @@ func TestCoordinatorOrchestratorsCarryGentleAIProviderDefectHandoff(t *testing.T
 		{name: "comment exact canonical", text: "on that exact canonical/equivalent issue"},
 		{name: "unconfirmed creation continuation", text: "If creation fails, is ambiguous, incomplete, times out, lacks permission, or has an unknown outcome, preserve all consumer state; do not search, comment, update, or retry creation until the exact created issue identity is resolved, then use the uncertainty continuation below."},
 		{name: "report outcome continuation", text: "After a definitive successful report outcome, or any report-side uncertainty after stopping further GitHub mutation, execute the shared candidate-scoped continuation below."},
-		{name: "captured provider decline", text: "exact captured provider-owned `choices[answer=\"declined\"].invocation` from the `gentle-ai.review-integration.consent/v3` envelope"},
+		{name: "captured provider decline", text: "exact captured provider-owned `choices[answer=\"declined\"].invocation` from the `lsh.review-integration.consent/v3` envelope"},
 		{name: "captured decline only", text: "Never synthesize the decline command, target, token, or consumer continuation from prose."},
 		{name: "missing decline context fails closed", text: "If the captured exact v3 decline invocation, exact target identity, or consumer continuation context is unavailable or ambiguous, fail closed with all consumer state preserved and do not run a substitute command."},
 		{name: "decline result validation", text: "validate `action: \"declined\"`, `consent: \"declined_this_candidate\"`, and the exact target identity match"},
 		{name: "decline preserves ordinary delivery", text: "The result carries no lineage or receipt; ordinary delivery is unmanaged by the candidate choice, and the next candidate asks again."},
 		{name: "native negotiated status re-entry", text: "re-enter through native negotiated STATUS, then resume the already-held consumer continuation"},
 		{name: "continue paths reuse exact decline", text: "Both continue choices execute that exact captured decline invocation exactly once"},
-		{name: "review mode disable prohibition yields to explicit user request", text: "Unless the user explicitly asks, do not invoke `gentle-ai review mode disable` at clone or global scope or turn RDD off or on within this handoff."},
+		{name: "review mode disable prohibition yields to explicit user request", text: "Unless the user explicitly asks, do not invoke `lsh review mode disable` at clone or global scope or turn RDD off or on within this handoff."},
 		{name: "stop choice", text: "**Stop here**: Perform no GitHub operation and no decline invocation; preserve all consumer state and STOP."},
 		{name: "observed evidence", text: "Report observed evidence, not an unconfirmed root cause"},
 		{name: "sanitized diagnostics", text: "sanitized version/build, OS/architecture/client"},
@@ -255,7 +255,7 @@ func TestCoordinatorOrchestratorsCarryGentleAIProviderDefectHandoff(t *testing.T
 			// An explicit user request to stop RDD must win over the handoff rule
 			// anywhere in the orchestrator, so the unscoped prohibition may not survive.
 			for _, unscoped := range []string{
-				"Do not invoke `gentle-ai review mode disable` at clone or global scope within this handoff.",
+				"Do not invoke `lsh review mode disable` at clone or global scope within this handoff.",
 				"Do not turn RDD off or on within this handoff.",
 			} {
 				if strings.Contains(MustRead(path), unscoped) {
@@ -266,7 +266,7 @@ func TestCoordinatorOrchestratorsCarryGentleAIProviderDefectHandoff(t *testing.T
 			for _, required := range []string{
 				"Before losslessly relaying any blocking choice envelope, classify its semantic admissibility",
 				"**The test is what produced the failure, not what the work was doing when it happened.**",
-				"When anything other than a Gentle AI invocation (its non-zero exit, typed envelope, refusal, or documented contract refusing) produced it, there is no report and no handoff",
+				"When anything other than a lsh invocation (its non-zero exit, typed envelope, refusal, or documented contract refusing) produced it, there is no report and no handoff",
 				"do not name the component you believe is responsible, suggest where else to file it, or ask",
 				providerDefectStubPointer,
 				// Minimal and custom presets install no _shared references.
@@ -288,19 +288,19 @@ func TestCoordinatorOrchestratorsCarryGentleAIProviderDefectHandoff(t *testing.T
 	for _, path := range []string{providerDefectHandoffCanonicalPath} {
 		t.Run(path, func(t *testing.T) {
 			skill := MustRead(path)
-			if !strings.HasPrefix(skill, "---\nname: gentle-ai-provider-defect-report\n") {
+			if !strings.HasPrefix(skill, "---\nname: lsh-provider-defect-report\n") {
 				t.Errorf("%s does not carry the shared skill frontmatter name", path)
 			}
 			contract := providerDefectHandoffSection(t, path)
 			const boundary = "When anything else produced it, there is no report and no handoff."
 			start := strings.Index(contract, boundary)
 			if start < 0 {
-				t.Fatal("provider-defect classification missing the non-Gentle-AI failure boundary")
+				t.Fatal("provider-defect classification missing the non-lsh failure boundary")
 			}
 			for _, required := range []string{
 				"Before losslessly relaying any blocking choice envelope, classify its semantic admissibility",
-				"Offer this handoff only when a Gentle AI invocation produced it",
-				"A Gentle AI workflow merely hosting a failure is not enough",
+				"Offer this handoff only when a lsh invocation produced it",
+				"A lsh workflow merely hosting a failure is not enough",
 				"client runtime",
 			} {
 				if !strings.Contains(contract[:start], required) {
@@ -312,7 +312,7 @@ func TestCoordinatorOrchestratorsCarryGentleAIProviderDefectHandoff(t *testing.T
 				t.Errorf("provider-defect handoff has %d numbered semantic choices; want exactly 3", got)
 			}
 			for index, choice := range []string{
-				"  1. **Report the Gentle AI defect and continue**:",
+				"  1. **Report the lsh defect and continue**:",
 				"  2. **Continue without reporting**:",
 				"  3. **Stop here**:",
 			} {
@@ -347,7 +347,7 @@ func TestCoordinatorOrchestratorsCarryGentleAIProviderDefectHandoff(t *testing.T
 					t.Errorf("provider-defect handoff must not make published fixes the only resumption route: %q", prohibited)
 				}
 			}
-			if count := strings.Count(contract, "gentle-ai review mode disable"); count != 1 {
+			if count := strings.Count(contract, "lsh review mode disable"); count != 1 {
 				t.Errorf("provider-defect handoff mentions review mode disable %d times; want exactly its prohibition", count)
 			}
 			for _, invariant := range []struct {
@@ -437,7 +437,7 @@ func providerDefectHandoffLine(t *testing.T, contract, prefix string) string {
 
 func providerDefectHandoffSection(t *testing.T, path string) string {
 	t.Helper()
-	const heading = "#### Gentle AI Provider Defect Handoff (MANDATORY)"
+	const heading = "#### lsh Provider Defect Handoff (MANDATORY)"
 	content := MustRead(path)
 	if path == providerDefectHandoffCanonicalPath {
 		// The shared reference is the whole workflow, its output contract included.
@@ -463,7 +463,7 @@ func providerDefectHandoffSection(t *testing.T, path string) string {
 // heading up to the next heading.
 func providerDefectStubSection(t *testing.T, path string) string {
 	t.Helper()
-	const heading = "#### Gentle AI Provider Defect Handoff (MANDATORY)"
+	const heading = "#### lsh Provider Defect Handoff (MANDATORY)"
 	content := MustRead(path)
 	start := strings.Index(content, heading)
 	if start == -1 {

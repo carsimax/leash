@@ -8,7 +8,7 @@ import (
 // The automated defect handoff was filing other projects' failures.
 //
 // Its admissibility test read "when the consumer workflow appears blocked by a
-// Gentle AI provider or tool defect", and from the user's seat everything that
+// lsh provider or tool defect", and from the user's seat everything that
 // blocks them appears to qualify: a model refusing an image for exceeding its
 // context window, a client runtime that needs its session restarted, a
 // sub-agent that returns nothing. None of those are ours, and a report system
@@ -18,7 +18,7 @@ import (
 // classify one, and a user whose work is blocked answers yes.
 //
 // The discriminator is what PRODUCED the failure, not what the user happened to
-// be doing when it happened. A Gentle AI workflow merely HOSTING a failure is
+// be doing when it happened. A lsh workflow merely HOSTING a failure is
 // not enough: an SDD phase is carried out by the client runtime, so that
 // runtime failing mid-phase is that runtime's defect even though our contract
 // prescribed the phase.
@@ -31,13 +31,13 @@ import (
 // providerDefectHandoffCanonicalPath; each orchestrator keeps the production
 // gate and the silent out-of-scope rule in its stub, and the reference keeps
 // every rule below.
-func TestDefectHandoffAdmitsOnlyFailuresGentleAIProduced(t *testing.T) {
+func TestDefectHandoffAdmitsOnlyFailuresLshProduced(t *testing.T) {
 	for _, path := range allSDDOrchestratorAssetPaths(t) {
 		t.Run(path+"/stub", func(t *testing.T) {
 			stub := providerDefectStubSection(t, path)
 			for _, required := range []string{
 				"what produced the failure",
-				"When anything other than a Gentle AI invocation",
+				"When anything other than a lsh invocation",
 				"there is no report and no handoff",
 				"do not name the component you believe is responsible",
 				"or ask",
@@ -46,7 +46,7 @@ func TestDefectHandoffAdmitsOnlyFailuresGentleAIProduced(t *testing.T) {
 					t.Errorf("%s defect stub is missing the production gate or silence %q", path, required)
 				}
 			}
-			if strings.Contains(MustRead(path), "appears blocked by a Gentle AI provider or tool defect") {
+			if strings.Contains(MustRead(path), "appears blocked by a lsh provider or tool defect") {
 				t.Error("the superseded subjective admissibility test is still present")
 			}
 		})
@@ -58,7 +58,7 @@ func TestDefectHandoffAdmitsOnlyFailuresGentleAIProduced(t *testing.T) {
 			// The gate itself: production, not context.
 			for _, required := range []string{
 				"what produced the failure",
-				"a Gentle AI invocation produced it",
+				"a lsh invocation produced it",
 				"hosting a failure is not enough",
 			} {
 				if !strings.Contains(content, required) {
@@ -90,7 +90,7 @@ func TestDefectHandoffAdmitsOnlyFailuresGentleAIProduced(t *testing.T) {
 
 			// The old subjective test must be gone, or both rules ship and the
 			// looser one wins whenever they disagree.
-			if strings.Contains(content, "appears blocked by a Gentle AI provider or tool defect") {
+			if strings.Contains(content, "appears blocked by a lsh provider or tool defect") {
 				t.Error("the superseded subjective admissibility test is still present")
 			}
 		})

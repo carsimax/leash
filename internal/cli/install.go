@@ -21,32 +21,32 @@ type InstallFlags struct {
 	ClaudeOrchestratorModules bool
 }
 
-const installChannelHelp = "Gentle AI channel: stable (default), beta, or nightly (alias for beta) — env: GENTLE_AI_CHANNEL"
+const installChannelHelp = "lsh channel: stable (default), beta, or nightly (alias for beta) — env: LSH_CHANNEL"
 
 func PrintInstallHelp(w io.Writer) {
 	fmt.Fprint(w, `USAGE
-  gentle-ai install [flags]
+  lsh install [flags]
 
 FLAGS
   --agent, --agents <list>           Agents to install
   --component, --components <list>   Components to install
   --skill, --skills <list>           Skills to install (requires skills in the resolved plan)
-  --scope global|workspace           Install scope (env: GENTLE_AI_INSTALL_SCOPE)
-  --channel stable|beta|nightly      Release channel; nightly is an alias for beta (env: GENTLE_AI_CHANNEL)
+  --scope global|workspace           Install scope (env: LSH_INSTALL_SCOPE)
+  --channel stable|beta|nightly      Release channel; nightly is an alias for beta (env: LSH_CHANNEL)
   --force-community-tools            Reinstall the selected community tools at @latest and re-run their reconcile
                                      even when the installed CLI is already current and reconciled; nothing is uninstalled first
   --claude-orchestrator-modules      Global Claude only: install the orchestrator as a core plus on-demand modules
-                                     under ~/.claude/gentle-ai/orchestrator/ (default off; see docs/rollback.md)
+                                     under ~/.claude/lsh/orchestrator/ (default off; see docs/rollback.md)
   --dry-run                          Preview plan without executing
   --help, -h                         Show this help
 
 ISOLATED INSTALLS (absolute paths; all unset by default)
-  GENTLE_AI_HOME=<dir>               Gentle AI state and backups instead of ~/.gentle-ai
-  GENTLE_AI_ENGRAM_BIN=<file>        Use this Engram executable: no download, go install or PATH change,
+  LSH_HOME=<dir>               lsh state and backups instead of ~/.lsh
+  LSH_ENGRAM_BIN=<file>        Use this Engram executable: no download, go install or PATH change,
                                      and dependency detection runs no git, curl, node, npm or go command
 
 ORPHAN MODIFIERS
-  Rerun gentle-ai install with the required consumer added to your existing
+  Rerun lsh install with the required consumer added to your existing
   component list, or remove the modifier. Components are not added automatically.
 `)
 }
@@ -62,7 +62,7 @@ func ParseInstallFlags(args []string) (InstallFlags, error) {
 	registerListFlag(fs, "components", &opts.Components)
 	registerListFlag(fs, "skill", &opts.Skills)
 	registerListFlag(fs, "skills", &opts.Skills)
-	fs.StringVar(&opts.Scope, "scope", "", "install scope: global (default) or workspace — env: GENTLE_AI_INSTALL_SCOPE")
+	fs.StringVar(&opts.Scope, "scope", "", "install scope: global (default) or workspace — env: LSH_INSTALL_SCOPE")
 	fs.StringVar(&opts.Channel, "channel", "", installChannelHelp)
 	fs.BoolVar(&opts.ClaudeOrchestratorModules, "claude-orchestrator-modules", false, "global Claude only: install the orchestrator as a core plus on-demand modules")
 	fs.BoolVar(&opts.ForceCommunityTools, "force-community-tools", false, "reinstall the selected community tools at @latest and re-run their reconcile even when the installed CLI is current")

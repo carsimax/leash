@@ -38,7 +38,7 @@ func MVPGraph() Graph {
 		model.ComponentEngram: nil,
 		model.ComponentSDD:    {model.ComponentEngram},
 		// Skills has no hard dependency on SDD: standalone skill files (e.g.
-		// go-testing, judgment-day) install fine without it. The SDD-authored
+		// go-testing, lsh-judgment) install fine without it. The SDD-authored
 		// skills (sdd-*) are written by the SDD component itself — see
 		// internal/components/skills.IsSDDSkill and internal/components/sdd.
 		model.ComponentSkills:     nil,

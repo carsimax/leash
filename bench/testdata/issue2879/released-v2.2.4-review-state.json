@@ -1,8 +1,8 @@
 {
-  "schema": "gentle-ai.review-state-record/v2",
-  "revision": "sha256:a3a11e21759e3c36b32f17ccb1d15995029226661e38b2ca9ba9bf79e676ceab",
+  "schema": "lsh.review-state-record/v2",
+  "revision": "sha256:d86e2f1d426979a9a2a04507ae0398d42b36db7a2f62f4640e1a78ea0e794eba",
   "state": {
-    "schema": "gentle-ai.review-state/v2",
+    "schema": "lsh.review-state/v2",
     "lineage_id": "review-f8708016a901b4ff",
     "generation": 1,
     "state": "reviewing",

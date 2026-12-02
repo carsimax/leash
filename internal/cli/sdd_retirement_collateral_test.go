@@ -25,7 +25,7 @@ var sharedReferencePattern = regexp.MustCompile(`_shared/([A-Za-z0-9_.-]+\.md)`)
 var skillRuntimes = []model.AgentID{model.AgentClaudeCode}
 
 // v370SharedReferences is the exact non-SDD skills/_shared set v3.7.0
-// installed. odd-orchestrator-sections.md is embedded source material only.
+// installed. lsh-orchestrator-sections.md is embedded source material only.
 var v370SharedReferences = []string{
 	"README.md", "engram-convention.md", "persistence-contract.md", "research-lifecycle.md",
 	"review-ledger-contract.md", "skill-resolver.md",
@@ -110,7 +110,7 @@ func TestInstallLeavesNoDanglingSharedReferences(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if bytes.Contains(ledger, []byte("{{GENTLE_AI_RUNTIME_AGENT_ID}}")) || !bytes.Contains(ledger, []byte("--agent "+string(agent))) {
+			if bytes.Contains(ledger, []byte("{{LSH_RUNTIME_AGENT_ID}}")) || !bytes.Contains(ledger, []byte("--agent "+string(agent))) {
 				t.Errorf("review-ledger-contract.md is not bound to runtime %s", agent)
 			}
 		})
@@ -131,7 +131,7 @@ func readJSONObject(t *testing.T, path string) map[string]any {
 }
 
 // TestUninstallRemovesRestoredSharedAndCommandFiles proves uninstall removes
-// only the shared files gentle-ai owns and keeps user-authored neighbors.
+// only the shared files lsh owns and keeps user-authored neighbors.
 func TestUninstallRemovesRestoredSharedAndCommandFiles(t *testing.T) {
 	home := installFullGentleman(t, model.AgentClaudeCode)
 	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
@@ -181,8 +181,8 @@ func TestInstallRefreshesSharedReferencesInCompatibilityRoot(t *testing.T) {
 			t.Errorf("compatibility root missing _shared/%s: %v", name, err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(sharedDir, "odd-orchestrator-sections.md")); !os.IsNotExist(err) {
-		t.Errorf("internal odd-orchestrator-sections.md installed: %v", err)
+	if _, err := os.Stat(filepath.Join(sharedDir, "lsh-orchestrator-sections.md")); !os.IsNotExist(err) {
+		t.Errorf("internal lsh-orchestrator-sections.md installed: %v", err)
 	}
 	ledger, err := os.ReadFile(filepath.Join(sharedDir, "review-ledger-contract.md"))
 	if err != nil {

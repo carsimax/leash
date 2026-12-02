@@ -18,8 +18,8 @@ func TestRunArgsRejectsInvalidIsolationVariablesBeforeDetection(t *testing.T) {
 		env   string
 		value string
 	}{
-		{"relative GENTLE_AI_HOME", state.HomeEnv, "relative/state"},
-		{"missing GENTLE_AI_ENGRAM_BIN", system.EngramBinEnv, filepath.Join(t.TempDir(), "engram")},
+		{"relative LSH_HOME", state.HomeEnv, "relative/state"},
+		{"missing LSH_ENGRAM_BIN", system.EngramBinEnv, filepath.Join(t.TempDir(), "engram")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setupMockHome(t, t.TempDir())
@@ -40,7 +40,7 @@ func TestRunArgsRejectsInvalidIsolationVariablesBeforeDetection(t *testing.T) {
 	}
 }
 
-func TestBackupRootFollowsGentleAIHome(t *testing.T) {
+func TestBackupRootFollowsLshHome(t *testing.T) {
 	home := t.TempDir()
 	setupMockHome(t, home)
 	restore := backup.BackupRootFn
@@ -48,11 +48,11 @@ func TestBackupRootFollowsGentleAIHome(t *testing.T) {
 
 	t.Setenv(state.HomeEnv, "")
 	applyStateHome()
-	if got, err := backup.BackupRootFn(); err != nil || got != filepath.Join(home, ".gentle-ai", "backups") {
+	if got, err := backup.BackupRootFn(); err != nil || got != filepath.Join(home, ".lsh", "backups") {
 		t.Fatalf("default BackupRootFn() = %q, %v", got, err)
 	}
 
-	override := filepath.Join(t.TempDir(), "gentle-ai")
+	override := filepath.Join(t.TempDir(), "lsh")
 	t.Setenv(state.HomeEnv, override)
 	applyStateHome()
 	if got, err := backup.BackupRootFn(); err != nil || got != filepath.Join(override, "backups") {

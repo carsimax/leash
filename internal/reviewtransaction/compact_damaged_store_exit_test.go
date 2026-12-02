@@ -110,14 +110,14 @@ func TestReclaimRefusalNamesTheOperationThatAdmitsTheShape(t *testing.T) {
 		_, successor, _ := forgedRecoveryPair(t, repo, "reclaim", "forged reclaim target\n")
 		refusal := reclaim(t, repo, successor.State.LineageID)
 		for _, want := range []string{
-			"gentle-ai review abandon",
+			"lsh review abandon",
 			"--lineage \"" + successor.State.LineageID + "\"",
 		} {
 			if !strings.Contains(refusal, want) {
 				t.Fatalf("reclaim refusal does not name %q:\n%s", want, refusal)
 			}
 		}
-		if strings.Contains(refusal, "gentle-ai review reconcile-authority") {
+		if strings.Contains(refusal, "lsh review reconcile-authority") {
 			t.Fatalf("reclaim names reconcile for an edge reconcile refuses (named dead end):\n%s", refusal)
 		}
 		abandonPerEligibility(t, repo, successor.State.LineageID, "clear the damaged entry")
@@ -151,7 +151,7 @@ func TestReclaimRefusalNamesTheOperationThatAdmitsTheShape(t *testing.T) {
 		})
 		refusal := reclaim(t, repo, successor.State.LineageID)
 		for _, want := range []string{
-			"gentle-ai review abandon",
+			"lsh review abandon",
 		} {
 			if !strings.Contains(refusal, want) {
 				t.Fatalf("reclaim refusal does not carry %q:\n%s", want, refusal)
@@ -167,14 +167,14 @@ func TestReclaimRefusalNamesTheOperationThatAdmitsTheShape(t *testing.T) {
 		truncated := truncateCompactStateFile(t, successorStore)
 		refusal := reclaim(t, repo, successor.State.LineageID)
 		for _, want := range []string{
-			"gentle-ai review abandon",
+			"lsh review abandon",
 			"--lineage \"" + successor.State.LineageID + "\"",
 		} {
 			if !strings.Contains(refusal, want) {
 				t.Fatalf("reclaim refusal does not carry %q:\n%s", want, refusal)
 			}
 		}
-		if strings.Contains(refusal, "gentle-ai review reconcile-authority") {
+		if strings.Contains(refusal, "lsh review reconcile-authority") {
 			t.Fatalf("reclaim names a retired verb:\n%s", refusal)
 		}
 		record := abandonPerEligibility(t, repo, successor.State.LineageID, "clear the damaged entry")

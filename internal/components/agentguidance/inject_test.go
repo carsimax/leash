@@ -29,7 +29,7 @@ func TestClaudeODDRoutingRendersRoleModelTable(t *testing.T) {
 			t.Errorf("Claude routing missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{"reasoning_effort", "an unassigned `odd-verify`", "General delegation"} {
+	for _, unwanted := range []string{"reasoning_effort", "an unassigned `lsh-verify`", "General delegation"} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("Claude routing unexpectedly contains %q", unwanted)
 		}
@@ -60,7 +60,7 @@ func TestRemoteAuthorizationPrimaryCarriers(t *testing.T) {
 			}
 			prompt := deliveredGuidance(t, first.Files[0])
 			for _, required := range []string{
-				"<!-- gentle-ai:remote-authorization -->",
+				"<!-- lsh:remote-authorization -->",
 				"destination", "operation", "credential/session",
 				"SSH agents", "ControlMaster", "not a sandbox",
 			} {
@@ -139,10 +139,10 @@ func TestInjectRoutingInstallsGuidanceForEverySupportedAgent(t *testing.T) {
 			if !strings.Contains(written, rendered) {
 				t.Fatalf("InjectRouting(%q) did not write the rendered guidance:\n%s", agent.ID, written)
 			}
-			if !strings.Contains(written, "<!-- gentle-ai:"+RoutingSectionID+" -->") {
+			if !strings.Contains(written, "<!-- lsh:"+RoutingSectionID+" -->") {
 				t.Fatalf("InjectRouting(%q) did not open the managed section:\n%s", agent.ID, written)
 			}
-			if !strings.Contains(written, "<!-- /gentle-ai:"+RoutingSectionID+" -->") {
+			if !strings.Contains(written, "<!-- /lsh:"+RoutingSectionID+" -->") {
 				t.Fatalf("InjectRouting(%q) did not close the managed section:\n%s", agent.ID, written)
 			}
 			if !strings.Contains(written, "First establish whether the requested outcome explicitly authorizes a change.") {
@@ -562,11 +562,11 @@ func deliveredGuidance(t *testing.T, path string) string {
 	return readFile(t, path)
 }
 
-// managedRoutingBlock returns only the content Gentle AI owns, so assertions
+// managedRoutingBlock returns only the content lsh owns, so assertions
 // about the block never accidentally inspect surrounding user content.
 func managedRoutingBlock(content string) string {
-	open := "<!-- gentle-ai:" + RoutingSectionID + " -->"
-	closing := "<!-- /gentle-ai:" + RoutingSectionID + " -->"
+	open := "<!-- lsh:" + RoutingSectionID + " -->"
+	closing := "<!-- /lsh:" + RoutingSectionID + " -->"
 
 	start := strings.Index(content, open)
 	end := strings.Index(content, closing)

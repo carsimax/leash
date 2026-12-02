@@ -17,7 +17,7 @@ func TestIssue3565RefreshJourneyRequiresRegistry(t *testing.T) {
 		{name: "success with project registry is accepted", writeRegistry: true, wantStatus: StatusCompleted},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			binary := filepath.Join(t.TempDir(), "gentle-ai-stub")
+			binary := filepath.Join(t.TempDir(), "lsh-stub")
 			script := "#!/bin/sh\nset -eu\ntest \"$*\" = 'skill-registry refresh --cwd .'\n"
 			if tc.writeRegistry {
 				script += "mkdir -p .atl\nprintf 'registry fixture\\n' > .atl/skill-registry.md\n"

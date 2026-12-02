@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	// refusal:by-design world-action: the exit is a filesystem repair (chown, takeown, icacls /setowner, or deleting the offending link) that only the operator can perform; no gentle-ai command may rewrite ownership of paths it refuses to trust
+	// refusal:by-design world-action: the exit is a filesystem repair (chown, takeown, icacls /setowner, or deleting the offending link) that only the operator can perform; no lsh command may rewrite ownership of paths it refuses to trust
 	errUnsafeRARAuthorityPath = errors.New(
 		"unsafe RAR authority path; restore trusted ownership of the reported " +
 			"path (chown on POSIX; takeown or icacls /setowner on Windows) or " +
@@ -76,7 +76,7 @@ func (err *PrivateModeIneffectiveError) Error() string {
 func (err *PrivateModeIneffectiveError) Unwrap() error { return err.Cause }
 
 // ensureRARSwitchRoot validates the kill switch's own root, a sibling of
-// review-transactions under gentle-ai. It reuses this file's walk, permission
+// review-transactions under lsh. It reuses this file's walk, permission
 // rules, and private-directory helpers unchanged; the only thing it does not
 // reuse is the authority tree itself, because #2882 showed the switch must not
 // be unreachable whenever that tree is damaged.
@@ -84,7 +84,7 @@ func ensureRARSwitchRoot(commonDir, root string, create bool) error {
 	// The shape mirrors the authority path exactly -- two shared ancestors,
 	// then owner-only from rar-authority down -- so the switch inherits the
 	// proven permission layout and differs only in its second component.
-	want := filepath.Join("gentle-ai", rddModeSwitchDirectory, rarAuthorityDirectory, rarAuthorityVersion)
+	want := filepath.Join("lsh", rddModeSwitchDirectory, rarAuthorityDirectory, rarAuthorityVersion)
 	return ensureRARDirectoryChain(commonDir, root, want, 2, create)
 }
 

@@ -44,7 +44,7 @@ func Build(root, pkg string, flags ...string) (string, []byte, error) {
 	b.once.Do(func() {
 		mu.Lock()
 		if dir == "" {
-			dir, b.err = os.MkdirTemp("", "gentle-ai-test-bins-*")
+			dir, b.err = os.MkdirTemp("", "lsh-test-bins-*")
 		}
 		d := dir
 		mu.Unlock()

@@ -39,7 +39,7 @@ func TestRunDoctor_AgentConfigDirectories(t *testing.T) {
 					t.Fatalf("missing exact state result %q:\n%s", want, output)
 				}
 				if !present {
-					if !strings.Contains(output, "Run 'gentle-ai sync' to restore missing config files") {
+					if !strings.Contains(output, "Run 'lsh sync' to restore missing config files") {
 						t.Fatalf("missing sync remedy:\n%s", output)
 					}
 					if _, err := os.Lstat(dir); !os.IsNotExist(err) {
@@ -73,7 +73,7 @@ func TestRunDoctor_RetiredAgentIDsAreIgnored(t *testing.T) {
 					t.Fatalf("doctor reported ignored agent ID %q:\n%s", retired, output)
 				}
 			}
-			if got := strings.Contains(output, "Run 'gentle-ai sync' to restore missing config files"); got != tt.wantSyncRemedy {
+			if got := strings.Contains(output, "Run 'lsh sync' to restore missing config files"); got != tt.wantSyncRemedy {
 				t.Fatalf("sync remedy present = %v, want %v:\n%s", got, tt.wantSyncRemedy, output)
 			}
 		})
@@ -95,10 +95,10 @@ func runDoctorAgentConfigFixture(t *testing.T, home, payload string) string {
 	availableBytesFn = func(string) (int64, error) { return 1024 * 1024 * 1024, nil }
 	pathDirsFn = func() []string { return []string{filepath.Join(home, "bin")} }
 	osUserHomeDirDoctor = func() (string, error) { return home, nil }
-	osExecutableDoctor = func() (string, error) { return filepath.Join(home, "bin", "gentle-ai"), nil }
+	osExecutableDoctor = func() (string, error) { return filepath.Join(home, "bin", "lsh"), nil }
 	t.Setenv(engramHealthEnvVar, "https://engram.example.test")
 	httpGetFn = func(string, time.Duration) (int, error) { return 200, nil }
-	statePath := filepath.Join(home, ".gentle-ai", "state.json")
+	statePath := filepath.Join(home, ".lsh", "state.json")
 	if err := os.MkdirAll(filepath.Dir(statePath), 0o755); err != nil {
 		t.Fatal(err)
 	}

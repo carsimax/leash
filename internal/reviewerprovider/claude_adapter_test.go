@@ -14,9 +14,9 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-const claudeAdapterHelperEnvironment = "GENTLE_AI_REVIEWER_PROVIDER_CLAUDE_HELPER"
-const claudeAdapterPromptPathEnvironment = "GENTLE_AI_REVIEWER_PROVIDER_CLAUDE_PROMPT_PATH"
-const claudeAdapterArgumentsPathEnvironment = "GENTLE_AI_REVIEWER_PROVIDER_CLAUDE_ARGUMENTS_PATH"
+const claudeAdapterHelperEnvironment = "LSH_REVIEWER_PROVIDER_CLAUDE_HELPER"
+const claudeAdapterPromptPathEnvironment = "LSH_REVIEWER_PROVIDER_CLAUDE_PROMPT_PATH"
+const claudeAdapterArgumentsPathEnvironment = "LSH_REVIEWER_PROVIDER_CLAUDE_ARGUMENTS_PATH"
 
 func TestClaudeAdapterReturnsNoBytesWhenUnavailable(t *testing.T) {
 	adapter := &ClaudeAdapter{LookPath: func(string) (string, error) { return "", errors.New("not found") }}

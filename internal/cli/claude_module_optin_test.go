@@ -95,11 +95,11 @@ func TestClaudeModuleOptInRejectsWorkspaceAndNonClaudeBeforeWriting(t *testing.T
 			if err == nil || !strings.Contains(err.Error(), claudeModulesFlag) || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("RunInstall(%q) error = %v, want a %s rejection naming %q", tt.args, err, claudeModulesFlag, tt.want)
 			}
-			wantCommand := "gentle-ai install --agent " + tt.agents + " --scope global --claude-orchestrator-modules"
+			wantCommand := "lsh install --agent " + tt.agents + " --scope global --claude-orchestrator-modules"
 			if !strings.Contains(err.Error(), wantCommand) {
 				t.Errorf("rejection must preserve selected installation targets in %q: %v", wantCommand, err)
 			}
-			flags, parseErr := ParseInstallFlags(strings.Fields(strings.TrimPrefix(wantCommand, "gentle-ai install ")))
+			flags, parseErr := ParseInstallFlags(strings.Fields(strings.TrimPrefix(wantCommand, "lsh install ")))
 			if parseErr != nil {
 				t.Fatalf("parse corrected install command: %v", parseErr)
 			}
@@ -177,7 +177,7 @@ func TestClaudeModuleOptInCreatesPilotAndKeepsItOnRerun(t *testing.T) {
 
 	// The pre-install snapshot planned all nine paths, recording the absent
 	// ones, so restoring it removes the pilot again.
-	manifests, err := filepath.Glob(filepath.Join(home, ".gentle-ai", "backups", "*", backup.ManifestFilename))
+	manifests, err := filepath.Glob(filepath.Join(home, ".lsh", "backups", "*", backup.ManifestFilename))
 	if err != nil || len(manifests) != 1 {
 		t.Fatalf("install snapshots = %v, %v; want exactly one", manifests, err)
 	}

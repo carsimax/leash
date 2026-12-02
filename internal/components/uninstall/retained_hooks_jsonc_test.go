@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	jsoncManagedStop = `"Stop": [{"matcher": "", "hooks": [{"type": "command", "command": "gentle-ai review stop-hook --agent claude-code", "async": true}]}]`
-	jsoncMixedStop   = `"Stop": [{"matcher": "", "hooks": [{"type": "command", "command": "gentle-ai review stop-hook --agent claude-code", "async": true}, {"type": "command", "command": "echo keep"}]}]`
+	jsoncManagedStop = `"Stop": [{"matcher": "", "hooks": [{"type": "command", "command": "lsh review stop-hook --agent claude-code", "async": true}]}]`
+	jsoncMixedStop   = `"Stop": [{"matcher": "", "hooks": [{"type": "command", "command": "lsh review stop-hook --agent claude-code", "async": true}, {"type": "command", "command": "echo keep"}]}]`
 )
 
 // applyClaudeSettingsRewrite runs the full-agent uninstall rewrites planned

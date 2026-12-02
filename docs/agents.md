@@ -5,7 +5,7 @@
 
 ← [Back to README](../README.md)
 
-Gentle AI configures agents you already have; it does not install an AI agent for you. ODD is the development workflow. Capabilities and delegation primitives depend on the client. [Usage](usage.md) covers installation and sync.
+lsh configures agents you already have; it does not install an AI agent for you. ODD is the development workflow. Capabilities and delegation primitives depend on the client. [Usage](usage.md) covers installation and sync.
 
 | Agent | ID | Integration notes |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ Gentle AI configures agents you already have; it does not install an AI agent fo
 
 ## Agent guidance and ownership
 
-Gentle AI installs or refreshes managed guidance, skills, and supported review agents for selected clients. Installing a single agent merges it into the recorded installed-agent selection; sync normally refreshes only that selection. `gentle-ai install --scope=workspace` places supported agent-scoped files in the project instead of the global agent configuration, while global-only settings remain global.
+lsh installs or refreshes managed guidance, skills, and supported review agents for selected clients. Installing a single agent merges it into the recorded installed-agent selection; sync normally refreshes only that selection. `lsh install --scope=workspace` places supported agent-scoped files in the project instead of the global agent configuration, while global-only settings remain global.
 
 Delegated work stays focused: the parent supplies task context and exact relevant skill paths, then checks the outcome. A client without native delegation can perform smaller work inline; native availability does not grant permission for extra writes. Review agents are separate from ordinary ODD implementation agents; RDD runs only under the user-owned switch and candidate consent when applicable.
 
@@ -21,4 +21,4 @@ Delegated work stays focused: the parent supplies task context and exact relevan
 
 - **Claude Code:** native Task subagents, skill-registry startup hook, and managed review hooks. Review authority remains native, not a hook-generated approval.
 
-Model assignment is client-specific and applies to supported generic and review roles, not a formal development-phase matrix. Use the TUI **Configure Models** screen to inspect available roles, including Judgment Day review roles. Strict TDD is an independently configured ODD mode, not inferred from the presence of tests. ODD Explorer, Worker, and Verify are worker classes, not installed agents: Claude Code receives their model and effort as a routing table for the Agent tool `model` and `effort` parameters (effort needs Claude Code 2.1.292 or later). Every role has a built-in default (for example `odd-explorer` is `haiku`/`medium` and `odd-verify` is `opus`/`medium`). A role set to `default` effort keeps its model and omits `effort`. Also omit `effort` if the Agent tool doesn't offer it. Run `gentle-ai doctor` for read-only installation diagnostics and `gentle-ai sync --dry-run` to preview managed updates. Uninstall previews and backs up managed configuration; it must preserve unrelated user files. [Full CLI guidance](usage.md#cli-commands).
+Model assignment is client-specific and applies to supported generic and review roles, not a formal development-phase matrix. Use the TUI **Configure Models** screen to inspect available roles, including Judgment Day review roles. Strict TDD is an independently configured ODD mode, not inferred from the presence of tests. ODD Explorer, Worker, and Verify are worker classes, not installed agents: Claude Code receives their model and effort as a routing table for the Agent tool `model` and `effort` parameters (effort needs Claude Code 2.1.292 or later). Every role has a built-in default (for example `lsh-explore` is `haiku`/`medium` and `lsh-verify` is `opus`/`medium`). A role set to `default` effort keeps its model and omits `effort`. Also omit `effort` if the Agent tool doesn't offer it. Run `lsh doctor` for read-only installation diagnostics and `lsh sync --dry-run` to preview managed updates. Uninstall previews and backs up managed configuration; it must preserve unrelated user files. [Full CLI guidance](usage.md#cli-commands).

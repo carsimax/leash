@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-const GateRequestSchema = "gentle-ai.review-gate-request/v1"
+const GateRequestSchema = "lsh.review-gate-request/v1"
 
 type GateRequest struct {
 	Schema           string                      `json:"schema"`

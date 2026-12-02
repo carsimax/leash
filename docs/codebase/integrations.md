@@ -5,7 +5,7 @@
 
 [Back to Codebase Guide](../CODEBASE-GUIDE.md)
 
-Gentle-AI integration code should stay thin: adapters describe where and how an agent accepts configuration; components decide what managed content to inject.
+lsh integration code should stay thin: adapters describe where and how an agent accepts configuration; components decide what managed content to inject.
 
 ## Agent integration map
 

@@ -30,7 +30,7 @@ func TestReviewCaptureResultRecapturesSameLensAfterForeignEcho(t *testing.T) {
 	}
 	failure := decodeCaptureRefusalEnvelope(t, err, refused.Bytes())
 	want := "reviewer artifact admission binding_mismatch: reviewer result echoed a different artifact subject: " +
-		"the rejected admission did not consume the lens slot, so re-run the lens and invoke gentle-ai review capture-result again " +
+		"the rejected admission did not consume the lens slot, so re-run the lens and invoke lsh review capture-result again " +
 		"on the same lineage with a result that echoes the binding's top-level subject_hash, which is " + result.SubjectHash
 	const preserved = "; the rejected reviewer payload was preserved at "
 	cause, path, _ := strings.Cut(strings.TrimSuffix(err.Error(), " [invalid_request]"), preserved)
@@ -79,7 +79,7 @@ func TestReviewCaptureResultRecapturesSameLensAfterBindingMismatch(t *testing.T)
 		!failure.RetrySafe || failure.LineageID != started.LineageID {
 		t.Fatalf("cross-slot capture refusal = %#v", failure)
 	}
-	const wantRefusal = "review capture subject hash does not match the provider-owned authority; refresh the binding with gentle-ai review status --cwd <repo> --contract <same-contract> --next-transition"
+	const wantRefusal = "review capture subject hash does not match the provider-owned authority; refresh the binding with lsh review status --cwd <repo> --contract <same-contract> --next-transition"
 	if !strings.Contains(rejected.Error(), wantRefusal) {
 		t.Fatalf("cross-slot capture error = %q, want %q", rejected, wantRefusal)
 	}
@@ -121,7 +121,7 @@ func TestReviewCaptureResultRecapturesSameLensAfterEmptyEcho(t *testing.T) {
 			}
 			failure := decodeCaptureRefusalEnvelope(t, err, refused.Bytes())
 			want := "reviewer artifact admission incomplete: reviewer result omitted the provider-owned artifact subject: " +
-				"the rejected admission did not consume the lens slot, so re-run the lens and invoke gentle-ai review capture-result again " +
+				"the rejected admission did not consume the lens slot, so re-run the lens and invoke lsh review capture-result again " +
 				"on the same lineage with a result that echoes the binding's top-level subject_hash, which is " + result.SubjectHash
 			const preserved = "; the rejected reviewer payload was preserved at "
 			cause, _, _ := strings.Cut(strings.TrimSuffix(err.Error(), " [invalid_request]"), preserved)

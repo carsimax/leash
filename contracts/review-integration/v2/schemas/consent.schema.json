@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gentle-ai.dev/contracts/review-integration/v2/schemas/consent.schema.json",
-  "title": "Gentle AI negotiated review v2 consent question",
+  "$id": "https://lsh.dev/contracts/review-integration/v2/schemas/consent.schema.json",
+  "title": "lsh negotiated review v2 consent question",
   "description": "The typed per-candidate blocking consent question emitted by negotiated v2 START when the caller declared --consent relay.",
   "type": "object",
   "additionalProperties": false,
@@ -11,8 +11,8 @@
     "choices", "off_path"
   ],
   "properties": {
-    "schema": {"const": "gentle-ai.review-integration.consent/v2"},
-    "contract": {"const": "gentle-ai.review-integration/v2"},
+    "schema": {"const": "lsh.review-integration.consent/v2"},
+    "contract": {"const": "lsh.review-integration/v2"},
     "operation": {"const": "review.start"},
     "action": {"const": "consent_required"},
     "blocking": {"const": true},
@@ -41,7 +41,7 @@
       "required": ["note", "command"],
       "properties": {
         "note": {"type": "string", "minLength": 1},
-        "command": {"const": "gentle-ai review mode disable"}
+        "command": {"const": "lsh review mode disable"}
       }
     }
   },
@@ -55,7 +55,7 @@
         "answer": {"enum": ["granted", "declined"]},
         "label": {"type": "string", "minLength": 1},
         "effect": {"type": "string", "minLength": 1},
-        "invocation": {"type": "string", "pattern": "^gentle-ai review start --contract gentle-ai\\.review-integration/v2 .* --consent (granted|declined)$"}
+        "invocation": {"type": "string", "pattern": "^lsh review start --contract lsh\\.review-integration/v2 .* --consent (granted|declined)$"}
       }
     },
     "choice_granted": {

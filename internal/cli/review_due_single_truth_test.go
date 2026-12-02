@@ -12,7 +12,7 @@ import (
 // statusReviewDue only reads whether STATUS offers a review.start for the
 // candidate, i.e. there are unreviewed changes. It is necessary, not
 // sufficient: due is that offer AND the assessment's ReviewDue (high risk only;
-// odd/tasks/rdd-simplification.md S1, revised).
+// lsh/tasks/rdd-simplification.md S1, revised).
 func statusReviewDue(status ReviewTargetStatusResult) bool {
 	return status.NextTransition != nil && status.NextTransition.Kind == reviewNextTransitionExecute &&
 		status.NextTransition.Execute != nil && status.NextTransition.Execute.Operation == "review.start"

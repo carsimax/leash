@@ -111,15 +111,15 @@ func TestClaudePickerOpensOnRoleListAndConfirmPersistsEveryRole(t *testing.T) {
 func TestNewClaudeModelPickerStateFromPhaseAssignmentsOverlaysValidSavedRoles(t *testing.T) {
 	saved := map[string]model.ClaudePhaseAssignment{
 		"risk":         {Model: model.ClaudeModelSonnet, Effort: model.ClaudeEffortHigh},
-		"odd-verify":   {Model: "bogus"},
+		"lsh-verify":   {Model: "bogus"},
 		"orchestrator": {Model: model.ClaudeModelOpus},
 	}
 	state := NewClaudeModelPickerStateFromPhaseAssignments(saved)
 	if got := state.Assignments["risk"]; got != saved["risk"] {
 		t.Errorf("risk = %+v, want saved %+v", got, saved["risk"])
 	}
-	if got, want := state.Assignments["odd-verify"], model.ClaudeDefaultAssignments()["odd-verify"]; got != want {
-		t.Errorf("invalid odd-verify = %+v, want default %+v", got, want)
+	if got, want := state.Assignments["lsh-verify"], model.ClaudeDefaultAssignments()["lsh-verify"]; got != want {
+		t.Errorf("invalid lsh-verify = %+v, want default %+v", got, want)
 	}
 	if got := state.Assignments["orchestrator"]; got != saved["orchestrator"] {
 		t.Errorf("hidden orchestrator key = %+v, want preserved", got)
@@ -232,7 +232,7 @@ func TestHandleEffortSelect_OnlyOffersSupportedEfforts(t *testing.T) {
 // explicit model/effort selection flow.
 func TestRenderClaudeModelPicker_RendersFable(t *testing.T) {
 	state := NewClaudeModelPickerStateFromAssignments(map[string]model.ClaudeModelAlias{
-		"odd-explorer": model.ClaudeModelFable,
+		"lsh-explore": model.ClaudeModelFable,
 	})
 
 	out := RenderClaudeModelPicker(state, 0)

@@ -1,6 +1,6 @@
 package agenthooks
 
-// Re-execute a copy of the test binary as gentle-ai to capture argv without
+// Re-execute a copy of the test binary as lsh to capture argv without
 // introducing a shell that would re-tokenize arguments on Windows.
 import (
 	"bytes"
@@ -16,13 +16,13 @@ import (
 
 func TestMain(m *testing.M) {
 	name := strings.ToLower(filepath.Base(os.Args[0]))
-	if logPath := os.Getenv("GENTLE_AI_FAKE_LOG"); logPath != "" && (name == "gentle-ai" || name == "gentle-ai.exe") {
-		os.Exit(runGentleAIFake(logPath))
+	if logPath := os.Getenv("LSH_FAKE_LOG"); logPath != "" && (name == "lsh" || name == "lsh.exe") {
+		os.Exit(runLshFake(logPath))
 	}
 	os.Exit(m.Run())
 }
 
-func runGentleAIFake(logPath string) int {
+func runLshFake(logPath string) int {
 	var log bytes.Buffer
 	for i, arg := range os.Args[1:] {
 		fmt.Fprintf(&log, "argv[%d]=%s\n", i, arg)
@@ -38,14 +38,14 @@ func runGentleAIFake(logPath string) int {
 	log.Write(stdinBytes)
 	log.WriteString("\nstdin-end\n")
 	exitCode := 0
-	if raw := os.Getenv("GENTLE_AI_FAKE_EXIT"); raw != "" {
+	if raw := os.Getenv("LSH_FAKE_EXIT"); raw != "" {
 		if parsed, err := strconv.Atoi(raw); err == nil {
 			exitCode = parsed
 		}
 	}
 	fmt.Fprintf(&log, "exit=%d\n", exitCode)
 	if err := os.WriteFile(logPath, log.Bytes(), 0o644); err != nil {
-		fmt.Fprintf(os.Stderr, "gentle-ai fake: write log %q: %v\n", logPath, err)
+		fmt.Fprintf(os.Stderr, "lsh fake: write log %q: %v\n", logPath, err)
 		return 70
 	}
 	return exitCode

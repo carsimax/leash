@@ -7,17 +7,17 @@ import (
 	"testing"
 )
 
-func TestDirDefaultsToDotGentleAIUnderHome(t *testing.T) {
+func TestDirDefaultsToDotLshUnderHome(t *testing.T) {
 	t.Setenv(HomeEnv, "")
 	home := t.TempDir()
 
-	if got, want := Dir(home), filepath.Join(home, ".gentle-ai"); got != want {
+	if got, want := Dir(home), filepath.Join(home, ".lsh"); got != want {
 		t.Fatalf("Dir() = %q, want %q", got, want)
 	}
-	if got, want := Path(home), filepath.Join(home, ".gentle-ai", "state.json"); got != want {
+	if got, want := Path(home), filepath.Join(home, ".lsh", "state.json"); got != want {
 		t.Fatalf("Path() = %q, want %q", got, want)
 	}
-	if got, want := ManifestPath(home), filepath.Join(home, ".gentle-ai", "managed-assets.manifest.json"); got != want {
+	if got, want := ManifestPath(home), filepath.Join(home, ".lsh", "managed-assets.manifest.json"); got != want {
 		t.Fatalf("ManifestPath() = %q, want %q", got, want)
 	}
 	if err := ValidateHomeEnv(); err != nil {
@@ -27,7 +27,7 @@ func TestDirDefaultsToDotGentleAIUnderHome(t *testing.T) {
 
 func TestHomeEnvRoutesStateAndManifestFiles(t *testing.T) {
 	home := t.TempDir()
-	override := filepath.Join(t.TempDir(), "gentle-ai")
+	override := filepath.Join(t.TempDir(), "lsh")
 	t.Setenv(HomeEnv, override)
 
 	if got := Dir(home); got != override {
@@ -48,13 +48,13 @@ func TestHomeEnvRoutesStateAndManifestFiles(t *testing.T) {
 			t.Fatalf("%s not written under %s: %v", name, HomeEnv, err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(home, ".gentle-ai")); !os.IsNotExist(err) {
-		t.Fatalf("~/.gentle-ai must not be created when %s is set (stat err = %v)", HomeEnv, err)
+	if _, err := os.Stat(filepath.Join(home, ".lsh")); !os.IsNotExist(err) {
+		t.Fatalf("~/.lsh must not be created when %s is set (stat err = %v)", HomeEnv, err)
 	}
 }
 
 func TestValidateHomeEnvRejectsRelativePath(t *testing.T) {
-	t.Setenv(HomeEnv, "relative/gentle-ai")
+	t.Setenv(HomeEnv, "relative/lsh")
 
 	err := ValidateHomeEnv()
 	if err == nil {

@@ -87,9 +87,9 @@ var (
 	probeEngramProtocolFlag        = engram.ProbeProtocolFlag
 	probeEngramProtocolFlagCommand = engram.ProbeProtocolFlagCommand
 
-	// AppVersion is the gentle-ai version that will be written into backup manifests.
+	// AppVersion is the lsh version that will be written into backup manifests.
 	// It is set by app.go before any CLI operation so that every backup created during
-	// an install or sync records which version of gentle-ai made it.
+	// an install or sync records which version of lsh made it.
 	// Default "dev" matches the ldflags default in app.Version.
 	AppVersion = "dev"
 )
@@ -238,7 +238,7 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 		agentIDs = append(agentIDs, string(a))
 	}
 
-	// When the user ran `gentle-ai install --agent X` (explicit agent flag),
+	// When the user ran `lsh install --agent X` (explicit agent flag),
 	// merge into the existing state so that previously installed agents and
 	// model assignments are preserved. A full install (no --agent flag) keeps
 	// overwrite semantics so the TUI selection is the source of truth.
@@ -310,7 +310,7 @@ func mergeFullInstallState(existing, fresh state.InstallState) state.InstallStat
 }
 
 // mergeExplicitAgentInstallState merges a fresh single-agent install's state
-// into the previously persisted ~/.gentle-ai/state.json (so `install --agent
+// into the previously persisted ~/.lsh/state.json (so `install --agent
 // X` preserves other previously installed agents and model assignments).
 //
 // When the existing state file is simply absent (first install, or an agent
@@ -398,7 +398,7 @@ func withReadyAgentRunNote(report verify.Report, resolved planner.ResolvedPlan) 
 
 // withFailedVerificationNote replaces the generic verify.VerificationIssuesMessage
 // with one naming the concrete command that retries the install for the
-// agents that were actually resolved this run: `gentle-ai install --agent
+// agents that were actually resolved this run: `lsh install --agent
 // <agent1>,<agent2>`. There is no `repair` case in the CLI dispatcher
 // (internal/app/app.go), so the old generic text named a command that could
 // never succeed -- a false continuation worse than no note at all.
@@ -417,7 +417,7 @@ func withFailedVerificationNote(report verify.Report, resolved planner.ResolvedP
 	for i, agent := range resolved.Agents {
 		names[i] = string(agent)
 	}
-	report.FinalNote = verify.VerificationIssuesMessageForCommand("gentle-ai install --agent " + strings.Join(names, ","))
+	report.FinalNote = verify.VerificationIssuesMessageForCommand("lsh install --agent " + strings.Join(names, ","))
 	return report
 }
 
@@ -836,7 +836,7 @@ func (s nativeReviewAgentStep) Run() error {
 }
 
 func nativeReviewPreservedAction(path string) string {
-	return fmt.Sprintf("Native review agent %s was preserved, not updated: ownership cannot be verified (missing ledger entry or differing recorded hash). This does not mean you customized the file. Keeping it unchanged is valid. To opt into management, back up this file and verify the backup, remove only this warned file, then rerun your existing gentle-ai install or gentle-ai sync command with the same runtime, scope, and model choices. See docs/rollback.md for per-file recovery. Gentle AI will not adopt or delete it automatically.", path)
+	return fmt.Sprintf("Native review agent %s was preserved, not updated: ownership cannot be verified (missing ledger entry or differing recorded hash). This does not mean you customized the file. Keeping it unchanged is valid. To opt into management, back up this file and verify the backup, remove only this warned file, then rerun your existing lsh install or lsh sync command with the same runtime, scope, and model choices. See docs/rollback.md for per-file recovery. lsh will not adopt or delete it automatically.", path)
 }
 
 // routingReviewContract renders the native review execution contract the
@@ -973,7 +973,7 @@ type prepareBackupStep struct {
 	source      backup.BackupSource
 	description string
 
-	// appVersion is the gentle-ai version that created this backup.
+	// appVersion is the lsh version that created this backup.
 	// When set, it is written into the manifest as CreatedByVersion.
 	appVersion string
 }
@@ -1014,7 +1014,7 @@ func (s prepareBackupStep) Run() error {
 			if manifest, duplicate, dupErr := backup.DuplicateManifest(s.backupRoot, checksum); dupErr != nil {
 				log.Printf("backup: check duplicate: %v", dupErr)
 			} else if duplicate && manifestTargetsMatch(manifest, s.targets) {
-				rollbackDir, err := os.MkdirTemp("", "gentle-ai-rollback-*")
+				rollbackDir, err := os.MkdirTemp("", "lsh-rollback-*")
 				if err != nil {
 					return fmt.Errorf("create transaction snapshot directory: %w", err)
 				}
@@ -1279,7 +1279,7 @@ func (s componentApplyStep) Run() error {
 		// Probe --protocol support once before the adapter loop (Decision 4),
 		// but only when at least one selected adapter will actually attempt
 		// `engram setup` under setupMode (JD-013): under
-		// GENTLE_AI_ENGRAM_SETUP_MODE=off, ShouldAttemptSetup is false for
+		// LSH_ENGRAM_SETUP_MODE=off, ShouldAttemptSetup is false for
 		// every adapter, no setup invocation ever happens, and the probe's
 		// result would never be used — so skip the (up to 5s) probe
 		// entirely rather than run it unconditionally.
@@ -1462,7 +1462,7 @@ func resolveEngramInstalledPath(profile system.PlatformProfile) (string, bool) {
 }
 
 // warnIfHomebrewManaged prints the Homebrew warning when an existing tool
-// resolves to a Homebrew-managed path. gentle-ai never installs over it and
+// resolves to a Homebrew-managed path. lsh never installs over it and
 // never runs brew; the user decides whether to uninstall it.
 func warnIfHomebrewManaged(tool, path string) bool {
 	if !system.IsHomebrewManagedPath(path) {
@@ -1942,7 +1942,7 @@ func engramHealthChecks(state *runtimeState, agentIDs []model.AgentID) []verify.
 // engramInstallCommand names the install continuation for a missing engram
 // binary so the warning that reports it is actionable on its own.
 func engramInstallCommand(agentIDs []model.AgentID) string {
-	return fmt.Sprintf("gentle-ai install --agent %s --components engram", joinAgentIDs(agentIDs))
+	return fmt.Sprintf("lsh install --agent %s --components engram", joinAgentIDs(agentIDs))
 }
 
 func engramPathGuidance(shellPath string) string {
@@ -1978,7 +1978,7 @@ func (s checkDependenciesStep) Run() error {
 	for _, component := range s.resolved.OrderedComponents {
 		if betaEngramRequiresGo(s.channel, component) {
 			if _, err := cmdLookPath("go"); err != nil {
-				return fmt.Errorf("beta Engram requires Go; stopped before backup or component apply. Run `%s`, restart the terminal, then rerun your original `gentle-ai install` command", system.InstallHintForDep("go", s.profile))
+				return fmt.Errorf("beta Engram requires Go; stopped before backup or component apply. Run `%s`, restart the terminal, then rerun your original `lsh install` command", system.InstallHintForDep("go", s.profile))
 			}
 			break
 		}
@@ -2008,7 +2008,7 @@ func claudeAliasesToStrings(m map[string]model.ClaudeModelAlias) map[string]stri
 	out := make(map[string]string, len(m))
 	for k, v := range m {
 		// Claude Code owns the main session/orchestrator model; do not persist it
-		// as a Gentle AI model assignment.
+		// as a lsh model assignment.
 		if k == "orchestrator" {
 			continue
 		}

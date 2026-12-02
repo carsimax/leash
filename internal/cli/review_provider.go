@@ -105,7 +105,7 @@ const (
 // reviewProviderInputRecapture tells a manual capture-result caller how to
 // refill the lens slot that a rejected subject echo left unconsumed.
 const reviewProviderInputRecapture = "the rejected admission did not consume the lens slot, " +
-	"so re-run the lens and invoke gentle-ai review capture-result again on the same lineage " +
+	"so re-run the lens and invoke lsh review capture-result again on the same lineage " +
 	"with a result that echoes the binding's top-level subject_hash, which is "
 
 // reviewProviderAdmitRaw admits the result without publishing bytes or mutating authority.

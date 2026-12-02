@@ -77,10 +77,10 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 	if err != nil {
 		t.Fatal(err)
 	}
-	binary := filepath.Join(t.TempDir(), "gentle-ai")
+	binary := filepath.Join(t.TempDir(), "lsh")
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
-	build := exec.CommandContext(ctx, "go", "build", "-modcacherw", "-buildvcs=false", "-o", binary, "./cmd/gentle-ai")
+	build := exec.CommandContext(ctx, "go", "build", "-modcacherw", "-buildvcs=false", "-o", binary, "./cmd/lsh")
 	build.Dir = root
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, output)
@@ -144,7 +144,7 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 				args = append(args, "--lineage", tc.lineage)
 			}
 			out, _ := run(t, 0, args...)
-			if bytes.Contains(out, []byte("gentle-ai review repair")) {
+			if bytes.Contains(out, []byte("lsh review repair")) {
 				t.Fatalf("terminal handoff escaped its bound v2 STATUS: %s", out)
 			}
 		})
@@ -156,14 +156,14 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 		}
 		var disabled ReviewTargetStatusResult
 		out := read(&disabled, statusArgs...)
-		if disabled.NextTransition == nil || disabled.NextTransition.ReasonCode != "native_stop_required" || bytes.Contains(out, []byte("gentle-ai review repair")) {
+		if disabled.NextTransition == nil || disabled.NextTransition.ReasonCode != "native_stop_required" || bytes.Contains(out, []byte("lsh review repair")) {
 			t.Fatalf("terminal handoff changed STATUS for an existing lineage with RDD disabled: %s", out)
 		}
 		var unrelated ReviewTargetStatusResult
 		args := slices.Clone(statusArgs)
 		args[4] = "review-unrelated"
 		out = read(&unrelated, args...)
-		if unrelated.NextTransition == nil || unrelated.NextTransition.ReasonCode != "rdd_disabled" || bytes.Contains(out, []byte("gentle-ai review repair")) {
+		if unrelated.NextTransition == nil || unrelated.NextTransition.ReasonCode != "rdd_disabled" || bytes.Contains(out, []byte("lsh review repair")) {
 			t.Fatalf("terminal handoff escaped into an rdd_disabled stop: %s", out)
 		}
 	})
@@ -175,11 +175,11 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 	}
 
 	command, guidance := rejectedValidatorPrintedPreflight(t, closure.Action, backtickPath)
-	if !strings.HasPrefix(closure.Action, "the targeted validator rejected the correction; the lineage is stopped. ") || guidance != "Compare a successor-only disposition selector's successor_lineage_id and successor_expected_revision to this closure's lineage_id and store_revision. Only on an exact match, consult `gentle-ai review repair --help`. Preflight neither authorizes nor performs release." {
+	if !strings.HasPrefix(closure.Action, "the targeted validator rejected the correction; the lineage is stopped. ") || guidance != "Compare a successor-only disposition selector's successor_lineage_id and successor_expected_revision to this closure's lineage_id and store_revision. Only on an exact match, consult `lsh review repair --help`. Preflight neither authorizes nor performs release." {
 		t.Fatalf("closure action lacks read-only preflight and exact-selector guidance: %q", closure.Action)
 	}
 	argv, err := SplitPrintedCommandWords(command)
-	wantArgv := []string{"gentle-ai", "review", "repair", "--cwd=" + repo, "--contract=" + ReviewIntegrationContractV2, "--preflight=true"}
+	wantArgv := []string{"lsh", "review", "repair", "--cwd=" + repo, "--contract=" + ReviewIntegrationContractV2, "--preflight=true"}
 	if err != nil || !slices.Equal(argv, wantArgv) {
 		t.Fatalf("closure printed unexpected preflight argv %q: %v", argv, err)
 	}
@@ -287,7 +287,7 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 	help, _ := run(t, 0, "repair", "--help")
 	_, recipe, found := strings.Cut(string(help), "--authorization is exactly eight LF-separated lines with no trailing newline:\n\n")
 	template, _, ended := strings.Cut(recipe, "\n\n")
-	if !found || !ended || strings.Count(template, "\n") != 7 || strings.Contains(string(help), "gentle-ai.review-repair-authorization/v1") {
+	if !found || !ended || strings.Count(template, "\n") != 7 || strings.Contains(string(help), "lsh.review-repair-authorization/v1") {
 		t.Fatalf("missing disposition authorization recipe: %s", help)
 	}
 	doc, err := os.ReadFile(filepath.Join(root, "docs", "review-authority-threat-model.md"))
@@ -306,7 +306,7 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 	quarantine := filepath.Join(authorityRoot, "quarantine")
 	const badBinding = "authority disposition plan refused: authorization does not bind to plan_digest and authority_inventory_revision"
 	for _, test := range []struct{ name, authorization, cause string }{
-		{"missing authorization", "", "review repair leaf authority disposition execution requires --plan-digest --inventory-revision --actor --reason --authorization; run `gentle-ai review repair --preflight` first to obtain --plan-digest and --inventory-revision"},
+		{"missing authorization", "", "review repair leaf authority disposition execution requires --plan-digest --inventory-revision --actor --reason --authorization; run `lsh review repair --preflight` first to obtain --plan-digest and --inventory-revision"},
 		{"tampered repository", strings.Replace(authorization, public.Inputs["repository_binding"], "sha256:"+strings.Repeat("0", 64), 1), badBinding},
 		{"trailing newline", authorization + "\n", badBinding},
 	} {

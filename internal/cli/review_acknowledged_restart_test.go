@@ -10,9 +10,9 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// acknowledgedRestartCommand extracts the one `gentle-ai review start` command
+// acknowledgedRestartCommand extracts the one `lsh review start` command
 // the shipped target_already_acknowledged row documents.
-var acknowledgedRestartCommand = regexp.MustCompile("`(gentle-ai review start [^`]*)`")
+var acknowledgedRestartCommand = regexp.MustCompile("`(lsh review start [^`]*)`")
 
 // A consumed target is terminal for STATUS: re-querying it never offers a
 // START, so the documented deliberate restart has to be the START path itself,
@@ -51,19 +51,19 @@ func TestAcknowledgedTargetRestartIsTheDocumentedStartNotStatus(t *testing.T) {
 	row := reviewStopReasonDocsContinuations(t, reviewStopReasonDocsSection(t, assets.MustRead(reviewLedgerContractAsset)))["target_already_acknowledged"]
 	matches := acknowledgedRestartCommand.FindAllStringSubmatch(row, -1)
 	if len(matches) != 1 {
-		t.Fatalf("target_already_acknowledged row names %d `gentle-ai review start` commands, want exactly 1: %s", len(matches), row)
+		t.Fatalf("target_already_acknowledged row names %d `lsh review start` commands, want exactly 1: %s", len(matches), row)
 	}
 	documented := matches[0][1]
-	if !strings.Contains(documented, "--agent {{GENTLE_AI_RUNTIME_AGENT_ID}} ") {
+	if !strings.Contains(documented, "--agent {{LSH_RUNTIME_AGENT_ID}} ") {
 		t.Fatalf("documented restart does not declare the runtime: %s", documented)
 	}
-	if strings.Contains(row, "gentle-ai review status") {
+	if strings.Contains(row, "lsh review status") {
 		t.Fatalf("target_already_acknowledged row still routes the restart through STATUS, which keeps returning this stop: %s", row)
 	}
 	// Fill the documented slots from this STATUS, as an orchestrator would;
 	// this target is a committed range, so the documented range pair applies.
 	command := strings.NewReplacer(
-		"{{GENTLE_AI_RUNTIME_AGENT_ID}}", string(model.AgentClaudeCode),
+		"{{LSH_RUNTIME_AGENT_ID}}", string(model.AgentClaudeCode),
 		"<B>", repo,
 		"<target_identity>", acknowledged.TargetIdentity,
 		"<projection.projection>", string(acknowledged.Projection.Projection),

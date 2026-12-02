@@ -76,7 +76,7 @@ func globalModuleLedger(homeDir string, agent model.AgentID) (configDir, corePat
 	if !filepath.IsAbs(corePath) || filepath.Dir(corePath) != configDir {
 		return "", "", false, fmt.Errorf("%w: %s global module core %q is outside config dir %q", ErrInvalidTarget, agent, corePath, configDir)
 	}
-	_, err = os.Lstat(filepath.Join(configDir, "gentle-ai", "orchestrator", orchestratorModuleLedgerName))
+	_, err = os.Lstat(filepath.Join(configDir, "lsh", "orchestrator", orchestratorModuleLedgerName))
 	// ENOTDIR: a user file sits where a module directory would be, so no ledger.
 	if os.IsNotExist(err) || errors.Is(err, syscall.ENOTDIR) {
 		return configDir, corePath, false, nil

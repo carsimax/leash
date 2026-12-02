@@ -19,7 +19,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if err := os.Unsetenv("GENTLE_AI_CHANNEL"); err != nil {
+	if err := os.Unsetenv("LSH_CHANNEL"); err != nil {
 		panic(err)
 	}
 	// Every HTTP call in this package is local to a test transport. Never
@@ -48,14 +48,14 @@ func TestDetectInstalledVersion(t *testing.T) {
 		wantVersion   string
 	}{
 		{
-			name:         "gentle-ai uses build var",
-			tool:         ToolInfo{Name: "gentle-ai", DetectCmd: nil},
+			name:         "lsh uses build var",
+			tool:         ToolInfo{Name: "lsh", DetectCmd: nil},
 			currentBuild: "1.5.0",
 			wantVersion:  "1.5.0",
 		},
 		{
-			name:         "gentle-ai dev build",
-			tool:         ToolInfo{Name: "gentle-ai", DetectCmd: nil},
+			name:         "lsh dev build",
+			tool:         ToolInfo{Name: "lsh", DetectCmd: nil},
 			currentBuild: "dev",
 			wantVersion:  "dev",
 		},
@@ -462,8 +462,8 @@ func TestFetchLatestRelease_GithubToken(t *testing.T) {
 		t.Fatalf("Authorization = %q, want %q", gotAuth, "Bearer test-token-123")
 	}
 
-	if gotUserAgent != "gentle-ai-update-check" {
-		t.Fatalf("User-Agent = %q, want %q", gotUserAgent, "gentle-ai-update-check")
+	if gotUserAgent != "lsh-update-check" {
+		t.Fatalf("User-Agent = %q, want %q", gotUserAgent, "lsh-update-check")
 	}
 }
 
@@ -511,7 +511,7 @@ func TestCheckAll(t *testing.T) {
 		path := r.URL.Path
 		var release githubRelease
 		switch {
-		case contains(path, "gentle-ai"):
+		case contains(path, "lsh"):
 			release = githubRelease{TagName: "v1.5.0", HTMLURL: "https://github.com/Gentleman-Programming/gentle-ai/releases/tag/v1.5.0"}
 		case contains(path, "gentleman-guardian-angel"):
 			release = githubRelease{TagName: "v2.0.0", HTMLURL: "https://github.com/Gentleman-Programming/gentleman-guardian-angel/releases/tag/v2.0.0"}
@@ -717,7 +717,7 @@ func TestUpdateHint(t *testing.T) {
 			name:    "engram macOS",
 			tool:    ToolInfo{Name: "engram"},
 			profile: system.PlatformProfile{OS: "darwin"},
-			want:    "gentle-ai upgrade (downloads pre-built binary)",
+			want:    "lsh upgrade (downloads pre-built binary)",
 		},
 		{
 			name:    "unknown tool",
@@ -874,7 +874,7 @@ func TestParseVersionFromOutput(t *testing.T) {
 // TestRegistryContents verifies the registry has all expected tools.
 func TestRegistryContents(t *testing.T) {
 	if len(Tools) != 1 {
-		t.Fatalf("len(Tools) = %d, want 1", len(Tools)) // gentle-ai is deliberately not managed
+		t.Fatalf("len(Tools) = %d, want 1", len(Tools)) // lsh is deliberately not managed
 	}
 
 	expected := map[string]struct {
@@ -909,7 +909,7 @@ func TestRegistryContents(t *testing.T) {
 // --- TestCheckFiltered ---
 
 // TestCheckFiltered verifies that CheckFiltered restricts results to the named tools
-// and that the dev-build sentinel causes gentle-ai to be reported as DevBuild.
+// and that the dev-build sentinel causes lsh to be reported as DevBuild.
 func TestCheckFiltered_SubsetOfTools(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -1153,19 +1153,19 @@ func TestInstallMethodFieldsOnRegistry(t *testing.T) {
 func unsetUpdateChannelEnv(t *testing.T) {
 	t.Helper()
 
-	oldValue, hadValue := os.LookupEnv("GENTLE_AI_CHANNEL")
-	if err := os.Unsetenv("GENTLE_AI_CHANNEL"); err != nil {
-		t.Fatalf("unset GENTLE_AI_CHANNEL: %v", err)
+	oldValue, hadValue := os.LookupEnv("LSH_CHANNEL")
+	if err := os.Unsetenv("LSH_CHANNEL"); err != nil {
+		t.Fatalf("unset LSH_CHANNEL: %v", err)
 	}
 	t.Cleanup(func() {
 		if hadValue {
-			if err := os.Setenv("GENTLE_AI_CHANNEL", oldValue); err != nil {
-				t.Fatalf("restore GENTLE_AI_CHANNEL: %v", err)
+			if err := os.Setenv("LSH_CHANNEL", oldValue); err != nil {
+				t.Fatalf("restore LSH_CHANNEL: %v", err)
 			}
 			return
 		}
-		if err := os.Unsetenv("GENTLE_AI_CHANNEL"); err != nil {
-			t.Fatalf("restore unset GENTLE_AI_CHANNEL: %v", err)
+		if err := os.Unsetenv("LSH_CHANNEL"); err != nil {
+			t.Fatalf("restore unset LSH_CHANNEL: %v", err)
 		}
 	})
 }

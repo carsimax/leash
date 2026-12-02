@@ -4,9 +4,9 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-// GentleAIManualUpdateHint is the only way gentle-ai is updated: this fork is
+// LshManualUpdateHint is the only way lsh is updated: this fork is
 // built from source, so neither the update check nor `upgrade` touches it.
-const GentleAIManualUpdateHint = "git pull && go build -o gentle-ai ./cmd/gentle-ai"
+const LshManualUpdateHint = "git pull && go build -o lsh ./cmd/lsh"
 
 // updateHint returns a platform-specific instruction string for updating the given tool.
 func updateHint(tool ToolInfo, profile system.PlatformProfile) string {
@@ -22,11 +22,11 @@ func engramHint(_ system.PlatformProfile) string {
 	if hint := homebrewManagedHint("engram"); hint != "" {
 		return hint
 	}
-	return "gentle-ai upgrade (downloads pre-built binary)"
+	return "lsh upgrade (downloads pre-built binary)"
 }
 
 // homebrewManagedHint returns the Homebrew warning when tool resolves to a
-// Homebrew-managed binary; gentle-ai neither upgrades it nor runs brew.
+// Homebrew-managed binary; lsh neither upgrades it nor runs brew.
 func homebrewManagedHint(tool string) string {
 	if path, err := lookPath(tool); err == nil && system.IsHomebrewManagedPath(path) {
 		return system.HomebrewManagedWarning(tool)

@@ -52,7 +52,7 @@ func TestClaudeNativeReviewAssignmentsPersistThroughAppStateConversion(t *testin
 // newest-first by CreatedAt timestamp, matching the spec "newest first" ordering.
 func TestListBackupsNewestFirst(t *testing.T) {
 	home := t.TempDir()
-	backupRoot := filepath.Join(home, ".gentle-ai", "backups")
+	backupRoot := filepath.Join(home, ".lsh", "backups")
 
 	older := backup.Manifest{
 		ID:        "older",
@@ -100,7 +100,7 @@ func TestListBackupsNewestFirst(t *testing.T) {
 // with Source metadata intact, so display labels can use the source field.
 func TestListBackupsWithSourceMetadata(t *testing.T) {
 	home := t.TempDir()
-	backupRoot := filepath.Join(home, ".gentle-ai", "backups")
+	backupRoot := filepath.Join(home, ".lsh", "backups")
 
 	m := backup.Manifest{
 		ID:          "test-with-source",
@@ -136,7 +136,7 @@ func TestListBackupsWithSourceMetadata(t *testing.T) {
 	}
 }
 
-// TestRunArgsRestoreListIsDispatched verifies that `gentle-ai restore --list`
+// TestRunArgsRestoreListIsDispatched verifies that `lsh restore --list`
 // is correctly dispatched through RunArgs and produces a meaningful response
 // (either a backup list or a "no backups" message — never "unknown command").
 func TestRunArgsRestoreListIsDispatched(t *testing.T) {
@@ -164,7 +164,7 @@ func TestRunArgsRestoreListIsDispatched(t *testing.T) {
 // through app.RunArgs.
 func TestRunArgsRestoreByIDWithYes(t *testing.T) {
 	home := t.TempDir()
-	backupRoot := filepath.Join(home, ".gentle-ai", "backups")
+	backupRoot := filepath.Join(home, ".lsh", "backups")
 
 	// Create a backup with a real file entry so restore can succeed.
 	sourceFile := filepath.Join(home, "config.md")
@@ -285,7 +285,7 @@ func TestRunArgsInstallHelpPrintsInstallSpecificHelp(t *testing.T) {
 	}
 
 	out := buf.String()
-	for _, want := range []string{"--channel", "beta", "nightly", "GENTLE_AI_CHANNEL"} {
+	for _, want := range []string{"--channel", "beta", "nightly", "LSH_CHANNEL"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("install help missing %q; output:\n%s", want, out)
 		}
@@ -317,7 +317,7 @@ func TestRunArgsRestoreHelpBypassesSystemDetection(t *testing.T) {
 			}
 			out := buf.String()
 			for _, want := range []string{
-				"gentle-ai restore [--list | latest | <id>] [--yes]",
+				"lsh restore [--list | latest | <id>] [--yes]",
 				"list available backups without restoring",
 				"skip confirmation prompt",
 			} {
@@ -413,7 +413,7 @@ func TestRunArgsDispatchesReviewModeBeforePlatformValidation(t *testing.T) {
 	if err := RunArgs([]string{"review", "mode", "--help"}, &output); err != nil {
 		t.Fatalf("RunArgs(review mode --help) error = %v", err)
 	}
-	if !strings.Contains(output.String(), "gentle-ai review mode <enable|disable|status>") {
+	if !strings.Contains(output.String(), "lsh review mode <enable|disable|status>") {
 		t.Fatalf("review mode help missing:\n%s", output.String())
 	}
 
@@ -430,7 +430,7 @@ func TestRunArgsDispatchesReviewModeBeforePlatformValidation(t *testing.T) {
 func TestListBackupsFallsBackGracefullyForOldManifests(t *testing.T) {
 	_ = fmt.Sprintf // Ensure fmt is used.
 	home := t.TempDir()
-	backupRoot := filepath.Join(home, ".gentle-ai", "backups")
+	backupRoot := filepath.Join(home, ".lsh", "backups")
 
 	// Write a manifest with no Source/Description.
 	m := backup.Manifest{
@@ -690,14 +690,14 @@ func TestTUIExecutePreservesConcurrentCLIStateMutation(t *testing.T) {
 
 func buildAppCandidateBinary(t *testing.T) string {
 	t.Helper()
-	binary := filepath.Join(t.TempDir(), "gentle-ai")
+	binary := filepath.Join(t.TempDir(), "lsh")
 	// A cold build of the whole binary on a shared CI runner can exceed
 	// 30s; the cap only guards against a hung toolchain, not build speed.
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	// This fixture tests runtime state, not VCS metadata. Avoid consulting
 	// ambient repository ancestry when building from a linked worktree.
-	command := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-o", binary, "../../cmd/gentle-ai")
+	command := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-o", binary, "../../cmd/lsh")
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("build candidate binary: %v\n%s", err, output)
 	}
@@ -707,7 +707,7 @@ func TestTuiSyncPreservesClaudeAssignments(t *testing.T) {
 	for _, phase := range []bool{false, true} {
 		t.Run(fmt.Sprintf("phase=%t", phase), func(t *testing.T) {
 			home := t.TempDir()
-			saved := map[string]model.ClaudeModelAlias{"orchestrator": model.ClaudeModelOpus, "risk": model.ClaudeModelHaiku, "jd-judge-a": model.ClaudeModelSonnet, "default": model.ClaudeModelSonnet}
+			saved := map[string]model.ClaudeModelAlias{"orchestrator": model.ClaudeModelOpus, "risk": model.ClaudeModelHaiku, "lsh-judge-a": model.ClaudeModelSonnet, "default": model.ClaudeModelSonnet}
 			initial := state.InstallState{InstalledAgents: []string{string(model.AgentClaudeCode)}}
 			if phase {
 				initial.ClaudePhaseAssignments = make(map[string]state.ClaudePhaseAssignmentState)
@@ -764,9 +764,9 @@ func TestTuiSyncClaudeModelConfigWritesSelectedAssignments(t *testing.T) {
 	}
 
 	assignments := map[string]model.ClaudeModelAlias{
-		"risk":       model.ClaudeModelHaiku,
-		"jd-judge-a": model.ClaudeModelHaiku,
-		"default":    model.ClaudeModelHaiku,
+		"risk":        model.ClaudeModelHaiku,
+		"lsh-judge-a": model.ClaudeModelHaiku,
+		"default":     model.ClaudeModelHaiku,
 	}
 
 	changed, err := tuiSync(home)(&model.SyncOverrides{
@@ -780,7 +780,7 @@ func TestTuiSyncClaudeModelConfigWritesSelectedAssignments(t *testing.T) {
 		t.Fatal("tuiSync Claude model config changed 0 files, want Claude assets written")
 	}
 
-	for _, name := range []string{"review-risk.md", "jd-judge-a.md"} {
+	for _, name := range []string{"review-risk.md", "lsh-judge-a.md"} {
 		path := filepath.Join(home, ".claude", "agents", name)
 		body, err := os.ReadFile(path)
 		if err != nil {
@@ -822,7 +822,7 @@ func TestTuiSyncModelConfigPropagatesAssignmentWriteFailure(t *testing.T) {
 	}
 
 	statePath := state.Path(home)
-	stateTarget := filepath.Join(home, ".gentle-ai", "persisted-state.json")
+	stateTarget := filepath.Join(home, ".lsh", "persisted-state.json")
 	if err := os.Rename(statePath, stateTarget); err != nil {
 		t.Fatalf("Rename: %v", err)
 	}
@@ -856,9 +856,9 @@ func TestTuiSyncClaudePhaseAssignmentsPersistAndGenerateEffort(t *testing.T) {
 	}
 
 	phaseAssignments := model.ClaudePhaseAssignmentsFromLegacy(map[string]model.ClaudeModelAlias{
-		"risk":       model.ClaudeModelSonnet,
-		"jd-judge-a": model.ClaudeModelSonnet,
-		"default":    model.ClaudeModelSonnet,
+		"risk":        model.ClaudeModelSonnet,
+		"lsh-judge-a": model.ClaudeModelSonnet,
+		"default":     model.ClaudeModelSonnet,
 	})
 	phaseAssignments["risk"] = model.ClaudePhaseAssignment{
 		Model:  model.ClaudeModelSonnet,
@@ -902,7 +902,7 @@ func TestTuiSyncClaudePhaseAssignmentsPersistAndGenerateEffort(t *testing.T) {
 		}
 	}
 
-	judgeAgent := filepath.Join(home, ".claude", "agents", "jd-judge-a.md")
+	judgeAgent := filepath.Join(home, ".claude", "agents", "lsh-judge-a.md")
 	body, err = os.ReadFile(judgeAgent)
 	if err != nil {
 		t.Fatalf("ReadFile(%s): %v", judgeAgent, err)
@@ -956,7 +956,7 @@ func TestTuiSyncClaudePhaseAssignmentsPersistAndGenerateEffort(t *testing.T) {
 		t.Fatalf("ReadFile(%s) after second sync: %v", judgeAgent, err)
 	}
 	if !bytes.Equal(afterJudge, beforeJudge) {
-		t.Fatalf("jd-judge-a agent changed after idempotent sync")
+		t.Fatalf("lsh-judge-a agent changed after idempotent sync")
 	}
 }
 
@@ -1197,7 +1197,7 @@ func TestPersistAssignmentsNoOpWhenEmpty(t *testing.T) {
 		t.Fatalf("state.Write: %v", err)
 	}
 
-	statePath := filepath.Join(home, ".gentle-ai", "state.json")
+	statePath := filepath.Join(home, ".lsh", "state.json")
 	infoBefore, _ := os.Stat(statePath)
 
 	selection := model.Selection{} // empty assignments
@@ -1209,7 +1209,7 @@ func TestPersistAssignmentsNoOpWhenEmpty(t *testing.T) {
 	}
 }
 
-// TestVersionBeforeSystemGuards verifies that `gentle-ai version` returns the
+// TestVersionBeforeSystemGuards verifies that `lsh version` returns the
 // version string without going through system detection or platform guards.
 func TestVersionBeforeSystemGuards(t *testing.T) {
 	var buf bytes.Buffer
@@ -1217,8 +1217,8 @@ func TestVersionBeforeSystemGuards(t *testing.T) {
 	if err != nil {
 		t.Fatalf("version should not fail: %v", err)
 	}
-	if !strings.Contains(buf.String(), "gentle-ai") {
-		t.Error("version output should contain 'gentle-ai'")
+	if !strings.Contains(buf.String(), "lsh") {
+		t.Error("version output should contain 'lsh'")
 	}
 }
 
@@ -1243,15 +1243,15 @@ func TestHelpCommand(t *testing.T) {
 }
 
 // TestUnknownCommandSuggestsHelp verifies that an unrecognised command returns
-// an error whose message suggests running 'gentle-ai help'.
+// an error whose message suggests running 'lsh help'.
 func TestUnknownCommandSuggestsHelp(t *testing.T) {
 	var buf bytes.Buffer
 	err := RunArgs([]string{"notacommand"}, &buf)
 	if err == nil {
 		t.Fatal("unknown command should return error")
 	}
-	if !strings.Contains(err.Error(), "gentle-ai help") {
-		t.Error("unknown command error should suggest 'gentle-ai help'")
+	if !strings.Contains(err.Error(), "lsh help") {
+		t.Error("unknown command error should suggest 'lsh help'")
 	}
 }
 
@@ -1348,7 +1348,7 @@ func TestTUIExecuteReturnsStatePersistenceFailure(t *testing.T) {
 		t.Fatalf("pre-install config read error = %v, want absent", err)
 	}
 	statePath := state.Path(home)
-	target := filepath.Join(home, ".gentle-ai", "persisted-state.json")
+	target := filepath.Join(home, ".lsh", "persisted-state.json")
 	if err := os.Rename(statePath, target); err != nil {
 		t.Fatal(err)
 	}

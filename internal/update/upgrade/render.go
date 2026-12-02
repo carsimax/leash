@@ -22,7 +22,7 @@ func RenderUpgradeReport(report UpgradeReport) string {
 	// Preamble: explain what upgrade does (binary-only, no install/sync).
 	b.WriteString("  Upgrades managed tool binaries only.\n")
 	b.WriteString("  Agent configs are preserved — no install or sync is performed.\n")
-	fmt.Fprintf(&b, "  gentle-ai is updated manually: %s\n\n", update.GentleAIManualUpdateHint)
+	fmt.Fprintf(&b, "  lsh is updated manually: %s\n\n", update.LshManualUpdateHint)
 
 	if len(report.Results) == 0 {
 		b.WriteString("  No upgrades available. All managed tools are up to date.\n")

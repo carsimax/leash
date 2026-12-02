@@ -46,13 +46,13 @@ func (profileResolver) ResolveAgentInstall(profile system.PlatformProfile, agent
 	}
 }
 
-// resolveClaudeCodeInstall returns the npm install command sequence gentle-ai
-// shows for Claude Code — display text only, never executed by gentle-ai
+// resolveClaudeCodeInstall returns the npm install command sequence lsh
+// shows for Claude Code — display text only, never executed by lsh
 // (see agentInstallStep in internal/cli/run.go). On macOS sudo is never needed.
 //
 // --ignore-scripts blocks postinstall hooks, the primary supply-chain attack
 // vector for npm packages. The version advises "latest" rather than a pin:
-// a pin only guarded against a tampered "latest" tag when gentle-ai itself
+// a pin only guarded against a tampered "latest" tag when lsh itself
 // ran the command unattended. Now a human reads and runs it, and a stale
 // hardcoded version goes wrong the moment a newer release ships.
 func resolveClaudeCodeInstall(_ system.PlatformProfile) CommandSequence {
@@ -109,7 +109,7 @@ func (profileResolver) ResolveDependencyInstall(profile system.PlatformProfile, 
 		return nil, fmt.Errorf("dependency name is required")
 	}
 
-	// gentle-ai never installs system dependencies on macOS: hints only.
+	// lsh never installs system dependencies on macOS: hints only.
 	return nil, fmt.Errorf("unsupported package manager for os=%q", profile.OS)
 }
 

@@ -9,7 +9,7 @@ var orchestrationSkills = []model.SkillID{model.SkillJudgmentDay}
 // selectable through explicit `--skills` resolution,
 // but no default preset installs them.
 var contributorSkills = []model.SkillID{
-	model.SkillGentleAIBench,
+	model.SkillLshBench,
 	model.SkillRDDDefectWorkflow,
 }
 
@@ -17,7 +17,7 @@ var contributorSkills = []model.SkillID{
 // general skills. Contributor skills keep their historical positions.
 var selectableFoundationSkills = []model.SkillID{
 	model.SkillGoTesting,
-	model.SkillGentleAIBench,
+	model.SkillLshBench,
 	model.SkillCreator,
 	model.SkillImprover,
 	model.SkillSkillRegistry,

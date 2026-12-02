@@ -46,7 +46,7 @@ func TestNativeReviewPostApplyErrorsRestoreDeduplicatedSnapshot(t *testing.T) {
 			if _, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{CodeGraphGuidanceMarkdown: "previous guidance"}); err != nil {
 				t.Fatal(err)
 			}
-			targets := []string{filepath.Join(adapter.SubAgentsDir(home), reviewassets.OwnershipLedgerFilename), filepath.Join(adapter.SubAgentsDir(home), "jd-judge-a.md")}
+			targets := []string{filepath.Join(adapter.SubAgentsDir(home), reviewassets.OwnershipLedgerFilename), filepath.Join(adapter.SubAgentsDir(home), "lsh-judge-a.md")}
 			before := make(map[string][]byte)
 			for _, path := range targets {
 				before[path], err = os.ReadFile(path)
@@ -166,7 +166,7 @@ func TestTUIDeduplicatedNativeReviewSnapshotSurvivesPostApplyRollback(t *testing
 				t.Fatal(err)
 			}
 			ledger := filepath.Join(adapter.SubAgentsDir(home), reviewassets.OwnershipLedgerFilename)
-			agent := filepath.Join(adapter.SubAgentsDir(home), "jd-judge-a.md")
+			agent := filepath.Join(adapter.SubAgentsDir(home), "lsh-judge-a.md")
 			targets := []string{ledger, agent}
 			before := make(map[string][]byte)
 			for _, path := range targets {
@@ -250,7 +250,7 @@ func TestNativeReviewLedgerInstallBackupAndManualActions(t *testing.T) {
 	if !containsPath(targets, ledger) {
 		t.Fatalf("install backup missing ledger %s", ledger)
 	}
-	path := filepath.Join(adapter.SubAgentsDir(home), "jd-judge-a.md")
+	path := filepath.Join(adapter.SubAgentsDir(home), "lsh-judge-a.md")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -292,9 +292,9 @@ func TestNativeReviewPreservedAction(t *testing.T) {
 		}
 	}
 	for _, path := range []string{
-		"/fixture/.kiro/agents/jd-judge-a.md",
-		"/fixture with spaces/.claude/agents/jd-judge-a.md",
-		`C:\fixture with spaces\agents\jd-judge-a.md`,
+		"/fixture/.kiro/agents/lsh-judge-a.md",
+		"/fixture with spaces/.claude/agents/lsh-judge-a.md",
+		`C:\fixture with spaces\agents\lsh-judge-a.md`,
 	} {
 		t.Run(path, func(t *testing.T) {
 			got := nativeReviewPreservedAction(path)
@@ -306,9 +306,9 @@ func TestNativeReviewPreservedAction(t *testing.T) {
 				"Keeping it unchanged is valid",
 				"back up this file and verify the backup",
 				"remove only this warned file",
-				"rerun your existing gentle-ai install or gentle-ai sync command",
+				"rerun your existing lsh install or lsh sync command",
 				"same runtime, scope, and model choices",
-				"Gentle AI will not adopt or delete it automatically",
+				"lsh will not adopt or delete it automatically",
 			} {
 				if !strings.Contains(got, want) {
 					t.Errorf("action missing %q: %s", want, got)
@@ -330,7 +330,7 @@ func TestComponentPathsClaudeRetainsReviewAndRouting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, relative := range []string{".claude/CLAUDE.md", ".claude/agents/review-risk.md", ".claude/agents/jd-judge-a.md"} {
+	for _, relative := range []string{".claude/CLAUDE.md", ".claude/agents/review-risk.md", ".claude/agents/lsh-judge-a.md"} {
 		if !containsPath(targets, filepath.Join(home, relative)) {
 			t.Errorf("retained Claude path missing: %s", relative)
 		}
@@ -341,7 +341,7 @@ func TestComponentPathsSDDIncludesSkillsAndSharedConventions(t *testing.T) {
 	home := t.TempDir()
 	selection := model.Selection{Skills: []model.SkillID{model.SkillGoTesting, model.SkillJudgmentDay}}
 	paths := componentPathsWithWorkspaceScoped(home, "", ScopeGlobal, selection, resolveAdapters([]model.AgentID{model.AgentClaudeCode}), model.ComponentSkills)
-	for _, skill := range []string{"go-testing", "judgment-day"} {
+	for _, skill := range []string{"go-testing", "lsh-judgment"} {
 		want := filepath.Join(home, ".claude", "skills", skill, "SKILL.md")
 		if !containsPath(paths, want) {
 			t.Errorf("retained skill missing: %s", want)
@@ -485,8 +485,8 @@ func containsPath(paths []string, want string) bool {
 // the optional SDD component must still receive it (issue #1794).
 
 const (
-	routingOpenMarker  = "<!-- gentle-ai:" + agentguidance.RoutingSectionID + " -->"
-	routingCloseMarker = "<!-- /gentle-ai:" + agentguidance.RoutingSectionID + " -->"
+	routingOpenMarker  = "<!-- lsh:" + agentguidance.RoutingSectionID + " -->"
+	routingCloseMarker = "<!-- /lsh:" + agentguidance.RoutingSectionID + " -->"
 )
 
 // newTestInstallRuntime builds an install runtime whose resolved plan mirrors
@@ -559,7 +559,7 @@ func TestInstallRemoteAuthorizationIndependentOfComponents(t *testing.T) {
 			}
 			runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
 			prompt := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode))
-			if !strings.Contains(prompt, "<!-- gentle-ai:remote-authorization -->") {
+			if !strings.Contains(prompt, "<!-- lsh:remote-authorization -->") {
 				t.Fatal("install omitted remote authorization without SDD/default persona")
 			}
 		})
@@ -597,7 +597,7 @@ func TestInstallRetainedAgentsWithoutSDD(t *testing.T) {
 			for _, name := range reviewassets.NativeAgentManifest[agent] {
 				path := filepath.Join(adapter.SubAgentsDir(home), name)
 				body := readTextFile(t, path)
-				if strings.HasPrefix(name, "review-") && name != "review-refuter.md" && strings.HasSuffix(name, ".md") && !strings.Contains(body, "GENTLE_AI_") {
+				if strings.HasPrefix(name, "review-") && name != "review-refuter.md" && strings.HasSuffix(name, ".md") && !strings.Contains(body, "LSH_") {
 					t.Fatalf("%s missing lens envelope markers", path)
 				}
 				first[path] = body
@@ -626,7 +626,7 @@ func TestInstallRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 			if !strings.Contains(prompt, routingOpenMarker) || !strings.Contains(prompt, routingCloseMarker) || !strings.Contains(prompt, "Implementation Routing") {
 				t.Fatalf("routing guidance missing from %s:\n%s", tc.name, prompt)
 			}
-			if strings.Contains(prompt, "<!-- gentle-ai:sdd-orchestrator -->") {
+			if strings.Contains(prompt, "<!-- lsh:sdd-orchestrator -->") {
 				t.Fatalf("retired SDD orchestration appeared in %s:\n%s", tc.name, prompt)
 			}
 		})

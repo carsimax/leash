@@ -10,8 +10,8 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const ReviewIntegrationRepairSchemaV2 = "gentle-ai.review-integration.repair/v2"
-const ReviewIntegrationRepairSchemaIDV2 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/repair.schema.json"
+const ReviewIntegrationRepairSchemaV2 = "lsh.review-integration.repair/v2"
+const ReviewIntegrationRepairSchemaIDV2 = "https://lsh.dev/contracts/review-integration/v2/schemas/repair.schema.json"
 
 type ReviewRepairMode string
 
@@ -89,7 +89,7 @@ type ReviewRepairDispositionExecution struct {
 // Naming it converts a dead end into a route without weakening the bound,
 // widening any authority, or presenting one byte of partial classification as
 // though it were complete.
-const reviewRepairTruncatedContinuation = "this authority store exceeds the bounded repair assessment, so nothing was classified here; classify every entry with `gentle-ai review inspect-authority`"
+const reviewRepairTruncatedContinuation = "this authority store exceeds the bounded repair assessment, so nothing was classified here; classify every entry with `lsh review inspect-authority`"
 
 type ReviewRepairResult struct {
 	Schema     string                                      `json:"schema"`
@@ -233,7 +233,7 @@ func runReviewRepair(ctx context.Context, args []string, stdout io.Writer) error
 	flags := newReviewFlagSet("review repair", stdout, `Assess the review authority inventory and execute only an admitted leaf authority disposition plan. Preflight is read-only and never supplies maintainer authorization. For content-mismatched leaves or historical entries, repeat preflight with one exact selector when offered.
 
 To release an isolated canonical rejected-validator terminal:
-1. Run gentle-ai review repair --preflight --contract `+ReviewIntegrationContractV2+` --cwd <repo>.
+1. Run lsh review repair --preflight --contract `+ReviewIntegrationContractV2+` --cwd <repo>.
 2. Repeat with --successor-lineage <successor_lineage_id> and --successor-revision <successor_expected_revision> from the selected successor-only disposition_selectors entry. Copy the three values from disposition_provider_inputs, not assessment.authorization_schema (legacy classified repair). If repository_binding is absent, this recipe does not apply.
 3. If you authorize release, re-run the same exact selection without --preflight. Pass --plan-digest and --inventory-revision from those inputs, plus --actor, --reason, and the binding as a single --authorization argument. Use the same single-line actor and reason in the binding, with surrounding whitespace trimmed.
 
@@ -284,13 +284,13 @@ This releases active authority without approving the candidate, changing the rej
 		case *predecessorLineage != "" || *predecessorRevision != "":
 			// Edge selector (#1892/#2014): all four exact fields.
 			if strings.TrimSpace(*predecessorLineage) == "" || strings.TrimSpace(*predecessorRevision) == "" || strings.TrimSpace(*successorLineage) == "" || strings.TrimSpace(*successorRevision) == "" {
-				return reviewPreflightError(errors.New("review repair exact selector requires --predecessor-lineage --predecessor-revision --successor-lineage --successor-revision; run `gentle-ai review repair --preflight` to obtain one"))
+				return reviewPreflightError(errors.New("review repair exact selector requires --predecessor-lineage --predecessor-revision --successor-lineage --successor-revision; run `lsh review repair --preflight` to obtain one"))
 			}
 		default:
 			// Historical selector (#2995): a historical authority entry names no
 			// predecessor revision, so its selector is successor-only.
 			if strings.TrimSpace(*successorLineage) == "" || strings.TrimSpace(*successorRevision) == "" {
-				return reviewPreflightError(errors.New("review repair historical selector requires --successor-lineage --successor-revision; run `gentle-ai review repair --preflight` to obtain one"))
+				return reviewPreflightError(errors.New("review repair historical selector requires --successor-lineage --successor-revision; run `lsh review repair --preflight` to obtain one"))
 			}
 		}
 	}
@@ -371,7 +371,7 @@ This releases active authority without approving the candidate, changing the rej
 	if repairExecutionInputPresent(*planDigest, *inventoryRevision, *dispositionAuthorization) {
 		for _, required := range []string{*planDigest, *inventoryRevision, *actor, *reason, *dispositionAuthorization} {
 			if strings.TrimSpace(required) == "" {
-				return reviewPreflightError(errors.New("review repair leaf authority disposition execution requires --plan-digest --inventory-revision --actor --reason --authorization; run `gentle-ai review repair --preflight` first to obtain --plan-digest and --inventory-revision"))
+				return reviewPreflightError(errors.New("review repair leaf authority disposition execution requires --plan-digest --inventory-revision --actor --reason --authorization; run `lsh review repair --preflight` first to obtain --plan-digest and --inventory-revision"))
 			}
 		}
 		// Wave 6: derivation, admission, and the plan_digest/inventory_revision
@@ -421,9 +421,9 @@ This releases active authority without approving the candidate, changing the rej
 		return encodeReviewJSON(stdout, result)
 	}
 	if selectorPresent {
-		return reviewPreflightError(errors.New("review repair exact selector requires --plan-digest --inventory-revision --actor --reason --authorization; run `gentle-ai review repair --preflight` with the selector first"))
+		return reviewPreflightError(errors.New("review repair exact selector requires --plan-digest --inventory-revision --actor --reason --authorization; run `lsh review repair --preflight` with the selector first"))
 	}
-	return reviewPreflightError(errors.New("review repair executes only a leaf authority disposition plan; run `gentle-ai review repair --preflight` and re-run with the --plan-digest and --inventory-revision it returns"))
+	return reviewPreflightError(errors.New("review repair executes only a leaf authority disposition plan; run `lsh review repair --preflight` and re-run with the --plan-digest and --inventory-revision it returns"))
 }
 
 // newReviewRepairDispositionExecutionResult projects a committed leaf

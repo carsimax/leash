@@ -9,14 +9,14 @@ import (
 )
 
 func TestRDDDefectWorkflowSkillContract(t *testing.T) {
-	const embeddedPath = "skills/rdd-defect-workflow/SKILL.md"
+	const embeddedPath = "skills/lsh-review-defect-workflow/SKILL.md"
 
 	content, err := Read(embeddedPath)
 	if err != nil {
 		t.Fatalf("Read(%q) error = %v", embeddedPath, err)
 	}
 
-	source, err := os.ReadFile(filepath.Join("..", "..", "skills", "rdd-defect-workflow", "SKILL.md"))
+	source, err := os.ReadFile(filepath.Join("..", "..", "skills", "lsh-review-defect-workflow", "SKILL.md"))
 	if err != nil {
 		t.Fatalf("ReadFile(source skill) error = %v", err)
 	}

@@ -22,7 +22,7 @@ import (
 // Review agents (review-* lenses and the refuter) belong to receipt-driven
 // development and ship only to runtimes in model.SupportsReceiptDrivenDevelopment.
 var NativeAgentManifest = map[model.AgentID][]string{
-	model.AgentClaudeCode: {"jd-fix-agent.md", "jd-judge-a.md", "jd-judge-b.md", "review-readability.md", "review-refuter.md", "review-reliability.md", "review-resilience.md", "review-risk.md"},
+	model.AgentClaudeCode: {"lsh-fix.md", "lsh-judge-a.md", "lsh-judge-b.md", "review-readability.md", "review-refuter.md", "review-reliability.md", "review-resilience.md", "review-risk.md"},
 }
 
 // NativeAgentsSupported reports whether the native agent installer handles a
@@ -180,7 +180,7 @@ func renderNativeAgent(adapter agents.Adapter, name string, opts InstallOptions)
 	if prompt, reviewer := RenderReviewerAsset(path, content); reviewer {
 		content = prompt
 	}
-	if strings.HasPrefix(name, "jd-judge-") {
+	if strings.HasPrefix(name, "lsh-judge-") {
 		content = replaceJudgmentSection(content, JudgmentDayReviewerContract())
 	}
 	// The picker stores review roles under short keys: review-risk.md reads "risk" (upstream #5358).

@@ -1,5 +1,5 @@
 ---
-name: rdd-defect-workflow
+name: lsh-review-defect-workflow
 description: "Trigger: fixing RDD defects (review authority, receipts/lineage, correction/recovery, delivery gate). Not for using or toggling RDD."
 license: Apache-2.0
 metadata:

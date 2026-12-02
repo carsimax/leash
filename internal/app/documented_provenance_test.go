@@ -113,7 +113,7 @@ func TestRenderedSurfaceNamesOnlyItsOwnRuntime(t *testing.T) {
 		}
 
 		if raw := len(rawAgentBindingRegexp.FindAllString(string(content), -1)); raw != found {
-			t.Errorf("golden:%s carries %d --agent bindings but only %d sit inside extractable gentle-ai invocations; the difference is invisible to this rule and must be moved into a documented invocation or removed", name, raw, found)
+			t.Errorf("golden:%s carries %d --agent bindings but only %d sit inside extractable lsh invocations; the difference is invisible to this rule and must be moved into a documented invocation or removed", name, raw, found)
 		}
 	}
 
@@ -130,7 +130,7 @@ func TestRenderedSurfaceNamesOnlyItsOwnRuntime(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(content, "{{GENTLE_AI_RUNTIME_AGENT_ID}}") {
+			if strings.Contains(content, "{{LSH_RUNTIME_AGENT_ID}}") {
 				t.Fatal("rendered review contract has an unbound runtime identity")
 			}
 			found := 0

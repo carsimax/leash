@@ -1,10 +1,10 @@
 {
-  "schema": "gentle-ai.review-capture-result-dry-run/v1",
+  "schema": "lsh.review-capture-result-dry-run/v1",
   "operation": "review/capture-result",
   "validation": "accepted",
   "lineage_id": "review-example",
   "lens": "review-reliability",
   "selected_order": 0,
-  "subject_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "subject_hash": "sha256:137a3ce2cf5eba3b6cd4f14589d59bc973d3fcf2fd1eed26096bc4b8d904b6f2",
   "admission_decision": "completed"
 }

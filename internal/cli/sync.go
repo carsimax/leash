@@ -106,9 +106,9 @@ func (e *PartialSyncError) Error() string {
 // error and the TUI manual actions.
 func (s SyncSkippedAgent) Action() string {
 	if s.Part != "" {
-		return fmt.Sprintf("%s %s were skipped: %s; then re-run `gentle-ai sync`", s.Agent, s.Part, s.Reason)
+		return fmt.Sprintf("%s %s were skipped: %s; then re-run `lsh sync`", s.Agent, s.Part, s.Reason)
 	}
-	return fmt.Sprintf("%s was skipped: %s; then re-run `gentle-ai sync`", s.Agent, s.Reason)
+	return fmt.Sprintf("%s was skipped: %s; then re-run `lsh sync`", s.Agent, s.Reason)
 }
 
 // finishPartialSync attaches skipped agents to a sync result and turns an
@@ -140,7 +140,7 @@ func ParseSyncFlags(args []string) (SyncFlags, error) {
 	registerListFlag(fs, "skills", &opts.Skills)
 	fs.BoolVar(&opts.StrictTDD, "strict-tdd", false, "retired: ODD uses applicable test-first development by default")
 	fs.BoolVar(&opts.IncludePermissions, "include-permissions", false, "include permissions component in sync")
-	fs.StringVar(&opts.Scope, "scope", "", "sync scope: global (default) or workspace — env: GENTLE_AI_INSTALL_SCOPE")
+	fs.StringVar(&opts.Scope, "scope", "", "sync scope: global (default) or workspace — env: LSH_INSTALL_SCOPE")
 	fs.BoolVar(&opts.DryRun, "dry-run", false, "preview plan without executing")
 
 	if err := fs.Parse(args); err != nil {
@@ -153,9 +153,9 @@ func ParseSyncFlags(args []string) (SyncFlags, error) {
 		}
 		usageText = strings.TrimRight(usageText, "\n")
 		if usageText != "" {
-			return SyncFlags{}, fmt.Errorf("%w — run `gentle-ai sync --help` for the supported flags:\n%s", err, usageText)
+			return SyncFlags{}, fmt.Errorf("%w — run `lsh sync --help` for the supported flags:\n%s", err, usageText)
 		}
-		return SyncFlags{}, fmt.Errorf("%w — run `gentle-ai sync --help` for the supported flags", err)
+		return SyncFlags{}, fmt.Errorf("%w — run `lsh sync --help` for the supported flags", err)
 	}
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
@@ -169,7 +169,7 @@ func ParseSyncFlags(args []string) (SyncFlags, error) {
 	})
 
 	if opts.strictTDDSet {
-		return SyncFlags{}, fmt.Errorf("--strict-tdd is retired: ODD uses applicable test-first development by default; rerun `gentle-ai sync` without --strict-tdd (retain any other flags)")
+		return SyncFlags{}, fmt.Errorf("--strict-tdd is retired: ODD uses applicable test-first development by default; rerun `lsh sync` without --strict-tdd (retain any other flags)")
 	}
 
 	if fs.NArg() > 0 {
@@ -181,14 +181,14 @@ func ParseSyncFlags(args []string) (SyncFlags, error) {
 
 func PrintSyncHelp(w io.Writer) {
 	fmt.Fprint(w, `USAGE
-  gentle-ai sync [flags]
+  lsh sync [flags]
 
 FLAGS
   --agent, --agents <list>           Agents to sync
   --skill, --skills <list>           Skills to sync
   --strict-tdd                       Retired (rejected); applicable test-first ODD is default
   --include-permissions              Include permissions component
-  --scope global|workspace           Sync scope (env: GENTLE_AI_INSTALL_SCOPE)
+  --scope global|workspace           Sync scope (env: LSH_INSTALL_SCOPE)
                                      workspace refreshes only workspace-scoped files and never mutates global state, backups, plugins, or routing guidance; components managed only globally are skipped
   --dry-run                          Preview plan without executing
   --help, -h                         Show this help
@@ -203,7 +203,7 @@ FLAGS
 // Permissions can be opted-in via a flag.
 //
 // Persona is included because its content lives between
-// <!-- gentle-ai:persona --> markers — that block is harness-managed and
+// <!-- lsh:persona --> markers — that block is harness-managed and
 // must propagate embedded-asset changes across versions. Content outside
 // the markers (user-authored sections) is preserved by InjectMarkdownSection.
 //
@@ -369,7 +369,7 @@ func newSyncRuntimeWithScope(homeDir string, selection model.Selection, scope In
 	backupRoot := state.BackupsDir(homeDir)
 	state := &runtimeState{}
 	if scope == ScopeWorkspace {
-		snapshotDir, err := os.MkdirTemp("", "gentle-ai-rollback-*")
+		snapshotDir, err := os.MkdirTemp("", "lsh-rollback-*")
 		if err != nil {
 			return nil, fmt.Errorf("create workspace sync snapshot directory: %w", err)
 		}
@@ -940,7 +940,7 @@ func (s componentSyncStep) Run() error {
 
 	case model.ComponentPersona:
 		// Sync regenerates the persona block between
-		// <!-- gentle-ai:persona --> markers and (when supported) refreshes
+		// <!-- lsh:persona --> markers and (when supported) refreshes
 		// the Gentleman output-style overlay.
 		for _, adapter := range adapters {
 			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
@@ -1376,7 +1376,7 @@ func RunSync(args []string) (SyncResult, error) {
 	}
 
 	// Resolve the sync scope with install semantics: explicit flag >
-	// GENTLE_AI_INSTALL_SCOPE > global default (issue #1074).
+	// LSH_INSTALL_SCOPE > global default (issue #1074).
 	scope, err := ResolveInstallScope(flags.Scope)
 	if err != nil {
 		return SyncResult{}, err
@@ -1544,7 +1544,7 @@ func RenderSyncReport(result SyncResult) string {
 	}
 
 	if result.NoOp {
-		fmt.Fprintln(&b, "gentle-ai sync — no managed sync actions needed")
+		fmt.Fprintln(&b, "lsh sync — no managed sync actions needed")
 		if len(result.Agents) == 0 {
 			fmt.Fprintln(&b, "No agents were discovered or specified. Nothing to sync.")
 		} else {
@@ -1562,7 +1562,7 @@ func RenderSyncReport(result SyncResult) string {
 	}
 
 	if result.DryRun {
-		fmt.Fprintln(&b, "gentle-ai sync — dry-run")
+		fmt.Fprintln(&b, "lsh sync — dry-run")
 		fmt.Fprintf(&b, "Agents: %s\n", joinAgentIDs(result.Agents))
 
 		compParts := make([]string, 0, len(result.Selection.Components))
@@ -1582,7 +1582,7 @@ func RenderSyncReport(result SyncResult) string {
 		return strings.TrimRight(b.String(), "\n")
 	}
 
-	fmt.Fprintln(&b, "gentle-ai sync — managed sync executed")
+	fmt.Fprintln(&b, "lsh sync — managed sync executed")
 	fmt.Fprintf(&b, "Agents synced: %s\n", joinAgentIDs(result.Agents))
 	renderSyncSkippedAgents(&b, result.SkippedAgents)
 
@@ -1646,8 +1646,8 @@ func renderSyncManualActions(b *strings.Builder, actions []string) {
 
 // withFailedSyncVerificationNote replaces the generic
 // verify.VerificationIssuesMessage with one naming the concrete command that
-// retries a failed sync: `gentle-ai sync`. Unlike the install path, sync has
-// no per-agent retry command -- rerunning `gentle-ai sync` re-applies every
+// retries a failed sync: `lsh sync`. Unlike the install path, sync has
+// no per-agent retry command -- rerunning `lsh sync` re-applies every
 // discovered/persisted agent, so no agent list is needed.
 //
 // It is scoped to exactly the generic failure text so it never clobbers a
@@ -1657,7 +1657,7 @@ func withFailedSyncVerificationNote(report verify.Report) verify.Report {
 	if report.Ready || report.FinalNote != verify.VerificationIssuesMessage {
 		return report
 	}
-	report.FinalNote = verify.VerificationIssuesMessageForCommand("gentle-ai sync")
+	report.FinalNote = verify.VerificationIssuesMessageForCommand("lsh sync")
 	return report
 }
 
@@ -1710,7 +1710,7 @@ func persistSyncManagedAssetState(homeDir string, selection model.Selection, wri
 			latest = state.InstallState{}
 		} else if err != nil {
 			return fmt.Errorf(
-				"read install state for managed asset provenance: %w; run `gentle-ai install` to rewrite %s",
+				"read install state for managed asset provenance: %w; run `lsh install` to rewrite %s",
 				err, state.Path(homeDir))
 		}
 

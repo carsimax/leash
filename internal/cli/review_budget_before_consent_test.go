@@ -56,7 +56,7 @@ func TestCommittedStartChecksLensBudgetBeforeConsent(t *testing.T) {
 				// printed command, then the fresh START it offers for that commit.
 				_, tail, found := strings.Cut(envelope.Cause, "by running `")
 				command, _, closed := strings.Cut(tail, "`")
-				if !found || !closed || command != "gentle-ai review status --contract "+ReviewIntegrationContractV2+" --next-transition --base-ref HEAD~1 --committed-only" {
+				if !found || !closed || command != "lsh review status --contract "+ReviewIntegrationContractV2+" --next-transition --base-ref HEAD~1 --committed-only" {
 					t.Fatalf("budget refusal did not name the runnable smaller-commit STATUS: %q", envelope.Cause)
 				}
 				t.Chdir(repo)

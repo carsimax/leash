@@ -8,7 +8,7 @@ import (
 )
 
 func TestPublicBundledSkillsMatchEmbeddedAssets(t *testing.T) {
-	for _, skill := range []string{"gentle-ai-bench"} {
+	for _, skill := range []string{"lsh-bench"} {
 		t.Run(skill, func(t *testing.T) {
 			source, err := os.ReadFile(filepath.Join("..", "..", "skills", skill, "SKILL.md"))
 			if err != nil {

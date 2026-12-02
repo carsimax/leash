@@ -57,8 +57,8 @@ func TestInjectWritesSupportFiles(t *testing.T) {
 					t.Fatalf("shared reference %s keeps the runtime placeholder", name)
 				}
 			}
-			if _, err := os.Stat(filepath.Join(adapter.SkillsDir(home), sharedDirName, "odd-orchestrator-sections.md")); !os.IsNotExist(err) {
-				t.Fatalf("internal odd-orchestrator-sections.md installed: %v", err)
+			if _, err := os.Stat(filepath.Join(adapter.SkillsDir(home), sharedDirName, "lsh-orchestrator-sections.md")); !os.IsNotExist(err) {
+				t.Fatalf("internal lsh-orchestrator-sections.md installed: %v", err)
 			}
 			declared, err := SupportFilePaths(home, adapter, []model.SkillID{model.SkillCreator, model.SkillJudgmentDay})
 			if err != nil {

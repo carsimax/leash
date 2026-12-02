@@ -9,11 +9,11 @@ import (
 )
 
 const (
-	RARVerificationAuthoritySchema = "gentle-ai.rar-verification-authority/v1"
-	RARNativeReceiptSchema         = "gentle-ai.rar-native-review-receipt/v1"
+	RARVerificationAuthoritySchema = "lsh.rar-verification-authority/v1"
+	RARNativeReceiptSchema         = "lsh.rar-native-review-receipt/v1"
 
-	rarAuthorityIndexSchema  = "gentle-ai.rar-authority-index/v1"
-	rarAuthorityDigestDomain = "gentle-ai.rar-verification-authority-digest/v1"
+	rarAuthorityIndexSchema  = "lsh.rar-authority-index/v1"
+	rarAuthorityDigestDomain = "lsh.rar-verification-authority-digest/v1"
 	rarAuthorityDirectory    = "rar-authority"
 	rarAuthorityVersion      = "v1"
 	rarAuthorityMaxBytes     = 4 << 20

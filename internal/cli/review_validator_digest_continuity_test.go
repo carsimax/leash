@@ -15,7 +15,7 @@ func TestTargetedValidatorDigestContinuity(t *testing.T) {
 		CorrectionTargetIdentity: "sha256:" + strings.Repeat("2", 64),
 	}
 	digest := func(domain, wire string) string {
-		return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("gentle-ai.facade-"+domain+"/v1\x00"+wire)))
+		return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("lsh.facade-"+domain+"/v1\x00"+wire)))
 	}
 	wantOriginal := digest("original-criteria", `{"passed":true,"evidence":["marker observed"]}`)
 	wantRegression := digest("correction-regression", `{"passed":false,"evidence":["consumer failed"],"regressions":[{"location":"tracked.txt:5","claim":"marker broke consumer","proof_refs":["frozen diff"]}]}`)

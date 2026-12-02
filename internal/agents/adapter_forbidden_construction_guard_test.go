@@ -24,7 +24,7 @@ import (
 //  3. Target / lineage identity identifiers
 //     (LineageID, lineage_id, TargetIdentity, target_identity).
 //  4. Binding JSON shapes
-//     (ReviewBinding, binding.json, gentle-ai.sdd-review-binding).
+//     (ReviewBinding, binding.json, lsh.sdd-review-binding).
 //
 // Scope: this guard covers only the in-repo Go adapter dispatch surfaces
 // (CON-09/10/11). The retired bundled OpenCode plugin asset and the
@@ -53,7 +53,7 @@ var adapterForbiddenConstructionPatterns = []struct {
 	{"target/lineage identity", "target_identity"},
 	{"binding JSON", "ReviewBinding"},
 	{"binding JSON", "binding.json"},
-	{"binding JSON", "gentle-ai.sdd-review-binding"},
+	{"binding JSON", "lsh.sdd-review-binding"},
 }
 
 // adapterForbiddenConstructionPackageDirs are the CON-09/10/11 in-repo Go

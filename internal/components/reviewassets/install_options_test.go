@@ -24,7 +24,7 @@ func TestNativeAgentOwnership(t *testing.T) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	name := "jd-judge-a.md"
+	name := "lsh-judge-a.md"
 	path := filepath.Join(dir, name)
 	if err := os.WriteFile(path, []byte("custom before first install"), 0644); err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestNativeAgentOwnership(t *testing.T) {
 	if _, ok := ledger.Files[name]; ok {
 		t.Fatal("unknown file adopted")
 	}
-	owned := "jd-judge-b.md"
+	owned := "lsh-judge-b.md"
 	ownedPath := filepath.Join(dir, owned)
 	original, err := os.ReadFile(ownedPath)
 	if err != nil {
@@ -90,8 +90,8 @@ func TestNativeAgentOwnedModelUpdates(t *testing.T) {
 		options reviewassets.InstallOptions
 		want    string
 	}{
-		{model.AgentClaudeCode, "jd-judge-a.md", reviewassets.InstallOptions{ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"jd-judge-a": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}}}, "effort: high"},
-		{model.AgentClaudeCode, "jd-judge-a.md", reviewassets.InstallOptions{ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"jd-judge-a": {Model: model.ClaudeModelSonnet, Effort: model.ClaudeEffortXHigh}}}, "effort: xhigh"},
+		{model.AgentClaudeCode, "lsh-judge-a.md", reviewassets.InstallOptions{ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"lsh-judge-a": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}}}, "effort: high"},
+		{model.AgentClaudeCode, "lsh-judge-a.md", reviewassets.InstallOptions{ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"lsh-judge-a": {Model: model.ClaudeModelSonnet, Effort: model.ClaudeEffortXHigh}}}, "effort: xhigh"},
 	} {
 		t.Run(string(tc.agent), func(t *testing.T) {
 			adapter, err := agents.NewAdapter(tc.agent)
@@ -140,7 +140,7 @@ func TestClaudeAgentsGrantBothEngramNamespaces(t *testing.T) {
 	if _, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"jd-judge-a.md", "jd-judge-b.md", "jd-fix-agent.md"} {
+	for _, name := range []string{"lsh-judge-a.md", "lsh-judge-b.md", "lsh-fix.md"} {
 		t.Run(name, func(t *testing.T) {
 			data, err := os.ReadFile(filepath.Join(adapter.SubAgentsDir(home), name))
 			if err != nil {
@@ -181,7 +181,7 @@ func TestNativeAgentNoLedgerDoesNotAdoptMatchingBytes(t *testing.T) {
 	if _, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	name := "jd-judge-a.md"
+	name := "lsh-judge-a.md"
 	path := filepath.Join(dir, name)
 	before, err := os.ReadFile(path)
 	if err != nil {
@@ -241,7 +241,7 @@ func TestNativeAgentInvalidLedgerFailsClosed(t *testing.T) {
 			if _, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{}); err == nil {
 				t.Fatal("invalid ledger accepted")
 			}
-			if _, err := os.Lstat(filepath.Join(dir, "jd-judge-a.md")); !os.IsNotExist(err) {
+			if _, err := os.Lstat(filepath.Join(dir, "lsh-judge-a.md")); !os.IsNotExist(err) {
 				t.Fatalf("partial install despite invalid ledger: %v", err)
 			}
 		})
@@ -262,7 +262,7 @@ func TestNativeAgentSymlinkFailsClosed(t *testing.T) {
 	if err := os.WriteFile(target, []byte("safe"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(target, filepath.Join(dir, "jd-judge-a.md")); err != nil {
+	if err := os.Symlink(target, filepath.Join(dir, "lsh-judge-a.md")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{}); err == nil {
@@ -308,7 +308,7 @@ func TestNativeAgentModelsAndUnrelatedFiles(t *testing.T) {
 		opts       reviewassets.InstallOptions
 		name, want string
 	}{
-		{model.AgentClaudeCode, reviewassets.InstallOptions{ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"jd-judge-a": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}}}, "jd-judge-a.md", "model: opus"},
+		{model.AgentClaudeCode, reviewassets.InstallOptions{ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"lsh-judge-a": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}}}, "lsh-judge-a.md", "model: opus"},
 	} {
 		t.Run(string(tc.agent), func(t *testing.T) {
 			adapter, err := agents.NewAdapter(tc.agent)

@@ -65,13 +65,13 @@ const (
 	SkillGoTesting         SkillID = "go-testing"
 	SkillCreator           SkillID = "skill-creator"
 	SkillImprover          SkillID = "skill-improver"
-	SkillJudgmentDay       SkillID = "judgment-day"
+	SkillJudgmentDay       SkillID = "lsh-judgment"
 	SkillSkillRegistry     SkillID = "skill-registry"
 	SkillChainedPR         SkillID = "chained-pr"
 	SkillCognitiveDoc      SkillID = "cognitive-doc-design"
 	SkillWorkUnitCommits   SkillID = "work-unit-commits"
-	SkillRDDDefectWorkflow SkillID = "rdd-defect-workflow"
-	SkillGentleAIBench     SkillID = "gentle-ai-bench"
+	SkillRDDDefectWorkflow SkillID = "lsh-review-defect-workflow"
+	SkillLshBench          SkillID = "lsh-bench"
 )
 
 // PersonaID names the managed persona. Neutral is the only one installed;
@@ -84,7 +84,7 @@ const PersonaNeutral PersonaID = "neutral"
 type SystemPromptStrategy int
 
 const (
-	// StrategyMarkdownSections uses <!-- gentle-ai:ID --> markers to inject sections
+	// StrategyMarkdownSections uses <!-- lsh:ID --> markers to inject sections
 	// into an existing file without clobbering user content (Claude Code CLAUDE.md).
 	StrategyMarkdownSections SystemPromptStrategy = iota
 )

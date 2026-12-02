@@ -18,7 +18,7 @@ var retiredDocTerms = []struct {
 }{
 	{"/sdd-", regexp.MustCompile(regexp.QuoteMeta("/sdd-"))},
 	{"/gentle-sdd-", regexp.MustCompile(regexp.QuoteMeta("/gentle-sdd-"))},
-	{"gentle-ai sdd-", regexp.MustCompile(regexp.QuoteMeta("gentle-ai sdd-"))},
+	{"lsh sdd-", regexp.MustCompile(regexp.QuoteMeta("lsh sdd-"))},
 	{"SDD phases", regexp.MustCompile(regexp.QuoteMeta("SDD phases"))},
 	{"SDD agents", regexp.MustCompile(regexp.QuoteMeta("SDD agents"))},
 	{"OpenSpec", regexp.MustCompile(regexp.QuoteMeta("OpenSpec"))},

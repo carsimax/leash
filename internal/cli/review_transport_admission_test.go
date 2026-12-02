@@ -36,7 +36,7 @@ func TestAuthorizeReviewTransportCapabilityMatrix(t *testing.T) {
 	})
 	t.Run("absent claim fails closed", func(t *testing.T) {
 		// Every compiled adapter advertises ContractReviewTransportV1 since
-		// gentle-ai#3249 registered Pi, so the absent claim is synthesized
+		// lsh#3249 registered Pi, so the absent claim is synthesized
 		// through the resolution seam: a valid manifest whose transport
 		// exposure stays dormant.
 		previous := reviewTransportCapabilityForAgent
@@ -125,7 +125,7 @@ func TestReviewTransportAdmissionRefusalNamesWorkingExits(t *testing.T) {
 	if failure.Code != reviewTransportCapabilityUnsupportedCode {
 		t.Fatalf("unrecognised-runtime refusal code = %q, want %q", failure.Code, reviewTransportCapabilityUnsupportedCode)
 	}
-	const exit = "gentle-ai review mode disable --scope clone --cwd <repo>"
+	const exit = "lsh review mode disable --scope clone --cwd <repo>"
 	if !strings.Contains(failure.Cause, exit) || !strings.Contains(failure.Cause, string(model.AgentClaudeCode)) {
 		t.Fatalf("transport refusal does not name actionable exits: %s", failure.Cause)
 	}

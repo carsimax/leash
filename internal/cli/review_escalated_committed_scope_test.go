@@ -14,7 +14,7 @@ import (
 
 func buildReviewProbeBinary(t *testing.T) string {
 	t.Helper()
-	binary, out, err := testsupport.Build(filepath.Join("..", ".."), "./cmd/gentle-ai", "-buildvcs=false")
+	binary, out, err := testsupport.Build(filepath.Join("..", ".."), "./cmd/lsh", "-buildvcs=false")
 	if err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, out)
 	}

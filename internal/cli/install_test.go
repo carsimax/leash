@@ -67,7 +67,7 @@ func TestInstallChannelHelpMentionsNightly(t *testing.T) {
 }
 
 // TestBareInstallDryRunSelectsTheFixedSetup pins what a bare
-// `gentle-ai install --dry-run` installs: Claude Code, the neutral persona,
+// `lsh install --dry-run` installs: Claude Code, the neutral persona,
 // the full preset's components and codegraph.
 func TestBareInstallDryRunSelectsTheFixedSetup(t *testing.T) {
 	flags, err := ParseInstallFlags([]string{"--dry-run"})
@@ -140,13 +140,13 @@ func TestDefaultInstallPresetsAndPickerExcludeLegacySDD(t *testing.T) {
 
 func TestNormalizeInstallFlagsAcceptsBundledSkills(t *testing.T) {
 	input, err := NormalizeInstallFlags(InstallFlags{Skills: []string{
-		string(model.SkillGentleAIBench),
+		string(model.SkillLshBench),
 	}}, system.DetectionResult{})
 	if err != nil {
 		t.Fatalf("NormalizeInstallFlags() error = %v", err)
 	}
 
-	want := []model.SkillID{model.SkillGentleAIBench}
+	want := []model.SkillID{model.SkillLshBench}
 	if !reflect.DeepEqual(input.Selection.Skills, want) {
 		t.Fatalf("skills = %v, want %v", input.Selection.Skills, want)
 	}

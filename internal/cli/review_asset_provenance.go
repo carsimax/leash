@@ -8,7 +8,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 )
 
-const managedAssetProvenanceRefusal = "managed reviewer assets are outdated; run `gentle-ai sync`"
+const managedAssetProvenanceRefusal = "managed reviewer assets are outdated; run `lsh sync`"
 
 // managedAssetDigest returns a content digest of the managed assets this
 // binary embeds. It deliberately does NOT use the review capabilities build
@@ -62,7 +62,7 @@ func (p managedAssetProvenance) staleAssetIdentities() []string {
 // recorded one and the one this binary embeds. When the sync that ran and the
 // binary that refuses are different builds (a global binary versus a pinned
 // relay), the disagreement is visible in the message instead of leaving the
-// caller to loop on `gentle-ai sync`. The refusing binary's own path travels
+// caller to loop on `lsh sync`. The refusing binary's own path travels
 // in the continuation command, which the cause privacy gate does not scrub.
 func (p managedAssetProvenance) refusal() error {
 	recorded, embedded := p.installedDigest, p.expectedDigest
@@ -104,7 +104,7 @@ func checkManagedReviewerAssets() managedAssetProvenance {
 // or one with no digest recorded, means no managed assets were ever installed
 // here, so there is nothing stale to protect against and nothing this refusal
 // could tell the caller to repair. Refusing that shape would block every user
-// who never ran `gentle-ai install` from reviewing at all.
+// who never ran `lsh install` from reviewing at all.
 //
 // #4379: the refusal is the same typed preflight START returns, so a verb that
 // mutates authority (capture-result, repair, ...) reports a not-started

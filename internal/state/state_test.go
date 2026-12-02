@@ -27,7 +27,7 @@ func TestWriteReconciledAcceptsDesiredStateVisibleAfterWriteError(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := filepath.Join(home, ".gentle-ai", "persisted-state.json")
+	target := filepath.Join(home, ".lsh", "persisted-state.json")
 	if err := os.Rename(statePath, target); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func fullyPopulatedInstallState() InstallState {
 func TestLegacyStateWithRetiredAgentsLoads(t *testing.T) {
 	home := t.TempDir()
 	legacy := []byte(`{"installed_agents":["claude-code","antigravity","gemini-cli","cursor","kiro-ide","kimi","qwen-code","windsurf","kilocode","vscode-copilot","github-copilot-cli","openclaw","trae-ide","hermes","conductor"],` +
-		`"antigravity_model_assignments":{"jd-judge-a":"pro"},"kiro_model_assignments":{"default":"auto"},` +
+		`"antigravity_model_assignments":{"lsh-judge-a":"pro"},"kiro_model_assignments":{"default":"auto"},` +
 		`"claude_model_assignments":{"default":"sonnet"}}`)
 	if err := os.MkdirAll(Dir(home), 0o755); err != nil {
 		t.Fatal(err)
@@ -315,9 +315,9 @@ func TestWriteAndRead(t *testing.T) {
 }
 
 // TestPersonaRoundTrip verifies the Persona field round-trips through
-// Write/Read. Both `gentle-ai install` (CLI in run.go) and the TUI app
+// Write/Read. Both `lsh install` (CLI in run.go) and the TUI app
 // (internal/app/app.go) write this field after a successful install so that
-// `gentle-ai sync` regenerates the persona the user actually selected — not a
+// `lsh sync` regenerates the persona the user actually selected — not a
 // hard-coded default.
 func TestPersonaRoundTrip(t *testing.T) {
 	for _, persona := range []string{"gentleman", "neutral", "custom"} {
@@ -498,7 +498,7 @@ func TestReadKeepsRejectingNonObjectAndTrailingDocuments(t *testing.T) {
 	}
 }
 
-// TestWriteCreatesStateDir verifies that Write creates the .gentle-ai directory
+// TestWriteCreatesStateDir verifies that Write creates the .lsh directory
 // when it does not exist yet.
 func TestWriteCreatesStateDir(t *testing.T) {
 	home := t.TempDir()
@@ -516,7 +516,7 @@ func TestWriteCreatesStateDir(t *testing.T) {
 func TestWriteStateFilePath(t *testing.T) {
 	home := t.TempDir()
 	got := Path(home)
-	want := filepath.Join(home, ".gentle-ai", "state.json")
+	want := filepath.Join(home, ".lsh", "state.json")
 	if got != want {
 		t.Errorf("Path() = %q, want %q", got, want)
 	}

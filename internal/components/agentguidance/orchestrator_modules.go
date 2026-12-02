@@ -12,7 +12,7 @@ import (
 
 // #5256 builds an orchestrator core plus on-demand modules from the same
 // canonical shared Markdown the public monolithic render uses. Explicit
-// fragment markers in odd-orchestrator-sections.md, not headings, select what
+// fragment markers in lsh-orchestrator-sections.md, not headings, select what
 // moves; the core keeps one pointer per fragment, and the ordered fragment
 // list reconstructs the public render byte for byte. Only the explicit
 // user-global module delivery installs these files; RenderOrchestratorWithSource
@@ -66,7 +66,7 @@ type orchestratorModuleBundle struct {
 
 // buildOrchestratorModules splits the rendered orchestrator of agent into a
 // core and on-demand modules referenced under moduleDir, a user-global
-// directory reference such as "~/.claude/gentle-ai/orchestrator".
+// directory reference such as "~/.claude/lsh/orchestrator".
 func buildOrchestratorModules(agent model.AgentID, source ReviewContractSource, moduleDir string) (orchestratorModuleBundle, error) {
 	if agent != model.AgentClaudeCode {
 		return orchestratorModuleBundle{}, fmt.Errorf("build orchestrator modules for %q: %w", agent, errOrchestratorModulesUnsupported)
@@ -116,7 +116,7 @@ func splitOrchestratorModules(annotated string, specs []orchestratorFragmentSpec
 		}
 		byID[spec.id] = spec
 	}
-	if strings.Contains(annotated, "{{GENTLE_AI_") {
+	if strings.Contains(annotated, "{{LSH_") {
 		return invalid("unresolved template placeholder")
 	}
 
@@ -160,7 +160,7 @@ func splitOrchestratorModules(annotated string, specs []orchestratorFragmentSpec
 				continue
 			}
 			if content.Len() == 0 {
-				content.WriteString("# Gentle AI Orchestrator — " + strings.ToUpper(name[:1]) + name[1:] + " Module\n\n" + orchestratorModuleIntro)
+				content.WriteString("# lsh Orchestrator — " + strings.ToUpper(name[:1]) + name[1:] + " Module\n\n" + orchestratorModuleIntro)
 			}
 			content.WriteString("\n## " + fragment.title + "\n\n" + fragment.body)
 		}

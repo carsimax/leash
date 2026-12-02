@@ -34,7 +34,7 @@ func TestClaudeUserPromptSubmitHookExecutesPowerShellCommandWithSpecialChars(t *
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	fakeName := "gentle-ai"
+	fakeName := "lsh"
 	testBinary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -89,20 +89,20 @@ func TestClaudeUserPromptSubmitHookExecutesPowerShellCommandWithSpecialChars(t *
 		t.Skipf("%s is not on PATH; cannot execute the hook command on this host", execName)
 	}
 
-	fakeLogPath := filepath.Join(root, "fake-gentle-ai.log")
+	fakeLogPath := filepath.Join(root, "fake-lsh.log")
 	childEnv := make([]string, 0, len(os.Environ())+4)
 	for _, kv := range os.Environ() {
 		if strings.HasPrefix(kv, "PATH=") ||
-			strings.HasPrefix(kv, "GENTLE_AI_FAKE_LOG=") ||
-			strings.HasPrefix(kv, "GENTLE_AI_FAKE_EXIT=") {
+			strings.HasPrefix(kv, "LSH_FAKE_LOG=") ||
+			strings.HasPrefix(kv, "LSH_FAKE_EXIT=") {
 			continue
 		}
 		childEnv = append(childEnv, kv)
 	}
 	childEnv = append(childEnv,
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"GENTLE_AI_FAKE_LOG="+fakeLogPath,
-		"GENTLE_AI_FAKE_EXIT=7",
+		"LSH_FAKE_LOG="+fakeLogPath,
+		"LSH_FAKE_EXIT=7",
 		"CLAUDE_PROJECT_DIR="+projectDir,
 	)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -118,7 +118,7 @@ func TestClaudeUserPromptSubmitHookExecutesPowerShellCommandWithSpecialChars(t *
 	}
 	logBytes, err := os.ReadFile(fakeLogPath)
 	if err != nil {
-		t.Fatalf("fake gentle-ai log %q not written: %v\ncommand output:\n%s", fakeLogPath, err, output)
+		t.Fatalf("fake lsh log %q not written: %v\ncommand output:\n%s", fakeLogPath, err, output)
 	}
 	logText := string(logBytes)
 	lines := strings.Split(logText, "\n")
@@ -135,13 +135,13 @@ func TestClaudeUserPromptSubmitHookExecutesPowerShellCommandWithSpecialChars(t *
 		gotArgv = append(gotArgv, line[eq+1:])
 	}
 	if !reflect.DeepEqual(gotArgv, wantArgv) {
-		t.Fatalf("fake gentle-ai argv mismatch (special-character CLAUDE_PROJECT_DIR did not survive argument reconstruction):\n got: %#v\nwant: %#v\nlog:\n%s\ncommand output:\n%s", gotArgv, wantArgv, logText, output)
+		t.Fatalf("fake lsh argv mismatch (special-character CLAUDE_PROJECT_DIR did not survive argument reconstruction):\n got: %#v\nwant: %#v\nlog:\n%s\ncommand output:\n%s", gotArgv, wantArgv, logText, output)
 	}
 	if !strings.Contains(logText, fmt.Sprintf("stdin-bytes=%d", len(stdinPayload))) || !strings.Contains(logText, stdinPayload) {
-		t.Fatalf("fake gentle-ai did not record the stdin payload:\nlog:\n%s\ncommand output:\n%s", logText, output)
+		t.Fatalf("fake lsh did not record the stdin payload:\nlog:\n%s\ncommand output:\n%s", logText, output)
 	}
 	if !strings.Contains(logText, "exit=7\n") {
-		t.Fatalf("fake gentle-ai did not record exit code 7:\nlog:\n%s\ncommand output:\n%s", logText, output)
+		t.Fatalf("fake lsh did not record exit code 7:\nlog:\n%s\ncommand output:\n%s", logText, output)
 	}
 	if !strings.Contains(logText, "env-CLAUDE_PROJECT_DIR="+projectDir+"\n") {
 		t.Fatalf("CLAUDE_PROJECT_DIR not propagated into the fake:\nlog:\n%s\ncommand output:\n%s", logText, output)
@@ -189,7 +189,7 @@ func TestClaudeRetainedHooksPreserveExistingEvents(t *testing.T) {
 	for _, tc := range []struct {
 		command string
 		count   int
-	}{{"gentle-ai review stop-hook --agent claude-code", 2}, {`"matcher": "startup|resume|clear|compact"`, 1}} {
+	}{{"lsh review stop-hook --agent claude-code", 2}, {`"matcher": "startup|resume|clear|compact"`, 1}} {
 		if strings.Count(string(before), tc.command) != tc.count {
 			t.Fatalf("%q count = %d, want %d", tc.command, strings.Count(string(before), tc.command), tc.count)
 		}
@@ -262,7 +262,7 @@ func TestClaudeRetainedHooksWithoutSDD(t *testing.T) {
 	if err != nil || !first.Changed {
 		t.Fatalf("first: %+v %v", first, err)
 	}
-	want := []byte("{\n  \"hooks\": {\n    \"SessionStart\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"gentle-ai review stop-hook --agent claude-code\",\n            \"timeout\": 30,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"startup|resume|clear|compact\"\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"echo keep\",\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      },\n      {\n        \"hooks\": [\n          {\n            \"command\": \"gentle-ai review stop-hook --agent claude-code\",\n            \"timeout\": 60,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      }\n    ]\n  }\n}\n")
+	want := []byte("{\n  \"hooks\": {\n    \"SessionStart\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"lsh review stop-hook --agent claude-code\",\n            \"timeout\": 30,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"startup|resume|clear|compact\"\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"echo keep\",\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      },\n      {\n        \"hooks\": [\n          {\n            \"command\": \"lsh review stop-hook --agent claude-code\",\n            \"timeout\": 60,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      }\n    ]\n  }\n}\n")
 	got, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -273,7 +273,7 @@ func TestClaudeRetainedHooksWithoutSDD(t *testing.T) {
 	for _, expected := range []struct {
 		command string
 		count   int
-	}{{"gentle-ai review stop-hook --agent claude-code", 2}, {`"matcher": "startup|resume|clear|compact"`, 1}} {
+	}{{"lsh review stop-hook --agent claude-code", 2}, {`"matcher": "startup|resume|clear|compact"`, 1}} {
 		if strings.Count(string(got), expected.command) != expected.count {
 			t.Fatalf("%q count = %d, want %d", expected.command, strings.Count(string(got), expected.command), expected.count)
 		}

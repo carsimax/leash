@@ -17,7 +17,7 @@ import (
 // proves that a model reads a module when its pointer fires.
 
 const (
-	testModuleDir      = "~/.claude/gentle-ai/orchestrator"
+	testModuleDir      = "~/.claude/lsh/orchestrator"
 	testModuleContract = "Fake native review execution contract for module tests."
 )
 
@@ -93,7 +93,7 @@ func TestBuildOrchestratorModulesReconstructsPublicRender(t *testing.T) {
 			t.Errorf("core references %s %d times, want %d", file, got, want)
 		}
 	}
-	for _, forbidden := range []string{orchestratorFragmentMarkerToken, "{{GENTLE_AI_", "@~/", "@" + testModuleDir} {
+	for _, forbidden := range []string{orchestratorFragmentMarkerToken, "{{LSH_", "@~/", "@" + testModuleDir} {
 		if strings.Contains(bundle.core, forbidden) {
 			t.Errorf("core carries %q", forbidden)
 		}
@@ -126,17 +126,17 @@ func TestOrchestratorModulesCarryCanonicalBodies(t *testing.T) {
 	}
 
 	writer := modules["writer"].content
-	if !strings.HasPrefix(writer, "# Gentle AI Orchestrator — Writer Module\n") {
+	if !strings.HasPrefix(writer, "# lsh Orchestrator — Writer Module\n") {
 		t.Errorf("writer module heading = %q", strings.SplitN(writer, "\n", 2)[0])
 	}
 	for _, module := range bundle.modules {
-		if strings.Contains(module.content, orchestratorFragmentMarkerToken) || strings.Contains(module.content, "{{GENTLE_AI_") {
+		if strings.Contains(module.content, orchestratorFragmentMarkerToken) || strings.Contains(module.content, "{{LSH_") {
 			t.Errorf("%s carries a marker or template token", module.file)
 		}
 	}
 }
 
-// gentle-ai#6067 (GS-03): every writer launch carries its edit surfaces and a
+// lsh#6067 (GS-03): every writer launch carries its edit surfaces and a
 // rejected launch is never repeated unchanged; the two sentences Gentle Shell
 // removed as redundant stay out of the writer module.
 func TestWriterModuleCarriesEditSurfacesOnEveryLaunch(t *testing.T) {
@@ -171,7 +171,7 @@ func TestOrchestratorModuleCoreKeepsAuthorityAndSafety(t *testing.T) {
 	core := buildClaudeTestModules(t).core
 	for _, required := range []string{
 		"### Identity Contract", "### Lossless Blocking Prompts (MANDATORY)",
-		"#### Gentle AI Provider Defect Handoff (MANDATORY)", "When delegating, forward this contract",
+		"#### lsh Provider Defect Handoff (MANDATORY)", "When delegating, forward this contract",
 		"#### Delegation Triggers", "#### Delegated Verification Gate (MANDATORY)", // S9 C4 renamed the heading
 		"#### Native Checking Contract", "#### Review Execution Contract\n\n" + testModuleContract,
 		"#### 1. Inline Direct", "Inline evidence uses one parallel batch", "#### 2. Simple Delegation",
@@ -228,7 +228,7 @@ func TestOrchestratorModuleCoreKeepsCriticalPolicy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Main's canonical gate now requires the concrete runtime binding.
 			// Compare its whole body after binding, not an unresolved template.
-			tc.body = strings.ReplaceAll(tc.body, "{{GENTLE_AI_RUNTIME_AGENT_ID}}", string(model.AgentClaudeCode))
+			tc.body = strings.ReplaceAll(tc.body, "{{LSH_RUNTIME_AGENT_ID}}", string(model.AgentClaudeCode))
 			for _, clause := range tc.clauses {
 				if !strings.Contains(tc.body, clause) {
 					t.Fatalf("canonical body no longer carries %q", clause)
@@ -249,7 +249,7 @@ func TestOrchestratorModuleCoreKeepsCriticalPolicy(t *testing.T) {
 }
 
 func TestBuildOrchestratorModulesAcceptsNativeAbsoluteBinding(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), ".claude", "gentle-ai", "orchestrator")
+	dir := filepath.Join(t.TempDir(), ".claude", "lsh", "orchestrator")
 	bundle, err := buildOrchestratorModules(model.AgentClaudeCode, fakeModuleContract, dir)
 	if err != nil {
 		t.Fatalf("buildOrchestratorModules(native absolute path) error = %v", err)
@@ -271,14 +271,14 @@ func TestBuildOrchestratorModulesRejectsUnsupportedBindings(t *testing.T) {
 	}{
 		{"empty binding", model.AgentClaudeCode, "", errInvalidOrchestratorModuleDir},
 		{"blank binding", model.AgentClaudeCode, "   ", errInvalidOrchestratorModuleDir},
-		{"project-relative binding", model.AgentClaudeCode, ".claude/gentle-ai/orchestrator", errInvalidOrchestratorModuleDir},
+		{"project-relative binding", model.AgentClaudeCode, ".claude/lsh/orchestrator", errInvalidOrchestratorModuleDir},
 		{"dot-relative binding", model.AgentClaudeCode, "./orchestrator", errInvalidOrchestratorModuleDir},
 		{"drive-relative binding", model.AgentClaudeCode, `C:orchestrator`, errInvalidOrchestratorModuleDir},
-		{"root-relative Windows binding", model.AgentClaudeCode, `\.claude\gentle-ai\orchestrator`, errInvalidOrchestratorModuleDir},
-		{"padded Windows binding", model.AgentClaudeCode, ` C:\home\.claude\gentle-ai\orchestrator`, errInvalidOrchestratorModuleDir},
+		{"root-relative Windows binding", model.AgentClaudeCode, `\.claude\lsh\orchestrator`, errInvalidOrchestratorModuleDir},
+		{"padded Windows binding", model.AgentClaudeCode, ` C:\home\.claude\lsh\orchestrator`, errInvalidOrchestratorModuleDir},
 		{"backtick Windows binding", model.AgentClaudeCode, "C:\\home\\.claude\\`orchestrator`", errInvalidOrchestratorModuleDir},
 		{"current-volume binding", model.AgentClaudeCode, `\orchestrator`, errInvalidOrchestratorModuleDir},
-		{"import binding", model.AgentClaudeCode, "@~/.claude/gentle-ai/orchestrator", errInvalidOrchestratorModuleDir},
+		{"import binding", model.AgentClaudeCode, "@~/.claude/lsh/orchestrator", errInvalidOrchestratorModuleDir},
 		{"multiline binding", model.AgentClaudeCode, "~/.claude\n/orchestrator", errInvalidOrchestratorModuleDir},
 		{"backtick binding", model.AgentClaudeCode, "~/.claude/`x`", errInvalidOrchestratorModuleDir},
 	} {
@@ -323,9 +323,9 @@ func TestSplitOrchestratorModulesFailsClosed(t *testing.T) {
 			t.Fatalf("core = %q, want %q", bundle.core, wantCore)
 		}
 		wantModules := []orchestratorModule{
-			{name: "delegation", file: "orchestrator-delegation.md", content: "# Gentle AI Orchestrator — Delegation Module\n\n" +
+			{name: "delegation", file: "orchestrator-delegation.md", content: "# lsh Orchestrator — Delegation Module\n\n" +
 				orchestratorModuleIntro + "\n## A\n\nA body\n\n## B\n\nB body\n\n```text\ncode\n```\n"},
-			{name: "skills", file: "orchestrator-skills.md", content: "# Gentle AI Orchestrator — Skills Module\n\n" +
+			{name: "skills", file: "orchestrator-skills.md", content: "# lsh Orchestrator — Skills Module\n\n" +
 				orchestratorModuleIntro + "\n## C\n\nC body\n"},
 		}
 		if !reflect.DeepEqual(bundle.modules, wantModules) {
@@ -343,7 +343,7 @@ func TestSplitOrchestratorModulesFailsClosed(t *testing.T) {
 	}{
 		{name: "decoder rejects a duplicate fragment", doc: valid + fragment("delegation.a", "again\n"), want: "duplicate"},
 		{name: "decoder rejects a missing fragment", doc: "# Core\n" + fragment("delegation.a", "A\n") + fragment("delegation.b", "B\n"), want: "missing"},
-		{name: "unresolved placeholder", doc: valid + "{{GENTLE_AI_ODD_SECTION:X}}\n", want: "unresolved"},
+		{name: "unresolved placeholder", doc: valid + "{{LSH_ODD_SECTION:X}}\n", want: "unresolved"},
 		{name: "unknown module", doc: valid, specs: append(append([]orchestratorFragmentSpec{}, specs...), orchestratorFragmentSpec{id: "bogus.x", title: "X", reason: "x"}), want: "unknown module"},
 		{name: "duplicate spec", doc: valid, specs: append(append([]orchestratorFragmentSpec{}, specs...), specs[0]), want: "duplicate or incomplete"},
 		{name: "spec without reason", doc: valid, specs: []orchestratorFragmentSpec{specs[0], specs[1], {id: "delegation.b", title: "B"}}, want: "duplicate or incomplete"},
@@ -381,7 +381,7 @@ func (b orchestratorModuleBundle) reconstruct() (string, error) {
 	return out.String(), nil
 }
 
-// gentle-ai#5682 follow-up: the ODD gate summarizes the high-risk list, and a
+// lsh#5682 follow-up: the ODD gate summarizes the high-risk list, and a
 // literal reader must not find a broader item 1 there than in the routing list.
 func TestOrchestratorODDGateKeepsItemOneRebuildCondition(t *testing.T) {
 	shared, err := assets.Read(sharedOrchestratorSectionsAsset)

@@ -13,7 +13,7 @@ func TestRuntimeContracts(t *testing.T) {
 		agent              model.AgentID
 		required, excluded string
 	}{
-		{model.AgentClaudeCode, "gentle-ai review status --cwd <repo> --contract gentle-ai.review-integration/v2 --agent claude-code --next-transition", "gentle_review_capture_group"},
+		{model.AgentClaudeCode, "lsh review status --cwd <repo> --contract lsh.review-integration/v2 --agent claude-code --next-transition", "gentle_review_capture_group"},
 	} {
 		t.Run(string(tc.agent), func(t *testing.T) {
 			got, err := ReviewExecutionContractFor(tc.agent)
@@ -41,7 +41,7 @@ func TestRenderedLensAssets(t *testing.T) {
 			if !ok || !strings.HasPrefix(got, source[:strings.Index(source, "\n---\n")+5]) {
 				t.Fatal("review frontmatter changed")
 			}
-			for _, want := range []string{"## Candidate-Causal Admission", "## Scope", "## Output", "GENTLE_AI_REVIEW_BINDING"} {
+			for _, want := range []string{"## Candidate-Causal Admission", "## Scope", "## Output", "LSH_REVIEW_BINDING"} {
 				if !strings.Contains(got, want) {
 					t.Errorf("missing %q", want)
 				}
@@ -55,8 +55,8 @@ func TestRenderedLensAssets(t *testing.T) {
 			}
 		})
 	}
-	source := "---\nname: jd-judge-a\n---\noriginal"
-	if got, ok := RenderReviewerAsset("claude/agents/jd-judge-a.md", source); ok || got != source {
+	source := "---\nname: lsh-judge-a\n---\noriginal"
+	if got, ok := RenderReviewerAsset("claude/agents/lsh-judge-a.md", source); ok || got != source {
 		t.Fatal("Judgment Day unexpectedly rendered as review lens")
 	}
 	if got, ok := RenderReviewerAsset("claude/agents/review-refuter.md", source); ok || got != source {

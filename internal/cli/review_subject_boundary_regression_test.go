@@ -38,7 +38,7 @@ func TestReviewCaptureExplicitEmptySubjectRefusesWithoutConsumingSlot(t *testing
 				t.Fatalf("invalid host subject was accepted: %s", &out)
 			}
 			failure := decodeCaptureRefusalEnvelope(t, err, out.Bytes())
-			const cause = "review capture subject hash does not match the provider-owned authority; refresh the binding with gentle-ai review status --cwd <repo> --contract <same-contract> --next-transition"
+			const cause = "review capture subject hash does not match the provider-owned authority; refresh the binding with lsh review status --cwd <repo> --contract <same-contract> --next-transition"
 			if failure.Code != "capture_binding_mismatch" || failure.Phase != "preflight" ||
 				failure.MutationOutcome != ReviewMutationNotStarted || failure.NextAction != "review.status" ||
 				!failure.RetrySafe || failure.LineageID != started.LineageID || failure.Cause != cause ||

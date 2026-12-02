@@ -70,7 +70,7 @@ func TestRenderWelcome_NoLegacyProfilesEntry(t *testing.T) {
 
 func TestWelcomeHasNoLogoAndTitleIsVersionOnly(t *testing.T) {
 	out := screens.RenderWelcome(0, "v1.2.3", "", nil, true)
-	for _, banned := range []string{"Gentle-AI", "Gentleman", "Ecosystem, Frameworks", "⣿", "█"} {
+	for _, banned := range []string{"lsh", "Gentleman", "Ecosystem, Frameworks", "⣿", "█"} {
 		if strings.Contains(out, banned) {
 			t.Errorf("welcome view contains %q:\n%s", banned, out)
 		}

@@ -8,7 +8,7 @@ import "os"
 // overrideEnvVars lists inherited config-path overrides that can bypass
 // a test's temporary home during agent-path resolution:
 //   - XDG_CONFIG_HOME (config resolution when homeDir is the OS home)
-//   - GENTLE_AI_HOME, GENTLE_AI_ENGRAM_BIN (isolated
+//   - LSH_HOME, LSH_ENGRAM_BIN (isolated
 //     installs: a bundling host exports them to its agent, so a test run
 //     from there would otherwise write into that real prefix)
 //
@@ -18,8 +18,8 @@ import "os"
 // Tests may explicitly set overrides after isolation to exercise resolution.
 var overrideEnvVars = []string{
 	"XDG_CONFIG_HOME",
-	"GENTLE_AI_HOME",
-	"GENTLE_AI_ENGRAM_BIN",
+	"LSH_HOME",
+	"LSH_ENGRAM_BIN",
 }
 
 // Isolate unsets every known agent runtime-dir override environment

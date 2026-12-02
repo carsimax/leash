@@ -12,7 +12,7 @@ const (
 	ChannelStable InstallChannel = "stable"
 	ChannelBeta   InstallChannel = "beta"
 
-	channelEnvVar = "GENTLE_AI_CHANNEL"
+	channelEnvVar = "LSH_CHANNEL"
 )
 
 func ResolveInstallChannel(flagValue string) (InstallChannel, error) {
@@ -31,7 +31,7 @@ func ResolveInstallChannel(flagValue string) (InstallChannel, error) {
 		return ChannelBeta, nil
 	default:
 		// refusal:by-design operator-knowledge: only the operator knows which channel they meant; the message already states the complete next action (use stable, beta, or nightly), and no runnable command can pick it for them
-		return "", fmt.Errorf("unsupported Gentle AI channel %q (use stable, beta, or nightly)", raw)
+		return "", fmt.Errorf("unsupported channel %q (use stable, beta, or nightly)", raw)
 	}
 }
 

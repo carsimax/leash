@@ -67,7 +67,7 @@ func TestCompatibilityAxisDeclaresItselfAndItsJourneys(t *testing.T) {
 // exiting 0 (no refusal at all), and refusing with nothing runnable in the
 // message (a dead end).
 func TestCompatAssertNamedRefusalFiresOnSuccessAndOnDeadEnd(t *testing.T) {
-	if err := compatAssertNamedRefusal(Observation{ExitCode: 1, Stdout: "Error: cannot proceed; rerun with `gentle-ai review start --contract x`"}, "test"); err != nil {
+	if err := compatAssertNamedRefusal(Observation{ExitCode: 1, Stdout: "Error: cannot proceed; rerun with `lsh review start --contract x`"}, "test"); err != nil {
 		t.Fatalf("the detector rejected a genuine named refusal: %v", err)
 	}
 	if err := compatAssertNamedRefusal(Observation{ExitCode: 0, Stdout: `{"action":"created"}`}, "test"); err == nil {

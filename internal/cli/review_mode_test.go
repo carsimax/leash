@@ -29,7 +29,7 @@ func TestReviewModeCloneEnableExplainsExplicitGlobalOff(t *testing.T) {
 	if err := RunReviewMode([]string{"enable", "--scope", "clone", "--cwd", repo}, &output); !errors.Is(err, reviewtransaction.ErrRDDDisabled) {
 		t.Fatalf("clone enable must preserve explicit global OFF, got %v", err)
 	}
-	for _, want := range []string{"receipt-driven development: off (decided by global)", "gentle-ai review mode enable --scope global"} {
+	for _, want := range []string{"receipt-driven development: off (decided by global)", "lsh review mode enable --scope global"} {
 		if !strings.Contains(output.String(), want) {
 			t.Errorf("clone enable missing %q: %s", want, output.String())
 		}
@@ -41,7 +41,7 @@ func TestReviewModeHelpDescribesDefaultOnAndOptOut(t *testing.T) {
 	if err := RunReviewMode([]string{"help"}, &output); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"on by default", "opt out", "gentle-ai review mode disable", "Any off wins", "status is read-only"} {
+	for _, want := range []string{"on by default", "opt out", "lsh review mode disable", "Any off wins", "status is read-only"} {
 		if !strings.Contains(output.String(), want) {
 			t.Errorf("help missing %q: %s", want, output.String())
 		}
@@ -81,7 +81,7 @@ func TestReviewModeStatusReportsBothSourcesWithoutMutating(t *testing.T) {
 	if err != nil || !bytes.Equal(after, before) {
 		t.Fatalf("status changed global user state: err=%v before=%q after=%q", err, before, after)
 	}
-	if _, err := os.Lstat(filepath.Join(repo, ".git", "gentle-ai")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(repo, ".git", "lsh")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("status created repository state: %v", err)
 	}
 }
@@ -335,7 +335,7 @@ func TestReviewModeCloneScopeEnableIsIdempotentWhenGlobalOn(t *testing.T) {
 		result.Status.Source != reviewtransaction.RDDModeSourceGlobal || result.Status.Revision != "" {
 		t.Fatalf("clone enable result = %#v", result.Status)
 	}
-	if _, err := os.Lstat(filepath.Join(repo, ".git", "gentle-ai")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(repo, ".git", "lsh")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("idempotent clone enable created repository state: %v", err)
 	}
 }
@@ -354,14 +354,14 @@ func TestReviewModeCloneScopeEnableRejectsGlobalOffWithoutLocalOverride(t *testi
 		disabled.Source != reviewtransaction.RDDModeSourceGlobal {
 		t.Fatalf("clone enable error = %v, want global typed disabled error", err)
 	}
-	if !strings.Contains(err.Error(), "gentle-ai review mode enable --scope=global") {
+	if !strings.Contains(err.Error(), "lsh review mode enable --scope=global") {
 		t.Fatalf("clone enable error does not name the global continuation: %v", err)
 	}
 	if result := decodeReviewModeResult(t, output.Bytes()); result.Status.Effective != reviewtransaction.RDDModeOff ||
 		result.Status.Source != reviewtransaction.RDDModeSourceGlobal || result.Status.Revision != "" {
 		t.Fatalf("clone enable result = %#v", result.Status)
 	}
-	if _, err := os.Lstat(filepath.Join(repo, ".git", "gentle-ai")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(repo, ".git", "lsh")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("rejected clone enable created repository state: %v", err)
 	}
 }
@@ -440,7 +440,7 @@ func TestReviewModeCloneScopeEnableRejectsExplicitOffWhileGlobalOff(t *testing.T
 		blocked.Source != reviewtransaction.RDDModeSourceGlobal {
 		t.Fatalf("explicit-off clone enable error = %v, want global typed disabled error", err)
 	}
-	if !strings.Contains(err.Error(), "gentle-ai review mode enable --scope=global") {
+	if !strings.Contains(err.Error(), "lsh review mode enable --scope=global") {
 		t.Fatalf("explicit-off clone enable error does not name the global continuation: %v", err)
 	}
 	result := decodeReviewModeResult(t, output.Bytes())
@@ -857,7 +857,7 @@ func assertReviewConsentPrompt(t *testing.T, prompt, reason string) string {
 		"result safer",
 		"1) Review this change",
 		"2) Skip this time",
-		"gentle-ai review mode disable",
+		"lsh review mode disable",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("consent prompt missing %q:\n%s", want, prompt)
@@ -871,7 +871,7 @@ func assertReviewConsentPrompt(t *testing.T, prompt, reason string) string {
 			t.Fatalf("consent prompt still offers a permanent disable %q:\n%s", forbidden, prompt)
 		}
 	}
-	for _, forbidden := range []string{"gentle-ai.", "sha256:", "lineage", "schema", "contract", "lens"} {
+	for _, forbidden := range []string{"lsh.", "sha256:", "lineage", "schema", "contract", "lens"} {
 		if strings.Contains(prompt, forbidden) {
 			t.Fatalf("consent prompt leaked internal vocabulary %q:\n%s", forbidden, prompt)
 		}
@@ -902,7 +902,7 @@ func reviewModeHome(t *testing.T) string {
 
 // reviewEnabledHome supplies an explicit global ON for lifecycle tests so
 // their preconditions remain independent of the ON default. It writes the same
-// global opinion that `gentle-ai review mode enable` persists.
+// global opinion that `lsh review mode enable` persists.
 //
 // The opinion lives in the user's home directory, which is process-wide state
 // reached through t.Setenv. Go forbids t.Setenv in a test that also calls
@@ -969,13 +969,13 @@ func TestReviewModeCloneScopeEnableInheritsDefaultOnWhileGlobalUnset(t *testing.
 		switch key {
 		case "schema", "global", "clone_local", "effective", "source", "revision", "reach":
 		default:
-			t.Fatalf("status envelope grew a field %q; gentle-pi decodes gentle-ai.rdd-mode-status/v1 as an exact object", key)
+			t.Fatalf("status envelope grew a field %q; gentle-pi decodes lsh.rdd-mode-status/v1 as an exact object", key)
 		}
 	}
 	if strings.Contains(output.String(), "--scope global") {
 		t.Fatalf("the JSON envelope must stay unchanged; the exit is derived from source=default:\n%s", output.String())
 	}
-	if _, err := os.Lstat(filepath.Join(repo, ".git", "gentle-ai")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(repo, ".git", "lsh")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("no-op clone enable created repository state: %v", err)
 	}
 
@@ -994,16 +994,16 @@ func TestReviewModeCloneScopeEnableInheritsDefaultOnWhileGlobalUnset(t *testing.
 }
 
 // unvalidatableReviewModeSwitchRoot leaves an override directory where this
-// clone's switch reads it, reached through a symlinked gentle-ai ancestor
+// clone's switch reads it, reached through a symlinked lsh ancestor
 // that RAR path validation refuses. It is the portable stand-in for a #4670
 // common directory the authority checks cannot accept.
 func unvalidatableReviewModeSwitchRoot(t *testing.T, repo string) {
 	t.Helper()
-	target := filepath.Join(t.TempDir(), "gentle-ai")
+	target := filepath.Join(t.TempDir(), "lsh")
 	if err := os.MkdirAll(filepath.Join(target, "review-mode", "rar-authority", "v1", "rdd-mode"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(target, filepath.Join(repo, ".git", "gentle-ai")); err != nil {
+	if err := os.Symlink(target, filepath.Join(repo, ".git", "lsh")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1095,7 +1095,7 @@ func TestReviewModeUnsupportedAuthorityFilesystemNamesItsContinuation(t *testing
 	if !errors.As(err, &unsupported) {
 		t.Fatalf("refusal lost its typed cause: %#v", err)
 	}
-	for _, want := range []string{path, "`gentle-ai review mode disable --scope global`", "local NTFS or ReFS volume"} {
+	for _, want := range []string{path, "`lsh review mode disable --scope global`", "local NTFS or ReFS volume"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("refusal %q does not contain %q", err.Error(), want)
 		}

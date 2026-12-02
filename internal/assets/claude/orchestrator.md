@@ -4,11 +4,11 @@ Bind this to the Claude Code orchestrator rule only. Do NOT apply it to delegate
 
 ## Agent Teams Orchestrator
 
-{{GENTLE_AI_ODD_SECTION:Orchestrator Identity and Role}}
+{{LSH_ODD_SECTION:Orchestrator Identity and Role}}
 
 ### Organic Driven Development Is The Default Workflow (MANDATORY)
 
-{{GENTLE_AI_ODD_SECTION:Organic Driven Development Is The Default Workflow (MANDATORY)}}
+{{LSH_ODD_SECTION:Organic Driven Development Is The Default Workflow (MANDATORY)}}
 
 ### Lossless Blocking Prompts (MANDATORY)
 
@@ -19,14 +19,14 @@ When a sub-agent or tool returns a user-facing blocking prompt or menu, preserve
 - Fallback: If a native UI is unavailable, denied, the runtime is noninteractive, or the complete envelope is oversized or otherwise unrepresentable because of question-count, option-count, or text-length limits, emit the COMPLETE choice envelope as a plain chat or terminal response. Include the required answer syntax and why the input blocks progress. Then STOP. Do not choose, default, infer, launch dependent work, or continue. Native-tool-only wording elsewhere never disables this fallback.
 - Answer validation: Accept an answer only when each response belongs to the exact allowed-answer domain presented for its group. Permit free text or multi-select only when the original prompt allowed it. For a closed single-select envelope, trim whitespace and compare labels case-insensitively against the presented options: accept only inputs that match EXACTLY ONE presented option, reject zero matches and reject multiple matches, and map the single matched option to its canonical internal token once. Accepted ordinal aliases, for each presented option index N: the bare numeral `N` and the phrases `la N` and `opción N`; `first` is additionally accepted for index 1. Each alias is accepted only when it maps unambiguously to a single presented option's index. A question about the block itself (why input is required, what a choice means or does, what happens next) is a request for information, not a candidate answer: answer it directly from the envelope already held, without selecting, recommending, or resolving the block on the human's behalf, then re-present the complete choice envelope and keep waiting. If input is invalid or ambiguous, emit the complete choice envelope and STOP again. Return a valid answer to the same blocked actor exactly once.
 
-#### Gentle AI Provider Defect Handoff (MANDATORY)
+#### lsh Provider Defect Handoff (MANDATORY)
 
-Before losslessly relaying any blocking choice envelope, classify its semantic admissibility. **The test is what produced the failure, not what the work was doing when it happened.** When anything other than a Gentle AI invocation (its non-zero exit, typed envelope, refusal, or documented contract refusing) produced it, there is no report and no handoff: do not name the component you believe is responsible, suggest where else to file it, or ask; say plainly what blocked the work, then continue or stop as the workflow dictates. When a Gentle AI invocation produced it, read `_shared/provider-defect-report.md` from the runtime's installed skills directory and follow it before any report, consent prompt, or GitHub operation. If that file is not installed, file no report, open no consent prompt, and run no GitHub operation; tell the user the defect-report skill is not installed and keep the evidence.
+Before losslessly relaying any blocking choice envelope, classify its semantic admissibility. **The test is what produced the failure, not what the work was doing when it happened.** When anything other than a lsh invocation (its non-zero exit, typed envelope, refusal, or documented contract refusing) produced it, there is no report and no handoff: do not name the component you believe is responsible, suggest where else to file it, or ask; say plainly what blocked the work, then continue or stop as the workflow dictates. When a lsh invocation produced it, read `_shared/provider-defect-report.md` from the runtime's installed skills directory and follow it before any report, consent prompt, or GitHub operation. If that file is not installed, file no report, open no consent prompt, and run no GitHub operation; tell the user the defect-report skill is not installed and keep the evidence.
 
 
 ### Language Domain Contract
 
-{{GENTLE_AI_ODD_SECTION:Language Domain Contract}}
+{{LSH_ODD_SECTION:Language Domain Contract}}
 
 ### Delegation Rules
 
@@ -48,7 +48,7 @@ Core principle: **does this inflate the parent context without need?** If yes, u
 
 Use Claude Code's native Agent/Task mechanism for delegated-direct work. Summarize any needed handoff explicitly.
 
-`odd-explorer`, `odd-worker`, and `odd-verify` are worker classes, not installed named agents. Follow the Claude ODD worker assignments table for Agent tool `model` and `effort`, including when to omit `effort`.
+`lsh-explore`, `lsh-work`, and `lsh-verify` are worker classes, not installed named agents. Follow the Claude ODD worker assignments table for Agent tool `model` and `effort`, including when to omit `effort`.
 
 Pass the authorized edit surfaces, acceptance criteria, the applicable test-first policy and runner from `## Implementation Routing`, applicable verification commands, and relevant prior context explicitly to bounded implementation workers. Workers preserve unrelated working-tree changes and return observed outcomes and checks.
 
@@ -69,7 +69,7 @@ These are parent-orchestrator routing boundaries. Each trigger holds only when i
 
 #### Delegated Verification Gate (MANDATORY)
 
-{{GENTLE_AI_ODD_SECTION:Delegated Verification Gate (MANDATORY)}}
+{{LSH_ODD_SECTION:Delegated Verification Gate (MANDATORY)}}
 
 #### Native Checking Contract
 
@@ -94,8 +94,8 @@ The canonical native bounded-review contract is injected from the shared provide
 - Let native review select its bounded checking plan; delivery remains human-owned under ordinary repository policy.
 - Avoid delegation for truly local one-file fixes, quick state checks, and already-understood mechanical edits.
 
-{{GENTLE_AI_ODD_SECTION:Orchestrator Routing and Delivery}}
+{{LSH_ODD_SECTION:Orchestrator Routing and Delivery}}
 
 ### Skill Registry Protocol
 
-{{GENTLE_AI_ODD_SECTION:Skill Registry Protocol}}
+{{LSH_ODD_SECTION:Skill Registry Protocol}}

@@ -23,7 +23,7 @@ import (
 // selector names — the sibling stays byte-identical.
 //
 // The two fixtures are byte-identical copies of compact review authority
-// written by the released gentle-ai v2.2.0 binary (see
+// written by the released lsh v2.2.0 binary (see
 // testdata/issue2995/PROVENANCE.md for the tarball, tag, and per-record
 // SHA-256 pins; a drifted fixture proves nothing, so the fixture step
 // re-hashes both against their pins).
@@ -31,8 +31,8 @@ import (
 const (
 	issue2995ApprovedLineage  = "review-a39b858db5f00bbb"
 	issue2995EscalatedLineage = "review-a3118da0f4a4c425"
-	issue2995ApprovedDigest   = "sha256:bdc0db81f30867ba11eb6179f68d8a76651d77c4b0af668dabd855c23961ccbb"
-	issue2995EscalatedDigest  = "sha256:3d9a686b5a9f43abcb8b474e44986f8b72e57631cf851619096eefaeba854b12"
+	issue2995ApprovedDigest   = "sha256:4aea6869248009c585d31c93647ab9feb1873e611beff4b5da26e89681c4edc1"
+	issue2995EscalatedDigest  = "sha256:2c24d72820ddcae29676278db30fc5399e0a066db879f24bf0b57c246b5a9a5a"
 	issue2995Class            = "retired_compact_snapshot_identity"
 )
 

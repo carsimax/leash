@@ -17,7 +17,7 @@ import (
 	jsonschema "github.com/santhosh-tekuri/jsonschema/v6"
 )
 
-const capabilityFixtureExecutable = "gentle-ai capability fixture\n"
+const capabilityFixtureExecutable = "lsh capability fixture\n"
 
 func TestReviewCapabilitiesV23ArtifactRemainsReadable(t *testing.T) {
 	fixture, err := os.ReadFile(filepath.Join("..", "..", "contracts", "review-integration", "v2", "fixtures", "capabilities-v2.3.fixture.json"))
@@ -65,7 +65,7 @@ func TestReviewCapabilitiesV26AdvertisementIsCurrent(t *testing.T) {
 	if got.Schema != ReviewIntegrationCapabilitiesSchemaV26 || got.Protocol != (ReviewCapabilitiesProtocol{Major: 2, Minor: 6}) ||
 		!slices.Contains(got.Schemas, ReviewIntegrationStatusSchemaV5) || !slices.Contains(got.Schemas, ReviewIntegrationStatusSchemaV6) ||
 		!slices.Contains(got.Schemas, ReviewIntegrationStatusSchemaV7) || !slices.Contains(got.Schemas, ReviewIntegrationStatusSchemaV8) ||
-		!slices.Contains(got.Schemas, "gentle-ai.review-intended-untracked-selection/v1") || !slices.Contains(got.Schemas, ReviewIntegrationStartSchema) || !slices.Contains(got.Schemas, ReviewIntegrationConsentSchemaV3) ||
+		!slices.Contains(got.Schemas, "lsh.review-intended-untracked-selection/v1") || !slices.Contains(got.Schemas, ReviewIntegrationStartSchema) || !slices.Contains(got.Schemas, ReviewIntegrationConsentSchemaV3) ||
 		slices.Contains(got.Schemas, ReviewIntegrationCapabilitiesSchemaV23) || slices.Contains(got.Schemas, ReviewIntegrationCapabilitiesSchemaV24) || slices.Contains(got.Schemas, ReviewIntegrationCapabilitiesSchemaV25) {
 		t.Fatalf("current v2 capabilities advertisement = %#v", got)
 	}
@@ -123,10 +123,10 @@ func TestReviewCapabilitiesV26DoesNotAnnounceLegacyV1(t *testing.T) {
 	}
 
 	var v1 bytes.Buffer
-	if err := RunReview([]string{"capabilities", "--contract", "gentle-ai.review-integration/v1"}, &v1); err == nil || decodeReviewIntegrationFailure(t, v1.Bytes()).Code != "unsupported_contract" {
+	if err := RunReview([]string{"capabilities", "--contract", "lsh.review-integration/v1"}, &v1); err == nil || decodeReviewIntegrationFailure(t, v1.Bytes()).Code != "unsupported_contract" {
 		t.Fatalf("v1 capabilities error = %v, want an unsupported_contract envelope:\n%s", err, v1.String())
 	}
-	if err := RunReviewCapabilities([]string{"--contract", "gentle-ai.review-integration/v1"}, io.Discard); err == nil || !strings.Contains(err.Error(), "--contract "+ReviewIntegrationContractV2) {
+	if err := RunReviewCapabilities([]string{"--contract", "lsh.review-integration/v1"}, io.Discard); err == nil || !strings.Contains(err.Error(), "--contract "+ReviewIntegrationContractV2) {
 		t.Fatalf("v1 capabilities error = %v, want a refusal naming v2", err)
 	}
 }
@@ -184,8 +184,8 @@ func validateReviewCapabilitiesSchema(t *testing.T, name, id string, fixture []b
 	}
 	compiler := jsonschema.NewCompiler()
 	for uri, payload := range map[string][]byte{
-		"https://gentle-ai.dev/contracts/review-integration/v1/schemas/capabilities-v1.4.schema.json": v14,
-		"https://gentle-ai.dev/contracts/review-integration/v2/schemas/capabilities-v2.3.schema.json": v23,
+		"https://lsh.dev/contracts/review-integration/v1/schemas/capabilities-v1.4.schema.json": v14,
+		"https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.3.schema.json": v23,
 		id: capabilities,
 	} {
 		var document any
@@ -217,9 +217,9 @@ func TestReviewCapabilitiesContractValidationIsExactAndReadOnly(t *testing.T) {
 		wantErr  bool
 	}{
 		{name: "native Git", contract: ReviewIntegrationContractV2},
-		{name: "retired v1", contract: "gentle-ai.review-integration/v1", wantErr: true},
+		{name: "retired v1", contract: "lsh.review-integration/v1", wantErr: true},
 		{name: "empty", contract: "", wantErr: true},
-		{name: "future major", contract: "gentle-ai.review-integration/v3", wantErr: true},
+		{name: "future major", contract: "lsh.review-integration/v3", wantErr: true},
 		{name: "surrounding whitespace", contract: " " + ReviewIntegrationContractV2, wantErr: true},
 	}
 	for _, tt := range tests {
@@ -246,7 +246,7 @@ func TestReviewCapabilitiesContractValidationIsExactAndReadOnly(t *testing.T) {
 }
 
 func TestReviewCapabilitiesAdvertisesOnlyNativeSurface(t *testing.T) {
-	executable := filepath.Join(t.TempDir(), "gentle-ai-fixture")
+	executable := filepath.Join(t.TempDir(), "lsh-fixture")
 	if err := os.WriteFile(executable, []byte(capabilityFixtureExecutable), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestReviewCapabilitiesAdvertisesOnlyNativeSurface(t *testing.T) {
 	if !slices.Contains(result.Schemas, reviewResultArtifactSchema) || !slices.Contains(result.Schemas, ReviewIntegrationOperationSchemaV2) || !slices.Contains(result.Schemas, ReviewIntegrationStartSchema) || !slices.Contains(result.Schemas, ReviewIntegrationStatusSchemaV5) || !slices.Contains(result.Schemas, ReviewIntegrationProjectionSchema) || !slices.Contains(result.Schemas, ReviewIntegrationRepairSchemaV2) || !slices.Contains(result.Schemas, reviewtransaction.AuthorityRepairAssessmentSchema) {
 		t.Fatalf("capability schemas do not advertise the negotiated provider surface: %v", result.Schemas)
 	}
-	if result.Bootstrap == nil || result.Bootstrap.Command != "gentle-ai review status --cwd <repo> --contract gentle-ai.review-integration/v2 --next-transition" ||
+	if result.Bootstrap == nil || result.Bootstrap.Command != "lsh review status --cwd <repo> --contract lsh.review-integration/v2 --next-transition" ||
 		result.Bootstrap.RequiredFeature != "native_next_transition" || result.Bootstrap.UnsupportedOutcome != "unsupported-capability" || !result.Bootstrap.ParentOnly ||
 		len(result.Bootstrap.TargetSelectorVariants) != 4 {
 		t.Fatalf("capability bootstrap = %#v", result.Bootstrap)
@@ -279,7 +279,7 @@ func TestReviewCapabilitiesAdvertisesOnlyNativeSurface(t *testing.T) {
 	if slices.Contains(result.Operations, "review.capture_result") {
 		t.Fatal("headless capture-result was advertised as a negotiated repository operation")
 	}
-	if result.Executable.Evidence != "self-reported" || result.Executable.Verification != "compare-with-published-manifest" || result.Executable.SHA256 != "sha256:dcc846103b16d365eaeeb9d7f289c23fc4f2897f23def1cb3fe7f05557b64705" {
+	if result.Executable.Evidence != "self-reported" || result.Executable.Verification != "compare-with-published-manifest" || result.Executable.SHA256 != "sha256:791761388a9a3359bda389087bde52a99c00d1b192c2dc1778d9a4a94548fb50" {
 		t.Fatalf("executable identity = %#v", result.Executable)
 	}
 	var document any
@@ -340,7 +340,7 @@ func findCapabilityForbiddenField(value any, forbidden map[string]struct{}) stri
 }
 
 func TestReviewCapabilitiesFeatureRequirementsAreExplicit(t *testing.T) {
-	executable := filepath.Join(t.TempDir(), "gentle-ai-fixture")
+	executable := filepath.Join(t.TempDir(), "lsh-fixture")
 	if err := os.WriteFile(executable, []byte(capabilityFixtureExecutable), 0o755); err != nil {
 		t.Fatal(err)
 	}

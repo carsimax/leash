@@ -6,14 +6,14 @@ import (
 	"path/filepath"
 )
 
-// HomeEnv names the folder that replaces ~/.gentle-ai for Gentle AI's own
+// HomeEnv names the folder that replaces ~/.lsh for lsh's own
 // state: state.json, the managed-assets manifest and journal,
 // install backups. A bundled Gentle
 // Shell sets it to keep that state inside its prefix. It must be absolute.
-const HomeEnv = "GENTLE_AI_HOME"
+const HomeEnv = "LSH_HOME"
 
-// Dir returns Gentle AI's state folder: the absolute HomeEnv value when set,
-// otherwise <homeDir>/.gentle-ai. A relative value is rejected by
+// Dir returns lsh's state folder: the absolute HomeEnv value when set,
+// otherwise <homeDir>/.lsh. A relative value is rejected by
 // ValidateHomeEnv at startup and never used here.
 func Dir(homeDir string) string {
 	if override := os.Getenv(HomeEnv); override != "" && filepath.IsAbs(override) {

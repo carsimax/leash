@@ -68,7 +68,7 @@ func recoveryCollectBindingFixture(t *testing.T, lineage string) (string, []stri
 	binding := status.NextTransition.Execute.Binding
 	bound := map[string]string{"lineage": binding.LineageID, "expected-revision": binding.Revision, "target": binding.TargetIdentity, "disposition": string(status.ActionDisposition)}
 	return repo, selectors, bound, strings.Join([]string{
-		"gentle-ai.review-recovery-authorization/v1",
+		"lsh.review-recovery-authorization/v1",
 		"predecessor_lineage=" + bound["lineage"],
 		"predecessor_revision=" + bound["expected-revision"],
 		"target_identity=" + bound["target"],
@@ -118,7 +118,7 @@ func TestRecoveryCollectBindingRefusalNamesARunnableRecover(t *testing.T) {
 	}
 	message := err.Error()
 	_, continuation, named := strings.Cut(message, "re-run: ")
-	if !named || !strings.HasPrefix(continuation, "gentle-ai review recover ") || !strings.Contains(message, "key=value") {
+	if !named || !strings.HasPrefix(continuation, "lsh review recover ") || !strings.Contains(message, "key=value") {
 		t.Fatalf("refusal names no runnable recover: %s", message)
 	}
 	if strings.Contains(message, repo) {

@@ -30,11 +30,11 @@ const (
 	CheckStatusFail = doctor.StatusFail
 )
 
-// coreTools are ecosystem-level binaries that gentle-ai always requires
+// coreTools are ecosystem-level binaries that lsh always requires
 // regardless of which agents the user installed. Agent-specific binaries are
 // derived from state.json's InstalledAgents field (see #709) so the doctor
 // only reports missing agents the user actually selected.
-var coreTools = []string{"gentle-ai", "engram"}
+var coreTools = []string{"lsh", "engram"}
 
 // agentToolBinaries maps an agent ID from state.json's InstalledAgents to the
 // CLI binary name exec.LookPath should resolve. An empty string means "no CLI
@@ -142,13 +142,13 @@ func checkOneToolContext(ctx context.Context, tool string, pathDirs []string) Ch
 		// resolved is "" here: there is no PATH-resolved copy to name or to
 		// compare against, but the executable running THIS check is still
 		// independently derivable (osExecutableDoctor does not depend on
-		// PATH lookup succeeding). doctorInvokedGentleAIClause("") names it
+		// PATH lookup succeeding). doctorInvokedLshClause("") names it
 		// without fabricating a comparison that has nothing to compare
 		// against (organic-dx recovery: the clause must render on every
-		// derivable gentle-ai branch, not only the healthy one).
+		// derivable lsh branch, not only the healthy one).
 		detail := tool + " not found in PATH"
-		if tool == "gentle-ai" {
-			detail += doctorInvokedGentleAIClause(resolved)
+		if tool == "lsh" {
+			detail += doctorInvokedLshClause(resolved)
 		}
 		return CheckResult{
 			Name:   doctor.ToolCheckID(tool),
@@ -164,8 +164,8 @@ func checkOneToolContext(ctx context.Context, tool string, pathDirs []string) Ch
 		// is running is guaranteed, so this is the branch that most needs
 		// the invoked-executable clause -- it must not be dropped here.
 		detail := fmt.Sprintf("%s resolved to %s but %d copies found in PATH: %s", tool, resolved, len(copies), strings.Join(copies, ", "))
-		if tool == "gentle-ai" {
-			detail += doctorInvokedGentleAIClause(resolved)
+		if tool == "lsh" {
+			detail += doctorInvokedLshClause(resolved)
 		}
 		return CheckResult{
 			Name:   doctor.ToolCheckID(tool),
@@ -179,15 +179,15 @@ func checkOneToolContext(ctx context.Context, tool string, pathDirs []string) Ch
 	if shim != "" {
 		detail += " (" + shim + ")"
 	}
-	if tool == "gentle-ai" {
-		detail += doctorInvokedGentleAIClause(resolved)
+	if tool == "lsh" {
+		detail += doctorInvokedLshClause(resolved)
 	}
 	if err := doctorToolProbeFn(ctx, tool, resolved); err != nil {
 		return CheckResult{
 			Name:   doctor.ToolCheckID(tool),
 			Status: CheckStatusWarn,
 			Detail: detail + "; version probe failed: " + err.Error(),
-			Remedy: doctor.NewRemedy(doctor.RemedyInstallTool, "Repair or reinstall "+tool+" at "+resolved+", then run 'gentle-ai doctor' again"),
+			Remedy: doctor.NewRemedy(doctor.RemedyInstallTool, "Repair or reinstall "+tool+" at "+resolved+", then run 'lsh doctor' again"),
 		}
 	}
 	return CheckResult{
@@ -197,26 +197,26 @@ func checkOneToolContext(ctx context.Context, tool string, pathDirs []string) Ch
 	}
 }
 
-// doctorInvokedGentleAIClause names the exact executable and version that is
-// running THIS doctor check, alongside the PATH-resolved gentle-ai reported
-// above. An RC tester who invokes gentle-ai by an absolute path may have a
-// different gentle-ai earlier on PATH; without this, doctor would report only
+// doctorInvokedLshClause names the exact executable and version that is
+// running THIS doctor check, alongside the PATH-resolved lsh reported
+// above. An RC tester who invokes lsh by an absolute path may have a
+// different lsh earlier on PATH; without this, doctor would report only
 // that other, unexercised copy as healthy, leaving the report ambiguous about
 // which build was actually under test (organic-dx Phase 3f task 3f.5).
 //
-// It must render on every gentle-ai branch where it is derivable -- not only
+// It must render on every lsh branch where it is derivable -- not only
 // the healthy one -- since PATH duplicates are exactly the situation where
 // knowing which build is actually running matters most. pathResolved may be
-// "" when the tool check has no PATH-resolved copy to name (e.g. gentle-ai
+// "" when the tool check has no PATH-resolved copy to name (e.g. lsh
 // itself is not found on PATH); in that case the clause still names the
 // invoked executable but skips the comparison, since there is honestly
 // nothing to compare it against.
-func doctorInvokedGentleAIClause(pathResolved string) string {
+func doctorInvokedLshClause(pathResolved string) string {
 	invoked, err := osExecutableDoctor()
 	if err != nil {
 		return ""
 	}
-	version, _ := reviewGentleAIVersionAndCommit()
+	version, _ := reviewLshVersionAndCommit()
 	clause := fmt.Sprintf("; invoked executable: %s (version %s)", invoked, version)
 	if pathResolved != "" && !doctorSameExecutable(invoked, pathResolved) {
 		clause += " -- this differs from the PATH-resolved copy above; the PATH copy's health does not describe the build actually running"
@@ -270,7 +270,7 @@ func doctorToolCopies(tool string, pathDirs []string) []string {
 // toolInDir returns the path to tool's executable inside dir, or "" if absent.
 // The candidate must have at least one execute bit set — files without the
 // execute bit (or directories whose name happens to match a tool, e.g. a
-// PATH entry named "gentle-ai") are not counted as binaries (#709).
+// PATH entry named "lsh") are not counted as binaries (#709).
 func toolInDir(dir, tool string) string {
 	candidate := filepath.Join(dir, tool)
 	info, err := os.Stat(candidate)
@@ -280,7 +280,7 @@ func toolInDir(dir, tool string) string {
 	return candidate
 }
 
-// checkStateJSON validates ~/.gentle-ai/state.json and agent config dirs.
+// checkStateJSON validates ~/.lsh/state.json and agent config dirs.
 func checkStateJSON(homeDir string) CheckResult {
 	const id = doctor.CheckStateJSON
 	statePath := state.Path(homeDir)
@@ -292,7 +292,7 @@ func checkStateJSON(homeDir string) CheckResult {
 				Name:   id,
 				Status: CheckStatusWarn,
 				Detail: "state file not found at " + statePath + " (expected for first-time install)",
-				Remedy: doctor.NewRemedy(doctor.RemedyInstall, "Run 'gentle-ai install' to create initial state"),
+				Remedy: doctor.NewRemedy(doctor.RemedyInstall, "Run 'lsh install' to create initial state"),
 			}
 		}
 		var pathErr *os.PathError
@@ -305,14 +305,14 @@ func checkStateJSON(homeDir string) CheckResult {
 				Name:   id,
 				Status: CheckStatusFail,
 				Detail: "failed to read " + statePath + ": " + err.Error(),
-				Remedy: doctor.NewRemedy(doctor.RemedyInspectStateAccess, guidance+", then re-run 'gentle-ai doctor'; keep the existing state file"),
+				Remedy: doctor.NewRemedy(doctor.RemedyInspectStateAccess, guidance+", then re-run 'lsh doctor'; keep the existing state file"),
 			}
 		}
 		return CheckResult{
 			Name:   id,
 			Status: CheckStatusFail,
 			Detail: "failed to parse " + statePath + ": " + err.Error(),
-			Remedy: doctor.NewRemedy(doctor.RemedyRepairState, "Restore a valid backup or repair "+statePath+" while preserving your installation settings, then re-run 'gentle-ai doctor'"),
+			Remedy: doctor.NewRemedy(doctor.RemedyRepairState, "Restore a valid backup or repair "+statePath+" while preserving your installation settings, then re-run 'lsh doctor'"),
 		}
 	}
 
@@ -330,7 +330,7 @@ func checkStateJSON(homeDir string) CheckResult {
 			Name:   id,
 			Status: CheckStatusWarn,
 			Detail: "state file found at " + statePath + " with no installed agents",
-			Remedy: doctor.NewRemedy(doctor.RemedyInstall, "Run 'gentle-ai install' to configure agents"),
+			Remedy: doctor.NewRemedy(doctor.RemedyInstall, "Run 'lsh install' to configure agents"),
 		}
 	}
 
@@ -350,7 +350,7 @@ func checkStateJSON(homeDir string) CheckResult {
 					return CheckResult{
 						Name:   id,
 						Status: CheckStatusWarn,
-						Detail: fmt.Sprintf("managed config path %s could not be inspected: %v; inspect or repair it manually, then re-run 'gentle-ai doctor'", dir, ancestorErr),
+						Detail: fmt.Sprintf("managed config path %s could not be inspected: %v; inspect or repair it manually, then re-run 'lsh doctor'", dir, ancestorErr),
 					}
 				}
 				if ancestor != "" {
@@ -364,21 +364,21 @@ func checkStateJSON(homeDir string) CheckResult {
 				return CheckResult{
 					Name:   id,
 					Status: CheckStatusWarn,
-					Detail: fmt.Sprintf("managed config path %s could not be inspected: %v; inspect or repair it manually, then re-run 'gentle-ai doctor'", dir, lstatErr),
+					Detail: fmt.Sprintf("managed config path %s could not be inspected: %v; inspect or repair it manually, then re-run 'lsh doctor'", dir, lstatErr),
 				}
 			}
 			if info.Mode()&os.ModeSymlink != 0 {
 				if _, statErr := os.Stat(dir); os.IsNotExist(statErr) {
 					dangling = append(dangling, dir)
 				} else if statErr != nil {
-					return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("managed config symlink target %s could not be inspected: %v; inspect or repair it manually, then re-run 'gentle-ai doctor'", dir, statErr)}
+					return CheckResult{Name: id, Status: CheckStatusWarn, Detail: fmt.Sprintf("managed config symlink target %s could not be inspected: %v; inspect or repair it manually, then re-run 'lsh doctor'", dir, statErr)}
 				}
 			}
 		}
 	}
 
 	if len(dangling) > 0 {
-		detail := fmt.Sprintf("state lists %d agent(s) whose managed config paths are dangling symlinks: %s; inspect or repair these paths manually, then re-run 'gentle-ai doctor'", len(dangling), strings.Join(dangling, ", "))
+		detail := fmt.Sprintf("state lists %d agent(s) whose managed config paths are dangling symlinks: %s; inspect or repair these paths manually, then re-run 'lsh doctor'", len(dangling), strings.Join(dangling, ", "))
 		if len(missing) > 0 {
 			detail += "; genuinely absent config dirs: " + strings.Join(missing, ", ")
 		}
@@ -390,7 +390,7 @@ func checkStateJSON(homeDir string) CheckResult {
 			Name:   id,
 			Status: CheckStatusWarn,
 			Detail: fmt.Sprintf("state lists %d agent(s) whose config dirs are missing: %s", len(missing), strings.Join(missing, ", ")),
-			Remedy: doctor.NewRemedy(doctor.RemedySync, "Run 'gentle-ai sync' to restore missing config files"),
+			Remedy: doctor.NewRemedy(doctor.RemedySync, "Run 'lsh sync' to restore missing config files"),
 		}
 	}
 
@@ -406,7 +406,7 @@ func checkStateJSON(homeDir string) CheckResult {
 // is missing. It returns "" when every existing ancestor resolves (the path is
 // then genuinely missing) and an error when an ancestor exists but cannot be
 // inspected, mirroring the unreadable treatment of the final path. Ancestors
-// at or above homeDir are never inspected: they are not managed by gentle-ai,
+// at or above homeDir are never inspected: they are not managed by lsh,
 // and a broken home directory would have failed the state read already.
 func danglingAncestor(homeDir, path string) (string, error) {
 	home := filepath.Clean(homeDir)
@@ -427,7 +427,7 @@ func danglingAncestor(homeDir, path string) (string, error) {
 			// sync cannot mkdir below a regular file. POSIX surfaces this as
 			// ENOTDIR at the final lstat, but Windows reports it as not-exist,
 			// which is how the walk gets here.
-			return "", fmt.Errorf("ancestor %s is not a directory", ancestor) // refusal:by-design world-action: the caller embeds this cause in a warn that already names the continuation (inspect or repair the path, re-run 'gentle-ai doctor'); the repair itself happens on the filesystem, not through a command
+			return "", fmt.Errorf("ancestor %s is not a directory", ancestor) // refusal:by-design world-action: the caller embeds this cause in a warn that already names the continuation (inspect or repair the path, re-run 'lsh doctor'); the repair itself happens on the filesystem, not through a command
 		}
 		if _, err := os.Stat(ancestor); os.IsNotExist(err) {
 			return ancestor, nil
@@ -469,7 +469,7 @@ func checkEngramReachable(ctx context.Context, homeDir string, installedAgents [
 			Name:   id,
 			Status: CheckStatusFail,
 			Detail: "engram MCP persisted configuration is invalid: " + err.Error(),
-			Remedy: doctor.NewRemedy(doctor.RemedyInspectEngram, "Repair the persisted Engram MCP configuration, then run 'gentle-ai sync'"),
+			Remedy: doctor.NewRemedy(doctor.RemedyInspectEngram, "Repair the persisted Engram MCP configuration, then run 'lsh sync'"),
 		}
 	}
 	if len(commands) == 0 {
@@ -477,7 +477,7 @@ func checkEngramReachable(ctx context.Context, homeDir string, installedAgents [
 			Name:   id,
 			Status: CheckStatusWarn,
 			Detail: "engram MCP not probed: no persisted MCP configuration found for installed agents",
-			Remedy: doctor.NewRemedy(doctor.RemedySync, "Run 'gentle-ai sync' to restore the Engram MCP configuration"),
+			Remedy: doctor.NewRemedy(doctor.RemedySync, "Run 'lsh sync' to restore the Engram MCP configuration"),
 		}
 	}
 
@@ -554,10 +554,10 @@ func checkEngramHTTP(id doctor.CheckID, baseURL string) CheckResult {
 	}
 }
 
-// checkDiskSpace reports free space on the ~/.gentle-ai filesystem.
+// checkDiskSpace reports free space on the ~/.lsh filesystem.
 func checkDiskSpace(homeDir string) CheckResult {
 	const id = doctor.CheckDiskSpace
-	dir := filepath.Join(homeDir, ".gentle-ai")
+	dir := filepath.Join(homeDir, ".lsh")
 
 	free, err := availableBytesFn(dir)
 	if err != nil {
@@ -603,7 +603,7 @@ func renderDoctorReport(w io.Writer, report DoctorReport) {
 		}
 	}
 
-	fmt.Fprintln(w, "gentle-ai doctor — system health check")
+	fmt.Fprintln(w, "lsh doctor — system health check")
 	fmt.Fprintln(w, "=======================================")
 	fmt.Fprintln(w)
 
@@ -648,8 +648,8 @@ func doctorAssetSyncRemediation() string {
 		return "cannot determine the absolute invoked executable path; run sync using the absolute path of this running build to update installed assets"
 	}
 	remedy := fmt.Sprintf("run `%s sync` to update installed assets", managedAssetsExecutableToken(invoked))
-	if resolved, _, err := resolveDoctorTool("gentle-ai"); err == nil && !doctorSameExecutable(invoked, resolved) {
-		remedy += fmt.Sprintf("; gentle-ai on PATH resolves to %s, which differs from the running executable; use the invoked path above", resolved)
+	if resolved, _, err := resolveDoctorTool("lsh"); err == nil && !doctorSameExecutable(invoked, resolved) {
+		remedy += fmt.Sprintf("; lsh on PATH resolves to %s, which differs from the running executable; use the invoked path above", resolved)
 	}
 	return remedy
 }
@@ -671,7 +671,7 @@ func checkInstalledAssetVersion(homeDir string) CheckResult {
 	if s.InstalledBinaryVersion != AppVersion {
 		return CheckResult{
 			Status: CheckStatusWarn,
-			Detail: fmt.Sprintf("installed assets were configured by gentle-ai %s, but running binary is %s — %s", s.InstalledBinaryVersion, AppVersion, doctorAssetSyncRemediation()),
+			Detail: fmt.Sprintf("installed assets were configured by lsh %s, but running binary is %s — %s", s.InstalledBinaryVersion, AppVersion, doctorAssetSyncRemediation()),
 		}
 	}
 	return CheckResult{

@@ -1,8 +1,8 @@
 {
-  "schema": "gentle-ai-bench.results/v1",
+  "schema": "lsh-bench.results/v1",
   "mode": "driven",
-  "binary": "/tmp/ci-runner-temp/gentle-ai",
-  "binary_version": "gentle-ai 5.0.0-20261201075441-91fbcbf1171a+dirty",
+  "binary": "/tmp/ci-runner-temp/lsh",
+  "binary_version": "lsh 5.0.0-20261201075441-91fbcbf1171a+dirty",
   "journeys": [
     {
       "id": "j05-gate-without-any-review",
@@ -60,7 +60,7 @@
             "--gate",
             "pre-commit",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j05-gate-without-any-review-593501851/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j05-gate-without-any-review-593501851/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -129,7 +129,7 @@
             "--base-ref",
             "HEAD",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j10-invalid-flag-combination-1190805069/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j10-invalid-flag-combination-1190805069/home/demo"
           ],
           "exit_code": 1,
           "stderr_bytes": 462,
@@ -194,9 +194,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j101-zero-path-base-diff-stops-before-start-540226004/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j101-zero-path-base-diff-stops-before-start-540226004/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--base-ref",
             "daff79679a556e7c5c54216f66419bcc7a6cd8c9",
@@ -269,7 +269,7 @@
             "clone",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j102-status-stops-oversized-lens-context-2108776233/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j102-status-stops-oversized-lens-context-2108776233/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -283,9 +283,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j102-status-stops-oversized-lens-context-2108776233/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j102-status-stops-oversized-lens-context-2108776233/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition"
           ],
           "exit_code": 0,
@@ -299,8 +299,8 @@
           "args": [
             "review",
             "start",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j102-status-stops-oversized-lens-context-2108776233/home/demo",
-            "--contract=gentle-ai.review-integration/v2",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j102-status-stops-oversized-lens-context-2108776233/home/demo",
+            "--contract=lsh.review-integration/v2",
             "--target=sha256:ca06b0de7a1bb653663c422f988e9965359b737ba3b0306d29bf04315aa54d33",
             "--target-evidence=v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:4d4cf22ac88d0725ea96c91e3190d473bf0b6655:sha256:5ecc8d34044b6961eb21631055859d83d752a4b0cb4886afaadfa37dd312e8ff",
             "--projection=workspace",
@@ -321,9 +321,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j102-status-stops-oversized-lens-context-2108776233/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j102-status-stops-oversized-lens-context-2108776233/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition"
           ],
           "exit_code": 0,
@@ -387,9 +387,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j104-repository-context-survives-fresh-process-2482680380/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j104-repository-context-survives-fresh-process-2482680380/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition"
           ],
           "exit_code": 0,
@@ -403,8 +403,8 @@
           "args": [
             "review",
             "start",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j104-repository-context-survives-fresh-process-2482680380/home/demo",
-            "--contract=gentle-ai.review-integration/v2",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j104-repository-context-survives-fresh-process-2482680380/home/demo",
+            "--contract=lsh.review-integration/v2",
             "--target=sha256:fe67b95fdefc1b90afcee08470f464a6826e7b93012514ae5b8c3dd90c5586a7",
             "--target-evidence=v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:6465bd9b3b3c479bc8cd57cf714ab8b4febbf965:sha256:7fc983c1c7ae3a9ec2833f6ff0efa965bbfd00f264f7444726735ab4e8a0edbd",
             "--projection=workspace",
@@ -423,12 +423,12 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--lineage",
             "review-78a0fae98e3630a1",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j104-repository-context-survives-fresh-process-2482680380/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j104-repository-context-survives-fresh-process-2482680380/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -442,12 +442,12 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--lineage",
             "review-78a0fae98e3630a1",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j104-repository-context-survives-fresh-process-2482680380/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j104-repository-context-survives-fresh-process-2482680380/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -473,7 +473,7 @@
             "--repository-context",
             "rctx2_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j104-repository-context-survives-fresh-process-2482680380/foreign-context-reviewer.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j104-repository-context-survives-fresh-process-2482680380/foreign-context-reviewer.json"
           ],
           "exit_code": 1,
           "stderr_bytes": 334,
@@ -490,12 +490,12 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--lineage",
             "review-78a0fae98e3630a1",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j104-repository-context-survives-fresh-process-2482680380/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j104-repository-context-survives-fresh-process-2482680380/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -558,9 +558,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--agent",
             "claude-code",
             "--lineage",
@@ -578,8 +578,8 @@
           "args": [
             "review",
             "start",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
-            "--contract=gentle-ai.review-integration/v2",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "--contract=lsh.review-integration/v2",
             "--target=sha256:8df6f4eea7001418fcc9e88dd2cea90e0084e4528ec5256dba68cd25db0f68dd",
             "--target-evidence=v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:f6e64fef00a5e625ba37f9fe21fb839671c0e488:sha256:e9ee9cf3b1255bcade5cfd922d7e29349dceb167e8ecded71fd139cba5546fe7",
             "--projection=workspace",
@@ -601,9 +601,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--agent",
             "claude-code",
             "--lineage",
@@ -651,9 +651,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--agent",
             "claude-code",
             "--lineage",
@@ -699,9 +699,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--agent",
             "claude-code",
             "--lineage",
@@ -720,10 +720,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
             "--lineage",
             "compiled-provider-capture-retry",
             "--agent",
@@ -741,10 +741,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
             "--lineage",
             "compiled-provider-capture-retry",
             "--agent",
@@ -761,7 +761,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
             "--lineage=compiled-provider-capture-retry",
             "--target=sha256:8df6f4eea7001418fcc9e88dd2cea90e0084e4528ec5256dba68cd25db0f68dd",
             "--expected-revision=sha256:51ddf1ed9e497537a5737e498422ad4370fd06c646e3986945fccc4c2f043f4a",
@@ -781,10 +781,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
             "--lineage",
             "compiled-provider-capture-retry",
             "--agent",
@@ -801,7 +801,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
             "--lineage=compiled-provider-capture-retry",
             "--target=sha256:8df6f4eea7001418fcc9e88dd2cea90e0084e4528ec5256dba68cd25db0f68dd",
             "--expected-revision=sha256:51ddf1ed9e497537a5737e498422ad4370fd06c646e3986945fccc4c2f043f4a",
@@ -818,7 +818,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
             "--lineage=compiled-provider-capture-retry",
             "--target=sha256:8df6f4eea7001418fcc9e88dd2cea90e0084e4528ec5256dba68cd25db0f68dd",
             "--expected-revision=sha256:51ddf1ed9e497537a5737e498422ad4370fd06c646e3986945fccc4c2f043f4a",
@@ -838,7 +838,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -901,10 +901,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -917,8 +917,8 @@
           "args": [
             "review",
             "start",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
-            "--contract=gentle-ai.review-integration/v2",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "--contract=lsh.review-integration/v2",
             "--target=sha256:e48ee9d21543e4a2423bc0fd61cb59c10fe87d9e037f56e714e0eaf4cbba2007",
             "--target-evidence=v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:e37b7eefb63ee3ff61f53dae5610665eb26d9f70:sha256:353b015a78f3f30a700fb1ffb044dc8b3e04d478813ebf97eccaa82239971128",
             "--projection=workspace",
@@ -937,9 +937,9 @@
             "review",
             "start",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--target",
             "sha256:e48ee9d21543e4a2423bc0fd61cb59c10fe87d9e037f56e714e0eaf4cbba2007",
             "--target-evidence",
@@ -963,10 +963,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage",
             "review-f0fbda69c268ca4a"
           ],
@@ -982,10 +982,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage",
             "review-f0fbda69c268ca4a"
           ],
@@ -1001,10 +1001,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage",
             "review-f0fbda69c268ca4a"
           ],
@@ -1020,7 +1020,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage",
             "review-f0fbda69c268ca4a",
             "--target",
@@ -1032,7 +1032,7 @@
             "--order",
             "0",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/atomic-reviewer-0.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/atomic-reviewer-0.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1047,10 +1047,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage",
             "review-f0fbda69c268ca4a"
           ],
@@ -1066,7 +1066,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage",
             "review-f0fbda69c268ca4a",
             "--target",
@@ -1078,7 +1078,7 @@
             "--order",
             "1",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/atomic-reviewer-1.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/atomic-reviewer-1.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1093,10 +1093,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage",
             "review-f0fbda69c268ca4a"
           ],
@@ -1112,7 +1112,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage",
             "review-f0fbda69c268ca4a",
             "--target",
@@ -1124,7 +1124,7 @@
             "--order",
             "2",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/atomic-reviewer-2.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/atomic-reviewer-2.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1139,10 +1139,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage",
             "review-f0fbda69c268ca4a"
           ],
@@ -1158,7 +1158,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage",
             "review-f0fbda69c268ca4a",
             "--target",
@@ -1170,7 +1170,7 @@
             "--order",
             "3",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/atomic-reviewer-3.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/atomic-reviewer-3.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1185,10 +1185,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage",
             "review-f0fbda69c268ca4a"
           ],
@@ -1204,10 +1204,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage",
             "review-f0fbda69c268ca4a"
           ],
@@ -1222,7 +1222,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage=review-f0fbda69c268ca4a",
             "--target=sha256:e48ee9d21543e4a2423bc0fd61cb59c10fe87d9e037f56e714e0eaf4cbba2007",
             "--expected-revision=sha256:a43ed412d406c59b8c78b2d9dc680d29d84306696072cc7151ff5a1d217ae3be",
@@ -1242,10 +1242,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage",
             "review-f0fbda69c268ca4a"
           ],
@@ -1260,7 +1260,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage=review-f0fbda69c268ca4a",
             "--target=sha256:e48ee9d21543e4a2423bc0fd61cb59c10fe87d9e037f56e714e0eaf4cbba2007",
             "--expected-revision=sha256:a43ed412d406c59b8c78b2d9dc680d29d84306696072cc7151ff5a1d217ae3be",
@@ -1277,7 +1277,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
             "--lineage=review-f0fbda69c268ca4a",
             "--target=sha256:e48ee9d21543e4a2423bc0fd61cb59c10fe87d9e037f56e714e0eaf4cbba2007",
             "--expected-revision=sha256:a43ed412d406c59b8c78b2d9dc680d29d84306696072cc7151ff5a1d217ae3be",
@@ -1297,7 +1297,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1313,7 +1313,7 @@
             "--gate",
             "post-apply",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1331,7 +1331,7 @@
             "--gate",
             "pre-commit",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1349,7 +1349,7 @@
             "--gate",
             "pre-push",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1367,7 +1367,7 @@
             "--gate",
             "pre-pr",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1385,7 +1385,7 @@
             "--gate",
             "release",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1401,10 +1401,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1471,7 +1471,7 @@
             "--lineage",
             "issue-3587-last-event-closure",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 217,
@@ -1486,9 +1486,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v1",
+            "lsh.review-integration/v1",
             "--next-transition",
             "--lineage",
             "issue-3587-last-event-closure"
@@ -1507,7 +1507,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
             "--lineage",
             "issue-3587-last-event-closure",
             "--target",
@@ -1519,7 +1519,7 @@
             "--order",
             "0",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/issue-3587-reviewer-0.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/issue-3587-reviewer-0.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1534,9 +1534,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v1",
+            "lsh.review-integration/v1",
             "--next-transition",
             "--lineage",
             "issue-3587-last-event-closure"
@@ -1555,7 +1555,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
             "--lineage",
             "issue-3587-last-event-closure",
             "--target",
@@ -1567,7 +1567,7 @@
             "--order",
             "1",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/issue-3587-reviewer-1.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/issue-3587-reviewer-1.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1582,9 +1582,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v1",
+            "lsh.review-integration/v1",
             "--next-transition",
             "--lineage",
             "issue-3587-last-event-closure"
@@ -1603,7 +1603,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
             "--lineage",
             "issue-3587-last-event-closure",
             "--target",
@@ -1615,7 +1615,7 @@
             "--order",
             "2",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/issue-3587-reviewer-2.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/issue-3587-reviewer-2.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1630,9 +1630,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v1",
+            "lsh.review-integration/v1",
             "--next-transition",
             "--lineage",
             "issue-3587-last-event-closure"
@@ -1651,7 +1651,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
             "--lineage",
             "issue-3587-last-event-closure",
             "--target",
@@ -1663,7 +1663,7 @@
             "--order",
             "3",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/issue-3587-reviewer-3.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/issue-3587-reviewer-3.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1678,10 +1678,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
             "--lineage",
             "issue-3587-last-event-closure"
           ],
@@ -1697,10 +1697,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
             "--lineage",
             "issue-3587-last-event-closure"
           ],
@@ -1715,7 +1715,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
             "--lineage=issue-3587-last-event-closure",
             "--target=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
             "--expected-revision=sha256:768134a8548c12c92965e88df794bb157c9d617c8bf55461bdcb974b73abdf84",
@@ -1735,10 +1735,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
             "--lineage",
             "issue-3587-last-event-closure"
           ],
@@ -1753,7 +1753,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
             "--lineage=issue-3587-last-event-closure",
             "--target=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
             "--expected-revision=sha256:768134a8548c12c92965e88df794bb157c9d617c8bf55461bdcb974b73abdf84",
@@ -1770,7 +1770,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
             "--lineage=issue-3587-last-event-closure",
             "--target=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
             "--expected-revision=sha256:768134a8548c12c92965e88df794bb157c9d617c8bf55461bdcb974b73abdf84",
@@ -1790,7 +1790,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1857,7 +1857,7 @@
             "global",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j119-global-review-mode-status-reports-persisted-source-2361859580/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j119-global-review-mode-status-reports-persisted-source-2361859580/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1873,7 +1873,7 @@
             "status",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j119-global-review-mode-status-reports-persisted-source-2361859580/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j119-global-review-mode-status-reports-persisted-source-2361859580/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1891,7 +1891,7 @@
             "global",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j119-global-review-mode-status-reports-persisted-source-2361859580/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j119-global-review-mode-status-reports-persisted-source-2361859580/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1907,7 +1907,7 @@
             "status",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j119-global-review-mode-status-reports-persisted-source-2361859580/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j119-global-review-mode-status-reports-persisted-source-2361859580/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -1972,7 +1972,7 @@
             "--lineage",
             "rejected-capture-recapture",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 217,
@@ -1987,10 +1987,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
             "--lineage",
             "rejected-capture-recapture"
           ],
@@ -2006,7 +2006,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
             "--lineage",
             "rejected-capture-recapture",
             "--target",
@@ -2018,7 +2018,7 @@
             "--order",
             "0",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/reviewer-rejected.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/reviewer-rejected.json"
           ],
           "exit_code": 1,
           "stderr_bytes": 541,
@@ -2035,10 +2035,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
             "--lineage",
             "rejected-capture-recapture"
           ],
@@ -2054,10 +2054,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
             "--lineage",
             "rejected-capture-recapture"
           ],
@@ -2073,7 +2073,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
             "--lineage",
             "rejected-capture-recapture",
             "--target",
@@ -2085,7 +2085,7 @@
             "--order",
             "0",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/exact-selected-reviewer-0.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/exact-selected-reviewer-0.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -2100,10 +2100,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
             "--lineage",
             "rejected-capture-recapture"
           ],
@@ -2119,10 +2119,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
             "--lineage",
             "rejected-capture-recapture"
           ],
@@ -2138,10 +2138,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
             "--lineage",
             "rejected-capture-recapture"
           ],
@@ -2156,7 +2156,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
             "--lineage=rejected-capture-recapture",
             "--target=sha256:fe67b95fdefc1b90afcee08470f464a6826e7b93012514ae5b8c3dd90c5586a7",
             "--expected-revision=sha256:a58c2be9075f3534ce278b668fec0502e4c541774fdfa3f7c1a6435d2a080ad3",
@@ -2176,10 +2176,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
             "--lineage",
             "rejected-capture-recapture"
           ],
@@ -2194,7 +2194,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
             "--lineage=rejected-capture-recapture",
             "--target=sha256:fe67b95fdefc1b90afcee08470f464a6826e7b93012514ae5b8c3dd90c5586a7",
             "--expected-revision=sha256:a58c2be9075f3534ce278b668fec0502e4c541774fdfa3f7c1a6435d2a080ad3",
@@ -2211,7 +2211,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
             "--lineage=rejected-capture-recapture",
             "--target=sha256:fe67b95fdefc1b90afcee08470f464a6826e7b93012514ae5b8c3dd90c5586a7",
             "--expected-revision=sha256:a58c2be9075f3534ce278b668fec0502e4c541774fdfa3f7c1a6435d2a080ad3",
@@ -2231,7 +2231,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j12-rejected-capture-then-recapture-3967127/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -2449,7 +2449,7 @@
             "--agent",
             "claude-code",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-2429095770/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-2429095770/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -2465,7 +2465,7 @@
             "--agent",
             "claude-code",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-2429095770/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-2429095770/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -2481,7 +2481,7 @@
             "--agent",
             "claude-code",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-2429095770/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-2429095770/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -2497,7 +2497,7 @@
             "--agent",
             "claude-code",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-2429095770/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-2429095770/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -2560,7 +2560,7 @@
             "review",
             "start",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j13-next-transition-runs-verbatim-2604543419/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j13-next-transition-runs-verbatim-2604543419/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 217,
@@ -2575,9 +2575,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j13-next-transition-runs-verbatim-2604543419/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j13-next-transition-runs-verbatim-2604543419/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v1",
+            "lsh.review-integration/v1",
             "--next-transition"
           ],
           "exit_code": 0,
@@ -2592,9 +2592,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j13-next-transition-runs-verbatim-2604543419/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j13-next-transition-runs-verbatim-2604543419/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v1",
+            "lsh.review-integration/v1",
             "--next-transition"
           ],
           "exit_code": 0,
@@ -2608,8 +2608,8 @@
           "args": [
             "review",
             "start",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j13-next-transition-runs-verbatim-2604543419/home/demo",
-            "--contract=gentle-ai.review-integration/v1",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j13-next-transition-runs-verbatim-2604543419/home/demo",
+            "--contract=lsh.review-integration/v1",
             "--target=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
             "--target-evidence=v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:6d269d491ff2103d4bf7c00a992cc2f1c9fb5202:sha256:53da5946acce5d2b31f3a137395cc97a578aacc445d0584dab3c50493a7591c0",
             "--projection=workspace",
@@ -2676,7 +2676,7 @@
             "review",
             "start",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j14-abandon-needs-a-hand-built-token-1236740322/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j14-abandon-needs-a-hand-built-token-1236740322/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 217,
@@ -2691,7 +2691,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j14-abandon-needs-a-hand-built-token-1236740322/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j14-abandon-needs-a-hand-built-token-1236740322/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -2705,7 +2705,7 @@
             "review",
             "abandon",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j14-abandon-needs-a-hand-built-token-1236740322/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j14-abandon-needs-a-hand-built-token-1236740322/home/demo",
             "--lineage",
             "review-1944ab7e35ffc645",
             "--expected-revision",
@@ -2729,7 +2729,7 @@
             "review",
             "abandon",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j14-abandon-needs-a-hand-built-token-1236740322/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j14-abandon-needs-a-hand-built-token-1236740322/home/demo",
             "--lineage",
             "review-1944ab7e35ffc645",
             "--expected-revision",
@@ -2739,7 +2739,7 @@
             "--actor",
             "bench",
             "--maintainer-authorization",
-            "gentle-ai.review-abandon-authorization/v2\nlineage=review-1944ab7e35ffc645\nrevision=sha256:03eb905a2ec2cbe132d7c6c00da010a0c473b0cbb565f8c0c816b4ceb39386ed\nsnapshot_identity=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875\nreason=operator_disposition\ncaptured_lens_results=\nfindings_present=false\nevidence_records_present=false\nactor=bench"
+            "lsh.review-abandon-authorization/v2\nlineage=review-1944ab7e35ffc645\nrevision=sha256:03eb905a2ec2cbe132d7c6c00da010a0c473b0cbb565f8c0c816b4ceb39386ed\nsnapshot_identity=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875\nreason=operator_disposition\ncaptured_lens_results=\nfindings_present=false\nevidence_records_present=false\nactor=bench"
           ],
           "exit_code": 1,
           "stderr_bytes": 1185,
@@ -2747,7 +2747,7 @@
           "block": "in_band",
           "manual_token": true,
           "git_calls": 0,
-          "message": "Error: review abandon requires an exact maintainer authorization binding (schema gentle-ai.review-abandon-authorization/v2 over lineage review-1944ab7e35ffc645@sha256:03eb905a2ec2cbe132d7c6c00da010a0c473b0cbb565f8c0c816b4ceb39386ed, snapsho"
+          "message": "Error: review abandon requires an exact maintainer authorization binding (schema lsh.review-abandon-authorization/v2 over lineage review-1944ab7e35ffc645@sha256:03eb905a2ec2cbe132d7c6c00da010a0c473b0cbb565f8c0c816b4ceb39386ed, snapsho"
         }
       ]
     },
@@ -2805,7 +2805,7 @@
             "review",
             "start",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j17-bare-repository-4265933440/home/bare.git"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j17-bare-repository-4265933440/home/bare.git"
           ],
           "exit_code": 1,
           "stderr_bytes": 370,
@@ -2817,7 +2817,7 @@
             "applied": true
           },
           "git_calls": 0,
-          "message": "Error: resolve review repository root: review needs a working tree: /private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j17-bare-repository-4265933440/home/bare.git is a bare repository, and a review c"
+          "message": "Error: resolve review repository root: review needs a working tree: /private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j17-bare-repository-4265933440/home/bare.git is a bare repository, and a review c"
         }
       ]
     },
@@ -2879,7 +2879,7 @@
             "clone",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -2893,7 +2893,7 @@
             "review",
             "inspect-authority",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -2908,7 +2908,7 @@
             "repair",
             "--preflight",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -2925,9 +2925,9 @@
             "--successor-lineage",
             "review-a3118da0f4a4c425",
             "--successor-revision",
-            "sha256:3d9a686b5a9f43abcb8b474e44986f8b72e57631cf851619096eefaeba854b12",
+            "sha256:2c24d72820ddcae29676278db30fc5399e0a066db879f24bf0b57c246b5a9a5a",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -2946,7 +2946,7 @@
             "--successor-revision",
             "0000000000000000000000000000000000000000000000000000000000000000",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
           ],
           "exit_code": 1,
           "stderr_bytes": 138,
@@ -2962,7 +2962,7 @@
             "review",
             "repair",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo",
             "--plan-digest",
             "sha256:af66c467229e2c2b4bc812fda9a0627fa85638dc8f3fae815a4064a8dec70572",
             "--inventory-revision",
@@ -2972,11 +2972,11 @@
             "--reason",
             "quarantine released historical entry",
             "--authorization",
-            "gentle-ai.review-disposition-authorization/v1\nschema=gentle-ai.review-authority-disposition-plan/v1\nrepository=sha256:27b13da6c9f8cd441a78607f1b297c999e731eacd25cba4f6dcc1a0b2a7e224c\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:af66c467229e2c2b4bc812fda9a0627fa85638dc8f3fae815a4064a8dec70572\ninventory_revision=sha256:a384cc471e3ad1fae37c74b00fe63234bdbaba382a096b875e7d58058e19d513\nactor=bench\nreason=quarantine released historical entry",
+            "lsh.review-disposition-authorization/v1\nschema=lsh.review-authority-disposition-plan/v1\nrepository=sha256:27b13da6c9f8cd441a78607f1b297c999e731eacd25cba4f6dcc1a0b2a7e224c\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:af66c467229e2c2b4bc812fda9a0627fa85638dc8f3fae815a4064a8dec70572\ninventory_revision=sha256:a384cc471e3ad1fae37c74b00fe63234bdbaba382a096b875e7d58058e19d513\nactor=bench\nreason=quarantine released historical entry",
             "--successor-lineage",
             "review-a3118da0f4a4c425",
             "--successor-revision",
-            "sha256:3d9a686b5a9f43abcb8b474e44986f8b72e57631cf851619096eefaeba854b12"
+            "sha256:2c24d72820ddcae29676278db30fc5399e0a066db879f24bf0b57c246b5a9a5a"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -2990,7 +2990,7 @@
             "review",
             "repair",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo",
             "--plan-digest",
             "sha256:af66c467229e2c2b4bc812fda9a0627fa85638dc8f3fae815a4064a8dec70572",
             "--inventory-revision",
@@ -3000,11 +3000,11 @@
             "--reason",
             "quarantine released historical entry",
             "--authorization",
-            "gentle-ai.review-disposition-authorization/v1\nschema=gentle-ai.review-authority-disposition-plan/v1\nrepository=sha256:27b13da6c9f8cd441a78607f1b297c999e731eacd25cba4f6dcc1a0b2a7e224c\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:af66c467229e2c2b4bc812fda9a0627fa85638dc8f3fae815a4064a8dec70572\ninventory_revision=sha256:a384cc471e3ad1fae37c74b00fe63234bdbaba382a096b875e7d58058e19d513\nactor=bench\nreason=quarantine released historical entry",
+            "lsh.review-disposition-authorization/v1\nschema=lsh.review-authority-disposition-plan/v1\nrepository=sha256:27b13da6c9f8cd441a78607f1b297c999e731eacd25cba4f6dcc1a0b2a7e224c\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:af66c467229e2c2b4bc812fda9a0627fa85638dc8f3fae815a4064a8dec70572\ninventory_revision=sha256:a384cc471e3ad1fae37c74b00fe63234bdbaba382a096b875e7d58058e19d513\nactor=bench\nreason=quarantine released historical entry",
             "--successor-lineage",
             "review-a3118da0f4a4c425",
             "--successor-revision",
-            "sha256:3d9a686b5a9f43abcb8b474e44986f8b72e57631cf851619096eefaeba854b12"
+            "sha256:2c24d72820ddcae29676278db30fc5399e0a066db879f24bf0b57c246b5a9a5a"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -3018,7 +3018,7 @@
             "review",
             "inspect-authority",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -3083,14 +3083,14 @@
             "status",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j31-nonsense-mode-value-135660228/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j31-nonsense-mode-value-135660228/home/demo"
           ],
           "exit_code": 1,
           "stderr_bytes": 476,
           "stdout_bytes": 240,
           "block": "in_band",
           "git_calls": 0,
-          "message": "Error: the global value in /private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j31-nonsense-mode-value-135660228/home/.gentle-ai/state.json is not a mode this product can read; an unreadable switch is "
+          "message": "Error: the global value in /private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j31-nonsense-mode-value-135660228/home/.lsh/state.json is not a mode this product can read; an unreadable switch is "
         },
         {
           "sequence": 2,
@@ -3099,14 +3099,14 @@
             "review",
             "start",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j31-nonsense-mode-value-135660228/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j31-nonsense-mode-value-135660228/home/demo"
           ],
           "exit_code": 1,
           "stderr_bytes": 796,
           "stdout_bytes": 0,
           "block": "in_band",
           "git_calls": 0,
-          "message": "Error: the global value in /private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j31-nonsense-mode-value-135660228/home/.gentle-ai/state.json is not a mode this product can read; an unreadable switch is "
+          "message": "Error: the global value in /private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j31-nonsense-mode-value-135660228/home/.lsh/state.json is not a mode this product can read; an unreadable switch is "
         }
       ]
     },
@@ -3164,7 +3164,7 @@
             "review",
             "start",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j34-abandon-then-start-again-3379275459/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 217,
@@ -3179,7 +3179,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j34-abandon-then-start-again-3379275459/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -3193,7 +3193,7 @@
             "review",
             "abandon",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j34-abandon-then-start-again-3379275459/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo",
             "--lineage",
             "review-45cacc2a6e5c1e0b",
             "--expected-revision",
@@ -3217,7 +3217,7 @@
             "review",
             "abandon",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j34-abandon-then-start-again-3379275459/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo",
             "--lineage",
             "review-45cacc2a6e5c1e0b",
             "--expected-revision",
@@ -3227,7 +3227,7 @@
             "--actor",
             "bench",
             "--maintainer-authorization",
-            "gentle-ai.review-abandon-authorization/v2\nlineage=review-45cacc2a6e5c1e0b\nrevision=sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc\nsnapshot_identity=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875\nreason=operator_disposition\ncaptured_lens_results=\nfindings_present=false\nevidence_records_present=false\nactor=bench"
+            "lsh.review-abandon-authorization/v2\nlineage=review-45cacc2a6e5c1e0b\nrevision=sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc\nsnapshot_identity=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875\nreason=operator_disposition\ncaptured_lens_results=\nfindings_present=false\nevidence_records_present=false\nactor=bench"
           ],
           "exit_code": 1,
           "stderr_bytes": 1177,
@@ -3235,7 +3235,7 @@
           "block": "in_band",
           "manual_token": true,
           "git_calls": 0,
-          "message": "Error: review abandon requires an exact maintainer authorization binding (schema gentle-ai.review-abandon-authorization/v2 over lineage review-45cacc2a6e5c1e0b@sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc, snapsho"
+          "message": "Error: review abandon requires an exact maintainer authorization binding (schema lsh.review-abandon-authorization/v2 over lineage review-45cacc2a6e5c1e0b@sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc, snapsho"
         },
         {
           "sequence": 5,
@@ -3244,7 +3244,7 @@
             "review",
             "start",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j34-abandon-then-start-again-3379275459/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -3258,7 +3258,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j34-abandon-then-start-again-3379275459/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -3272,7 +3272,7 @@
             "review",
             "abandon",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j34-abandon-then-start-again-3379275459/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo",
             "--lineage",
             "review-45cacc2a6e5c1e0b",
             "--expected-revision",
@@ -3296,7 +3296,7 @@
             "review",
             "abandon",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j34-abandon-then-start-again-3379275459/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo",
             "--lineage",
             "review-45cacc2a6e5c1e0b",
             "--expected-revision",
@@ -3306,7 +3306,7 @@
             "--actor",
             "bench",
             "--maintainer-authorization",
-            "gentle-ai.review-abandon-authorization/v2\nlineage=review-45cacc2a6e5c1e0b\nrevision=sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc\nsnapshot_identity=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875\nreason=operator_disposition\ncaptured_lens_results=\nfindings_present=false\nevidence_records_present=false\nactor=bench"
+            "lsh.review-abandon-authorization/v2\nlineage=review-45cacc2a6e5c1e0b\nrevision=sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc\nsnapshot_identity=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875\nreason=operator_disposition\ncaptured_lens_results=\nfindings_present=false\nevidence_records_present=false\nactor=bench"
           ],
           "exit_code": 1,
           "stderr_bytes": 1177,
@@ -3314,7 +3314,7 @@
           "block": "in_band",
           "manual_token": true,
           "git_calls": 0,
-          "message": "Error: review abandon requires an exact maintainer authorization binding (schema gentle-ai.review-abandon-authorization/v2 over lineage review-45cacc2a6e5c1e0b@sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc, snapsho"
+          "message": "Error: review abandon requires an exact maintainer authorization binding (schema lsh.review-abandon-authorization/v2 over lineage review-45cacc2a6e5c1e0b@sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc, snapsho"
         }
       ]
     },
@@ -3450,9 +3450,9 @@
             "review",
             "start",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j36-contract-right-name-wrong-version-4286422960/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j36-contract-right-name-wrong-version-4286422960/home/demo"
           ],
           "exit_code": 1,
           "stderr_bytes": 67,
@@ -3517,10 +3517,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/atomic-sibling-worktree"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/atomic-sibling-worktree"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -3533,8 +3533,8 @@
           "args": [
             "review",
             "start",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/atomic-sibling-worktree",
-            "--contract=gentle-ai.review-integration/v2",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/atomic-sibling-worktree",
+            "--contract=lsh.review-integration/v2",
             "--target=sha256:0967cbe25b621521c45365ac406abdae4bec550bebed53bb9931a56c39904161",
             "--target-evidence=v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:55c2ae7a6ffa1bcd72de14c0f4b2476f98445b68:sha256:53da5946acce5d2b31f3a137395cc97a578aacc445d0584dab3c50493a7591c0",
             "--projection=workspace",
@@ -3553,9 +3553,9 @@
             "review",
             "start",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/atomic-sibling-worktree",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/atomic-sibling-worktree",
             "--target",
             "sha256:0967cbe25b621521c45365ac406abdae4bec550bebed53bb9931a56c39904161",
             "--target-evidence",
@@ -3579,10 +3579,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -3595,8 +3595,8 @@
           "args": [
             "review",
             "start",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/home/demo",
-            "--contract=gentle-ai.review-integration/v2",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/home/demo",
+            "--contract=lsh.review-integration/v2",
             "--target=sha256:0967cbe25b621521c45365ac406abdae4bec550bebed53bb9931a56c39904161",
             "--target-evidence=v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:55c2ae7a6ffa1bcd72de14c0f4b2476f98445b68:sha256:53da5946acce5d2b31f3a137395cc97a578aacc445d0584dab3c50493a7591c0",
             "--projection=workspace",
@@ -3615,9 +3615,9 @@
             "review",
             "start",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/home/demo",
             "--target",
             "sha256:0967cbe25b621521c45365ac406abdae4bec550bebed53bb9931a56c39904161",
             "--target-evidence",
@@ -3641,10 +3641,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/home/demo",
             "--lineage",
             "review-3c906c7a4208ac91"
           ],
@@ -3709,7 +3709,7 @@
             "review",
             "start",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j72-direct-review-start-refuses-empty-candidate-3414699432/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j72-direct-review-start-refuses-empty-candidate-3414699432/home/demo"
           ],
           "exit_code": 1,
           "stderr_bytes": 170,
@@ -3776,7 +3776,7 @@
             "--lineage",
             "capture-result-dry-run",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 217,
@@ -3791,9 +3791,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--lineage",
             "capture-result-dry-run"
@@ -3810,7 +3810,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
             "--lineage",
             "capture-result-dry-run",
             "--target",
@@ -3823,7 +3823,7 @@
             "0",
             "--preflight",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j77-capture-result-input-preflight-is-read-only-1276917368/dry-run-invalid.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/dry-run-invalid.json"
           ],
           "exit_code": 1,
           "stderr_bytes": 250,
@@ -3839,7 +3839,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
             "--lineage",
             "capture-result-dry-run",
             "--target",
@@ -3852,7 +3852,7 @@
             "0",
             "--preflight",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j77-capture-result-input-preflight-is-read-only-1276917368/dry-run-valid.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/dry-run-valid.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -3866,9 +3866,9 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--lineage",
             "capture-result-dry-run"
@@ -3885,7 +3885,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
             "--lineage",
             "capture-result-dry-run",
             "--target",
@@ -3897,7 +3897,7 @@
             "--order",
             "0",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j77-capture-result-input-preflight-is-read-only-1276917368/dry-run-valid.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/dry-run-valid.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -3912,10 +3912,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
             "--lineage",
             "capture-result-dry-run"
           ],
@@ -3982,7 +3982,7 @@
             "--lineage",
             "finding-id-prefix-discovery",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 217,
@@ -3997,10 +3997,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
             "--lineage",
             "finding-id-prefix-discovery"
           ],
@@ -4016,7 +4016,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
             "--lineage",
             "finding-id-prefix-discovery",
             "--target",
@@ -4028,7 +4028,7 @@
             "--order",
             "0",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/mapped-reviewer-0.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/mapped-reviewer-0.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4043,10 +4043,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
             "--lineage",
             "finding-id-prefix-discovery"
           ],
@@ -4062,7 +4062,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
             "--lineage",
             "finding-id-prefix-discovery",
             "--target",
@@ -4074,7 +4074,7 @@
             "--order",
             "1",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/mapped-reviewer-1.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/mapped-reviewer-1.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4089,10 +4089,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
             "--lineage",
             "finding-id-prefix-discovery"
           ],
@@ -4108,7 +4108,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
             "--lineage",
             "finding-id-prefix-discovery",
             "--target",
@@ -4120,7 +4120,7 @@
             "--order",
             "2",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/mapped-reviewer-2.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/mapped-reviewer-2.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4135,10 +4135,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
             "--lineage",
             "finding-id-prefix-discovery"
           ],
@@ -4154,7 +4154,7 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
             "--lineage",
             "finding-id-prefix-discovery",
             "--target",
@@ -4166,7 +4166,7 @@
             "--order",
             "3",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/mapped-reviewer-3.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/mapped-reviewer-3.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4181,10 +4181,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
             "--lineage",
             "finding-id-prefix-discovery"
           ],
@@ -4200,10 +4200,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
             "--lineage",
             "finding-id-prefix-discovery"
           ],
@@ -4218,7 +4218,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
             "--lineage=finding-id-prefix-discovery",
             "--target=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
             "--expected-revision=sha256:42bfac092ff2f336ae155fa20285017b000d791b35a6616273b3f5d39fb6f10e",
@@ -4238,10 +4238,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
             "--lineage",
             "finding-id-prefix-discovery"
           ],
@@ -4256,7 +4256,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
             "--lineage=finding-id-prefix-discovery",
             "--target=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
             "--expected-revision=sha256:42bfac092ff2f336ae155fa20285017b000d791b35a6616273b3f5d39fb6f10e",
@@ -4273,7 +4273,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
             "--lineage=finding-id-prefix-discovery",
             "--target=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
             "--expected-revision=sha256:42bfac092ff2f336ae155fa20285017b000d791b35a6616273b3f5d39fb6f10e",
@@ -4293,7 +4293,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4358,7 +4358,7 @@
             "--lineage",
             "staged-validation-terminal-burn",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4372,10 +4372,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
             "--lineage",
             "staged-validation-terminal-burn"
           ],
@@ -4391,10 +4391,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
             "--lineage",
             "staged-validation-terminal-burn"
           ],
@@ -4409,7 +4409,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
             "--lineage=staged-validation-terminal-burn",
             "--target=sha256:5b1e35df5904ab0ba54c59e7ca82a7e1a29c35d01929b33981eea9865275d9db",
             "--expected-revision=sha256:9bd40c2d2a2dde4aef5a048b2e32c85895fa281fe3d40d4a0aef0a44f996d771",
@@ -4429,10 +4429,10 @@
             "review",
             "status",
             "--contract",
-            "gentle-ai.review-integration/v2",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
             "--lineage",
             "staged-validation-terminal-burn"
           ],
@@ -4447,7 +4447,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
             "--lineage=staged-validation-terminal-burn",
             "--target=sha256:5b1e35df5904ab0ba54c59e7ca82a7e1a29c35d01929b33981eea9865275d9db",
             "--expected-revision=sha256:9bd40c2d2a2dde4aef5a048b2e32c85895fa281fe3d40d4a0aef0a44f996d771",
@@ -4464,7 +4464,7 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
             "--lineage=staged-validation-terminal-burn",
             "--target=sha256:5b1e35df5904ab0ba54c59e7ca82a7e1a29c35d01929b33981eea9865275d9db",
             "--expected-revision=sha256:9bd40c2d2a2dde4aef5a048b2e32c85895fa281fe3d40d4a0aef0a44f996d771",
@@ -4484,7 +4484,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4500,7 +4500,7 @@
             "--gate",
             "pre-commit",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4518,7 +4518,7 @@
             "--gate",
             "pre-commit",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4536,7 +4536,7 @@
             "--gate",
             "pre-commit",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4605,7 +4605,7 @@
             "clone",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4619,7 +4619,7 @@
             "review",
             "inspect-authority",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4634,7 +4634,7 @@
             "repair",
             "--preflight",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4648,7 +4648,7 @@
             "review",
             "inspect-authority",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4663,7 +4663,7 @@
             "repair",
             "--preflight",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4677,7 +4677,7 @@
             "review",
             "repair",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo",
             "--plan-digest",
             "sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504",
             "--inventory-revision",
@@ -4687,7 +4687,7 @@
             "--reason",
             "quarantine released historical record",
             "--authorization",
-            "gentle-ai.review-disposition-authorization/v1\nschema=gentle-ai.review-authority-disposition-plan/v1\nrepository=sha256:6e1c31e1bf34f3b59137077871c620c48eea8069f953d0c1a97303a8d67c61df\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504\ninventory_revision=sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46\nactor=bench\nreason=forged authorization"
+            "lsh.review-disposition-authorization/v1\nschema=lsh.review-authority-disposition-plan/v1\nrepository=sha256:6e1c31e1bf34f3b59137077871c620c48eea8069f953d0c1a97303a8d67c61df\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504\ninventory_revision=sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46\nactor=bench\nreason=forged authorization"
           ],
           "exit_code": 1,
           "stderr_bytes": 119,
@@ -4703,7 +4703,7 @@
             "review",
             "repair",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo",
             "--plan-digest",
             "sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504",
             "--inventory-revision",
@@ -4713,14 +4713,14 @@
             "--reason",
             "quarantine released historical record",
             "--authorization",
-            "gentle-ai.review-disposition-authorization/v1\nschema=gentle-ai.review-authority-disposition-plan/v1\nrepository=sha256:6e1c31e1bf34f3b59137077871c620c48eea8069f953d0c1a97303a8d67c61df\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504\ninventory_revision=sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b460\nactor=bench\nreason=quarantine released historical record"
+            "lsh.review-disposition-authorization/v1\nschema=lsh.review-authority-disposition-plan/v1\nrepository=sha256:6e1c31e1bf34f3b59137077871c620c48eea8069f953d0c1a97303a8d67c61df\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504\ninventory_revision=sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b460\nactor=bench\nreason=quarantine released historical record"
           ],
           "exit_code": 1,
           "stderr_bytes": 210,
           "stdout_bytes": 0,
           "block": "in_band",
           "git_calls": 0,
-          "message": "Error: review transaction changed concurrently: submitted plan_digest/inventory_revision does not match the current provider-derived plan; run `gentle-ai review repair --preflight` again for the current values"
+          "message": "Error: review transaction changed concurrently: submitted plan_digest/inventory_revision does not match the current provider-derived plan; run `lsh review repair --preflight` again for the current values"
         },
         {
           "sequence": 8,
@@ -4729,7 +4729,7 @@
             "review",
             "repair",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo",
             "--plan-digest",
             "sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504",
             "--inventory-revision",
@@ -4739,7 +4739,7 @@
             "--reason",
             "quarantine released historical record",
             "--authorization",
-            "gentle-ai.review-disposition-authorization/v1\nschema=gentle-ai.review-authority-disposition-plan/v1\nrepository=sha256:6e1c31e1bf34f3b59137077871c620c48eea8069f953d0c1a97303a8d67c61df\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504\ninventory_revision=sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46\nactor=bench\nreason=stale authorization"
+            "lsh.review-disposition-authorization/v1\nschema=lsh.review-authority-disposition-plan/v1\nrepository=sha256:6e1c31e1bf34f3b59137077871c620c48eea8069f953d0c1a97303a8d67c61df\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504\ninventory_revision=sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46\nactor=bench\nreason=stale authorization"
           ],
           "exit_code": 1,
           "stderr_bytes": 119,
@@ -4755,7 +4755,7 @@
             "review",
             "repair",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo",
             "--plan-digest",
             "sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504",
             "--inventory-revision",
@@ -4765,7 +4765,7 @@
             "--reason",
             "quarantine released historical record",
             "--authorization",
-            "gentle-ai.review-disposition-authorization/v1\nschema=gentle-ai.review-authority-disposition-plan/v1\nrepository=sha256:6e1c31e1bf34f3b59137077871c620c48eea8069f953d0c1a97303a8d67c61df\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504\ninventory_revision=sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46\nactor=bench\nreason=quarantine released historical record"
+            "lsh.review-disposition-authorization/v1\nschema=lsh.review-authority-disposition-plan/v1\nrepository=sha256:6e1c31e1bf34f3b59137077871c620c48eea8069f953d0c1a97303a8d67c61df\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504\ninventory_revision=sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46\nactor=bench\nreason=quarantine released historical record"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4779,7 +4779,7 @@
             "review",
             "repair",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo",
             "--plan-digest",
             "sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504",
             "--inventory-revision",
@@ -4789,7 +4789,7 @@
             "--reason",
             "quarantine released historical record",
             "--authorization",
-            "gentle-ai.review-disposition-authorization/v1\nschema=gentle-ai.review-authority-disposition-plan/v1\nrepository=sha256:6e1c31e1bf34f3b59137077871c620c48eea8069f953d0c1a97303a8d67c61df\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504\ninventory_revision=sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46\nactor=bench\nreason=quarantine released historical record"
+            "lsh.review-disposition-authorization/v1\nschema=lsh.review-authority-disposition-plan/v1\nrepository=sha256:6e1c31e1bf34f3b59137077871c620c48eea8069f953d0c1a97303a8d67c61df\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504\ninventory_revision=sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46\nactor=bench\nreason=quarantine released historical record"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4803,7 +4803,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4819,7 +4819,7 @@
             "--lineage",
             "issue2879-current",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4833,7 +4833,7 @@
             "review",
             "inspect-authority",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4848,7 +4848,7 @@
             "repair",
             "--preflight",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/gentle-ai-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -4902,7 +4902,7 @@
   "core_journeys": 28,
   "notes": [
     "Driven mode: every journey ran in a fresh temp dir with its own HOME, XDG_*, throwaway git repo and local bare remote.",
-    "That HOME is a fresh install, so receipt-driven development defaults to ON without persisting a preference. Every journey declares its own precondition: one that reviews explicitly enables it first through `gentle-ai review mode enable --scope global`, uncounted; one whose subject is the switch leaves the mode untouched.",
+    "That HOME is a fresh install, so receipt-driven development defaults to ON without persisting a preference. Every journey declares its own precondition: one that reviews explicitly enables it first through `lsh review mode enable --scope global`, uncounted; one whose subject is the switch leaves the mode untouched.",
     "Reviewer results were synthesized from the binary's own collect envelope. No model was called.",
     "No wall-clock timing is measured or reported.",
     "by_design is a carve-out from out_of_band, not a subtraction from it: those blocks are still blocks and still in the total. Every one is listed with its declared shape and the verified quote of the product's own next-action text."

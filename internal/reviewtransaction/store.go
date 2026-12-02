@@ -103,7 +103,7 @@ func reviewAuthorityRoot(ctx context.Context, repo string) (string, string, erro
 }
 
 func reviewAuthorityRootIn(gitCommonDir string) string {
-	return filepath.Join(gitCommonDir, "gentle-ai", "review-transactions")
+	return filepath.Join(gitCommonDir, "lsh", "review-transactions")
 }
 
 func validateLineageID(lineageID string) error {

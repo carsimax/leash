@@ -13,7 +13,7 @@ import (
 )
 
 func TestPathNormalizerAppliesLongestSpecificTokensFirst(t *testing.T) {
-	normalizer := newPathNormalizer("/opt/binaries/gentle-ai", "/tmp/prov-root")
+	normalizer := newPathNormalizer("/opt/binaries/lsh", "/tmp/prov-root")
 	normalizer.setSandbox("/tmp/prov-root/home", "/tmp/prov-root/home/demo")
 	for _, tt := range []struct {
 		name string
@@ -23,8 +23,8 @@ func TestPathNormalizerAppliesLongestSpecificTokensFirst(t *testing.T) {
 		{"repository beats home and run root", "/tmp/prov-root/home/demo/.git/config", RepositoryToken + "/.git/config"},
 		{"home beats run root", "/tmp/prov-root/home/.config/x", HomeToken + "/.config/x"},
 		{"run root catches the rest", "/tmp/prov-root/tmp/scratch", RunRootToken + "/tmp/scratch"},
-		{"target binary exact path", "/opt/binaries/gentle-ai", TargetBinaryToken},
-		{"target binary inside an argv string", "exec /opt/binaries/gentle-ai --json", "exec " + TargetBinaryToken + " --json"},
+		{"target binary exact path", "/opt/binaries/lsh", TargetBinaryToken},
+		{"target binary inside an argv string", "exec /opt/binaries/lsh --json", "exec " + TargetBinaryToken + " --json"},
 		{"untouched string", "review start --json", "review start --json"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -49,11 +49,11 @@ func TestPathNormalizerAppliesLongestSpecificTokensFirst(t *testing.T) {
 }
 
 func TestPathNormalizerRequiresPathBoundary(t *testing.T) {
-	normalizer := newPathNormalizer("/opt/bin/gentle-ai", "/tmp/run")
+	normalizer := newPathNormalizer("/opt/bin/lsh", "/tmp/run")
 	normalizer.setSandbox("/srv/home", "/srv/repo")
 	for _, tt := range []struct{ in, want string }{
 		{"/tmp/run2 /tmp/runner", "/tmp/run2 /tmp/runner"},
-		{"/srv/homework /srv/repository /opt/bin/gentle-ai2", "/srv/homework /srv/repository /opt/bin/gentle-ai2"},
+		{"/srv/homework /srv/repository /opt/bin/lsh2", "/srv/homework /srv/repository /opt/bin/lsh2"},
 		{"/tmp/run", RunRootToken},
 		{"/tmp/run/child", RunRootToken + "/child"},
 		{`/tmp/run\child`, RunRootToken + `\child`},
@@ -83,11 +83,11 @@ func TestPathNormalizerRequiresPathBoundary(t *testing.T) {
 // target binary is built under $RUNNER_TEMP, which lives inside the runner's
 // home, so the exact binary path must win over the home that contains it.
 func TestPathNormalizerProjectsTargetBinaryUnderHome(t *testing.T) {
-	normalizer := newPathNormalizer("/home/runner/work/_temp/gentle-ai", "")
+	normalizer := newPathNormalizer("/home/runner/work/_temp/lsh", "")
 	normalizer.setSandbox("/home/runner", "")
 	for _, tt := range []struct{ in, want string }{
-		{"/home/runner/work/_temp/gentle-ai", TargetBinaryToken},
-		{"exec /home/runner/work/_temp/gentle-ai --version", "exec " + TargetBinaryToken + " --version"},
+		{"/home/runner/work/_temp/lsh", TargetBinaryToken},
+		{"exec /home/runner/work/_temp/lsh --version", "exec " + TargetBinaryToken + " --version"},
 		{"/home/runner/work/_temp/other", HomeToken + "/work/_temp/other"},
 	} {
 		if got := normalizer.Normalize(tt.in); got != tt.want {

@@ -5,7 +5,7 @@
 
 <- [Back to README](../README.md)
 
-Ask for the outcome. Gentle AI™ keeps already-understood work inline, delegates only
+Ask for the outcome. lsh™ keeps already-understood work inline, delegates only
 the actions that benefit from fresh context, and uses [Organic Driven Development
 (ODD)](usage.md#organic-driven-development-odd) for every implementation request.
 Native providers own verification, review mechanics, and lifecycle authority; ordinary repository policy owns delivery.
@@ -16,7 +16,7 @@ Native providers own verification, review mechanics, and lifecycle authority; or
 ## Quick path
 
 1. Describe the outcome in natural language.
-2. Gentle AI uses the smallest useful implementation route: direct inline or
+2. lsh uses the smallest useful implementation route: direct inline or
    delegated direct.
 3. The normal interaction reports **Working**, **Checking**, and **Ready**.
    Work through failures with a permitted route left; report failures without
@@ -32,7 +32,7 @@ verification cost or external side effects, accepted residual risk, or delivery.
 
 ### Asking for a decision
 
-ODD step 3 routes every decision before Gentle AI asks, so a question exists only
+ODD step 3 routes every decision before lsh asks, so a question exists only
 when the answer belongs to you:
 
 | Situation | What happens |
@@ -86,9 +86,9 @@ artifact handoff.
 | Public state | Meaning |
 |---|---|
 | **Working** | The implementation can still change. |
-| **Checking** | Gentle AI is performing the applicable functional proof and bounded review. |
+| **Checking** | lsh is performing the applicable functional proof and bounded review. |
 | **Ready** | The exact candidate has sufficient evidence for the selected delivery route. |
-| **Needs your decision** | A real human decision, the user's explicit stop, a denial, missing consent, or an exhausted limit blocks the affected work; Gentle AI presents the exact blocker, its impact, and the concrete choice the human owns, and independent authorized work continues. |
+| **Needs your decision** | A real human decision, the user's explicit stop, a denial, missing consent, or an exhausted limit blocks the affected work; lsh presents the exact blocker, its impact, and the concrete choice the human owns, and independent authorized work continues. |
 
 The user still asks only for the outcome. Repository identity, route, policy,
 candidate, delivery mechanism, and authority references remain owner-derived.
@@ -103,11 +103,11 @@ reported as decided by `default`:
 
 | Command | Effect |
 |---|---|
-| `gentle-ai review mode status --cwd <repo>` | Report the global source, clone-local source, deciding source, and effective mode without mutation. |
-| `gentle-ai review mode enable --scope global --cwd <repo>` | Explicitly enable receipt-driven development globally for future candidates. |
-| `gentle-ai review mode disable --cwd <repo>` | Disable receipt-driven development globally. |
-| `gentle-ai review mode disable --scope clone --cwd <repo>` | Disable it only for this clone; no other clone inherits the override. |
-| `gentle-ai review mode enable --scope clone --cwd <repo>` | Clear this clone's off-only override. Inherit global mode or default ON; an explicit global OFF still wins. |
+| `lsh review mode status --cwd <repo>` | Report the global source, clone-local source, deciding source, and effective mode without mutation. |
+| `lsh review mode enable --scope global --cwd <repo>` | Explicitly enable receipt-driven development globally for future candidates. |
+| `lsh review mode disable --cwd <repo>` | Disable receipt-driven development globally. |
+| `lsh review mode disable --scope clone --cwd <repo>` | Disable it only for this clone; no other clone inherits the override. |
+| `lsh review mode enable --scope clone --cwd <repo>` | Clear this clone's off-only override. Inherit global mode or default ON; an explicit global OFF still wins. |
 
 Any disabled source wins. A clone may opt out but cannot require review for the
 user. Automation must never toggle the mode automatically or persist the default
@@ -137,11 +137,11 @@ store-reset` is the clone-wide human tool for removing the whole store.
 
 | Command | Effect |
 |---|---|
-| `gentle-ai review store-reset --cwd <repo>` | Report, per category, what a reset would remove and what it would preserve. Removes nothing. |
-| `gentle-ai review store-reset --cwd <repo> --confirm` | Remove this clone's review lineage state. Irreversible. |
-| `gentle-ai review store-reset --cwd <repo> --confirm --include-in-flight` | Also remove reviews that have not reached a terminal state. |
-| `gentle-ai review store-reset --cwd <repo> --confirm --include-adapter-reviews` | Also remove the adapter-written `reviews/` graph store, which the lease and the in-flight refusal do not cover. |
-| `gentle-ai review store-reset --cwd <repo> --json` | The same report, machine-readable. |
+| `lsh review store-reset --cwd <repo>` | Report, per category, what a reset would remove and what it would preserve. Removes nothing. |
+| `lsh review store-reset --cwd <repo> --confirm` | Remove this clone's review lineage state. Irreversible. |
+| `lsh review store-reset --cwd <repo> --confirm --include-in-flight` | Also remove reviews that have not reached a terminal state. |
+| `lsh review store-reset --cwd <repo> --confirm --include-adapter-reviews` | Also remove the adapter-written `reviews/` graph store, which the lease and the in-flight refusal do not cover. |
+| `lsh review store-reset --cwd <repo> --json` | The same report, machine-readable. |
 
 Every sub-action is user-initiated only; no adapter and no automation reaches
 it, because the verb carries no negotiated contract row. Preview is the default
@@ -199,15 +199,15 @@ in-flight work is never one keystroke away.
 
 ## Installation and refresh
 
-`gentle-ai install` and `gentle-ai sync` project the same canonical rules into
+`lsh install` and `lsh sync` project the same canonical rules into
 the supported adapter:
 
 - Claude Code receives the managed `agent-routing` marker in its
   adapter-owned system-prompt file.
 
 ```bash
-gentle-ai install   # full install
-gentle-ai sync      # refresh managed content
+lsh install   # full install
+lsh sync      # refresh managed content
 ```
 
 Refresh is idempotent: the managed projection is replaced without duplication.

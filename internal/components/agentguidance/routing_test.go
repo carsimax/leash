@@ -103,7 +103,7 @@ var retiredRemoteControlPlaneVocabulary = []string{
 	"work-verification-decide",
 	"workrun",
 	"connector",
-	"GENTLE_AI_PRODUCTIVE_RUNTIME",
+	"LSH_PRODUCTIVE_RUNTIME",
 	"dormant",
 	"advertised",
 	"exposure",
@@ -233,8 +233,8 @@ func TestRenderRoutingOrganicTaskContinuity(t *testing.T) {
 			"the per-session search budget is shared with subagents",
 		}},
 		{"durable feature identity", []string{
-			"odd/tasks/<feature-name>.md",
-			"odd/<feature-name>/tasks",
+			"lsh/tasks/<feature-name>.md",
+			"lsh/<feature-name>/tasks",
 			"current project",
 			"full current document and repository-relative file locator",
 			"stable task IDs",
@@ -299,7 +299,7 @@ func TestRenderRoutingOrganicTaskContinuity(t *testing.T) {
 			"omit tests, minify, add gratuitous abstractions, or split artificially to fit the heuristic",
 			"Forward this same advisory-only instruction when delegating tasks to subagents",
 			"Existing PR size gates remain unchanged",
-			// gentle-ai#6067 (GS-03): a user's line limit caps, it does not gate.
+			// lsh#6067 (GS-03): a user's line limit caps, it does not gate.
 			"A user's line limit is a ceiling, never an exact-count gate; never invent acceptance gates the user did not ask for",
 		}},
 		{"recover the right feature", []string{
@@ -311,12 +311,12 @@ func TestRenderRoutingOrganicTaskContinuity(t *testing.T) {
 			"Reconcile current requirements, code, and proof before resuming",
 		}},
 		{"partial persistence and conflict", []string{
-			// gentle-ai#6067 (GS-03): a plain read-back, no reconciliation script.
+			// lsh#6067 (GS-03): a plain read-back, no reconciliation script.
 			"Read back both writes with the normal read tool; they are not atomic, but never author comparison or reconciliation scripts or gates for them",
-			// gentle-ai#6067 (GS-03): the file is the source; never replay.
+			// lsh#6067 (GS-03): the file is the source; never replay.
 			"After a partial or failed sync, check which writes already applied and continue from that state; never replay an applied write",
 			"The file is the source: a mirror that differs from the file just written is refreshed from the file, never a blocker",
-			// gentle-ai#6067 (GS-10): Engram mirror cadence.
+			// lsh#6067 (GS-10): Engram mirror cadence.
 			"Refresh the mirror once per task transition (a task starts, finishes, is blocked, reopened, or dropped) or material plan change, and at close; `## Log` entries and evidence added between those points go to the file only and reach the mirror at the next one",
 			// Sentences the port did not replace stay.
 			"Engram is unavailable, preserve local progress and explicitly mark the mirror pending",
@@ -368,7 +368,7 @@ func TestRenderRoutingOrganicTaskContinuity(t *testing.T) {
 		}},
 		{"native risk before candidate consent", []string{
 			"When RDD is enabled, first use the existing native candidate risk assessment",
-			"gentle-ai review assess --cwd <repo> --agent <runtime> --json",
+			"lsh review assess --cwd <repo> --agent <runtime> --json",
 			"Passive/low uses silent structural checks with no reviewer or consent ceremony",
 			"Medium/high relays the existing candidate consent",
 			"native review runs only on grant",
@@ -460,7 +460,7 @@ func TestRenderRoutingClosesEachTaskWithAWorkUnitCommitAndReviewsIt(t *testing.T
 		}},
 		{"assess each commit against the last reviewed boundary", []string{
 			"Run applicable functional checks per task, not a review cycle per TODO checkbox",
-			"run `gentle-ai review assess --cwd <repo> --agent <runtime> --base-ref <last reviewed boundary> --committed-only --json` on that commit and read `review_due` and `review_due_reason`",
+			"run `lsh review assess --cwd <repo> --agent <runtime> --base-ref <last reviewed boundary> --committed-only --json` on that commit and read `review_due` and `review_due_reason`",
 		}},
 		{"a due assessment hands over the exact preflight transition", []string{
 			"When `review_due` is true (`high_risk`), or when the user explicitly asks for a review, execute the returned `next_transition.command` verbatim with your `--lenses`/`--lenses-reason` selection appended",
@@ -587,14 +587,14 @@ func TestRenderRoutingMakesTheReviewKillSwitchDiscoverable(t *testing.T) {
 				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
 			}
 			if !model.SupportsReceiptDrivenDevelopment(agent.ID) {
-				if strings.Contains(rendered, "gentle-ai review mode") {
+				if strings.Contains(rendered, "lsh review mode") {
 					t.Fatalf("RenderRouting(%q) names the RDD switch on a runtime without RDD:\n%s", agent.ID, rendered)
 				}
 				return
 			}
 
 			for _, want := range []string{
-				"gentle-ai review mode enable|disable|status",
+				"lsh review mode enable|disable|status",
 				"`status` is read-only",
 				"deciding source and the effective mode",
 			} {
@@ -1083,7 +1083,7 @@ func TestRenderRoutingDelegatesForReason(t *testing.T) {
 					}
 				}
 			}
-			// gentle-ai#6067: no runtime says the parallel units run in background.
+			// lsh#6067: no runtime says the parallel units run in background.
 			const background = "launched together in one turn (in background when background mode is on);"
 			if strings.Contains(rendered, background) {
 				t.Errorf("RenderRouting(%q) contains %q", agent.ID, background)

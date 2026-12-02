@@ -93,7 +93,7 @@ func TestSharedReferenceNegativeControls(t *testing.T) {
 		want bool
 	}{
 		{"Historical negative control: do not run sdd-apply or create OpenSpec files.", false},
-		{"<!-- odd-orchestrator-section:Language Domain Contract:start -->", false},
+		{"<!-- lsh-orchestrator-section:Language Domain Contract:start -->", false},
 		{"<!-- sdd-orchestrator-section:Language Domain Contract:start -->", true},
 		{"Run sdd-apply and persist in openspec/.", true},
 		{"Use spec-driven development for this task.", true},
@@ -107,10 +107,10 @@ func TestSharedReferenceNegativeControls(t *testing.T) {
 func TestClaudeODDOnlyOrchestrator(t *testing.T) {
 	content := MustRead("claude/orchestrator.md")
 	for _, required := range []string{
-		"{{GENTLE_AI_ODD_SECTION:Organic Driven Development Is The Default Workflow (MANDATORY)}}",
-		"{{GENTLE_AI_ODD_SECTION:Language Domain Contract}}",
-		"{{GENTLE_AI_ODD_SECTION:Delegated Verification Gate (MANDATORY)}}",
-		"Lossless Blocking Prompts", "Gentle AI Provider Defect Handoff",
+		"{{LSH_ODD_SECTION:Organic Driven Development Is The Default Workflow (MANDATORY)}}",
+		"{{LSH_ODD_SECTION:Language Domain Contract}}",
+		"{{LSH_ODD_SECTION:Delegated Verification Gate (MANDATORY)}}",
+		"Lossless Blocking Prompts", "lsh Provider Defect Handoff",
 		"Native Checking Contract", "Review Execution Contract", "#### Delegation Triggers", // S9 C4 renamed the heading
 		"worker classes, not installed named agents", "Claude ODD worker assignments",
 		"Agent tool `model` and `effort`", "including when to omit `effort`",
@@ -120,9 +120,9 @@ func TestClaudeODDOnlyOrchestrator(t *testing.T) {
 		}
 	}
 	for _, forbidden := range []string{
-		"{{GENTLE_AI_SDD_SECTION:", "SDD Workflow", "SDD Edit-Authority", "sdd-apply",
+		"{{LSH_SDD_SECTION:", "SDD Workflow", "SDD Edit-Authority", "sdd-apply",
 		"sdd-verify", "sdd-orchestrator-workflow.md", "optional SDD", "Optional SDD rule",
-		"sdd-model-assignments", "SDD phase", "OpenSpec", "{{GENTLE_AI_RESEARCH_LIFECYCLE}}",
+		"sdd-model-assignments", "SDD phase", "OpenSpec", "{{LSH_RESEARCH_LIFECYCLE}}",
 		"2.1.292", // The routing table owns the effort compatibility rule.
 	} {
 		if strings.Contains(content, forbidden) {
@@ -148,9 +148,9 @@ var retiredWorkRunCeremonyTokens = []string{
 	"authorizedTransition",
 	"Capability stop rule",
 	"connectorSessionRef",
-	"GENTLE_AI_PRODUCTIVE_RUNTIME",
-	"{{GENTLE_AI_RUNTIME_AGENT_ID}}",
-	"--contract gentle-ai.work-",
+	"LSH_PRODUCTIVE_RUNTIME",
+	"{{LSH_RUNTIME_AGENT_ID}}",
+	"--contract lsh.work-",
 }
 
 func TestODDOrchestratorsCarryNoRetiredWorkRunCeremony(t *testing.T) {
@@ -193,7 +193,7 @@ func TestOrchestratorsDelegateOnlyWhenATriggerTrulyHolds(t *testing.T) {
 			}
 		}
 	}
-	shared := MustRead("skills/_shared/odd-orchestrator-sections.md")
+	shared := MustRead("skills/_shared/lsh-orchestrator-sections.md")
 	for _, required := range []string{
 		"only when a Delegation Trigger's condition truly holds and names a reason",
 		// The trigger-holds rule (only when its condition truly holds, then
@@ -212,7 +212,7 @@ func TestOrchestratorsDelegateOnlyWhenATriggerTrulyHolds(t *testing.T) {
 	}
 }
 
-// gentle-ai#6067 (Gentle Shell parity): parallel writer units launch together
+// lsh#6067 (Gentle Shell parity): parallel writer units launch together
 // in one turn, or a parent launches one per turn and they run one after
 // another. "Background mode" is a Gentle Shell setting the hand-maintained
 // assets' runtimes do not define, so only Pi's routing render names it.
@@ -266,7 +266,7 @@ func TestOrchestratorsProjectOrganicRouting(t *testing.T) {
 		}
 		for _, retired := range []string{
 			"#### Review Lens Selection", "run exactly ONE lens", "run the full 4R set",
-			"review/start(target)", "gentle-ai.review-integration/v1 --next-transition",
+			"review/start(target)", "lsh.review-integration/v1 --next-transition",
 		} {
 			if strings.Contains(content, retired) {
 				t.Fatalf("%s retained prompt-owned review ceremony %q", path, retired)
@@ -398,7 +398,7 @@ func normalizedWords(s string) string {
 // public reader and pins the ODD routing and review payloads that must survive.
 func TestAllEmbeddedAssetsAreReadable(t *testing.T) {
 	for _, path := range append(allODDOrchestratorAssetPaths(t),
-		"skills/_shared/odd-orchestrator-sections.md",
+		"skills/_shared/lsh-orchestrator-sections.md",
 		"skills/_shared/review-ledger-contract.md",
 		"claude/agents/review-risk.md",
 		"skills/go-testing/SKILL.md",
@@ -701,7 +701,7 @@ func TestEmbeddedAssetCount(t *testing.T) {
 			continue
 		}
 		if entry.Name() == "_shared" {
-			for _, sharedFile := range []string{"README.md", "persistence-contract.md", "engram-convention.md", "odd-orchestrator-sections.md", "review-ledger-contract.md", "research-lifecycle.md", "skill-resolver.md"} {
+			for _, sharedFile := range []string{"README.md", "persistence-contract.md", "engram-convention.md", "lsh-orchestrator-sections.md", "review-ledger-contract.md", "research-lifecycle.md", "skill-resolver.md"} {
 				sharedPath := "skills/_shared/" + sharedFile
 				if _, err := Read(sharedPath); err != nil {
 					t.Fatalf("shared directory missing %q: %v", sharedFile, err)
@@ -815,7 +815,7 @@ func TestDelegationSkillsDelegateForReasonAndForwardTestDiscipline(t *testing.T)
 			path: "skills/_shared/persistence-contract.md",
 			required: []string{
 				"the applicable test-first policy and runner from `## Implementation Routing`",
-				// gentle-ai#6067 (GS-03, GS-10): plain read-back, file as source, never replay, mirror cadence.
+				// lsh#6067 (GS-03, GS-10): plain read-back, file as source, never replay, mirror cadence.
 				"Read back both writes with the normal read tool; they are not atomic, but never author comparison or reconciliation scripts or gates for them.",
 				"After a partial or failed sync, check which writes already applied and continue from that state; never replay an applied write.",
 				"The document is the source: a mirror that differs from the document just written is refreshed from it, never a blocker.",
@@ -846,7 +846,7 @@ func TestDelegationSkillsDelegateForReasonAndForwardTestDiscipline(t *testing.T)
 	}
 }
 
-// gentle-ai#6067 (gentle-shell#3101 parity): the verifier chooses its evidence
+// lsh#6067 (gentle-shell#3101 parity): the verifier chooses its evidence
 // by change kind, never re-runs the writer's reported suite unless the parent
 // passes it as the user's failing command, reproduces a user-reported failure
 // with the exact command first and only counts it reproduced when the baseline
@@ -857,11 +857,11 @@ func TestDelegationSkillsDelegateForReasonAndForwardTestDiscipline(t *testing.T)
 func TestVerifierChecksByChangeKind(t *testing.T) {
 	t.Parallel()
 
-	shared := MustRead("skills/_shared/odd-orchestrator-sections.md")
+	shared := MustRead("skills/_shared/lsh-orchestrator-sections.md")
 	gates := map[string]string{}
 	for _, name := range []string{"Delegated Verification Gate (MANDATORY)", "Delegated Verification Gate (MANDATORY) (ODD only)"} {
-		start := "<!-- odd-orchestrator-section:" + name + ":start -->"
-		end := "<!-- odd-orchestrator-section:" + name + ":end -->"
+		start := "<!-- lsh-orchestrator-section:" + name + ":start -->"
+		end := "<!-- lsh-orchestrator-section:" + name + ":end -->"
 		_, rest, ok := strings.Cut(shared, start)
 		body, _, ok2 := strings.Cut(rest, end)
 		if !ok || !ok2 {
@@ -895,7 +895,7 @@ func TestVerifierChecksByChangeKind(t *testing.T) {
 	if err != nil || len(copies) == 0 {
 		t.Fatalf("orchestrator copies: %v (%d)", err, len(copies))
 	}
-	for _, path := range append([]string{"skills/_shared/odd-orchestrator-sections.md"}, copies...) {
+	for _, path := range append([]string{"skills/_shared/lsh-orchestrator-sections.md"}, copies...) {
 		body := MustRead(path)
 		for _, phrase := range retired {
 			if strings.Contains(body, phrase) {

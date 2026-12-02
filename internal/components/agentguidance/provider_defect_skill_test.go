@@ -24,16 +24,16 @@ import (
 // the shared reference the skills component installs. Shipped-policy and
 // install checks, not model-compliance proof.
 const (
-	providerDefectHeading  = "#### Gentle AI Provider Defect Handoff (MANDATORY)"
+	providerDefectHeading  = "#### lsh Provider Defect Handoff (MANDATORY)"
 	providerDefectAsset    = "skills/_shared/provider-defect-report.md"
 	providerDefectFallback = "If that file is not installed, file no report, open no consent prompt, and run no GitHub operation; tell the user the defect-report skill is not installed and keep the evidence."
-	providerDefectPointer  = "When a Gentle AI invocation produced it, read `_shared/provider-defect-report.md` from the runtime's installed skills directory and follow it before any report, consent prompt, or GitHub operation."
+	providerDefectPointer  = "When a lsh invocation produced it, read `_shared/provider-defect-report.md` from the runtime's installed skills directory and follow it before any report, consent prompt, or GitHub operation."
 )
 
 var providerDefectStub = []string{
 	"Before losslessly relaying any blocking choice envelope, classify its semantic admissibility.",
 	"**The test is what produced the failure, not what the work was doing when it happened.**",
-	"When anything other than a Gentle AI invocation (its non-zero exit, typed envelope, refusal, or documented contract refusing) produced it, there is no report and no handoff: do not name the component you believe is responsible, suggest where else to file it, or ask; say plainly what blocked the work, then continue or stop as the workflow dictates.",
+	"When anything other than a lsh invocation (its non-zero exit, typed envelope, refusal, or documented contract refusing) produced it, there is no report and no handoff: do not name the component you believe is responsible, suggest where else to file it, or ask; say plainly what blocked the work, then continue or stop as the workflow dictates.",
 	providerDefectPointer,
 	// Minimal and custom presets install no skills component: the stub must
 	// fail safe instead of improvising the workflow it cannot read.

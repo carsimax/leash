@@ -23,12 +23,12 @@ ODD runs by default on every request, in every configured runtime, without you a
 6. **Implement task by task** — route each task through the smallest useful topology with the default applicable test-first policy and applicable checks; check items off only with observed proof. Work units are committed in reviewable slices of about 400 authored changed lines on the feature branch (branch first when on the default branch), with tests and docs alongside the behavior and a Conventional Commit message; a unit whose Risk line names a high-risk item gets its own commit so native review can take it alone, and the last slice closes the feature. The feature document records the commit that holds each task as evidence.
 7. **Close** — report the verified outcome, every failed or pending check, and the next step. The native review candidate is a work-unit commit or a PR slice, never a TODO checkbox and never the accumulated feature branch.
 
-- **One feature document:** `odd/tasks/<feature-name>.md` is the specification subagents read by reference, in a fixed order: a short header; `## Specs` with numbered `S#` that quote your exact strings, error messages, and examples verbatim, plus acceptance criteria and checks; `## Tasks` with one line per task (stable ID, linked `S#`, route, commit); and `## Log` last, where `L1` is your original request verbatim and later corrections, evidence, and rationale are appended. A requirement change rewrites only the affected spec and reopens only its task. Project-scoped Engram topic `odd/<feature-name>/tasks` mirrors the full current document and file locator.
+- **One feature document:** `lsh/tasks/<feature-name>.md` is the specification subagents read by reference, in a fixed order: a short header; `## Specs` with numbered `S#` that quote your exact strings, error messages, and examples verbatim, plus acceptance criteria and checks; `## Tasks` with one line per task (stable ID, linked `S#`, route, commit); and `## Log` last, where `L1` is your original request verbatim and later corrections, evidence, and rationale are appended. A requirement change rewrites only the affected spec and reopens only its task. Project-scoped Engram topic `lsh/<feature-name>/tasks` mirrors the full current document and file locator.
 - **Handoffs:** workers receive a reference to the document, their task, and its `S#`, never a paraphrase of your request; they read until `## Log` and report which specs they covered. Verify reads the whole document, runs the spec's examples you authorized, against isolated state when they mutate data, and returns a verdict per spec. A failure you report is reproduced before anyone decides it already works.
 - **Task size:** about 400 authored changed lines (additions plus deletions) per task is only a planning heuristic, not a task acceptance criterion, hard cap, counter-trigger, automatic stop, forced split, or RDD trigger. Keep the smallest coherent behavior with its tests and docs. If the correct, clear solution naturally exceeds it, briefly explain why and continue without size-only rework loops. Never delete spaces, blank lines, or comments for cosmetic savings, omit tests, minify, add gratuitous abstractions, or split artificially. Forward the same advisory-only instruction to delegated subagents. Existing repository policy and separate PR size gates remain unchanged.
 - **Changes:** accepted user, review, or verification changes update affected intent and tasks together, preserve valid completed and unrelated work, and add new tasks or reopen invalidated tasks with a reason. Findings alone do not authorize expansion or automatic acceptance; routine corrections stay with their tasks. Checkoffs require observed outcomes and applicable proof; they are not approval or a review receipt. New business scope still needs your authorization.
 - **Tests:** test-first applies by default when a relevant runnable deterministic test and a clear expected outcome exist: observed RED before implementation → GREEN → REFACTOR; otherwise explain the exception and run proportionate functional checks. Write one RED test per requested rule, covering the cases that rule names and asserting its observable effects (output, exit code, persisted data) through the public interface. For every existing command or option the change touches (it shares the changed code), add one test proving its previous behavior still holds; add no other cases. Before finishing, run each existing command that shares the changed code with the new or changed input against the previous code (`git stash` or a copy of HEAD) and against the change, comparing stdout, stderr, and exit code; any difference nobody asked for is a regression to fix and pin with a test. Shared state (a record, list entry, file, or setting other commands also create or read) goes through the existing function that already handles it, keeping its invariants (ordering, uniqueness, validation, normalization); writer prompts name those helpers. Update help text and docs for any changed command, option, or message. Record the runner in the feature document and forward the policy and runner to every implementation worker; never invent a runner.
-- **Checking:** run applicable functional checks per task; a TODO checkbox does not trigger a review cycle. The native review candidate is a work-unit commit or a PR slice, never a TODO checkbox and never the accumulated feature branch. After each work-unit commit, when RDD is enabled, assess it with `gentle-ai review assess --cwd <repo> --agent <runtime> --base-ref <last reviewed boundary> --committed-only --json` and read `review_due` and `review_due_reason` from the returned envelope. When `review_due` is `true` (`high_risk`), execute the returned `next_transition.command` verbatim — it is the exact preflight STATUS invocation for the same `--base-ref`/`--committed-only` selectors — and follow the transitions it returns; the reviewed boundary advances to this commit once that review is acknowledged. When `review_due` is `false`, record the reason (`passive`, `under_budget`, or `already_reviewed`) and continue: a `passive` commit needs no review and the boundary advances immediately, an `under_budget` medium commit (medium risk is not reviewed automatically; the name is a frozen wire spelling, not a size cap) stays pending in the slice until a high-risk commit closes it or the user asks for review, and `already_reviewed` means this exact range is already covered by terminal authority. When a high-risk unit follows pending `under_budget` commits, close the open slice first, assessing and reviewing it as the slice, so the high-risk commit is then reviewed alone against the new boundary. The first boundary is the branch point, and every reviewed boundary becomes the next base. Record the assessed tier and outcome per commit: `review_due`/`review_due_reason`, or the transition's acknowledged/declined/unavailable outcome. Existing risk, consent, and authority stay unchanged; never infer low risk from a failed assessment. Never skip an existing delivery gate.
+- **Checking:** run applicable functional checks per task; a TODO checkbox does not trigger a review cycle. The native review candidate is a work-unit commit or a PR slice, never a TODO checkbox and never the accumulated feature branch. After each work-unit commit, when RDD is enabled, assess it with `lsh review assess --cwd <repo> --agent <runtime> --base-ref <last reviewed boundary> --committed-only --json` and read `review_due` and `review_due_reason` from the returned envelope. When `review_due` is `true` (`high_risk`), execute the returned `next_transition.command` verbatim — it is the exact preflight STATUS invocation for the same `--base-ref`/`--committed-only` selectors — and follow the transitions it returns; the reviewed boundary advances to this commit once that review is acknowledged. When `review_due` is `false`, record the reason (`passive`, `under_budget`, or `already_reviewed`) and continue: a `passive` commit needs no review and the boundary advances immediately, an `under_budget` medium commit (medium risk is not reviewed automatically; the name is a frozen wire spelling, not a size cap) stays pending in the slice until a high-risk commit closes it or the user asks for review, and `already_reviewed` means this exact range is already covered by terminal authority. When a high-risk unit follows pending `under_budget` commits, close the open slice first, assessing and reviewing it as the slice, so the high-risk commit is then reviewed alone against the new boundary. The first boundary is the branch point, and every reviewed boundary becomes the next base. Record the assessed tier and outcome per commit: `review_due`/`review_due_reason`, or the transition's acknowledged/declined/unavailable outcome. Existing risk, consent, and authority stay unchanged; never infer low risk from a failed assessment. Never skip an existing delivery gate.
 - **Delivery:** at feature-document creation, forecast authored changed lines (additions plus deletions, generated files excluded) from the task list, and keep a running count from work-unit commits. Choose one delivery strategy per feature: `ask-on-risk` (default), `auto-chain`, `single-pr`, or `exception-ok`. When the forecast or running count exceeds about 400 authored changed lines, apply the chosen strategy only when you ask to publish (push or PR), never before a local work-unit commit; local commits stay separate from publishing. `ask-on-risk` asks once for the chain strategy (`stacked-to-main` or `feature-branch-chain`); `auto-chain` asks only for a missing chain strategy and slices automatically. Cache both choices, and record slice boundaries (which commits each PR holds) in the feature document. Resolve the `work-unit-commits` and `chained-pr` skills by registry name before planning or creating any PR.
 - **RDD consent:** when enabled, native candidate risk assessment comes first: passive/low stays silent with structural checks, no reviewer, and no consent ceremony; medium/high presents existing candidate consent and runs the native review plan only on grant. Declining uses ordinary policy. Disabled RDD never starts or prompts; ordinary checks remain. This is prospective change risk, not defect severity or a model-selected threshold. Failed assessment never implies low risk; existing native continuations and authority still apply.
 - **Resume:** before implementation or resume, the parent reads the full feature-specific Engram observation and actual task file, reconciles current code and evidence, and passes the locator, task IDs, and linked specs; the worker reads the document until `## Log` before edits. Read back both writes: they are not atomic. If Engram is unavailable, keep local progress and report the pending mirror; preserve conflicting versions rather than silently overwriting one.
@@ -102,9 +102,9 @@ ODD adds shared agent guidance, not a new CLI, state engine, or mandatory planni
 | --------- | ----------- | --------------------------------------------------------------------------------- |
 | Gentleman | `gentleman` | Teaching-oriented mentor persona — pushes back on bad practices, explains the why |
 | Neutral   | `neutral`   | Same teacher, same philosophy, no regional language — warm and professional       |
-| Custom    | `custom`    | Keep your existing persona/config unmanaged — gentle-ai does not inject a persona |
+| Custom    | `custom`    | Keep your existing persona/config unmanaged — lsh does not inject a persona |
 
-`custom` is a compatibility/ownership choice, not a persona editor. Use it when you already have your own persona instructions and want gentle-ai to leave them alone.
+`custom` is a compatibility/ownership choice, not a persona editor. Use it when you already have your own persona instructions and want lsh to leave them alone.
 
 ---
 
@@ -113,7 +113,7 @@ ODD adds shared agent guidance, not a new CLI, state engine, or mandatory planni
 Just run it — the Bubbletea TUI guides you through agent selection, components, skills, presets, and managed uninstall flows:
 
 ```bash
-gentle-ai
+lsh
 ```
 
 Automatic update checks at TUI startup have a six-hour cooldown. A skipped or failed check does not label `Upgrade tools` as `(up to date)`; that label requires a completed successful check. Opening `Upgrade tools` or `Upgrade + Sync` after a skipped or failed check fetches fresh version information without waiting for the cooldown. If you enter either screen while the startup check is still pending, a skipped or failed result triggers one fresh check; a failure of that forced check does not start another automatic retry. Release advisories are fetched independently and do not determine update availability.
@@ -124,20 +124,20 @@ The uninstall flow is also available from the TUI menu. It lets you:
 - select which managed components to remove (for example `persona` or `permissions`)
 - confirm the exact uninstall scope before applying changes
 
-Before any managed file is modified, `gentle-ai` creates a backup snapshot so the configuration can be restored later if needed.
+Before any managed file is modified, `lsh` creates a backup snapshot so the configuration can be restored later if needed.
 
 ### Receipt-Driven Development during installation
 
 The installer always enables Receipt-Driven Development (RDD) globally and does not offer a choice; the final confirmation shows **RDD ON**. RDD records bounded, independent review evidence for a frozen change candidate and supports a bounded correction process. It can add review time and model cost.
 
-Gentle AI saves global ON only after installation succeeds; an interrupted or failed installation leaves the global setting unchanged. Existing clone-local overrides remain unchanged, so a clone's effective mode can differ from the global setting. To turn RDD off, use the **Receipt-Driven Development** entry in the welcome menu or `gentle-ai review mode disable --scope global`. RDD evidence does not authorize commits, pushes, pull requests, or releases; ordinary repository policy still governs delivery.
+lsh saves global ON only after installation succeeds; an interrupted or failed installation leaves the global setting unchanged. Existing clone-local overrides remain unchanged, so a clone's effective mode can differ from the global setting. To turn RDD off, use the **Receipt-Driven Development** entry in the welcome menu or `lsh review mode disable --scope global`. RDD evidence does not authorize commits, pushes, pull requests, or releases; ordinary repository policy still governs delivery.
 
 ### Disable TUI spinner animation
 
-Set `GENTLE_AI_NO_ANIMATION=1` to keep TUI spinner frames static:
+Set `LSH_NO_ANIMATION=1` to keep TUI spinner frames static:
 
 ```bash
-GENTLE_AI_NO_ANIMATION=1 gentle-ai
+LSH_NO_ANIMATION=1 lsh
 ```
 
 This disables only spinner animation; install, update, sync, and uninstall operations continue normally. Unset the variable, or use any value other than `1`, to keep the default animation behavior.
@@ -148,20 +148,20 @@ This disables only spinner animation; install, update, sync, and uninstall opera
 
 ### install
 
-First-time setup — detects your tools, configures agents, injects all components. When installing a single agent with `--agent X`, gentle-ai **merges** the new agent into the existing `installed_agents` list in `state.json` and **preserves** any existing `model_assignments` — it does not overwrite the full state.
+First-time setup — detects your tools, configures agents, injects all components. When installing a single agent with `--agent X`, lsh **merges** the new agent into the existing `installed_agents` list in `state.json` and **preserves** any existing `model_assignments` — it does not overwrite the full state.
 
 ```bash
 # Full setup: Claude Code, neutral persona, every component, codegraph
-gentle-ai install
+lsh install
 
 # Pick specific components and skills
-gentle-ai install \
+lsh install \
   --agent claude-code \
   --component engram,skills,persona,permissions \
   --skill go-testing,skill-creator,work-unit-commits
 
 # Dry-run first (preview plan without applying changes)
-gentle-ai install --dry-run
+lsh install --dry-run
 ```
 
 ### skill-registry refresh
@@ -169,9 +169,9 @@ gentle-ai install --dry-run
 Refresh the project-local skill registry used by orchestrators before they delegate work:
 
 ```bash
-gentle-ai skill-registry refresh
-gentle-ai skill-registry refresh --force
-gentle-ai skill-registry refresh --cwd /path/to/project --quiet
+lsh skill-registry refresh
+lsh skill-registry refresh --force
+lsh skill-registry refresh --cwd /path/to/project --quiet
 ```
 
 The command scans project skills first (`skills/`, `.claude/skills/`, and other supported workspace roots), then the global Claude Code skill directory. Project-local skills win over same-name global skills; `list` shows the same disk winners without writing.
@@ -188,7 +188,7 @@ See [Skill Registry](skill-registry.md) for the full index-first flow and diagra
 
 ### sync
 
-Refresh managed assets to the current version. Run it after replacing or upgrading the `gentle-ai` binary, including after `git pull && go build`. It does NOT reinstall binaries (engram) — only updates managed prompts, skills, MCP configs, and agent guidance.
+Refresh managed assets to the current version. Run it after replacing or upgrading the `lsh` binary, including after `git pull && go build`. It does NOT reinstall binaries (engram) — only updates managed prompts, skills, MCP configs, and agent guidance.
 
 A state that still lists the retired `gga` component makes sync (and install) remove the GGA files leash managed once, then drop `gga` from the state; see [Retired GGA](components.md#retired-gga). The retired `context7` component works the same way for its `~/.claude.json` entry; see [Retired Context7](components.md#retired-context7).
 
@@ -196,85 +196,85 @@ When no managed files change but manual actions remain, sync reports `No managed
 
 Managed reviewer and runtime assets are version-bound to the binary. Until sync succeeds, review lifecycle operations fail closed when managed writer provenance is missing or mismatched.
 
-> **Important:** `gentle-ai sync` updates the agents recorded as installed by Gentle AI™, not every AI agent config directory on your machine.
+> **Important:** `lsh sync` updates the agents recorded as installed by lsh™, not every AI agent config directory on your machine.
 >
-> Gentle AI stores your selected install targets in `~/.gentle-ai/state.json`. Future `sync` runs use that stored selection so Gentle AI does not accidentally write into tools you did not choose to manage. If you rerun install and select only one agent, that new selection becomes the default sync scope.
+> lsh stores your selected install targets in `~/.lsh/state.json`. Future `sync` runs use that stored selection so lsh does not accidentally write into tools you did not choose to manage. If you rerun install and select only one agent, that new selection becomes the default sync scope.
 >
-> Before syncing, you can preview the active scope with `gentle-ai sync --dry-run`. If you want to sync agents outside the stored selection, pass them explicitly with `--agent`.
+> Before syncing, you can preview the active scope with `lsh sync --dry-run`. If you want to sync agents outside the stored selection, pass them explicitly with `--agent`.
 
 ```bash
 # Preview which agents sync will update
-gentle-ai sync --dry-run
+lsh sync --dry-run
 
-# Sync the agents currently registered in ~/.gentle-ai/state.json
-gentle-ai sync
+# Sync the agents currently registered in ~/.lsh/state.json
+lsh sync
 
 # Sync a specific agent only
-gentle-ai sync --agent claude-code
+lsh sync --agent claude-code
 ```
 
 Sync is safe and idempotent — running it twice produces no changes the second time. When files change, the summary reports the changed file count and lists the changed file paths.
 
 `sync` refreshes the managed component set for the selected agents. It does not support `--component`; use `--include-permissions` for the opt-in component that is excluded from the default sync scope.
 
-After upgrading the binary, `gentle-ai sync --dry-run` previews the selected targets; `gentle-ai sync` refreshes their primary remote-authorization guidance. To select the managed client explicitly, use `gentle-ai sync --agent claude-code`. This behavioral section is delivered with unconditional routing guidance, without requiring persona or `--include-permissions`. It requires explicit destination, operation, and credential/session authorization before remote work or ambient access discovery/reuse.
+After upgrading the binary, `lsh sync --dry-run` previews the selected targets; `lsh sync` refreshes their primary remote-authorization guidance. To select the managed client explicitly, use `lsh sync --agent claude-code`. This behavioral section is delivered with unconditional routing guidance, without requiring persona or `--include-permissions`. It requires explicit destination, operation, and credential/session authorization before remote work or ambient access discovery/reuse.
 
 This update covers the primary instruction carrier only; executor roles require separate behavioral coverage. Existing automation modes and remembered approvals may suppress runtime prompts. The guidance is not a sandbox or a fresh-human-per-execution guarantee. Shared settings merging and historical profile cleanup (compatibility for existing user configurations) preserve existing permission-rule order.
 
 ### uninstall
 
-Remove only the `gentle-ai` managed configuration from one or more agents. This does not uninstall external packages or binaries — it removes managed prompt sections, MCP entries, skills/config fragments, and other managed files, then updates `state.json` accordingly.
+Remove only the `lsh` managed configuration from one or more agents. This does not uninstall external packages or binaries — it removes managed prompt sections, MCP entries, skills/config fragments, and other managed files, then updates `state.json` accordingly.
 
-Before any change is applied, `gentle-ai` creates a backup snapshot of the affected files.
+Before any change is applied, `lsh` creates a backup snapshot of the affected files.
 
 ```bash
 # Partial uninstall for specific agents
-gentle-ai uninstall \
+lsh uninstall \
   --agent claude-code
 
 # Partial uninstall for specific components only
-gentle-ai uninstall \
+lsh uninstall \
   --agent claude-code \
   --component persona,permissions
 
 # Complete uninstall of managed config from all supported agents
-gentle-ai uninstall --all
+lsh uninstall --all
 
 # Skip confirmation prompt
-gentle-ai uninstall --agent claude-code --component skills --yes
+lsh uninstall --agent claude-code --component skills --yes
 ```
 
-If no `--component` flag is provided for a partial uninstall, `gentle-ai` removes all managed uninstallable components for the selected agent set.
+If no `--component` flag is provided for a partial uninstall, `lsh` removes all managed uninstallable components for the selected agent set.
 
-A complete Claude Code uninstall retires the optional orchestrator modules pilot. It keeps module files Gentle AI does not own; component-only uninstall preserves the module layout. See [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-pilot).
+A complete Claude Code uninstall retires the optional orchestrator modules pilot. It keeps module files lsh does not own; component-only uninstall preserves the module layout. See [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-pilot).
 
 ### update / upgrade
 
-Check for and install new versions of the managed tools (`engram`). `gentle-ai` itself is never downloaded or installed by these commands: update it with `git pull && go build -o gentle-ai ./cmd/gentle-ai`. The pre-upgrade backup snapshot covers only the agents recorded in `state.InstalledAgents` (`~/.gentle-ai/state.json`) — not every agent config directory that exists on your machine.
+Check for and install new versions of the managed tools (`engram`). `lsh` itself is never downloaded or installed by these commands: update it with `git pull && go build -o lsh ./cmd/lsh`. The pre-upgrade backup snapshot covers only the agents recorded in `state.InstalledAgents` (`~/.lsh/state.json`) — not every agent config directory that exists on your machine.
 
 ```bash
 # Check if newer versions of engram are available
-gentle-ai update
+lsh update
 
 # Upgrade engram
-gentle-ai upgrade
+lsh upgrade
 ```
 
 A failed check for one tool does not block results or upgrades for the other managed tools. Both commands show failed checks as `[!!]` and keep the partial-check warning visible; `upgrade` only attempts tools with a confirmed available update. When `update` shows an unknown version as `[??]`, the summary says the update state could not be determined instead of claiming everything is up to date.
 
 Partial checks return exit code `0` when the remaining work succeeds. If every tool check fails, or an attempted upgrade fails, the command returns a non-zero exit code. `upgrade --dry-run` follows the same check policy without executing upgrades.
 
-After any upgrade or manual binary replacement, run `gentle-ai sync` to refresh all managed assets to the new version's content.
+After any upgrade or manual binary replacement, run `lsh sync` to refresh all managed assets to the new version's content.
 
-If GitHub rate-limits update checks, export `GITHUB_TOKEN` or `GH_TOKEN` before running `gentle-ai update`/`upgrade`.
+If GitHub rate-limits update checks, export `GITHUB_TOKEN` or `GH_TOKEN` before running `lsh update`/`upgrade`.
 
-`upgrade` installs engram from the GitHub release (checksum-verified). It never runs `brew`: if a tool resolves to a Homebrew-managed binary, the upgrade is skipped with a warning containing `brew uninstall <tool>`; run that yourself and then `gentle-ai install`.
+`upgrade` installs engram from the GitHub release (checksum-verified). It never runs `brew`: if a tool resolves to a Homebrew-managed binary, the upgrade is skipped with a warning containing `brew uninstall <tool>`; run that yourself and then `lsh install`.
 
-`gentle-ai` has no self-update: `update` and `upgrade` print `git pull && go build -o gentle-ai ./cmd/gentle-ai` as the way to update it.
+`lsh` has no self-update: `update` and `upgrade` print `git pull && go build -o lsh ./cmd/lsh` as the way to update it.
 
 ### model assignment
 
-The TUI **Configure Models** screen lets you assign models to supported agents, including Judgment Day roles (`jd-judge-a`, `jd-judge-b`, `jd-fix-agent`). Configure the available slots for your selected agent.
+The TUI **Configure Models** screen lets you assign models to supported agents, including Judgment Day roles (`lsh-judge-a`, `lsh-judge-b`, `lsh-fix`). Configure the available slots for your selected agent.
 
 For Claude Code there are no presets: the picker lists every role (ODD Explorer/Worker/Verify, JD Judge A/B and Fix Agent, and the six RDD roles) with its current model and effort, and Confirm saves all of them. The built-in defaults use `medium` effort for every role: Opus for ODD Verify, JD Judge A, RDD Risk, Refuter, and Validator; Haiku for ODD Explorer; Sonnet for the rest. The effort picker offers `default`, `low`, `medium`, `high`, `xhigh`, and `max` for every model (Fable, Opus, Sonnet, and Haiku). An explicit effort is passed to the in-process reviewer with `--effort` and written to generated agent frontmatter; `default` inherits the runtime default.
 
@@ -283,7 +283,7 @@ For Claude Code there are no presets: the picker lists every role (ODD Explorer/
 Read-only ecosystem health diagnostics — no changes made to your configuration:
 
 ```bash
-gentle-ai doctor
+lsh doctor
 ```
 
 Checks performed:
@@ -291,21 +291,21 @@ Checks performed:
 | Check | What it verifies |
 |-------|-----------------|
 | Tool binaries | Required tools present on `PATH` and successfully run a non-interactive version probe within five seconds (`--version`, or `version` for Engram); probe failures warn instead of reporting a healthy tool. Probe process trees are terminated before the check returns, including on timeout or cancellation. Shadow detection (wrong binary resolves first). |
-| `state.json` validity | Parses `~/.gentle-ai/state.json`, reports schema/corruption issues, and checks installed agents' managed config directories using the same adapters as install/sync. Missing directories suggest sync; unrecognized agent IDs warn and require state inspection. |
+| `state.json` validity | Parses `~/.lsh/state.json`, reports schema/corruption issues, and checks installed agents' managed config directories using the same adapters as install/sync. Missing directories suggest sync; unrecognized agent IDs warn and require state inspection. |
 | Installed asset version | Compares the recorded installation version with the running binary; on a mismatch, recommends `sync` using that binary's absolute path and flags a different copy resolved through `PATH` |
 | Engram MCP reachability | Confirms the Engram MCP server responds |
 | Disk space | Warns when available space is critically low |
 
 Each check reports **pass**, **warn**, or **fail** with an optional remedy hint. Run `doctor` first when troubleshooting an unexpected install or sync result.
 
-For an asset-version warning, use the exact executable path printed by `doctor`, not a bare `gentle-ai sync` that could select another installation. Paths requiring quoting use POSIX single quotes. If the invoked absolute path cannot be determined, `doctor` asks you to supply that path rather than suggesting a potentially different build. Sync refreshes assets for the selected build; it does not make different builds' asset versions agree.
+For an asset-version warning, use the exact executable path printed by `doctor`, not a bare `lsh sync` that could select another installation. Paths requiring quoting use POSIX single quotes. If the invoked absolute path cannot be determined, `doctor` asks you to supply that path rather than suggesting a potentially different build. Sync refreshes assets for the selected build; it does not make different builds' asset versions agree.
 
 ### version
 
 ```bash
-gentle-ai version
-gentle-ai --version
-gentle-ai -v
+lsh version
+lsh --version
+lsh -v
 ```
 
 ### Other commands
@@ -327,9 +327,9 @@ gentle-ai -v
 | `--agent`, `--agents`         | Agents to configure (comma-separated)                                                                             |
 | `--component`, `--components` | Components to install (comma-separated)                                                                           |
 | `--skill`, `--skills`         | Skills to install (comma-separated)                                                                               |
-| `--scope`                     | Install scope for agent-scoped files: `global` (default, writes to each selected agent's global config directory) or `workspace` (writes to the current project root). Also settable via `GENTLE_AI_INSTALL_SCOPE` env var for CI/non-interactive use. |
-| `--channel`                   | Release channel: `stable` (default), `beta`, or `nightly` (alias for `beta`). Also settable via `GENTLE_AI_CHANNEL`. |
-| `--claude-orchestrator-modules` | Global Claude Code only: install the orchestrator as an always-loaded core plus on-demand modules in `~/.claude/gentle-ai/orchestrator/`. Off by default; rejected with `--scope workspace` or without `claude-code` in the selection. Sync, uninstall and restore limits: [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-pilot). |
+| `--scope`                     | Install scope for agent-scoped files: `global` (default, writes to each selected agent's global config directory) or `workspace` (writes to the current project root). Also settable via `LSH_INSTALL_SCOPE` env var for CI/non-interactive use. |
+| `--channel`                   | Release channel: `stable` (default), `beta`, or `nightly` (alias for `beta`). Also settable via `LSH_CHANNEL`. |
+| `--claude-orchestrator-modules` | Global Claude Code only: install the orchestrator as an always-loaded core plus on-demand modules in `~/.claude/lsh/orchestrator/`. Off by default; rejected with `--scope workspace` or without `claude-code` in the selection. Sync, uninstall and restore limits: [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-pilot). |
 | `--dry-run`                   | Preview the install plan without applying changes                                                                 |
 | `--force-community-tools`     | Force community tools (currently CodeGraph) to reinstall at `@latest` and re-run the reconcile, even when the installed CLI is current. Nothing is uninstalled first. Requires CodeGraph in the selection. |
 
@@ -339,8 +339,8 @@ A caller that keeps everything in its own folder sets these variables. Each one 
 
 | Variable | What moves | Path rule |
 | --- | --- | --- |
-| `GENTLE_AI_HOME` | Gentle AI's own state | Replaces `~/.gentle-ai`: `state.json` (and its lock), `managed-assets.manifest.json`, `managed-assets.journal`, `backups/`. Install, sync, restore and backup deletion all use it. |
-| `GENTLE_AI_ENGRAM_BIN` | The Engram binary | An existing executable file. Install runs `<file> version` before writing anything, then uses that file for `engram setup` and agent configuration: no download, no `go install`, no PATH or registry change. While it is set, dependency detection runs no `git`, `curl`, `node`, `npm` or `go` command and no `npm config get prefix`, because those probes only feed warnings and Engram acquisition. |
+| `LSH_HOME` | lsh's own state | Replaces `~/.lsh`: `state.json` (and its lock), `managed-assets.manifest.json`, `managed-assets.journal`, `backups/`. Install, sync, restore and backup deletion all use it. |
+| `LSH_ENGRAM_BIN` | The Engram binary | An existing executable file. Install runs `<file> version` before writing anything, then uses that file for `engram setup` and agent configuration: no download, no `go install`, no PATH or registry change. While it is set, dependency detection runs no `git`, `curl`, `node`, `npm` or `go` command and no `npm config get prefix`, because those probes only feed warnings and Engram acquisition. |
 
 Engram's memory data (`~/.engram`) is not moved.
 
@@ -351,7 +351,7 @@ Engram's memory data (`~/.engram`) is not moved.
 | `--agent`, `--agents`    | Agents to sync (defaults to all installed agents)                                                    |
 | `--skill`, `--skills`    | Skills to sync (comma-separated; defaults to selected preset skills)                                  |
 | `--include-permissions`  | Include permissions sync (opt-in)                                                                    |
-| `--scope`                | `global` (default) or `workspace`; `workspace` refreshes only workspace-scoped files. Also settable via `GENTLE_AI_INSTALL_SCOPE`. |
+| `--scope`                | `global` (default) or `workspace`; `workspace` refreshes only workspace-scoped files. Also settable via `LSH_INSTALL_SCOPE`. |
 | `--dry-run`              | Preview the sync plan without applying changes                                                       |
 
 `--strict-tdd` was retired in v4.0.0: ODD uses applicable test-first development by default, and sync rejects the flag.
@@ -375,24 +375,24 @@ For both flags, the first value set wins: the CLI flag, then a non-empty env var
 
 ```bash
 # First time: install everything
-git clone https://github.com/carsimax/leash.git && cd leash && go build -o gentle-ai ./cmd/gentle-ai
-gentle-ai install
+git clone https://github.com/carsimax/leash.git && cd leash && go build -o lsh ./cmd/lsh
+lsh install
 
 # After pulling new changes: rebuild + sync
-git pull && go build -o gentle-ai ./cmd/gentle-ai
-gentle-ai sync
+git pull && go build -o lsh ./cmd/lsh
+lsh sync
 
 # Remove only managed persona config from one agent
-gentle-ai uninstall --agent claude-code --component persona
+lsh uninstall --agent claude-code --component persona
 ```
 
 ---
 
 ## Dependency Management
 
-`gentle-ai` auto-detects prerequisites before installation and provides platform-specific guidance:
+`lsh` auto-detects prerequisites before installation and provides platform-specific guidance:
 
 - **Detected tools**: git, curl, node, npm, go
 - **Version checks**: validates minimum versions where applicable
-- **Install hints**: gentle-ai prints hints only and never installs system dependencies (`xcode-select --install`, nodejs.org, go.dev/dl)
+- **Install hints**: lsh prints hints only and never installs system dependencies (`xcode-select --install`, nodejs.org, go.dev/dl)
 - **Dependency-first approach**: detects what's installed, calculates what's needed, shows the full dependency tree before installing anything, then verifies each dependency after installation

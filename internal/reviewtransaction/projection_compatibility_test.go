@@ -110,7 +110,7 @@ func TestCompactTargetProjectionsCompatible(t *testing.T) {
 }
 
 func TestProjectionCompatibilityGovernancePredicates(t *testing.T) {
-	emptyProof := hashCanonical("gentle-ai.intended-untracked/v1")
+	emptyProof := hashCanonical("lsh.intended-untracked/v1")
 	base := Snapshot{
 		Kind:                   TargetCurrentChanges,
 		Projection:             ProjectionStaged,
@@ -144,7 +144,7 @@ func TestProjectionCompatibilityGovernancePredicates(t *testing.T) {
 }
 
 func TestDiscoveryExactCandidateIgnoresIntendedUntrackedSideBand(t *testing.T) {
-	emptyProof := hashCanonical("gentle-ai.intended-untracked/v1")
+	emptyProof := hashCanonical("lsh.intended-untracked/v1")
 	base := Snapshot{
 		Kind:                   TargetCurrentChanges,
 		Projection:             ProjectionStaged,

@@ -75,9 +75,9 @@ abandoning runnable work or presenting an unverified outcome as final.
 |---------|---------|
 | ODD close, Pi | `internal/components/agentguidance/routing.go` (rendered as the provider contract bundle's `routing/pi.md`) |
 | ODD close, every other runtime | The shared close gate in the same file, rendered into each runtime's routing block |
-| Authorized work continuity (first sentence of the rule) | `internal/assets/skills/_shared/odd-orchestrator-sections.md`, `Orchestrator Identity and Role` |
+| Authorized work continuity (first sentence of the rule) | `internal/assets/skills/_shared/lsh-orchestrator-sections.md`, `Orchestrator Identity and Role` |
 | Native Checking Contract pointer to the close, runtimes with receipt-driven development | The inline section of each `internal/assets/<runtime>/orchestrator.md` |
-| Native Checking Contract pointer to the close, every other runtime | `internal/assets/skills/_shared/odd-orchestrator-sections.md`, `Native Checking Contract (ODD only)` |
+| Native Checking Contract pointer to the close, every other runtime | `internal/assets/skills/_shared/lsh-orchestrator-sections.md`, `Native Checking Contract (ODD only)` |
 | Installed orchestrator carriers, compact variants | Generated from the same sources; never hand-edited copies |
 
 ## Boundaries

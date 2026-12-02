@@ -124,13 +124,13 @@ func TestOwnershipReuseRejectsLedgerWithoutMutation(t *testing.T) {
 		{name: "missing files", body: `{"version":1}`, want: "unsupported ownership ledger version or missing files"},
 		{name: "null files", body: `{"version":1,"files":null}`, want: "unsupported ownership ledger version or missing files"},
 		{name: "unmanaged name", body: `{"version":1,"files":{"notes.md":"` + valid + `"}}`, want: `invalid ownership ledger entry "notes.md"`},
-		{name: "uppercase hash", body: `{"version":1,"files":{"jd-judge-a.md":"` + strings.ToUpper(valid) + `"}}`, want: `invalid ownership ledger entry "jd-judge-a.md"`},
-		{name: "short hash", body: `{"version":1,"files":{"jd-judge-a.md":"` + valid[:63] + `"}}`, want: `invalid ownership ledger entry "jd-judge-a.md"`},
-		{name: "non-hex hash", body: `{"version":1,"files":{"jd-judge-a.md":"` + strings.Repeat("z", 64) + `"}}`, want: `invalid ownership hash for "jd-judge-a.md": encoding/hex: invalid byte: U+007A 'z'`},
+		{name: "uppercase hash", body: `{"version":1,"files":{"lsh-judge-a.md":"` + strings.ToUpper(valid) + `"}}`, want: `invalid ownership ledger entry "lsh-judge-a.md"`},
+		{name: "short hash", body: `{"version":1,"files":{"lsh-judge-a.md":"` + valid[:63] + `"}}`, want: `invalid ownership ledger entry "lsh-judge-a.md"`},
+		{name: "non-hex hash", body: `{"version":1,"files":{"lsh-judge-a.md":"` + strings.Repeat("z", 64) + `"}}`, want: `invalid ownership hash for "lsh-judge-a.md": encoding/hex: invalid byte: U+007A 'z'`},
 		{name: "version string", body: `{"version":"1","files":{}}`, want: "decode ownership ledger: json: cannot unmarshal string into Go struct field ownershipLedger.version of type int", typeErr: `string int "" 14 ownershipLedger.version`},
 		{name: "version array", body: `{"version":[],"files":{}}`, want: "decode ownership ledger: json: cannot unmarshal array into Go struct field ownershipLedger.version of type int", typeErr: `array int "" 12 ownershipLedger.version`},
 		{name: "files string", body: `{"version":1,"files":"x"}`, want: "decode ownership ledger: json: cannot unmarshal string into Go struct field ownershipLedger.files of type map[string]string", typeErr: `string map[string]string "" 24 ownershipLedger.files`},
-		{name: "hash number", body: `{"version":1,"files":{"jd-judge-a.md":7}}`, want: "decode ownership ledger: json: cannot unmarshal number into Go struct field ownershipLedger.files of type string", typeErr: `number string "" 39 ownershipLedger.files`},
+		{name: "hash number", body: `{"version":1,"files":{"lsh-judge-a.md":7}}`, want: "decode ownership ledger: json: cannot unmarshal number into Go struct field ownershipLedger.files of type string", typeErr: `number string "" 40 ownershipLedger.files`},
 		{name: "root array", body: `[]`, want: "decode ownership ledger: json: cannot unmarshal array into Go value of type reviewassets.ownershipLedger", typeErr: "array " + root + " 1 ."},
 		{name: "root string", body: `"x"`, want: "decode ownership ledger: json: cannot unmarshal string into Go value of type reviewassets.ownershipLedger", typeErr: "string " + root + " 3 ."},
 		{name: "root number", body: `7`, want: "decode ownership ledger: json: cannot unmarshal number into Go value of type reviewassets.ownershipLedger", typeErr: "number " + root + " 1 ."},
@@ -160,7 +160,7 @@ func TestOwnershipReuseRejectsLedgerWithoutMutation(t *testing.T) {
 			home, adapter, dir := claudeOwnershipDir(t)
 			ledger := filepath.Join(dir, reviewassets.OwnershipLedgerFilename)
 			// A user file and a managed-looking agent must both survive.
-			for name, body := range map[string]string{"jd-judge-b.md": "user content\n", "review-risk.md": "managed-looking agent\n"} {
+			for name, body := range map[string]string{"lsh-judge-b.md": "user content\n", "review-risk.md": "managed-looking agent\n"} {
 				if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o640); err != nil {
 					t.Fatal(err)
 				}
@@ -178,7 +178,7 @@ func TestOwnershipReuseRejectsLedgerWithoutMutation(t *testing.T) {
 			before := snapshotTree(t, home)
 			result, err := reviewassets.InstallNativeAgents(home, adapter, reviewassets.InstallOptions{})
 			// Newer Go appends the map key to the field path; normalize so older and newer Go agree.
-			const keyedField = "files.jd-judge-a.md"
+			const keyedField = "files.lsh-judge-a.md"
 			if err == nil || strings.ReplaceAll(err.Error(), keyedField, "files") != want {
 				t.Fatalf("error = %v, want %q", err, want)
 			}
@@ -198,13 +198,13 @@ func TestOwnershipReuseRejectsLedgerWithoutMutation(t *testing.T) {
 
 func TestOwnershipReuseKeepsCurrentLedgerAcceptance(t *testing.T) {
 	home, adapter, dir := claudeOwnershipDir(t)
-	modified := filepath.Join(dir, "jd-judge-a.md")
+	modified := filepath.Join(dir, "lsh-judge-a.md")
 	if err := os.WriteFile(modified, []byte("user modified\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	stale := sha("an earlier render\n")
 	// Unknown top-level fields stay accepted.
-	body := `{"version":1,"files":{"jd-judge-a.md":"` + stale + `"},"extra":true}`
+	body := `{"version":1,"files":{"lsh-judge-a.md":"` + stale + `"},"extra":true}`
 	ledger := filepath.Join(dir, reviewassets.OwnershipLedgerFilename)
 	if err := os.WriteFile(ledger, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
@@ -217,7 +217,7 @@ func TestOwnershipReuseKeepsCurrentLedgerAcceptance(t *testing.T) {
 		t.Fatalf("user-modified agent not preserved and skipped: %+v %q", result, got)
 	}
 	recorded := readOwnershipLedger(t, ledger).Files
-	if recorded["jd-judge-a.md"] != stale {
+	if recorded["lsh-judge-a.md"] != stale {
 		t.Fatalf("skipped agent lost its recorded hash: %v", recorded)
 	}
 	if data, _ := os.ReadFile(ledger); strings.Contains(string(data), "extra") {

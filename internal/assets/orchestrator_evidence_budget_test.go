@@ -7,7 +7,7 @@ import (
 
 // This proves shipped policy text, not live model compliance or context telemetry.
 func TestOrchestratorsCarryEvidenceBudget(t *testing.T) {
-	paths := append(allODDOrchestratorAssetPaths(t), "skills/_shared/odd-orchestrator-sections.md")
+	paths := append(allODDOrchestratorAssetPaths(t), "skills/_shared/lsh-orchestrator-sections.md")
 	for _, path := range paths {
 		t.Run(path, func(t *testing.T) {
 			content := MustRead(path)

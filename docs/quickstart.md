@@ -5,49 +5,49 @@
 ### macOS
 
 - No package manager is needed. Engram comes from the GitHub release download.
-- `git` available (`xcode-select --install` if missing). When Node.js or Go is missing, `gentle-ai install` prints a hint only (<https://nodejs.org/> or nvm; <https://go.dev/dl/>).
+- `git` available (`xcode-select --install` if missing). When Node.js or Go is missing, `lsh install` prints a hint only (<https://nodejs.org/> or nvm; <https://go.dev/dl/>).
 
 ### Existing Homebrew copy of Engram
 
-Gentle AI never runs `brew`. If `engram` already resolves to a
+lsh never runs `brew`. If `engram` already resolves to a
 Homebrew-managed binary, install and upgrade do not touch it and print a
 warning containing `brew uninstall engram` (naming the affected tool). Run
-that yourself, then rerun `gentle-ai install` to switch to the release download
+that yourself, then rerun `lsh install` to switch to the release download
 (Engram).
 
 ### Requirements
 
 - Git.
 - Go 1.25.10+ (for building from source).
-- Node.js 18+ and npm: `gentle-ai install` checks these as required prerequisites and prints a warning with an install hint if either is missing (npm's hint asks you to install Node.js first) — regardless of which agents/components you select. It does not install them for you, and it does not install Claude Code either: install it yourself. Node.js/npm are strictly required if you select the CodeGraph community tool, which gentle-ai does install via `npm install -g`.
+- Node.js 18+ and npm: `lsh install` checks these as required prerequisites and prints a warning with an install hint if either is missing (npm's hint asks you to install Node.js first) — regardless of which agents/components you select. It does not install them for you, and it does not install Claude Code either: install it yourself. Node.js/npm are strictly required if you select the CodeGraph community tool, which lsh does install via `npm install -g`.
 
 ## Version Policy
 
-`gentle-ai` is built and updated from a local clone; neither `gentle-ai update` nor `gentle-ai upgrade` touches it.
+`lsh` is built and updated from a local clone; neither `lsh update` nor `lsh upgrade` touches it.
 
 ### Install from the clone
 
 ```bash
-git clone https://github.com/carsimax/leash.git && cd leash && go build -o gentle-ai ./cmd/gentle-ai
-gentle-ai version
+git clone https://github.com/carsimax/leash.git && cd leash && go build -o lsh ./cmd/lsh
+lsh version
 ```
 
-To update, run `git pull && go build -o gentle-ai ./cmd/gentle-ai`, then `gentle-ai sync` to refresh the managed assets. `GENTLE_AI_CHANNEL=beta` only affects how `gentle-ai upgrade` installs `engram`.
+To update, run `git pull && go build -o lsh ./cmd/lsh`, then `lsh sync` to refresh the managed assets. `LSH_CHANNEL=beta` only affects how `lsh upgrade` installs `engram`.
 
 ## Run
 
 ```bash
-gentle-ai install --dry-run
+lsh install --dry-run
 ```
 
 Use `--dry-run` first to validate selections and execution plan without applying changes. The dry-run output includes a `Platform decision` line showing the detected OS and support status.
 
-From a source clone, run `go run ./cmd/gentle-ai install` (with or without `--dry-run`) instead.
+From a source clone, run `go run ./cmd/lsh install` (with or without `--dry-run`) instead.
 
 ## First real install
 
 ```bash
-gentle-ai install
+lsh install
 ```
 
 The installer detects your platform automatically; see [Supported Platforms](platforms.md).
@@ -58,16 +58,16 @@ Stable Engram installs and beta plans without Engram do not gain a Go requiremen
 
 After completion, verify that agent configs and selected components were installed to their expected paths.
 
-The agents you select during install become the default scope for future `gentle-ai sync` runs. Gentle AI records that selection in `~/.gentle-ai/state.json` and does not automatically sync every agent config directory that exists on your machine. To check what will be updated after an upgrade, run:
+The agents you select during install become the default scope for future `lsh sync` runs. lsh records that selection in `~/.lsh/state.json` and does not automatically sync every agent config directory that exists on your machine. To check what will be updated after an upgrade, run:
 
 ```bash
-gentle-ai sync --dry-run
+lsh sync --dry-run
 ```
 
 To target the agent explicitly:
 
 ```bash
-gentle-ai sync --agent claude-code
+lsh sync --agent claude-code
 ```
 
 ## Verification outcome
@@ -76,9 +76,9 @@ When checks pass, the installer prints a ready message that names the agent comm
 
 ``You're ready. Run `claude` and start building.``
 
-If something looks wrong after install, run `gentle-ai doctor` for a read-only health check. It verifies tool binaries, `state.json` validity, Engram™ MCP reachability, and disk space — each check reports pass/warn/fail with a remedy hint.
+If something looks wrong after install, run `lsh doctor` for a read-only health check. It verifies tool binaries, `state.json` validity, Engram™ MCP reachability, and disk space — each check reports pass/warn/fail with a remedy hint.
 
-For `state.json` read errors, inspect the file and parent directory; check permissions and ownership when access is denied, and keep the existing state. For invalid JSON, restore a valid backup or repair the content while preserving your installation settings. Re-run `gentle-ai doctor` afterward; it never changes the file or its permissions.
+For `state.json` read errors, inspect the file and parent directory; check permissions and ownership when access is denied, and keep the existing state. For invalid JSON, restore a valid backup or repair the content while preserving your installation settings. Re-run `lsh doctor` afterward; it never changes the file or its permissions.
 
 ## Start working with ODD
 
@@ -86,7 +86,7 @@ Open your agent in the project and describe an outcome, for example: "Add CSV ex
 
 ## Hardening recommendations for users
 
-Gentle AI pins versions and disables postinstall scripts on every npm install it generates. When you install the `permissions` component, a sensitive-paths deny list is applied to Claude Code blocking access to `~/.ssh/*`, `**/*.pem`, `**/*.key`, `**/.env*`, `~/.aws/credentials`, and other credential paths. See [Components](../docs/components.md) for the full list.
+lsh pins versions and disables postinstall scripts on every npm install it generates. When you install the `permissions` component, a sensitive-paths deny list is applied to Claude Code blocking access to `~/.ssh/*`, `**/*.pem`, `**/*.key`, `**/.env*`, `~/.aws/credentials`, and other credential paths. See [Components](../docs/components.md) for the full list.
 
 For broader protection across npm packages you install yourself, set these once on your machine:
 
@@ -101,6 +101,6 @@ Optional wrapper tools for extra defense:
 
 ## Unsupported platforms
 
-gentle-ai supports macOS only. If you run the installer on any other OS, it exits immediately with an error:
+lsh supports macOS only. If you run the installer on any other OS, it exits immediately with an error:
 
 - `unsupported operating system: only macOS is supported (detected <os>)`

@@ -8,10 +8,10 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const ReviewIntegrationStartSchemaV3 = "gentle-ai.review-integration.start/v3"
-const ReviewIntegrationStartSchemaIDV3 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/start.schema.json"
-const ReviewIntegrationStartSchemaV4 = "gentle-ai.review-integration.start/v4"
-const ReviewIntegrationStartSchemaIDV4 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/start-v4.schema.json"
+const ReviewIntegrationStartSchemaV3 = "lsh.review-integration.start/v3"
+const ReviewIntegrationStartSchemaIDV3 = "https://lsh.dev/contracts/review-integration/v2/schemas/start.schema.json"
+const ReviewIntegrationStartSchemaV4 = "lsh.review-integration.start/v4"
+const ReviewIntegrationStartSchemaIDV4 = "https://lsh.dev/contracts/review-integration/v2/schemas/start-v4.schema.json"
 const ReviewIntegrationStartSchema = ReviewIntegrationStartSchemaV4
 const ReviewIntegrationStartSchemaID = ReviewIntegrationStartSchemaIDV4
 

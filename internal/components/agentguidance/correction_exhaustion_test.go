@@ -56,7 +56,7 @@ func TestRenderedGateGivesTheParentTheExhaustedWorkerLoop(t *testing.T) {
 		}
 		for _, mode := range []string{"full delegation", "organic", "Organic", "delegation mode", "relaunch"} {
 			if strings.Contains(bounds, mode) {
-				t.Errorf("%s Correction bounds names %q (no delegation modes in Gentle AI; launch, never relaunch)", name, mode)
+				t.Errorf("%s Correction bounds names %q (no delegation modes in lsh; launch, never relaunch)", name, mode)
 			}
 		}
 	}

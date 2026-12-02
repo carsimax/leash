@@ -145,7 +145,7 @@ func TestReviewHelpListsAbandon(t *testing.T) {
 }
 
 // A simple abandonment keeps the same record keys as before the widened
-// coverage, so older readers decode it (gentle-ai#6207).
+// coverage, so older readers decode it (lsh#6207).
 func TestReviewAbandonSimpleLineageRecordMatchesBaselineKeys(t *testing.T) {
 	reviewEnabledHome(t)
 	repo := initReviewCLIRepo(t)

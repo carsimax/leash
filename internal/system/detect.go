@@ -100,7 +100,7 @@ func resolvePlatformProfile(goos string, tools map[string]ToolStatus) PlatformPr
 
 	switch goos {
 	case "darwin":
-		// macOS has no package manager gentle-ai drives: engram comes from a
+		// macOS has no package manager lsh drives: engram comes from a
 		// release download, and missing system tools get hints only.
 		profile.Supported = true
 		return profile

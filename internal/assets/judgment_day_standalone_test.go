@@ -11,7 +11,7 @@ import (
 // review lifecycle stays the only producer of delivery authority, and a
 // judgment must disclaim that authority instead of impersonating it.
 func TestJudgmentDaySkillStartsWithoutReviewTransaction(t *testing.T) {
-	body := MustRead("skills/judgment-day/SKILL.md")
+	body := MustRead("skills/lsh-judgment/SKILL.md")
 	lower := strings.ToLower(body)
 
 	for _, phrase := range []string{
@@ -27,11 +27,11 @@ func TestJudgmentDaySkillStartsWithoutReviewTransaction(t *testing.T) {
 		"terminal receipt",
 	} {
 		if strings.Contains(lower, phrase) {
-			t.Errorf("skills/judgment-day/SKILL.md routes the tool into delivery-receipt machinery via %q", phrase)
+			t.Errorf("skills/lsh-judgment/SKILL.md routes the tool into delivery-receipt machinery via %q", phrase)
 		}
 	}
 
 	if !strings.Contains(lower, "issues no receipt") {
-		t.Error("skills/judgment-day/SKILL.md must state that a judgment issues no receipt and carries no delivery authority")
+		t.Error("skills/lsh-judgment/SKILL.md must state that a judgment issues no receipt and carries no delivery authority")
 	}
 }

@@ -4,7 +4,7 @@ Critical Engram calls (`mem_search`, `mem_save`, `mem_get_observation`) belong i
 
 ## ODD task naming and recovery
 
-For a substantial authorized feature, the local task document is `odd/tasks/{feature-name}.md` and its project-scoped Engram mirror has topic key `odd/{feature-name}/tasks`. The mirror contains the full document and repository-relative locator, not a summary. Use a stable filename-safe feature name; never overwrite another feature. Both writes must be read back because they are not atomic.
+For a substantial authorized feature, the local task document is `lsh/tasks/{feature-name}.md` and its project-scoped Engram mirror has topic key `lsh/{feature-name}/tasks`. The mirror contains the full document and repository-relative locator, not a summary. Use a stable filename-safe feature name; never overwrite another feature. Both writes must be read back because they are not atomic.
 
 To resume, obtain session context, search the current project and feature for the task topic, retrieve its full observation with `mem_get_observation`, then read the local task file. Reconcile before continuing. Preserve both versions of irreconcilable edits and ask only about the actual conflict. If Engram is unavailable, keep local progress and mark the mirror pending; resynchronize when available. Never treat a stale mirror as authority over observed code or tests.
 

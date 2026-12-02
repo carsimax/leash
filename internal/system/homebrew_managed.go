@@ -8,7 +8,7 @@ import (
 
 // IsHomebrewManagedPath reports whether an executable lives in a Homebrew
 // prefix or Cellar, following symlinks (Homebrew's bin entries link into the
-// Cellar). gentle-ai never runs brew; it only uses this to avoid installing
+// Cellar). lsh never runs brew; it only uses this to avoid installing
 // over a copy Homebrew owns.
 func IsHomebrewManagedPath(path string) bool {
 	if strings.TrimSpace(path) == "" {
@@ -30,9 +30,9 @@ func IsHomebrewManagedPath(path string) bool {
 }
 
 // HomebrewManagedWarning is the warning printed when tools resolve to a
-// Homebrew-managed binary: gentle-ai neither installs over it nor runs brew.
+// Homebrew-managed binary: lsh neither installs over it nor runs brew.
 func HomebrewManagedWarning(tools ...string) string {
 	names := strings.Join(tools, " ")
-	return fmt.Sprintf("%s is managed by Homebrew; gentle-ai will not install over it or run brew. "+
-		"To move to the managed install, run `brew uninstall %s` yourself, then rerun `gentle-ai install`.", names, names)
+	return fmt.Sprintf("%s is managed by Homebrew; lsh will not install over it or run brew. "+
+		"To move to the managed install, run `brew uninstall %s` yourself, then rerun `lsh install`.", names, names)
 }

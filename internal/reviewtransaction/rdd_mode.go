@@ -20,10 +20,10 @@ const (
 	// RDDModeStatusSchema identifies the observable projection of the kill
 	// switch. It reports both sources plus the effective mode; it is never an
 	// authorization and never carries a review outcome.
-	RDDModeStatusSchema = "gentle-ai.rdd-mode-status/v1"
+	RDDModeStatusSchema = "lsh.rdd-mode-status/v1"
 
-	rddModeOverrideSchema   = "gentle-ai.rdd-mode-override/v1"
-	rddModeDigestDomain     = "gentle-ai.rdd-mode-override-digest/v1"
+	rddModeOverrideSchema   = "lsh.rdd-mode-override/v1"
+	rddModeDigestDomain     = "lsh.rdd-mode-override-digest/v1"
 	rddModeDirectory        = "rdd-mode"
 	rddModeLockName         = "LOCK"
 	rddModeGenerationPrefix = "gen-"
@@ -39,7 +39,7 @@ const (
 
 	// rddConsentSchema identifies the one-shot latch recording that the user has
 	// already been asked whether receipt-driven development may run.
-	rddConsentSchema = "gentle-ai.rdd-consent-asked/v1"
+	rddConsentSchema = "lsh.rdd-consent-asked/v1"
 	// rddConsentName never matches the gen-%010d.json generation pattern, so the
 	// override head scan ignores it instead of mistaking it for a generation.
 	rddConsentName = "asked.json"
@@ -49,7 +49,7 @@ var (
 	// ErrRDDDisabled reports that the user kill switch keeps receipt-driven
 	// development off. It is a stop, never a fallback signal.
 	//
-	// refusal:by-design human-authority: a sentinel, not a user-facing message. Callers wrap it with the deciding scope and the exact `gentle-ai review mode enable` invocation; naming a command here would offer to undo a choice only the operator may reverse.
+	// refusal:by-design human-authority: a sentinel, not a user-facing message. Callers wrap it with the deciding scope and the exact `lsh review mode enable` invocation; naming a command here would offer to undo a choice only the operator may reverse.
 	ErrRDDDisabled = errors.New("receipt-driven development is disabled")
 
 	// ErrRDDModeUnknown reports an unrecognised mode value. Callers that ignore
@@ -203,13 +203,13 @@ func rddOperationSubject(operation RDDOperation) string {
 	return string(operation)
 }
 
-// reviewModeEnableForSource names the exact `gentle-ai review mode enable`
+// reviewModeEnableForSource names the exact `lsh review mode enable`
 // commands that turn reviews on. Global enable changes an explicit global OFF;
 // clone enable only clears that clone's OFF override. A clone-local refusal
 // names both because a global OFF may also exist. These are user actions, not
 // automatic mode changes. The default source now permits review.
 func reviewModeEnableForSource(source RDDModeSource) string {
-	const enable = "gentle-ai review mode enable --scope="
+	const enable = "lsh review mode enable --scope="
 	if source == RDDModeSourceCloneLocal {
 		return enable + "global then " + enable + "clone"
 	}
@@ -582,7 +582,7 @@ func cloneLocalRDDModeRoot(ctx context.Context, repo string, create bool) (strin
 }
 
 func cloneLocalRDDModeRootAt(commonDir string, create bool) (string, error) {
-	base := filepath.Join(commonDir, "gentle-ai", rddModeSwitchDirectory, rarAuthorityDirectory, rarAuthorityVersion)
+	base := filepath.Join(commonDir, "lsh", rddModeSwitchDirectory, rarAuthorityDirectory, rarAuthorityVersion)
 	if err := ensureRARSwitchRoot(commonDir, base, create); err != nil {
 		return "", err
 	}
@@ -651,7 +651,7 @@ func cloneLocalRDDModeReadRoot(ctx context.Context, repo string) (string, error)
 // below it is still something the read walk must validate or repair (#3416,
 // #5112).
 func cloneLocalRDDModeLocationExists(commonDir string) bool {
-	_, err := os.Lstat(filepath.Join(commonDir, "gentle-ai", rddModeSwitchDirectory, rarAuthorityDirectory))
+	_, err := os.Lstat(filepath.Join(commonDir, "lsh", rddModeSwitchDirectory, rarAuthorityDirectory))
 	return !errors.Is(err, fs.ErrNotExist)
 }
 

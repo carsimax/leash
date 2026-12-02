@@ -28,8 +28,8 @@ import (
 
 func TestSyncMarkerMigrationRefusesUnsafeSettingsAndRollsBack(t *testing.T) {
 	for _, tc := range []struct{ name, content string }{
-		{"duplicate keys", `{"agent":{"gentle-orchestrator":{"__managed_by":"gentle-ai/sdd"}},"theme":1,"theme":2}`},
-		{"attached comment", `{"agent":{"gentle-orchestrator":{/* keep */"__managed_by":"gentle-ai/sdd"}}}`},
+		{"duplicate keys", `{"agent":{"gentle-orchestrator":{"__managed_by":"lsh/sdd"}},"theme":1,"theme":2}`},
+		{"attached comment", `{"agent":{"gentle-orchestrator":{/* keep */"__managed_by":"lsh/sdd"}}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
@@ -132,7 +132,7 @@ func TestParseSyncFlagsAgentsRepeated(t *testing.T) {
 }
 
 // TestRunSyncRejectsUnsupportedAgent closes install/sync surface audit
-// finding 3: `gentle-ai sync --agent cluade` (a typo) previously printed
+// finding 3: `lsh sync --agent cluade` (a typo) previously printed
 // "All managed assets are already up to date. No files changed." — the user
 // believed they synced, but asAgentIDs silently converted the typo into an
 // AgentID nothing ever matches, so DiscoverAgents-equivalent resolution
@@ -250,7 +250,7 @@ func TestParseSyncFlagsUnknownFlagReturnsError(t *testing.T) {
 // pointer to how to discover the real flags. The fix captures the FlagSet's
 // own canonical usage text (derived from the registered flags themselves,
 // not a hand-written list) instead of discarding it, and names
-// `gentle-ai sync --help`.
+// `lsh sync --help`.
 func TestParseSyncFlagsMistypedFlagNamesTheSupportedFlags(t *testing.T) {
 	_, err := ParseSyncFlags([]string{"-sdd", "single"})
 	if err == nil {
@@ -260,8 +260,8 @@ func TestParseSyncFlagsMistypedFlagNamesTheSupportedFlags(t *testing.T) {
 	if !strings.Contains(msg, "flag provided but not defined: -sdd") {
 		t.Fatalf("error = %q, want it to preserve the original flag package error", msg)
 	}
-	if !strings.Contains(msg, "gentle-ai sync --help") {
-		t.Fatalf("error = %q, want it to point at `gentle-ai sync --help`", msg)
+	if !strings.Contains(msg, "lsh sync --help") {
+		t.Fatalf("error = %q, want it to point at `lsh sync --help`", msg)
 	}
 	if strings.Contains(msg, "-sdd-mode") || strings.Contains(msg, "-sdd-profile-strategy") || strings.Contains(msg, "-profile-phase") {
 		t.Fatalf("usage advertises retired flags: %q", msg)
@@ -271,7 +271,7 @@ func TestParseSyncFlagsMistypedFlagNamesTheSupportedFlags(t *testing.T) {
 	}
 }
 
-// TestParseSyncFlagsHelpFlagRendersUsage proves `gentle-ai sync --help` now
+// TestParseSyncFlagsHelpFlagRendersUsage proves `lsh sync --help` now
 // actually surfaces the supported flags instead of the bare
 // "flag: help requested" text it produced before (the FlagSet's usage output
 // was being discarded via ioDiscard{}).
@@ -289,7 +289,7 @@ func TestParseSyncFlagsHelpFlagRendersUsage(t *testing.T) {
 }
 
 // TestParseSyncFlagsPositionalArgumentNamesTheAgentFlag closes install/sync
-// surface audit finding 5: `gentle-ai sync claude` (a positional agent name
+// surface audit finding 5: `lsh sync claude` (a positional agent name
 // instead of a flag) produced only `unexpected sync argument "claude"` with
 // no pointer to the correct --agent form.
 func TestParseSyncFlagsPositionalArgumentNamesTheAgentFlag(t *testing.T) {
@@ -315,7 +315,7 @@ func TestBuildSyncSelectionDefaultScopeIncludesManagedComponents(t *testing.T) {
 	sel := BuildSyncSelection(flags, agents)
 
 	// Default sync includes managed ODD dependencies, not the legacy SDD component.
-	// Persona is included because the content between <!-- gentle-ai:persona -->
+	// Persona is included because the content between <!-- lsh:persona -->
 	// markers is harness-managed; sync must propagate embedded-asset changes to
 	// users who already have a persona installed. Content outside the markers
 	// is preserved by InjectMarkdownSection.
@@ -486,7 +486,7 @@ func TestComponentSyncStepSkipsEngramBinaryInstall(t *testing.T) {
 // threads the detected engram binary version into engram.InjectOptions.Version
 // (internal/cli/run.go), so a verified Claude Code install renders the SLIM
 // engram-protocol CLAUDE.md section. The sync path built InjectOptions WITHOUT
-// Version, so every `gentle-ai sync` silently re-inflated the slim section
+// Version, so every `lsh sync` silently re-inflated the slim section
 // back to the full (~6.7 KB) one. Sync must detect the version identically
 // (resolveEngramVersion) and keep the installed slim section byte-identical.
 func TestComponentSyncStepPreservesSlimEngramProtocol(t *testing.T) {
@@ -603,7 +603,7 @@ func TestComponentSyncStepRunsPersonaInjectForSync(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile AGENTS.md: %v", err)
 	}
-	if !strings.Contains(string(body), "<!-- gentle-ai:persona -->") {
+	if !strings.Contains(string(body), "<!-- lsh:persona -->") {
 		t.Errorf("AGENTS.md missing persona open marker after sync; got:\n%s", string(body))
 	}
 
@@ -650,15 +650,15 @@ func TestRunSyncRefreshesPersistedSelection(t *testing.T) {
 	// persisted, so a first sync of a purely visual selection still delivers it
 	// (issue #1794).
 	wantFiles := []string{
-		filepath.Join(home, ".claude", "agents", "jd-fix-agent.md"),
-		filepath.Join(home, ".claude", "agents", "jd-judge-a.md"),
-		filepath.Join(home, ".claude", "agents", "jd-judge-b.md"),
+		filepath.Join(home, ".claude", "agents", "lsh-fix.md"),
+		filepath.Join(home, ".claude", "agents", "lsh-judge-a.md"),
+		filepath.Join(home, ".claude", "agents", "lsh-judge-b.md"),
 		filepath.Join(home, ".claude", "agents", "review-readability.md"),
 		filepath.Join(home, ".claude", "agents", "review-refuter.md"),
 		filepath.Join(home, ".claude", "agents", "review-reliability.md"),
 		filepath.Join(home, ".claude", "agents", "review-resilience.md"),
 		filepath.Join(home, ".claude", "agents", "review-risk.md"),
-		filepath.Join(home, ".claude", "agents", ".gentle-ai-native-agent-ownership.json"),
+		filepath.Join(home, ".claude", "agents", ".lsh-native-agent-ownership.json"),
 		filepath.Join(home, ".claude", "settings.json"),
 		filepath.Join(home, ".claude", "CLAUDE.md"),
 	}
@@ -754,7 +754,7 @@ func TestRunSyncRollbackRestoresClaudeEngramMigrationSource(t *testing.T) {
 			}
 		}
 	}
-	backups, err := os.ReadDir(filepath.Join(home, ".gentle-ai", "backups"))
+	backups, err := os.ReadDir(filepath.Join(home, ".lsh", "backups"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -799,9 +799,9 @@ func TestCodeGraphGuidanceSyncStepRefreshesOldMarkerWhenConfigured(t *testing.T)
 	mustWriteFile(t, settingsPath, []byte(`{}`))
 	mustWriteFile(t, agentsPath, []byte(strings.Join([]string{
 		"custom notes",
-		"<!-- gentle-ai:codegraph-guidance -->",
+		"<!-- lsh:codegraph-guidance -->",
 		"stale CodeGraph lifecycle guidance",
-		"<!-- /gentle-ai:codegraph-guidance -->",
+		"<!-- /lsh:codegraph-guidance -->",
 	}, "\n")))
 
 	restoreLookPath := cmdLookPath
@@ -835,7 +835,7 @@ func TestCodeGraphGuidanceSyncStepRefreshesOldMarkerWhenConfigured(t *testing.T)
 	if strings.Contains(text, "stale CodeGraph lifecycle guidance") {
 		t.Fatalf("stale guidance was not refreshed:\n%s", text)
 	}
-	if !strings.Contains(text, "immediately run `gentle-ai codegraph init --cwd <project-root>`") || !strings.Contains(text, "custom notes") {
+	if !strings.Contains(text, "immediately run `lsh codegraph init --cwd <project-root>`") || !strings.Contains(text, "custom notes") {
 		t.Fatalf("latest guidance/user content missing after sync refresh:\n%s", text)
 	}
 	if !reflect.DeepEqual(changed, []string{agentsPath}) {
@@ -848,7 +848,7 @@ func TestCodeGraphGuidanceSyncStepRollbackRestoresSuccessfulReconcile(t *testing
 	settingsPath := filepath.Join(home, ".claude", "settings.json")
 	agentsPath := filepath.Join(home, ".claude", "CLAUDE.md")
 	mustWriteFile(t, settingsPath, []byte(`{}`))
-	mustWriteFile(t, agentsPath, []byte("<!-- gentle-ai:codegraph-guidance -->\nstale\n<!-- /gentle-ai:codegraph-guidance -->\n"))
+	mustWriteFile(t, agentsPath, []byte("<!-- lsh:codegraph-guidance -->\nstale\n<!-- /lsh:codegraph-guidance -->\n"))
 
 	restoreLookPath := cmdLookPath
 	t.Cleanup(func() { cmdLookPath = restoreLookPath })
@@ -992,7 +992,7 @@ func TestCodeGraphGuidanceSyncStepRemovesLegacySkipBlockWhenConfigured(t *testin
 			t.Fatalf("legacy CodeGraph guidance %q was not removed during sync:\n%s", stale, text)
 		}
 	}
-	if !strings.Contains(text, "immediately run `gentle-ai codegraph init --cwd <project-root>`") || !strings.Contains(text, "custom notes") {
+	if !strings.Contains(text, "immediately run `lsh codegraph init --cwd <project-root>`") || !strings.Contains(text, "custom notes") {
 		t.Fatalf("latest guidance/user content missing after sync cleanup:\n%s", text)
 	}
 	if !reflect.DeepEqual(changed, []string{agentsPath}) {
@@ -1029,7 +1029,7 @@ func TestCodeGraphGuidanceSyncStepCleansLegacyBlockWithoutCodeGraphCLI(t *testin
 		t.Fatalf("ReadFile(%q) error = %v", agentsPath, err)
 	}
 	text := string(body)
-	for _, stale := range []string{"<!-- CODEGRAPH_START -->", "<!-- CODEGRAPH_END -->", "old CodeGraph instructions", "<!-- gentle-ai:codegraph-guidance -->"} {
+	for _, stale := range []string{"<!-- CODEGRAPH_START -->", "<!-- CODEGRAPH_END -->", "old CodeGraph instructions", "<!-- lsh:codegraph-guidance -->"} {
 		if strings.Contains(text, stale) {
 			t.Fatalf("unexpected CodeGraph content %q after legacy-only cleanup:\n%s", stale, text)
 		}
@@ -1071,7 +1071,7 @@ func TestCodeGraphGuidanceSyncStepDoesNotInjectWhenNotConfigured(t *testing.T) {
 func TestSyncRuntimeAddsCodeGraphStepsOnlyWhenSelected(t *testing.T) {
 	home := t.TempDir()
 	mustWriteFile(t, filepath.Join(home, ".claude", "settings.json"), []byte(`{}`))
-	mustWriteFile(t, filepath.Join(home, ".claude", "CLAUDE.md"), []byte("<!-- gentle-ai:codegraph-guidance -->\nold\n<!-- /gentle-ai:codegraph-guidance -->\n"))
+	mustWriteFile(t, filepath.Join(home, ".claude", "CLAUDE.md"), []byte("<!-- lsh:codegraph-guidance -->\nold\n<!-- /lsh:codegraph-guidance -->\n"))
 
 	restoreLookPath := cmdLookPath
 	t.Cleanup(func() { cmdLookPath = restoreLookPath })
@@ -1119,7 +1119,7 @@ func TestSyncRuntimeAddsCodeGraphStepsOnlyWhenSelected(t *testing.T) {
 func TestRestorePersistedCommunityToolsRequiresInstallerSelection(t *testing.T) {
 	home := t.TempDir()
 	mustWriteFile(t, filepath.Join(home, ".claude", "settings.json"), []byte(`{}`))
-	mustWriteFile(t, filepath.Join(home, ".claude", "CLAUDE.md"), []byte("<!-- gentle-ai:codegraph-guidance -->\nmanaged\n<!-- /gentle-ai:codegraph-guidance -->\n"))
+	mustWriteFile(t, filepath.Join(home, ".claude", "CLAUDE.md"), []byte("<!-- lsh:codegraph-guidance -->\nmanaged\n<!-- /lsh:codegraph-guidance -->\n"))
 
 	tests := []struct {
 		name      string
@@ -1162,7 +1162,7 @@ func TestRunSyncMigratesLegacyManagedCodeGraphSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustWriteFile(t, filepath.Join(home, ".claude", "settings.json"), []byte(`{"mcp":{"codegraph":{"type":"local","command":["codegraph","serve","--mcp"],"enabled":true}}}`))
-	mustWriteFile(t, filepath.Join(home, ".claude", "CLAUDE.md"), []byte("<!-- gentle-ai:codegraph-guidance -->\nmanaged\n<!-- /gentle-ai:codegraph-guidance -->\n"))
+	mustWriteFile(t, filepath.Join(home, ".claude", "CLAUDE.md"), []byte("<!-- lsh:codegraph-guidance -->\nmanaged\n<!-- /lsh:codegraph-guidance -->\n"))
 
 	restoreLookPath := cmdLookPath
 	t.Cleanup(func() { cmdLookPath = restoreLookPath })
@@ -1471,7 +1471,7 @@ func TestNativeReviewSyncPipelineRollbackRestoresLedgerAndAgent(t *testing.T) {
 	}
 	dir := adapter.SubAgentsDir(home)
 	ledger := filepath.Join(dir, reviewassets.OwnershipLedgerFilename)
-	path := filepath.Join(dir, "jd-judge-a.md")
+	path := filepath.Join(dir, "lsh-judge-a.md")
 	ledgerBefore, err := os.ReadFile(ledger)
 	if err != nil {
 		t.Fatal(err)
@@ -1517,7 +1517,7 @@ func TestNativeReviewSyncPreservesUnknownAndSnapshotsLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}
-	path := filepath.Join(adapter.SubAgentsDir(home), "jd-judge-a.md")
+	path := filepath.Join(adapter.SubAgentsDir(home), "lsh-judge-a.md")
 	ledger := filepath.Join(adapter.SubAgentsDir(home), reviewassets.OwnershipLedgerFilename)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
@@ -1641,7 +1641,7 @@ func TestRenderSyncReportIncludesManagedActions(t *testing.T) {
 
 // TestRunSyncExcludesUnmanagedLookalikeFile verifies the spec scenario:
 // "User modified an unmanaged file that resembles a managed target —
-// gentle-ai sync excludes it from the plan and does not adopt it."
+// lsh sync excludes it from the plan and does not adopt it."
 //
 // We create a file with the same NAME as a managed target but in a directory
 // that is NOT part of the managed inventory (simulating an unmanaged lookalike).
@@ -1657,7 +1657,7 @@ func TestRunSyncExcludesUnmanagedLookalikeFile(t *testing.T) {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
 	lookalikePath := filepath.Join(lookalikeDir, "AGENTS.md")
-	const lookalikeContent = "# My project AGENTS.md — NOT managed by gentle-ai"
+	const lookalikeContent = "# My project AGENTS.md — NOT managed by lsh"
 	if err := os.WriteFile(lookalikePath, []byte(lookalikeContent), 0o644); err != nil {
 		t.Fatalf("WriteFile() lookalike error = %v", err)
 	}
@@ -2156,7 +2156,7 @@ func TestParseSyncFlagsProfilePhaseAssignment(t *testing.T) {
 }
 
 func TestParseSyncFlagsProfilePhaseJDAssignments(t *testing.T) {
-	_, err := ParseSyncFlags([]string{"--profile-phase", "review:jd-judge-a:anthropic/claude-opus-4-5"})
+	_, err := ParseSyncFlags([]string{"--profile-phase", "review:lsh-judge-a:anthropic/claude-opus-4-5"})
 	if err == nil || !strings.Contains(err.Error(), "profile-phase") {
 		t.Fatalf("retired JD profile assignment accepted: %v", err)
 	}
@@ -2480,12 +2480,12 @@ func TestRunSyncRegeneratesPersonaBlockBetweenMarkers(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	// Write a stale managed persona block — what an older version of gentle-ai
+	// Write a stale managed persona block — what an older version of lsh
 	// would have emitted. The sync must replace this with the v1.26 directive.
 	stalePersona := "# pre-existing notes by user\n\n" +
-		"<!-- gentle-ai:persona -->\n" +
+		"<!-- lsh:persona -->\n" +
 		"## Skills (Auto-load based on context)\n\nstale 2-row table here.\n" +
-		"<!-- /gentle-ai:persona -->\n"
+		"<!-- /lsh:persona -->\n"
 	claudeMD := filepath.Join(home, ".claude", "CLAUDE.md")
 	if err := os.WriteFile(claudeMD, []byte(stalePersona), 0o644); err != nil {
 		t.Fatalf("WriteFile: %v", err)
@@ -2732,7 +2732,7 @@ func TestRunSyncWithSelection_ExplicitEmptyPersistedPersonaFailsClosed(t *testin
 	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	originalPersona := "<!-- gentle-ai:persona -->\nexisting valid persona\n<!-- /gentle-ai:persona -->\n"
+	originalPersona := "<!-- lsh:persona -->\nexisting valid persona\n<!-- /lsh:persona -->\n"
 	personaPath := filepath.Join(home, ".claude", "CLAUDE.md")
 	if err := os.WriteFile(personaPath, []byte(originalPersona), 0o644); err != nil {
 		t.Fatalf("WriteFile persona: %v", err)
@@ -2820,7 +2820,7 @@ func TestRunSyncWithSelection_UnknownPersistedPersonaFailsClosed(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	originalPersona := "<!-- gentle-ai:persona -->\nexisting valid persona\n<!-- /gentle-ai:persona -->\n"
+	originalPersona := "<!-- lsh:persona -->\nexisting valid persona\n<!-- /lsh:persona -->\n"
 	personaPath := filepath.Join(home, ".claude", "CLAUDE.md")
 	if err := os.WriteFile(personaPath, []byte(originalPersona), 0o644); err != nil {
 		t.Fatalf("WriteFile: %v", err)
@@ -2861,7 +2861,7 @@ func TestRunSyncWithSelection_WhitespaceOnlyPersistedPersonaFailsClosed(t *testi
 	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	originalPersona := "<!-- gentle-ai:persona -->\nexisting valid persona\n<!-- /gentle-ai:persona -->\n"
+	originalPersona := "<!-- lsh:persona -->\nexisting valid persona\n<!-- /lsh:persona -->\n"
 	personaPath := filepath.Join(home, ".claude", "CLAUDE.md")
 	if err := os.WriteFile(personaPath, []byte(originalPersona), 0o644); err != nil {
 		t.Fatalf("WriteFile: %v", err)
@@ -2931,7 +2931,7 @@ func TestRunSyncWithSelection_UnreadablePersistedStateFailsClosed(t *testing.T) 
 			if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
 				t.Fatalf("MkdirAll: %v", err)
 			}
-			originalPersona := "<!-- gentle-ai:persona -->\nexisting valid persona\n<!-- /gentle-ai:persona -->\n"
+			originalPersona := "<!-- lsh:persona -->\nexisting valid persona\n<!-- /lsh:persona -->\n"
 			personaPath := filepath.Join(home, ".claude", "CLAUDE.md")
 			if err := os.WriteFile(personaPath, []byte(originalPersona), 0o644); err != nil {
 				t.Fatalf("WriteFile persona: %v", err)
@@ -2969,7 +2969,7 @@ func TestRunSync_UnsupportedPersistedPersonaFailsClosed(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	originalPersona := "<!-- gentle-ai:persona -->\nexisting valid persona\n<!-- /gentle-ai:persona -->\n"
+	originalPersona := "<!-- lsh:persona -->\nexisting valid persona\n<!-- /lsh:persona -->\n"
 	personaPath := filepath.Join(home, ".claude", "CLAUDE.md")
 	if err := os.WriteFile(personaPath, []byte(originalPersona), 0o644); err != nil {
 		t.Fatalf("WriteFile persona: %v", err)
@@ -3039,10 +3039,10 @@ func TestRenderSyncReportIncludesChangedFilePaths(t *testing.T) {
 // TestRenderSyncReportNoOpManualActionWording preserves ordinary no-op output
 // and uses neutral guidance without hiding action-specific recovery details.
 func TestRenderSyncReportNoOpManualActionWording(t *testing.T) {
-	action := nativeReviewPreservedAction("/managed/jd-judge-a.md")
+	action := nativeReviewPreservedAction("/managed/lsh-judge-a.md")
 	for _, manual := range []bool{false, true} {
 		result := SyncResult{NoOp: true, Agents: []model.AgentID{model.AgentClaudeCode}}
-		want := "gentle-ai sync — no managed sync actions needed\nAgents: claude-code\n"
+		want := "lsh sync — no managed sync actions needed\nAgents: claude-code\n"
 		if manual {
 			result.ManualActions = []string{action}
 			want += "No managed files changed; review the manual actions below.\nManual actions required:\n- " + action
@@ -3326,7 +3326,7 @@ func TestSyncRemoteAuthorizationUpdatesExistingInstallation(t *testing.T) {
 	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}
 	runSyncInjectionSteps(t, home, selection)
 	first := readTextFile(t, path)
-	if !strings.Contains(first, personal) || !strings.Contains(first, "<!-- gentle-ai:remote-authorization -->") {
+	if !strings.Contains(first, personal) || !strings.Contains(first, "<!-- lsh:remote-authorization -->") {
 		t.Fatal("component-independent sync lost personal text or omitted remote authorization")
 	}
 	runSyncInjectionSteps(t, home, selection)
@@ -3365,7 +3365,7 @@ func TestSyncRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 			if !strings.Contains(prompt, routingOpenMarker) || !strings.Contains(prompt, routingCloseMarker) || !strings.Contains(prompt, "Implementation Routing") {
 				t.Fatalf("sync lost routing guidance for %s:\n%s", tc.name, prompt)
 			}
-			if strings.Contains(prompt, "<!-- gentle-ai:sdd-orchestrator -->") {
+			if strings.Contains(prompt, "<!-- lsh:sdd-orchestrator -->") {
 				t.Fatalf("sync reintroduced retired SDD instructions for %s:\n%s", tc.name, prompt)
 			}
 		})

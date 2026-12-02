@@ -15,7 +15,7 @@ import (
 // TestFreshSyncWritesNoRetiredWorkflowReferences extends the embedded-asset
 // and rendered-guidance ratchets to every byte a sync writes for each agent:
 // skills, MCP and runtime configs, and agent YAML at any nesting level. The
-// home starts empty, so any match was written by Gentle AI itself. Backup
+// home starts empty, so any match was written by lsh itself. Backup
 // snapshots are excluded because they copy prior bytes rather than produce new
 // ones.
 func TestFreshSyncWritesNoRetiredWorkflowReferences(t *testing.T) {
@@ -40,7 +40,7 @@ func TestFreshSyncWritesNoRetiredWorkflowReferences(t *testing.T) {
 			if _, err := RunSync([]string{"--agents", string(agentID)}); err != nil {
 				t.Fatalf("RunSync() error = %v", err)
 			}
-			backups := filepath.Join(home, ".gentle-ai", "backups")
+			backups := filepath.Join(home, ".lsh", "backups")
 			scanned := 0
 			err := filepath.WalkDir(home, func(path string, entry fs.DirEntry, err error) error {
 				if err != nil {

@@ -28,7 +28,7 @@ list, including its order and an explicit empty list (`[]`), without appending
 managed defaults. Other permission settings retain their existing merge behavior.
 
 Edit `~/.claude/settings.json` to customize the deny list. Remove the `deny` key
-and rerun `gentle-ai install --agent claude-code --component permissions` to restore
+and rerun `lsh install --agent claude-code --component permissions` to restore
 the current default list. An empty list disables these default deny guardrails;
 it does not request a reset.
 
@@ -43,13 +43,13 @@ Explicit `--skill` / `--skills` options require the `skills` component in the
 resolved install plan.
 An orphaned modifier is rejected before self-update or any install files or state
 are written, including with `--dry-run`. The validated plan is reused for execution.
-The diagnostic names `gentle-ai install` as the continuation. Rerun it with the
+The diagnostic names `lsh install` as the continuation. Rerun it with the
 required `--component` added to your existing component list, or remove the
 modifier. Keep your other agents and flags unchanged; components are not added
 automatically.
 
 ```bash
-gentle-ai install --agent claude-code --component skills --skill go-testing --dry-run
+lsh install --agent claude-code --component skills --skill go-testing --dry-run
 ```
 
 Implicit defaults do not require additional components. `--persona`, `--preset`
@@ -60,7 +60,7 @@ ignoring an explicit modifier now fail with a diagnostic and a nonzero exit code
 
 ## Retired Context7
 
-The Context7 component (`context7`) is retired. `gentle-ai install --component context7` is rejected like any unknown component. A `~/.gentle-ai/state.json` written by an older release may still list `context7`; the next `gentle-ai sync` or `gentle-ai install` then removes `mcpServers.context7` from `~/.claude.json` once, only when the entry is exactly one leash shipped (the unpinned `npx -y @upstash/context7-mcp` launcher or the `2.2.5` pinned one; key order and whitespace do not matter), and drops `context7` from the state. Every other key in `~/.claude.json` is kept, and an entry you edited (other command, arguments, environment, URL or headers) stays untouched. The pre-change snapshot makes the removal restorable, and `sync --dry-run` / `install --dry-run` list it as the `cleanup:retired:context7` step. For library docs, Claude Code's own WebSearch and WebFetch replace it.
+The Context7 component (`context7`) is retired. `lsh install --component context7` is rejected like any unknown component. A `~/.lsh/state.json` written by an older release may still list `context7`; the next `lsh sync` or `lsh install` then removes `mcpServers.context7` from `~/.claude.json` once, only when the entry is exactly one leash shipped (the unpinned `npx -y @upstash/context7-mcp` launcher or the `2.2.5` pinned one; key order and whitespace do not matter), and drops `context7` from the state. Every other key in `~/.claude.json` is kept, and an entry you edited (other command, arguments, environment, URL or headers) stays untouched. The pre-change snapshot makes the removal restorable, and `sync --dry-run` / `install --dry-run` list it as the `cleanup:retired:context7` step. For library docs, Claude Code's own WebSearch and WebFetch replace it.
 
 ## Primary remote-authorization guidance
 
@@ -70,7 +70,7 @@ This first delivery covers the primary instruction carrier, not every executor r
 
 ## Retired GGA
 
-The GGA component (`gga`) is retired. `gentle-ai install --component gga` is rejected like any unknown component. A `~/.gentle-ai/state.json` written by an older release may still list `gga`; the next `gentle-ai sync` or `gentle-ai install` then removes the files leash managed for it once (`~/.config/gga/config`, `~/.config/gga/AGENTS.md`, `~/.local/share/gga/lib/pr_mode.sh`, plus those directories when they end up empty) and drops `gga` from the state. The pre-change snapshot makes that removal restorable, and `sync --dry-run` / `install --dry-run` list it as the `cleanup:retired:gga` step. The `gga` binary and anything else you keep in those directories are left alone.
+The GGA component (`gga`) is retired. `lsh install --component gga` is rejected like any unknown component. A `~/.lsh/state.json` written by an older release may still list `gga`; the next `lsh sync` or `lsh install` then removes the files leash managed for it once (`~/.config/gga/config`, `~/.config/gga/AGENTS.md`, `~/.local/share/gga/lib/pr_mode.sh`, plus those directories when they end up empty) and drops `gga` from the state. The pre-change snapshot makes that removal restorable, and `sync --dry-run` / `install --dry-run` list it as the `cleanup:retired:gga` step. The `gga` binary and anything else you keep in those directories are left alone.
 
 ---
 
@@ -86,7 +86,7 @@ CodeGraph is part of every install (`install` and the TUI's Start installation) 
 
 ## Skills
 
-### Included Skills (installed by gentle-ai)
+### Included Skills (installed by lsh)
 
 Skill files organized by category, embedded in the binary and injected into your agent's configuration:
 
@@ -94,7 +94,7 @@ Skill files organized by category, embedded in the binary and injected into your
 
 | Skill | ID | Description |
 |-------|-----|-------------|
-| Judgment Day | `judgment-day` | Parallel adversarial review — two independent judges review the same target |
+| Judgment Day | `lsh-judgment` | Parallel adversarial review — two independent judges review the same target |
 
 #### Foundation
 
@@ -107,9 +107,9 @@ Skill files organized by category, embedded in the binary and injected into your
 | Chained PR | `chained-pr` | Plan and create reviewable stacked/chained pull requests |
 | Cognitive Doc Design | `cognitive-doc-design` | Write docs that reduce review and onboarding cognitive load |
 | Work Unit Commits | `work-unit-commits` | Split implementation into reviewable work units |
-| RDD Defect Workflow | `rdd-defect-workflow` | Guide receipt-driven defect work with truthful evidence and authority boundaries |
+| RDD Defect Workflow | `lsh-review-defect-workflow` | Guide receipt-driven defect work with truthful evidence and authority boundaries |
 
-Of these, `go-testing`, `skill-creator`, `skill-improver`, `skill-registry`, `chained-pr`, `cognitive-doc-design` and `work-unit-commits` are installed by default. `rdd-defect-workflow` is an opt-in workflow skill: it remains selectable with an explicit `--skills <id>`, but the default selection does not install it.
+Of these, `go-testing`, `skill-creator`, `skill-improver`, `skill-registry`, `chained-pr`, `cognitive-doc-design` and `work-unit-commits` are installed by default. `lsh-review-defect-workflow` is an opt-in workflow skill: it remains selectable with an explicit `--skills <id>`, but the default selection does not install it.
 
 ### Coding Skills (separate repository)
 

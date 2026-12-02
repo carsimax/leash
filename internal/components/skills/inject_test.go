@@ -249,7 +249,7 @@ func TestInjectRequiredBundledSkillsForEverySkillsCapableDefaultAdapter(t *testi
 func TestInjectBundledSkillsAreRegistryDiscoverable(t *testing.T) {
 	for _, skill := range []model.SkillID{
 		model.SkillRDDDefectWorkflow,
-		model.SkillGentleAIBench,
+		model.SkillLshBench,
 	} {
 		t.Run(string(skill), func(t *testing.T) {
 			home := t.TempDir()
@@ -343,7 +343,7 @@ func TestInjectWithCapabilitySkipsRetiredSDDSkills(t *testing.T) {
 			if len(result.Skipped) != 0 || len(result.Files) == 0 {
 				t.Fatalf("InjectWithCapability() = %+v, want retained skill only", result)
 			}
-			assertNonEmptyFile(t, filepath.Join(skillDir, "judgment-day", "SKILL.md"))
+			assertNonEmptyFile(t, filepath.Join(skillDir, "lsh-judgment", "SKILL.md"))
 			if _, err := os.Stat(filepath.Join(skillDir, "sdd-apply", "SKILL.md")); !os.IsNotExist(err) {
 				t.Fatalf("retired skill unexpectedly installed: %v", err)
 			}
@@ -373,7 +373,7 @@ func TestInjectWithCapabilityRetainsSkillFrontmatter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InjectWithCapability() error = %v", err)
 	}
-	path := filepath.Join(home, ".claude", "skills", "judgment-day", "SKILL.md")
+	path := filepath.Join(home, ".claude", "skills", "lsh-judgment", "SKILL.md")
 	content, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
@@ -402,6 +402,6 @@ func requiredBundledSkillIDs() []model.SkillID {
 		model.SkillGoTesting,
 		model.SkillImprover,
 		model.SkillRDDDefectWorkflow,
-		model.SkillGentleAIBench,
+		model.SkillLshBench,
 	}
 }

@@ -8,7 +8,7 @@ import (
 )
 
 func testFragmentMarker(id, kind string) string {
-	return "<!-- odd-orchestrator-fragment:" + id + ":" + kind + " -->\n"
+	return "<!-- lsh-orchestrator-fragment:" + id + ":" + kind + " -->\n"
 }
 
 func markedTestFragment(id, body string) string {
@@ -84,7 +84,7 @@ func TestDecodeOrchestratorFragmentsFailsClosed(t *testing.T) {
 		{name: "marker inside a line", doc: strings.Replace(valid, marker("skills.c", "start"), "text "+marker("skills.c", "start"), 1), want: "malformed"},
 		{name: "marker without newline", doc: strings.TrimSuffix(strings.Replace(valid, "\ntail\n", "", 1), "\n"), want: "malformed"},
 		{name: "marker with CRLF", doc: strings.Replace(valid, "skills.c:start -->\n", "skills.c:start -->\r\n", 1), want: "malformed"},
-		{name: "token mentioned in prose", doc: valid + "See odd-orchestrator-fragment: markers.\n", want: "malformed"},
+		{name: "token mentioned in prose", doc: valid + "See lsh-orchestrator-fragment: markers.\n", want: "malformed"},
 		{name: "marker inside code fence", doc: "# Core\n```text\n" + fragment("delegation.a", "A\n") + "```\n" + fragment("skills.c", "C\n") + fragment("delegation.b", "B\n"), want: "code fence"},
 		{name: "fence left open across an end marker", doc: "# Core\n" + marker("delegation.a", "start") + "```text\nA\n" + marker("delegation.a", "end") + "```\n" + fragment("skills.c", "C\n") + fragment("delegation.b", "B\n"), want: "code fence"},
 		{name: "duplicate expected ID", doc: valid, ids: []string{"delegation.a", "skills.c", "delegation.b", "skills.c"}, want: "is duplicate"},
@@ -110,11 +110,11 @@ func TestDecodeOrchestratorFragmentsFailsClosed(t *testing.T) {
 // survives, so a renderer that checks for the token afterwards fails closed.
 func TestStripOrchestratorFragmentMarkersIsExact(t *testing.T) {
 	for _, malformed := range []string{
-		"text <!-- odd-orchestrator-fragment:skills.c:start -->\n",
-		"<!-- odd-orchestrator-fragment:skills.c:start -->\r\n",
-		"<!-- odd-orchestrator-fragment:skills.c:begin -->\n",
-		"<!-- odd-orchestrator-fragment:Skills.c:start -->\n",
-		"<!-- odd-orchestrator-fragment:skills.c:end -->",
+		"text <!-- lsh-orchestrator-fragment:skills.c:start -->\n",
+		"<!-- lsh-orchestrator-fragment:skills.c:start -->\r\n",
+		"<!-- lsh-orchestrator-fragment:skills.c:begin -->\n",
+		"<!-- lsh-orchestrator-fragment:Skills.c:start -->\n",
+		"<!-- lsh-orchestrator-fragment:skills.c:end -->",
 	} {
 		doc := "before\n" + malformed
 		if got := stripOrchestratorFragmentMarkers(doc); got != doc || !strings.Contains(got, orchestratorFragmentMarkerToken) {

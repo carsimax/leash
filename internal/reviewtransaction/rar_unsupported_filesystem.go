@@ -49,4 +49,4 @@ func (err *UnsupportedAuthorityFilesystemError) Unwrap() error { return errUnsaf
 // UnsupportedAuthorityFilesystemContinuation is the documented way forward
 // from an UnsupportedAuthorityFilesystemError, shared by every surface that
 // reports one so the continuation cannot drift between them.
-const UnsupportedAuthorityFilesystemContinuation = "run `gentle-ai review mode disable --scope global` to turn receipt-driven development off on this machine, or move the repository to a local NTFS or ReFS volume, then rerun the original command"
+const UnsupportedAuthorityFilesystemContinuation = "run `lsh review mode disable --scope global` to turn receipt-driven development off on this machine, or move the repository to a local NTFS or ReFS volume, then rerun the original command"

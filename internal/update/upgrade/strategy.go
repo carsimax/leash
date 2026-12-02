@@ -38,13 +38,13 @@ type strategyOutcome struct {
 // runStrategy executes the upgrade for a single tool using the appropriate strategy
 // for the given platform profile.
 //
-// Strategy routing (gentle-ai is never routed here; it is updated by hand):
+// Strategy routing (lsh is never routed here; it is updated by hand):
 //   - Homebrew-managed binary → manual fallback with a `brew uninstall` warning
 //   - binary → engramBinaryUpgrade
 //   - anything else → manualFallback with explicit message
 func runStrategy(ctx context.Context, r update.UpdateResult, profile system.PlatformProfile) (bool, error) {
 	// A Homebrew-managed copy is never upgraded over: warn and let the user
-	// decide. gentle-ai does not run brew.
+	// decide. lsh does not run brew.
 	if path, err := toolLookPath(r.Tool.Name); err == nil && system.IsHomebrewManagedPath(path) {
 		return false, &ManualFallbackError{Hint: system.HomebrewManagedWarning(r.Tool.Name)}
 	}
@@ -67,7 +67,7 @@ func runStrategyWithOutcome(ctx context.Context, r update.UpdateResult, profile 
 }
 
 // engramBinaryUpgrade downloads or installs the latest engram binary.
-// It honors GENTLE_AI_CHANNEL: when the channel is beta, engram is installed
+// It honors LSH_CHANNEL: when the channel is beta, engram is installed
 // from source via `go install @main`. For stable (the default when the env var
 // is unset or unknown), the pre-built release binary is downloaded via
 // engramDownloadFn.
@@ -78,7 +78,7 @@ func engramBinaryUpgrade(profile system.PlatformProfile) error {
 	// misrouted).
 	channel, err := cli.ResolveInstallChannel("")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "WARNING: unrecognized GENTLE_AI_CHANNEL value (%v); defaulting to stable\n", err)
+		fmt.Fprintf(os.Stderr, "WARNING: unrecognized LSH_CHANNEL value (%v); defaulting to stable\n", err)
 		channel = cli.ChannelStable
 	}
 

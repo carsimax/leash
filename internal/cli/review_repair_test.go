@@ -35,13 +35,13 @@ func TestReviewRepairHelpRecommendsGenericClassifiedFlow(t *testing.T) {
 }
 
 // authorityDispositionAuthorization manually renders the exact
-// gentle-ai.review-disposition-authorization/v1 binding
+// lsh.review-disposition-authorization/v1 binding
 // authorityDispositionAuthorizationBinding (authority_disposition_plan.go)
 // computes internally — mirroring how classifiedRepairAuthorization above
 // replicates the legacy binding rather than exporting a production helper
 // whose only caller would be test code.
 func authorityDispositionAuthorization(plan reviewtransaction.AuthorityDispositionPlan) string {
-	return "gentle-ai.review-disposition-authorization/v1" +
+	return "lsh.review-disposition-authorization/v1" +
 		"\nschema=" + plan.Schema +
 		"\nrepository=" + plan.RepositoryBinding +
 		"\nclass=" + plan.AnomalyClass +
@@ -52,12 +52,12 @@ func authorityDispositionAuthorization(plan reviewtransaction.AuthorityDispositi
 }
 
 // dispositionForgedAuthorization is schema-prefixed
-// (gentle-ai.review-recovery-authorization/v1) but bound to content that can
+// (lsh.review-recovery-authorization/v1) but bound to content that can
 // never match a real exact binding, so classifyCompactRecoveryEdgeAnomalies
 // (compact_reconcile.go) always classifies it into the closed
 // content_mismatched_recovery_authorization class rather than the
 // pre-contract malformed_recovery_authorization AnomalyClasses class.
-const dispositionForgedAuthorization = "gentle-ai.review-recovery-authorization/v1\npredecessor_lineage=impossible-mismatch\npredecessor_revision=impossible\ntarget_identity=impossible\nactor=maintainer@example.com\nreason=impossible"
+const dispositionForgedAuthorization = "lsh.review-recovery-authorization/v1\npredecessor_lineage=impossible-mismatch\npredecessor_revision=impossible\ntarget_identity=impossible\nactor=maintainer@example.com\nreason=impossible"
 
 func TestReviewRepairPreflightBlocksHistoricalPlanForAdditionalAuthorityDiagnostic(t *testing.T) {
 	for _, test := range []struct {
@@ -163,7 +163,7 @@ func retireCompactAuthorityForReviewRepairTest(t *testing.T, store reviewtransac
 	if err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256(append([]byte("gentle-ai.review-state/v2\x00"), statePayload...))
+	sum := sha256.Sum256(append([]byte("lsh.review-state/v2\x00"), statePayload...))
 	record.State = state
 	record.Revision = "sha256:" + hex.EncodeToString(sum[:])
 	payload, err := json.MarshalIndent(record, "", "  ")
@@ -180,11 +180,11 @@ func retireCompactAuthorityForReviewRepairTest(t *testing.T, store reviewtransac
 func retiredReviewSnapshotIdentityForRepairTest(snapshot reviewtransaction.Snapshot) string {
 	hash := sha256.New()
 	if snapshot.Kind == reviewtransaction.TargetBaseWorkspaceOverlay {
-		hash.Write([]byte("gentle-ai.review-snapshot/base-workspace-overlay/v1\x00"))
+		hash.Write([]byte("lsh.review-snapshot/base-workspace-overlay/v1\x00"))
 	} else if snapshot.Projection == reviewtransaction.ProjectionStaged {
-		hash.Write([]byte("gentle-ai.review-snapshot/v2\x00"))
+		hash.Write([]byte("lsh.review-snapshot/v2\x00"))
 	} else {
-		hash.Write([]byte("gentle-ai.review-snapshot/v1\x00"))
+		hash.Write([]byte("lsh.review-snapshot/v1\x00"))
 	}
 	values := []string{string(snapshot.Kind), snapshot.BaseTree, snapshot.CandidateTree, snapshot.PathsDigest, snapshot.IntendedUntrackedProof}
 	if snapshot.Projection == reviewtransaction.ProjectionStaged {
@@ -535,7 +535,7 @@ func cloneReviewJSONDocument(t *testing.T, document map[string]any) map[string]a
 }
 
 // TestReviewRepairPreflightNamesAWayForwardWhenTheStoreExceedsTheBound is
-// issue #3409. `gentle-ai review repair --preflight` exists so a maintainer
+// issue #3409. `lsh review repair --preflight` exists so a maintainer
 // can classify a damaged authority store and act on it. Its assessment is
 // bounded, and the bound is honest: exceeding it yields a typed `truncated`
 // status rather than a partial classification presented as complete, which is
@@ -554,7 +554,7 @@ func cloneReviewJSONDocument(t *testing.T, document map[string]any) map[string]a
 // bound and the assessment is driven through the CLI, never constructed.
 func TestReviewRepairPreflightNamesAWayForwardWhenTheStoreExceedsTheBound(t *testing.T) {
 	repo := initReviewCLIRepo(t)
-	compactRoot := filepath.Join(repo, ".git", "gentle-ai", "review-transactions", "v2")
+	compactRoot := filepath.Join(repo, ".git", "lsh", "review-transactions", "v2")
 	// Comfortably past the bounded assessment's ceiling, and past the
 	// 271-lineage store the report measured, without this test naming an
 	// internal constant it does not own.
@@ -595,7 +595,7 @@ func TestReviewRepairPreflightNamesAWayForwardWhenTheStoreExceedsTheBound(t *tes
 	if !preflight.Assessment.Truncated || preflight.Assessment.TruncationCap != 256 || preflight.Assessment.TruncationScanned != 257 {
 		t.Fatalf("oversized-store preflight truncation bound = %#v", preflight.Assessment)
 	}
-	if !strings.Contains(output.String(), "gentle-ai review inspect-authority") {
+	if !strings.Contains(output.String(), "lsh review inspect-authority") {
 		t.Fatalf("truncated preflight named no runnable continuation:\n%s", output.String())
 	}
 
@@ -651,7 +651,7 @@ func TestReviewRepairRemovedClassifiedFlagsAreUsageErrors(t *testing.T) {
 	var output bytes.Buffer
 	if err := RunReview([]string{"repair", "--cwd", repo}, &output); err == nil ||
 		!strings.Contains(err.Error(), "executes only a leaf authority disposition plan") ||
-		!strings.Contains(err.Error(), "gentle-ai review repair --preflight") {
+		!strings.Contains(err.Error(), "lsh review repair --preflight") {
 		t.Fatalf("bare repair execution error = %v", err)
 	}
 }

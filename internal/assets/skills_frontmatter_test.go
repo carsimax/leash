@@ -68,7 +68,7 @@ func TestSkillFrontmatterIsLintClean(t *testing.T) {
 			// These public sources are deliberately copied byte-for-byte from their
 			// canonical external locations, including their longer trigger text.
 			switch path {
-			case "skills/gentle-ai-bench/SKILL.md":
+			case "skills/lsh-bench/SKILL.md":
 				budget = 194
 			}
 			if got := len([]rune(fm.description)); got > budget {
@@ -131,7 +131,7 @@ func skillDirBasename(path string) string {
 
 // extractSkillFrontmatter parses the leading `---` ... `---` block of a
 // SKILL.md file and returns the rules-relevant fields. It intentionally
-// supports only the simple key forms used by gentle-ai's SKILL.md files:
+// supports only the simple key forms used by lsh's SKILL.md files:
 //
 //   - `key: value`                  — plain scalar on the same line
 //   - `key: > / key: |` + indented continuation lines (block scalars)

@@ -5,8 +5,8 @@ import (
 )
 
 // Tools is the static registry of managed tools that can be checked for updates.
-// gentle-ai itself is deliberately absent: it is a source build updated with
-// GentleAIManualUpdateHint.
+// lsh itself is deliberately absent: it is a source build updated with
+// LshManualUpdateHint.
 //
 // InstallMethod controls which upgrade strategy the executor uses:
 //   - InstallBinary: downloaded binary from GitHub Releases

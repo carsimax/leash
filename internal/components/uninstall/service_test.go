@@ -132,7 +132,7 @@ func TestCompleteUninstallPreservesNativeReviewAndJudgmentDayAgents(t *testing.T
 	if err := os.MkdirAll(agentsDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"review-risk.md", "jd-judge-a.md"} {
+	for _, name := range []string{"review-risk.md", "lsh-judge-a.md"} {
 		if err := os.WriteFile(filepath.Join(agentsDir, name), []byte("native agent"), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -145,7 +145,7 @@ func TestCompleteUninstallPreservesNativeReviewAndJudgmentDayAgents(t *testing.T
 	if _, err := svc.CompleteUninstall(); err != nil {
 		t.Fatalf("CompleteUninstall: %v", err)
 	}
-	for _, name := range []string{"review-risk.md", "jd-judge-a.md"} {
+	for _, name := range []string{"review-risk.md", "lsh-judge-a.md"} {
 		if _, err := os.Stat(filepath.Join(agentsDir, name)); err != nil {
 			t.Fatalf("native agent %s removed by uninstall: %v", name, err)
 		}
@@ -174,7 +174,7 @@ func TestCompleteUninstallKeepsExecutableRemovalAction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "To completely remove gentle-ai from your system, delete the executable (e.g., rm -f $(which gentle-ai))"
+	want := "To completely remove lsh from your system, delete the executable (e.g., rm -f $(which lsh))"
 	if !slices.Contains(result.ManualActions, want) {
 		t.Fatalf("ManualActions = %v, want %q", result.ManualActions, want)
 	}
@@ -222,7 +222,7 @@ func TestExecutePlanReportsManualCleanupForNonEmptyDirectory(t *testing.T) {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 
-	statePath := filepath.Join(homeDir, ".gentle-ai", "state.json")
+	statePath := filepath.Join(homeDir, ".lsh", "state.json")
 	if err := os.MkdirAll(filepath.Dir(statePath), 0o755); err != nil {
 		t.Fatalf("MkdirAll(state dir) error = %v", err)
 	}
@@ -432,7 +432,7 @@ func TestFullAgentClaudeRemovesSkillRegistryHook(t *testing.T) {
       {
         "matcher": "",
         "hooks": [
-          {"type": "command", "command": "gentle-ai skill-registry refresh --quiet --no-gitignore --cwd \"${CLAUDE_PROJECT_DIR:-$PWD}\" || true"},
+          {"type": "command", "command": "lsh skill-registry refresh --quiet --no-gitignore --cwd \"${CLAUDE_PROJECT_DIR:-$PWD}\" || true"},
           {"type": "command", "command": "echo keep"}
         ]
       }
@@ -446,7 +446,7 @@ func TestFullAgentClaudeRemovesSkillRegistryHook(t *testing.T) {
     "SubagentStop": [
       {
         "hooks": [
-          {"type": "command", "command": "gentle-ai review stop-hook --agent claude-code", "async": true},
+          {"type": "command", "command": "lsh review stop-hook --agent claude-code", "async": true},
           {"type": "command", "command": "echo subagent keep"}
         ]
       }
@@ -454,7 +454,7 @@ func TestFullAgentClaudeRemovesSkillRegistryHook(t *testing.T) {
     "Stop": [
       {
         "hooks": [
-          {"type": "command", "command": "gentle-ai review stop-hook --agent claude-code", "async": true},
+          {"type": "command", "command": "lsh review stop-hook --agent claude-code", "async": true},
           {"type": "command", "command": "echo stop keep"}
         ]
       }
@@ -482,7 +482,7 @@ func TestFullAgentClaudeRemovesSkillRegistryHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(raw)
-	if strings.Contains(text, "gentle-ai skill-registry refresh") || strings.Contains(text, "gentle-ai review stop-hook") {
+	if strings.Contains(text, "lsh skill-registry refresh") || strings.Contains(text, "lsh review stop-hook") {
 		t.Fatalf("managed hook should be removed:\n%s", text)
 	}
 	if !strings.Contains(text, "echo keep") || !strings.Contains(text, "echo pre") || !strings.Contains(text, "echo subagent keep") || !strings.Contains(text, "echo stop keep") {
@@ -512,7 +512,7 @@ func TestFullAgentClaudeRemovesReviewAndPreflightHooks(t *testing.T) {
       {
         "matcher": "",
         "hooks": [
-          {"type": "command", "command": "gentle-ai review stop-hook --agent claude-code", "timeout": 60},
+          {"type": "command", "command": "lsh review stop-hook --agent claude-code", "timeout": 60},
           {"type": "command", "command": "echo keep"}
         ]
       }
@@ -521,7 +521,7 @@ func TestFullAgentClaudeRemovesReviewAndPreflightHooks(t *testing.T) {
       {
         "matcher": "startup|resume|clear|compact",
         "hooks": [
-          {"type": "command", "command": "gentle-ai review stop-hook --agent claude-code", "timeout": 30},
+          {"type": "command", "command": "lsh review stop-hook --agent claude-code", "timeout": 30},
           {"type": "command", "command": "echo custom session-start"}
         ]
       }
@@ -533,14 +533,14 @@ func TestFullAgentClaudeRemovesReviewAndPreflightHooks(t *testing.T) {
       },
       {
         "matcher": "Agent",
-        "hooks": [{"type": "command", "command": "gentle-ai sdd-preflight-hook --agent claude-code"}]
+        "hooks": [{"type": "command", "command": "lsh sdd-preflight-hook --agent claude-code"}]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "AskUserQuestion",
         "hooks": [
-          {"type": "command", "command": "gentle-ai sdd-preflight-hook --agent claude-code"},
+          {"type": "command", "command": "lsh sdd-preflight-hook --agent claude-code"},
           {"type": "command", "command": "echo post keep"}
         ]
       }
@@ -548,7 +548,7 @@ func TestFullAgentClaudeRemovesReviewAndPreflightHooks(t *testing.T) {
     "SessionEnd": [
       {
         "matcher": "",
-        "hooks": [{"type": "command", "command": "gentle-ai sdd-preflight-hook --agent claude-code"}]
+        "hooks": [{"type": "command", "command": "lsh sdd-preflight-hook --agent claude-code"}]
       }
     ]
   }
@@ -574,7 +574,7 @@ func TestFullAgentClaudeRemovesReviewAndPreflightHooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(raw)
-	if strings.Contains(text, "gentle-ai review stop-hook") || strings.Count(text, "gentle-ai sdd-preflight-hook") != 3 {
+	if strings.Contains(text, "lsh review stop-hook") || strings.Count(text, "lsh sdd-preflight-hook") != 3 {
 		t.Fatalf("review hooks should be removed; unmarked legacy hooks preserved:\n%s", text)
 	}
 	if !strings.Contains(text, "echo keep") || !strings.Contains(text, "echo pre") || !strings.Contains(text, "echo post keep") || !strings.Contains(text, "echo custom session-start") {

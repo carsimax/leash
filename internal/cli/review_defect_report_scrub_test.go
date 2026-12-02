@@ -8,15 +8,15 @@ import "testing"
 // file URLs, emails, and every other environment assignment (#3443).
 func TestReviewScrubDefectReportFieldKeepsPublicIdentifiersAndRedactsTheRest(t *testing.T) {
 	cases := []struct{ name, in, want string }{
-		{"contract id survives", "run gentle-ai review status --contract gentle-ai.review-integration/v2 --agent claude-code", "run gentle-ai review status --contract gentle-ai.review-integration/v2 --agent claude-code"},
-		{"schema id survives", "schema gentle-ai.review-integration.status/v7 required", "schema gentle-ai.review-integration.status/v7 required"},
+		{"contract id survives", "run lsh review status --contract lsh.review-integration/v2 --agent claude-code", "run lsh review status --contract lsh.review-integration/v2 --agent claude-code"},
+		{"schema id survives", "schema lsh.review-integration.status/v7 required", "schema lsh.review-integration.status/v7 required"},
 		{"other assignments still redact", "export GENTLE_PI_REVIEW_RELAY_CONTRACT=gentle-pi.review-relay/v9 and GITHUB_TOKEN=abc", "export <redacted> and <redacted>"},
 		{"absolute path still redacts", "repo at /Users/alan/work/gentle-pi failed", "repo at <redacted> failed"},
 		{"home-rooted path still redacts", "read ~/.pi/agent/settings.json first", "read ~<redacted> first"},
 		{"file url still redacts", "see file:///Users/alan/x", "see fil<redacted>"},
 		{"windows path still redacts", `path C:\Users\alan\repo\x.go missing`, "path <redacted> missing"},
 		{"email still redacts", "by alan@example.com", "by <redacted>"},
-		{"identifier next to a path keeps only the identifier", "gentle-ai.review-integration/v2 at /tmp/x", "gentle-ai.review-integration/v2 at <redacted>"},
+		{"identifier next to a path keeps only the identifier", "lsh.review-integration/v2 at /tmp/x", "lsh.review-integration/v2 at <redacted>"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

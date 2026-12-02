@@ -92,7 +92,7 @@ func TestNegotiatedStartRuntimeBudgetRefusesOver200KiBCandidateWithoutAuthority(
 		failure.Failure.NextAction != "stop" || failure.Failure.Code != "lens_context_budget_exceeded" {
 		t.Fatalf("over-runtime-budget START envelope does not report a refusal that wrote nothing: %#v", failure.Failure)
 	}
-	if strings.Contains(output.String(), "GENTLE_AI_REVIEW_") {
+	if strings.Contains(output.String(), "LSH_REVIEW_") {
 		t.Fatalf("over-runtime-budget START refusal emitted reviewer evidence:\n%s", output.String())
 	}
 	if after := snapshotAuthorityTree(t, authorityRoot); authorityBefore != after {
@@ -522,7 +522,7 @@ func TestOverBudgetCorrectionNamesAbandonAndTheLineageIsActuallyAbandonable(t *t
 	lineage := record.State.LineageID
 
 	statement := reviewStopReasonNarration[reviewCorrectionContextBudgetCode]
-	for _, want := range []string{"gentle-ai review abandon", "cannot fit the runtime context budget"} {
+	for _, want := range []string{"lsh review abandon", "cannot fit the runtime context budget"} {
 		if !strings.Contains(statement, want) {
 			t.Fatalf("correction budget narration does not name %q: %q", want, statement)
 		}
@@ -606,7 +606,7 @@ func TestCorrectionWithinBudgetStillOffersTargetedValidation(t *testing.T) {
 // TestOverBudgetCorrectionStopCarriesTheReleaseContinuation closes a dead
 // end. The shipped ledger row for correction_context_budget_exceeded tells
 // the maintainer to run "the release command the stop's `continuation` names",
-// and a host facade contract may not name a raw `gentle-ai review ` route at
+// and a host facade contract may not name a raw `lsh review ` route at
 // all, so the continuation is the only channel that route can travel. This
 // asserts the stop actually carries it, that the command is the executable
 // -anchored abandon route bound to this repository, and that it is runnable

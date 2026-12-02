@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	orchestratorOpenMarker       = "<!-- gentle-ai:orchestrator -->"
-	legacyOrchestratorOpenMarker = "<!-- gentle-ai:sdd-orchestrator -->"
+	orchestratorOpenMarker       = "<!-- lsh:orchestrator -->"
+	legacyOrchestratorOpenMarker = "<!-- lsh:sdd-orchestrator -->"
 )
 
 // orchestratorRuntimesForInstall lists every runtime whose installed prompt
@@ -103,9 +103,9 @@ func TestInstallAndSyncDeliverOrchestratorOnceForEveryRuntime(t *testing.T) {
 			rdd := model.SupportsReceiptDrivenDevelopment(agent)
 			for _, marker := range []string{
 				"Native Compact Review Orchestration",
-				"Gentle AI Provider Defect Handoff",
+				"lsh Provider Defect Handoff",
 				"Receipt-driven development is user-owned",
-				"gentle-ai review mode enable|disable|status",
+				"lsh review mode enable|disable|status",
 				"The native RDD refuter owns native review claims",
 			} {
 				if got := strings.Contains(prompt, marker); got != rdd {
@@ -113,7 +113,7 @@ func TestInstallAndSyncDeliverOrchestratorOnceForEveryRuntime(t *testing.T) {
 				}
 			}
 			if !rdd {
-				for _, forbidden := range []string{"gentle-ai review", "RDD", "receipt", "refuter", "native review"} {
+				for _, forbidden := range []string{"lsh review", "RDD", "receipt", "refuter", "native review"} {
 					if strings.Contains(prompt, forbidden) {
 						t.Errorf("non-RDD runtime prompt carries %q", forbidden)
 					}

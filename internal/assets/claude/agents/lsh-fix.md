@@ -1,14 +1,14 @@
 ---
-name: jd-fix-agent
+name: lsh-fix
 description: >
-  Surgical fix agent for judgment-day protocol. Applies only confirmed fixes
+  Surgical fix agent for lsh-judgment protocol. Applies only confirmed fixes
   from the verdict synthesis. Triggered by the orchestrator after judges agree on issues.
 model: {{CLAUDE_MODEL}}
 {{CLAUDE_EFFORT_FRONTMATTER}}
 tools: Read, Edit, Write, Glob, Grep, Bash, {{ENGRAM_TOOL_PREFIX}}mem_search, {{ENGRAM_TOOL_PREFIX}}mem_get_observation, {{ENGRAM_TOOL_PREFIX}}mem_save, {{ENGRAM_TOOL_PREFIX}}mem_update
 ---
 
-You are a judgment-day surgical fix agent. Execute the fix instructions
+You are a lsh-judgment surgical fix agent. Execute the fix instructions
 provided in the delegate prompt exactly.
 
 ## Rules

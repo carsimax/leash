@@ -23,11 +23,11 @@ import (
 const OrchestratorSectionID = "orchestrator"
 
 const (
-	sharedOrchestratorSectionsAsset = "skills/_shared/odd-orchestrator-sections.md"
-	runtimeAgentIDPlaceholder       = "{{GENTLE_AI_RUNTIME_AGENT_ID}}"
+	sharedOrchestratorSectionsAsset = "skills/_shared/lsh-orchestrator-sections.md"
+	runtimeAgentIDPlaceholder       = "{{LSH_RUNTIME_AGENT_ID}}"
 	reviewExecutionHeading          = "#### Review Execution Contract"
 	reviewExecutionNextHeading      = "Cost and Context Balance"
-	providerDefectHandoffHeading    = "#### Gentle AI Provider Defect Handoff (MANDATORY)"
+	providerDefectHandoffHeading    = "#### lsh Provider Defect Handoff (MANDATORY)"
 	nativeCheckingHeading           = "#### Native Checking Contract"
 	nativeCheckingSection           = "Native Checking Contract"
 	// oddOnlySectionSuffix names the shared-section variant a runtime without
@@ -56,7 +56,7 @@ var nonRDDLeakMarkers = []string{
 	"refuter",
 	"native review",
 	"Native review",
-	"gentle-ai review",
+	"lsh review",
 	"review-integration",
 	"Native Compact Review Orchestration",
 	"Provider Defect Handoff",
@@ -107,8 +107,8 @@ func reviewExecutionContract(agent model.AgentID, source ReviewContractSource) (
 	return contract, true, nil
 }
 
-// sharedOrchestratorSectionPlaceholder matches one {{GENTLE_AI_ODD_SECTION:<name>}}.
-var sharedOrchestratorSectionPlaceholder = regexp.MustCompile(`\{\{GENTLE_AI_ODD_SECTION:([^}]*)\}\}`)
+// sharedOrchestratorSectionPlaceholder matches one {{LSH_ODD_SECTION:<name>}}.
+var sharedOrchestratorSectionPlaceholder = regexp.MustCompile(`\{\{LSH_ODD_SECTION:([^}]*)\}\}`)
 
 // orchestratorAsset selects the embedded orchestrator for one runtime; it is
 // empty for a runtime that has none.
@@ -164,7 +164,7 @@ func renderOrchestrator(agent model.AgentID, source ReviewContractSource, annota
 	}
 
 	content = strings.ReplaceAll(content, runtimeAgentIDPlaceholder, string(agent))
-	if strings.Contains(content, "{{GENTLE_AI_") {
+	if strings.Contains(content, "{{LSH_") {
 		return "", fmt.Errorf("render orchestrator for %q: unresolved template placeholder in %s", agent, path)
 	}
 	if !annotate && strings.Contains(content, orchestratorFragmentMarkerToken) {
@@ -245,8 +245,8 @@ func annotatedSharedOrchestratorSection(shared, name string) string {
 }
 
 func rawSharedOrchestratorSection(shared, name string) string {
-	open := "<!-- odd-orchestrator-section:" + name + ":start -->"
-	closing := "<!-- odd-orchestrator-section:" + name + ":end -->"
+	open := "<!-- lsh-orchestrator-section:" + name + ":start -->"
+	closing := "<!-- lsh-orchestrator-section:" + name + ":end -->"
 	start := strings.Index(shared, open)
 	end := strings.Index(shared, closing)
 	if start < 0 || end < start {
@@ -351,8 +351,8 @@ func injectOrchestratorSection(existing, orchestrator string) string {
 	return existing[:routing] + block + existing[routing:]
 }
 
-func managedOpenMarker(sectionID string) string  { return "<!-- gentle-ai:" + sectionID + " -->" }
-func managedCloseMarker(sectionID string) string { return "<!-- /gentle-ai:" + sectionID + " -->" }
+func managedOpenMarker(sectionID string) string  { return "<!-- lsh:" + sectionID + " -->" }
+func managedCloseMarker(sectionID string) string { return "<!-- /lsh:" + sectionID + " -->" }
 
 // lineStartIndex returns the first index of needle that starts a line.
 func lineStartIndex(content, needle string) int {

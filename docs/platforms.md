@@ -7,13 +7,13 @@
 
 ---
 
-gentle-ai supports macOS only (Apple Silicon and Intel). Linux and Windows are not supported: the installer refuses to run there (see [Quickstart](quickstart.md#unsupported-platforms)).
+lsh supports macOS only (Apple Silicon and Intel). Linux and Windows are not supported: the installer refuses to run there (see [Quickstart](quickstart.md#unsupported-platforms)).
 
 | Platform | Package Manager | Status |
 |----------|----------------|--------|
 | macOS (Apple Silicon + Intel) | none (engram: release download) | Supported (install prerequisites manually) |
 
-"Install prerequisites manually" means that when Git, curl, or Node.js is missing, `gentle-ai install` prints a hint instead of running a package-manager command. For a missing npm, it asks you to install Node.js first.
+"Install prerequisites manually" means that when Git, curl, or Node.js is missing, `lsh install` prints a hint instead of running a package-manager command. For a missing npm, it asks you to install Node.js first.
 
 Release archives are produced for macOS (`darwin/amd64` and `darwin/arm64`).
 
@@ -21,18 +21,18 @@ Release archives are produced for macOS (`darwin/amd64` and `darwin/arm64`).
 
 ## macOS Notes
 
-Gentle AI never uses Homebrew. On macOS:
+lsh never uses Homebrew. On macOS:
 
 - **Engram** is installed and upgraded from the GitHub release archive (`darwin` asset, verified against `checksums.txt` with SHA-256) into `/usr/local/bin`, or `~/.local/bin` when that is not writable.
 - **CodeGraph** keeps its npm/pnpm install.
-- **Git, Node.js and Go** are never installed for you; when missing, `gentle-ai install` prints a hint only: `xcode-select --install` for git, <https://nodejs.org/> or nvm for Node.js, <https://go.dev/dl/> for Go. curl ships with macOS.
-- **Existing Homebrew copies:** if `engram` resolves to a Homebrew-managed binary (under `/opt/homebrew` or `/usr/local/Cellar`), install and upgrade leave it alone and print a warning containing `brew uninstall engram` (naming the affected tool). Run it yourself, then rerun `gentle-ai install`; Gentle AI never runs `brew`.
+- **Git, Node.js and Go** are never installed for you; when missing, `lsh install` prints a hint only: `xcode-select --install` for git, <https://nodejs.org/> or nvm for Node.js, <https://go.dev/dl/> for Go. curl ships with macOS.
+- **Existing Homebrew copies:** if `engram` resolves to a Homebrew-managed binary (under `/opt/homebrew` or `/usr/local/Cellar`), install and upgrade leave it alone and print a warning containing `brew uninstall engram` (naming the affected tool). Run it yourself, then rerun `lsh install`; lsh never runs `brew`.
 
 ---
 
 ## Updating and config paths
 
-- **Install from source** with Go 1.25.10+: `git clone https://github.com/carsimax/leash.git && cd leash && go build -o gentle-ai ./cmd/gentle-ai`.
-- **`gentle-ai` is updated by hand.** `gentle-ai update` and `gentle-ai upgrade` never download, install or query anything for `gentle-ai` itself; they only manage `engram`. Update from a local checkout with `git pull && go build -o gentle-ai ./cmd/gentle-ai`.
+- **Install from source** with Go 1.25.10+: `git clone https://github.com/carsimax/leash.git && cd leash && go build -o lsh ./cmd/lsh`.
+- **`lsh` is updated by hand.** `lsh update` and `lsh upgrade` never download, install or query anything for `lsh` itself; they only manage `engram`. Update from a local checkout with `git pull && go build -o lsh ./cmd/lsh`.
 - **Fresh install detection** falls back to known Engram™ install locations (`~/.local/bin`) when the running process has a stale `PATH`.
 - Claude Code config lives in `~/.claude/`.

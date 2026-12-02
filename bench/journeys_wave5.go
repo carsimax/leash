@@ -2,7 +2,7 @@ package main
 
 // Wave 5 (Gate Cutover) Slice 5, task 6.7: black-box bench evidence that a
 // pre-PR delivery composition used to rescue now denies -- with a runnable
-// next step named in the denial itself, per rdd-defect-workflow. This
+// next step named in the denial itself, per lsh-review-defect-workflow. This
 // journey supersedes j51-unrelated-noop-authority-keeps-composed-delivery
 // (deleted, not rewritten: see journeys_wave1.go's own retirement comment
 // at that journey's former location -- its regression, a cycle-detection
@@ -23,7 +23,7 @@ const (
 
 // requirePrePRMultiSegmentDenialNamesRunnableNextStep proves the plain
 // (non-negotiated) gate-result JSON's own `reason` text names a runnable
-// next step -- `gentle-ai review start` -- even though the delivery used to
+// next step -- `lsh review start` -- even though the delivery used to
 // compose to an allow before Wave 5 Slice 5 deleted
 // EvaluateCompactPrePRChain. Denial.Code must be receipt_ambiguous
 // (discovery itself found three terminal candidates, none spanning the
@@ -45,8 +45,8 @@ func requirePrePRMultiSegmentDenialNamesRunnableNextStep(_ *Sandbox, observation
 	if gate.Context.Denial == nil || gate.Context.Denial.Code != "receipt_ambiguous" {
 		return fmt.Errorf("multi-segment pre-PR denial code = %+v, want receipt_ambiguous", gate.Context.Denial)
 	}
-	if !strings.Contains(gate.Reason, "gentle-ai review start") {
-		return fmt.Errorf("multi-segment pre-PR denial reason = %q, want it to name the runnable next step (gentle-ai review start)", gate.Reason)
+	if !strings.Contains(gate.Reason, "lsh review start") {
+		return fmt.Errorf("multi-segment pre-PR denial reason = %q, want it to name the runnable next step (lsh review start)", gate.Reason)
 	}
 	return nil
 }

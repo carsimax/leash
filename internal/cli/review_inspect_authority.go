@@ -8,7 +8,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const ReviewInspectAuthoritySchema = "gentle-ai.review-authority-inspection/v1"
+const ReviewInspectAuthoritySchema = "lsh.review-authority-inspection/v1"
 
 type ReviewInspectAuthorityResult struct {
 	Schema           string                                             `json:"schema"`

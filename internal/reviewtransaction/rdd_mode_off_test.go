@@ -110,7 +110,7 @@ func TestSetCloneLocalRDDModeStillValidatesAnUnvalidatableCommonDir(t *testing.T
 			if !errors.Is(err, errUnsafeRARAuthorityPath) {
 				t.Fatalf("err = %v, want the unsafe-path refusal", err)
 			}
-			switchRoot := filepath.Join(repo, ".git", "gentle-ai", rddModeSwitchDirectory, rarAuthorityDirectory)
+			switchRoot := filepath.Join(repo, ".git", "lsh", rddModeSwitchDirectory, rarAuthorityDirectory)
 			if _, statErr := os.Lstat(switchRoot); !os.IsNotExist(statErr) {
 				t.Fatalf("a refused write created %s: %v", switchRoot, statErr)
 			}

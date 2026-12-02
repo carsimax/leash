@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gentle-ai.dev/contracts/review-integration/v2/schemas/repair.schema.json",
-  "title": "Gentle AI negotiated review v2 repair result",
+  "$id": "https://lsh.dev/contracts/review-integration/v2/schemas/repair.schema.json",
+  "title": "lsh negotiated review v2 repair result",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "contract", "operation", "mode", "assessment", "required_inputs"],
   "properties": {
-    "schema": {"const": "gentle-ai.review-integration.repair/v2"},
-    "contract": {"const": "gentle-ai.review-integration/v2"},
+    "schema": {"const": "lsh.review-integration.repair/v2"},
+    "contract": {"const": "lsh.review-integration/v2"},
     "operation": {"$ref": "../../v1/schemas/repair.schema.json#/properties/operation"},
     "mode": {"$ref": "../../v1/schemas/repair.schema.json#/properties/mode"},
     "assessment": {"$ref": "../../v1/schemas/repair.schema.json#/properties/assessment"},
@@ -45,7 +45,7 @@
       "additionalProperties": false,
       "required": ["schema", "status", "lineage_id", "plan_digest", "authority_inventory_revision", "anomaly_class", "authorization_sha256"],
       "properties": {
-        "schema": {"const": "gentle-ai.review-authority-disposition-proof/v1"},
+        "schema": {"const": "lsh.review-authority-disposition-proof/v1"},
         "status": {"const": "committed"},
         "lineage_id": {"$ref": "#/$defs/lineage"},
         "plan_digest": {"$ref": "#/$defs/sha256"},

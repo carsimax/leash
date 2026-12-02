@@ -172,11 +172,11 @@ func TestAcquireRejectsSymlinkedRootComponent(t *testing.T) {
 }
 
 const (
-	filecoordHolderEnv        = "GENTLE_AI_TEST_FILECOORD_HOLDER"
-	filecoordHolderTargetEnv  = "GENTLE_AI_TEST_FILECOORD_TARGET"
-	filecoordHolderRootEnv    = "GENTLE_AI_TEST_FILECOORD_ROOT"
-	filecoordHolderReadyEnv   = "GENTLE_AI_TEST_FILECOORD_READY"
-	filecoordHolderReleaseEnv = "GENTLE_AI_TEST_FILECOORD_RELEASE"
+	filecoordHolderEnv        = "LSH_TEST_FILECOORD_HOLDER"
+	filecoordHolderTargetEnv  = "LSH_TEST_FILECOORD_TARGET"
+	filecoordHolderRootEnv    = "LSH_TEST_FILECOORD_ROOT"
+	filecoordHolderReadyEnv   = "LSH_TEST_FILECOORD_READY"
+	filecoordHolderReleaseEnv = "LSH_TEST_FILECOORD_RELEASE"
 )
 
 // TestFilecoordLockHolderHelperProcess is not a test: it is the subprocess

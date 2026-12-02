@@ -49,9 +49,9 @@ func TestFreshInstallShipsReviewAgentsOnlyToRDDRuntimes(t *testing.T) {
 			if got := len(review) > 0; got != tc.review {
 				t.Fatalf("%s review agents = %v, want installed=%v", tc.agent, review, tc.review)
 			}
-			_, err := os.Stat(filepath.Join(dir, "jd-judge-a.md"))
+			_, err := os.Stat(filepath.Join(dir, "lsh-judge-a.md"))
 			if got := err == nil; got != tc.jd {
-				t.Fatalf("%s jd-judge-a installed = %v, want %v", tc.agent, got, tc.jd)
+				t.Fatalf("%s lsh-judge-a installed = %v, want %v", tc.agent, got, tc.jd)
 			}
 		})
 	}

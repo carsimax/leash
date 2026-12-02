@@ -94,7 +94,7 @@ func TestInventoryIncompleteEntryNamesRunnableAbandonCommand(t *testing.T) {
 	}
 	for _, entry := range report.Entries {
 		if entry.LineageID == "lost-entry" {
-			if len(entry.Problems) != 1 || !strings.Contains(entry.Problems[0], "gentle-ai review abandon --cwd ") || !strings.Contains(entry.Problems[0], " --lineage lost-entry") {
+			if len(entry.Problems) != 1 || !strings.Contains(entry.Problems[0], "lsh review abandon --cwd ") || !strings.Contains(entry.Problems[0], " --lineage lost-entry") {
 				t.Fatalf("problems = %v", entry.Problems)
 			}
 			return

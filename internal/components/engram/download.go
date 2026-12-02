@@ -133,7 +133,7 @@ const engramCoreTagPattern = `^v[0-9]+\.[0-9]+\.[0-9]+$`
 //
 // When isBeta is true, engram is installed from source via `go install @main`
 // instead of downloading a release archive. This mirrors the install-time beta
-// path used by the CLI and ensures the upgrade executor honors GENTLE_AI_CHANNEL.
+// path used by the CLI and ensures the upgrade executor honors LSH_CHANNEL.
 //
 // Checksum verification is mandatory for the stable (release) path: the install
 // fails if checksums.txt is unavailable, if the archive is not listed, or if
@@ -174,7 +174,7 @@ func DownloadLatestBinary(profile system.PlatformProfile, isBeta bool) (string, 
 	// 4. Download archive to a temp dir so we can verify before extracting.
 	outPath := filepath.Join(installDir, engramName)
 
-	tmpDir, err := os.MkdirTemp("", "gentle-ai-engram-*")
+	tmpDir, err := os.MkdirTemp("", "lsh-engram-*")
 	if err != nil {
 		return "", fmt.Errorf("create temp dir: %w", err)
 	}
