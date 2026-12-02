@@ -18,10 +18,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-// reviewDefectReportIssuesURL is the single destination every tool-fault
-// Tier C statement points at, per organic-dx tasks.md 5.6.
-const reviewDefectReportIssuesURL = "https://github.com/Gentleman-Programming/gentle-ai/issues/new/choose"
-
 // reviewDefectReportDirName is the subdirectory under the repository's
 // Git-common-dir "gentle-ai" root (the same convention repository_locator.go
 // and store.go already use) that holds generated reports. It is never
@@ -221,7 +217,6 @@ func (report reviewDefectReport) render() string {
 		fmt.Fprintf(&body, "%s: %s\n", key, report.Input.StateIdentifiers[key])
 	}
 	fmt.Fprintf(&body, "generated_at: %s\n```\n", report.Generated.Format(time.RFC3339))
-	fmt.Fprintf(&body, "\nFile this report at %s.\n", reviewDefectReportIssuesURL)
 	return body.String()
 }
 
@@ -275,10 +270,10 @@ func writeReviewDefectReport(ctx context.Context, root string, report reviewDefe
 const reviewToolFaultDefectClausePrefix = " A defect report was saved at "
 
 // reviewToolFaultDefectClause is the "at most one clause" Tier C extension
-// task 5.6 requires: the report path plus the issues URL, appended to the
+// task 5.6 requires: the report path, appended to the
 // base fault message so the whole thing stays one statement, one action.
 func reviewToolFaultDefectClause(reportPath string) string {
-	return fmt.Sprintf("%s%s -- file it at %s.", reviewToolFaultDefectClausePrefix, reportPath, reviewDefectReportIssuesURL)
+	return fmt.Sprintf("%s%s.", reviewToolFaultDefectClausePrefix, reportPath)
 }
 
 // reviewGenerateToolFaultDefectReport is the one call every tool-fault site

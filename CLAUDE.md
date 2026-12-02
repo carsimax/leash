@@ -19,9 +19,9 @@ scripts/deadcode-ratchet.sh               # fails on NEW unreachable functions (
 gentle-ai install --dry-run --agent claude-code --preset minimal   # smoke test
 ```
 
-Other regeneration flags: `-update` in `internal/components/agentguidance` (orchestrator module baseline), `-update-ledgers` in `internal/recoverytrace`, `-update-journey-manifest` in `bench`. `internal/gofmtcheck` is a test that enforces gofmt on tracked files, and `internal/cli/refusal_resolution_ratchet_test.go` ratchets against `.refusal-ratchet-baseline.txt`.
+Other regeneration flags: `-update` in `internal/components/agentguidance` (orchestrator module baseline), `-update-journey-manifest` in `bench`. `internal/gofmtcheck` is a test that enforces gofmt on tracked files, and `internal/cli/refusal_resolution_ratchet_test.go` ratchets against `.refusal-ratchet-baseline.txt`.
 
-Some tests read docs directly (for example `docs/testing/organic-rdd-testing-guide.md`, `docs/audits/**`), so grep for a markdown path before you delete or move it.
+Some tests read docs directly (for example `docs/testing/organic-rdd-testing-guide.md`), so grep for a markdown path before you delete or move it.
 
 ## Architecture
 
@@ -32,7 +32,7 @@ Flow: CLI flags or Bubbletea TUI → detection and flag normalization → `plann
 - `internal/agents/<agent>`: adapters own every agent-specific path and config strategy. **Golden rule: agent-specific paths belong in adapters; reusable behavior belongs in `internal/components/<component>/` or shared orchestration packages.**
 - `internal/components/*`: per-component install/inject logic. `filemerge` does marker-based merging so user content is never clobbered; `mutationjournal` and `internal/backup` keep before-images so every managed write can be rolled back. Any new user-config write needs a recovery story.
 - `internal/assets`: embedded skills, guidance and templates (`go:embed`), which is what gets installed. Root `skills/` holds repo-maintainer skills and is not installed.
-- `internal/reviewtransaction`, `reviewerprovider`, `consentenvelope`, `recoverytrace`, `contracts/review-integration/`: the RDD review engine (receipts, authority, transport, schemas).
+- `internal/reviewtransaction`, `reviewerprovider`, `consentenvelope`, `contracts/review-integration/`: the RDD review engine (receipts, authority, transport, schemas).
 - `internal/update` (+ `upgrade/`): version checks and upgrades for `engram` and `gga` only, without Homebrew (engram via release download plus sha256, gga via git clone plus `install.sh`).
 - `internal/state`: install state in `~/.gentle-ai/state.json`. `internal/tui`: Bubbletea screens.
 - `bench/`: journey benchmark harness. `e2e/organicruntime`: tests against a real agent runtime.

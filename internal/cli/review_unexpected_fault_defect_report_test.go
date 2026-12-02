@@ -7,7 +7,7 @@ package cli
 //
 //   - the residue class only: a mutating operation whose failure no typed
 //     branch claimed (operation_outcome_unknown) generates a defect report
-//     artifact naming the issues URL, alongside the parseable envelope;
+//     artifact, alongside the parseable envelope;
 //   - a NAMED refusal is never a defect and never writes a report;
 //   - read-only operations never write a report;
 //   - a failed report save never masks the original error or the envelope.
@@ -69,7 +69,7 @@ func TestNegotiatedStartUnanticipatedFaultEmitsEnvelopeAndDefectReport(t *testin
 	if failure.Code != "operation_outcome_unknown" {
 		t.Fatalf("injected internal fault classified as %q, want the operation_outcome_unknown residue", failure.Code)
 	}
-	// The defect report artifact must exist and name the issues URL.
+	// The defect report artifact must exist and stay local.
 	dir := reviewDefectReportDir(t, repo)
 	entries, readErr := os.ReadDir(dir)
 	if readErr != nil {
@@ -83,8 +83,8 @@ func TestNegotiatedStartUnanticipatedFaultEmitsEnvelopeAndDefectReport(t *testin
 		t.Fatal(readErr)
 	}
 	report := string(content)
-	if !strings.Contains(report, reviewDefectReportIssuesURL) {
-		t.Fatalf("defect report does not name the issues URL:\n%s", report)
+	if strings.Contains(report, "github.com") {
+		t.Fatalf("defect report points at a remote issue tracker:\n%s", report)
 	}
 	if !strings.Contains(report, "operation_outcome_unknown") {
 		t.Fatalf("defect report does not carry the residue reason code:\n%s", report)
