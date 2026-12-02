@@ -12,7 +12,7 @@ Branch: `feat/gentle-shell-parity-p0` (from main 96c0db24c). Delivery: local wor
 
 ## Tasks
 
-- T1 — S1 — delegated writer (parallel unit) — done, partial: mapping threshold deferred (L4) — `f41f80d27`
+- T1 — S1 — delegated writer (parallel unit) — done (mapping threshold now 3, L7) — `f41f80d27`
 - T2 — S2 — delegated writer (parallel unit) — done — `d7402b2f4`
 - T3 — S3 — delegated writer (parallel unit) — done — `7b54185b4`
 - T4 — S4 — delegated writer (parallel unit) — done — `d62086290`
@@ -26,3 +26,4 @@ Branch: `feat/gentle-shell-parity-p0` (from main 96c0db24c). Delivery: local wor
 - L4 (decision, parent): S1 mapping trigger "more than 3 lookups" not ported. In gentle-shell the 3 comes from a runtime exploration notice; leash derives ~5 from `ApproxSequentialLookupLimit` in `internal/agents/capabilitymanifest/manifest.go` and has no enforcement. Moved to roadmap P2.5 (exploration budget hook), where the number becomes enforced.
 - L5 (evidence): writers stayed inside their surfaces. Parent fixes: ported `lsh-judgment/references/prompts-and-formats.md` (still had the old findings/evidence shape, inconsistent with the new JD-X-NNN rows); refreshed the pinned agent hashes in `internal/components/reviewassets`; skill dir count 11→12 in `internal/assets/assets_test.go`; `tui-design` was registered in the catalog but missing from `selectableFoundationSkills` (`internal/components/skills/presets.go`), so it would not install: RED in `TestAllSkillIDsIncludesEveryKnownSkill`, fixed, preset golden regenerated; docs/components.md lists it.
 - L6 (evidence, seam check): `scripts/test.sh -count=1` fails only in 6 `internal/cli` install tests (`engram download not available in tests`); the same 6 fail on main 96c0db24c in a detached worktree, so they are pre-existing, not from this branch. `go vet ./...` OK, deadcode ratchet: no new unreachable functions. Risk: none (text and skill assets; adding a default skill is an addition, not a contract change). Native review not run (assets-only).
+- L7 (evidence, 2026-12-02): the mapping threshold deferred in L4 is now 3: `ApproxSequentialLookupLimit: 3` (`internal/agents/capabilitymanifest/manifest.go:212`) and the installed guidance says "more than approximately 3 sequential lookups" (`internal/assets/claude/orchestrator.md:62`, `internal/assets/skills/_shared/lsh-orchestrator-sections.md:116`). T1 closed.

@@ -86,3 +86,4 @@ Branch: `refactor/lsh-prefix` · Delivery: ask-on-risk, local work-unit commits 
   - The migration already ran on the real home, so only the review-store finding still applies to the user.
   - The other commits were not reviewed: T1 and T3 are too large for the budget, and the rest are passive or medium risk.
 - L13 (2026-12-02): User: "Si corrige". The failed removal of `.git/gentle-ai` now only warns on stderr and review keeps working (RED→GREEN `TestRemoveLegacyReviewStoreWarnsInsteadOfFailing`). The full suite and deadcode pass.
+- L14 (user decision, 2026-12-02): the L12 advisories still open (ledger rewrite not retry-safe, fatal migration error, RemoveAll without ownership check, fixed 0o644 settings mode, untested failure paths) are closed as won't-fix. The one-time gentle-ai to lsh migration already ran on the only user's home (L12) and leash is a single-user personal fork, so they cannot recur.
