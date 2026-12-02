@@ -108,7 +108,7 @@ func RunDoctor(ctx context.Context, w io.Writer) error {
 	report := (doctor.Runner{Checks: checks}).Run(ctx)
 
 	renderDoctorReport(w, report)
-	return nil
+	return writeDoctorStatus(ctx, w, homeDir)
 }
 
 // checkToolBinaries checks each required tool for PATH resolution and

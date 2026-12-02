@@ -27,6 +27,8 @@ type State struct {
 	Bytes            int  `json:"bytes"`
 	ExploreNotified  bool `json:"explore_notified"`
 	BackstopNotified bool `json:"backstop_notified"`
+	// Phase is the latest ODD phase inferred from a primary-session tool call.
+	Phase string `json:"phase,omitempty"`
 }
 
 // ResetTurn starts a new user turn: the exploration budget is per turn, the
@@ -100,6 +102,9 @@ func commas(n int) string {
 func PostTool(in Input, st *State, d Deps) []string {
 	if in.AgentID != "" {
 		return nil
+	}
+	if p := InferPhase(in.ToolName, in.ToolInput); p != "" {
+		st.Phase = p
 	}
 	var notices []string
 	if IsDiscovery(in.ToolName, in.ToolInput) {
