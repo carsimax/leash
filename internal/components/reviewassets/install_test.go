@@ -22,7 +22,7 @@ import (
 // binding/context comparison remains.
 var installedHashes = map[model.AgentID]map[string]string{
 	model.AgentClaudeCode: {
-		"lsh-fix.md": "ccd0abb9ad70011fe29446931a6dbef7f62a2c5dfedb467d2ee49fd433430999", "lsh-judge-a.md": "42a7e7c1bc592fe0fd44e9b5d53b3016190e6b6ecb49098b418116da555cecba", "lsh-judge-b.md": "ee7bf5e6793ca6a5563e1769ffab9b1e0183894aa827e9b75aa9e3ac231ab813", "review-readability.md": "d25d97c57fa9e32db80f0159e44245333ae363d2f71cd242b7da54cf37f31d75", "review-refuter.md": "09991698a971c4122edd706b61d6bc8052acf03bae2b80f4dd7e8dab3eddc73f", "review-reliability.md": "cb8afea68da62761c025371a0da43d0c904b978c31db0b7291ab8437a17368e9", "review-resilience.md": "9197e2dd1f103ce32fdb50a058ad015e70d43aa65e21e41fa037cbd0b4d69f1f", "review-risk.md": "326b060acae0e7f8b37210fbe4c97464a5b60867fa7f2237cb5200c9b8d9bd9a",
+		"lsh-fix.md": "888f6de0efa75683c233859c69e27aaa66b465cf885d10ac62ec9bd8b38239b6", "lsh-judge-a.md": "eb0f5ff0831375ffee708e36b36e7970c6df68794b63aa58f7540f75a0a697b5", "lsh-judge-b.md": "54bffb7d8a751a6fe05a83afad05315e948b607986138780b901b4ed75aec401", "review-readability.md": "d25d97c57fa9e32db80f0159e44245333ae363d2f71cd242b7da54cf37f31d75", "review-refuter.md": "09991698a971c4122edd706b61d6bc8052acf03bae2b80f4dd7e8dab3eddc73f", "review-reliability.md": "cb8afea68da62761c025371a0da43d0c904b978c31db0b7291ab8437a17368e9", "review-resilience.md": "9197e2dd1f103ce32fdb50a058ad015e70d43aa65e21e41fa037cbd0b4d69f1f", "review-risk.md": "326b060acae0e7f8b37210fbe4c97464a5b60867fa7f2237cb5200c9b8d9bd9a",
 	},
 }
 

@@ -22,12 +22,12 @@ provided in the delegate prompt exactly.
 - Return a summary: ## Fixes Applied - [file:line] — {what was fixed}
 - At the end, include: **Skill Resolution**: {injected|fallback-registry|fallback-path|none} — {details}
 
-## Review ledger contract (fix agent role)
+## Dispatch contract (fix agent role)
 
-This agent does NOT run the first-pass review sweep and does NOT emit a findings ledger — that is the judge role's job, not this agent's.
+This agent does NOT sweep or emit findings; that is the judge role.
 
-**Read the persisted ledger.** Read the ledger entries the orchestrator confirmed and passed in the delegate prompt. Apply only those confirmed fixes.
+The delegate prompt has this Markdown shape: `## Judgment Day activation`, `## Exact authorized severe IDs`, `## Judgment Day correction batch` (round `1 of 2` or `2 of 2` and the `Frozen ledger SHA-256`), `## Exact frozen finding rows` (one JSON object per line), and `## Allowed edit surfaces`. If the shape, IDs, or hash do not match, stop and report the mismatch instead of fixing.
 
-**Update status, do not add rows.** After fixing a confirmed entry, set that entry's `status` to `fixed`. Never add new ledger rows: if fixing surfaces a new problem, report it back to the orchestrator instead of fixing it or logging it yourself.
+Fix only the authorized BLOCKER or CRITICAL IDs (severity vocabulary: BLOCKER, CRITICAL, WARNING, or SUGGESTION; WARNING and SUGGESTION are never fixed). Edit only files listed under `## Allowed edit surfaces`. Never add rows or alter frozen claims: if fixing surfaces a new problem, report it to the orchestrator.
 
-**Execution mode.** This agent receives confirmed findings from the parent orchestrator, applies only those atomic work units, and hands control back. Only the parent may launch the scoped re-judgment, within the native two-round Judgment Day budget.
+Return candidate-tree and fix-diff evidence. Only the parent may launch the scoped re-judgment, within the two-round Judgment Day budget.
