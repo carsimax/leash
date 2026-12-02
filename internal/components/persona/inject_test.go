@@ -47,10 +47,10 @@ func assertLanguageGuardrails(t *testing.T, text string, required []string, bann
 	}
 }
 
-func TestInjectClaudeGentlemanWritesSectionWithRealContent(t *testing.T) {
+func TestInjectClaudeWritesSectionWithRealContent(t *testing.T) {
 	home := t.TempDir()
 
-	result, err := Inject(home, claudeAdapter(), model.PersonaGentleman)
+	result, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
 	if err != nil {
 		t.Fatalf("Inject() error = %v", err)
 	}
@@ -92,7 +92,7 @@ func TestInjectClaudeGentlemanWritesSectionWithRealContent(t *testing.T) {
 	}
 }
 
-func TestInjectClaudeGentlemanMergesOutputStyleIntoSettings(t *testing.T) {
+func TestInjectClaudeMergesOutputStyleIntoSettings(t *testing.T) {
 	home := t.TempDir()
 
 	// Pre-create a settings.json with some existing content.
@@ -105,7 +105,7 @@ func TestInjectClaudeGentlemanMergesOutputStyleIntoSettings(t *testing.T) {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 
-	_, err := Inject(home, claudeAdapter(), model.PersonaGentleman)
+	_, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
 	if err != nil {
 		t.Fatalf("Inject() error = %v", err)
 	}
@@ -139,10 +139,10 @@ func TestInjectClaudeGentlemanMergesOutputStyleIntoSettings(t *testing.T) {
 	}
 }
 
-func TestInjectClaudeGentlemanReturnsAllFiles(t *testing.T) {
+func TestInjectClaudeReturnsAllFiles(t *testing.T) {
 	home := t.TempDir()
 
-	result, err := Inject(home, claudeAdapter(), model.PersonaGentleman)
+	result, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
 	if err != nil {
 		t.Fatalf("Inject() error = %v", err)
 	}
@@ -268,27 +268,6 @@ func TestInjectClaudeNeutralWritesNeutralOutputStyleAndSettings(t *testing.T) {
 	}
 }
 
-func TestInjectCustomClaudeDoesNothing(t *testing.T) {
-	home := t.TempDir()
-
-	result, err := Inject(home, claudeAdapter(), model.PersonaCustom)
-	if err != nil {
-		t.Fatalf("Inject() error = %v", err)
-	}
-	if result.Changed {
-		t.Fatal("Custom persona should NOT change anything")
-	}
-	if len(result.Files) != 0 {
-		t.Fatalf("Custom persona should return no files, got %v", result.Files)
-	}
-
-	// CLAUDE.md should NOT be created.
-	claudeMD := filepath.Join(home, ".claude", "CLAUDE.md")
-	if _, err := os.Stat(claudeMD); !os.IsNotExist(err) {
-		t.Fatal("Custom persona should NOT create CLAUDE.md")
-	}
-}
-
 func TestInjectNeutralPreservesWhenMarkerAtByteZero(t *testing.T) {
 	home := t.TempDir()
 
@@ -383,7 +362,7 @@ func TestInjectNeutralIdempotentWithManagedSections(t *testing.T) {
 func TestInjectClaudeIsIdempotent(t *testing.T) {
 	home := t.TempDir()
 
-	first, err := Inject(home, claudeAdapter(), model.PersonaGentleman)
+	first, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
 	if err != nil {
 		t.Fatalf("Inject() first error = %v", err)
 	}
@@ -391,7 +370,7 @@ func TestInjectClaudeIsIdempotent(t *testing.T) {
 		t.Fatalf("Inject() first changed = false")
 	}
 
-	second, err := Inject(home, claudeAdapter(), model.PersonaGentleman)
+	second, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
 	if err != nil {
 		t.Fatalf("Inject() second error = %v", err)
 	}
@@ -435,7 +414,7 @@ func TestInjectClaudeHealDoesNotTouchNonPersonaContent(t *testing.T) {
 		t.Fatalf("WriteFile error = %v", err)
 	}
 
-	result, err := Inject(home, claudeAdapter(), model.PersonaGentleman)
+	result, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
 	if err != nil {
 		t.Fatalf("Inject() error = %v", err)
 	}
@@ -456,33 +435,6 @@ func TestInjectClaudeHealDoesNotTouchNonPersonaContent(t *testing.T) {
 	// Persona section must be appended.
 	if !strings.Contains(text, "<!-- gentle-ai:persona -->") {
 		t.Fatal("persona section not appended")
-	}
-}
-
-// --- Auto-heal tests: VSCode stale legacy path cleanup ---
-
-func TestNeutralAndGentlemanToneSectionsMatch(t *testing.T) {
-	neutral := assets.MustRead("generic/persona-neutral.md")
-	gentleman := assets.MustRead("generic/persona-gentleman.md")
-
-	extractSection := func(content, section string) string {
-		idx := strings.Index(content, "## "+section)
-		if idx < 0 {
-			return ""
-		}
-		rest := content[idx:]
-		nextIdx := strings.Index(rest[1:], "\n## ")
-		if nextIdx < 0 {
-			return rest
-		}
-		return rest[:nextIdx+1]
-	}
-
-	neutralTone := extractSection(neutral, "Tone")
-	gentlemanTone := extractSection(gentleman, "Tone")
-
-	if neutralTone != gentlemanTone {
-		t.Fatalf("## Tone sections diverged:\nneutral:\n%s\ngentleman:\n%s", neutralTone, gentlemanTone)
 	}
 }
 
@@ -566,27 +518,9 @@ func TestPersonaContentResidualDispatchAllAgents(t *testing.T) {
 	genericNeutral := assets.MustRead("generic/persona-neutral.md")
 
 	for _, agent := range allAgents {
-		t.Run(string(agent)+"/gentleman", func(t *testing.T) {
-			residual := isResidualCapable(agent)
-			content := personaContent(agent, model.PersonaGentleman, residual)
-			if content == "" {
-				t.Fatalf("personaContent(%q, gentleman, residual=%v) returned empty string", agent, residual)
-			}
-			if residual {
-				if strings.Contains(content, "Senior Architect") {
-					t.Fatalf("personaContent(%q, gentleman, residual=true) still contains tone content 'Senior Architect'", agent)
-				}
-				if !strings.Contains(content, "## Rules") {
-					t.Fatalf("personaContent(%q, gentleman, residual=true) missing residual '## Rules'", agent)
-				}
-			} else if !strings.Contains(content, "Senior Architect") {
-				t.Fatalf("personaContent(%q, gentleman, residual=false) missing full persona tone content 'Senior Architect'", agent)
-			}
-		})
-
 		t.Run(string(agent)+"/neutral", func(t *testing.T) {
 			residual := isResidualCapable(agent)
-			content := personaContent(agent, model.PersonaNeutral, residual)
+			content := personaContent(agent, residual)
 			if content == "" {
 				t.Fatalf("personaContent(%q, neutral, residual=%v) returned empty string", agent, residual)
 			}
@@ -935,7 +869,6 @@ func TestPersonaClaudeSymlinkedSettingsKeepBaseBehavior(t *testing.T) {
 		persona       model.PersonaID
 	}{
 		{"neutral with malformed target", "{not json\n", model.PersonaNeutral},
-		{"gentleman with valid target", "{\"theme\":\"user\"}\n", model.PersonaGentleman},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()

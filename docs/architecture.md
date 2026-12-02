@@ -54,7 +54,7 @@ testdata/                  Golden test fixtures
 go test ./...
 
 # Dry-run smoke test (macOS)
-gentle-ai install --dry-run --agent claude-code --preset minimal
+gentle-ai install --dry-run
 ```
 
 Test coverage is broad and changes frequently. Keep this section qualitative unless counts are generated automatically:

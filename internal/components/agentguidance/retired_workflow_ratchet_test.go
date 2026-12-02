@@ -56,7 +56,7 @@ func TestRenderedGuidanceHasNoRetiredWorkflowReferences(t *testing.T) {
 				}
 			}
 
-			for _, selected := range []model.PersonaID{model.PersonaGentleman, model.PersonaNeutral} {
+			for _, selected := range []model.PersonaID{model.PersonaNeutral} {
 				home := t.TempDir()
 				t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 				result, err := persona.Inject(home, adapter, selected)

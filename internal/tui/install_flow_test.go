@@ -43,7 +43,7 @@ func TestFixedInstallFlowSkipsAgentPersonaPreset(t *testing.T) {
 	if !reflect.DeepEqual(got.Agents, []model.AgentID{model.AgentClaudeCode}) ||
 		got.Persona != model.PersonaNeutral || got.Preset != model.PresetFullGentleman ||
 		!reflect.DeepEqual(got.CommunityTools, []model.CommunityToolID{model.CommunityToolCodeGraph}) ||
-		!reflect.DeepEqual(got.Components, model.ComponentsForPreset(model.PresetFullGentleman, model.PersonaNeutral)) {
+		!reflect.DeepEqual(got.Components, model.DefaultComponents()) {
 		t.Fatalf("selection = %+v, want claude-code/neutral/full-gentleman/[codegraph] with the full component set", got)
 	}
 

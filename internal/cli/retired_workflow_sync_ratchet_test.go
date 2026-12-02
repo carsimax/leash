@@ -33,7 +33,7 @@ func TestFreshSyncWritesNoRetiredWorkflowReferences(t *testing.T) {
 			setSyncTestHome(t, home)
 			if err := state.Write(home, state.InstallState{
 				InstalledAgents: []string{string(agentID)}, SelectionConfigured: true,
-				Components: components, Persona: string(model.PersonaGentleman),
+				Components: components, Persona: "gentleman",
 			}); err != nil {
 				t.Fatal(err)
 			}

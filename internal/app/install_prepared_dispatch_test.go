@@ -16,8 +16,7 @@ func TestRunArgsPreparedInstallPreservesValidDispatch(t *testing.T) {
 		components string
 	}{
 		{"implicit persona", []string{"--component", "permissions"}, "permissions"},
-		{"custom opt-out", []string{"--component", "permissions", "--persona", "custom"}, "permissions"},
-		{"managed persona", []string{"--component", "persona", "--persona", "neutral"}, "persona"},
+		{"persona", []string{"--component", "persona"}, "persona"},
 		{"skill", []string{"--component", "skills", "--skill", "go-testing"}, "skills"},
 		{"skills alias", []string{"--components", "skills", "--skills", "go-testing"}, "skills"},
 	} {

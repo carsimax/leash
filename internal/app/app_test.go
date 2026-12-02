@@ -540,12 +540,12 @@ func TestTuiSyncTargetAgentsFallsBackToDiscoveredAgents(t *testing.T) {
 
 func TestTuiSyncSelectionPreservesCustomPermissionExclusion(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"opencode"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentSkills}, Skills: []model.SkillID{model.SkillCognitiveDoc}, Preset: model.PresetCustom}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"opencode"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentSkills}, Skills: []model.SkillID{model.SkillCognitiveDoc}, Preset: model.PresetID("custom")}); err != nil {
 		t.Fatal(err)
 	}
 	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, Components: []model.ComponentID{model.ComponentPermission}, Preset: model.PresetFullGentleman}
 	loadPersistedAssignments(home, &selection)
-	if selection.HasComponent(model.ComponentPermission) || !reflect.DeepEqual(selection.Skills, []model.SkillID{model.SkillCognitiveDoc}) || selection.Preset != model.PresetCustom {
+	if selection.HasComponent(model.ComponentPermission) || !reflect.DeepEqual(selection.Skills, []model.SkillID{model.SkillCognitiveDoc}) || selection.Preset != model.PresetID("custom") {
 		t.Fatalf("TUI sync replaced custom selection: %#v", selection)
 	}
 }
@@ -556,10 +556,10 @@ func TestTUIExecutePersistsConfiguredSelection(t *testing.T) {
 	if err := state.Write(home, state.InstallState{RDDMode: "off"}); err != nil {
 		t.Fatal(err)
 	}
-	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, Preset: model.PresetCustom, Components: []model.ComponentID{}, Skills: []model.SkillID{}, StrictTDD: true}
+	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, Preset: model.PresetID("custom"), Components: []model.ComponentID{}, Skills: []model.SkillID{}, StrictTDD: true}
 	result := tuiExecute(selection, planner.ResolvedPlan{}, system.DetectionResult{}, nil)
 	got, err := state.Read(home)
-	if result.Err != nil || err != nil || !got.SelectionConfigured || got.Preset != model.PresetCustom || got.StrictTDD || got.RDDMode != "off" || !slices.Equal(got.InstalledAgents, []string{string(model.AgentClaudeCode)}) || len(got.Components) != 0 || len(got.Skills) != 0 {
+	if result.Err != nil || err != nil || !got.SelectionConfigured || got.Preset != model.PresetID("custom") || got.StrictTDD || got.RDDMode != "off" || !slices.Equal(got.InstalledAgents, []string{string(model.AgentClaudeCode)}) || len(got.Components) != 0 || len(got.Skills) != 0 {
 		t.Fatalf("persisted selection = %#v, execute err = %v, read err = %v", got, result.Err, err)
 	}
 	persisted, err := os.ReadFile(state.Path(home))
@@ -588,7 +588,7 @@ func TestTUIExecutePreservesUnrelatedState(t *testing.T) {
 	selection := model.Selection{
 		Agents:     []model.AgentID{model.AgentClaudeCode},
 		Components: []model.ComponentID{},
-		Preset:     model.PresetCustom,
+		Preset:     model.PresetID("custom"),
 	}
 	result := tuiExecute(selection, planner.ResolvedPlan{}, system.DetectionResult{}, nil)
 	if result.Err != nil {
@@ -633,7 +633,7 @@ func TestTUIExecutePreservesConcurrentCLIStateMutation(t *testing.T) {
 	selection := model.Selection{
 		Agents:     []model.AgentID{model.AgentClaudeCode},
 		Components: []model.ComponentID{},
-		Preset:     model.PresetCustom,
+		Preset:     model.PresetID("custom"),
 	}
 	resultCh := make(chan pipeline.ExecutionResult, 1)
 	go func() {
@@ -683,7 +683,7 @@ func TestTUIExecutePreservesConcurrentCLIStateMutation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read final install state: %v", err)
 	}
-	if final.RDDMode != "on" || final.RDDModeRecordedAt == nil || !final.RDDModeRecordedAt.After(initialRecordedAt) || !final.SelectionConfigured || final.Preset != model.PresetCustom || !slices.Equal(final.InstalledAgents, []string{string(model.AgentClaudeCode)}) {
+	if final.RDDMode != "on" || final.RDDModeRecordedAt == nil || !final.RDDModeRecordedAt.After(initialRecordedAt) || !final.SelectionConfigured || final.Preset != model.PresetID("custom") || !slices.Equal(final.InstalledAgents, []string{string(model.AgentClaudeCode)}) {
 		t.Fatalf("final install state lost retried CLI review-mode mutation or TUI-owned fields: %#v", final)
 	}
 }

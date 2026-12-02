@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/testenv"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/testsupport"
@@ -108,6 +110,20 @@ func TestMain(m *testing.M) {
 	}
 	probeEngramProtocolFlag = func(context.Context) (string, error) {
 		return "", errors.New("engram setup --help not available in tests")
+	}
+
+	// Every install selects codegraph by default. Never run its real installer
+	// from a test: write only its managed guidance, as a successful install
+	// would. Tests that exercise the installer replace these stubs.
+	stubCodeGraph := func(id model.CommunityToolID, homeDir string) (communitytool.Result, error) {
+		_, err := communitytool.InjectCodeGraphGuidanceIfSelected(homeDir, []model.CommunityToolID{id})
+		return communitytool.Result{Tool: id}, err
+	}
+	installCommunityToolWithHome = func(id model.CommunityToolID, _, homeDir string, _ communitytool.Runner, _ communitytool.Detector) (communitytool.Result, error) {
+		return stubCodeGraph(id, homeDir)
+	}
+	installCommunityToolWithOptions = func(id model.CommunityToolID, _ string, options communitytool.InstallOptions, _ communitytool.Runner, _ communitytool.Detector) (communitytool.Result, error) {
+		return stubCodeGraph(id, options.HomeDir)
 	}
 
 	agentPresent := func(name string) (string, error) { return "/usr/local/bin/" + name, nil }

@@ -71,13 +71,11 @@ const (
 	SkillGentleAIBench     SkillID = "gentle-ai-bench"
 )
 
+// PersonaID names the managed persona. Neutral is the only one installed;
+// persisted legacy values ("gentleman", "custom") normalize to it.
 type PersonaID string
 
-const (
-	PersonaGentleman PersonaID = "gentleman"
-	PersonaNeutral   PersonaID = "neutral"
-	PersonaCustom    PersonaID = "custom"
-)
+const PersonaNeutral PersonaID = "neutral"
 
 // SystemPromptStrategy defines how an agent's system prompt file is managed.
 type SystemPromptStrategy int
@@ -97,14 +95,11 @@ const (
 	StrategySeparateMCPFiles MCPStrategy = iota
 )
 
+// PresetID names the install preset recorded in state.json. Full is the only
+// one installed ("Dev Stack + Permissions").
 type PresetID string
 
-const (
-	PresetFullGentleman PresetID = "full-gentleman"
-	PresetEcosystemOnly PresetID = "ecosystem-only"
-	PresetMinimal       PresetID = "minimal"
-	PresetCustom        PresetID = "custom"
-)
+const PresetFullGentleman PresetID = "full-gentleman"
 
 type SDDModeID string
 

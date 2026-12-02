@@ -52,11 +52,10 @@ type InstallState struct {
 	// It supersedes ClaudeModelAssignments while preserving backward compatibility.
 	ClaudePhaseAssignments map[string]ClaudePhaseAssignmentState `json:"claude_phase_assignments,omitempty"`
 
-	// Persona records the persona the user installed ("gentleman", "neutral",
-	// "custom"). Persisted so that `gentle-ai sync` regenerates the same persona
-	// the user originally chose instead of defaulting to Gentleman every time.
-	// Empty for state files written before persona persistence was added —
-	// callers fall back to PersonaGentleman in that case.
+	// Persona records the installed persona. Only "neutral" is written now;
+	// the retired "gentleman" and "custom" values still decode and normalize
+	// to neutral. Empty for state files written before persona persistence was
+	// added — callers fall back to PersonaNeutral in that case.
 	Persona string `json:"persona,omitempty"`
 	// PersonaPresent distinguishes an omitted legacy field from an explicit
 	// empty persona, which must fail closed during sync validation.

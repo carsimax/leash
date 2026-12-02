@@ -57,7 +57,7 @@ func fullyPopulatedInstallState() InstallState {
 		SelectionConfigured:      true,
 		Components:               []model.ComponentID{model.ComponentEngram, model.ComponentSDD},
 		Skills:                   []model.SkillID{model.SkillSDDInit, model.SkillWorkUnitCommits},
-		Preset:                   model.PresetCustom,
+		Preset:                   model.PresetID("custom"),
 		SDDMode:                  model.SDDModeMulti,
 		StrictTDD:                true,
 		CommunityTools:           []string{"codegraph"},
@@ -255,8 +255,8 @@ func TestLegacySDDDecodesButNeverRestoresActiveSelection(t *testing.T) {
 
 func TestSelectionRoundTripPreservesPresenceAndExplicitEmpty(t *testing.T) {
 	tests := []InstallState{
-		{SelectionConfigured: true, Components: []model.ComponentID{model.ComponentSDD}, Skills: []model.SkillID{model.SkillSDDInit}, Preset: model.PresetCustom, SDDMode: model.SDDModeMulti, StrictTDD: true},
-		{SelectionConfigured: true, Components: []model.ComponentID{}, Skills: []model.SkillID{}, Preset: model.PresetCustom},
+		{SelectionConfigured: true, Components: []model.ComponentID{model.ComponentSDD}, Skills: []model.SkillID{model.SkillSDDInit}, Preset: model.PresetID("custom"), SDDMode: model.SDDModeMulti, StrictTDD: true},
+		{SelectionConfigured: true, Components: []model.ComponentID{}, Skills: []model.SkillID{}, Preset: model.PresetID("custom")},
 		{InstalledAgents: []string{"opencode"}},
 	}
 	for i, want := range tests {

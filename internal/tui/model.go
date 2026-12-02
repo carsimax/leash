@@ -609,7 +609,7 @@ func NewModel(detection system.DetectionResult, version string, installState ...
 		Agents:                 []model.AgentID{model.AgentClaudeCode},
 		Persona:                model.PersonaNeutral,
 		Preset:                 model.PresetFullGentleman,
-		Components:             componentsForPreset(model.PresetFullGentleman, model.PersonaNeutral),
+		Components:             model.DefaultComponents(),
 		CommunityTools:         defaultCommunityTools(),
 		ClaudeModelAssignments: installStateClaudeAssignments(s.ClaudeModelAssignments),
 		ClaudePhaseAssignments: installStateClaudePhaseAssignments(s.ClaudePhaseAssignments),
@@ -3186,10 +3186,6 @@ func (m *Model) applyPickerEntry(next Screen) tea.Cmd {
 
 func defaultCommunityTools() []model.CommunityToolID {
 	return []model.CommunityToolID{model.CommunityToolCodeGraph}
-}
-
-func componentsForPreset(preset model.PresetID, persona model.PersonaID) []model.ComponentID {
-	return model.ComponentsForPreset(preset, persona)
 }
 
 func hasSelectedComponent(components []model.ComponentID, target model.ComponentID) bool {

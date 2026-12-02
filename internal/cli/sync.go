@@ -708,9 +708,6 @@ func syncComponentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope I
 // componentInjectionDirScoped so the backup and verification contracts match
 // the actual workspace persona writes.
 func syncPersonaPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, adapters []agents.Adapter) []string {
-	if selection.Persona == model.PersonaCustom {
-		return nil
-	}
 	paths := []string{}
 	for _, adapter := range adapters {
 		targetDir := componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)

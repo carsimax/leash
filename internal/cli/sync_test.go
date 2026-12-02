@@ -207,7 +207,7 @@ func TestParseSyncFlagsRejectsRetiredIncludeTheme(t *testing.T) {
 
 func TestNormalizeInstallFlagsRejectsRetiredThemeComponents(t *testing.T) {
 	for _, id := range []string{"theme", "claude-theme"} {
-		_, err := normalizeComponents([]string{id}, model.PresetFullGentleman, model.PersonaGentleman)
+		_, err := normalizeComponents([]string{id})
 		if err == nil || !strings.Contains(err.Error(), "unsupported component") {
 			t.Fatalf("normalizeComponents(%q) error = %v, want unsupported component", id, err)
 		}
@@ -592,7 +592,7 @@ func TestComponentSyncStepRunsPersonaInjectForSync(t *testing.T) {
 		component: model.ComponentPersona,
 		homeDir:   home,
 		agents:    []model.AgentID{model.AgentClaudeCode},
-		selection: model.Selection{Persona: model.PersonaGentleman},
+		selection: model.Selection{Persona: model.PersonaNeutral},
 	}
 
 	if err := step.Run(); err != nil {
@@ -2172,14 +2172,14 @@ func TestBuildSyncSelectionStrictTDD(t *testing.T) {
 
 func TestRunSyncRestoresConfiguredSelectionAndExplicitOverrides(t *testing.T) {
 	home := t.TempDir()
-	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"cursor"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentEngram}, Skills: []model.SkillID{model.SkillCognitiveDoc}, Preset: model.PresetCustom}); err != nil {
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"cursor"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentEngram}, Skills: []model.SkillID{model.SkillCognitiveDoc}, Preset: model.PresetID("custom")}); err != nil {
 		t.Fatal(err)
 	}
 	original := osUserHomeDir
 	osUserHomeDir = func() (string, error) { return home, nil }
 	t.Cleanup(func() { osUserHomeDir = original })
 	plain, err := RunSync([]string{"--dry-run"})
-	if err != nil || !reflect.DeepEqual(plain.Selection.Components, []model.ComponentID{model.ComponentEngram}) || !reflect.DeepEqual(plain.Selection.Skills, []model.SkillID{model.SkillCognitiveDoc}) || plain.Selection.Preset != model.PresetCustom {
+	if err != nil || !reflect.DeepEqual(plain.Selection.Components, []model.ComponentID{model.ComponentEngram}) || !reflect.DeepEqual(plain.Selection.Skills, []model.SkillID{model.SkillCognitiveDoc}) || plain.Selection.Preset != model.PresetID("custom") {
 		t.Fatalf("plain sync selection = %#v, err = %v", plain.Selection, err)
 	}
 	overridden, err := RunSync([]string{"--dry-run", "--skill", "go-testing"})
@@ -2437,13 +2437,6 @@ func TestSyncPersonaPathsDeclareManagedClaudeOutputStyle(t *testing.T) {
 		wantConfig string
 	}{
 		{
-			name:       "gentleman",
-			persona:    model.PersonaGentleman,
-			wantStyle:  filepath.Join(home, ".claude", "output-styles", "neutral.md"),
-			unwanted:   filepath.Join(home, ".claude", "output-styles", "gentleman.md"),
-			wantConfig: filepath.Join(home, ".claude", "settings.json"),
-		},
-		{
 			name:       "neutral",
 			persona:    model.PersonaNeutral,
 			wantStyle:  filepath.Join(home, ".claude", "output-styles", "neutral.md"),
@@ -2478,7 +2471,7 @@ func TestSyncBackupTargetsCaptureManagedOutputStyle(t *testing.T) {
 
 	neutral := filepath.Join(home, ".claude", "output-styles", "neutral.md")
 
-	for _, persona := range []model.PersonaID{model.PersonaGentleman, model.PersonaNeutral} {
+	for _, persona := range []model.PersonaID{model.PersonaNeutral} {
 		selection := model.Selection{Persona: persona, Components: []model.ComponentID{model.ComponentPersona}}
 		targets, err := syncBackupTargetsScoped(home, "", ScopeGlobal, selection, []agents.Adapter{a})
 		if err != nil {
@@ -2524,7 +2517,7 @@ func TestBackupTargetsCaptureManagedOutputStyle(t *testing.T) {
 
 	neutral := filepath.Join(home, ".claude", "output-styles", "neutral.md")
 
-	for _, persona := range []model.PersonaID{model.PersonaGentleman, model.PersonaNeutral} {
+	for _, persona := range []model.PersonaID{model.PersonaNeutral} {
 		selection := model.Selection{Persona: persona, Components: []model.ComponentID{model.ComponentPersona}}
 		resolved := planner.ResolvedPlan{
 			Agents:            []model.AgentID{model.AgentClaudeCode},
@@ -2647,8 +2640,9 @@ func TestRunSyncWithSelectionScopeUsesCapturedPersistedState(t *testing.T) {
 		want                  model.PersonaID
 		scope                 InstallScope
 	}{
-		{name: "global", captured: `{"persona":"gentleman"}`, later: `{"persona":"custom"}`, want: model.PersonaGentleman, scope: ScopeGlobal},
-		{name: "workspace", captured: `{"persona":"gentleman"}`, later: `{"persona":"custom"}`, want: model.PersonaGentleman, scope: ScopeWorkspace},
+		// The later value is unsupported, so a second read would fail sync.
+		{name: "global", captured: `{"persona":"neutral"}`, later: `{"persona":"wizard"}`, want: model.PersonaNeutral, scope: ScopeGlobal},
+		{name: "workspace", captured: `{"persona":"neutral"}`, later: `{"persona":"wizard"}`, want: model.PersonaNeutral, scope: ScopeWorkspace},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
@@ -2724,35 +2718,38 @@ func TestRunSyncWithSelection_PersonaResolvesFromStateNeutral(t *testing.T) {
 	}
 }
 
-// TestRunSyncWithSelection_PersonaResolvesFromStateCustom verifies that a
-// "custom" persona persisted in state is restored on the TUI sync path.
-func TestRunSyncWithSelection_PersonaResolvesFromStateCustom(t *testing.T) {
-	home := t.TempDir()
-	setSyncTestHome(t, home)
+// TestRunSyncWithSelection_LegacyStatePersonaReadsAsNeutral verifies that a
+// "gentleman" or "custom" persona persisted by an older install syncs as
+// neutral instead of failing validation.
+func TestRunSyncWithSelection_LegacyStatePersonaReadsAsNeutral(t *testing.T) {
+	for _, legacy := range []string{"gentleman", "custom"} {
+		t.Run(legacy, func(t *testing.T) {
+			home := t.TempDir()
+			setSyncTestHome(t, home)
 
-	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
-	if err := state.Write(home, state.InstallState{
-		InstalledAgents: []string{"claude-code"},
-		Persona:         "custom",
-	}); err != nil {
-		t.Fatalf("state.Write: %v", err)
-	}
+			if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+				t.Fatalf("MkdirAll: %v", err)
+			}
+			if err := state.Write(home, state.InstallState{
+				InstalledAgents: []string{"claude-code"},
+				Persona:         legacy,
+			}); err != nil {
+				t.Fatalf("state.Write: %v", err)
+			}
 
-	sel := model.Selection{
-		Agents:     []model.AgentID{model.AgentClaudeCode},
-		Components: []model.ComponentID{model.ComponentPersona},
-		Persona:    "",
-	}
+			sel := model.Selection{
+				Agents:     []model.AgentID{model.AgentClaudeCode},
+				Components: []model.ComponentID{model.ComponentPersona},
+			}
 
-	result, err := RunSyncWithSelection(home, sel)
-	if err != nil {
-		t.Fatalf("RunSyncWithSelection() error = %v", err)
-	}
-
-	if got, want := result.Selection.Persona, model.PersonaCustom; got != want {
-		t.Errorf("result.Selection.Persona = %q, want %q (should be resolved from state.json)", got, want)
+			result, err := RunSyncWithSelection(home, sel)
+			if err != nil {
+				t.Fatalf("RunSyncWithSelection() error = %v", err)
+			}
+			if got, want := result.Selection.Persona, model.PersonaNeutral; got != want {
+				t.Errorf("result.Selection.Persona = %q, want %q", got, want)
+			}
+		})
 	}
 }
 
@@ -3408,7 +3405,7 @@ func TestSyncDeliversRoutingGuidanceWithoutSDDComponent(t *testing.T) {
 	runSyncInjectionSteps(t, home, model.Selection{
 		Agents:     []model.AgentID{model.AgentClaudeCode},
 		Components: []model.ComponentID{model.ComponentPersona},
-		Persona:    model.PersonaGentleman,
+		Persona:    model.PersonaNeutral,
 	})
 
 	prompt := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode))
@@ -3423,7 +3420,7 @@ func TestSyncRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 		selection model.Selection
 	}{
 		{"no components", model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}},
-		{"persona selected", model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, Components: []model.ComponentID{model.ComponentPersona}, Persona: model.PersonaGentleman}},
+		{"persona selected", model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, Components: []model.ComponentID{model.ComponentPersona}, Persona: model.PersonaNeutral}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
@@ -3579,7 +3576,7 @@ func TestRunSyncIgnoresPersistedSkillsRemovedFromCatalog(t *testing.T) {
 		SelectionConfigured: true,
 		Components:          []model.ComponentID{model.ComponentSkills},
 		Skills:              []model.SkillID{"comment-writer", model.SkillCognitiveDoc},
-		Preset:              model.PresetCustom,
+		Preset:              model.PresetID("custom"),
 		Persona:             "neutral",
 	}); err != nil {
 		t.Fatal(err)

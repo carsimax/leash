@@ -16,7 +16,7 @@ scripts/test.sh -count=1                  # faster full run: shards ./internal/c
 go test ./internal/cli -run '^TestName$'  # single test
 go test ./internal/components -update     # rewrite golden files in testdata/
 scripts/deadcode-ratchet.sh               # fails on NEW unreachable functions (.deadcode-baseline.txt); --update after removing dead code
-gentle-ai install --dry-run --agent claude-code --preset minimal   # smoke test
+gentle-ai install --dry-run                                        # smoke test
 ```
 
 Other regeneration flags: `-update` in `internal/components/agentguidance` (orchestrator module baseline), `-update-journey-manifest` in `bench`. `internal/gofmtcheck` is a test that enforces gofmt on tracked files, and `internal/cli/refusal_resolution_ratchet_test.go` ratchets against `.refusal-ratchet-baseline.txt`.

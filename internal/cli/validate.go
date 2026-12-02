@@ -34,19 +34,12 @@ func NormalizeInstallFlags(flags InstallFlags, detection system.DetectionResult)
 	}
 	selection.Agents = unique(agents)
 
-	persona, err := normalizePersona(flags.Persona)
-	if err != nil {
-		return InstallInput{}, err
-	}
-	selection.Persona = persona
+	// One fixed setup: neutral persona, full preset, codegraph.
+	selection.Persona = model.PersonaNeutral
+	selection.Preset = model.PresetFullGentleman
+	selection.CommunityTools = []model.CommunityToolID{model.CommunityToolCodeGraph}
 
-	preset, err := normalizePreset(flags.Preset)
-	if err != nil {
-		return InstallInput{}, err
-	}
-	selection.Preset = preset
-
-	components, err := normalizeComponents(flags.Components, selection.Preset, selection.Persona)
+	components, err := normalizeComponents(flags.Components)
 	if err != nil {
 		return InstallInput{}, err
 	}
@@ -99,15 +92,13 @@ func NormalizeInstallFlags(flags InstallFlags, detection system.DetectionResult)
 }
 
 // validateInstallModifierConsumers checks explicit payloads against the final plan,
-// after dependency expansion. Implicit defaults and custom persona opt-out do not
-// request a component payload.
+// after dependency expansion. Implicit defaults do not request a component payload.
 func validateInstallModifierConsumers(flags InstallFlags, selection model.Selection, components []model.ComponentID) error {
 	modifiers := []struct {
 		flag     string
 		explicit bool
 		consumer model.ComponentID
 	}{
-		{"--persona", strings.TrimSpace(flags.Persona) != "" && selection.Persona != model.PersonaCustom, model.ComponentPersona},
 		{"--skill/--skills", len(flags.Skills) > 0, model.ComponentSkills},
 	}
 	for _, modifier := range modifiers {
@@ -128,36 +119,21 @@ func validateInstallModifierConsumers(flags InstallFlags, selection model.Select
 	return nil
 }
 
-// normalizePersona resolves a --persona flag or persisted state value.
+// normalizePersona resolves a persisted or programmatic persona value.
+// Neutral is the only managed persona; the retired "gentleman" and "custom"
+// values from older state files read as neutral.
 func normalizePersona(value string) (model.PersonaID, error) {
-	if strings.TrimSpace(value) == "" {
-		return model.PersonaGentleman, nil
-	}
-
-	switch model.PersonaID(value) {
-	case model.PersonaGentleman, model.PersonaNeutral, model.PersonaCustom:
-		return model.PersonaID(value), nil
+	switch strings.TrimSpace(value) {
+	case "", string(model.PersonaNeutral), "gentleman", "custom":
+		return model.PersonaNeutral, nil
 	default:
 		return "", fmt.Errorf("unsupported persona %q", value)
 	}
 }
 
-func normalizePreset(value string) (model.PresetID, error) {
-	if strings.TrimSpace(value) == "" {
-		return model.PresetFullGentleman, nil
-	}
-
-	switch model.PresetID(value) {
-	case model.PresetFullGentleman, model.PresetEcosystemOnly, model.PresetMinimal, model.PresetCustom:
-		return model.PresetID(value), nil
-	default:
-		return "", fmt.Errorf("unsupported preset %q", value)
-	}
-}
-
-func normalizeComponents(values []string, preset model.PresetID, persona model.PersonaID) ([]model.ComponentID, error) {
+func normalizeComponents(values []string) ([]model.ComponentID, error) {
 	if len(values) == 0 {
-		return componentsForPreset(preset, persona), nil
+		return model.DefaultComponents(), nil
 	}
 
 	allowed := map[model.ComponentID]struct{}{}
@@ -210,10 +186,6 @@ func normalizeSDDMode(value string) (model.SDDModeID, error) {
 	default:
 		return "", fmt.Errorf("unsupported sdd-mode %q (valid: single, multi)", value)
 	}
-}
-
-func componentsForPreset(preset model.PresetID, persona model.PersonaID) []model.ComponentID {
-	return model.ComponentsForPreset(preset, persona)
 }
 
 func defaultAgentsFromDetection(detection system.DetectionResult) []model.AgentID {

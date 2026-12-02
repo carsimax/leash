@@ -183,7 +183,7 @@ Gentle-AI brings its shared workflow to Claude Code and uses its native capabili
 | **Security deny-list** | Blocks `~/.ssh`, `.env` and credential files |
 | **Config backups** | Snapshotted before every single write |
 | **Doctor** | `gentle-ai doctor` — read-only health report |
-| **Personas** | Optional personas; Gentleman is a caring but rigorous mentor who guides you toward your goal |
+| **Persona** | Neutral mentor persona: rigorous, no regional tone |
 | **Model assignment** | Configure supported agent and review-role models where available |
 
 > **Every component, skill and preset: [Full breakdown →](docs/components.md)**

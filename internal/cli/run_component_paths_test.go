@@ -600,7 +600,7 @@ func readTextFile(t *testing.T, path string) string {
 }
 
 func TestInstallRemoteAuthorizationIndependentOfComponents(t *testing.T) {
-	for _, persona := range []model.PersonaID{"", model.PersonaCustom} {
+	for _, persona := range []model.PersonaID{"", model.PersonaNeutral} {
 		t.Run(string(persona), func(t *testing.T) {
 			home := t.TempDir()
 			selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, Persona: persona}
@@ -622,7 +622,7 @@ func TestInstallDeliversRoutingGuidanceWithoutSDDComponent(t *testing.T) {
 	rt := newTestInstallRuntime(t, home, model.Selection{
 		Agents:     []model.AgentID{model.AgentClaudeCode},
 		Components: []model.ComponentID{model.ComponentPersona},
-		Persona:    model.PersonaGentleman,
+		Persona:    model.PersonaNeutral,
 	})
 	runInstallInjectionSteps(t, rt)
 
@@ -667,7 +667,7 @@ func TestInstallRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 		selection model.Selection
 	}{
 		{"no components", model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}},
-		{"persona selected", model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, Components: []model.ComponentID{model.ComponentPersona}, Persona: model.PersonaGentleman}},
+		{"persona selected", model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, Components: []model.ComponentID{model.ComponentPersona}, Persona: model.PersonaNeutral}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()

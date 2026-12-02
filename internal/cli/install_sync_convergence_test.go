@@ -85,7 +85,7 @@ func TestInstallThenSyncConverges(t *testing.T) {
 	} {
 		t.Run(agent, func(t *testing.T) {
 			home := convergenceTestHome(t)
-			if _, err := RunInstall([]string{"--agent", agent, "--preset", "full-gentleman"}, system.DetectionResult{}); err != nil {
+			if _, err := RunInstall([]string{"--agent", agent}, system.DetectionResult{}); err != nil {
 				t.Fatalf("RunInstall() error = %v", err)
 			}
 			installed := snapshotManagedTree(t, home)
@@ -102,8 +102,8 @@ func TestInstallThenSyncConverges(t *testing.T) {
 	}
 }
 
-// TestCodeGraphInstallThenSyncConverges covers the TUI install path, the only
-// one that selects CodeGraph. Its guidance must be injected after persona so
+// TestCodeGraphInstallThenSyncConverges covers the default install path, which
+// selects CodeGraph. Its guidance must be injected after persona so
 // install keeps it, and sync must keep it even when persona replaces the
 // prompt file earlier in the same run and no CodeGraph MCP wiring exists.
 func TestCodeGraphInstallThenSyncConverges(t *testing.T) {
@@ -123,7 +123,7 @@ func TestCodeGraphInstallThenSyncConverges(t *testing.T) {
 				return communitytool.Result{Tool: id}, err
 			}
 
-			input, err := NormalizeInstallFlags(InstallFlags{Agents: []string{string(agent)}, Preset: "full-gentleman"}, system.DetectionResult{})
+			input, err := NormalizeInstallFlags(InstallFlags{Agents: []string{string(agent)}}, system.DetectionResult{})
 			if err != nil {
 				t.Fatal(err)
 			}

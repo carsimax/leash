@@ -350,14 +350,12 @@ func mergeExplicitAgentInstallState(homeDir string, newState state.InstallState,
 		if len(flags.Skills) > 0 {
 			merged.Skills = newState.Skills
 		}
-		if flags.Preset != "" {
-			merged.Preset = newState.Preset
-		}
 		if flags.SDDMode != "" {
 			merged.SDDMode = newState.SDDMode
 		}
 	}
-	if flags.Persona != "" || merged.Persona == "" {
+	// Install always writes the neutral persona, replacing any legacy value.
+	if newState.Persona != "" {
 		merged.Persona = newState.Persona
 	}
 	return merged, nil
@@ -1654,7 +1652,7 @@ func selectedSkillIDs(selection model.Selection) []model.SkillID {
 		return kept
 	}
 
-	return skills.SkillsForPreset(selection.Preset)
+	return skills.DefaultSkills()
 }
 
 // installBackupTargets lists every path an install is about to rewrite. An
@@ -1875,9 +1873,6 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 				paths = append(paths, adapter.MCPConfigPath(targetDir, "context7"))
 			}
 		case model.ComponentPersona:
-			if selection.Persona == model.PersonaCustom {
-				break
-			}
 			if adapter.SupportsSystemPrompt() {
 				paths = append(paths, adapter.SystemPromptFile(targetDir))
 			}

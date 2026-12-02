@@ -19,25 +19,12 @@ func TestResourcePlanOutputStylePaths(t *testing.T) {
 		want    persona.OutputStylePaths
 	}{
 		{
-			name:    "gentleman writes neutral",
-			persona: model.PersonaGentleman,
-			want: persona.OutputStylePaths{
-				Write:  neutral,
-				Backup: []string{neutral},
-			},
-		},
-		{
 			name:    "neutral writes neutral",
 			persona: model.PersonaNeutral,
 			want: persona.OutputStylePaths{
 				Write:  neutral,
 				Backup: []string{neutral},
 			},
-		},
-		{
-			name:    "custom manages no output styles",
-			persona: model.PersonaCustom,
-			want:    persona.OutputStylePaths{},
 		},
 	}
 

@@ -37,8 +37,6 @@ func TestParseInstallFlagsSupportsCSVAndRepeated(t *testing.T) {
 		"--component", "engram,sdd",
 		"--component", "skills",
 		"--skill", "sdd-apply",
-		"--persona", "neutral",
-		"--preset", "minimal",
 		"--channel", "beta",
 		"--dry-run",
 	})
@@ -68,15 +66,22 @@ func TestInstallChannelHelpMentionsNightly(t *testing.T) {
 	}
 }
 
-func TestNormalizeInstallFlagsDefaults(t *testing.T) {
-	input, err := NormalizeInstallFlags(InstallFlags{}, system.DetectionResult{})
+// TestBareInstallDryRunSelectsTheFixedSetup pins what a bare
+// `gentle-ai install --dry-run` installs: Claude Code, the neutral persona,
+// the full preset's components and codegraph.
+func TestBareInstallDryRunSelectsTheFixedSetup(t *testing.T) {
+	flags, err := ParseInstallFlags([]string{"--dry-run"})
+	if err != nil {
+		t.Fatalf("ParseInstallFlags() error = %v", err)
+	}
+	input, err := NormalizeInstallFlags(flags, system.DetectionResult{})
 	if err != nil {
 		t.Fatalf("NormalizeInstallFlags() error = %v", err)
 	}
 
 	want := model.Selection{
 		Agents:  []model.AgentID{model.AgentClaudeCode},
-		Persona: model.PersonaGentleman,
+		Persona: model.PersonaNeutral,
 		Preset:  model.PresetFullGentleman,
 		Components: []model.ComponentID{
 			model.ComponentEngram,
@@ -86,22 +91,46 @@ func TestNormalizeInstallFlagsDefaults(t *testing.T) {
 			model.ComponentGGA,
 			model.ComponentPersona,
 		},
+		CommunityTools: []model.CommunityToolID{model.CommunityToolCodeGraph},
 	}
 
 	if !reflect.DeepEqual(input.Selection, want) {
 		t.Fatalf("selection = %#v, want %#v", input.Selection, want)
+	}
+	if !input.DryRun {
+		t.Fatal("DryRun = false, want true")
 	}
 	if input.Channel != ChannelStable {
 		t.Fatalf("Channel = %q, want %q", input.Channel, ChannelStable)
 	}
 }
 
+func TestInstallRejectsRetiredPersonaAndPresetFlags(t *testing.T) {
+	for _, flag := range []string{"--persona=neutral", "--preset=minimal"} {
+		if _, err := ParseInstallFlags([]string{flag}); err == nil {
+			t.Errorf("ParseInstallFlags(%q) error = nil, want unknown flag", flag)
+		}
+	}
+}
+
+// TestNormalizePersonaReadsLegacyValuesAsNeutral covers state.json files
+// written while the gentleman and custom personas still existed.
+func TestNormalizePersonaReadsLegacyValuesAsNeutral(t *testing.T) {
+	for _, value := range []string{"", "neutral", "gentleman", "custom"} {
+		got, err := normalizePersona(value)
+		if err != nil || got != model.PersonaNeutral {
+			t.Errorf("normalizePersona(%q) = %q, %v; want neutral", value, got, err)
+		}
+	}
+	if _, err := normalizePersona("wizard"); err == nil {
+		t.Error("normalizePersona(wizard) error = nil, want unsupported persona")
+	}
+}
+
 func TestDefaultInstallPresetsAndPickerExcludeLegacySDD(t *testing.T) {
-	for _, preset := range []model.PresetID{model.PresetFullGentleman, model.PresetEcosystemOnly, model.PresetMinimal} {
-		for _, component := range model.ComponentsForPreset(preset, model.PersonaGentleman) {
-			if component == model.ComponentSDD {
-				t.Errorf("preset %s selected legacy SDD", preset)
-			}
+	for _, component := range model.DefaultComponents() {
+		if component == model.ComponentSDD {
+			t.Error("default components select legacy SDD")
 		}
 	}
 	for _, component := range catalog.MVPComponents() {
@@ -135,25 +164,8 @@ func TestNormalizeInstallFlagsChannelBeta(t *testing.T) {
 	}
 }
 
-func TestNormalizeInstallFlagsFullPresetCustomPersonaKeepsPresetPolish(t *testing.T) {
+func TestNormalizeInstallFlagsAcceptsExplicitComponents(t *testing.T) {
 	input, err := NormalizeInstallFlags(InstallFlags{
-		Preset:  string(model.PresetFullGentleman),
-		Persona: string(model.PersonaCustom),
-	}, system.DetectionResult{})
-	if err != nil {
-		t.Fatalf("NormalizeInstallFlags() error = %v", err)
-	}
-
-	for _, got := range input.Selection.Components {
-		if got == model.ComponentPersona {
-			t.Fatalf("components should not include persona for custom persona; got %#v", input.Selection.Components)
-		}
-	}
-}
-
-func TestNormalizeInstallFlagsCustomAcceptsExplicitComponents(t *testing.T) {
-	input, err := NormalizeInstallFlags(InstallFlags{
-		Preset:     string(model.PresetCustom),
 		Components: []string{string(model.ComponentGGA)},
 	}, system.DetectionResult{})
 	if err != nil {
@@ -163,13 +175,6 @@ func TestNormalizeInstallFlagsCustomAcceptsExplicitComponents(t *testing.T) {
 	want := []model.ComponentID{model.ComponentGGA}
 	if !reflect.DeepEqual(input.Selection.Components, want) {
 		t.Fatalf("components = %#v, want %#v", input.Selection.Components, want)
-	}
-}
-
-func TestNormalizeInstallFlagsRejectsUnknownPersona(t *testing.T) {
-	_, err := NormalizeInstallFlags(InstallFlags{Persona: "wizard"}, system.DetectionResult{})
-	if err == nil {
-		t.Fatalf("NormalizeInstallFlags() expected error")
 	}
 }
 

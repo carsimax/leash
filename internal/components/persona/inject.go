@@ -38,17 +38,10 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 	if !adapter.SupportsSystemPrompt() {
 		return InjectionResult{}, nil
 	}
-	// Custom persona does nothing — user keeps their own config.
-	if persona == model.PersonaCustom {
-		return InjectionResult{}, nil
-	}
 	files := make([]string, 0, 3)
 	changed := false
 
-	content := personaContent(adapter.Agent(), persona, residualChannel(adapter))
-	if content == "" {
-		return InjectionResult{}, nil
-	}
+	content := personaContent(adapter.Agent(), residualChannel(adapter))
 
 	// 1. Inject persona content based on system prompt strategy.
 	switch adapter.SystemPromptStrategy() {
@@ -86,13 +79,7 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 
 		settingsPath := adapter.SettingsPath(homeDir)
 		if selectedStyle && settingsPath != "" {
-			var settingsResult filemerge.WriteResult
-			var err error
-			if persona == model.PersonaNeutral {
-				settingsResult, err = mergeJSONFileToleratingMalformed(settingsPath, outputStyleOverlayJSON(style.Name))
-			} else {
-				settingsResult, err = mergeJSONFile(settingsPath, outputStyleOverlayJSON(style.Name))
-			}
+			settingsResult, err := mergeJSONFileToleratingMalformed(settingsPath, outputStyleOverlayJSON(style.Name))
 			if err != nil {
 				return InjectionResult{}, err
 			}
@@ -105,12 +92,6 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 	return InjectionResult{Changed: changed, Files: files}, nil
 }
 
-// isGentlemanConversationPersona reports whether the persona keeps the voseo
-// conversation tone.
-func isGentlemanConversationPersona(persona model.PersonaID) bool {
-	return persona == model.PersonaGentleman
-}
-
 // residualChannel reports whether the adapter already delivers tone/language/
 // philosophy content through an active output-style channel that loads every
 // session, making the system-prompt persona section redundant for that content.
@@ -118,22 +99,12 @@ func residualChannel(adapter agents.Adapter) bool {
 	return adapter.SupportsOutputStyles()
 }
 
-// personaContent returns the persona asset for the given agent and persona.
-func personaContent(agent model.AgentID, persona model.PersonaID, residualContentAvailable bool) string {
-	switch persona {
-	case model.PersonaNeutral:
-		if residualContentAvailable && agent == model.AgentClaudeCode {
-			return assets.MustRead("claude/persona-neutral-residual.md")
-		}
-		return assets.MustRead("generic/persona-neutral.md")
-	case model.PersonaCustom:
-		return ""
-	default:
-		if agent == model.AgentClaudeCode {
-			return assets.MustRead("claude/persona-gentleman.md")
-		}
-		return assets.MustRead("generic/persona-gentleman.md")
+// personaContent returns the neutral persona asset for the given agent.
+func personaContent(agent model.AgentID, residualContentAvailable bool) string {
+	if residualContentAvailable && agent == model.AgentClaudeCode {
+		return assets.MustRead("claude/persona-neutral-residual.md")
 	}
+	return assets.MustRead("generic/persona-neutral.md")
 }
 
 // mergeJSONFile merges overlay into the settings at path, normalizing the

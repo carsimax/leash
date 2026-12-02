@@ -30,12 +30,10 @@ var neutralOutputStyle = OutputStyle{Name: "Neutral", File: "neutral.md", AssetP
 
 // ResourcePlanFor returns the managed resources selected by persona.
 func ResourcePlanFor(persona model.PersonaID) ResourcePlan {
-	switch {
-	case isGentlemanConversationPersona(persona), persona == model.PersonaNeutral:
+	if persona == model.PersonaNeutral {
 		return ResourcePlan{outputStyle: &neutralOutputStyle}
-	default:
-		return ResourcePlan{}
 	}
+	return ResourcePlan{}
 }
 
 // OutputStyle returns the selected output-style definition, if this persona owns one.

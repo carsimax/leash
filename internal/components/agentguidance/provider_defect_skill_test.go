@@ -96,7 +96,7 @@ func TestRenderedOrchestratorsKeepOnlyTheProviderDefectStub(t *testing.T) {
 // orchestrator and the default (full-gentleman) skills selection into one home
 // and proves the stub's target exists, byte-identical to the embedded source.
 func TestDefaultInstallShipsTheProviderDefectReportWhereTheStubShips(t *testing.T) {
-	if !slices.Contains(model.ComponentsForPreset(model.PresetFullGentleman, model.PersonaGentleman), model.ComponentSkills) {
+	if !slices.Contains(model.DefaultComponents(), model.ComponentSkills) {
 		t.Fatal("the default preset no longer installs the skills component")
 	}
 	want, err := fs.ReadFile(assets.FS, providerDefectAsset)
@@ -125,7 +125,7 @@ func TestDefaultInstallShipsTheProviderDefectReportWhereTheStubShips(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := skills.Inject(home, adapter, skills.SkillsForPreset(model.PresetFullGentleman)); err != nil {
+			if _, err := skills.Inject(home, adapter, skills.DefaultSkills()); err != nil {
 				t.Fatalf("skills.Inject(%q) error = %v", agent, err)
 			}
 			got, err := os.ReadFile(filepath.Join(adapter.SkillsDir(home), "_shared", "provider-defect-report.md"))

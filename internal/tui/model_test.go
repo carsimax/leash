@@ -2711,94 +2711,6 @@ func TestPinErrClearedOnScreenReentry(t *testing.T) {
 	}
 }
 
-// TestComponentsForPreset_PersonaMatrix verifies that componentsForPreset includes
-// ComponentPersona when persona != PersonaCustom and excludes it for PersonaCustom.
-func TestComponentsForPreset_PersonaMatrix(t *testing.T) {
-	tests := []struct {
-		name        string
-		preset      model.PresetID
-		persona     model.PersonaID
-		wantPersona bool
-		wantNil     bool
-	}{
-		{
-			name:        "full-gentleman + gentleman includes persona",
-			preset:      model.PresetFullGentleman,
-			persona:     model.PersonaGentleman,
-			wantPersona: true,
-		},
-		{
-			name:        "full-gentleman + custom excludes persona",
-			preset:      model.PresetFullGentleman,
-			persona:     model.PersonaCustom,
-			wantPersona: false,
-		},
-		{
-			name:        "minimal + gentleman includes persona",
-			preset:      model.PresetMinimal,
-			persona:     model.PersonaGentleman,
-			wantPersona: true,
-		},
-		{
-			name:        "minimal + custom does not include persona",
-			preset:      model.PresetMinimal,
-			persona:     model.PersonaCustom,
-			wantPersona: false,
-		},
-		{
-			name:        "ecosystem-only + neutral includes persona",
-			preset:      model.PresetEcosystemOnly,
-			persona:     model.PersonaNeutral,
-			wantPersona: true,
-		},
-		{
-			name:        "ecosystem-only + custom does not include persona",
-			preset:      model.PresetEcosystemOnly,
-			persona:     model.PersonaCustom,
-			wantPersona: false,
-		},
-		{
-			name:    "custom preset returns nil regardless of persona (gentleman)",
-			preset:  model.PresetCustom,
-			persona: model.PersonaGentleman,
-			wantNil: true,
-		},
-		{
-			name:    "custom preset returns nil regardless of persona (custom)",
-			preset:  model.PresetCustom,
-			persona: model.PersonaCustom,
-			wantNil: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := componentsForPreset(tt.preset, tt.persona)
-
-			if tt.wantNil {
-				if got != nil {
-					t.Fatalf("componentsForPreset(%v, %v) = %v, want nil", tt.preset, tt.persona, got)
-				}
-				return
-			}
-
-			hasPersona := false
-			for _, c := range got {
-				if c == model.ComponentPersona {
-					hasPersona = true
-				}
-			}
-
-			if tt.wantPersona && !hasPersona {
-				t.Fatalf("componentsForPreset(%v, %v) missing ComponentPersona; got: %v", tt.preset, tt.persona, got)
-			}
-			if !tt.wantPersona && hasPersona {
-				t.Fatalf("componentsForPreset(%v, %v) should not include ComponentPersona; got: %v", tt.preset, tt.persona, got)
-			}
-		})
-	}
-}
-
 // ─── ODD installer routing and retained Configure models tests ───────────────
 
 // ─── FIX W-2: CustomConfirmed reset on preset selection ──────────────────────
@@ -3764,9 +3676,9 @@ func TestPickerFlowSlice(t *testing.T) {
 
 // ─── ODD installer and Configure models back-row regression ─────────────────
 
-func TestGoBackCustomSkipsRetiredModelPicker(t *testing.T) {
+func TestGoBackSkipsRetiredModelPicker(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen, m.Selection.Preset, m.Selection.SDDMode = ScreenInstallReviewMode, model.PresetCustom, model.SDDModeMulti
+	m.Screen, m.Selection.SDDMode = ScreenInstallReviewMode, model.SDDModeMulti
 	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 	m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})

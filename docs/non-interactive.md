@@ -16,8 +16,6 @@ go run ./cmd/gentle-ai install [flags]
 - `--agent`, `--agents`: comma-separated and repeatable.
 - `--component`, `--components`: comma-separated and repeatable.
 - `--skill`, `--skills`: comma-separated and repeatable.
-- `--persona`: explicit persona id.
-- `--preset`: explicit preset id.
 - `--scope`: `global` (default, writes to each selected agent's global config directory) or `workspace` (writes agent-scoped files to the current project root `./`).
 - `--channel`: `stable` (default), `beta`, or `nightly` (alias for `beta`).
 - `--dry-run`: render plan without executing.
@@ -48,8 +46,6 @@ go run ./cmd/gentle-ai install \
   --agent claude-code \
   --component engram,skills \
   --skill go-testing \
-  --persona gentleman \
-  --preset full-gentleman \
   --dry-run
 ```
 

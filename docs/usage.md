@@ -151,27 +151,17 @@ This disables only spinner animation; install, update, sync, and uninstall opera
 First-time setup — detects your tools, configures agents, injects all components. When installing a single agent with `--agent X`, gentle-ai **merges** the new agent into the existing `installed_agents` list in `state.json` and **preserves** any existing `model_assignments` — it does not overwrite the full state.
 
 ```bash
-# Full ecosystem
-gentle-ai install \
-  --agent claude-code \
-  --preset full-gentleman
-
-# Minimal setup
-gentle-ai install \
-  --agent claude-code \
-  --preset minimal
+# Full setup: Claude Code, neutral persona, every component, codegraph
+gentle-ai install
 
 # Pick specific components and skills
 gentle-ai install \
   --agent claude-code \
   --component engram,skills,context7,persona,permissions \
-  --skill go-testing,skill-creator,work-unit-commits \
-  --persona gentleman
+  --skill go-testing,skill-creator,work-unit-commits
 
 # Dry-run first (preview plan without applying changes)
-gentle-ai install --dry-run \
-  --agent claude-code \
-  --preset full-gentleman
+gentle-ai install --dry-run
 ```
 
 ### skill-registry refresh
@@ -339,8 +329,6 @@ gentle-ai -v
 | `--agent`, `--agents`         | Agents to configure (comma-separated)                                                                             |
 | `--component`, `--components` | Components to install (comma-separated)                                                                           |
 | `--skill`, `--skills`         | Skills to install (comma-separated)                                                                               |
-| `--persona`                   | Persona mode: `gentleman`, `neutral`, `custom` (`custom` keeps your existing persona unmanaged)                   |
-| `--preset`                    | Preset: `full-gentleman`, `ecosystem-only`, `minimal`, `custom` (`custom` means manual component/skill selection) |
 | `--scope`                     | Install scope for agent-scoped files: `global` (default, writes to each selected agent's global config directory) or `workspace` (writes to the current project root). Also settable via `GENTLE_AI_INSTALL_SCOPE` env var for CI/non-interactive use. |
 | `--channel`                   | Release channel: `stable` (default), `beta`, or `nightly` (alias for `beta`). Also settable via `GENTLE_AI_CHANNEL`. |
 | `--claude-orchestrator-modules` | Global Claude Code only: install the orchestrator as an always-loaded core plus on-demand modules in `~/.claude/gentle-ai/orchestrator/`. Off by default; rejected with `--scope workspace` or without `claude-code` in the selection. Sync, uninstall and restore limits: [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-pilot). |
@@ -390,7 +378,7 @@ For both flags, the first value set wins: the CLI flag, then a non-empty env var
 ```bash
 # First time: install everything
 git clone https://github.com/carsimax/leash.git && cd leash && go build -o gentle-ai ./cmd/gentle-ai
-gentle-ai install --agent claude-code --preset full-gentleman
+gentle-ai install
 
 # After pulling new changes: rebuild + sync
 git pull && go build -o gentle-ai ./cmd/gentle-ai
@@ -398,9 +386,6 @@ gentle-ai sync
 
 # Remove only managed persona config from one agent
 gentle-ai uninstall --agent claude-code --component persona
-
-# Re-run install later with another preset
-gentle-ai install --agent claude-code --preset full-gentleman
 ```
 
 ---

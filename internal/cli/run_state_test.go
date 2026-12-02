@@ -23,12 +23,12 @@ func TestMergeExplicitAgentInstallStatePreservesExistingAssignmentsWhenFreshStat
 		ClaudeModelAssignments: map[string]string{
 			"sdd-apply": "opus",
 		},
-		Persona: "neutral",
+		Persona: "gentleman",
 	}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
 
-	merged, err := mergeExplicitAgentInstallState(home, state.InstallState{InstalledAgents: []string{"cursor"}, Persona: "gentleman"}, []string{"cursor"}, InstallFlags{})
+	merged, err := mergeExplicitAgentInstallState(home, state.InstallState{InstalledAgents: []string{"cursor"}, Persona: "neutral"}, []string{"cursor"}, InstallFlags{})
 	if err != nil {
 		t.Fatalf("mergeExplicitAgentInstallState() error = %v, want nil", err)
 	}
@@ -39,15 +39,15 @@ func TestMergeExplicitAgentInstallStatePreservesExistingAssignmentsWhenFreshStat
 		t.Fatalf("ClaudeModelAssignments not preserved: %#v", merged.ClaudeModelAssignments)
 	}
 	if merged.Persona != "neutral" {
-		t.Fatalf("Persona = %q, want existing neutral", merged.Persona)
+		t.Fatalf("Persona = %q, want the installed neutral persona to replace legacy gentleman", merged.Persona)
 	}
 }
 
 func TestMergeExplicitAgentInstallStateMergesOnlyExplicitSelectionField(t *testing.T) {
-	original := state.InstallState{InstalledAgents: []string{"claude-code"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentEngram}, Skills: []model.SkillID{model.SkillCognitiveDoc}, Preset: model.PresetCustom, SDDMode: model.SDDModeSingle, Persona: "neutral"}
-	fresh := state.InstallState{InstalledAgents: []string{"codex"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentSDD}, Skills: []model.SkillID{model.SkillSDDInit}, Preset: model.PresetFullGentleman, SDDMode: model.SDDModeMulti, Persona: "gentleman"}
-	cases := []InstallFlags{{Components: []string{"sdd"}}, {Skills: []string{"sdd-init"}}, {Preset: "full-gentleman"}, {SDDMode: "multi"}, {Persona: "gentleman"}}
-	wants := []string{"[sdd]|[cognitive-doc-design]|custom|single|neutral", "[engram]|[sdd-init]|custom|single|neutral", "[engram]|[cognitive-doc-design]|full-gentleman|single|neutral", "[engram]|[cognitive-doc-design]|custom|multi|neutral", "[engram]|[cognitive-doc-design]|custom|single|gentleman"}
+	original := state.InstallState{InstalledAgents: []string{"claude-code"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentEngram}, Skills: []model.SkillID{model.SkillCognitiveDoc}, Preset: model.PresetID("custom"), SDDMode: model.SDDModeSingle, Persona: "gentleman"}
+	fresh := state.InstallState{InstalledAgents: []string{"codex"}, SelectionConfigured: true, Components: []model.ComponentID{model.ComponentSDD}, Skills: []model.SkillID{model.SkillSDDInit}, Preset: model.PresetFullGentleman, SDDMode: model.SDDModeMulti, Persona: "neutral"}
+	cases := []InstallFlags{{Components: []string{"sdd"}}, {Skills: []string{"sdd-init"}}, {SDDMode: "multi"}}
+	wants := []string{"[sdd]|[cognitive-doc-design]|custom|single|neutral", "[engram]|[sdd-init]|custom|single|neutral", "[engram]|[cognitive-doc-design]|custom|multi|neutral"}
 	for i, flags := range cases {
 		home := t.TempDir()
 		if err := state.Write(home, original); err != nil {
@@ -77,11 +77,11 @@ func TestRunInstallPersistsConfiguredSelection(t *testing.T) {
 	original := osUserHomeDir
 	osUserHomeDir = func() (string, error) { return home, nil }
 	t.Cleanup(func() { osUserHomeDir = original })
-	if _, err := RunInstall([]string{"--agent", "claude-code", "--preset", "custom"}, system.DetectionResult{}); err != nil {
+	if _, err := RunInstall([]string{"--agent", "claude-code", "--component", "permissions"}, system.DetectionResult{}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := state.Read(home)
-	if err != nil || !got.SelectionConfigured || got.Preset != model.PresetCustom || got.SDDMode != "" || len(got.Components) != 0 || len(got.InstalledAgents) != 1 || got.InstalledAgents[0] != "claude-code" {
+	if err != nil || !got.SelectionConfigured || got.Preset != model.PresetFullGentleman || got.SDDMode != "" || !slices.Equal(got.Components, []model.ComponentID{model.ComponentPermission}) || got.Persona != "neutral" || !slices.Equal(got.CommunityTools, []string{"codegraph"}) || len(got.InstalledAgents) != 1 || got.InstalledAgents[0] != "claude-code" {
 		t.Fatalf("persisted selection = %#v, err = %v", got, err)
 	}
 	wantDigest, err := managedAssetDigest()
@@ -117,12 +117,12 @@ func TestRunInstallExplicitSelectionThenSync(t *testing.T) {
 				}
 			}
 
-			flags := InstallFlags{Agents: []string{"claude-code"}, Components: []string{"persona", "skills", "context7"}, Preset: "minimal"}
+			flags := InstallFlags{Agents: []string{"claude-code"}, Components: []string{"persona", "skills", "context7"}}
 			input, err := NormalizeInstallFlags(flags, system.DetectionResult{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			installed, err := RunInstall([]string{"--agent", "claude-code", "--component", "persona,skills,context7", "--preset", "minimal"}, system.DetectionResult{})
+			installed, err := RunInstall([]string{"--agent", "claude-code", "--component", "persona,skills,context7"}, system.DetectionResult{})
 			if err != nil || !installed.Verify.Ready {
 				t.Fatalf("RunInstall() error = %v, ready = %v", err, installed.Verify.Ready)
 			}
@@ -131,8 +131,8 @@ func TestRunInstallExplicitSelectionThenSync(t *testing.T) {
 				t.Fatal(err)
 			}
 			wantComponents := []model.ComponentID{model.ComponentPersona, model.ComponentSkills, model.ComponentContext7}
-			if !got.SelectionConfigured || !slices.Equal(got.Components, wantComponents) || !slices.Equal(got.Skills, input.Selection.Skills) || got.Preset != model.PresetMinimal || !slices.Equal(got.InstalledAgents, []string{"claude-code"}) {
-				t.Fatalf("persisted selection = %#v, want explicit components, skills and minimal preset", got)
+			if !got.SelectionConfigured || !slices.Equal(got.Components, wantComponents) || !slices.Equal(got.Skills, input.Selection.Skills) || got.Preset != model.PresetFullGentleman || !slices.Equal(got.InstalledAgents, []string{"claude-code"}) {
+				t.Fatalf("persisted selection = %#v, want explicit components, skills and the full preset", got)
 			}
 			if tt.existing != nil && (got.LastUpdateCheck == nil || !got.LastUpdateCheck.Equal(lastCheck)) {
 				t.Fatalf("LastUpdateCheck = %v, want %v", got.LastUpdateCheck, lastCheck)
@@ -142,7 +142,7 @@ func TestRunInstallExplicitSelectionThenSync(t *testing.T) {
 			if err != nil {
 				t.Fatalf("RunSync() error = %v", err)
 			}
-			if !slices.Equal(synced.Selection.Components, wantComponents) || !slices.Equal(synced.Selection.Skills, input.Selection.Skills) || synced.Selection.Preset != model.PresetMinimal {
+			if !slices.Equal(synced.Selection.Components, wantComponents) || !slices.Equal(synced.Selection.Skills, input.Selection.Skills) || synced.Selection.Preset != model.PresetFullGentleman {
 				t.Fatalf("sync selection = %#v, want recorded explicit selection", synced.Selection)
 			}
 			assertSameManagedTree(t, "sync after explicit install", before, snapshotManagedTree(t, home))
@@ -159,7 +159,7 @@ func TestRunInstallIncrementalSelectionPreservesUnspecifiedFields(t *testing.T) 
 	if err := state.Write(home, state.InstallState{
 		InstalledAgents: []string{"cursor"}, SelectionConfigured: true,
 		Components: []model.ComponentID{model.ComponentSkills, model.ComponentContext7},
-		Skills:     []model.SkillID{model.SkillCognitiveDoc}, Preset: model.PresetCustom, Persona: "neutral",
+		Skills:     []model.SkillID{model.SkillCognitiveDoc}, Preset: model.PresetID("custom"), Persona: "neutral",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestRunInstallIncrementalSelectionPreservesUnspecifiedFields(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.SelectionConfigured || !slices.Equal(got.Components, []model.ComponentID{model.ComponentPersona}) || !slices.Equal(got.Skills, []model.SkillID{model.SkillCognitiveDoc}) || got.Preset != model.PresetCustom || got.Persona != "neutral" || !slices.Equal(got.InstalledAgents, []string{"cursor", "claude-code"}) {
+	if !got.SelectionConfigured || !slices.Equal(got.Components, []model.ComponentID{model.ComponentPersona}) || !slices.Equal(got.Skills, []model.SkillID{model.SkillCognitiveDoc}) || got.Preset != model.PresetID("custom") || got.Persona != "neutral" || !slices.Equal(got.InstalledAgents, []string{"cursor", "claude-code"}) {
 		t.Fatalf("incremental selection = %#v, want explicit components with existing skills, preset, persona and agents preserved", got)
 	}
 }
@@ -254,7 +254,7 @@ func TestRunInstallFailsHonestlyWhenExistingStateIsCorruptDuringExplicitAgentIns
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	_, err := RunInstall([]string{"--agent", "claude-code", "--preset", "custom"}, system.DetectionResult{})
+	_, err := RunInstall([]string{"--agent", "claude-code"}, system.DetectionResult{})
 	if err == nil {
 		t.Fatal("RunInstall() error = nil, want an error naming the unreadable install state instead of a silent success")
 	}

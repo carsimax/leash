@@ -2,11 +2,11 @@ package skills
 
 import "github.com/gentleman-programming/gentle-ai/v5/internal/model"
 
-// Retained orchestration skill installed by every non-custom preset.
+// Retained orchestration skill installed by default.
 var orchestrationSkills = []model.SkillID{model.SkillJudgmentDay}
 
 // contributorSkills are this repository's own workflow skills. They stay
-// selectable through the TUI skill picker and explicit `--skills` resolution,
+// selectable through explicit `--skills` resolution,
 // but no default preset installs them.
 var contributorSkills = []model.SkillID{
 	model.SkillGentleAIBench,
@@ -43,18 +43,11 @@ func excludeSkills(src, exclude []model.SkillID) []model.SkillID {
 	return out
 }
 
-// SkillsForPreset returns retained skills for a preset. Custom has no defaults;
-// unknown presets use the full product inventory.
-func SkillsForPreset(preset model.PresetID) []model.SkillID {
-	switch preset {
-	case model.PresetMinimal:
-		return copySkills(orchestrationSkills)
-	case model.PresetCustom:
-		return nil
-	default:
-		all := copySkills(orchestrationSkills)
-		return append(all, foundationSkills...)
-	}
+// DefaultSkills returns the retained product skills every install selects
+// unless --skill overrides them.
+func DefaultSkills() []model.SkillID {
+	all := copySkills(orchestrationSkills)
+	return append(all, foundationSkills...)
 }
 
 // AllSkillIDs returns every selectable retained skill, including contributors.

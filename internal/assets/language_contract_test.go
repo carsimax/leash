@@ -46,7 +46,6 @@ func TestManagedDirectReplyAssetsEnforceEnglishNoCodeSwitching(t *testing.T) {
 		// Claude and Kimi personas are residuals (Decision 1) — evaluate the
 		// combined persona-residual + output-style channel, not the persona
 		// file alone.
-		{name: "generic gentleman persona", path: "generic/persona-gentleman.md"},
 		{name: "generic neutral persona", path: "generic/persona-neutral.md"},
 	}
 
@@ -145,31 +144,6 @@ func TestShippedReviewAssetsDoNotInstructFixTouchedLineDiscovery(t *testing.T) {
 			content := MustRead(path)
 			if strings.Contains(content, "MUST review only fix-touched lines") {
 				t.Fatalf("%s retains stale broad post-fix discovery instructions", path)
-			}
-		})
-	}
-}
-
-func TestGentlemanPersonaKeepsDirectConversationVoice(t *testing.T) {
-	// Claude and Kimi personas are residuals (Decision 1) — the direct-
-	// conversation voice now lives exclusively in the output style; evaluate
-	// the combined persona-residual + output-style channel for those two.
-	tests := []struct {
-		path        string
-		combineWith string
-	}{
-		{path: "generic/persona-gentleman.md"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.path, func(t *testing.T) {
-			content := MustRead(tc.path)
-			if tc.combineWith != "" {
-				content += "\n" + MustRead(tc.combineWith)
-			}
-			for _, required := range []string{"Rioplatense", "voseo", "Passionate teacher"} {
-				if !strings.Contains(content, required) {
-					t.Fatalf("%s (combined=%q) missing Gentleman direct-conversation voice marker %q", tc.path, tc.combineWith, required)
-				}
 			}
 		})
 	}
@@ -322,7 +296,6 @@ const neutralToneDialectAntiDriftRequired = "The same rule applies to tone and d
 func TestPersonaChannelsCarryPreWriteArtifactSelfCheck(t *testing.T) {
 	paths := []string{
 		"claude/output-style-neutral.md",
-		"generic/persona-gentleman.md",
 		"generic/persona-neutral.md",
 	}
 	for _, path := range paths {

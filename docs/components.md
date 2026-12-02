@@ -14,7 +14,7 @@
 | Engram™ | `engram` | Persistent cross-session memory via MCP — auto-detection of project name, full-text search, git sync, project consolidation. See [engram repo](https://github.com/Gentleman-Programming/engram) |
 | Skills | `skills` | Curated coding skill library |
 | Context7 | `context7` | MCP server for live framework/library documentation |
-| Persona | `persona` | Managed Gentleman/neutral persona injection, or unmanaged custom persona mode |
+| Persona | `persona` | Managed neutral persona injection |
 | Permissions | `permissions` | Security-first defaults and guardrails. Applied to Claude Code. Default sensitive-paths deny list: `~/.ssh/*`, `~/.ssh/**/*`, `**/*.pem`, `**/*.key`, `**/.env*`, `~/.credentials/*`, `~/.aws/credentials`, `~/.config/gh/hosts.yml`, `~/Library/Keychains/*`, `**/secrets/*`, `**/*.p12`, `**/*.pfx`. |
 | GGA | `gga` | Gentleman Guardian Angel — AI provider switcher |
 
@@ -41,8 +41,8 @@ secret-free.
 
 ## Explicit install modifiers
 
-Explicit `--persona` and `--skill` / `--skills` options require their consumer
-component in the resolved install plan: `persona` and `skills`, respectively.
+Explicit `--skill` / `--skills` options require the `skills` component in the
+resolved install plan.
 An orphaned modifier is rejected before self-update or any install files or state
 are written, including with `--dry-run`. The validated plan is reused for execution.
 The diagnostic names `gentle-ai install` as the continuation. Rerun it with the
@@ -51,13 +51,11 @@ modifier. Keep your other agents and flags unchanged; components are not added
 automatically.
 
 ```bash
-gentle-ai install --agent claude-code --component permissions,persona --persona neutral --dry-run
 gentle-ai install --agent claude-code --component skills --skill go-testing --dry-run
 ```
 
-Implicit defaults do not require additional components. `--persona custom` remains
-an opt-out from managed persona and does not require `persona`. `--sdd-mode` remains
-retired and is not accepted by install.
+Implicit defaults do not require additional components. `--persona`, `--preset`
+and `--sdd-mode` are retired and not accepted by install.
 
 **Compatibility change:** commands that previously succeeded while silently
 ignoring an explicit modifier now fail with a diagnostic and a nonzero exit code.
@@ -130,7 +128,7 @@ Skill files organized by category, embedded in the binary and injected into your
 | Work Unit Commits | `work-unit-commits` | Split implementation into reviewable work units |
 | RDD Defect Workflow | `rdd-defect-workflow` | Guide receipt-driven defect work with truthful evidence and authority boundaries |
 
-Of these, `go-testing`, `skill-creator`, `skill-improver`, `skill-registry`, `chained-pr`, `cognitive-doc-design` and `work-unit-commits` are installed by default with both the `full-gentleman` (Dev Stack + Permissions) and `ecosystem-only` (Dev Stack) presets. `rdd-defect-workflow` is an opt-in workflow skill: it remains selectable with an explicit `--skills <id>`, but no default preset installs it.
+Of these, `go-testing`, `skill-creator`, `skill-improver`, `skill-registry`, `chained-pr`, `cognitive-doc-design` and `work-unit-commits` are installed by default. `rdd-defect-workflow` is an opt-in workflow skill: it remains selectable with an explicit `--skills <id>`, but the default selection does not install it.
 
 ### Coding Skills (separate repository)
 
@@ -140,11 +138,4 @@ For framework-specific skills (React 19, Angular, TypeScript, Tailwind 4, Zod 4,
 
 ## Presets
 
-| Preset | ID | What's Included |
-|--------|-----|-----------------|
-| Dev Stack + Permissions | `full-gentleman` | All components (Engram + Skills + Context7 + GGA + Permissions) + all skills |
-| Dev Stack | `ecosystem-only` | Core components (Engram + Skills + Context7 + GGA) + all skills |
-| Memory Only | `minimal` | Engram only |
-| Custom | `custom` | You choose components and skills manually while keeping any existing persona/settings unmanaged |
-
-Persona is selected separately on the Persona screen and applied independently of the preset.
+Every install uses one setup, recorded as preset `full-gentleman` (Dev Stack + Permissions): Engram, Skills, Context7, GGA, Permissions and the neutral Persona, all default skills, and the CodeGraph community tool. `--component` and `--skill` narrow it from the CLI. State files that recorded the retired `gentleman` or `custom` persona are read as neutral.
