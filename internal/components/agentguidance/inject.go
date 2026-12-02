@@ -44,6 +44,11 @@ type RoutingOptions struct {
 	// caller installing the global scope may set it; every other agent and
 	// the default keep the monolithic delivery.
 	ClaudeGlobalModules bool
+	// FullDelegation selects the Claude full delegation variant of the routing
+	// block and orchestrator: the coordinator never implements and every
+	// mutation goes to a bounded writer. The zero value renders the organic
+	// text byte for byte; other agents ignore it.
+	FullDelegation bool
 }
 
 // InjectRoutingWithOptions installs the organic routing guidance for one
@@ -64,7 +69,7 @@ type RoutingOptions struct {
 func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options RoutingOptions) (Result, error) {
 	// Render before resolving the delivery so an unsupported agent is rejected
 	// without having touched the filesystem.
-	rendered, err := RenderRouting(agent)
+	rendered, err := RenderRoutingMode(agent, options.FullDelegation)
 	if err != nil {
 		return Result{}, err
 	}
@@ -93,13 +98,13 @@ func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options Rou
 	switch {
 	case delivery.kind == deliveryOrchestratorModules:
 		// Pointers name the absolute directory of the planned module paths.
-		bundle, err := buildOrchestratorModules(agent, options.ReviewContract, filepath.Dir(delivery.paths[1]))
+		bundle, err := buildOrchestratorModulesMode(agent, options.ReviewContract, filepath.Dir(delivery.paths[1]), options.FullDelegation)
 		if err != nil {
 			return Result{}, err
 		}
 		orchestrator, modules = bundle.core, bundle.modules
 	default:
-		orchestrator, err = RenderOrchestratorWithSource(agent, options.ReviewContract)
+		orchestrator, err = RenderOrchestratorMode(agent, options.ReviewContract, options.FullDelegation)
 		if err != nil {
 			return Result{}, err
 		}

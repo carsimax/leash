@@ -17,7 +17,7 @@ import (
 func TestVerifierReviewDueContract(t *testing.T) {
 	for _, a := range catalog.AllAgents() {
 		t.Run(string(a.ID), func(t *testing.T) {
-			text, err := agentguidance.RenderRouting(a.ID)
+			text, err := agentguidance.RenderRoutingMode(a.ID, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -62,7 +62,7 @@ func TestVerifierReviewDueCarriers(t *testing.T) {
 	snapshots := map[string]string{}
 	for _, a := range catalog.AllAgents() {
 		t.Run(string(a.ID), func(t *testing.T) {
-			route, err := agentguidance.RenderRouting(a.ID)
+			route, err := agentguidance.RenderRoutingMode(a.ID, false)
 			if err != nil {
 				t.Fatal(err)
 			}

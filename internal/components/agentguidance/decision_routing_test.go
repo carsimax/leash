@@ -61,14 +61,14 @@ func TestRenderRoutingRoutesDecisionsBeforeAsking(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := agentguidance.RenderRouting(agent.ID)
+			rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			for _, spec := range decisionRoutingSpecs {
 				for _, want := range spec.required {
 					if !strings.Contains(rendered, want) {
-						t.Errorf("%s: RenderRouting(%q) is missing %q", spec.name, agent.ID, want)
+						t.Errorf("%s: RenderRoutingMode(%q, false) is missing %q", spec.name, agent.ID, want)
 					}
 				}
 			}
@@ -131,9 +131,9 @@ func TestRenderRoutingPrioritizesTheRepresentableToolOverText(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := agentguidance.RenderRouting(agent.ID)
+			rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			var toolClause, textClause string
 			for _, clause := range decisionStepClauses(t, rendered) {
@@ -145,20 +145,20 @@ func TestRenderRoutingPrioritizesTheRepresentableToolOverText(t *testing.T) {
 				}
 			}
 			if toolClause == "" {
-				t.Fatalf("RenderRouting(%q) states no tool route for a representable decision", agent.ID)
+				t.Fatalf("RenderRoutingMode(%q, false) states no tool route for a representable decision", agent.ID)
 			}
 			if strings.Contains(toolClause, "text") || strings.Contains(toolClause, "question") {
-				t.Errorf("RenderRouting(%q) offers text beside the representable tool: %q", agent.ID, toolClause)
+				t.Errorf("RenderRoutingMode(%q, false) offers text beside the representable tool: %q", agent.ID, toolClause)
 			}
 			if textClause == "" {
-				t.Fatalf("RenderRouting(%q) states no text fallback", agent.ID)
+				t.Fatalf("RenderRoutingMode(%q, false) states no text fallback", agent.ID)
 			}
 			if !strings.Contains(textClause, "only for") {
-				t.Errorf("RenderRouting(%q) does not restrict the text fallback: %q", agent.ID, textClause)
+				t.Errorf("RenderRoutingMode(%q, false) does not restrict the text fallback: %q", agent.ID, textClause)
 			}
 			for _, condition := range []string{"genuinely open clarification", "no usable compatible interface"} {
 				if !strings.Contains(textClause, condition) {
-					t.Errorf("RenderRouting(%q) text fallback does not name %q: %q", agent.ID, condition, textClause)
+					t.Errorf("RenderRoutingMode(%q, false) text fallback does not name %q: %q", agent.ID, condition, textClause)
 				}
 			}
 		})
@@ -175,9 +175,9 @@ func TestRenderRoutingBatchesOnlyWhenTheInterfaceSupportsIt(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := agentguidance.RenderRouting(agent.ID)
+			rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			batchClause := ""
 			for _, clause := range decisionStepClauses(t, rendered) {
@@ -186,13 +186,13 @@ func TestRenderRoutingBatchesOnlyWhenTheInterfaceSupportsIt(t *testing.T) {
 				}
 			}
 			if batchClause == "" {
-				t.Fatalf("RenderRouting(%q) states no batching rule", agent.ID)
+				t.Fatalf("RenderRoutingMode(%q, false) states no batching rule", agent.ID)
 			}
 			if !strings.Contains(batchClause, "interface supports it") && !strings.Contains(batchClause, "interface accepts it") {
-				t.Errorf("RenderRouting(%q) demands batching without an interface qualifier: %q", agent.ID, batchClause)
+				t.Errorf("RenderRoutingMode(%q, false) demands batching without an interface qualifier: %q", agent.ID, batchClause)
 			}
 			if !strings.Contains(batchClause, "ordinary") || !strings.Contains(batchClause, "independent") {
-				t.Errorf("RenderRouting(%q) batching rule lost ordinary independent decisions: %q", agent.ID, batchClause)
+				t.Errorf("RenderRoutingMode(%q, false) batching rule lost ordinary independent decisions: %q", agent.ID, batchClause)
 			}
 		})
 	}
@@ -209,9 +209,9 @@ func TestRenderRoutingScopesTheTextApprovalProhibitionToProviderConsent(t *testi
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := agentguidance.RenderRouting(agent.ID)
+			rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			scoped := 0
 			for _, sentence := range decisionStepSentences(t, rendered) {
@@ -224,20 +224,20 @@ func TestRenderRoutingScopesTheTextApprovalProhibitionToProviderConsent(t *testi
 				}
 				scoped++
 				if !strings.Contains(lower, "provider consent") {
-					t.Errorf("RenderRouting(%q) prohibits text approval outside provider consent: %q", agent.ID, sentence)
+					t.Errorf("RenderRoutingMode(%q, false) prohibits text approval outside provider consent: %q", agent.ID, sentence)
 				}
 				if !strings.Contains(lower, "its approval") {
-					t.Errorf("RenderRouting(%q) leaves the consent prohibition unattached to consent: %q", agent.ID, sentence)
+					t.Errorf("RenderRoutingMode(%q, false) leaves the consent prohibition unattached to consent: %q", agent.ID, sentence)
 				}
 				if !strings.Contains(lower, "lossless") || !strings.Contains(lower, "closed") {
-					t.Errorf("RenderRouting(%q) drops the consent protocol it preserves: %q", agent.ID, sentence)
+					t.Errorf("RenderRoutingMode(%q, false) drops the consent protocol it preserves: %q", agent.ID, sentence)
 				}
 			}
 			if scoped != 1 {
-				t.Errorf("RenderRouting(%q) states %d text-approval prohibitions, want exactly one scoped to consent", agent.ID, scoped)
+				t.Errorf("RenderRoutingMode(%q, false) states %d text-approval prohibitions, want exactly one scoped to consent", agent.ID, scoped)
 			}
 			if strings.Contains(rendered, "text is never approval") {
-				t.Errorf("RenderRouting(%q) states the retired unscoped text-approval ban", agent.ID)
+				t.Errorf("RenderRoutingMode(%q, false) states the retired unscoped text-approval ban", agent.ID)
 			}
 		})
 	}
@@ -257,9 +257,9 @@ func TestRenderRoutingGuardsEveryQuestionOnARealHumanDecision(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := agentguidance.RenderRouting(agent.ID)
+			rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			for _, sentence := range decisionStepSentences(t, rendered) {
 				guard := ""
@@ -274,12 +274,12 @@ func TestRenderRoutingGuardsEveryQuestionOnARealHumanDecision(t *testing.T) {
 					}
 					mentionsAsk := strings.Contains(clause, "ask") || strings.Contains(clause, "question")
 					if mentionsAsk && !guarded {
-						t.Errorf("RenderRouting(%q) states a question that no remaining human decision scopes: %q", agent.ID, clause)
+						t.Errorf("RenderRoutingMode(%q, false) states a question that no remaining human decision scopes: %q", agent.ID, clause)
 					}
 				}
 			}
 			if !strings.Contains(decisionStepLine(t, rendered), s4NoDecisionRule) {
-				t.Errorf("RenderRouting(%q) step 3 does not open its route with the no-decision continuation", agent.ID)
+				t.Errorf("RenderRoutingMode(%q, false) step 3 does not open its route with the no-decision continuation", agent.ID)
 			}
 		})
 	}
@@ -292,19 +292,19 @@ func TestRenderRoutingKeepsDecisionRoutingGeneric(t *testing.T) {
 	t.Parallel()
 
 	for _, agent := range catalog.AllAgents() {
-		rendered, err := agentguidance.RenderRouting(agent.ID)
+		rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
 		if err != nil {
-			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+			t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 		}
 		if count := strings.Count(rendered, s4DecisionCanon); count != 1 {
-			t.Errorf("RenderRouting(%q) states the decision route %d times, want 1", agent.ID, count)
+			t.Errorf("RenderRoutingMode(%q, false) states the decision route %d times, want 1", agent.ID, count)
 		}
 		if strings.Contains(s4DecisionCanon, "`") {
-			t.Errorf("RenderRouting(%q) names a concrete tool or command inside the decision route", agent.ID)
+			t.Errorf("RenderRoutingMode(%q, false) names a concrete tool or command inside the decision route", agent.ID)
 		}
 		for _, invented := range []string{"AskUserQuestion", "request_user_input", "ask_user_question", "ask_user_input", "Elicitation"} {
 			if strings.Contains(s4DecisionCanon, invented) {
-				t.Errorf("RenderRouting(%q) invents the runtime tool %q in its decision route", agent.ID, invented)
+				t.Errorf("RenderRoutingMode(%q, false) invents the runtime tool %q in its decision route", agent.ID, invented)
 			}
 		}
 	}
@@ -320,9 +320,9 @@ func TestRenderRoutingKeepsDecisionLimitsAndContinuity(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := agentguidance.RenderRouting(agent.ID)
+			rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			for _, want := range []string{
 				s4NamedUncertaintyRule,
@@ -333,7 +333,7 @@ func TestRenderRoutingKeepsDecisionLimitsAndContinuity(t *testing.T) {
 				noSelfRepromptRule,
 			} {
 				if !strings.Contains(rendered, want) {
-					t.Errorf("RenderRouting(%q) lost %q", agent.ID, want)
+					t.Errorf("RenderRoutingMode(%q, false) lost %q", agent.ID, want)
 				}
 			}
 		})
@@ -395,16 +395,16 @@ func TestRenderRoutingReferenceDetailDefersEveryAskToStep3(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := agentguidance.RenderRouting(agent.ID)
+			rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			for _, bullet := range strings.Split(rendered, "\n- ") {
 				if !strings.Contains(bullet, retiredAsk) {
 					continue
 				}
 				if !strings.Contains(bullet, deferral) {
-					t.Errorf("RenderRouting(%q) reference-detail bullet keeps its retired ask sentence without deferring to step 3 in that same bullet: %q", agent.ID, bullet)
+					t.Errorf("RenderRoutingMode(%q, false) reference-detail bullet keeps its retired ask sentence without deferring to step 3 in that same bullet: %q", agent.ID, bullet)
 				}
 			}
 		})

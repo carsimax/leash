@@ -71,18 +71,19 @@ type orchestratorModuleBundle struct {
 	fragments []orchestratorFragment
 }
 
-// buildOrchestratorModules splits the rendered orchestrator of agent into a
+// buildOrchestratorModulesMode splits the rendered orchestrator of agent into a
 // core and on-demand modules referenced under moduleDir, a user-global
 // directory reference such as "~/.claude/lsh/orchestrator".
-func buildOrchestratorModules(agent model.AgentID, source ReviewContractSource, moduleDir string) (orchestratorModuleBundle, error) {
+func buildOrchestratorModulesMode(agent model.AgentID, source ReviewContractSource, moduleDir string, fullDelegation bool) (orchestratorModuleBundle, error) {
 	if agent != model.AgentClaudeCode {
 		return orchestratorModuleBundle{}, fmt.Errorf("build orchestrator modules for %q: %w", agent, errOrchestratorModulesUnsupported)
 	}
-	annotated, err := renderOrchestrator(agent, source, true)
+	full := fullDelegationApplies(agent, fullDelegation)
+	annotated, err := renderOrchestratorMode(agent, source, true, full)
 	if err != nil {
 		return orchestratorModuleBundle{}, err
 	}
-	return splitOrchestratorModules(annotated, orchestratorFragmentSpecs, moduleDir)
+	return splitOrchestratorModules(annotated, orchestratorFragmentSpecsFor(full), moduleDir)
 }
 
 // validateOrchestratorModuleDir accepts only a home-relative or absolute

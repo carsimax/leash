@@ -25,9 +25,9 @@ const (
 func TestRenderRoutingMatchesGoldens(t *testing.T) {
 	digests := map[string]string{}
 	for _, agent := range catalog.AllAgents() {
-		rendered, err := agentguidance.RenderRouting(agent.ID)
+		rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
 		if err != nil {
-			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+			t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 		}
 		sum := sha256.Sum256([]byte(rendered))
 		digests[string(agent.ID)] = hex.EncodeToString(sum[:])
@@ -61,7 +61,7 @@ func TestRenderRoutingMatchesGoldens(t *testing.T) {
 	}
 	for agent, got := range digests {
 		if want[agent] != got {
-			t.Errorf("RenderRouting(%q) sha256 = %s, golden %s", agent, got, want[agent])
+			t.Errorf("RenderRoutingMode(%q, false) sha256 = %s, golden %s", agent, got, want[agent])
 		}
 	}
 }

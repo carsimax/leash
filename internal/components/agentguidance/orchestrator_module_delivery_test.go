@@ -82,7 +82,7 @@ func TestClaudeModuleDeliveryInjectsCoreModulesAndLedger(t *testing.T) {
 	corePath := filepath.Join(configDir, "CLAUDE.md")
 	writeModuleTestFile(t, corePath, coreTransactionUserCore, 0o600)
 	moduleDir := filepath.Join(configDir, "lsh", "orchestrator")
-	bundle, err := buildOrchestratorModules(model.AgentClaudeCode, fakeModuleContract, moduleDir)
+	bundle, err := buildOrchestratorModulesMode(model.AgentClaudeCode, fakeModuleContract, moduleDir, false)
 	if err != nil {
 		t.Fatal(err)
 	}

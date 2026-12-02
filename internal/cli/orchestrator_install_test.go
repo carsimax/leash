@@ -10,6 +10,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 )
 
 const (
@@ -139,5 +140,85 @@ func TestInstallAndSyncDeliverOrchestratorOnceForEveryRuntime(t *testing.T) {
 				t.Fatalf("second sync changed %s:\n%s", path, got)
 			}
 		})
+	}
+}
+
+func TestRoutingGuidanceOptionsFollowTheOrchestratorMode(t *testing.T) {
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name  string
+		mode  string
+		write bool
+		want  bool
+	}{
+		{name: "no state file defaults to full delegation", want: true},
+		{name: "empty mode defaults to full delegation", write: true, want: true},
+		{name: "full delegation", mode: state.OrchestratorModeFullDelegation, write: true, want: true},
+		{name: "organic", mode: state.OrchestratorModeOrganic, write: true, want: false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			home := t.TempDir()
+			if tt.write {
+				if err := state.Write(home, state.InstallState{OrchestratorMode: tt.mode}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := routingGuidanceOptions(home, "", adapter).FullDelegation; got != tt.want {
+				t.Fatalf("FullDelegation = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSyncReRendersWhenTheOrchestratorModeChanges(t *testing.T) {
+	home := installTestHome(t)
+	selection := model.Selection{
+		Agents:     []model.AgentID{model.AgentClaudeCode},
+		Components: []model.ComponentID{model.ComponentPersona},
+		Persona:    model.PersonaNeutral,
+	}
+	setMode := func(mode string) {
+		t.Helper()
+		if err := state.Write(home, state.InstallState{OrchestratorMode: mode}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	guidance := func() string {
+		t.Helper()
+		path, _ := installedGuidance(t, home, model.AgentClaudeCode)
+		return readTextFile(t, path)
+	}
+
+	setMode(state.OrchestratorModeOrganic)
+	runSyncInjectionSteps(t, home, selection)
+	organic := guidance()
+	if strings.Contains(organic, "you never implement") || !strings.Contains(organic, "Small path: work inline") {
+		t.Fatal("organic sync did not install the organic guidance")
+	}
+
+	setMode(state.OrchestratorModeFullDelegation)
+	runSyncInjectionSteps(t, home, selection)
+	full := guidance()
+	if got := strings.Count(full, "you never implement"); got != 1 {
+		t.Fatalf("full delegation block count = %d, want 1", got)
+	}
+	if strings.Contains(full, "Small path: work inline") || strings.Contains(full, "**Direct inline:**") {
+		t.Fatal("full delegation sync left the organic inline rules in place")
+	}
+	if got := strings.Count(full, orchestratorOpenMarker); got != 1 {
+		t.Fatalf("orchestrator marker count = %d, want 1", got)
+	}
+
+	if changed := runSyncInjectionSteps(t, home, selection); guidance() != full {
+		t.Fatalf("repeat sync changed the guidance (changed files %v)", changed)
+	}
+
+	setMode(state.OrchestratorModeOrganic)
+	runSyncInjectionSteps(t, home, selection)
+	if guidance() != organic {
+		t.Fatal("switching back to organic did not restore the organic guidance byte for byte")
 	}
 }

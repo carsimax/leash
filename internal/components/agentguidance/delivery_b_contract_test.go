@@ -86,9 +86,9 @@ func TestRenderRoutingKeepsPhaseToolOptional(t *testing.T) {
 	t.Parallel()
 
 	for _, agent := range catalog.AllAgents() {
-		rendered, err := agentguidance.RenderRouting(agent.ID)
+		rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
 		if err != nil {
-			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+			t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 		}
 		if strings.Contains(rendered, "gentle_odd_phase") {
 			t.Errorf("%s routing names the phase tool", agent.ID)
@@ -104,9 +104,9 @@ func TestRenderRoutingAsksDeliveryStrategyOnlyToPublish(t *testing.T) {
 	t.Parallel()
 
 	for _, agent := range catalog.AllAgents() {
-		rendered, err := agentguidance.RenderRouting(agent.ID)
+		rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
 		if err != nil {
-			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+			t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 		}
 		for _, want := range []string{
 			publishOnlyDelivery,
