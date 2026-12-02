@@ -83,6 +83,11 @@ type InstallState struct {
 	// validation and fails closed on anything it does not recognise.
 	RDDMode string `json:"rdd_mode,omitempty"`
 
+	// OrchestratorMode selects the Claude orchestrator workflow: "organic"
+	// (small work inline) or "full-delegation" (every mutation goes to a
+	// bounded writer). Empty means the default, full delegation.
+	OrchestratorMode string `json:"orchestrator_mode,omitempty"`
+
 	// RDDModeRecordedAt is the candidate cutoff for the global mode. Re-enabling
 	// must only affect future candidates, so the moment the current value was
 	// recorded is authority, not a cosmetic audit field. Nil for state files
@@ -351,4 +356,19 @@ func marshal(s InstallState) ([]byte, error) {
 		return nil, err
 	}
 	return append(data, '\n'), nil
+}
+
+// Orchestrator workflow modes stored in InstallState.OrchestratorMode.
+const (
+	OrchestratorModeOrganic        = "organic"
+	OrchestratorModeFullDelegation = "full-delegation"
+)
+
+// EffectiveOrchestratorMode resolves the stored value: anything but "organic"
+// is full delegation, the default.
+func (s InstallState) EffectiveOrchestratorMode() string {
+	if s.OrchestratorMode == OrchestratorModeOrganic {
+		return OrchestratorModeOrganic
+	}
+	return OrchestratorModeFullDelegation
 }
