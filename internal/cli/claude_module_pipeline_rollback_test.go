@@ -188,8 +188,8 @@ func TestClaudeModulePipelineRollbackRestoresPilotAndUserSettingsAfterLaterFailu
 				t.Fatalf("seed Claude module pilot: %v", err)
 			}
 			paths, err := agentguidance.ClaudeGlobalModulePaths(home)
-			if err != nil || len(paths) != 9 {
-				t.Fatalf("ClaudeGlobalModulePaths() = %v, %v; want the nine pilot paths", paths, err)
+			if err != nil || len(paths) != 10 {
+				t.Fatalf("ClaudeGlobalModulePaths() = %v, %v; want the ten pilot paths", paths, err)
 			}
 			settings := claudeHomeSettingsPath(home)
 			userSettings := "{\n  \"permissions\": {\"allow\": [\"Bash(ls:*)\"]},\n  \"hooks\": {\"Stop\": [{\"matcher\": \"\", \"hooks\": [{\"type\": \"command\", \"command\": \"echo user\"}]}]}\n}\n"

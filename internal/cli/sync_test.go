@@ -664,6 +664,13 @@ func TestRunSyncRefreshesPersistedSelection(t *testing.T) {
 		filepath.Join(home, ".claude", "agents", ".lsh-native-agent-ownership.json"),
 		filepath.Join(home, ".claude", "settings.json"),
 		filepath.Join(home, ".claude", "CLAUDE.md"),
+		// The global Claude orchestrator is a core plus on-demand modules.
+		filepath.Join(home, ".claude", "lsh", "orchestrator", "orchestrator-delegation.md"),
+		filepath.Join(home, ".claude", "lsh", "orchestrator", "orchestrator-verification.md"),
+		filepath.Join(home, ".claude", "lsh", "orchestrator", "orchestrator-maintenance.md"),
+		filepath.Join(home, ".claude", "lsh", "orchestrator", "orchestrator-writer.md"),
+		filepath.Join(home, ".claude", "lsh", "orchestrator", "orchestrator-skills.md"),
+		filepath.Join(home, ".claude", "lsh", "orchestrator", ".lsh-orchestrator-module-ownership.json"),
 	}
 
 	first, err := RunSync([]string{"--agents", "claude-code"})
@@ -3533,5 +3540,42 @@ func TestRunSyncIgnoresPersistedSkillsRemovedFromCatalog(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, ".claude", "skills", "comment-writer")); !os.IsNotExist(err) {
 		t.Fatalf("removed skill must not be written, stat err = %v", err)
+	}
+}
+
+func TestRunSyncConvertsClaudeMonolithToModulesAndIsIdempotent(t *testing.T) {
+	t.Chdir(t.TempDir())
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{"claude-code"}, SelectionConfigured: true, Persona: "neutral"}); err != nil {
+		t.Fatal(err)
+	}
+	restoreHome, restoreBackupHome := osUserHomeDir, backup.UserHomeDirFn
+	osUserHomeDir = func() (string, error) { return home, nil }
+	backup.UserHomeDirFn = func() (string, error) { return home, nil }
+	t.Cleanup(func() { osUserHomeDir, backup.UserHomeDirFn = restoreHome, restoreBackupHome })
+
+	// An existing monolith install: the default, non-module delivery.
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewExecutionContractFor}); err != nil {
+		t.Fatalf("seed monolith: %v", err)
+	}
+	if paths, err := agentguidance.ClaudeGlobalModulePaths(home); err != nil || len(paths) != 0 {
+		t.Fatalf("seeded install is not a monolith: %v, %v", paths, err)
+	}
+
+	if _, err := RunSync([]string{"--agents", "claude-code"}); err != nil {
+		t.Fatalf("RunSync() first error = %v", err)
+	}
+	if paths, err := agentguidance.ClaudeGlobalModulePaths(home); err != nil || len(paths) == 0 {
+		t.Fatalf("sync did not convert the monolith to modules: %v, %v", paths, err)
+	}
+	second, err := RunSync([]string{"--agents", "claude-code"})
+	if err != nil {
+		t.Fatalf("RunSync() second error = %v", err)
+	}
+	if !second.NoOp || len(second.ChangedFiles) != 0 {
+		t.Fatalf("second sync = NoOp %v, ChangedFiles %#v; want idempotent no-op", second.NoOp, second.ChangedFiles)
 	}
 }

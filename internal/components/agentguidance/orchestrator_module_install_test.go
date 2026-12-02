@@ -21,10 +21,10 @@ import (
 func moduleInstallFixture(t *testing.T) (base, configDir, dir string, modules []orchestratorModule) {
 	t.Helper()
 	modules = buildClaudeTestModules(t).modules
-	// harness-continuity S8 retired the delegation module (the Key Learnings
-	// ritual was its only fragment): the Claude bundle is writer plus skills.
-	if len(modules) != 2 || modules[0].name != "writer" || modules[1].name != "skills" {
-		t.Fatalf("Claude bundle modules = %d, want writer then skills", len(modules))
+	// p3-cards-session: delegation, verification and maintenance cards join the
+	// writer and skills modules.
+	if len(modules) != 5 || modules[3].name != "writer" || modules[4].name != "skills" {
+		t.Fatalf("Claude bundle modules = %d, want delegation, verification, maintenance, writer, skills", len(modules))
 	}
 	base = t.TempDir()
 	configDir = filepath.Join(base, "claude")
@@ -206,18 +206,20 @@ func TestOrchestratorModuleInstallStagesThenFinalizesLedger(t *testing.T) {
 
 func TestOrchestratorModuleInstallUpdatesOwnedAndAdoptsIdentical(t *testing.T) {
 	_, configDir, dir, modules := moduleInstallFixture(t)
-	owned, identical := filepath.Join(dir, modules[0].file), filepath.Join(dir, modules[1].file)
+	last := len(modules) - 1
+	owned, identical := filepath.Join(dir, modules[last-1].file), filepath.Join(dir, modules[last].file)
 	writeModuleTestFile(t, owned, "previous release\n", 0o600)
-	writeModuleTestFile(t, identical, modules[1].content, 0o640)
+	writeModuleTestFile(t, identical, modules[last].content, 0o640)
 	ledger := filepath.Join(dir, orchestratorModuleLedgerName)
-	writeModuleTestFile(t, ledger, moduleLedgerJSON(map[string]string{modules[0].file: managedownership.Hash([]byte("previous release\n"))}), 0o600)
+	writeModuleTestFile(t, ledger, moduleLedgerJSON(map[string]string{modules[last-1].file: managedownership.Hash([]byte("previous release\n"))}), 0o600)
 
 	install := runModuleInstall(t, configDir, modules)
-	if len(install.writes) != 1 {
-		t.Fatalf("writes = %d, want the owned update only", len(install.writes))
+	// The owned update plus every module that did not exist yet; the identical one is adopted.
+	if want := len(modules) - 1; len(install.writes) != want {
+		t.Fatalf("writes = %d, want %d (owned update and new modules)", len(install.writes), want)
 	}
-	assertModuleFile(t, owned, modules[0].content, 0o600)
-	assertModuleFile(t, identical, modules[1].content, 0o640)
+	assertModuleFile(t, owned, modules[last-1].content, 0o600)
+	assertModuleFile(t, identical, modules[last].content, 0o640)
 	assertModuleFile(t, ledger, moduleLedgerJSON(moduleHashes(modules)), 0o600)
 }
 
@@ -318,8 +320,6 @@ func TestOrchestratorModuleInstallRetiresOnlyOwnedUnusedAfterFinalize(t *testing
 	_, configDir, dir, modules := moduleInstallFixture(t)
 	module := func(name string) string { return filepath.Join(dir, orchestratorModuleFile(name)) }
 	writeModuleTestFile(t, module("memory"), "owned old memory\n", 0o644)
-	// An upgrade from a release that still shipped the delegation module.
-	writeModuleTestFile(t, module("delegation"), "owned old delegation\n", 0o644)
 	writeModuleTestFile(t, module("tracking"), "user edited tracking\n", 0o644)
 	writeModuleTestFile(t, module("prompts"), "user prompts\n", 0o644)
 	notes := filepath.Join(dir, "notes.md")
@@ -327,7 +327,6 @@ func TestOrchestratorModuleInstallRetiresOnlyOwnedUnusedAfterFinalize(t *testing
 	ledger := filepath.Join(dir, orchestratorModuleLedgerName)
 	writeModuleTestFile(t, ledger, moduleLedgerJSON(map[string]string{
 		"orchestrator-memory.md":       managedownership.Hash([]byte("owned old memory\n")),
-		"orchestrator-delegation.md":   managedownership.Hash([]byte("owned old delegation\n")),
 		"orchestrator-tracking.md":     managedownership.Hash([]byte("released tracking\n")),
 		"orchestrator-verification.md": managedownership.Hash([]byte("already gone\n")),
 	}), 0o644)
@@ -343,7 +342,7 @@ func TestOrchestratorModuleInstallRetiresOnlyOwnedUnusedAfterFinalize(t *testing
 	if err := install.finalize(); err != nil {
 		t.Fatalf("finalize: %v", err)
 	}
-	for _, name := range []string{"memory", "delegation"} {
+	for _, name := range []string{"memory"} {
 		if _, err := os.Lstat(module(name)); !os.IsNotExist(err) {
 			t.Fatalf("owned unused %s module survived finalize: %v", name, err)
 		}

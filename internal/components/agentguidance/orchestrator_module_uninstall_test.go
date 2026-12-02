@@ -48,7 +48,7 @@ func TestRetireClaudeGlobalModulesRestoresMonolith(t *testing.T) {
 	}
 	paths, err := ClaudeGlobalModulePaths(home)
 	if err != nil || !reflect.DeepEqual(paths, plannedClaudeModulePaths(configDir)) {
-		t.Fatalf("ClaudeGlobalModulePaths = %v, %v; want the nine planned paths", paths, err)
+		t.Fatalf("ClaudeGlobalModulePaths = %v, %v; want the ten planned paths", paths, err)
 	}
 
 	result, err := RetireClaudeGlobalModules(home, fakeModuleContract)

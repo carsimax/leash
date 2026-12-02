@@ -51,6 +51,8 @@ func InstallRetainedClaudeHooks(homeDir string, adapter agents.Adapter) (Result,
 	}{
 		{"Stop", "", command, 60, false},
 		{"SessionStart", "startup|resume|clear|compact", command, 30, false},
+		{"SessionStart", "startup|resume|clear|compact", SessionStartCommand, 30, false},
+		{"SessionEnd", "", SessionEndCommand, 10, false},
 		{"PreToolUse", "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob|LS|Agent|Task", GuardPreToolCommand, 10, false},
 		{"PostToolUse", "", GuardPostToolCommand, 10, false},
 		{"UserPromptSubmit", "", GuardPromptCommand, 10, false},
@@ -96,6 +98,8 @@ const (
 	GuardPreToolCommand  = "lsh guard pre-tool"
 	GuardPostToolCommand = "lsh guard post-tool"
 	GuardPromptCommand   = "lsh guard prompt"
+	SessionStartCommand  = "lsh session start"
+	SessionEndCommand    = "lsh session end"
 )
 
 // claudeHookEntryWith returns the matcher entry that runs command, or nil.

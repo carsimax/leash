@@ -20,7 +20,7 @@ import (
 // They never create one; only the global Claude scope looks for its ledger.
 
 // seedClaudeModulePilot installs the pilot the way a pilot-enabled global
-// install leaves it and returns the nine paths it plans: core, modules, ledger.
+// install leaves it and returns the ten paths it plans: core, modules, ledger.
 func seedClaudeModulePilot(t *testing.T, home string) []string {
 	t.Helper()
 
@@ -29,8 +29,8 @@ func seedClaudeModulePilot(t *testing.T, home string) []string {
 		t.Fatalf("seed Claude module pilot: %v", err)
 	}
 	paths, err := agentguidance.ClaudeGlobalModulePaths(home)
-	if err != nil || len(paths) != 9 {
-		t.Fatalf("ClaudeGlobalModulePaths() = %v, %v; want the nine pilot paths", paths, err)
+	if err != nil || len(paths) != 10 {
+		t.Fatalf("ClaudeGlobalModulePaths() = %v, %v; want the ten pilot paths", paths, err)
 	}
 	return paths
 }
@@ -71,7 +71,7 @@ func TestClaudeInstalledModulePilotPlansNinePathsWithoutWriting(t *testing.T) {
 	paths := routingGuidancePaths(home, "", ScopeGlobal, resolveAdapters([]model.AgentID{model.AgentClaudeCode}))
 
 	if !slices.Equal(paths, want) {
-		t.Fatalf("routingGuidancePaths(global Claude pilot) = %v, want the nine pilot paths %v", paths, want)
+		t.Fatalf("routingGuidancePaths(global Claude pilot) = %v, want the ten pilot paths %v", paths, want)
 	}
 
 	// Install and sync both snapshot through this planner before any write.
@@ -106,21 +106,6 @@ func TestClaudeInstalledModulePilotLeavesOtherRoutingUnchanged(t *testing.T) {
 		seed   func(t *testing.T, home string)
 		want   func(t *testing.T, home, workspace string) []string
 	}{
-		{
-			name:   "global Claude without ledger",
-			agents: []model.AgentID{model.AgentClaudeCode},
-			scope:  ScopeGlobal,
-			want:   func(t *testing.T, home, _ string) []string { return prompt(t, home, model.AgentClaudeCode) },
-		},
-		{
-			name:   "global Claude with a user file where the module directory would be",
-			agents: []model.AgentID{model.AgentClaudeCode},
-			scope:  ScopeGlobal,
-			seed: func(t *testing.T, home string) {
-				mustWriteFile(t, filepath.Join(home, ".claude", "lsh"), []byte("user file\n"))
-			},
-			want: func(t *testing.T, home, _ string) []string { return prompt(t, home, model.AgentClaudeCode) },
-		},
 		{
 			name:   "workspace Claude beside an installed pilot",
 			pilot:  true,

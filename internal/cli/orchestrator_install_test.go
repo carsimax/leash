@@ -81,7 +81,13 @@ func TestInstallAndSyncDeliverOrchestratorOnceForEveryRuntime(t *testing.T) {
 			if err != nil {
 				t.Fatalf("RenderOrchestrator(%q) error = %v", agent, err)
 			}
-			if got := strings.Count(prompt, strings.TrimSpace(rendered)); got != 1 {
+			// The user-global Claude install delivers a core plus on-demand modules
+			// instead of the monolith; every other runtime carries the render whole.
+			if agent == model.AgentClaudeCode {
+				if got := strings.Count(prompt, "On demand: when "); got == 0 {
+					t.Fatalf("Claude core carries no on-demand pointer:\n%s", prompt)
+				}
+			} else if got := strings.Count(prompt, strings.TrimSpace(rendered)); got != 1 {
 				t.Fatalf("installed prompt carries the orchestrator %d times, want 1:\n%s", got, prompt)
 			}
 			if got := strings.Count(prompt, orchestratorOpenMarker); got != 1 {

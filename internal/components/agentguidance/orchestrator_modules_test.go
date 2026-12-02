@@ -68,13 +68,12 @@ func TestBuildOrchestratorModulesReconstructsPublicRender(t *testing.T) {
 	t.Logf("core: %d bytes; public: %d bytes; fake contract: %d bytes", len(bundle.core), len(public), len(testModuleContract))
 	// harness-continuity S8 retired delegation.key-learnings, the generic
 	// Key Learnings ritual, and with it the delegation module.
-	wantIDs := []string{"writer.edit-surfaces", "skills.discovery", "skills.registry"}
+	wantIDs := []string{"delegation.ladder", "delegation.workflows", "writer.edit-surfaces", "verification.recovery", "verification.parallel", "maintenance.rollback", "skills.discovery", "skills.registry"}
 	if !reflect.DeepEqual(ids, wantIDs) {
 		t.Fatalf("fragment order = %q, want %q", ids, wantIDs)
 	}
-	// Modules without a relevant body (delegation, verification, tracking, memory, prompts)
-	// are not built.
-	if want := []string{"writer", "skills"}; !reflect.DeepEqual(names, want) {
+	// Modules without a relevant body (tracking, memory, prompts) are not built.
+	if want := []string{"delegation", "verification", "maintenance", "writer", "skills"}; !reflect.DeepEqual(names, want) {
 		t.Fatalf("modules = %q, want %q", names, want)
 	}
 
@@ -87,7 +86,7 @@ func TestBuildOrchestratorModulesReconstructsPublicRender(t *testing.T) {
 		}
 	}
 	for file, want := range map[string]int{
-		"orchestrator-delegation.md": 0, "orchestrator-verification.md": 0, "orchestrator-writer.md": 1, "orchestrator-skills.md": 2,
+		"orchestrator-delegation.md": 2, "orchestrator-verification.md": 2, "orchestrator-maintenance.md": 1, "orchestrator-writer.md": 1, "orchestrator-skills.md": 2,
 	} {
 		if got := strings.Count(bundle.core, "read `"+testModuleDir+"/"+file+"`"); got != want {
 			t.Errorf("core references %s %d times, want %d", file, got, want)
@@ -174,7 +173,7 @@ func TestOrchestratorModuleCoreKeepsAuthorityAndSafety(t *testing.T) {
 		"#### lsh Provider Defect Handoff (MANDATORY)", "When delegating, forward this contract",
 		"#### Delegation Triggers", "#### Delegated Verification Gate (MANDATORY)", // S9 C4 renamed the heading
 		"#### Native Checking Contract", "#### Review Execution Contract\n\n" + testModuleContract,
-		"#### 1. Inline Direct", "Inline evidence uses one parallel batch", "#### 2. Simple Delegation",
+		"#### 2. Simple Delegation", "After tooling/worktree incident:",
 		"### Allowed edit surfaces (MANDATORY)", "### Delivery strategy",
 		"### Safety", "Ask before destructive git operations", "### Skill Registry Protocol",
 	} {
@@ -204,9 +203,9 @@ func TestOrchestratorModuleCoreKeepsCriticalPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	routing := sharedOrchestratorSection(shared, "Orchestrator Routing and Delivery")
-	start, end, ok := sectionBounds(routing, "#### 2. Simple Delegation", "Allowed edit surfaces (MANDATORY)")
+	start, end, ok := sectionBounds(routing, "#### 2. Simple Delegation", "Canonical Lightweight Workflows")
 	if !ok || end == len(routing) {
-		t.Fatal("canonical Simple Delegation block is not bounded by Allowed edit surfaces")
+		t.Fatal("canonical Simple Delegation block is not bounded by Canonical Lightweight Workflows")
 	}
 
 	for _, tc := range []struct {
@@ -222,7 +221,6 @@ func TestOrchestratorModuleCoreKeepsCriticalPolicy(t *testing.T) {
 		}},
 		{"Simple Delegation", strings.TrimSpace(routing[start:end]), []string{
 			"The delegation trigger stays mandatory", "requires one read-only explorer", "parent-context backstop",
-			"After tooling/worktree incident:",
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

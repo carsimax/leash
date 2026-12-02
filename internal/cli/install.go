@@ -35,8 +35,8 @@ FLAGS
   --channel stable|beta|nightly      Release channel; nightly is an alias for beta (env: LSH_CHANNEL)
   --force-community-tools            Reinstall the selected community tools at @latest and re-run their reconcile
                                      even when the installed CLI is already current and reconciled; nothing is uninstalled first
-  --claude-orchestrator-modules      Global Claude only: install the orchestrator as a core plus on-demand modules
-                                     under ~/.claude/lsh/orchestrator/ (default off; see docs/rollback.md)
+  --claude-orchestrator-modules      Global Claude only: redundant, the global orchestrator is already a core plus on-demand modules
+                                     under ~/.claude/lsh/orchestrator/ (see docs/rollback.md)
   --dry-run                          Preview plan without executing
   --help, -h                         Show this help
 

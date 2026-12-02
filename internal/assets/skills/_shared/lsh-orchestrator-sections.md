@@ -97,6 +97,7 @@ Delegation follows named reasons, never size or complexity alone.
 <!-- lsh-orchestrator-section:Orchestrator Routing and Delivery:start -->
 ### Work Routing Ladder
 
+<!-- lsh-orchestrator-fragment:delegation.ladder:start -->
 Route ODD work through the smallest harness that is safe. "Smallest" means minimal safe coordination, not zero delegation by default. The ODD protocol and its test-first policy live under `## Implementation Routing`; this ladder only picks the harness.
 
 #### 1. Inline Direct
@@ -104,6 +105,7 @@ Route ODD work through the smallest harness that is safe. "Smallest" means minim
 Use inline execution when the task is small by the Task Size section of the routing block: read, edit (one understood change may span files), run its focused test and suite once each, or bash for state. Keep the ODD path proportionate. When a mechanism's own trigger fires, turn on only that mechanism, then re-evaluate.
 
 Inline evidence uses one parallel batch, at most 3 calls and approximately 10k tokens. Use bounded search/line ranges rather than whole large files. These are evidence limits, not file-count routing rules; preparation for a delegated write and broad research still delegate, and an inline write reads inline.
+<!-- lsh-orchestrator-fragment:delegation.ladder:end -->
 
 #### 2. Simple Delegation
 
@@ -125,6 +127,7 @@ With a writer reason, one bounded worker per unit writes instead, followed by on
 
 ### Canonical Lightweight Workflows
 
+<!-- lsh-orchestrator-fragment:delegation.workflows:start -->
 Bugfix with unfamiliar flow:
 
 ```text
@@ -136,6 +139,7 @@ Conflict or dependency-marker cleanup:
 ```text
 parent reproduces/checks conflict → parent or writer resolves inside the active scope → verify markers, package/lock consistency, and repository cleanliness → parent reports
 ```
+<!-- lsh-orchestrator-fragment:delegation.workflows:end -->
 
 After tooling/worktree incident:
 
@@ -165,6 +169,38 @@ Adjudicate a writer's edit-surface request yourself first: add a necessary path 
 
 Use the ODD delivery strategy and work-unit boundaries under `## Implementation Routing`. Push, PR creation, and merge remain human decisions.
 
+### Verifier recovery and proportionality
+
+<!-- lsh-orchestrator-fragment:verification.recovery:start -->
+**Verifier preparation failure.** A failed verifier setup is a preparation failure, not an unavailable verifier capability. A verifier's self-fix of its own setup error (one correction in the same verification) needs no decision; if it made none, relaunch once with the corrected command, unasked. If setup still fails or lacks prerequisites, stop verifying: name the blocker and the exact unrun checks as unverified; never repair helpers further or auto-relaunch for it. If setup fails before probes, preserve the failed attempt and report zero tests run; the checks remain unverified. Setup or infrastructure failures are not code findings. After a setup prerequisite is repaired, the human may explicitly request one new bounded verification attempt. This is a new request, not an automatic retry; it does not reset the prior attempt or unrelated budgets. Before proceeding, confirm no child is active or has an uncertain status. Never bypass consent, a denial, explicit one-run or no-retry limits, or exhausted limits; on a relaunch, never blindly repeat an oversized prompt.
+
+**Unobtainable proof.** Close verification once, name the gap, and resume authorized in-scope work at `status: partial`. Never report PASS or silently omit the gap.
+
+**Temporary verifier quota failure.** A temporary verifier quota failure with no verdict still ends the automatic cycle. After the human reports restored availability and explicitly requests the missing verification, allow one new bounded attempt for the same candidate. Preserve the failed attempt and still-valid passed checks; do not replay passed suites. Confirm no child is active or uncertain. This is not an automatic retry, provider or model fallback, or reset of verifier recheck or review correction limits. Consent, denials, explicit one-run or no-retry limits and terminal review outcomes remain binding; a failure never counts as approval.
+
+**Verification proportionality.** Worker progress is separate from explicit setup, recheck, review and user limits; changed state earns a fresh check, not a reset. Before adding or keeping an auxiliary gate, name its acceptance criterion, concrete threat, or authoritative contract; otherwise it must not become a delivery blocker. Do not build a framework for a bounded capability probe; use the existing command path and keep its result. Auxiliary verifier tooling defects have a separate correction bound: one fix per failing check, a second only if it still fails after a real fix; if still failing, report `status: partial` with the command and its output. Setup failure never resets it. On overengineering warnings, remove or collapse optional artifacts and checks, and state what was removed, what remains indispensable, and the next outcome. Keep required functional checks, security controls, and native review authority intact; do not pass missing proof or weaken permissions.
+<!-- lsh-orchestrator-fragment:verification.recovery:end -->
+
+### Parallel review protocol
+
+<!-- lsh-orchestrator-fragment:verification.parallel:start -->
+1. **Self-review** in its own session before returning: spec sections by reference, the request's authorized examples, tests, and typecheck. The writer fixes and continues by progress: name the cause from the output and change the fix to address it. Report requirement by requirement. Low and medium risk need nothing else.
+2. **Independent verify per unit** once, after its final self-review, never per worker cycle or retry. Run in parallel when several finish together. Run only when that unit is high risk (high-risk list in Task Size): its Risk line or, with receipt-driven development on, `lsh review assess` over its actual diff or an explicit `--escalate-item`, never inferred from the worker's summary alone. For assess use its work-unit commit (`--base-ref <previous> --committed-only`) or its own isolated worktree.
+3. **Seam check**: after parallel units finish, one full-suite command run by the parent (the parent spot check) catches seams between units. Probes run on isolated state in a fresh `mktemp -d` scratch copy, never just "read-only"; for a user-reported failure, pass the verifier its exact failing command, error text, tool versions and configuration verbatim, and run unverified real-case checks yourself before calling the change verified. Verifier handoff and correction bounds follow the Delegated Verification Gate.
+<!-- lsh-orchestrator-fragment:verification.parallel:end -->
+
+### Worker-prohibited maintenance or rollback
+
+<!-- lsh-orchestrator-fragment:maintenance.rollback:start -->
+Only the parent may act, with the human's explicit approval of the operation itself, established exact scope, ownership and preservation, and available permitted tools. Fresh runtime consent and guards remain binding. Broad feature authorization is not destructive authority. Never bypass a denial via another worker or tool.
+
+Upgrade: require a validated backup, artifact and migration validation where applicable, and a recovery path.
+
+Rollback: preserve unrelated edits even in the same file, remove only proven task-created helpers, and never blanket restore, reset or clean.
+
+Do not proceed with ambiguous ownership, a denial or any missing prerequisite. This route is guidance, not authorization.
+<!-- lsh-orchestrator-fragment:maintenance.rollback:end -->
+
 ### Intent-Driven Skill Discovery
 
 <!-- lsh-orchestrator-fragment:skills.discovery:start -->
@@ -172,7 +208,7 @@ For skill-shaped requests, do not treat the injected skill list as complete. Use
 
 Discovery order:
 
-1. Read `.atl/skill-registry.md` when present.
+1. The project skill registry (a Skill / Trigger / Path table) arrives as session-start context; use it. Read `.atl/skill-registry.md` only when that context is absent.
 2. If the registry suggests a specific skill, load the indexed `SKILL.md` path before acting.
 3. If the expected skill is absent from the registry but the request clearly names a known workflow, search common project/user skill directories such as `./skills`, `.agents/skills`, `~/.claude/skills`, and other configured skill roots.
 4. Prefer the most specific project skill over a global skill with the same intent.
@@ -200,7 +236,7 @@ Keep this lightweight: loading a skill should improve the immediate task, not fo
 <!-- lsh-orchestrator-fragment:skills.registry:start -->
 The parent resolves skills once per session or before first delegation:
 
-1. Read `.atl/skill-registry.md` if present.
+1. Use the project skill registry from the session-start context (a Skill / Trigger / Path table); read `.atl/skill-registry.md` only when that context is absent.
 2. Match task context and target files against the `Trigger / description` column.
 3. Pass only matching `Path` values to subagents under `## Skills to load before work`, matching the delegated task's own files and actions, never a fixed set: a child that will not commit gets no commit skill, and one that writes no docs gets no docs skill.
 4. Tell subagents to read those exact `SKILL.md` files before reading, writing, reviewing, testing, or creating artifacts.

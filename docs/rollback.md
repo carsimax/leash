@@ -100,11 +100,11 @@ visible; press **Enter** to continue to the result screen.
 
 ## Claude Code orchestrator modules (pilot)
 
-The user-global Claude Code install can split the orchestrator into an always-loaded core in `~/.claude/CLAUDE.md` and on-demand modules in `~/.claude/lsh/orchestrator/`, tracked by the ownership ledger `.lsh-orchestrator-module-ownership.json` in that directory. The default is still the single monolithic orchestrator. Opt in with `lsh install --agent claude-code --scope global --claude-orchestrator-modules`; the flag is install-only and is rejected with `--scope workspace` or a selection without Claude Code before anything is written.
+The user-global Claude Code install can split the orchestrator into an always-loaded core in `~/.claude/CLAUDE.md` and on-demand modules in `~/.claude/lsh/orchestrator/`, tracked by the ownership ledger `.lsh-orchestrator-module-ownership.json` in that directory. This is the default for the global Claude Code install; `lsh sync` converts an existing monolith in place. The `--claude-orchestrator-modules` flag is redundant and is rejected with `--scope workspace` or a selection without Claude Code before anything is written.
 
 | Operation | What happens |
 |-----------|--------------|
-| Install / sync, global scope | `--claude-orchestrator-modules` creates the modular layout. While the ledger exists, install and sync keep it without the flag and refresh the core, its modules and the ledger. A modified module the core references, or a malformed ledger, stops the run before any pilot file changes; earlier steps of the same run may already have written other files, which automatic rollback restores. Workspace scope and other agents keep the monolith. |
+| Install / sync, global scope | Install and sync create the modular layout and refresh the core, its modules and the ledger. A modified module the core references, or a malformed ledger, stops the run before any pilot file changes; earlier steps of the same run may already have written other files, which automatic rollback restores. Workspace scope and other agents keep the monolith. |
 | Uninstall, complete Claude Code removal | `CLAUDE.md` returns to the monolithic orchestrator first. Then only modules whose bytes match the ledger, and the ledger itself, are removed. Modified or unowned known files stay and are listed as manual actions. Unknown files stay without being enumerated. A component-only uninstall does not touch the pilot. |
 | Failed uninstall | Uninstall has no automatic rollback. If retirement fails after changing files, the CLI and TUI reports ask you to inspect `CLAUDE.md` and the module directory before rerunning, and Claude Code stays recorded as installed. |
 
