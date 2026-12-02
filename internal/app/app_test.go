@@ -703,11 +703,11 @@ func buildAppCandidateBinary(t *testing.T) string {
 	}
 	return binary
 }
-func TestTuiSyncPreservesClaudeBalancedPreset(t *testing.T) {
+func TestTuiSyncPreservesClaudeAssignments(t *testing.T) {
 	for _, phase := range []bool{false, true} {
 		t.Run(fmt.Sprintf("phase=%t", phase), func(t *testing.T) {
 			home := t.TempDir()
-			balanced := model.ClaudeModelPresetBalanced()
+			balanced := map[string]model.ClaudeModelAlias{"orchestrator": model.ClaudeModelOpus, "risk": model.ClaudeModelHaiku, "jd-judge-a": model.ClaudeModelSonnet, "default": model.ClaudeModelSonnet}
 			initial := state.InstallState{InstalledAgents: []string{string(model.AgentClaudeCode)}}
 			if phase {
 				initial.ClaudePhaseAssignments = make(map[string]state.ClaudePhaseAssignmentState)
@@ -742,8 +742,8 @@ func TestTuiSyncPreservesClaudeBalancedPreset(t *testing.T) {
 					assignments = model.ClaudePhaseAssignmentsFromLegacy(reopened.ClaudeModelAssignments)
 				}
 				picker := screens.NewClaudeModelPickerStateFromPhaseAssignments(assignments)
-				if picker.Preset != screens.ClaudePresetBalanced {
-					t.Fatalf("sync %d reopened preset = %v, want Balanced", syncRun, picker.Preset)
+				if picker.CustomAssignments["risk"].Model != model.ClaudeModelHaiku {
+					t.Fatalf("sync %d reopened risk = %v, want haiku", syncRun, picker.CustomAssignments["risk"])
 				}
 				body, err := os.ReadFile(filepath.Join(home, ".claude", "CLAUDE.md"))
 				if err != nil {

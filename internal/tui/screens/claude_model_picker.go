@@ -8,36 +8,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
 )
 
-// ClaudeModelPreset represents a named preset for Claude model assignments.
-type ClaudeModelPreset string
-
-const (
-	ClaudePresetBalanced    ClaudeModelPreset = "balanced"
-	ClaudePresetPerformance ClaudeModelPreset = "performance"
-	ClaudePresetEconomy     ClaudeModelPreset = "economy"
-	ClaudePresetDiversity   ClaudeModelPreset = "diversity"
-	ClaudePresetCustom      ClaudeModelPreset = "custom"
-)
-
-// claudePresetDescriptions describes each preset.
-var claudePresetDescriptions = map[ClaudeModelPreset]string{
-	ClaudePresetBalanced:    "Smart defaults for ODD delegation and review roles",
-	ClaudePresetPerformance: "Maximum quality for delegation and review roles",
-	ClaudePresetEconomy:     "Cost-optimised delegation and review roles",
-	ClaudePresetDiversity:   "Diversity: Opus for Judge A, Haiku for Judge B, Sonnet for fixes",
-	ClaudePresetCustom:      "Pick model and supported effort for ODD, JD and RDD roles individually",
-}
-
-// claudePresetOrder is the display order for presets.
-var claudePresetOrder = []ClaudeModelPreset{
-	ClaudePresetBalanced,
-	ClaudePresetPerformance,
-	ClaudePresetEconomy,
-	ClaudePresetDiversity,
-	ClaudePresetCustom,
-}
-
-// claudePhases is the ordered list of model-assignment keys shown in custom mode.
+// claudePhases is the ordered list of model-assignment keys shown by the picker.
 var claudePhases = []string{
 	"odd-explorer",
 	"odd-worker",
@@ -84,115 +55,42 @@ var claudeAliasOrder = []model.ClaudeModelAlias{
 type ClaudePickerMode int
 
 const (
-	ClaudeModePresetList ClaudePickerMode = iota
-	ClaudeModePhaseList
+	ClaudeModePhaseList ClaudePickerMode = iota
 	ClaudeModeModelSelect
 	ClaudeModeEffortSelect
 )
 
 // ClaudeModelPickerState holds navigation state for the Claude model picker screen.
 type ClaudeModelPickerState struct {
-	// Preset holds the currently selected preset (or custom).
-	Preset ClaudeModelPreset
-
-	// CustomAssignments holds per-phase model+effort assignments in custom mode.
-	// When a preset is selected, this mirrors the preset map with default effort.
+	// CustomAssignments holds the model+effort assignment of every role. It
+	// starts from model.ClaudeDefaultAssignments, so Confirm persists exactly
+	// what the role list shows.
 	CustomAssignments map[string]model.ClaudePhaseAssignment
 
-	// InCustomMode is true when the user has selected ClaudePresetCustom.
-	// Kept as a coarse compatibility flag for the parent TUI navigation.
-	InCustomMode bool
-
-	// Mode identifies which custom picker sub-screen is active.
+	// Mode identifies which picker sub-screen is active.
 	Mode ClaudePickerMode
 
 	// SelectedPhase is the phase currently being edited in model/effort sub-screens.
 	SelectedPhase string
 }
 
-// NewClaudeModelPickerState returns the initial picker state: balanced preset selected.
-func NewClaudeModelPickerState() ClaudeModelPickerState {
-	return ClaudeModelPickerState{
-		Preset:            ClaudePresetBalanced,
-		CustomAssignments: claudePickerPresetAssignments(model.ClaudeModelPresetBalanced()),
-		InCustomMode:      false,
-		Mode:              ClaudeModePresetList,
-	}
-}
-
 // NewClaudeModelPickerStateFromAssignments returns the picker state initialized
-// from previously persisted Claude model assignments. If the assignments match
-// a known preset (Balanced/Performance/Economy), that preset is preselected.
-// Otherwise the picker opens in Custom mode preserving the user's exact assignments.
-// When assignments is empty or nil, it falls back to the balanced default.
+// from previously persisted model-only Claude assignments.
 func NewClaudeModelPickerStateFromAssignments(assignments map[string]model.ClaudeModelAlias) ClaudeModelPickerState {
 	return NewClaudeModelPickerStateFromPhaseAssignments(model.ClaudePhaseAssignmentsFromLegacy(assignments))
 }
 
-// NewClaudeModelPickerStateFromPhaseAssignments returns the picker state initialized
-// from model+effort assignments. If assignments only contain default efforts and
-// match a known preset, that preset is preselected; otherwise custom mode is used.
+// NewClaudeModelPickerStateFromPhaseAssignments returns the picker state with
+// the built-in role defaults overlaid by the valid saved assignments. Keys the
+// picker does not show (for example the orchestrator) are kept unchanged.
 func NewClaudeModelPickerStateFromPhaseAssignments(assignments map[string]model.ClaudePhaseAssignment) ClaudeModelPickerState {
-	if len(assignments) == 0 {
-		return NewClaudeModelPickerState()
-	}
-	for preset, constructor := range presetConstructors {
-		presetAssignments := claudePickerPresetAssignments(constructor())
-		if phaseAssignmentsEqual(presetAssignments, visibleClaudeAssignments(assignments)) ||
-			phaseAssignmentsEqual(model.ClaudePhaseAssignmentsFromModelPreset(constructor()), assignments) {
-			return ClaudeModelPickerState{
-				Preset:            preset,
-				CustomAssignments: copyPhaseAssignments(assignments),
-				InCustomMode:      false,
-				Mode:              ClaudeModePresetList,
-			}
+	merged := model.ClaudeDefaultAssignments()
+	for key, value := range assignments {
+		if _, role := merged[key]; !role || value.Valid() {
+			merged[key] = value
 		}
 	}
-	return ClaudeModelPickerState{
-		Preset:            ClaudePresetCustom,
-		CustomAssignments: copyPhaseAssignments(assignments),
-		InCustomMode:      false,
-		Mode:              ClaudeModePresetList,
-	}
-}
-
-func visibleClaudeAssignments(assignments map[string]model.ClaudePhaseAssignment) map[string]model.ClaudePhaseAssignment {
-	visible := make(map[string]model.ClaudePhaseAssignment)
-	for _, role := range claudePhases {
-		if value, ok := assignments[role]; ok {
-			visible[role] = value
-		}
-	}
-	// The orchestrator is a persisted assignment, but not an editable role row.
-	if value, ok := assignments["orchestrator"]; ok {
-		visible["orchestrator"] = value
-	}
-	return visible
-}
-
-func claudePickerPresetAssignments(preset map[string]model.ClaudeModelAlias) map[string]model.ClaudePhaseAssignment {
-	assignments := model.ClaudePhaseAssignmentsFromModelPreset(preset)
-	for key := range assignments {
-		if strings.HasPrefix(key, "sdd-") {
-			delete(assignments, key)
-		}
-	}
-	assignments["odd-explorer"] = model.ClaudePhaseAssignment{Model: model.ClaudeModelSonnet}
-	assignments["odd-worker"] = model.ClaudePhaseAssignment{Model: model.ClaudeModelSonnet}
-	assignments["odd-verify"] = model.ClaudePhaseAssignment{Model: model.ClaudeModelSonnet}
-	return assignments
-}
-
-func phaseAssignmentsEqual(a, b map[string]model.ClaudePhaseAssignment) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, v := range a {
-		if b[k] != v {
-			return false
-		}
-	}
-	return true
+	return ClaudeModelPickerState{CustomAssignments: merged, Mode: ClaudeModePhaseList}
 }
 
 func copyPhaseAssignments(m map[string]model.ClaudePhaseAssignment) map[string]model.ClaudePhaseAssignment {
@@ -203,38 +101,17 @@ func copyPhaseAssignments(m map[string]model.ClaudePhaseAssignment) map[string]m
 	return out
 }
 
-// presetConstructors maps preset IDs to their constructor functions.
-var presetConstructors = map[ClaudeModelPreset]func() map[string]model.ClaudeModelAlias{
-	ClaudePresetBalanced:    model.ClaudeModelPresetBalanced,
-	ClaudePresetPerformance: model.ClaudeModelPresetPerformance,
-	ClaudePresetEconomy:     model.ClaudeModelPresetEconomy,
-	ClaudePresetDiversity:   model.ClaudeModelPresetDiversity,
-}
-
 // HandleClaudeModelPickerNav processes a key press on the Claude model picker screen.
 //
-// In preset mode (InCustomMode == false):
-//   - Enter on a preset option → sets CustomAssignments and returns (true, assignments).
-//   - Enter on "custom" → enters custom mode, returns (true, nil) — screen stays open.
-//
-// In custom mode (InCustomMode == true):
-//   - Enter on a phase row → opens model selection, then supported effort selection.
-//
-// Returns (true, assignments) when the user confirms a preset and the screen should advance.
+// On the role list, Enter on a role opens model selection, then supported
+// effort selection; Enter on Confirm returns (true, assignments). Esc and the
+// Back row return (false, nil) so the caller leaves the screen.
 // Returns (true, nil) when handled but the screen should stay open.
-// Returns (false, nil) when the key was not handled by this function.
 func HandleClaudeModelPickerNav(
 	key string,
 	state *ClaudeModelPickerState,
 	cursor int,
 ) (handled bool, assignments map[string]model.ClaudePhaseAssignment) {
-	if !state.InCustomMode {
-		state.Mode = ClaudeModePresetList
-		return handlePresetNav(key, state, cursor)
-	}
-	if state.Mode == ClaudeModePresetList {
-		state.Mode = ClaudeModePhaseList
-	}
 	switch state.Mode {
 	case ClaudeModeModelSelect:
 		return handleClaudeCustomModelSelectNav(key, state, cursor)
@@ -245,7 +122,7 @@ func HandleClaudeModelPickerNav(
 	}
 }
 
-func handlePresetNav(
+func handleCustomPhaseNav(
 	key string,
 	state *ClaudeModelPickerState,
 	cursor int,
@@ -253,70 +130,15 @@ func handlePresetNav(
 	if key != "enter" {
 		return false, nil
 	}
-
-	if cursor >= len(claudePresetOrder) {
-		// Back option — caller handles screen transition.
-		return false, nil
-	}
-
-	selected := claudePresetOrder[cursor]
-	state.Preset = selected
-
-	if selected == ClaudePresetCustom {
-		// Enter custom mode — keep existing CustomAssignments (or defaults).
-		state.InCustomMode = true
-		state.Mode = ClaudeModePhaseList
-		if state.CustomAssignments == nil {
-			state.CustomAssignments = claudePickerPresetAssignments(model.ClaudeModelPresetBalanced())
-		}
+	if cursor < len(claudePhases) {
+		state.SelectedPhase = claudePhases[cursor]
+		state.Mode = ClaudeModeModelSelect
 		return true, nil
 	}
-
-	// Named preset — build assignments and signal that the screen is done.
-	constructor := presetConstructors[selected]
-	assignments := claudePickerPresetAssignments(constructor())
-	for key, value := range state.CustomAssignments {
-		if strings.HasPrefix(key, "sdd-") {
-			assignments[key] = value // Preserve legacy persisted values without exposing retired rows.
-		}
+	if cursor == len(claudePhases) { // Confirm
+		return true, copyPhaseAssignments(state.CustomAssignments)
 	}
-	state.CustomAssignments = copyPhaseAssignments(assignments)
-	return true, copyPhaseAssignments(assignments)
-}
-
-func handleCustomPhaseNav(
-	key string,
-	state *ClaudeModelPickerState,
-	cursor int,
-) (bool, map[string]model.ClaudePhaseAssignment) {
-	switch key {
-	case "esc":
-		// Exit custom mode back to preset list.
-		state.InCustomMode = false
-		state.Mode = ClaudeModePresetList
-		state.SelectedPhase = ""
-		return true, nil
-
-	case "enter":
-		if cursor < len(claudePhases) {
-			state.SelectedPhase = claudePhases[cursor]
-			state.Mode = ClaudeModeModelSelect
-			return true, nil
-		}
-
-		// "Confirm" row (cursor == len(claudePhases)) — done.
-		if cursor == len(claudePhases) {
-			return true, copyPhaseAssignments(state.CustomAssignments)
-		}
-
-		// "Back" row — exit custom mode.
-		state.InCustomMode = false
-		state.Mode = ClaudeModePresetList
-		state.SelectedPhase = ""
-		return true, nil
-	}
-
-	return false, nil
+	return false, nil // Back: the caller leaves the screen.
 }
 
 func handleClaudeCustomModelSelectNav(
@@ -377,46 +199,18 @@ func handleClaudeCustomEffortSelectNav(
 
 // RenderClaudeModelPicker renders the Claude model picker screen.
 func RenderClaudeModelPicker(state ClaudeModelPickerState, cursor int, height ...int) string {
-	if state.InCustomMode {
-		switch state.Mode {
-		case ClaudeModeModelSelect:
-			return renderCustomModelSelect(state, cursor)
-		case ClaudeModeEffortSelect:
-			return renderCustomEffortSelect(state, cursor)
-		default:
-			availableHeight := 0
-			if len(height) > 0 {
-				availableHeight = height[0]
-			}
-			return renderCustomPhaseList(state, cursor, availableHeight)
+	switch state.Mode {
+	case ClaudeModeModelSelect:
+		return renderCustomModelSelect(state, cursor)
+	case ClaudeModeEffortSelect:
+		return renderCustomEffortSelect(state, cursor)
+	default:
+		availableHeight := 0
+		if len(height) > 0 {
+			availableHeight = height[0]
 		}
+		return renderCustomPhaseList(state, cursor, availableHeight)
 	}
-	return renderPresetList(state, cursor)
-}
-
-func renderPresetList(state ClaudeModelPickerState, cursor int) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("Claude Model Assignments"))
-	b.WriteString("\n")
-	b.WriteString(styles.SubtextStyle.Render("Current: " + string(state.Preset)))
-	b.WriteString("\n\n")
-	b.WriteString(styles.SubtextStyle.Render("Choose how Claude models are assigned to ODD and review roles:"))
-	b.WriteString("\n\n")
-
-	for idx, preset := range claudePresetOrder {
-		isSelected := preset == state.Preset
-		focused := idx == cursor
-		b.WriteString(renderRadio(string(preset), isSelected, focused))
-		b.WriteString(styles.SubtextStyle.Render("    "+claudePresetDescriptions[preset]) + "\n")
-	}
-
-	b.WriteString("\n")
-	b.WriteString(renderOptions([]string{"← Back"}, cursor-len(claudePresetOrder)))
-	b.WriteString("\n")
-	b.WriteString(styles.HelpStyle.Render("j/k: navigate • enter: select • esc: back"))
-
-	return b.String()
 }
 
 func renderCustomPhaseList(state ClaudeModelPickerState, cursor, height int) string {
@@ -445,7 +239,7 @@ func renderCustomPhaseList(state ClaudeModelPickerState, cursor, height int) str
 	}
 	var b strings.Builder
 
-	b.WriteString(styles.TitleStyle.Render("Custom Claude Assignments"))
+	b.WriteString(styles.TitleStyle.Render("Claude Model Assignments"))
 	b.WriteString("\n\n")
 	b.WriteString(styles.SubtextStyle.Render("Select a role to choose its model, then choose a supported effort level."))
 	b.WriteString("\n\n")
@@ -457,7 +251,7 @@ func renderCustomPhaseList(state ClaudeModelPickerState, cursor, height int) str
 		focused := idx == cursor
 		assignment := state.CustomAssignments[phase]
 		if !assignment.Model.Valid() {
-			assignment.Model = model.ClaudeModelSonnet
+			assignment = model.ClaudeDefaultAssignments()[phase]
 		}
 		if !model.ClaudeEffortAllowedForModel(assignment.Model, assignment.Effort) {
 			assignment.Effort = model.ClaudeEffortDefault
@@ -479,7 +273,7 @@ func renderCustomPhaseList(state ClaudeModelPickerState, cursor, height int) str
 		}
 	}
 	b.WriteString("\n")
-	b.WriteString(styles.HelpStyle.Render("j/k: navigate • enter: edit role / confirm • esc: back to presets"))
+	b.WriteString(styles.HelpStyle.Render("j/k: navigate • enter: edit role / confirm • esc: back"))
 
 	return b.String()
 }
@@ -573,16 +367,13 @@ func aliasTag(alias model.ClaudeModelAlias) string {
 // ClaudeModelPickerOptionCount returns the number of navigable options for the screen.
 // Used by model.go's optionCount() method.
 func ClaudeModelPickerOptionCount(state ClaudeModelPickerState) int {
-	if state.InCustomMode {
-		switch state.Mode {
-		case ClaudeModeModelSelect:
-			return len(claudeAliasOrder) + 1 // aliases + Back
-		case ClaudeModeEffortSelect:
-			assignment := state.CustomAssignments[state.SelectedPhase]
-			return len(model.ClaudeEffortsForModel(assignment.Model)) + 1 // efforts + Back
-		default:
-			return len(claudePhases) + 2 // phases + Confirm + Back
-		}
+	switch state.Mode {
+	case ClaudeModeModelSelect:
+		return len(claudeAliasOrder) + 1 // aliases + Back
+	case ClaudeModeEffortSelect:
+		assignment := state.CustomAssignments[state.SelectedPhase]
+		return len(model.ClaudeEffortsForModel(assignment.Model)) + 1 // efforts + Back
+	default:
+		return len(claudePhases) + 2 // phases + Confirm + Back
 	}
-	return len(claudePresetOrder) + 1 // presets + Back
 }

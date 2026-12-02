@@ -108,9 +108,10 @@ func (a ClaudePhaseAssignment) Valid() bool {
 }
 
 // ResolveClaudeAssignment uses valid phase assignments over legacy choices and
-// balanced defaults. General delegation fills only roles missing from that table.
+// the built-in role defaults. General delegation fills only roles missing from
+// that table.
 func ResolveClaudeAssignment(legacy map[string]ClaudeModelAlias, phases map[string]ClaudePhaseAssignment, role string) ClaudePhaseAssignment {
-	merged := ClaudePhaseAssignmentsFromLegacy(ClaudeModelPresetBalanced())
+	merged := ClaudeDefaultAssignments()
 	maps.Copy(merged, ClaudePhaseAssignmentsFromLegacy(legacy))
 	for key, value := range phases {
 		if value.Valid() {
@@ -154,87 +155,26 @@ func ClaudePhaseAssignmentsFromLegacy(assignments map[string]ClaudeModelAlias) m
 	return converted
 }
 
-// ClaudePhaseAssignmentsFromModelPreset converts a model-only preset to the new
-// assignment shape with default effort.
-func ClaudePhaseAssignmentsFromModelPreset(assignments map[string]ClaudeModelAlias) map[string]ClaudePhaseAssignment {
-	return ClaudePhaseAssignmentsFromLegacy(assignments)
-}
-
-// ClaudeModelPresetBalanced returns the default model assignment table.
-// It balances cost and capability for Claude sub-agents: architecture phases use opus;
-// implementation and validation use sonnet; archiving uses haiku.
-func ClaudeModelPresetBalanced() map[string]ClaudeModelAlias {
-	return map[string]ClaudeModelAlias{
-		"orchestrator": ClaudeModelOpus,
-		"sdd-explore":  ClaudeModelSonnet,
-		"sdd-research": ClaudeModelSonnet,
-		"sdd-propose":  ClaudeModelOpus,
-		"sdd-spec":     ClaudeModelSonnet,
-		"sdd-design":   ClaudeModelOpus,
-		"sdd-tasks":    ClaudeModelSonnet,
-		"sdd-apply":    ClaudeModelSonnet,
-		"sdd-verify":   ClaudeModelSonnet,
-		"sdd-archive":  ClaudeModelHaiku,
-		"sdd-onboard":  ClaudeModelHaiku,
-		"jd-judge-a":   ClaudeModelSonnet,
-		"jd-judge-b":   ClaudeModelSonnet,
-		"jd-fix-agent": ClaudeModelSonnet,
-		"default":      ClaudeModelSonnet,
+// ClaudeDefaultAssignments returns a fresh copy of the built-in model and
+// effort for every configurable Claude role. The per-role picker starts from
+// it, and ResolveClaudeAssignment falls back to it.
+func ClaudeDefaultAssignments() map[string]ClaudePhaseAssignment {
+	opus := ClaudePhaseAssignment{Model: ClaudeModelOpus, Effort: ClaudeEffortMedium}
+	sonnet := ClaudePhaseAssignment{Model: ClaudeModelSonnet, Effort: ClaudeEffortMedium}
+	haiku := ClaudePhaseAssignment{Model: ClaudeModelHaiku, Effort: ClaudeEffortMedium}
+	return map[string]ClaudePhaseAssignment{
+		"odd-explorer": haiku,
+		"odd-worker":   sonnet,
+		"odd-verify":   opus,
+		"jd-judge-a":   opus,
+		"jd-judge-b":   sonnet,
+		"jd-fix-agent": sonnet,
+		"risk":         opus,
+		"readability":  sonnet,
+		"reliability":  sonnet,
+		"resilience":   sonnet,
+		"refuter":      opus,
+		"validator":    opus,
+		"default":      sonnet,
 	}
-}
-
-// ClaudeModelPresetPerformance returns a model assignment table optimised for
-// output quality. Architecture, planning, and verification phases all use opus.
-func ClaudeModelPresetPerformance() map[string]ClaudeModelAlias {
-	return map[string]ClaudeModelAlias{
-		"orchestrator": ClaudeModelOpus,
-		"sdd-explore":  ClaudeModelSonnet,
-		"sdd-research": ClaudeModelSonnet,
-		"sdd-propose":  ClaudeModelOpus,
-		"sdd-spec":     ClaudeModelSonnet,
-		"sdd-design":   ClaudeModelOpus,
-		"sdd-tasks":    ClaudeModelSonnet,
-		"sdd-apply":    ClaudeModelSonnet,
-		"sdd-verify":   ClaudeModelOpus,
-		"sdd-archive":  ClaudeModelHaiku,
-		"sdd-onboard":  ClaudeModelHaiku,
-		"jd-judge-a":   ClaudeModelOpus,
-		"jd-judge-b":   ClaudeModelOpus,
-		"jd-fix-agent": ClaudeModelOpus,
-		"default":      ClaudeModelSonnet,
-	}
-}
-
-// ClaudeModelPresetEconomy returns a model assignment table optimised for cost.
-// SDD phases use sonnet except archive; JD agents use haiku for maximum savings.
-func ClaudeModelPresetEconomy() map[string]ClaudeModelAlias {
-	return map[string]ClaudeModelAlias{
-		"orchestrator": ClaudeModelSonnet,
-		"sdd-explore":  ClaudeModelSonnet,
-		"sdd-research": ClaudeModelSonnet,
-		"sdd-propose":  ClaudeModelSonnet,
-		"sdd-spec":     ClaudeModelSonnet,
-		"sdd-design":   ClaudeModelSonnet,
-		"sdd-tasks":    ClaudeModelSonnet,
-		"sdd-apply":    ClaudeModelSonnet,
-		"sdd-verify":   ClaudeModelSonnet,
-		"sdd-archive":  ClaudeModelHaiku,
-		"sdd-onboard":  ClaudeModelHaiku,
-		"jd-judge-a":   ClaudeModelHaiku,
-		"jd-judge-b":   ClaudeModelHaiku,
-		"jd-fix-agent": ClaudeModelHaiku,
-		"default":      ClaudeModelSonnet,
-	}
-}
-
-// ClaudeModelPresetDiversity returns a model assignment table optimised for
-// perspective diversity in judgment-day reviews. Judge A uses opus for deep
-// architectural reasoning, Judge B uses haiku for fast pattern matching,
-// and the fix agent uses sonnet for balanced implementation.
-func ClaudeModelPresetDiversity() map[string]ClaudeModelAlias {
-	base := maps.Clone(ClaudeModelPresetBalanced())
-	base["jd-judge-a"] = ClaudeModelOpus
-	base["jd-judge-b"] = ClaudeModelHaiku
-	base["jd-fix-agent"] = ClaudeModelSonnet
-	return base
 }

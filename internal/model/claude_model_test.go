@@ -41,34 +41,40 @@ func TestClaudeModelAliasString(t *testing.T) {
 	}
 }
 
-// TestClaudeModelPresetsContainOnlyValidAliases verifies that every preset
-// assigns a valid alias to all 15 phase keys, guarding against preset drift
-// when new aliases are introduced.
-func TestClaudeModelPresetsContainOnlyValidAliases(t *testing.T) {
-	presets := []struct {
-		name string
-		fn   func() map[string]model.ClaudeModelAlias
-	}{
-		{"Balanced", model.ClaudeModelPresetBalanced},
-		{"Performance", model.ClaudeModelPresetPerformance},
-		{"Economy", model.ClaudeModelPresetEconomy},
-		{"Diversity", model.ClaudeModelPresetDiversity},
+// TestClaudeDefaultAssignmentsMatchRoleTable pins the installed per-role
+// defaults: every role ships with an explicit model and medium effort.
+func TestClaudeDefaultAssignmentsMatchRoleTable(t *testing.T) {
+	want := map[string]model.ClaudeModelAlias{
+		"risk":         model.ClaudeModelOpus,
+		"readability":  model.ClaudeModelSonnet,
+		"reliability":  model.ClaudeModelSonnet,
+		"resilience":   model.ClaudeModelSonnet,
+		"refuter":      model.ClaudeModelOpus,
+		"validator":    model.ClaudeModelOpus,
+		"jd-judge-a":   model.ClaudeModelOpus,
+		"jd-judge-b":   model.ClaudeModelSonnet,
+		"jd-fix-agent": model.ClaudeModelSonnet,
+		"odd-explorer": model.ClaudeModelHaiku,
+		"odd-worker":   model.ClaudeModelSonnet,
+		"odd-verify":   model.ClaudeModelOpus,
+		"default":      model.ClaudeModelSonnet,
 	}
-	for _, tc := range presets {
-		t.Run(tc.name, func(t *testing.T) {
-			m := tc.fn()
-			if len(m) != 15 {
-				t.Errorf("%s preset has %d keys, want 15", tc.name, len(m))
-			}
-			if _, ok := m["sdd-research"]; !ok {
-				t.Errorf("%s preset missing sdd-research", tc.name)
-			}
-			for k, v := range m {
-				if !v.Valid() {
-					t.Errorf("%s preset[%q] = %q is not a valid ClaudeModelAlias", tc.name, k, v)
-				}
-			}
-		})
+	got := model.ClaudeDefaultAssignments()
+	if len(got) != len(want) {
+		t.Fatalf("default table has %d roles, want %d: %v", len(got), len(want), got)
+	}
+	for role, alias := range want {
+		assignment := model.ClaudePhaseAssignment{Model: alias, Effort: model.ClaudeEffortMedium}
+		if got[role] != assignment {
+			t.Errorf("default[%q] = %+v, want %+v", role, got[role], assignment)
+		}
+		if resolved := model.ResolveClaudeAssignment(nil, nil, role); resolved != assignment {
+			t.Errorf("ResolveClaudeAssignment(%q) = %+v, want %+v", role, resolved, assignment)
+		}
+	}
+	got["risk"] = model.ClaudePhaseAssignment{Model: model.ClaudeModelHaiku}
+	if model.ClaudeDefaultAssignments()["risk"].Model != model.ClaudeModelOpus {
+		t.Fatal("ClaudeDefaultAssignments returned a shared map")
 	}
 }
 
@@ -127,22 +133,22 @@ func TestRenderClaudeODDAssignmentsResolvesRoleModelsAndEfforts(t *testing.T) {
 		want   []string
 	}{
 		{
-			name: "no assignments uses the picker default",
-			want: []string{"| `odd-explorer` | `sonnet` | `default` |", "| `odd-worker` | `sonnet` | `default` |", "| `odd-verify` | `sonnet` | `default` |"},
+			name: "no assignments uses the role defaults",
+			want: []string{"| `odd-explorer` | `haiku` | `medium` |", "| `odd-worker` | `sonnet` | `medium` |", "| `odd-verify` | `opus` | `medium` |"},
 		},
 		{
 			name:   "phase assignment wins over legacy and default",
 			legacy: map[string]model.ClaudeModelAlias{"odd-worker": model.ClaudeModelHaiku, "default": model.ClaudeModelHaiku},
 			phases: map[string]model.ClaudePhaseAssignment{"odd-worker": {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}},
-			want:   []string{"| `odd-explorer` | `haiku` | `default` |", "| `odd-worker` | `opus` | `high` |", "| `odd-verify` | `haiku` | `default` |"},
+			want:   []string{"| `odd-explorer` | `haiku` | `medium` |", "| `odd-worker` | `opus` | `high` |", "| `odd-verify` | `opus` | `medium` |"},
 		},
 		{
-			name: "unassigned roles take the default row model and effort",
+			name: "unassigned roles keep their role default, not the general row",
 			phases: map[string]model.ClaudePhaseAssignment{
 				"default":      {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortXHigh},
 				"odd-explorer": {Model: model.ClaudeModelSonnet, Effort: model.ClaudeEffortLow},
 			},
-			want: []string{"| `odd-explorer` | `sonnet` | `low` |", "| `odd-worker` | `opus` | `xhigh` |", "| `odd-verify` | `opus` | `xhigh` |"},
+			want: []string{"| `odd-explorer` | `sonnet` | `low` |", "| `odd-worker` | `sonnet` | `medium` |", "| `odd-verify` | `opus` | `medium` |"},
 		},
 		{
 			name: "role with default effort keeps its own model",
@@ -158,12 +164,12 @@ func TestRenderClaudeODDAssignmentsResolvesRoleModelsAndEfforts(t *testing.T) {
 				"default":    {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortLow},
 				"odd-verify": {Model: model.ClaudeModelHaiku, Effort: "bogus"},
 			},
-			want: []string{"| `odd-verify` | `opus` | `low` |"},
+			want: []string{"| `odd-verify` | `opus` | `medium` |"},
 		},
 		{
 			name:   "invalid phase model falls back",
 			phases: map[string]model.ClaudePhaseAssignment{"odd-verify": {Model: "bogus", Effort: model.ClaudeEffortMax}},
-			want:   []string{"| `odd-verify` | `sonnet` | `default` |"},
+			want:   []string{"| `odd-verify` | `opus` | `medium` |"},
 		},
 	}
 	for _, tt := range tests {

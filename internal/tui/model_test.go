@@ -551,12 +551,13 @@ func TestShouldShowClaudeModelPickerScreen(t *testing.T) {
 	}
 }
 
-func TestClaudeModelPickerBalancedSelectionStoresAssignments(t *testing.T) {
+func TestClaudeModelPickerConfirmStoresDefaultAssignments(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenClaudeModelPicker
 	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 	m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
-	m.ClaudeModelPicker = screens.NewClaudeModelPickerState()
+	m.ClaudeModelPicker = screens.NewClaudeModelPickerStateFromPhaseAssignments(nil)
+	m.Cursor = screens.ClaudeModelPickerOptionCount(m.ClaudeModelPicker) - 2 // Confirm
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	state := updated.(Model)
@@ -565,11 +566,8 @@ func TestClaudeModelPickerBalancedSelectionStoresAssignments(t *testing.T) {
 	if state.Screen != ScreenClaudeModelPicker {
 		t.Fatalf("screen = %v, want %v", state.Screen, ScreenClaudeModelPicker)
 	}
-	// Orchestrator is present in the balanced preset (injected as part of the model
-	// assignment table). The Claude picker shows sub-agents and default; orchestrator
-	// is carried through for injection but is not user-editable in the picker UI.
-	if got := state.Selection.ClaudeModelAssignments["orchestrator"]; got != model.ClaudeModelOpus {
-		t.Fatalf("orchestrator = %q, want %q", got, model.ClaudeModelOpus)
+	if got := state.Selection.ClaudeModelAssignments["odd-explorer"]; got != model.ClaudeModelHaiku {
+		t.Fatalf("odd-explorer = %q, want %q", got, model.ClaudeModelHaiku)
 	}
 	if got := state.Selection.ClaudeModelAssignments["default"]; got != model.ClaudeModelSonnet {
 		t.Fatalf("default = %q, want %q", got, model.ClaudeModelSonnet)
@@ -578,7 +576,7 @@ func TestClaudeModelPickerBalancedSelectionStoresAssignments(t *testing.T) {
 		t.Fatalf("odd-worker = %q, want %q", got, model.ClaudeModelSonnet)
 	}
 	if _, exists := state.Selection.ClaudeModelAssignments["sdd-archive"]; exists {
-		t.Fatal("fresh preset introduced retired SDD role")
+		t.Fatal("default assignments introduced retired SDD role")
 	}
 }
 
@@ -1345,7 +1343,7 @@ func TestModelConfig_ClaudePickerBackReturnsToModelConfig(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenClaudeModelPicker
 	m.ModelConfigMode = true
-	m.ClaudeModelPicker = screens.NewClaudeModelPickerState()
+	m.ClaudeModelPicker = screens.NewClaudeModelPickerStateFromPhaseAssignments(nil)
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	state := updated.(Model)
@@ -1636,7 +1634,7 @@ func TestDeleteResult_EnterRefreshesAndReturnsToBackups(t *testing.T) {
 // ─── T20: Model config → sync persistence (PendingSyncOverrides) ───────────
 
 // TestModelConfig_ClaudePickerTriggersSyncScreen verifies the full path from
-// ScreenModelConfig → ClaudeModelPicker (ModelConfigMode) → selecting a preset
+// ScreenModelConfig → ClaudeModelPicker (ModelConfigMode) → Confirm
 // → ScreenSync with PendingSyncOverrides populated.
 func TestModelConfig_ClaudePickerTriggersSyncScreen(t *testing.T) {
 	// Step 1: from ScreenModelConfig, cursor=0 → goes to ClaudeModelPicker with ModelConfigMode=true.
@@ -1654,8 +1652,9 @@ func TestModelConfig_ClaudePickerTriggersSyncScreen(t *testing.T) {
 		t.Fatalf("step1: ModelConfigMode should be true after entering Claude picker from ModelConfig")
 	}
 
-	// Step 2: from ClaudeModelPicker (ModelConfigMode=true), cursor=0 (balanced preset), enter
+	// Step 2: from ClaudeModelPicker (ModelConfigMode=true), Confirm
 	// → should navigate to ScreenSync (NOT ScreenModelConfig) with PendingSyncOverrides set.
+	state.Cursor = screens.ClaudeModelPickerOptionCount(state.ClaudeModelPicker) - 2
 	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	state = updated.(Model)
 
@@ -1675,11 +1674,8 @@ func TestModelConfig_ClaudePickerTriggersSyncScreen(t *testing.T) {
 		t.Fatalf("step2: PendingSyncOverrides.ClaudeModelAssignments should be non-empty, got: %v",
 			state.PendingSyncOverrides.ClaudeModelAssignments)
 	}
-	// Orchestrator is present in the balanced preset (injected as part of the model
-	// assignment table). The Claude picker shows sub-agents and default; orchestrator
-	// is carried through for injection but is not user-editable in the picker UI.
-	if got := state.PendingSyncOverrides.ClaudeModelAssignments["orchestrator"]; got != model.ClaudeModelOpus {
-		t.Errorf("step2: orchestrator = %q, want %q", got, model.ClaudeModelOpus)
+	if got := state.PendingSyncOverrides.ClaudePhaseAssignments["risk"]; got != (model.ClaudePhaseAssignment{Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortMedium}) {
+		t.Errorf("step2: risk = %+v, want opus/medium", got)
 	}
 }
 
@@ -2053,17 +2049,15 @@ func TestClaudeModelPickerCustomModeEscResetsCursor(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenClaudeModelPicker
 	// Set custom mode active with cursor at some non-zero position (e.g. 7).
-	m.ClaudeModelPicker = screens.NewClaudeModelPickerState()
-	m.ClaudeModelPicker.InCustomMode = true
+	m.ClaudeModelPicker = screens.NewClaudeModelPickerStateFromPhaseAssignments(nil)
 	m.Cursor = 7 // simulate user navigated down in custom phase list
 
 	// Press Esc — should exit custom mode and reset cursor to 0.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	state := updated.(Model)
 
-	// Custom mode must be off.
-	if state.ClaudeModelPicker.InCustomMode {
-		t.Fatalf("ClaudeModelPicker.InCustomMode = true, want false after Esc")
+	if state.Screen == ScreenClaudeModelPicker {
+		t.Fatalf("Esc on the role list should leave the picker")
 	}
 	// Cursor must be reset to 0 (not remain at 7).
 	if state.Cursor != 0 {
@@ -2078,8 +2072,7 @@ func TestClaudeModelPickerCustomModeEscResetsCursor(t *testing.T) {
 func TestClaudeModelPickerBackRowExitCustomModeResetsCursor(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenClaudeModelPicker
-	m.ClaudeModelPicker = screens.NewClaudeModelPickerState()
-	m.ClaudeModelPicker.InCustomMode = true
+	m.ClaudeModelPicker = screens.NewClaudeModelPickerStateFromPhaseAssignments(nil)
 	// Back row = len(claudePhases) + 1 = 10 + 1 = 11 (Confirm is +0, Back is +1).
 	// However cursor is controlled by m.Cursor (the global model cursor).
 	m.Cursor = 9 // in custom mode, simulate cursor at some mid position
@@ -3614,7 +3607,7 @@ func TestModelConfig_EscFromPickersReturnsToModelConfig(t *testing.T) {
 			screen: ScreenClaudeModelPicker,
 			setup: func(m *Model) {
 				m.ModelConfigMode = true
-				m.ClaudeModelPicker = screens.NewClaudeModelPickerState()
+				m.ClaudeModelPicker = screens.NewClaudeModelPickerStateFromPhaseAssignments(nil)
 			},
 		},
 	}
@@ -3664,9 +3657,9 @@ func TestApplyPickerEntry(t *testing.T) {
 				if got.Screen != ScreenClaudeModelPicker {
 					t.Fatalf("Screen = %v, want ScreenClaudeModelPicker", got.Screen)
 				}
-				// NewClaudeModelPickerStateFromPhaseAssignments sets a non-empty Preset.
-				if got.ClaudeModelPicker.Preset == "" {
-					t.Fatalf("ClaudeModelPicker.Preset is empty — state not initialized")
+				// NewClaudeModelPickerStateFromPhaseAssignments seeds every role.
+				if got.ClaudeModelPicker.CustomAssignments == nil {
+					t.Fatalf("ClaudeModelPicker.CustomAssignments is nil — state not initialized")
 				}
 			},
 		},

@@ -278,7 +278,7 @@ If GitHub rate-limits update checks, export `GITHUB_TOKEN` or `GH_TOKEN` before 
 
 The TUI **Configure Models** screen lets you assign models to supported agents, including Judgment Day roles (`jd-judge-a`, `jd-judge-b`, `jd-fix-agent`). Configure the available slots for your selected agent.
 
-For Claude Code, the Custom picker offers `default`, `low`, `medium`, `high`, `xhigh`, and `max` for every model (Fable, Opus, Sonnet, and Haiku). An explicit effort is passed to the in-process reviewer with `--effort` and written to generated agent frontmatter; `default` inherits the runtime default.
+For Claude Code there are no presets: the picker lists every role (ODD Explorer/Worker/Verify, JD Judge A/B and Fix Agent, the six RDD roles, and General delegation) with its current model and effort, and Confirm saves all of them. The built-in defaults use `medium` effort for every role: Opus for ODD Verify, JD Judge A, RDD Risk, Refuter, and Validator; Haiku for ODD Explorer; Sonnet for the rest. The effort picker offers `default`, `low`, `medium`, `high`, `xhigh`, and `max` for every model (Fable, Opus, Sonnet, and Haiku). An explicit effort is passed to the in-process reviewer with `--effort` and written to generated agent frontmatter; `default` inherits the runtime default.
 
 ### doctor
 

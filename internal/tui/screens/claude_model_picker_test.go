@@ -8,8 +8,7 @@ import (
 )
 
 func TestClaudeShortTerminalShowsFocusedRDDRowsAndConfirm(t *testing.T) {
-	picker := NewClaudeModelPickerState()
-	picker.InCustomMode = true
+	picker := NewClaudeModelPickerStateFromPhaseAssignments(nil)
 	picker.Mode = ClaudeModePhaseList
 	for _, role := range []string{"risk", "readability", "reliability", "resilience", "refuter", "validator"} {
 		for row, phase := range claudePhases {
@@ -31,7 +30,6 @@ func TestClaudeShortTerminalShowsFocusedRDDRowsAndConfirm(t *testing.T) {
 func TestClaudePickerPreservesLegacyAssignmentsWithoutShowingRows(t *testing.T) {
 	legacy := model.ClaudePhaseAssignment{Model: model.ClaudeModelFable, Effort: model.ClaudeEffortHigh}
 	picker := NewClaudeModelPickerStateFromPhaseAssignments(map[string]model.ClaudePhaseAssignment{"sdd-propose": legacy})
-	picker.InCustomMode = true
 	if strings.Contains(RenderClaudeModelPicker(picker, 0), "Propose") {
 		t.Fatal("legacy SDD role is visible")
 	}
@@ -42,8 +40,7 @@ func TestClaudePickerPreservesLegacyAssignmentsWithoutShowingRows(t *testing.T) 
 }
 
 func TestClaudePickerOffersOnlyActiveRoles(t *testing.T) {
-	picker := NewClaudeModelPickerState()
-	picker.InCustomMode = true
+	picker := NewClaudeModelPickerStateFromPhaseAssignments(nil)
 	rows := RenderClaudeModelPicker(picker, 0)
 	for _, role := range []string{"ODD Explorer", "ODD Worker", "ODD Verify", "RDD Risk", "RDD Validator", "General delegation"} {
 		if !strings.Contains(rows, role) {
@@ -59,8 +56,7 @@ func TestClaudePickerOffersOnlyActiveRoles(t *testing.T) {
 
 func TestClaudePickerSavesAndReopensNativeReviewRoles(t *testing.T) {
 	roles := []string{"risk", "readability", "reliability", "resilience", "refuter", "validator"}
-	picker := NewClaudeModelPickerState()
-	picker.InCustomMode = true
+	picker := NewClaudeModelPickerStateFromPhaseAssignments(nil)
 	for _, role := range roles {
 		row := -1
 		for i, key := range claudePhases {
@@ -84,88 +80,57 @@ func TestClaudePickerSavesAndReopensNativeReviewRoles(t *testing.T) {
 		t.Fatal("confirm did not return assignments")
 	}
 	reopened := NewClaudeModelPickerStateFromPhaseAssignments(saved)
-	if reopened.Preset != ClaudePresetCustom {
-		t.Fatalf("reopened preset = %s, want custom", reopened.Preset)
-	}
 	for _, role := range roles {
 		if reopened.CustomAssignments[role].Model != model.ClaudeModelHaiku {
 			t.Errorf("reopened %s = %v, want haiku", role, reopened.CustomAssignments[role])
 		}
 	}
-	if _, present := model.ClaudeModelPresetBalanced()["risk"]; present {
-		t.Fatal("named preset policy changed")
+}
+
+func TestClaudePickerOpensOnRoleListAndConfirmPersistsEveryRole(t *testing.T) {
+	picker := NewClaudeModelPickerStateFromPhaseAssignments(nil)
+	if picker.Mode != ClaudeModePhaseList {
+		t.Fatalf("Mode = %v, want the role list", picker.Mode)
+	}
+	if out := RenderClaudeModelPicker(picker, 0); strings.Contains(out, "balanced") || strings.Contains(out, "Current:") {
+		t.Fatalf("picker still renders presets:\n%s", out)
+	}
+	handled, saved := HandleClaudeModelPickerNav("enter", &picker, len(claudePhases))
+	if !handled {
+		t.Fatal("Confirm not handled")
+	}
+	defaults := model.ClaudeDefaultAssignments()
+	for _, role := range claudePhases {
+		if saved[role] != defaults[role] {
+			t.Errorf("saved[%q] = %+v, want displayed default %+v", role, saved[role], defaults[role])
+		}
 	}
 }
 
-func TestNewClaudeModelPickerStateFromAssignments(t *testing.T) {
-	cases := []struct {
-		name        string
-		assignments map[string]model.ClaudeModelAlias
-		wantPreset  ClaudeModelPreset
-	}{
-		{
-			name:        "nil → balanced default",
-			assignments: nil,
-			wantPreset:  ClaudePresetBalanced,
-		},
-		{
-			name:        "empty → balanced default",
-			assignments: map[string]model.ClaudeModelAlias{},
-			wantPreset:  ClaudePresetBalanced,
-		},
-		{
-			name:        "balanced match",
-			assignments: model.ClaudeModelPresetBalanced(),
-			wantPreset:  ClaudePresetBalanced,
-		},
-		{
-			name:        "performance match",
-			assignments: model.ClaudeModelPresetPerformance(),
-			wantPreset:  ClaudePresetPerformance,
-		},
-		{
-			name:        "economy match",
-			assignments: model.ClaudeModelPresetEconomy(),
-			wantPreset:  ClaudePresetEconomy,
-		},
-		{
-			name:        "custom assignment",
-			assignments: map[string]model.ClaudeModelAlias{"sdd-apply": model.ClaudeModelHaiku},
-			wantPreset:  ClaudePresetCustom,
-		},
+func TestNewClaudeModelPickerStateFromPhaseAssignmentsOverlaysValidSavedRoles(t *testing.T) {
+	saved := map[string]model.ClaudePhaseAssignment{
+		"risk":         {Model: model.ClaudeModelSonnet, Effort: model.ClaudeEffortHigh},
+		"odd-verify":   {Model: "bogus"},
+		"orchestrator": {Model: model.ClaudeModelOpus},
 	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			state := NewClaudeModelPickerStateFromAssignments(tc.assignments)
-			if state.Preset != tc.wantPreset {
-				t.Errorf("Preset = %q, want %q", state.Preset, tc.wantPreset)
-			}
-			if state.InCustomMode {
-				t.Error("InCustomMode should be false on initial state")
-			}
-			if state.CustomAssignments == nil {
-				t.Error("CustomAssignments should not be nil")
-			}
-		})
+	state := NewClaudeModelPickerStateFromPhaseAssignments(saved)
+	if got := state.CustomAssignments["risk"]; got != saved["risk"] {
+		t.Errorf("risk = %+v, want saved %+v", got, saved["risk"])
 	}
-}
-
-func TestNewClaudeModelPickerStateFromAssignments_CopiesMap(t *testing.T) {
-	original := model.ClaudeModelPresetBalanced()
-	state := NewClaudeModelPickerStateFromAssignments(original)
-
-	// Mutating original should not affect state.
-	original["sdd-apply"] = model.ClaudeModelOpus
-
-	if state.CustomAssignments["sdd-apply"].Model == model.ClaudeModelOpus {
-		t.Error("CustomAssignments shares memory with the input map — expected a defensive copy")
+	if got, want := state.CustomAssignments["odd-verify"], model.ClaudeDefaultAssignments()["odd-verify"]; got != want {
+		t.Errorf("invalid odd-verify = %+v, want default %+v", got, want)
+	}
+	if got := state.CustomAssignments["orchestrator"]; got != saved["orchestrator"] {
+		t.Errorf("hidden orchestrator key = %+v, want preserved", got)
+	}
+	saved["risk"] = model.ClaudePhaseAssignment{Model: model.ClaudeModelHaiku}
+	if state.CustomAssignments["risk"].Model == model.ClaudeModelHaiku {
+		t.Error("CustomAssignments shares memory with the input map")
 	}
 }
 
 func TestHandleCustomPhaseNav_EnterPhaseOpensModelSelect(t *testing.T) {
-	state := NewClaudeModelPickerState()
-	state.InCustomMode = true
+	state := NewClaudeModelPickerStateFromPhaseAssignments(nil)
 
 	handled, assignments := HandleClaudeModelPickerNav("enter", &state, 0)
 	if !handled {
@@ -183,8 +148,7 @@ func TestHandleCustomPhaseNav_EnterPhaseOpensModelSelect(t *testing.T) {
 }
 
 func TestHandleCustomModelSelect_SelectsModelThenEffort(t *testing.T) {
-	state := NewClaudeModelPickerState()
-	state.InCustomMode = true
+	state := NewClaudeModelPickerStateFromPhaseAssignments(nil)
 	state.Mode = ClaudeModeModelSelect
 	state.SelectedPhase = claudePhases[0]
 
@@ -201,8 +165,7 @@ func TestHandleCustomModelSelect_SelectsModelThenEffort(t *testing.T) {
 }
 
 func TestHandleCustomPhaseNav_ConfirmAndBackRows(t *testing.T) {
-	state := NewClaudeModelPickerState()
-	state.InCustomMode = true
+	state := NewClaudeModelPickerStateFromPhaseAssignments(nil)
 
 	handled, assignments := HandleClaudeModelPickerNav("enter", &state, len(claudePhases))
 	if !handled {
@@ -211,25 +174,15 @@ func TestHandleCustomPhaseNav_ConfirmAndBackRows(t *testing.T) {
 	if assignments == nil {
 		t.Fatal("enter on Confirm row should return assignments")
 	}
-	if !state.InCustomMode {
-		t.Fatal("confirming custom assignments should not mutate InCustomMode before caller transitions")
-	}
 
 	handled, assignments = HandleClaudeModelPickerNav("enter", &state, len(claudePhases)+1)
-	if !handled {
-		t.Fatal("enter on Back row should be handled")
-	}
-	if assignments != nil {
-		t.Fatal("enter on Back row should not return assignments")
-	}
-	if state.InCustomMode {
-		t.Fatal("enter on Back row should exit custom mode")
+	if handled || assignments != nil {
+		t.Fatalf("Back row = handled %v assignments %v, want unhandled so the caller leaves", handled, assignments)
 	}
 }
 
 func TestSonnetXHighSelectionAndRendering(t *testing.T) {
-	state := NewClaudeModelPickerState()
-	state.InCustomMode = true
+	state := NewClaudeModelPickerStateFromPhaseAssignments(nil)
 	state.Mode = ClaudeModeEffortSelect
 	phase := claudePhases[0]
 	state.SelectedPhase = phase
@@ -252,8 +205,7 @@ func TestSonnetXHighSelectionAndRendering(t *testing.T) {
 }
 
 func TestHandleCustomEffortSelect_OnlyOffersSupportedEfforts(t *testing.T) {
-	state := NewClaudeModelPickerState()
-	state.InCustomMode = true
+	state := NewClaudeModelPickerStateFromPhaseAssignments(nil)
 	phase := claudePhases[0]
 	state.SelectedPhase = phase
 
@@ -281,7 +233,6 @@ func TestRenderClaudeModelPicker_CustomModeRendersFable(t *testing.T) {
 	state := NewClaudeModelPickerStateFromAssignments(map[string]model.ClaudeModelAlias{
 		"odd-explorer": model.ClaudeModelFable,
 	})
-	state.InCustomMode = true
 
 	out := RenderClaudeModelPicker(state, 0)
 	if !strings.Contains(out, "[fable]") {
@@ -289,44 +240,5 @@ func TestRenderClaudeModelPicker_CustomModeRendersFable(t *testing.T) {
 	}
 	if !strings.Contains(out, "choose its model, then choose a supported effort") {
 		t.Errorf("expected explicit model/effort help text, got:\n%s", out)
-	}
-}
-
-func TestRenderClaudeModelPicker_ShowsCurrentPreset(t *testing.T) {
-	cases := []struct {
-		name        string
-		assignments map[string]model.ClaudeModelAlias
-		wantLabel   string
-	}{
-		{
-			name:        "balanced default shows balanced",
-			assignments: nil,
-			wantLabel:   "Current: balanced",
-		},
-		{
-			name:        "performance preset shows performance",
-			assignments: model.ClaudeModelPresetPerformance(),
-			wantLabel:   "Current: performance",
-		},
-		{
-			name:        "economy preset shows economy",
-			assignments: model.ClaudeModelPresetEconomy(),
-			wantLabel:   "Current: economy",
-		},
-		{
-			name:        "custom assignments shows custom",
-			assignments: map[string]model.ClaudeModelAlias{"sdd-apply": model.ClaudeModelHaiku},
-			wantLabel:   "Current: custom",
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			state := NewClaudeModelPickerStateFromAssignments(tc.assignments)
-			out := RenderClaudeModelPicker(state, 0)
-			if !strings.Contains(out, tc.wantLabel) {
-				t.Errorf("expected %q in render output, got:\n%s", tc.wantLabel, out)
-			}
-		})
 	}
 }

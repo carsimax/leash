@@ -49,9 +49,6 @@ var retiredWorkflowLiteralAllowlist = map[string]map[string]string{
 	"internal/cli/validate.go": {
 		"unsupported sdd-mode %q (valid: single, multi)": "unreachable validation of an install flag field nothing assigns",
 	},
-	"internal/tui/screens/claude_model_picker.go": {
-		"sdd-": "legacy Claude model-assignment key prefix",
-	},
 }
 
 // TestSourceStringsHaveNoRetiredWorkflowText is a ratchet over every string

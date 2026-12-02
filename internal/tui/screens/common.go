@@ -39,20 +39,3 @@ func renderCheckbox(label string, checked bool, focused bool) string {
 
 	return styles.UnselectedStyle.Render(prefix+markerStyle.Render(marker)+" "+label) + "\n"
 }
-
-func renderRadio(label string, selected bool, focused bool) string {
-	marker := "( )"
-	markerStyle := styles.UnselectedStyle
-	if selected {
-		marker = "(*)"
-		markerStyle = styles.SelectedStyle
-	}
-
-	prefix := "  "
-	if focused {
-		prefix = styles.Cursor
-		return styles.SelectedStyle.Render(prefix+markerStyle.Render(marker)+" "+label) + "\n"
-	}
-
-	return styles.UnselectedStyle.Render(prefix+markerStyle.Render(marker)+" "+label) + "\n"
-}

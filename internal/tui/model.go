@@ -1020,13 +1020,11 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	keyStr := key.String()
 
 	if m.Screen == ScreenClaudeModelPicker {
-		wasInCustomMode := m.ClaudeModelPicker.InCustomMode
 		previousMode := m.ClaudeModelPicker.Mode
 		handled, updated := screens.HandleClaudeModelPickerNav(keyStr, &m.ClaudeModelPicker, m.Cursor)
 		if handled {
-			// Issue #147: reset cursor when exiting custom mode (Esc or Back row),
-			// and when entering/leaving nested model/effort selection screens.
-			if (wasInCustomMode && !m.ClaudeModelPicker.InCustomMode) || previousMode != m.ClaudeModelPicker.Mode {
+			// Issue #147: reset cursor when entering/leaving nested model/effort selection screens.
+			if previousMode != m.ClaudeModelPicker.Mode {
 				m.Cursor = 0
 			}
 			if updated != nil {
@@ -1415,7 +1413,7 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 		}
 		m.setScreen(ScreenWelcome)
 	case ScreenClaudeModelPicker:
-		if !m.ClaudeModelPicker.InCustomMode && m.Cursor == screens.ClaudeModelPickerOptionCount(m.ClaudeModelPicker)-1 {
+		if m.ClaudeModelPicker.Mode == screens.ClaudeModePhaseList && m.Cursor == screens.ClaudeModelPickerOptionCount(m.ClaudeModelPicker)-1 {
 			// "Back" option: in ModelConfigMode return to the config menu,
 			// otherwise use pickerPreviousScreen for unified reverse navigation.
 			if m.ModelConfigMode {

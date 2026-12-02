@@ -32,7 +32,7 @@ func TestClaudeODDRoutingCarriesSavedAssignments(t *testing.T) {
 				runSyncInjectionSteps(t, home, selection)
 			}
 			body := readTextFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
-			for _, row := range []string{"| `odd-explorer` | `sonnet` | `default` |", "| `odd-worker` | `opus` | `max` |", "| `odd-verify` | `haiku` | `default` |"} {
+			for _, row := range []string{"| `odd-explorer` | `haiku` | `medium` |", "| `odd-worker` | `opus` | `max` |", "| `odd-verify` | `haiku` | `default` |"} {
 				if !strings.Contains(body, row) {
 					t.Errorf("routing missing %q", row)
 				}
@@ -57,7 +57,7 @@ func TestClaudeODDWorkspaceSyncRefreshesProjectRoutingTable(t *testing.T) {
 	}
 	runInstallInjectionSteps(t, install)
 	project := filepath.Join(workspace, ".claude", "CLAUDE.md")
-	if body := readTextFile(t, project); !strings.Contains(body, "| `odd-worker` | `sonnet` | `default` |") {
+	if body := readTextFile(t, project); !strings.Contains(body, "| `odd-worker` | `sonnet` | `medium` |") {
 		t.Fatalf("workspace install wrote no default ODD row:\n%s", body)
 	}
 	settings := filepath.Join(workspace, ".claude", "settings.json")
