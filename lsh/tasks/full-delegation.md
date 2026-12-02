@@ -14,12 +14,12 @@ Branch: `feat/full-delegation` (from main 712ffcc15). Delivery: local work-unit 
 
 ## Tasks
 
-- T0 — S1 — inline — done (uncommitted with plan)
-- T1 — S2 — delegated writer (parallel unit A) — pending
-- T2 — S3, S4 — delegated writer (parallel unit B) — pending
-- T3 — S5 — delegated writer (parallel unit C) — pending
-- T4 — S6 — delegated writer (parallel unit D) — pending
-- T5 — baselines, docs, seam check, verifier, native review — parent — pending
+- T0 — S1 — inline — done — `53d82009d`
+- T1 — S2 — delegated writer (parallel unit A) — done — `2a29f03a2`
+- T2 — S3, S4 — delegated writer (parallel unit B) — done — `19a69704f`
+- T3 — S5 — delegated writer (parallel unit C) — done — `ebd261425`
+- T4 — S6 — delegated writer (parallel unit D) — done — `ad035582e`
+- T5 — baselines, docs, seam check, verifier, native review — parent — in progress (verifier running)
 
 ## Log
 
@@ -28,3 +28,4 @@ Branch: `feat/full-delegation` (from main 712ffcc15). Delivery: local work-unit 
 - L3 (user decision): "Texto + guard" — to: "Delegación completa: ... ¿Cómo lo hago cumplir?"
 - L4 (user, 2026-12-02): "implementemos Coordinador de revision tambien". Exploration verdict: medium value (one call instead of 6-10, removes hand-built tokens and missed concurrent launches); risk: consent must never be auto-granted.
 - L5 (route): four writers in parallel with disjoint surfaces. The orchestrator module baseline pins both orchestrator and review-contract bytes, so writers A and D do not regenerate `internal/components/agentguidance/testdata/orchestrator-module-baseline.json` or `routing-sha256.json` for each other's text: the parent regenerates goldens once at the end.
+- L6 (evidence): all four writers report GREEN tests but no observed RED (tests written after code); the verifier runs a mutation check per unit. Writer B ran `git stash`/`stash pop` once (all files restored, 29 entries). Parent fixed the `review --help` verb pin in `internal/app/app_test.go` and added docs/usage.md "orchestrator mode"; a fix writer named resolutions for new refusals (ratchet) and removed the now-unused `RenderRouting`/`buildOrchestratorModules` wrappers (deadcode). Orchestrator module baseline needed no regeneration (organic bytes unchanged). Seam check `scripts/test.sh -count=1`: only the 6 pre-existing engram-download failures; vet, deadcode, gofmt OK. Slice: ~2290 authored lines in 5 commits.
