@@ -13,6 +13,9 @@ type Input struct {
 	// AgentID is set when the call comes from a subagent; subagents get the
 	// stricter child-safety rule (every recognized destructive command is denied).
 	AgentID string `json:"agent_id,omitempty"`
+	// FullDelegation and Home are set by the CLI glue, never by the payload.
+	FullDelegation bool   `json:"-"`
+	Home           string `json:"-"`
 }
 
 // Action is the permission decision returned to Claude Code.
@@ -36,6 +39,7 @@ type check func(Input) Decision
 // testlint.go, conflictmarkers.go).
 var checks = []check{
 	checkSensitivePaths,
+	checkFullDelegation,
 	checkDeliveredTest,
 	checkDestructive,
 	checkConflictMarkers,

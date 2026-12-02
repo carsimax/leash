@@ -12,7 +12,7 @@ import (
 func TestRoutingKeepsReviewDueAuthoritative(t *testing.T) {
 	for _, agent := range []model.AgentID{model.AgentClaudeCode} {
 		t.Run(string(agent), func(t *testing.T) {
-			body, err := RenderRouting(agent)
+			body, err := RenderRoutingMode(agent, false)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -112,12 +112,12 @@ func trackedPendingRule(t *testing.T, agent model.AgentID, rendered string) stri
 	t.Helper()
 	start := strings.Index(rendered, trackedTaskRulePrefix)
 	if start < 0 {
-		t.Fatalf("RenderRouting(%q) has no tracked-task pending rule", agent)
+		t.Fatalf("RenderRoutingMode(%q, false) has no tracked-task pending rule", agent)
 	}
 	rest := rendered[start:]
 	end := strings.Index(rest, trackedTaskRuleSuffix)
 	if end < 0 {
-		t.Fatalf("RenderRouting(%q) tracked-task rule does not end with %q", agent, trackedTaskRuleSuffix)
+		t.Fatalf("RenderRoutingMode(%q, false) tracked-task rule does not end with %q", agent, trackedTaskRuleSuffix)
 	}
 	return rest[:end+len(trackedTaskRuleSuffix)]
 }
@@ -151,9 +151,9 @@ func TestRenderRoutingTrackedPendingRuleKeepsEveryLegalPendingState(t *testing.T
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := agentguidance.RenderRouting(agent.ID)
+			rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			rule := trackedPendingRule(t, agent.ID, rendered)
 			for _, tt := range cases {
@@ -176,26 +176,26 @@ func TestRenderRoutingContinuesAuthorizedWork(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := agentguidance.RenderRouting(agent.ID)
+			rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			for _, spec := range continuitySpecs {
 				for _, want := range spec.required {
 					if !strings.Contains(rendered, want) {
-						t.Errorf("%s: RenderRouting(%q) is missing %q", spec.name, agent.ID, want)
+						t.Errorf("%s: RenderRoutingMode(%q, false) is missing %q", spec.name, agent.ID, want)
 					}
 				}
 			}
 			for _, retired := range []string{genericDecisionLicense, retiredNoMoreVerification} {
 				if strings.Contains(rendered, retired) {
-					t.Errorf("RenderRouting(%q) keeps retired %q", agent.ID, retired)
+					t.Errorf("RenderRoutingMode(%q, false) keeps retired %q", agent.ID, retired)
 				}
 			}
 			// The hedged-wording rule keeps its meaning: a user who may stop
 			// or resume later asks for notes and separate commits, not a stop.
 			if !strings.Contains(rendered, "Hedged wording is not a stop") {
-				t.Errorf("RenderRouting(%q) lost the hedged-wording rule", agent.ID)
+				t.Errorf("RenderRoutingMode(%q, false) lost the hedged-wording rule", agent.ID)
 			}
 		})
 	}
@@ -231,9 +231,9 @@ func TestInstalledNativeCheckingContinuesAuthorizedWork(t *testing.T) {
 			if !strings.Contains(section, nativeCheckingClosePointer) {
 				t.Errorf("installed %q Native Checking Contract does not point at the ODD Close", agent.ID)
 			}
-			routing, err := agentguidance.RenderRouting(agent.ID)
+			routing, err := agentguidance.RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			for _, want := range []string{
 				continueAuthorizedWorkRule,

@@ -125,10 +125,21 @@ func RenderOrchestratorWithSource(agent model.AgentID, source ReviewContractSour
 	return renderOrchestrator(agent, source, false)
 }
 
+// RenderOrchestratorMode is RenderOrchestratorWithSource for one orchestrator
+// mode. Full delegation applies to Claude only; any other runtime renders as
+// usual.
+func RenderOrchestratorMode(agent model.AgentID, source ReviewContractSource, fullDelegation bool) (string, error) {
+	return renderOrchestratorMode(agent, source, false, fullDelegation)
+}
+
 // renderOrchestrator is the single render path. annotate keeps the shared
 // module fragment markers for the internal core/module construction; the
 // public render always strips those exact marker lines.
 func renderOrchestrator(agent model.AgentID, source ReviewContractSource, annotate bool) (string, error) {
+	return renderOrchestratorMode(agent, source, annotate, false)
+}
+
+func renderOrchestratorMode(agent model.AgentID, source ReviewContractSource, annotate, fullDelegation bool) (string, error) {
 	path := orchestratorAsset(agent)
 	if path == "" {
 		return "", fmt.Errorf("render orchestrator for %q: runtime has no orchestrator", agent)
@@ -142,6 +153,13 @@ func renderOrchestrator(agent model.AgentID, source ReviewContractSource, annota
 	content, err = expandSharedOrchestratorSections(content, rdd, annotate)
 	if err != nil {
 		return "", fmt.Errorf("render orchestrator for %q: %w", agent, err)
+	}
+
+	if fullDelegationApplies(agent, fullDelegation) {
+		content, err = projectFullDelegationOrchestrator(content, annotate)
+		if err != nil {
+			return "", fmt.Errorf("render orchestrator for %q: %w", agent, err)
+		}
 	}
 
 	// v3.7.0 removed the section for runtimes that do not advertise the

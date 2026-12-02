@@ -221,6 +221,18 @@ type ReviewModeUpdatedMsg struct {
 	Err    error
 }
 
+// OrchestratorModeLoadedMsg carries the effective orchestrator mode.
+type OrchestratorModeLoadedMsg struct {
+	Mode string
+	Err  error
+}
+
+// OrchestratorModeSetMsg reports the stored mode change; the sync follows it.
+type OrchestratorModeSetMsg struct {
+	Mode string
+	Err  error
+}
+
 // InstallReviewModePersistedMsg reports the global review enable that runs after
 // a successful installation pipeline.
 type InstallReviewModePersistedMsg struct {
@@ -311,6 +323,8 @@ const (
 	ScreenReviewStoreResetResult
 	// ScreenReviewMode displays and changes the global review-mode switch.
 	ScreenReviewMode
+	// ScreenOrchestratorMode shows and toggles the orchestrator workflow mode.
+	ScreenOrchestratorMode
 )
 
 type Model struct {
@@ -490,6 +504,13 @@ type Model struct {
 	ReviewModeStatus      reviewtransaction.RDDModeStatus
 	ReviewModeErr         error
 
+	// OrchestratorModeGetFn and OrchestratorModeSetFn are injected like the
+	// review mode functions. Set stores the mode and reports whether it changed.
+	OrchestratorModeGetFn func() (string, error)
+	OrchestratorModeSetFn func(string) (bool, error)
+	OrchestratorMode      string
+	OrchestratorModeErr   error
+
 	// InstallReviewMode* tracks the installer's global review enable, which is
 	// saved only after the installation pipeline succeeds.
 	InstallReviewModePersisting bool
@@ -531,6 +552,8 @@ func NewModel(detection system.DetectionResult, version string, installState ...
 		ReviewModeCwdFn:       os.Getwd,
 		ReviewModeStatusFn:    cli.ReviewModeStatus,
 		ReviewModeSetGlobalFn: cli.SetGlobalReviewMode,
+		OrchestratorModeGetFn: cli.CurrentOrchestratorMode,
+		OrchestratorModeSetFn: cli.SetCurrentOrchestratorMode,
 		Progress: NewProgressState([]string{
 			"Install dependencies",
 			"Configure selected agents",
@@ -657,6 +680,30 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.ReviewModeStatus = reviewtransaction.RDDModeStatus{}
 		}
 		return m, nil
+	case OrchestratorModeLoadedMsg:
+		if m.Screen != ScreenOrchestratorMode {
+			return m, nil
+		}
+		m.OperationRunning = false
+		m.OrchestratorMode, m.OrchestratorModeErr = msg.Mode, msg.Err
+		return m, nil
+	case OrchestratorModeSetMsg:
+		if m.Screen != ScreenOrchestratorMode {
+			return m, nil
+		}
+		m.OperationRunning = false
+		m.OrchestratorModeErr = msg.Err
+		if msg.Err != nil {
+			return m, nil
+		}
+		m.OrchestratorMode = msg.Mode
+		// Re-render the guidance the way the model picker does: through the sync screen.
+		m = m.withResetSyncState()
+		m.PendingSyncOverrides = nil
+		m.setScreen(ScreenSync)
+		m.OperationRunning = true
+		m.OperationMode = "sync"
+		return m, tea.Batch(tickCmd(), m.startSync(nil))
 	case ReviewModeUpdatedMsg:
 		if m.Screen != ScreenReviewMode {
 			return m, nil
@@ -999,6 +1046,11 @@ func (m Model) View() string {
 			return screens.RenderOperationRunning("Receipt-Driven Development", "Loading review mode...", m.SpinnerFrame)
 		}
 		return screens.RenderReviewMode(m.ReviewModeStatus, m.ReviewModeErr, m.Cursor)
+	case ScreenOrchestratorMode:
+		if m.OperationRunning {
+			return screens.RenderOperationRunning("Orchestrator mode", "Loading orchestrator mode...", m.SpinnerFrame)
+		}
+		return screens.RenderOrchestratorMode(m.OrchestratorMode, m.OrchestratorModeErr, m.Cursor)
 	case ScreenDeleteConfirm:
 		return screens.RenderDeleteConfirm(m.SelectedBackup, m.Cursor)
 	case ScreenDeleteResult:
@@ -1229,6 +1281,8 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			return m.startReviewStoreResetSurvey()
 		case "Receipt-Driven Development":
 			return m.startReviewModeLoad()
+		case "Orchestrator mode":
+			return m.startOrchestratorModeLoad()
 		case "Managed uninstall":
 			m.setScreen(ScreenUninstallMode)
 		case "Quit":
@@ -1473,6 +1527,19 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 		m.ReviewModeErr = nil
 		enabled := m.ReviewModeStatus.Global != reviewtransaction.RDDModeOn
 		return m, tea.Batch(m.startReviewModeUpdate(enabled), tickCmd())
+	case ScreenOrchestratorMode:
+		options := screens.OrchestratorModeOptions(m.OrchestratorMode, m.OrchestratorModeErr)
+		if m.Cursor != 0 || len(options) == 1 {
+			m.setScreen(ScreenWelcome)
+			return m, nil
+		}
+		m.OperationRunning = true
+		m.OrchestratorModeErr = nil
+		next := "organic"
+		if m.OrchestratorMode != "full-delegation" {
+			next = "full-delegation"
+		}
+		return m, tea.Batch(m.startOrchestratorModeSet(next), tickCmd())
 	case ScreenReviewStoreResetConfirm:
 		// Cursor 0 is "Delete permanently" only when the survey found
 		// something safe to delete; in every other state the sole option is
@@ -1764,6 +1831,32 @@ func (m Model) startReviewModeLoad() (tea.Model, tea.Cmd) {
 		}
 		status, err := load(context.Background(), repo)
 		return ReviewModeLoadedMsg{Status: status, Err: err}
+	}
+}
+
+func (m Model) startOrchestratorModeLoad() (tea.Model, tea.Cmd) {
+	m.OperationRunning = true
+	m.OrchestratorMode = ""
+	m.OrchestratorModeErr = nil
+	m.setScreen(ScreenOrchestratorMode)
+	get := m.OrchestratorModeGetFn
+	return m, func() tea.Msg {
+		if get == nil {
+			return OrchestratorModeLoadedMsg{Err: errors.New("orchestrator mode is not available in this build")}
+		}
+		mode, err := get()
+		return OrchestratorModeLoadedMsg{Mode: mode, Err: err}
+	}
+}
+
+func (m Model) startOrchestratorModeSet(mode string) tea.Cmd {
+	set := m.OrchestratorModeSetFn
+	return func() tea.Msg {
+		if set == nil {
+			return OrchestratorModeSetMsg{Err: errors.New("orchestrator mode is not available in this build")}
+		}
+		_, err := set(mode)
+		return OrchestratorModeSetMsg{Mode: mode, Err: err}
 	}
 }
 

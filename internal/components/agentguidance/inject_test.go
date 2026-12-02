@@ -61,7 +61,7 @@ func TestRemoteAuthorizationSectionPreservesUserText(t *testing.T) {
 	if !strings.HasPrefix(first, personal) || InjectRemoteAuthorization(first) != first {
 		t.Fatal("section projection lost user text or was not idempotent")
 	}
-	routing, err := RenderRouting(model.AgentClaudeCode)
+	routing, err := RenderRoutingMode(model.AgentClaudeCode, false)
 	if err != nil || strings.Contains(routing, "remote-authorization") {
 		t.Fatal("routing-only renderer gained the remote boundary")
 	}
@@ -151,9 +151,9 @@ func TestInjectRoutingInstallsGuidanceForEverySupportedAgent(t *testing.T) {
 			// disk: adapters whose guidance lives inside a settings document
 			// carry the block as an encoded string, never as raw markdown.
 			written := deliveredGuidance(t, path)
-			rendered, err := RenderRouting(agent.ID)
+			rendered, err := RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			if !strings.Contains(written, rendered) {
 				t.Fatalf("InjectRouting(%q) did not write the rendered guidance:\n%s", agent.ID, written)

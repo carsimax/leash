@@ -63,7 +63,7 @@ const (
 	continuityCanon = continueAuthorizedWorkRule + " " + trackedTaskRule + " " + missingProofRule + " " + noSelfRepromptRule
 )
 
-// RenderRouting projects the canonical implementation-routing facts of one
+// RenderRoutingMode projects the canonical implementation-routing facts of one
 // supported adapter into its guidance block.
 //
 // The rendered block deliberately carries routing semantics only. It states no
@@ -73,7 +73,21 @@ const (
 // Receipt-driven development clauses (native review, its assessment, and its
 // user-owned switch) reach only runtimes in model.SupportsReceiptDrivenDevelopment;
 // every other runtime receives the same ODD protocol with ordinary verification.
-func RenderRouting(agent model.AgentID) (string, error) {
+//
+// Full delegation applies to Claude only; any other runtime renders as usual.
+func RenderRoutingMode(agent model.AgentID, fullDelegation bool) (string, error) {
+	organic, err := renderOrganicRouting(agent)
+	if err != nil || !fullDelegationApplies(agent, fullDelegation) {
+		return organic, err
+	}
+	projected, err := projectFullDelegationRouting(organic)
+	if err != nil {
+		return "", fmt.Errorf("render routing guidance for %q: %w", agent, err)
+	}
+	return projected, nil
+}
+
+func renderOrganicRouting(agent model.AgentID) (string, error) {
 	manifest, err := capabilitymanifest.ForAgent(agent)
 	if err != nil {
 		return "", fmt.Errorf("render routing guidance for %q: %w", agent, err)

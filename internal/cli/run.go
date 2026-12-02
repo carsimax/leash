@@ -1741,7 +1741,12 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 // routingGuidanceOptions gives every runtime the review contract source its
 // orchestrator render needs.
 func routingGuidanceOptions(homeDir, workspaceDir string, adapter agents.Adapter) agentguidance.RoutingOptions {
-	return agentguidance.RoutingOptions{ReviewContract: routingReviewContract}
+	// A missing or unreadable state is the default, which is full delegation.
+	installed, _ := state.Read(homeDir)
+	return agentguidance.RoutingOptions{
+		ReviewContract: routingReviewContract,
+		FullDelegation: installed.EffectiveOrchestratorMode() == state.OrchestratorModeFullDelegation,
+	}
 }
 
 // scopedRoutingGuidanceOptions extends routingGuidanceOptions with global-only

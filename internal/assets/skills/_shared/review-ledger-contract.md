@@ -8,6 +8,20 @@ The parent orchestrator coordinates one native transaction; reviewers, refuters,
 
 Review is an extra outside view for high-risk work, never a per-candidate ritual. After an authorized source-mutating implementation is complete and normalized and before reporting it complete, whenever the user-owned review switch is enabled (`lsh review mode status` reads it without changing it), run `lsh review assess --cwd <repo> --agent {{LSH_RUNTIME_AGENT_ID}} --json` over it. If you judge this candidate high risk (a rubric item 1-6 applies) even though the diff looks smaller, add `--escalate-item <1-6> --escalate-reason "<one line>"` to that same assess so `review_due` reflects it. Enter this lifecycle only when `review_due` is true (`high_risk`) or the user explicitly asks for a review of this candidate; otherwise do not start one, because the risk tier already routed it. A verifier never replaces this review for a high or escalated candidate: it runs in addition. When you enter, run the selectorless STATUS in step 1 and route only from its returned `next_transition`; the START consent envelope lets the human decide this candidate. Skip it when the user explicitly left this candidate unreviewed or while a transaction is already bound to it. A runtime that runs this preflight itself hands the agent the exact returned START tokens and never runs START.
 
+## Preferred driver: `lsh review run`
+
+When you enter this lifecycle, prefer one call: `lsh review run --cwd <repo> [--base-ref <ref> --committed-only] --lenses <r,...> --lenses-reason "<what you touched and how>"`. It assesses, then follows only the provider's `next_transition` (START, STATUS, concurrent `review.capture-result` slots in provider order, exact acknowledgement), executing the returned tokens verbatim, and prints one `lsh.review-run/v1` document: `outcome`, the provider envelope that decided it in `result`, the `lineage_id`, and the steps taken. It never answers consent, never rebuilds a token, never invents a result, and after a failed capture relaunches only a slot that bound STATUS identically reoffers, once.
+
+Route only from `outcome`:
+
+- `closed`: the review was acknowledged; `result` is the `lsh.review-acknowledged/v1` envelope. Report it; delivery stays under ordinary repository policy.
+- `not-due`: no review is due (`reason_code` is the assessment's `review_due_reason`). Continue.
+- `consent-required`: `result` is the provider's `lsh.review-integration.consent/v3` envelope, unchanged. Relay it as a Lossless Blocking Prompt (see "Consent and immutable inspection"), run exactly the invocation the human selects, then resume with `lsh review run --cwd <repo> --lineage <lineage_id>` (add the same `--base-ref <ref> --committed-only` for a committed range). Never pass `--consent` to `review run`; it refuses any consent answer.
+- `stopped`: `reason_code` and `result.next_transition` are the provider's own stop. Continue only through "Continue after a stop reason code".
+- `input-required` (a correction plan or other model-authored input), `selection-required`, `handoff` (an operation the runner does not execute), `repeated-capture`, `transition-limit`, `binding-drift`, `blocked`: stop driving, and continue by hand from the returned `result` with the "Atomic lifecycle" and "Capture and correction" steps below, routing only from its `next_transition` and the exact lineage.
+
+Resume an interrupted or handed-back transaction with `--lineage`; it starts from the exact-lineage STATUS and never starts a second review. The manual steps below stay authoritative for every outcome other than `closed` and `not-due`.
+
 ## Lens selection
 
 Review is an outside view of the change from up to four independent lenses. Pick every lens pertinent to what you touched and how you touched it, and only those; a change that touches one concern pays for one lens. Judge by consequence, not by file names or counts:

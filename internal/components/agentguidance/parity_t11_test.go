@@ -24,9 +24,9 @@ func TestRenderRoutingKeepsApproximateExplorationGate(t *testing.T) {
 		"at approximately 150k parent-context tokens, pause and delegate the next bounded unit. This is advisory context guidance, not mechanically observed or enforced",
 	}
 	for _, agent := range catalog.AllAgents() {
-		rendered, err := agentguidance.RenderRouting(agent.ID)
+		rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
 		if err != nil {
-			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+			t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 		}
 		for _, clause := range want {
 			if !strings.Contains(rendered, clause) {

@@ -844,6 +844,7 @@ func TestWelcomeMenuOptionsAndRoutes(t *testing.T) {
 		"Sync configs",
 		"Upgrade + Sync",
 		"Configure models",
+		"Orchestrator mode",
 		"Manage backups",
 		"Reset review store",
 		"Receipt-Driven Development",

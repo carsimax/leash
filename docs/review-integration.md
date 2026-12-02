@@ -28,6 +28,29 @@ lsh review status \
   --next-transition
 ```
 
+### `lsh review run`: one call for the whole lifecycle
+
+`lsh review run [--cwd <repo>] [--base-ref <ref> --committed-only] [--lenses <r,...> --lenses-reason <text>] [--escalate-item <1-6> --escalate-reason <text>] [--lineage <id>] [--agent claude-code]` drives one native review in-process (a port of gentle-shell's review coordinator). It runs `review assess`, follows the assessment's STATUS preflight (adding the requested lens flags), and from then on follows only the provider's `next_transition`: it executes the returned `review.start`, `review.status` and `review.acknowledge-approved` tokens verbatim, runs every returned `review.capture-result` (and in-process refuter or validator capture) concurrently in provider order, then asks STATUS again (using the capture's `status_continuation` when it carries one, else the exact-lineage STATUS). It follows at most 24 transitions. After a failed capture it re-queries STATUS once and relaunches only an identically reoffered slot, once.
+
+It prints one `lsh.review-run/v1` JSON document and exits 0 for every outcome (a flag error exits non-zero and prints nothing):
+
+```json
+{"schema": "lsh.review-run/v1", "outcome": "closed", "lineage_id": "...", "target_identity": "...", "result": {"...": "provider envelope that decided the outcome, unchanged"}, "steps": [{"operation": "status", "elapsed_ms": 12}]}
+```
+
+| `outcome` | Meaning | Next action |
+| --- | --- | --- |
+| `closed` | Acknowledged; `result` is `lsh.review-acknowledged/v1`. | Report it; delivery follows ordinary repository policy. |
+| `not-due` | The assessment says no review is due (`reason_code` is `review_due_reason`). | Continue. |
+| `consent-required` | `result` is the provider's consent envelope, unchanged; nothing was granted or declined. | Relay it to the human and run the selected invocation. Consent persists nothing, so the result has the `target_identity` but no `lineage_id`; the granted START prints it. Then `lsh review run --lineage <id>`. |
+| `stopped` | The provider stopped the transaction; `reason_code` and the stop object are the provider's. | Follow "Continue after a stop reason code". |
+| `input-required` | A correction plan or other model-authored input is needed. | Continue by hand from `result`. |
+| `selection-required` | An external selection (base ref, lineage, untracked paths) is needed. | Make the selection, then run again. |
+| `handoff` | The provider offered an operation the runner does not execute (for example `review.recover`), or a fresh `review.start` after `--lineage` (that lineage is consumed or released). | Continue by hand from `result`. |
+| `repeated-capture`, `transition-limit`, `binding-drift`, `blocked` | The runner stopped rather than guess; `result`, `message` and, for failed captures, `failures` (operation and cause) carry the evidence. | Continue by hand from `result`, or report the defect. |
+
+`review run` never answers consent: it refuses `--consent` with any value (the internal START uses the provider's own `--consent=relay` token), never rebuilds a provider token, never invents a result, and never touches delivery. `--lenses` and `--escalate-item` apply to a fresh review only; an existing lineage keeps its frozen choices.
+
 Claude Code also gets a deterministic per-session baseline and end-of-turn reminder through its installed `SessionStart` and `Stop` hooks, both backed by the review stop-hook subcommand: SessionStart records the session's starting candidate, and Stop reminds only about candidates that session itself produced; neither starts a review by itself.
 
 Claude Code also gets a `PreToolUse` safety guard, `lsh guard pre-tool`, installed by the same hook step (matcher `Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob|LS|Agent|Task`, timeout 10). It follows gentle-shell's Super-YOLO mode, which is leash's only mode: everything runs without confirmation except these denials, printed as a `hookSpecificOutput` decision (`permissionDecision: deny` with `permissionDecisionReason`): catastrophic commands (root or home recursive removal, `git reset --hard`, `git clean -fd`, force push, recursive `chmod 777`/`chown`); any recognized destructive command inside a subagent; sensitive paths in Read/Edit/Write/MultiEdit/NotebookEdit and Bash; tests that read git history or put TMPDIR inside the repository; and a primary-session `git commit` that would add conflict markers. It prints nothing when it has no opinion. Unreadable stdin is reported on one stderr line and ignored (fail open: Claude Code's own permissions still apply). `lsh uninstall` removes the entry.

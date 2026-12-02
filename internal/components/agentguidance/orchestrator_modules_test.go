@@ -25,9 +25,9 @@ func fakeModuleContract(model.AgentID) (string, error) { return testModuleContra
 
 func buildClaudeTestModules(t *testing.T) orchestratorModuleBundle {
 	t.Helper()
-	bundle, err := buildOrchestratorModules(model.AgentClaudeCode, fakeModuleContract, testModuleDir)
+	bundle, err := buildOrchestratorModulesMode(model.AgentClaudeCode, fakeModuleContract, testModuleDir, false)
 	if err != nil {
-		t.Fatalf("buildOrchestratorModules(claude) error = %v", err)
+		t.Fatalf("buildOrchestratorModulesMode(claude, false) error = %v", err)
 	}
 	return bundle
 }
@@ -248,9 +248,9 @@ func TestOrchestratorModuleCoreKeepsCriticalPolicy(t *testing.T) {
 
 func TestBuildOrchestratorModulesAcceptsNativeAbsoluteBinding(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), ".claude", "lsh", "orchestrator")
-	bundle, err := buildOrchestratorModules(model.AgentClaudeCode, fakeModuleContract, dir)
+	bundle, err := buildOrchestratorModulesMode(model.AgentClaudeCode, fakeModuleContract, dir, false)
 	if err != nil {
-		t.Fatalf("buildOrchestratorModules(native absolute path) error = %v", err)
+		t.Fatalf("buildOrchestratorModulesMode(native absolute path, false) error = %v", err)
 	}
 	for _, fragment := range bundle.fragments {
 		want := "read `" + filepath.Join(dir, orchestratorModuleFile(fragment.module)) + "`"
@@ -281,7 +281,7 @@ func TestBuildOrchestratorModulesRejectsUnsupportedBindings(t *testing.T) {
 		{"backtick binding", model.AgentClaudeCode, "~/.claude/`x`", errInvalidOrchestratorModuleDir},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			bundle, err := buildOrchestratorModules(tc.agent, fakeModuleContract, tc.dir)
+			bundle, err := buildOrchestratorModulesMode(tc.agent, fakeModuleContract, tc.dir, false)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("error = %v, want %v", err, tc.want)
 			}

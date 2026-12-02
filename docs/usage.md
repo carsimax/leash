@@ -300,6 +300,21 @@ Each check reports **pass**, **warn**, or **fail** with an optional remedy hint.
 
 After the checks, an informational **Claude status** section lists lsh-managed hooks per event (and any expected one that is missing), the orchestrator module layout and module count, the named agents `lsh-explore`, `lsh-work` and `lsh-verify`, the receipt-driven development mode with its deciding source, and the number of session scratch ledgers in `~/.lsh/scratch`. It never repairs anything and does not change the exit code.
 
+### orchestrator mode
+
+The Claude orchestrator runs in one of two workflows, stored as `orchestrator_mode` in `~/.lsh/state.json`:
+
+- `full-delegation` (default): the orchestrator never implements. Every change to repository content, whatever its size, goes to a bounded `lsh-work` writer with an `## Allowed edit surfaces` section. `lsh guard pre-tool` enforces it: in the primary session, `Edit`, `Write`, `MultiEdit` and `NotebookEdit` are denied except on feature documents (`lsh/tasks/*.md`, `odd/tasks/*.md`) and Claude Code memory and plan files under `~/.claude`. Edits made through Bash are not covered.
+- `organic`: small, understood work stays inline and a writer is delegated only for a named reason.
+
+```bash
+lsh orchestrator mode status        # effective mode, and whether it is the default
+lsh orchestrator mode organic       # switch, then re-render the guidance (runs sync)
+lsh orchestrator mode full-delegation
+```
+
+The TUI offers the same switch under **Orchestrator mode**. The change applies to new sessions after the sync.
+
 ### statusline segment
 
 `lsh statusline --segment` reads Claude Code's statusLine JSON on stdin and prints one short line: the session's ODD phase (`exploring`, `planning`, `deciding`, `checking` or `implementing`, recorded by the `lsh guard post-tool` hook; omitted when unknown), the receipt-driven development mode and the session cost, for example `ODD implementing · RDD on · $1.23`. It prints nothing on bad input and never changes `statusLine` in `settings.json`. To add it to your own statusline script, keep stdin and append its output:

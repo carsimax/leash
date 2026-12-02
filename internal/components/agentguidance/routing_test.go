@@ -16,7 +16,7 @@ import (
 
 func TestRoutingIncludesApplicableTestFirstPolicy(t *testing.T) {
 	for _, agent := range []model.AgentID{model.AgentClaudeCode} {
-		rendered, err := RenderRouting(agent)
+		rendered, err := RenderRoutingMode(agent, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -39,7 +39,7 @@ func TestRenderRoutingKeepsTestScratchOutOfTheWorktree(t *testing.T) {
 
 	const rule = "Keep test scratch state (temporary directories, `HOME`, `TMPDIR`, tool caches) outside the worktree in a `mktemp -d` directory; when it must live inside the worktree, use a path git excludes and remove it before finishing, so no tool cache or scratch path remains in the change. Subagents never delete scratch: they report its exact paths, and the parent removes outside scratch after use, including the paths a worker or verifier reports. Forward the applicable runner, this test discipline"
 	for _, agent := range catalog.AllAgents() {
-		rendered, err := RenderRouting(agent.ID)
+		rendered, err := RenderRoutingMode(agent.ID, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,7 +67,7 @@ func TestRenderRoutingCommitsWorkUnitsInReviewableSlices(t *testing.T) {
 	const rule = "Commit work units in reviewable slices of about 400 authored changed lines on the feature branch (branch first when on the default branch), with tests and docs alongside the behavior and a Conventional Commit message; a unit whose Risk line names a high-risk item gets its own commit so native review can take it alone, and the last slice closes the feature. Record the commit that holds each task in the feature document as evidence."
 	oddRule := strings.Replace(rule, "so native review can take it alone", "so verification can take it alone", 1)
 	for _, agent := range catalog.AllAgents() {
-		rendered, err := RenderRouting(agent.ID)
+		rendered, err := RenderRoutingMode(agent.ID, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -123,7 +123,7 @@ func TestRenderRoutingOffersOnlyODD(t *testing.T) {
 	for _, agent := range catalog.AllAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
-			rendered, err := RenderRouting(agent.ID)
+			rendered, err := RenderRoutingMode(agent.ID, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -151,12 +151,12 @@ func TestRenderRoutingSucceedsForEverySupportedAgent(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := RenderRouting(agent.ID)
+			rendered, err := RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			if strings.TrimSpace(rendered) == "" {
-				t.Fatalf("RenderRouting(%q) returned blank guidance", agent.ID)
+				t.Fatalf("RenderRoutingMode(%q, false) returned blank guidance", agent.ID)
 			}
 
 			for _, want := range []string{
@@ -164,7 +164,7 @@ func TestRenderRoutingSucceedsForEverySupportedAgent(t *testing.T) {
 				"Delegated direct",
 			} {
 				if !strings.Contains(rendered, want) {
-					t.Fatalf("RenderRouting(%q) is missing route %q:\n%s", agent.ID, want, rendered)
+					t.Fatalf("RenderRoutingMode(%q, false) is missing route %q:\n%s", agent.ID, want, rendered)
 				}
 			}
 
@@ -181,7 +181,7 @@ func TestRenderRoutingSucceedsForEverySupportedAgent(t *testing.T) {
 				fmt.Sprintf("approximately %dk parent-context tokens", routing.DelegatedDirect.ApproxParentContextTokens/1000),
 			} {
 				if !strings.Contains(rendered, want) {
-					t.Fatalf("RenderRouting(%q) is missing canonical threshold %q:\n%s", agent.ID, want, rendered)
+					t.Fatalf("RenderRoutingMode(%q, false) is missing canonical threshold %q:\n%s", agent.ID, want, rendered)
 				}
 			}
 		})
@@ -381,7 +381,7 @@ func TestRenderRoutingOrganicTaskContinuity(t *testing.T) {
 	for _, agent := range catalog.AllAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
-			rendered, err := RenderRouting(agent.ID)
+			rendered, err := RenderRoutingMode(agent.ID, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -507,7 +507,7 @@ func TestRenderRoutingClosesEachTaskWithAWorkUnitCommitAndReviewsIt(t *testing.T
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := RenderRouting(agent.ID)
+			rendered, err := RenderRoutingMode(agent.ID, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -538,16 +538,16 @@ func TestRenderRoutingAuthorizesOutcomesBeforeSelectingTopology(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := RenderRouting(agent.ID)
+			rendered, err := RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 
 			guard := "First establish whether the requested outcome explicitly authorizes a change."
 			guardOffset := strings.Index(rendered, guard)
 			topologyOffset := strings.Index(rendered, "**Direct inline:**")
 			if guardOffset < 0 || topologyOffset < 0 || guardOffset > topologyOffset {
-				t.Fatalf("RenderRouting(%q) must place outcome authorization before topology:\n%s", agent.ID, rendered)
+				t.Fatalf("RenderRoutingMode(%q, false) must place outcome authorization before topology:\n%s", agent.ID, rendered)
 			}
 
 			for _, want := range []string{
@@ -558,7 +558,7 @@ func TestRenderRoutingAuthorizesOutcomesBeforeSelectingTopology(t *testing.T) {
 				"Every authorized change takes exactly one implementation route: direct inline or delegated direct.",
 			} {
 				if !strings.Contains(rendered, want) {
-					t.Fatalf("RenderRouting(%q) is missing outcome-authorization clause %q:\n%s", agent.ID, want, rendered)
+					t.Fatalf("RenderRoutingMode(%q, false) is missing outcome-authorization clause %q:\n%s", agent.ID, want, rendered)
 				}
 			}
 		})
@@ -582,13 +582,13 @@ func TestRenderRoutingMakesTheReviewKillSwitchDiscoverable(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := RenderRouting(agent.ID)
+			rendered, err := RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			if !model.SupportsReceiptDrivenDevelopment(agent.ID) {
 				if strings.Contains(rendered, "lsh review mode") {
-					t.Fatalf("RenderRouting(%q) names the review switch on a runtime without review:\n%s", agent.ID, rendered)
+					t.Fatalf("RenderRoutingMode(%q, false) names the review switch on a runtime without review:\n%s", agent.ID, rendered)
 				}
 				return
 			}
@@ -599,7 +599,7 @@ func TestRenderRoutingMakesTheReviewKillSwitchDiscoverable(t *testing.T) {
 				"deciding source and the effective mode",
 			} {
 				if !strings.Contains(rendered, want) {
-					t.Fatalf("RenderRouting(%q) hides the kill switch, missing %q:\n%s", agent.ID, want, rendered)
+					t.Fatalf("RenderRoutingMode(%q, false) hides the kill switch, missing %q:\n%s", agent.ID, want, rendered)
 				}
 			}
 		})
@@ -613,7 +613,7 @@ func TestRenderRoutingMakesTheReviewKillSwitchDiscoverable(t *testing.T) {
 func TestRenderRoutingObeysTheUserOnReviewMode(t *testing.T) {
 	t.Parallel()
 
-	rendered, err := RenderRouting(model.AgentClaudeCode)
+	rendered, err := RenderRoutingMode(model.AgentClaudeCode, false)
 	if err != nil {
 		t.Fatalf("RenderRouting error = %v", err)
 	}
@@ -651,14 +651,14 @@ func TestRenderRoutingOmitsRetiredRemoteControlPlaneVocabulary(t *testing.T) {
 
 			needle := strings.ToLower(forbidden)
 			for _, agent := range catalog.AllAgents() {
-				rendered, err := RenderRouting(agent.ID)
+				rendered, err := RenderRoutingMode(agent.ID, false)
 				if err != nil {
-					t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+					t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 				}
 				// Evidence sizes are not retired remote authorization tokens.
 				checked := routingVocabularyForGuard(rendered, forbidden)
 				if strings.Contains(strings.ToLower(checked), needle) {
-					t.Fatalf("RenderRouting(%q) leaks retired vocabulary %q:\n%s", agent.ID, forbidden, rendered)
+					t.Fatalf("RenderRoutingMode(%q, false) leaks retired vocabulary %q:\n%s", agent.ID, forbidden, rendered)
 				}
 			}
 		})
@@ -675,9 +675,9 @@ func TestRenderRoutingIsSemanticallyEqualAcrossAgents(t *testing.T) {
 	references := map[routingGroup][]string{}
 
 	for _, agent := range catalog.AllAgents() {
-		rendered, err := RenderRouting(agent.ID)
+		rendered, err := RenderRoutingMode(agent.ID, false)
 		if err != nil {
-			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+			t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 		}
 
 		// Each runtime declares its own identity on review commands; that is
@@ -685,7 +685,7 @@ func TestRenderRoutingIsSemanticallyEqualAcrossAgents(t *testing.T) {
 		rendered = strings.ReplaceAll(rendered, "--agent "+string(agent.ID)+" ", "--agent <runtime> ")
 		semantics := routingSemantics(rendered)
 		if len(semantics) == 0 {
-			t.Fatalf("RenderRouting(%q) carries no routing semantics", agent.ID)
+			t.Fatalf("RenderRoutingMode(%q, false) carries no routing semantics", agent.ID)
 		}
 
 		group := routingGroup{rdd: model.SupportsReceiptDrivenDevelopment(agent.ID)}
@@ -712,16 +712,16 @@ func TestRenderRoutingIsDeterministic(t *testing.T) {
 	t.Parallel()
 
 	for _, agent := range catalog.AllAgents() {
-		first, err := RenderRouting(agent.ID)
+		first, err := RenderRoutingMode(agent.ID, false)
 		if err != nil {
-			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+			t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 		}
-		second, err := RenderRouting(agent.ID)
+		second, err := RenderRoutingMode(agent.ID, false)
 		if err != nil {
-			t.Fatalf("RenderRouting(%q) second call error = %v", agent.ID, err)
+			t.Fatalf("RenderRoutingMode(%q, false) second call error = %v", agent.ID, err)
 		}
 		if first != second {
-			t.Fatalf("RenderRouting(%q) is not deterministic", agent.ID)
+			t.Fatalf("RenderRoutingMode(%q, false) is not deterministic", agent.ID)
 		}
 	}
 }
@@ -738,9 +738,9 @@ func TestRenderRoutingOpensWithTheODDProtocol(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := RenderRouting(agent.ID)
+			rendered, err := RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 
 			orderedSubstrings := []string{
@@ -759,10 +759,10 @@ func TestRenderRoutingOpensWithTheODDProtocol(t *testing.T) {
 			for _, want := range orderedSubstrings {
 				at := strings.Index(rendered, want)
 				if at < 0 {
-					t.Fatalf("RenderRouting(%q) is missing %q:\n%s", agent.ID, want, rendered)
+					t.Fatalf("RenderRoutingMode(%q, false) is missing %q:\n%s", agent.ID, want, rendered)
 				}
 				if at <= previous {
-					t.Fatalf("RenderRouting(%q) has %q out of order (at %d, previous %d):\n%s", agent.ID, want, at, previous, rendered)
+					t.Fatalf("RenderRoutingMode(%q, false) has %q out of order (at %d, previous %d):\n%s", agent.ID, want, at, previous, rendered)
 				}
 				previous = at
 			}
@@ -775,14 +775,14 @@ func TestRenderRoutingOpensWithTheODDProtocol(t *testing.T) {
 				"Resume an interrupted feature with `mem_context`",
 			} {
 				if !strings.Contains(rendered, want) {
-					t.Fatalf("RenderRouting(%q) is missing ODD default-workflow clause %q:\n%s", agent.ID, want, rendered)
+					t.Fatalf("RenderRoutingMode(%q, false) is missing ODD default-workflow clause %q:\n%s", agent.ID, want, rendered)
 				}
 			}
 
 			protocolHeading := strings.Index(rendered, "### ODD protocol")
 			detailHeading := strings.Index(rendered, "### Organic Driven Development")
 			if protocolHeading < 0 || detailHeading < 0 || protocolHeading >= detailHeading {
-				t.Fatalf("RenderRouting(%q) must render the ODD protocol heading before the detail section:\n%s", agent.ID, rendered)
+				t.Fatalf("RenderRoutingMode(%q, false) must render the ODD protocol heading before the detail section:\n%s", agent.ID, rendered)
 			}
 		})
 	}
@@ -802,9 +802,9 @@ func TestRenderRoutingMakesDelegationMandatory(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := RenderRouting(agent.ID)
+			rendered, err := RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 
 			for _, want := range []string{
@@ -827,7 +827,7 @@ func TestRenderRoutingMakesDelegationMandatory(t *testing.T) {
 				"honoring its delegation triggers when their conditions truly hold",
 			} {
 				if !strings.Contains(rendered, want) {
-					t.Fatalf("RenderRouting(%q) is missing mandatory delegation clause %q:\n%s", agent.ID, want, rendered)
+					t.Fatalf("RenderRoutingMode(%q, false) is missing mandatory delegation clause %q:\n%s", agent.ID, want, rendered)
 				}
 			}
 		})
@@ -837,7 +837,7 @@ func TestRenderRoutingMakesDelegationMandatory(t *testing.T) {
 func TestRenderRoutingRejectsUnregisteredAgent(t *testing.T) {
 	t.Parallel()
 
-	rendered, err := RenderRouting(model.AgentID("totally-unregistered-agent"))
+	rendered, err := RenderRoutingMode(model.AgentID("totally-unregistered-agent"), false)
 	if err == nil {
 		t.Fatalf("RenderRouting accepted an unregistered agent and rendered:\n%s", rendered)
 	}
@@ -906,9 +906,9 @@ func TestRenderRoutingSizesTasksByUnderstandingRiskAndResumability(t *testing.T)
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := RenderRouting(agent.ID)
+			rendered, err := RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			for _, want := range []string{
 				"### Task Size",
@@ -933,7 +933,7 @@ func TestRenderRoutingSizesTasksByUnderstandingRiskAndResumability(t *testing.T)
 				"re-evaluate task size",
 			} {
 				if !strings.Contains(rendered, want) {
-					t.Fatalf("RenderRouting(%q) is missing task-size clause %q", agent.ID, want)
+					t.Fatalf("RenderRoutingMode(%q, false) is missing task-size clause %q", agent.ID, want)
 				}
 			}
 			for _, retired := range []string{
@@ -942,7 +942,7 @@ func TestRenderRoutingSizesTasksByUnderstandingRiskAndResumability(t *testing.T)
 				"Substantial means coordinated steps",
 			} {
 				if strings.Contains(rendered, retired) {
-					t.Fatalf("RenderRouting(%q) keeps retired count-based sizing %q", agent.ID, retired)
+					t.Fatalf("RenderRoutingMode(%q, false) keeps retired count-based sizing %q", agent.ID, retired)
 				}
 			}
 			if model.SupportsReceiptDrivenDevelopment(agent.ID) {
@@ -954,12 +954,12 @@ func TestRenderRoutingSizesTasksByUnderstandingRiskAndResumability(t *testing.T)
 					"When review is on, the native assess tier decides native review and you may only raise it; it never adds an independent verifier by itself, only a named high-risk item does.",
 				} {
 					if !strings.Contains(rendered, want) {
-						t.Fatalf("RenderRouting(%q) is missing agent escalation clause %q", agent.ID, want)
+						t.Fatalf("RenderRoutingMode(%q, false) is missing agent escalation clause %q", agent.ID, want)
 					}
 				}
 			}
 			if strings.Contains(rendered, "that tier wins") {
-				t.Fatalf("RenderRouting(%q) keeps the retired native-tier-wins clause", agent.ID)
+				t.Fatalf("RenderRoutingMode(%q, false) keeps the retired native-tier-wins clause", agent.ID)
 			}
 		})
 	}
@@ -1074,29 +1074,29 @@ func TestRenderRoutingDelegatesForReason(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := RenderRouting(agent.ID)
+			rendered, err := RenderRoutingMode(agent.ID, false)
 			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			for _, spec := range specs {
 				for _, want := range spec.required {
 					if !strings.Contains(rendered, want) {
-						t.Errorf("%s: RenderRouting(%q) is missing %q", spec.name, agent.ID, want)
+						t.Errorf("%s: RenderRoutingMode(%q, false) is missing %q", spec.name, agent.ID, want)
 					}
 				}
 				for _, retired := range spec.retired {
 					if strings.Contains(rendered, retired) {
-						t.Errorf("%s: RenderRouting(%q) keeps retired %q", spec.name, agent.ID, retired)
+						t.Errorf("%s: RenderRoutingMode(%q, false) keeps retired %q", spec.name, agent.ID, retired)
 					}
 				}
 			}
 			// lsh#6067: no runtime says the parallel units run in background.
 			const background = "launched together in one turn (in background when background mode is on);"
 			if strings.Contains(rendered, background) {
-				t.Errorf("RenderRouting(%q) contains %q", agent.ID, background)
+				t.Errorf("RenderRoutingMode(%q, false) contains %q", agent.ID, background)
 			}
 			if strings.Count(rendered, "launched together") != strings.Count(rendered, "launched together in one turn") {
-				t.Errorf("RenderRouting(%q) says \"launched together\" without \"in one turn\"", agent.ID)
+				t.Errorf("RenderRoutingMode(%q, false) says \"launched together\" without \"in one turn\"", agent.ID)
 			}
 		})
 	}
@@ -1111,15 +1111,15 @@ func TestRenderRoutingHighRiskItemOneCoversOnlyUnrebuildableData(t *testing.T) {
 	const itemOne = "(1) data or irreversible effects that cannot be rebuilt: migrations, changing or deleting existing stored data, persisted format changes (not saving new records, nor a dev or test database a seed or backup rebuilds);"
 	const retired = "(1) data or irreversible effects: migrations, changing or deleting existing stored data, persisted format changes (not saving new records)"
 	for _, agent := range catalog.AllAgents() {
-		rendered, err := RenderRouting(agent.ID)
+		rendered, err := RenderRoutingMode(agent.ID, false)
 		if err != nil {
-			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
+			t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 		}
 		if !strings.Contains(rendered, itemOne) {
-			t.Errorf("RenderRouting(%q) is missing high-risk item 1 %q", agent.ID, itemOne)
+			t.Errorf("RenderRoutingMode(%q, false) is missing high-risk item 1 %q", agent.ID, itemOne)
 		}
 		if strings.Contains(rendered, retired) {
-			t.Errorf("RenderRouting(%q) keeps retired high-risk item 1 %q", agent.ID, retired)
+			t.Errorf("RenderRoutingMode(%q, false) keeps retired high-risk item 1 %q", agent.ID, retired)
 		}
 	}
 }
@@ -1136,7 +1136,7 @@ func TestRenderRoutingKeepsSmallTasksInlineAndDifferentialChecksInScratch(t *tes
 		"a copy of the base commit in a `mktemp -d` scratch directory, never committed as a test; committed tests never read git history or a fixed commit",
 	}
 	for _, agent := range catalog.AllAgents() {
-		rendered, err := RenderRouting(agent.ID)
+		rendered, err := RenderRoutingMode(agent.ID, false)
 		if err != nil {
 			t.Fatal(err)
 		}
