@@ -209,7 +209,7 @@ func CanonicalImplementationRouting() ImplementationRoutingFacts {
 			MechanicalWriteMustNotHaveOpenDesignWork: true,
 		},
 		DelegatedDirect: DelegatedDirectFacts{
-			ApproxSequentialLookupLimit:    5,
+			ApproxSequentialLookupLimit:    3,
 			DelegateWhenLongSessionMapping: true,
 			ApproxHandoffTokens:            2000,
 			MaxParentSpotChecks:            1,

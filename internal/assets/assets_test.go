@@ -112,7 +112,7 @@ func TestClaudeODDOnlyOrchestrator(t *testing.T) {
 		"{{LSH_ODD_SECTION:Delegated Verification Gate (MANDATORY)}}",
 		"Lossless Blocking Prompts", "lsh Provider Defect Handoff",
 		"Native Checking Contract", "Review Execution Contract", "#### Delegation Triggers", // S9 C4 renamed the heading
-		"worker classes, not installed named agents", "Claude ODD worker assignments",
+		"Agent `subagent_type`", "installed named agents", "Claude ODD worker assignments",
 		"Agent tool `model` and `effort`", "including when to omit `effort`",
 	} {
 		if !strings.Contains(content, required) {
@@ -465,8 +465,8 @@ func TestClaudeEmbeddedAssetLayout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadDir(claude/agents) error = %v", err)
 	}
-	if len(agentEntries) != 8 {
-		t.Fatalf("claude agents count = %d, want 8 retained review/Judgment Day agents", len(agentEntries))
+	if len(agentEntries) != 11 {
+		t.Fatalf("claude agents count = %d, want 11 retained review, Judgment Day and ODD agents", len(agentEntries))
 	}
 }
 

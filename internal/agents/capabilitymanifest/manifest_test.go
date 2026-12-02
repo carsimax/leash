@@ -27,7 +27,7 @@ func TestCanonicalImplementationRoutingBoundaries(t *testing.T) {
 			MechanicalWriteMustNotHaveOpenDesignWork: true,
 		},
 		DelegatedDirect: DelegatedDirectFacts{
-			ApproxSequentialLookupLimit:    5,
+			ApproxSequentialLookupLimit:    3,
 			DelegateWhenLongSessionMapping: true,
 			ApproxHandoffTokens:            2000,
 			MaxParentSpotChecks:            1,
@@ -95,7 +95,7 @@ func TestManifestRejectsWeakenedRoutingFacts(t *testing.T) {
 		{
 			name: "longer sequential exploration",
 			weaken: func(m *AgentCapabilityManifest) {
-				m.ImplementationRouting.DelegatedDirect.ApproxSequentialLookupLimit = 6
+				m.ImplementationRouting.DelegatedDirect.ApproxSequentialLookupLimit = 4
 			},
 		},
 		{
@@ -201,11 +201,11 @@ func TestManifestRejectsWeakenedRoutingFacts(t *testing.T) {
 func TestEveryManifestKeepsWorkRoutingDormantAndHashesCanonically(t *testing.T) {
 	t.Parallel()
 
-	const wantRoutingDigest = "sha256:7a8b2db0e1e8f5c2ccdf4c5bc223f7e79261adea19c9c7e1de1231af417c1c5c"
+	const wantRoutingDigest = "sha256:9c0d2d7303b3335fbb26ad2f59e2288f442f4abe38ff1a46344343e14e0ad0a3"
 	// Digests pin the providers with an enforceable fresh-reviewer
 	// boundary: Claude Code's generated reviewer has no live tools.
 	wantManifestDigests := map[model.AgentID]string{
-		model.AgentClaudeCode: "sha256:51b988fed26cc23156c0b64da9b16718a6f9f81a87a642533bb0198436fd084f",
+		model.AgentClaudeCode: "sha256:71c4596e57307a07a1529fd88822d82b11318f01b1aa35b7cbb512f823fb8b84",
 	}
 
 	for agent, wantDigest := range wantManifestDigests {
@@ -283,7 +283,7 @@ func TestEveryManifestDigestStaysByteStable(t *testing.T) {
 	t.Parallel()
 
 	wantDigests := map[model.AgentID]string{
-		model.AgentClaudeCode: "sha256:51b988fed26cc23156c0b64da9b16718a6f9f81a87a642533bb0198436fd084f",
+		model.AgentClaudeCode: "sha256:71c4596e57307a07a1529fd88822d82b11318f01b1aa35b7cbb512f823fb8b84",
 	}
 
 	allAgents := make([]model.AgentID, 0, len(wantDigests))

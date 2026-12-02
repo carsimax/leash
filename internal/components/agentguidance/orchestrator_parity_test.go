@@ -54,7 +54,6 @@ var gentleShellOnlyContent = []string{
 	"subagent_result",
 	"ask_user_choice",
 	"gentle_review",
-	"lsh-fix",
 	"Judgment Day activation",
 	"Judgment Day correction batch",
 	"Exact authorized severe IDs",
@@ -188,7 +187,7 @@ func TestInstalledEvidenceBudgetGuidance(t *testing.T) {
 			for _, want := range []string{
 				"one parallel batch", "at most 3 calls", "approximately 10k tokens",
 				"bounded search/line ranges", "not whole large files",
-				"more than approximately 5 sequential lookups", "re-evaluate task size",
+				"more than approximately 3 sequential lookups", "re-evaluate task size",
 				"one read-only explorer", "at most approximately 2k tokens", "path:line",
 				"one parent spot check", "Do not reread the entire mapped evidence",
 				"counts, --stat, tail, or summaries", "delegate long suites and builds",

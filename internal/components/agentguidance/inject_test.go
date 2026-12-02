@@ -15,6 +15,25 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
+func TestClaudeODDRoutingNamesInstalledAgents(t *testing.T) {
+	home := t.TempDir()
+	if _, err := InjectRoutingWithOptions(home, model.AgentClaudeCode, RoutingOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	body := readFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
+	for _, want := range []string{
+		"`subagent_type` `lsh-explore`", "`lsh-work`", "`lsh-verify`", "`lsh-fix`",
+		"installed named agents", "documents the installed defaults",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Claude routing missing %q", want)
+		}
+	}
+	if strings.Contains(body, "not installed named agents") {
+		t.Error("Claude routing still says the ODD workers are not installed named agents")
+	}
+}
+
 func TestClaudeODDRoutingRendersRoleModelTable(t *testing.T) {
 	home := t.TempDir()
 	if _, err := InjectRoutingWithOptions(home, model.AgentClaudeCode, RoutingOptions{}); err != nil {
