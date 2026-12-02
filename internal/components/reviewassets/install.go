@@ -42,6 +42,8 @@ type InstallOptions struct {
 	ClaudeModelAssignments    map[string]model.ClaudeModelAlias
 	ClaudePhaseAssignments    map[string]model.ClaudePhaseAssignment
 	CodeGraphGuidanceMarkdown string
+	// SkipThemes leaves custom themes alone: Claude Code loads them only from the global config.
+	SkipThemes bool
 }
 type InstallResult struct {
 	Changed bool
@@ -165,6 +167,15 @@ func InstallNativeAgents(home string, adapter agents.Adapter, opts InstallOption
 		result.Changed = true
 		result.Files = append(result.Files, ledgerFile)
 	}
+	if opts.SkipThemes {
+		return result, nil
+	}
+	themes, err := InstallThemes(home, adapter)
+	if err != nil {
+		return rollback(err)
+	}
+	result.Changed = result.Changed || themes.Changed
+	result.Files = append(result.Files, themes.Files...)
 	return result, nil
 }
 

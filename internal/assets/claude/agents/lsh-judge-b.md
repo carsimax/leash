@@ -4,6 +4,7 @@ description: >
   Adversarial code reviewer — blind judge B for lsh-judgment parallel review protocol.
   Triggered by the orchestrator when lsh-judgment is invoked. Reviews code for
   correctness, edge cases, security, performance, and project standards.
+color: pink
 model: {{CLAUDE_MODEL}}
 {{CLAUDE_EFFORT_FRONTMATTER}}
 tools: Read, Glob, Grep, {{ENGRAM_TOOL_PREFIX}}mem_search, {{ENGRAM_TOOL_PREFIX}}mem_get_observation

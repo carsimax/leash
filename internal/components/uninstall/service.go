@@ -346,6 +346,35 @@ func (s *Service) buildPlan(agentIDs []model.AgentID, componentIDs []model.Compo
 		for _, path := range paths {
 			backupTargets[path] = struct{}{}
 		}
+		// The leash themes are managed assets of the same complete removal.
+		adapter, _ := s.registry.Get(model.AgentClaudeCode)
+		themesDir := reviewassets.ThemesDir(adapter, s.homeDir)
+		for _, name := range reviewassets.ThemeFileNames(model.AgentClaudeCode) {
+			path := filepath.Join(themesDir, name)
+			backupTargets[path] = struct{}{}
+			op := removeFile(path)
+			op.agents = []model.AgentID{model.AgentClaudeCode}
+			operationsByKey[operationKey(op)] = op
+		}
+		dirOp := removeDirIfEmpty(themesDir)
+		dirOp.agents = []model.AgentID{model.AgentClaudeCode}
+		operationsByKey[operationKey(dirOp)] = dirOp
+		// The managed status line script and its statusLine setting go too; a
+		// statusLine the user pointed elsewhere is kept.
+		scriptPath := reviewassets.StatusLineScriptPath(adapter, s.homeDir)
+		backupTargets[scriptPath] = struct{}{}
+		scriptOp := removeFile(scriptPath)
+		scriptOp.agents = []model.AgentID{model.AgentClaudeCode}
+		operationsByKey[operationKey(scriptOp)] = scriptOp
+		settingsPath := adapter.SettingsPath(s.homeDir)
+		backupTargets[settingsPath] = struct{}{}
+		lineOp := rewriteStatusLineSetting(settingsPath)
+		lineOp.agents = []model.AgentID{model.AgentClaudeCode}
+		lineKey := operationKey(lineOp)
+		if existing, ok := operationsByKey[lineKey]; ok {
+			lineOp = mergeRewriteOps(existing, lineOp)
+		}
+		operationsByKey[lineKey] = lineOp
 	}
 
 	orderedTargets := make([]string, 0, len(backupTargets))
@@ -871,6 +900,39 @@ func rewriteClaudeUserConfig(homeDir string, jsonPaths ...jsonPath) operation {
 				return false, false, nil
 			}
 			perm := os.FileMode(0o600)
+			if info, statErr := os.Lstat(path); statErr == nil {
+				perm = info.Mode().Perm()
+			}
+			if _, err := filemerge.WriteFileAtomic(path, updated, perm); err != nil {
+				return false, false, err
+			}
+			return true, false, nil
+		},
+	}
+}
+
+// rewriteStatusLineSetting removes the statusLine member while it still runs
+// the lsh script. The settings file itself is always kept.
+func rewriteStatusLineSetting(path string) operation {
+	return operation{
+		typeID: opRewriteFile,
+		path:   path,
+		apply: func(path string) (bool, bool, error) {
+			raw, err := readManagedFile(path)
+			if err != nil {
+				if os.IsNotExist(err) {
+					return false, false, nil
+				}
+				return false, false, fmt.Errorf("read settings %q: %w", path, err)
+			}
+			updated, changed, err := reviewassets.RemoveStatusLineSetting(raw)
+			if err != nil {
+				return false, false, fmt.Errorf("clean statusLine %q: %w", path, err)
+			}
+			if !changed {
+				return false, false, nil
+			}
+			perm := os.FileMode(0o644)
 			if info, statErr := os.Lstat(path); statErr == nil {
 				perm = info.Mode().Perm()
 			}

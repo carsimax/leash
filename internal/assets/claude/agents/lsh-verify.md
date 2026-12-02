@@ -1,6 +1,7 @@
 ---
 name: lsh-verify
 description: Read-only technical verification for ODD work. Runs authorized checks and spec-derived probes in a scratch copy and returns a verdict per spec item.
+color: green
 model: {{CLAUDE_MODEL}}
 {{CLAUDE_EFFORT_FRONTMATTER}}
 tools: Read, Grep, Glob, Bash

@@ -165,7 +165,7 @@ func TestClaudeUninstallLeavesMonolithicInstallUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path := range snapshots.existed {
-		if strings.Contains(path, filepath.Join(".claude", "lsh")) {
+		if strings.Contains(path, filepath.Join(".claude", "lsh")+string(filepath.Separator)) {
 			t.Fatalf("monolithic uninstall planned module path %s", path)
 		}
 	}

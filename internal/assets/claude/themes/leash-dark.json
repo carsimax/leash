@@ -1,0 +1,25 @@
+{
+  "name": "Leash Dark",
+  "base": "dark",
+  "overrides": {
+    "claude": "#C15F3C",
+    "promptBorder": "#C15F3C",
+    "permission": "#C15F3C",
+    "text": "#F4F3EE",
+    "inactive": "#B1ADA1",
+    "subtle": "#6B675E",
+    "success": "#8FB573",
+    "error": "#E07A5F",
+    "warning": "#E9B872",
+    "suggestion": "#8FA8C8",
+    "planMode": "#8FA8C8",
+    "orange_FOR_SUBAGENTS_ONLY": "#C15F3C",
+    "red_FOR_SUBAGENTS_ONLY": "#E07A5F",
+    "yellow_FOR_SUBAGENTS_ONLY": "#E9B872",
+    "green_FOR_SUBAGENTS_ONLY": "#8FB573",
+    "cyan_FOR_SUBAGENTS_ONLY": "#7FB7B0",
+    "blue_FOR_SUBAGENTS_ONLY": "#8FA8C8",
+    "purple_FOR_SUBAGENTS_ONLY": "#A99BC4",
+    "pink_FOR_SUBAGENTS_ONLY": "#D9A0A0"
+  }
+}

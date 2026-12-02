@@ -278,6 +278,14 @@ The TUI **Configure Models** screen lets you assign models to supported agents, 
 
 For Claude Code there are no presets: the picker lists every role (ODD Explorer/Worker/Verify, JD Judge A/B and Fix Agent, and the six review roles) with its current model and effort, and Confirm saves all of them. The built-in defaults use `medium` effort for every role: Opus for ODD Verify, JD Judge A, review Risk, Refuter, and Validator; Haiku for ODD Explorer; Sonnet for the rest. The effort picker offers `default`, `low`, `medium`, `high`, `xhigh`, and `max` for every model (Fable, Opus, Sonnet, and Haiku). An explicit effort is passed to the in-process reviewer with `--effort` and written to generated agent frontmatter; `default` inherits the runtime default.
 
+### Claude Code themes
+
+For Claude Code, install and sync write two custom themes, `~/.claude/themes/leash-dark.json` and `leash-light.json`, built from the Claude palette, and every installed subagent carries a matching `color:` label. lsh never changes your `theme` setting: pick one with `/theme`, or set `"theme": "custom:leash-dark"` (or `custom:leash-light`) in `settings.json`. A complete uninstall removes both files.
+
+### Claude Code status line
+
+For Claude Code, global install and sync also write `~/.claude/lsh-statusline.sh` and set `"statusLine": {"type": "command", "command": "bash ~/.claude/lsh-statusline.sh"}` in `~/.claude/settings.json`, replacing any existing `statusLine` value (the previous `settings.json` is backed up and restorable). The one-line display shows model and effort, a context bar with the autocompact marker, the 5h and 7d limits with reset times, repo, branch, ahead/behind and the `+/-` diff, in the Claude palette; it needs `jq`. A complete uninstall removes the script and the `statusLine` key only while it still points at that script.
+
 ### doctor
 
 Read-only ecosystem health diagnostics — no changes made to your configuration:

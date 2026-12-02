@@ -22,7 +22,7 @@ import (
 // binding/context comparison remains.
 var installedHashes = map[model.AgentID]map[string]string{
 	model.AgentClaudeCode: {
-		"lsh-explore.md": "774cfd42416519d29db5eebfb45e02ab1246e072997ee899d7b58391e1b5e1b6", "lsh-verify.md": "d48a7c34a4321858973d1f510ada38905fb146114ce4df95759dc46511d9e1e2", "lsh-work.md": "51ed03b29d6f4c674308aabd9d10d8e3bc013b1ec954896512098b98395b2da7", "lsh-fix.md": "888f6de0efa75683c233859c69e27aaa66b465cf885d10ac62ec9bd8b38239b6", "lsh-judge-a.md": "eb0f5ff0831375ffee708e36b36e7970c6df68794b63aa58f7540f75a0a697b5", "lsh-judge-b.md": "54bffb7d8a751a6fe05a83afad05315e948b607986138780b901b4ed75aec401", "review-readability.md": "d25d97c57fa9e32db80f0159e44245333ae363d2f71cd242b7da54cf37f31d75", "review-refuter.md": "09991698a971c4122edd706b61d6bc8052acf03bae2b80f4dd7e8dab3eddc73f", "review-reliability.md": "cb8afea68da62761c025371a0da43d0c904b978c31db0b7291ab8437a17368e9", "review-resilience.md": "9197e2dd1f103ce32fdb50a058ad015e70d43aa65e21e41fa037cbd0b4d69f1f", "review-risk.md": "326b060acae0e7f8b37210fbe4c97464a5b60867fa7f2237cb5200c9b8d9bd9a",
+		"lsh-explore.md": "42efb0b137fb09ada23590dceb2aec850b3719fd7f10ad3b3af22a3c73f1ed62", "lsh-verify.md": "e93b56eca1c9eea4c80fc44850967177d4eb57954710eaae536bedaef6f65799", "lsh-work.md": "eed292b6f4530d32b851b4921c986d7646c4460de4a2cb1c6aff85ec0a184db0", "lsh-fix.md": "5edaaa2c2f3fd9698ef00b427ebc5ba78fd84d0d834140c8912b77fcdc1a5800", "lsh-judge-a.md": "2278febdcbce71e5b5047cd0486372410066d49243fdcb3fac8f85424c68970b", "lsh-judge-b.md": "367c67f9a700058210dbca4055e0896541aa4e0b50f73f3be99e4aebe01d2112", "review-readability.md": "574d703063ffdcd74e728e0fad9b16dad65884b6216290fa3064bb3125eea982", "review-refuter.md": "4618377122c3d073a46b16f8b05782d58c3e584a9202102ca3601489c070dd0c", "review-reliability.md": "264858dc49199627a11f508f7aacc8475eb35ff6581b06b41a1258e9d7395a6e", "review-resilience.md": "0d2fd2162a7ffd0a543cc43e110890a47e23b8f7d3b1d17ac3c1c9cf7cabe7bf", "review-risk.md": "b0a4d916c823d48fd03b0c4fc9091258688d7af7b0d688705206df32e15930e9",
 	},
 }
 
@@ -136,7 +136,7 @@ func TestInstalledNativeAgentParity(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !result.Changed || len(result.Files) != len(expected)+1 || !containsFile(result.Files, filepath.Join(adapter.SubAgentsDir(home), reviewassets.OwnershipLedgerFilename)) {
+			if !result.Changed || len(result.Files) != len(expected)+1+len(reviewassets.ThemeFileNames(agent)) || !containsFile(result.Files, filepath.Join(adapter.SubAgentsDir(home), reviewassets.OwnershipLedgerFilename)) {
 				t.Fatalf("unexpected install result: %+v", result)
 			}
 			entries, err := os.ReadDir(adapter.SubAgentsDir(home))
