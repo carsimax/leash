@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -107,5 +109,37 @@ func TestGuardDispatchesSignalSubcommands(t *testing.T) {
 		if _, _, err := runGuardTest(t, []string{sub}, `{}`); err != nil {
 			t.Fatalf("lsh guard %s: %v", sub, err)
 		}
+	}
+}
+
+func TestGuardPreToolFullDelegationFollowsState(t *testing.T) {
+	const payload = `{"tool_name":"Edit","tool_input":{"file_path":"/repo/main.go"},"cwd":"/repo"}`
+	for _, tt := range []struct {
+		name, state string
+		deny        bool
+	}{
+		{"no state file defaults to full delegation", "", true},
+		{"empty mode is full delegation", `{}`, true},
+		{"organic", `{"orchestrator_mode":"organic"}`, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			if tt.state != "" {
+				if err := os.MkdirAll(filepath.Join(home, ".lsh"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(home, ".lsh", "state.json"), []byte(tt.state), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			stdout, stderr, err := runGuardTest(t, []string{"pre-tool"}, payload)
+			if err != nil || stderr != "" {
+				t.Fatalf("err=%v stderr=%q", err, stderr)
+			}
+			if got := strings.Contains(stdout, `"permissionDecision":"deny"`); got != tt.deny {
+				t.Fatalf("deny=%v want %v: %s", got, tt.deny, stdout)
+			}
+		})
 	}
 }
