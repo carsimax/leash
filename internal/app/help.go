@@ -31,6 +31,11 @@ COMMANDS
   guard prompt
                Claude Code UserPromptSubmit hook: resets the per-turn budget and adds the
                receipt-driven development status line
+  session start
+               Claude Code SessionStart hook: creates a private per-session TMPDIR, sweeps scratch of
+               ended sessions and adds the project skill registry as context; installed by 'install' and 'sync'
+  session end
+               Claude Code SessionEnd hook: removes the session's scratch directory
   review start [--cwd <repo>] [--base-ref <ref>] [--focus <risk|resilience|readability|reliability>] [--locale <en|es>]
   review capture-result --lineage <id> --target <id> --lens <lens> --order <n> --input <review.json>
                Admit one reviewer result; the final capture closes and burns its review

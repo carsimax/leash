@@ -924,7 +924,9 @@ func managedRetainedHookCommand(cmd string) bool {
 		cmd == "lsh review stop-hook --agent "+string(model.AgentClaudeCode) ||
 		cmd == "lsh guard pre-tool" ||
 		cmd == "lsh guard post-tool" ||
-		cmd == "lsh guard prompt"
+		cmd == "lsh guard prompt" ||
+		cmd == "lsh session start" ||
+		cmd == "lsh session end"
 }
 
 // removeSkillRegistryHook removes the managed hook commands. Strict JSON is
