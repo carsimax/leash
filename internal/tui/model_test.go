@@ -860,7 +860,7 @@ func TestWelcomeMenuOptionsAndRoutes(t *testing.T) {
 		"Upgrade tools (up to date)": ScreenUpgrade,
 		"Sync configs":               ScreenSync,
 		"Upgrade + Sync":             ScreenUpgradeSync,
-		"Configure models":           ScreenModelConfig,
+		"Configure models":           ScreenClaudeModelPicker,
 		"Manage backups":             ScreenBackups,
 		"Managed uninstall":          ScreenUninstallMode,
 	}
@@ -1288,68 +1288,41 @@ func TestUninstallResult_EnterReturnsToWelcome(t *testing.T) {
 
 // ─── T19: Model config navigation ─────────────────────────────────────────
 
-// TestModelConfig_ClaudePickerNavigation verifies that selecting cursor 0 from
-// ScreenModelConfig transitions to ScreenClaudeModelPicker with ModelConfigMode set.
-func TestModelConfig_ClaudePickerNavigation(t *testing.T) {
+// TestModelConfig_WelcomeOpensClaudePicker verifies that "Configure models"
+// opens the Claude picker directly, with ModelConfigMode set.
+func TestModelConfig_WelcomeOpensClaudePicker(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenModelConfig
-	m.Cursor = 0
+	m.Screen = ScreenWelcome
+	m.Cursor = welcomeCursor(t, m, "Configure models")
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	state := updated.(Model)
 
 	if state.Screen != ScreenClaudeModelPicker {
-		t.Fatalf("ModelConfig cursor=0 (Claude): screen = %v, want %v", state.Screen, ScreenClaudeModelPicker)
+		t.Fatalf("Configure models: screen = %v, want %v", state.Screen, ScreenClaudeModelPicker)
 	}
 	if !state.ModelConfigMode {
-		t.Fatalf("ModelConfigMode should be true after entering Claude picker from ModelConfig")
+		t.Fatalf("ModelConfigMode should be true after Configure models")
 	}
 }
 
-// TestModelConfig_BackNavigation verifies that selecting cursor 1 (Back) from
-// ScreenModelConfig returns to ScreenWelcome.
-// Index 0 is Claude; Back is at index 1.
-func TestModelConfig_BackNavigation(t *testing.T) {
+// TestModelConfig_ClaudePickerBackReturnsToWelcome verifies that the Back row
+// of the picker in ModelConfigMode returns to ScreenWelcome.
+func TestModelConfig_ClaudePickerBackReturnsToWelcome(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenModelConfig
-	m.Cursor = 1 // Back is at index 1
+	m.Screen = ScreenClaudeModelPicker
+	m.ModelConfigMode = true
+	m.ClaudeModelPicker = screens.NewClaudeModelPickerStateFromPhaseAssignments(nil)
+	m.Cursor = screens.ClaudeModelPickerOptionCount(m.ClaudeModelPicker) - 1
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	state := updated.(Model)
 
 	if state.Screen != ScreenWelcome {
-		t.Fatalf("ModelConfig cursor=3 (Back): screen = %v, want %v", state.Screen, ScreenWelcome)
+		t.Fatalf("ClaudeModelPicker Back (ModelConfigMode): screen = %v, want %v", state.Screen, ScreenWelcome)
 	}
-}
-
-// TestModelConfig_EscReturnsToWelcome verifies that pressing Esc from
-// ScreenModelConfig navigates back to ScreenWelcome.
-func TestModelConfig_EscReturnsToWelcome(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenModelConfig
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	state := updated.(Model)
-
-	if state.Screen != ScreenWelcome {
-		t.Fatalf("ModelConfig esc: screen = %v, want %v", state.Screen, ScreenWelcome)
-	}
-}
-
-// TestModelConfig_ClaudePickerBackReturnsToModelConfig verifies that pressing
-// Esc from ScreenClaudeModelPicker when in ModelConfigMode returns to
-// ScreenModelConfig (not the install flow).
-func TestModelConfig_ClaudePickerBackReturnsToModelConfig(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenClaudeModelPicker
-	m.ModelConfigMode = true
-	m.ClaudeModelPicker = screens.NewClaudeModelPickerStateFromPhaseAssignments(nil)
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	state := updated.(Model)
-
-	if state.Screen != ScreenModelConfig {
-		t.Fatalf("ClaudeModelPicker esc (ModelConfigMode): screen = %v, want %v", state.Screen, ScreenModelConfig)
+	if state.ModelConfigMode {
+		t.Fatalf("ModelConfigMode should be cleared after Back")
 	}
 }
 
@@ -1634,13 +1607,13 @@ func TestDeleteResult_EnterRefreshesAndReturnsToBackups(t *testing.T) {
 // ─── T20: Model config → sync persistence (PendingSyncOverrides) ───────────
 
 // TestModelConfig_ClaudePickerTriggersSyncScreen verifies the full path from
-// ScreenModelConfig → ClaudeModelPicker (ModelConfigMode) → Confirm
+// ScreenWelcome → ClaudeModelPicker (ModelConfigMode) → Confirm
 // → ScreenSync with PendingSyncOverrides populated.
 func TestModelConfig_ClaudePickerTriggersSyncScreen(t *testing.T) {
-	// Step 1: from ScreenModelConfig, cursor=0 → goes to ClaudeModelPicker with ModelConfigMode=true.
+	// Step 1: "Configure models" → goes to ClaudeModelPicker with ModelConfigMode=true.
 	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenModelConfig
-	m.Cursor = 0
+	m.Screen = ScreenWelcome
+	m.Cursor = welcomeCursor(t, m, "Configure models")
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	state := updated.(Model)
@@ -1649,11 +1622,11 @@ func TestModelConfig_ClaudePickerTriggersSyncScreen(t *testing.T) {
 		t.Fatalf("step1: screen = %v, want ScreenClaudeModelPicker", state.Screen)
 	}
 	if !state.ModelConfigMode {
-		t.Fatalf("step1: ModelConfigMode should be true after entering Claude picker from ModelConfig")
+		t.Fatalf("step1: ModelConfigMode should be true after Configure models")
 	}
 
 	// Step 2: from ClaudeModelPicker (ModelConfigMode=true), Confirm
-	// → should navigate to ScreenSync (NOT ScreenModelConfig) with PendingSyncOverrides set.
+	// → should navigate to ScreenSync (NOT ScreenWelcome) with PendingSyncOverrides set.
 	state.Cursor = screens.ClaudeModelPickerOptionCount(state.ClaudeModelPicker) - 2
 	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	state = updated.(Model)
@@ -3588,17 +3561,17 @@ func TestInstallPipelineProgressDeliveryDoesNotBlockWithoutReceiver(t *testing.T
 	}
 }
 
-// TestModelConfig_EscFromPickersReturnsToModelConfig verifies that pressing Esc
-// from either model picker in ModelConfigMode returns to ScreenModelConfig (the
+// TestModelConfig_EscFromPickersReturnsToWelcome verifies that pressing Esc
+// from the model picker in ModelConfigMode returns to ScreenWelcome (the
 // cancel path is not redirected to ScreenSync).
-func TestModelConfig_EscFromPickersReturnsToModelConfig(t *testing.T) {
+func TestModelConfig_EscFromPickersReturnsToWelcome(t *testing.T) {
 	tests := []struct {
 		name   string
 		screen Screen
 		setup  func(m *Model)
 	}{
 		{
-			name:   "Esc from ClaudeModelPicker in ModelConfigMode → ScreenModelConfig",
+			name:   "Esc from ClaudeModelPicker in ModelConfigMode → ScreenWelcome",
 			screen: ScreenClaudeModelPicker,
 			setup: func(m *Model) {
 				m.ModelConfigMode = true
@@ -3616,8 +3589,8 @@ func TestModelConfig_EscFromPickersReturnsToModelConfig(t *testing.T) {
 			updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 			state := updated.(Model)
 
-			if state.Screen != ScreenModelConfig {
-				t.Fatalf("esc from %v (ModelConfigMode): screen = %v, want ScreenModelConfig",
+			if state.Screen != ScreenWelcome {
+				t.Fatalf("esc from %v (ModelConfigMode): screen = %v, want ScreenWelcome",
 					tt.screen, state.Screen)
 			}
 			// Verify PendingSyncOverrides is NOT set by the cancel path.

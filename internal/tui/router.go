@@ -25,7 +25,6 @@ var linearRoutes = map[Screen]Route{
 	ScreenUpgrade:                 {Backward: ScreenWelcome},
 	ScreenSync:                    {Backward: ScreenWelcome},
 	ScreenUpgradeSync:             {Backward: ScreenWelcome},
-	ScreenModelConfig:             {Backward: ScreenWelcome},
 	ScreenUninstallMode:           {Backward: ScreenWelcome},
 	ScreenUninstall:               {Backward: ScreenUninstallMode},
 	ScreenUninstallComponents:     {Backward: ScreenUninstall},

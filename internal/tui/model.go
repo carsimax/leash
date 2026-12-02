@@ -292,7 +292,6 @@ const (
 	ScreenUpgrade
 	ScreenSync
 	ScreenUpgradeSync
-	ScreenModelConfig
 	ScreenUninstallMode
 	ScreenUninstall
 	ScreenUninstallComponents
@@ -932,8 +931,6 @@ func (m Model) View() string {
 		return screens.RenderUpgradeWithWidth(m.UpdateResults, m.UpgradeReport, m.UpgradeErr, m.OperationRunning, m.UpdateCheckDone, m.Cursor, m.SpinnerFrame, m.Width)
 	case ScreenSync:
 		return screens.RenderSync(m.SyncFiles, m.SyncErr, m.OperationRunning, m.HasSyncRun, m.SpinnerFrame, m.SyncManualActions)
-	case ScreenModelConfig:
-		return screens.RenderModelConfig(m.Cursor)
 	case ScreenUpgradeSync:
 		out := screens.RenderUpgradeSyncWithWidth(m.UpdateResults, m.UpgradeReport, m.SyncFiles, m.UpgradeErr, m.SyncErr, m.OperationRunning, m.UpdateCheckDone, m.Cursor, m.SpinnerFrame, m.Width)
 		if !m.OperationRunning && m.SyncErr == nil && len(m.SyncManualActions) > 0 {
@@ -1224,7 +1221,9 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 				return m, tickCmd()
 			}
 		case "Configure models":
-			m.setScreen(ScreenModelConfig)
+			m.ModelConfigMode = true
+			m.ClaudeModelPicker = screens.NewClaudeModelPickerStateFromPhaseAssignments(claudePickerAssignments(m.Selection.ClaudeModelAssignments, m.Selection.ClaudePhaseAssignments))
+			m.setScreen(ScreenClaudeModelPicker)
 		case "Manage backups":
 			m.setScreen(ScreenBackups)
 		case "Reset review store":
@@ -1394,16 +1393,6 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 		m.OperationRunning = true
 		m.OperationMode = "upgrade-sync"
 		return m, tea.Batch(tickCmd(), m.startUpgradeSync())
-	case ScreenModelConfig:
-		switch m.Cursor {
-		case 0: // Configure Claude models
-			m.ModelConfigMode = true
-			m.ClaudeModelPicker = screens.NewClaudeModelPickerStateFromPhaseAssignments(claudePickerAssignments(m.Selection.ClaudeModelAssignments, m.Selection.ClaudePhaseAssignments))
-			m.setScreen(ScreenClaudeModelPicker)
-		case 1: // Back
-			m.setScreen(ScreenWelcome)
-		}
-		return m, nil
 	case ScreenDetection:
 		if m.Cursor == 0 {
 			if next, ok := m.pickerNextScreen(); ok {
@@ -1414,11 +1403,11 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 		m.setScreen(ScreenWelcome)
 	case ScreenClaudeModelPicker:
 		if m.ClaudeModelPicker.Mode == screens.ClaudeModePhaseList && m.Cursor == screens.ClaudeModelPickerOptionCount(m.ClaudeModelPicker)-1 {
-			// "Back" option: in ModelConfigMode return to the config menu,
+			// "Back" option: in ModelConfigMode return to the welcome menu,
 			// otherwise use pickerPreviousScreen for unified reverse navigation.
 			if m.ModelConfigMode {
 				m.ModelConfigMode = false
-				m.setScreen(ScreenModelConfig)
+				m.setScreen(ScreenWelcome)
 				return m, nil
 			}
 			if prev, ok := m.pickerPreviousScreen(); ok {
@@ -2050,10 +2039,10 @@ func (m Model) goBack(cmd *tea.Cmd) Model {
 		return m
 	}
 
-	// ModelConfigMode: pickers reached via Model Config shortcut return to ScreenModelConfig.
+	// ModelConfigMode: the picker reached via "Configure models" returns to ScreenWelcome.
 	if m.ModelConfigMode && m.Screen == ScreenClaudeModelPicker {
 		m.ModelConfigMode = false
-		m.setScreen(ScreenModelConfig)
+		m.setScreen(ScreenWelcome)
 		return m
 	}
 
@@ -2183,8 +2172,6 @@ func (m Model) optionCount() int {
 			return 0
 		}
 		return 1
-	case ScreenModelConfig:
-		return len(screens.ModelConfigOptions())
 	case ScreenUninstallMode:
 		return len(screens.UninstallModeOptions()) + 1
 	case ScreenUninstall:
