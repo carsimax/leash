@@ -19,14 +19,14 @@ func PresetOptions() []model.PresetID {
 var presetDescriptions = map[model.PresetID]string{
 	model.PresetMinimal:       "Just Engram persistent memory across sessions",
 	model.PresetEcosystemOnly: "Memory + skills + docs + GGA",
-	model.PresetFullGentleman: "Dev Stack plus managed themes and logo polish",
-	model.PresetCustom:        "Choose each component manually: memory, persona, themes, logo, and more",
+	model.PresetFullGentleman: "Dev Stack plus permissions and the managed persona",
+	model.PresetCustom:        "Choose each component manually: memory, persona, permissions, and more",
 }
 
 var presetLabels = map[model.PresetID]string{
 	model.PresetMinimal:       "Memory Only",
 	model.PresetEcosystemOnly: "Dev Stack",
-	model.PresetFullGentleman: "Dev Stack + Polish",
+	model.PresetFullGentleman: "Dev Stack + Permissions",
 	model.PresetCustom:        "Custom",
 }
 

@@ -39,7 +39,7 @@ internal/
   update/                  Update check + engram/gga upgrade logic
     upgrade/               Tool upgrade execution and reporting
   verify/                  Post-apply health checks + reporting
-  tui/                     Bubbletea TUI (Rose Pine theme)
+  tui/                     Bubbletea TUI
     styles/  screens/
 scripts/                   Maintainer scripts (test runner, cross-lane battery)
 e2e/                       E2E shell harness and organic-runtime tests

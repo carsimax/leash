@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/screens"
 )
 
@@ -92,5 +93,32 @@ func TestRenderWelcome_NoLegacyProfilesEntry(t *testing.T) {
 			snippet = snippet[:200]
 		}
 		t.Errorf("RenderWelcome() should not contain 'OpenCode SDD Profiles'; output snippet: %q", snippet)
+	}
+}
+
+func TestWelcomeHasNoLogoAndTitleIsVersionOnly(t *testing.T) {
+	out := screens.RenderWelcome(0, "v1.2.3", "", nil, true, true)
+	for _, banned := range []string{"Gentle-AI", "Gentleman", "Ecosystem, Frameworks", "⣿", "█"} {
+		if strings.Contains(out, banned) {
+			t.Errorf("welcome view contains %q:\n%s", banned, out)
+		}
+	}
+	if !strings.Contains(out, "v1.2.3") || !strings.Contains(out, "Start installation") {
+		t.Errorf("welcome view missing version or menu:\n%s", out)
+	}
+}
+
+func TestPersonaPresetCommunityScreensHaveNoBrandProse(t *testing.T) {
+	outs := []string{
+		screens.RenderPersona(model.PersonaGentleman, 0),
+		screens.RenderPreset(model.PresetFullGentleman, 0),
+		screens.RenderCommunityTools(nil, 0, nil, false, nil),
+	}
+	for _, out := range outs {
+		for _, banned := range []string{"Your own Gentleman", "Gentle AI", "themes", "logo", "Polish"} {
+			if strings.Contains(out, banned) {
+				t.Errorf("screen contains brand prose %q:\n%s", banned, out)
+			}
+		}
 	}
 }

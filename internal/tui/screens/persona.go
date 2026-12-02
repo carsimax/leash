@@ -18,7 +18,7 @@ var personaDescriptions = map[model.PersonaID]string{
 	// state that has not been migrated yet.
 	model.PersonaGentlemanNeutralArtifacts: "No regional conversation tone; English technical artifacts (legacy alias, remapped)",
 	model.PersonaNeutral:                   "No regional conversation tone; English technical artifacts",
-	model.PersonaCustom:                    "Do not install a managed persona; choose themes/logo on the next screens",
+	model.PersonaCustom:                    "Do not install a managed persona; keep your existing persona instructions",
 }
 
 func RenderPersona(selected model.PersonaID, cursor int) string {
@@ -26,7 +26,7 @@ func RenderPersona(selected model.PersonaID, cursor int) string {
 
 	b.WriteString(styles.TitleStyle.Render("Choose your Persona"))
 	b.WriteString("\n\n")
-	b.WriteString(styles.SubtextStyle.Render("Your own Gentleman! teaches before it solves."))
+	b.WriteString(styles.SubtextStyle.Render("Pick how the assistant talks to you and writes its artifacts."))
 	b.WriteString("\n\n")
 
 	for idx, persona := range PersonaOptions() {

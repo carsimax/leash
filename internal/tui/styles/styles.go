@@ -22,9 +22,13 @@ var (
 // Cursor is the prefix used for the currently focused item.
 const Cursor = "▸ "
 
-// Tagline returns the welcome screen tagline with the given version.
+// Tagline returns the welcome screen title: the version, prefixed with "v"
+// when it is a bare number (e.g. "1.2.3" -> "v1.2.3"; "dev" stays "dev").
 func Tagline(version string) string {
-	return "Gentle-AI " + version + " — Ecosystem, Frameworks, Workflows"
+	if version != "" && version[0] >= '0' && version[0] <= '9' {
+		return "v" + version
+	}
+	return version
 }
 
 // Pre-built reusable styles.

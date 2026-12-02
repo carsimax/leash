@@ -132,7 +132,7 @@ Skill files organized by category, embedded in the binary and injected into your
 | Work Unit Commits | `work-unit-commits` | Split implementation into reviewable work units |
 | RDD Defect Workflow | `rdd-defect-workflow` | Guide receipt-driven defect work with truthful evidence and authority boundaries |
 
-Of these, `go-testing`, `skill-creator`, `skill-improver`, `skill-registry`, `chained-pr`, `cognitive-doc-design` and `work-unit-commits` are installed by default with both the `full-gentleman` (Dev Stack + Polish) and `ecosystem-only` (Dev Stack) presets. `rdd-defect-workflow` is an opt-in workflow skill: it remains selectable with an explicit `--skills <id>`, but no default preset installs it.
+Of these, `go-testing`, `skill-creator`, `skill-improver`, `skill-registry`, `chained-pr`, `cognitive-doc-design` and `work-unit-commits` are installed by default with both the `full-gentleman` (Dev Stack + Permissions) and `ecosystem-only` (Dev Stack) presets. `rdd-defect-workflow` is an opt-in workflow skill: it remains selectable with an explicit `--skills <id>`, but no default preset installs it.
 
 ### Coding Skills (separate repository)
 
@@ -144,7 +144,7 @@ For framework-specific skills (React 19, Angular, TypeScript, Tailwind 4, Zod 4,
 
 | Preset | ID | What's Included |
 |--------|-----|-----------------|
-| Dev Stack + Polish | `full-gentleman` | All components (Engram + Skills + Context7 + GGA + Permissions + visual polish) + all skills |
+| Dev Stack + Permissions | `full-gentleman` | All components (Engram + Skills + Context7 + GGA + Permissions) + all skills |
 | Dev Stack | `ecosystem-only` | Core components (Engram + Skills + Context7 + GGA) + all skills |
 | Memory Only | `minimal` | Engram only |
 | Custom | `custom` | You choose components and skills manually while keeping any existing persona/settings unmanaged |

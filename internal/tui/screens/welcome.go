@@ -56,13 +56,9 @@ func RenderWelcomeWithViewport(cursor int, version string, updateBanner string, 
 	minimum := func() string {
 		return renderWelcomeMinimum(width, height, cursor)
 	}
-	render := func(includeLogo, includeOptional, compact bool) string {
+	render := func(includeOptional, compact bool) string {
 		var b strings.Builder
 
-		if includeLogo {
-			b.WriteString(styles.RenderLogo())
-			b.WriteString("\n\n")
-		}
 		if !compact {
 			b.WriteString(styles.SubtextStyle.Render(styles.Tagline(version)))
 			b.WriteString("\n")
@@ -75,26 +71,16 @@ func RenderWelcomeWithViewport(cursor int, version string, updateBanner string, 
 			}
 		}
 
-		if !compact && includeLogo {
-			b.WriteString("\n")
-		}
 		if compact {
 			b.WriteString(renderWelcomeText(styles.HeadingStyle, "Menu", width))
 		} else {
 			b.WriteString(styles.HeadingStyle.Render("Menu"))
 		}
-		if compact || !includeLogo {
-			b.WriteString("\n")
-		} else {
-			b.WriteString("\n\n")
-		}
+		b.WriteString("\n")
 		if compact {
 			b.WriteString(renderWelcomeOptions(options, menuCursor, width))
 		} else {
 			b.WriteString(renderOptions(options, menuCursor))
-		}
-		if !compact && includeLogo {
-			b.WriteString("\n")
 		}
 		if compact {
 			b.WriteString(renderWelcomeText(styles.HelpStyle, welcomeHelpText, width))
@@ -115,16 +101,11 @@ func RenderWelcomeWithViewport(cursor int, version string, updateBanner string, 
 			(height <= 0 || lipgloss.Height(view) <= height)
 	}
 
-	view := render(true, true, false)
+	view := render(true, false)
 	if !fitsViewport(view) {
-		// The logo is optional chrome; keep the menu and controls visible when
-		// the measured terminal viewport cannot hold the full welcome screen.
-		view = render(false, true, false)
-	}
-	if !fitsViewport(view) {
-		// Drop optional chrome and the frame only after measuring the logo-free view.
+		// Drop optional chrome and the frame only after measuring the full view.
 		// The complete menu, primary action, and help line remain visible.
-		view = render(false, false, true)
+		view = render(false, true)
 	}
 	if !fitsViewport(view) {
 		// A viewport shorter than the compact menu still needs a safe, actionable
