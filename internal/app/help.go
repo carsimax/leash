@@ -31,6 +31,9 @@ COMMANDS
   guard prompt
                Claude Code UserPromptSubmit hook: resets the per-turn budget and adds the
                receipt-driven development status line
+  statusline --segment
+               Prints one statusline segment (ODD phase, receipt-driven mode, session cost) from Claude
+               Code's statusLine JSON on stdin; append it to your own statusline script
   session start
                Claude Code SessionStart hook: creates a private per-session TMPDIR, sweeps scratch of
                ended sessions and adds the project skill registry as context; installed by 'install' and 'sync'

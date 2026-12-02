@@ -92,6 +92,8 @@ func RunArgs(args []string, stdout io.Writer) error {
 			return cli.RunCodeGraph(args[1:], stdout)
 		case "guard":
 			return cli.RunGuard(args[1:], stdout)
+		case "statusline":
+			return cli.RunStatusline(args[1:], stdout)
 		case "session":
 			return cli.RunSession(args[1:], stdout)
 		case "review":
