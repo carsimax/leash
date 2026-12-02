@@ -11,12 +11,13 @@ Branch: `feat/p4-ux` (from main 43f36bc8e). Delivery: local work-unit commits, o
 
 ## Tasks
 
-- T1 — S1, S2 — delegated writer (parallel unit A) — pending
-- T2 — S3 — delegated writer (parallel unit B) — pending
-- T3 — seam check, roadmap status, review assess — parent — pending
+- T1 — S1, S2 — delegated writer (parallel unit A) — done
+- T2 — S3 — delegated writer (parallel unit B) — done
+- T3 — seam check, roadmap status, review assess — parent — done
 
 ## Log
 
 - L1 (user, 2026-12-02): "Ok" — to: "Sigue P4: la línea de estado, las notificaciones de macOS y los perfiles de modelo."
 - L2 (user decision): "Resumen en lsh doctor, Fragmento de statusline" — to: "P4: ¿qué piezas incluyo?" (options also offered: Notificaciones macOS, lsh verify prepare). Evidence: the user's `statusLine` runs `bash ~/.claude/statusline-command.sh` (`~/.claude/settings.json:167-170`), so leash must not replace it.
 - L3 (route): two writers in parallel with disjoint surfaces; parent context past the 150k backstop.
+- L4 (evidence): writer A ported `InferPhase` with gentle-shell's phase names (exploring, planning, deciding, checking, implementing; no `verifying`/`committing` in the reference) and stored it as optional `State.Phase`; tests written after the code, so no RED was observed (reported). Writer B: RED `undefined: writeDoctorStatus`, then GREEN; existing exact doctor output test relaxed to an unchanged-prefix check. Parent: docs/usage.md (doctor section, statusline segment snippet). Seam check `scripts/test.sh -count=1`: only the 6 pre-existing engram-download failures; vet, deadcode, gofmt OK. Probe with a built binary: segment `RDD on · $1.23` for an unknown session, nothing on garbage (exit 0); doctor status section lists the installed hooks, 5 modules, 3 agents, RDD on (global).
