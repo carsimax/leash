@@ -99,7 +99,24 @@ func reviewAuthorityRoot(ctx context.Context, repo string) (string, string, erro
 	if err != nil {
 		return "", "", fmt.Errorf("resolve repository Git identity: %w", err)
 	}
+	if err := removeLegacyReviewStore(identity.GitCommonDir); err != nil {
+		return "", "", err
+	}
 	return reviewAuthorityRootIn(identity.GitCommonDir), identity.RepositoryRoot, nil
+}
+
+// removeLegacyReviewStore deletes the review store written under the
+// gentle-ai name: its schemas and digests predate the lsh rename, so no lsh
+// build can read it.
+func removeLegacyReviewStore(gitCommonDir string) error {
+	legacy := filepath.Join(gitCommonDir, "gentle-ai")
+	if _, err := os.Lstat(legacy); err != nil {
+		return nil
+	}
+	if err := os.RemoveAll(legacy); err != nil {
+		return fmt.Errorf("remove legacy gentle-ai review store: %w", err)
+	}
+	return nil
 }
 
 func reviewAuthorityRootIn(gitCommonDir string) string {

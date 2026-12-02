@@ -13,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/cli"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/retired"
 	componentuninstall "github.com/gentleman-programming/gentle-ai/v5/internal/components/uninstall"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
@@ -60,6 +61,16 @@ func RunArgs(args []string, stdout io.Writer) error {
 	// manifests record which version of lsh created them.
 	cli.AppVersion = Version
 	upgrade.AppVersion = Version
+
+	if home, err := os.UserHomeDir(); err == nil {
+		changed, err := retired.MigrateLegacyPrefix(home)
+		if err != nil {
+			return fmt.Errorf("migrate legacy gentle-ai install to lsh: %w", err)
+		}
+		if len(changed) > 0 {
+			fmt.Fprintf(os.Stderr, "lsh: migrated the legacy gentle-ai install (%d paths); run `lsh sync` to refresh managed assets\n", len(changed))
+		}
+	}
 
 	// --yes flags (e.g. restore --yes) are parsed by each subcommand.
 

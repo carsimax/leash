@@ -23,7 +23,7 @@ Branch: `refactor/lsh-prefix` · Delivery: ask-on-risk, local work-unit commits 
 ## Tasks
 
 - T1 [S1-S6, S8] Mechanical rename: literals, paths, env vars, asset and skill names, goldens. Route: inline (script). Status: done (commit below).
-- T2 [S7] Legacy migration: state dir, markers, hooks, retired assets, review store cleanup, with tests. Route: inline. Status: pending.
+- T2 [S7] Legacy migration: state dir, markers, hooks, retired assets, review store cleanup, with tests. Route: inline. Status: done.
 - T3 [S4] Prose pass over ODD/RDD acronyms in assets and docs. Route: inline. Status: pending.
 - T4 Install the `lsh` binary, run a real `sync`, and remove `~/go/bin/gentle-ai`. Route: inline. Status: pending.
 - T5 [S9] Rewrite the README with mermaid diagrams, and clean up about and contributions. Route: inline. Status: pending.
@@ -42,3 +42,13 @@ Branch: `refactor/lsh-prefix` · Delivery: ask-on-risk, local work-unit commits 
   - The upstream historical fixtures keep their original bytes as provenance.
   - Follow-up candidate: the historical v2.2.x compat code (`forensicHistoricalCompactRecord` and related) is now unreachable for real data.
   - The README is deferred to T5.
+- L7 T2 evidence:
+  - The migration runs once at startup in `retired.MigrateLegacyPrefix`, gated on `~/.gentle-ai` existing and `~/.lsh` not existing:
+    - rewrites the markers in CLAUDE.md and the hook commands in settings.json
+    - renames the agent ledger and drops its `jd-*` entries
+    - rewrites the absolute paths in the backup manifests
+    - removes the `jd-*` agents and the `judgment-day`, `rdd-defect-workflow` and `odd-orchestrator-sections` assets
+    - moves the state folder last
+  - The legacy `.git/gentle-ai` store is removed when the store root resolves.
+  - E2E on a copy of the real home: migration plus `lsh sync` OK, 0 `gentle-ai` left in CLAUDE.md/settings, no duplicate blocks or hooks, and the second sync reported "No files changed".
+  - The full suite, vet and the deadcode ratchet pass.
