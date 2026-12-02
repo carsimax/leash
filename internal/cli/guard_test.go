@@ -89,3 +89,15 @@ func TestGuardRejectsOtherSubcommands(t *testing.T) {
 		}
 	}
 }
+
+// A panicking rule must fail open: Claude Code treats a non-zero exit 2 (a Go
+// panic) as a blocking error.
+func TestGuardPanicFailsOpen(t *testing.T) {
+	prev := guardEvaluate
+	guardEvaluate = func(guard.Input) guard.Decision { panic("rule bug") }
+	t.Cleanup(func() { guardEvaluate = prev })
+	stdout, stderr, err := runGuardTest(t, []string{"pre-tool"}, `{"tool_name":"Bash","tool_input":{"command":"ls"}}`)
+	if err != nil || stdout != "" || !strings.Contains(stderr, "lsh guard:") {
+		t.Fatalf("want fail-open, got err=%v stdout=%q stderr=%q", err, stdout, stderr)
+	}
+}

@@ -81,6 +81,8 @@ func checkSensitivePaths(in Input) Decision {
 		key = "file_path"
 	case "NotebookEdit":
 		key = "notebook_path"
+	case "Grep", "Glob", "LS": // gentle-shell guards the path of grep, find and ls too
+		key = "path"
 	case "Bash":
 		cmd, _ := in.ToolInput["command"].(string)
 		if p, ok := findSensitiveCommandPath(cmd); ok {

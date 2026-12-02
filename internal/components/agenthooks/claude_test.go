@@ -262,7 +262,7 @@ func TestClaudeRetainedHooksWithoutSDD(t *testing.T) {
 	if err != nil || !first.Changed {
 		t.Fatalf("first: %+v %v", first, err)
 	}
-	want := []byte("{\n  \"hooks\": {\n    \"PreToolUse\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"lsh guard pre-tool\",\n            \"timeout\": 10,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"Bash|Read|Edit|Write|MultiEdit|NotebookEdit\"\n      }\n    ],\n    \"SessionStart\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"lsh review stop-hook --agent claude-code\",\n            \"timeout\": 30,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"startup|resume|clear|compact\"\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"echo keep\",\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      },\n      {\n        \"hooks\": [\n          {\n            \"command\": \"lsh review stop-hook --agent claude-code\",\n            \"timeout\": 60,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      }\n    ]\n  }\n}\n")
+	want := []byte("{\n  \"hooks\": {\n    \"PreToolUse\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"lsh guard pre-tool\",\n            \"timeout\": 10,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob|LS\"\n      }\n    ],\n    \"SessionStart\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"lsh review stop-hook --agent claude-code\",\n            \"timeout\": 30,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"startup|resume|clear|compact\"\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"echo keep\",\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      },\n      {\n        \"hooks\": [\n          {\n            \"command\": \"lsh review stop-hook --agent claude-code\",\n            \"timeout\": 60,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      }\n    ]\n  }\n}\n")
 	got, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -379,7 +379,7 @@ func TestClaudeRetainedHooksInstallGuardPreToolUse(t *testing.T) {
 		t.Fatalf("user PreToolUse hook not preserved first: %s", got)
 	}
 	g := pre[1]
-	if g.Matcher != "Bash|Read|Edit|Write|MultiEdit|NotebookEdit" || g.Hooks[0].Command != "lsh guard pre-tool" || g.Hooks[0].Timeout != 10 {
+	if g.Matcher != "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob|LS" || g.Hooks[0].Command != "lsh guard pre-tool" || g.Hooks[0].Timeout != 10 {
 		t.Fatalf("guard entry = %+v", g)
 	}
 	adapter, _ := agents.NewAdapter(model.AgentClaudeCode)

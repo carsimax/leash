@@ -51,7 +51,7 @@ func InstallRetainedClaudeHooks(homeDir string, adapter agents.Adapter) (Result,
 	}{
 		{"Stop", "", command, 60, false},
 		{"SessionStart", "startup|resume|clear|compact", command, 30, false},
-		{"PreToolUse", "Bash|Read|Edit|Write|MultiEdit|NotebookEdit", GuardPreToolCommand, 10, false},
+		{"PreToolUse", "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob|LS", GuardPreToolCommand, 10, false},
 	}
 	changed := false
 	for _, e := range entries {

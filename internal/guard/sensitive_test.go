@@ -190,3 +190,18 @@ func TestSensitiveEnvFileExample(t *testing.T) {
 		t.Errorf(".env.example: %+v", got)
 	}
 }
+
+// gentle-shell also guards the path input of grep, find and ls
+// (PATH_GUARDED_TOOL_NAMES); in Claude Code those are Grep, Glob and LS.
+func TestSensitivePathSearchTools(t *testing.T) {
+	for _, tool := range []string{"Grep", "Glob", "LS"} {
+		deny := Input{ToolName: tool, ToolInput: map[string]any{"pattern": "KEY", "path": ".env"}, Cwd: "/p"}
+		if d := Evaluate(deny); d.Action != Deny {
+			t.Errorf("%s on .env: got %+v, want deny", tool, d)
+		}
+		allow := Input{ToolName: tool, ToolInput: map[string]any{"pattern": "KEY", "path": "internal"}, Cwd: "/p"}
+		if d := Evaluate(allow); d.Action != Allow {
+			t.Errorf("%s on internal: got %+v, want allow", tool, d)
+		}
+	}
+}

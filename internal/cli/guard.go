@@ -21,10 +21,17 @@ func RunGuard(args []string, stdout io.Writer) error {
 	return runGuard(args, os.Stdin, stdout, os.Stderr)
 }
 
-func runGuard(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+func runGuard(args []string, stdin io.Reader, stdout, stderr io.Writer) (err error) {
 	if len(args) != 1 || args[0] != "pre-tool" {
 		return fmt.Errorf("usage: lsh guard pre-tool")
 	}
+	// A panic would exit 2, which Claude Code treats as a blocking error; fail open instead.
+	defer func() {
+		if r := recover(); r != nil {
+			_, _ = fmt.Fprintf(stderr, "lsh guard: rule panicked, no decision: %v\n", r)
+			err = nil
+		}
+	}()
 	var in guard.Input
 	// Fail open: Claude Code's own permissions still apply, and a broken guard
 	// must not lock every tool.
