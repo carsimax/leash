@@ -1,7 +1,7 @@
 # Roadmap: gentle-shell parity for leash
 
 Objective: bring leash as close to 1:1 with gentle-shell (`.references/gentle-shell`, commit `eca0d32d2`) as Claude Code allows, without reintroducing what leash removed on purpose.
-Status: planning only. Each phase becomes its own ODD feature (`lsh/tasks/<feature>.md`) when started.
+Status: P0 done on `feat/gentle-shell-parity-p0` (`lsh/tasks/gentle-shell-parity-p0.md`); later phases planning only. Each phase becomes its own ODD feature (`lsh/tasks/<feature>.md`) when started.
 Sources: four read-only inventories run on 2026-12-02 (extensions/runtime/bin; odd/skills/prompts/contracts; lib/herdr/design/web/scripts; Pi API → Claude Code mapping).
 
 ## 1. The one-paragraph picture
@@ -175,7 +175,7 @@ Risk: item 2 (security guards) and item 5 (installer). Needs an independent veri
 | P2.2 | Verifier admission (named high-risk item) | same |
 | P2.3 | Verifier settle reminder | extend `lsh review stop-hook` |
 | P2.4 | RDD status line + review contract loaded only when on | `UserPromptSubmit` |
-| P2.5 | Exploration budget counter | `PostToolUse` |
+| P2.5 | Exploration budget counter; lower the mapping trigger to more than 3 lookups (deferred from P0.1) in `capabilitymanifest` and the orchestrator assets | `PostToolUse` |
 | P2.6 | Context backstop from transcript usage | `PostToolUse` |
 | P2.7 | Commit slice signal | `PostToolUse` Bash |
 
