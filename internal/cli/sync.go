@@ -570,9 +570,11 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 			for _, name := range names {
 				paths[filepath.Join(dir, name)] = struct{}{}
 			}
-			themesDir := reviewassets.ThemesDir(adapter, componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))
-			for _, name := range reviewassets.ThemeFileNames(adapter.Agent()) {
-				paths[filepath.Join(themesDir, name)] = struct{}{}
+			if scope == ScopeGlobal {
+				themesDir := reviewassets.ThemesDir(adapter, componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))
+				for _, name := range reviewassets.ThemeFileNames(adapter.Agent()) {
+					paths[filepath.Join(themesDir, name)] = struct{}{}
+				}
 			}
 			// The status line lives in the global config only (global scope).
 			if scope == ScopeGlobal && reviewassets.StatusLineSupported(adapter.Agent()) {

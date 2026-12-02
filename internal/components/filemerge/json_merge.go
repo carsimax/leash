@@ -894,8 +894,11 @@ func valueIndent(content string, start int) string {
 	return indent[:len(indent)-len(strings.TrimLeft(indent, " \t"))]
 }
 
+// indentJSONCValue re-indents a member value taken from a two-space encoding of
+// the whole document: its continuation lines already carry one level of
+// absolute indent, which is dropped before the target indent is applied.
 func indentJSONCValue(value, indent string) string {
-	return strings.ReplaceAll(value, "\n", "\n"+indent)
+	return strings.ReplaceAll(value, "\n  ", "\n"+indent)
 }
 
 func isJSONWhitespace(ch byte) bool { return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' }

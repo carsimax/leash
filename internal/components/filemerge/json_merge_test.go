@@ -620,3 +620,23 @@ func TestSharedJSONMergesKeepBaseBehavior(t *testing.T) {
 		})
 	}
 }
+
+func TestMergeJSONCObjectsReplacedObjectKeepsTwoSpaceIndent(t *testing.T) {
+	base := "{\n  \"model\": \"opus\",\n  \"statusLine\": {\n    \"command\": \"other\",\n    \"type\": \"command\"\n  }\n}\n"
+	overlay := `{"statusLine":{"__replace__":{"type":"command","command":"x"}}}`
+	got, err := MergeJSONCObjects([]byte(base), []byte(overlay))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "{\n  \"model\": \"opus\",\n  \"statusLine\": {\n    \"command\": \"x\",\n    \"type\": \"command\"\n  }\n}\n"
+	if string(got) != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	added, err := MergeJSONCObjects([]byte("{\n  \"model\": \"opus\"\n}\n"), []byte(overlay))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(added), "  \"statusLine\": {\n    \"command\": \"x\",\n    \"type\": \"command\"\n  }\n}") {
+		t.Fatalf("inserted member mis-indented: %q", added)
+	}
+}
