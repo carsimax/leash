@@ -134,21 +134,12 @@ func TestProjectionCompatibilityGovernancePredicates(t *testing.T) {
 	}
 	requested := state
 	requested.InitialSnapshot = live
-	transaction := Transaction{
-		Snapshot:           base,
-		GenesisPaths:       append([]string(nil), base.Paths...),
-		BaseTree:           base.BaseTree,
-		FinalCandidateTree: base.CandidateTree,
-	}
 
 	if !compactStartDeliveryScopeMatches(state, requested) {
 		t.Fatal("compactStartDeliveryScopeMatches() rejected equivalent content scope")
 	}
 	if !compactLiveTargetMatchesValidatedSnapshot(state, live, true) {
 		t.Fatal("compactLiveTargetMatchesValidatedSnapshot() rejected exact candidate")
-	}
-	if !legacyLiveTargetMatchesValidatedSnapshot(transaction, live) {
-		t.Fatal("legacyLiveTargetMatchesValidatedSnapshot() rejected exact candidate")
 	}
 }
 
@@ -177,12 +168,6 @@ func TestDiscoveryExactCandidateIgnoresIntendedUntrackedSideBand(t *testing.T) {
 	}
 	requested := state
 	requested.InitialSnapshot = live
-	transaction := Transaction{
-		Snapshot:           base,
-		GenesisPaths:       append([]string(nil), base.Paths...),
-		BaseTree:           base.BaseTree,
-		FinalCandidateTree: live.CandidateTree,
-	}
 
 	if compactStartDeliveryScopeMatches(state, requested) {
 		t.Fatal("compactStartDeliveryScopeMatches() accepted differing intended-untracked side-band")
@@ -192,8 +177,5 @@ func TestDiscoveryExactCandidateIgnoresIntendedUntrackedSideBand(t *testing.T) {
 	}
 	if compactLiveTargetMatchesValidatedSnapshot(state, live, false) {
 		t.Fatal("compactLiveTargetMatchesValidatedSnapshot() accepted side-band variation without exact candidate requirement")
-	}
-	if !legacyLiveTargetMatchesValidatedSnapshot(transaction, live) {
-		t.Fatal("legacyLiveTargetMatchesValidatedSnapshot() rejected exact candidate side-band variation")
 	}
 }

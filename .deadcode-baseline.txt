@@ -109,10 +109,12 @@ internal/reviewtransaction/repository_locator.go	resolveReviewRepositoryDirector
 internal/reviewtransaction/risk.go	deriveSemanticRiskSignals
 internal/reviewtransaction/snapshot.go	snapshotIdentity
 internal/reviewtransaction/store.go	SnapshotsEqualExact
+internal/reviewtransaction/store.go	Store.Append
+internal/reviewtransaction/store.go	Store.Load
+internal/reviewtransaction/store.go	Store.append
 internal/reviewtransaction/store.go	WriteReceiptAtomic
 internal/reviewtransaction/target_status.go	AssessTargetStatus
 internal/reviewtransaction/target_status.go	compactLiveTargetMatchesSnapshot
-internal/reviewtransaction/target_status.go	legacyLiveTargetMatchesSnapshot
 internal/reviewtransaction/transaction.go	CanonicalLensResult
 internal/reviewtransaction/transaction.go	NewLineage
 internal/reviewtransaction/transaction.go	NewTransaction

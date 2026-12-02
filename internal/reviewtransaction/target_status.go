@@ -110,8 +110,6 @@ type targetStatusCandidate struct {
 	version                     AuthorityVersion
 	lineage                     string
 	compact                     *CompactRecord
-	legacy                      *ValidatedChain
-	legacyStore                 *Store
 	correctionRecovery          bool
 	frozenReviewing             bool
 	frozenReviewingPendingSlots bool
@@ -589,20 +587,8 @@ func assessTargetStatusSnapshot(ctx context.Context, repo string, request Target
 			scopeChangedCandidates = append(scopeChangedCandidates, candidate)
 		}
 	}
-	for lineage, candidate := range view.legacy {
-		if request.LineageID != "" && request.LineageID != lineage {
-			continue
-		}
-		chain := *candidate.legacy
-		transaction := chain.Records[len(chain.Records)-1].Transaction
-		if legacyLiveTargetMatchesValidatedSnapshot(transaction, live) {
-			candidates = append(candidates, candidate)
-		}
-	}
 	if len(candidates) == 0 && request.LineageID != "" {
-		_, compactExists := view.compact[request.LineageID]
-		_, legacyExists := view.legacy[request.LineageID]
-		if !compactExists && !legacyExists {
+		if _, compactExists := view.compact[request.LineageID]; !compactExists {
 			// #2645: an explicitly requested lineage that owns no authority at
 			// all must not reclassify the live target as fresh. START's own
 			// discovery resolves whatever authority exactly governs this
@@ -824,61 +810,41 @@ func targetStatusForCandidate(result TargetStatusResult, candidate targetStatusC
 	result.Applicability = TargetApplicabilityCurrent
 	result.AuthorityVersion = candidate.version
 	result.LineageID = candidate.lineage
-	if candidate.compact != nil {
-		record := *candidate.compact
-		state := record.State
-		if candidate.frozenReviewing {
-			result.TargetIdentity = state.InitialSnapshot.Identity
-			result.Projection = targetProjectionFromSnapshot(state.InitialSnapshot)
-			result.frozenReviewing = true
-		}
-		result.State, result.Generation, result.Revision = state.State, state.Generation, record.Revision
-		result.AuthorityTargetIdentity = state.CurrentSnapshot.Identity
-		result.authorityTargetKind, result.authorityProjection = state.InitialSnapshot.Kind, state.InitialSnapshot.Projection
-		result.OriginalChangedLines, result.Tier, result.CorrectionBudget, result.CorrectionBudgetPolicy = state.OriginalChangedLines, state.RiskLevel, state.CorrectionBudget, state.CorrectionBudgetPolicy
-		result.SelectedLenses = append([]string{}, state.SelectedLenses...)
-		result.Projection = targetProjectionFromCompact(state, result.Projection)
-		if state.State == StateEscalated {
-			result.Escalation = state.EscalationEvidence()
-		}
-		if candidate.frozenReviewing && !candidate.frozenReviewingPendingSlots && candidate.frozenReviewingDrifted {
-			result.Action, result.Replayability = TargetStatusActionStop, ReplayabilityManualActionRequired
-			return result
-		}
-		if candidate.correctionRecovery {
-			result.Action, result.Replayability = TargetStatusActionRecover, ReplayabilityManualActionRequired
-			result.ActionDisposition = candidate.recoveryDisposition
-			result.selectorFreeAccountingOnlyRecovery = candidate.selectorFreeAccountingOnlyRecovery
-			return result
-		}
-		if state.State == StateEscalated {
-			result.Action, result.Replayability = TargetStatusActionStop, ReplayabilityManualActionRequired
-			return result
-		}
-		if state.State == StateCorrectionRequired && state.CorrectionAttemptConsumed() {
-			result.Action, result.Replayability = TargetStatusActionStop, ReplayabilityManualActionRequired
-			return result
-		}
-		result.Action, result.Replayability, result.ActionDisposition = targetStatusAction(state.State)
+	record := *candidate.compact
+	state := record.State
+	if candidate.frozenReviewing {
+		result.TargetIdentity = state.InitialSnapshot.Identity
+		result.Projection = targetProjectionFromSnapshot(state.InitialSnapshot)
+		result.frozenReviewing = true
+	}
+	result.State, result.Generation, result.Revision = state.State, state.Generation, record.Revision
+	result.AuthorityTargetIdentity = state.CurrentSnapshot.Identity
+	result.authorityTargetKind, result.authorityProjection = state.InitialSnapshot.Kind, state.InitialSnapshot.Projection
+	result.OriginalChangedLines, result.Tier, result.CorrectionBudget, result.CorrectionBudgetPolicy = state.OriginalChangedLines, state.RiskLevel, state.CorrectionBudget, state.CorrectionBudgetPolicy
+	result.SelectedLenses = append([]string{}, state.SelectedLenses...)
+	result.Projection = targetProjectionFromCompact(state, result.Projection)
+	if state.State == StateEscalated {
+		result.Escalation = state.EscalationEvidence()
+	}
+	if candidate.frozenReviewing && !candidate.frozenReviewingPendingSlots && candidate.frozenReviewingDrifted {
+		result.Action, result.Replayability = TargetStatusActionStop, ReplayabilityManualActionRequired
 		return result
 	}
-	chain := *candidate.legacy
-	transaction := chain.Records[len(chain.Records)-1].Transaction
-	result.State, result.Generation, result.Revision = transaction.State, transaction.Generation, chain.HeadRevision
-	if transaction.OriginalChangedLines != nil {
-		result.OriginalChangedLines = *transaction.OriginalChangedLines
+	if candidate.correctionRecovery {
+		result.Action, result.Replayability = TargetStatusActionRecover, ReplayabilityManualActionRequired
+		result.ActionDisposition = candidate.recoveryDisposition
+		result.selectorFreeAccountingOnlyRecovery = candidate.selectorFreeAccountingOnlyRecovery
+		return result
 	}
-	if transaction.CorrectionBudget != nil {
-		result.CorrectionBudget = *transaction.CorrectionBudget
-	}
-	result.Tier = transaction.RiskLevel
-	result.authorityTargetKind, result.authorityProjection = transaction.Snapshot.Kind, transaction.Snapshot.Projection
-	result.Projection = targetProjectionFromLegacy(transaction, result.Projection)
-	if transaction.State == StateApproved {
-		result.Action, result.Replayability = TargetStatusActionValidate, ReplayabilityNotReplayable
-	} else {
+	if state.State == StateEscalated {
 		result.Action, result.Replayability = TargetStatusActionStop, ReplayabilityManualActionRequired
+		return result
 	}
+	if state.State == StateCorrectionRequired && state.CorrectionAttemptConsumed() {
+		result.Action, result.Replayability = TargetStatusActionStop, ReplayabilityManualActionRequired
+		return result
+	}
+	result.Action, result.Replayability, result.ActionDisposition = targetStatusAction(state.State)
 	return result
 }
 
@@ -988,13 +954,6 @@ func compactLiveTargetMatchesSnapshot(ctx context.Context, repo string, state Co
 	return (SnapshotBuilder{Repo: repo}).ValidateEvidence(ctx, live) == nil
 }
 
-func legacyLiveTargetMatchesSnapshot(ctx context.Context, repo string, transaction Transaction, live Snapshot) bool {
-	if !legacyLiveTargetMatchesValidatedSnapshot(transaction, live) {
-		return false
-	}
-	return (SnapshotBuilder{Repo: repo}).ValidateEvidence(ctx, live) == nil
-}
-
 func targetProjectionFromSnapshot(snapshot Snapshot) TargetProjectionStatus {
 	return TargetProjectionStatus{
 		Kind: snapshot.Kind, Projection: snapshot.Projection, BaseTree: snapshot.BaseTree,
@@ -1008,10 +967,5 @@ func targetProjectionFromSnapshot(snapshot Snapshot) TargetProjectionStatus {
 func targetProjectionFromCompact(state CompactState, projection TargetProjectionStatus) TargetProjectionStatus {
 	projection.InitialReviewTree = state.InitialSnapshot.CandidateTree
 	projection.InitialSnapshotIdentity = state.InitialSnapshot.Identity
-	return projection
-}
-
-func targetProjectionFromLegacy(transaction Transaction, projection TargetProjectionStatus) TargetProjectionStatus {
-	projection.InitialReviewTree = transaction.InitialReviewTree
 	return projection
 }

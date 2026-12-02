@@ -14,11 +14,9 @@ const targetStatusCompactAuthorityReadAttempts = 3
 
 // targetStatusAuthorityView is the immutable authority side of one status
 // request. Compact records, graph edges, receipts, and finalize journals are
-// observed coherently before projection. Legacy stores remain available so an
-// approved receipt is inspected only after pure target matching selects it.
+// observed coherently before projection.
 type targetStatusAuthorityView struct {
 	compact map[string]targetStatusCandidate
-	legacy  map[string]targetStatusCandidate
 }
 
 func loadTargetStatusAuthorityView(ctx context.Context, repo string, request TargetStatusRequest) (targetStatusAuthorityView, error) {
@@ -29,7 +27,7 @@ func loadTargetStatusAuthorityView(ctx context.Context, repo string, request Tar
 	// Ordinary STATUS is compact-only. Historical v1/v3 records remain
 	// inspectable through their explicit compatibility owners, but they never
 	// compete with, corrupt, or select an ordinary compact lifecycle.
-	return targetStatusAuthorityView{compact: compact, legacy: map[string]targetStatusCandidate{}}, nil
+	return targetStatusAuthorityView{compact: compact}, nil
 }
 
 func loadCompactTargetStatusCandidates(ctx context.Context, repo, lineageID string) (map[string]targetStatusCandidate, error) {
@@ -304,19 +302,6 @@ func compactLiveTargetMatchesValidatedSnapshot(state CompactState, live Snapshot
 		compactStartTargetKindsCompatible(initial.Kind, live.Kind) &&
 		initial.BaseTree == live.BaseTree && (!requireCurrentCandidate || state.CurrentSnapshot.CandidateTree == live.CandidateTree) &&
 		!correctionScopeRefused(live.Paths, state.CorrectionScopePaths()) && sideBandMatches && len(live.LedgerIDs) == 0
-}
-
-func legacyLiveTargetMatchesValidatedSnapshot(transaction Transaction, live Snapshot) bool {
-	genesis := transaction.GenesisPaths
-	if len(genesis) == 0 {
-		genesis = transaction.Snapshot.Paths
-	}
-	kindsMatch := compactStartTargetKindsCompatible(transaction.Snapshot.Kind, live.Kind) ||
-		transaction.Snapshot.Kind == TargetFixDiff && (live.Kind == TargetCurrentChanges || live.Kind == TargetBaseDiff)
-	return compactTargetProjectionsCompatible(transaction.Snapshot.Kind, transaction.Snapshot.Projection, live.Kind, live.Projection) &&
-		kindsMatch && transaction.BaseTree == live.BaseTree &&
-		transaction.FinalCandidateTree == live.CandidateTree && pathsAreSubset(live.Paths, genesis) == nil &&
-		len(live.LedgerIDs) == 0
 }
 
 func classifyCompactCorrectionTargetForStatus(ctx context.Context, repo string, existing CompactState, live Snapshot) (compactCorrectionTargetClaim, error) {
