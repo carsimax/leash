@@ -8,6 +8,8 @@ type Input struct {
 	ToolName  string         `json:"tool_name"`
 	ToolInput map[string]any `json:"tool_input"`
 	Cwd       string         `json:"cwd"`
+	// TranscriptPath lets the verifier admission measure the parent's context.
+	TranscriptPath string `json:"transcript_path"`
 	// AgentID is set when the call comes from a subagent; subagents get the
 	// stricter child-safety rule (every recognized destructive command is denied).
 	AgentID string `json:"agent_id,omitempty"`
@@ -37,6 +39,8 @@ var checks = []check{
 	checkDeliveredTest,
 	checkDestructive,
 	checkConflictMarkers,
+	checkWriterAdmission,
+	checkVerifierAdmission,
 }
 
 // Evaluate runs the checks in order and returns the first Deny. leash runs in
