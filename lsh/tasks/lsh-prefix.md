@@ -72,3 +72,16 @@ Branch: `refactor/lsh-prefix` · Delivery: ask-on-risk, local work-unit commits 
   - `gh repo edit` set leash's description and cleared the homepage.
   - The history is kept, so the upstream contributors stay listed.
 - Next: the branch `refactor/lsh-prefix` is local and not pushed. Merge and push are the user's decision.
+- L12 Review:
+  - The review of the whole branch stopped with `lens_context_budget_exceeded`.
+  - I reviewed T2 (f5f35b566) on its own from a temporary worktree, escalated as item 1. The user granted consent. Lenses: risk, resilience, reliability.
+  - Result: approved and acknowledged (authority burned), lineage review-9d93ac0b510f0e6c.
+  - 10 non-blocking findings:
+    - A migration error is fatal for every command.
+    - The ledger rewrite is not retry-safe after a partial failure.
+    - RemoveAll on the fixed legacy assets does not check ownership.
+    - A failure to remove `.git/gentle-ai` blocks review in that repo.
+    - The settings files are written with a fixed 0o644 mode.
+    - The failure paths have no tests.
+  - The migration already ran on the real home, so only the review-store finding still applies to the user.
+  - The other commits were not reviewed: T1 and T3 are too large for the budget, and the rest are passive or medium risk.
