@@ -85,7 +85,7 @@ func TestRunArgs_UpgradeToolFilter(t *testing.T) {
 	out := buf.String()
 	// The fixed manual-update hint legitimately names lsh; drop it so
 	// only per-tool output is checked.
-	out = strings.ReplaceAll(out, "lsh is updated manually: git pull && go build -o lsh ./cmd/lsh", "")
+	out = strings.ReplaceAll(out, "lsh is updated manually: git pull && go install ./cmd/lsh", "")
 	// Output should only mention engram or no-upgrades, not lsh or gga.
 	// This is a soft check since the tool may not be installed.
 	if strings.Contains(out, "lsh") && !strings.Contains(out, "engram") {

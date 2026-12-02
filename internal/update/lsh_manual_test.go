@@ -10,7 +10,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-const wantLshManualHint = "git pull && go build -o lsh ./cmd/lsh"
+const wantLshManualHint = "git pull && go install ./cmd/lsh"
 
 type recordingTransport struct {
 	mu   sync.Mutex

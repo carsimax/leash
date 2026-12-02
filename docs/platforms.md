@@ -32,7 +32,7 @@ lsh never uses Homebrew. On macOS:
 
 ## Updating and config paths
 
-- **Install from source** with Go 1.25.10+: `git clone https://github.com/carsimax/leash.git && cd leash && go build -o lsh ./cmd/lsh`.
-- **`lsh` is updated by hand.** `lsh update` and `lsh upgrade` never download, install or query anything for `lsh` itself; they only manage `engram`. Update from a local checkout with `git pull && go build -o lsh ./cmd/lsh`.
+- **Install from source** with Go 1.25.10+: `git clone https://github.com/carsimax/leash.git && cd leash && go install ./cmd/lsh`.
+- **`lsh` is updated by hand.** `lsh update` and `lsh upgrade` never download, install or query anything for `lsh` itself; they only manage `engram`. Update from a local checkout with `git pull && go install ./cmd/lsh`.
 - **Fresh install detection** falls back to known Engram™ install locations (`~/.local/bin`) when the running process has a stale `PATH`.
 - Claude Code config lives in `~/.claude/`.

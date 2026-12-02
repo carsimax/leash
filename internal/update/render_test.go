@@ -25,7 +25,7 @@ func TestRenderCLI_IncompleteCheckDoesNotClaimUpToDate(t *testing.T) {
 	}
 }
 
-const manualFooter = "lsh is updated manually: git pull && go build -o lsh ./cmd/lsh\n"
+const manualFooter = "lsh is updated manually: git pull && go install ./cmd/lsh\n"
 
 func TestRenderCLI_UnknownStateIsReported(t *testing.T) {
 	unknown := UpdateResult{Tool: ToolInfo{Name: "lsh"}, InstalledVersion: "4.6.0", Status: VersionUnknown}

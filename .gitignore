@@ -1,5 +1,4 @@
 # Binaries
-/gentle-ai
 *.exe
 *.dll
 *.so
@@ -24,8 +23,8 @@ Thumbs.db
 
 # Docker
 *.tar
-cmd/gentle-ai/main
-cmd/gentle-ai/gentle-ai
+cmd/lsh/main
+cmd/lsh/lsh
 dist/
 
 # Agent tooling metadata (generated per-user, not product code)
@@ -39,3 +38,6 @@ dist/
 # Python
 __pycache__/
 *.pyc
+
+# Upstream gentle-ai checkout for reference only
+.references/

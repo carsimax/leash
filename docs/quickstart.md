@@ -28,11 +28,11 @@ that yourself, then rerun `lsh install` to switch to the release download
 ### Install from the clone
 
 ```bash
-git clone https://github.com/carsimax/leash.git && cd leash && go build -o lsh ./cmd/lsh
+git clone https://github.com/carsimax/leash.git && cd leash && go install ./cmd/lsh
 lsh version
 ```
 
-To update, run `git pull && go build -o lsh ./cmd/lsh`, then `lsh sync` to refresh the managed assets. `LSH_CHANNEL=beta` only affects how `lsh upgrade` installs `engram`.
+To update, run `git pull && go install ./cmd/lsh`, then `lsh sync` to refresh the managed assets. `LSH_CHANNEL=beta` only affects how `lsh upgrade` installs `engram`.
 
 ## Run
 

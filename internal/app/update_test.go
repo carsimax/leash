@@ -359,7 +359,7 @@ func TestRunUpgradeLshIsManualOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runUpgrade() error = %v", err)
 	}
-	if !strings.Contains(buf.String(), "git pull && go build -o lsh ./cmd/lsh") {
+	if !strings.Contains(buf.String(), "git pull && go install ./cmd/lsh") {
 		t.Fatalf("runUpgrade() output missing manual hint:\n%s", buf.String())
 	}
 }

@@ -6,7 +6,7 @@ import (
 
 // LshManualUpdateHint is the only way lsh is updated: this fork is
 // built from source, so neither the update check nor `upgrade` touches it.
-const LshManualUpdateHint = "git pull && go build -o lsh ./cmd/lsh"
+const LshManualUpdateHint = "git pull && go install ./cmd/lsh"
 
 // updateHint returns a platform-specific instruction string for updating the given tool.
 func updateHint(tool ToolInfo, profile system.PlatformProfile) string {

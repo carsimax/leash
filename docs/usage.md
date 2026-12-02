@@ -250,7 +250,7 @@ A complete Claude Code uninstall retires the optional orchestrator modules pilot
 
 ### update / upgrade
 
-Check for and install new versions of the managed tools (`engram`). `lsh` itself is never downloaded or installed by these commands: update it with `git pull && go build -o lsh ./cmd/lsh`. The pre-upgrade backup snapshot covers only the agents recorded in `state.InstalledAgents` (`~/.lsh/state.json`) — not every agent config directory that exists on your machine.
+Check for and install new versions of the managed tools (`engram`). `lsh` itself is never downloaded or installed by these commands: update it with `git pull && go install ./cmd/lsh`. The pre-upgrade backup snapshot covers only the agents recorded in `state.InstalledAgents` (`~/.lsh/state.json`) — not every agent config directory that exists on your machine.
 
 ```bash
 # Check if newer versions of engram are available
@@ -270,7 +270,7 @@ If GitHub rate-limits update checks, export `GITHUB_TOKEN` or `GH_TOKEN` before 
 
 `upgrade` installs engram from the GitHub release (checksum-verified). It never runs `brew`: if a tool resolves to a Homebrew-managed binary, the upgrade is skipped with a warning containing `brew uninstall <tool>`; run that yourself and then `lsh install`.
 
-`lsh` has no self-update: `update` and `upgrade` print `git pull && go build -o lsh ./cmd/lsh` as the way to update it.
+`lsh` has no self-update: `update` and `upgrade` print `git pull && go install ./cmd/lsh` as the way to update it.
 
 ### model assignment
 
@@ -375,11 +375,11 @@ For both flags, the first value set wins: the CLI flag, then a non-empty env var
 
 ```bash
 # First time: install everything
-git clone https://github.com/carsimax/leash.git && cd leash && go build -o lsh ./cmd/lsh
+git clone https://github.com/carsimax/leash.git && cd leash && go install ./cmd/lsh
 lsh install
 
 # After pulling new changes: rebuild + sync
-git pull && go build -o lsh ./cmd/lsh
+git pull && go install ./cmd/lsh
 lsh sync
 
 # Remove only managed persona config from one agent

@@ -4,12 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`leash` is a personal, macOS-only fork of lsh: a Go CLI/TUI (`lsh` binary) that installs and syncs managed assets into Claude Code's config root (`~/.claude`): ODD guidance, skills, MCP entries, permissions, hooks, the review (RDD) contract, Engram memory wiring, and community tools such as codegraph. The module path is still upstream (`github.com/gentleman-programming/gentle-ai/v5`), so never `go install` the module: that would replace this fork with upstream code. There are no releases, no CI workflows and no self-upgrade. Ongoing trim work (telemetry, themes, Windows/Linux, brew and collaboration tooling removed) is recorded in `lsh/tasks/*.md`.
+`leash` is a personal, macOS-only fork of Gentle AI (upstream gentle-ai): a Go CLI/TUI (`lsh` binary) that installs and syncs managed assets into Claude Code's config root (`~/.claude`): ODD guidance, skills, MCP entries, permissions, hooks, the review (RDD) contract, Engram memory wiring, and community tools such as codegraph. The module path is still upstream (`github.com/gentleman-programming/gentle-ai/v5`), so never `go install` the remote module path (`...@latest`): that fetches upstream code. `go install ./cmd/lsh` from this clone is the way to build. There are no releases, no CI workflows and no self-upgrade. Ongoing trim work (telemetry, themes, Windows/Linux, brew and collaboration tooling removed) is recorded in `lsh/tasks/*.md`.
 
 ## Commands
 
 ```bash
-go build -o lsh ./cmd/lsh     # build (the only way to update the tool: git pull && go build)
+go install ./cmd/lsh                     # build into $(go env GOPATH)/bin (the only way to update: git pull && go install ./cmd/lsh)
 go vet ./...
 go test ./...                             # full suite
 scripts/test.sh -count=1                  # faster full run: shards ./internal/cli and ./internal/reviewtransaction across CPUs
