@@ -172,8 +172,6 @@ func TestReviewLensContextRefusesUnboundInput(t *testing.T) {
 		{name: "unselected lens", argv: append([]string{"lens-context"}, lensContextArgv(args, "review-nonexistent")...), want: "lens_context_lens_not_selected"},
 		{name: "positional", argv: append(append([]string{"lens-context"}, lensContextArgv(args, lens)...), "HEAD"), want: "requires the exact provider-issued"},
 		{name: "unknown flag", argv: append(append([]string{"lens-context"}, lensContextArgv(args, lens)...), "--order", "0"), want: "flag provided but not defined"},
-		{name: "unknown delivery", argv: append(append([]string{"lens-context"}, lensContextArgv(args, lens)...), "--delivery", "hand-wave"), want: "unknown reviewer context delivery"},
-		{name: "caller provider contract", argv: append(append([]string{"lens-context"}, lensContextArgv(args, lens)...), "--delivery", string(reviewtransaction.ReviewerContextLevelProviderContract)), want: "reserved for Go-owned provider execution"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -904,14 +902,12 @@ func TestReviewLensContextIsEphemeralAndDoesNotPersistDeliveryState(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, delivery := range []string{"provider_command", "runtime_interception"} {
-		var output bytes.Buffer
-		if err := RunReview(append(append([]string{"lens-context"}, lensContextArgv(args, lens)...), "--delivery", delivery), &output); err != nil {
-			t.Fatalf("ephemeral lens context for %s: %v", delivery, err)
-		}
-		if output.Len() == 0 {
-			t.Fatalf("ephemeral lens context for %s was empty", delivery)
-		}
+	var output bytes.Buffer
+	if err := RunReview(append([]string{"lens-context"}, lensContextArgv(args, lens)...), &output); err != nil {
+		t.Fatalf("ephemeral lens context: %v", err)
+	}
+	if output.Len() == 0 {
+		t.Fatal("ephemeral lens context was empty")
 	}
 	after, err := os.ReadFile(store.StatePath())
 	if err != nil || !bytes.Equal(before, after) {

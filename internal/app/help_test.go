@@ -11,7 +11,7 @@ func TestHelpContainsAllCommands(t *testing.T) {
 	printHelp(&buf, "v1.0.0-test")
 	output := buf.String()
 
-	commands := []string{"install", "uninstall", "sync", "review start", "review capture-result", "review capture-correction-plan", "review capture-refuter", "review capture-validation", "review validate", "review status", "review repair", "review-validate", "update", "upgrade", "restore", "version"}
+	commands := []string{"install", "uninstall", "sync", "review start", "review capture-result", "review capture-correction-plan", "review capture-refuter", "review capture-validation", "review validate", "review status", "review repair", "update", "upgrade", "restore", "version"}
 	for _, cmd := range commands {
 		if !strings.Contains(output, cmd) {
 			t.Errorf("help output missing command %q", cmd)
@@ -50,15 +50,6 @@ func TestHelpAdvertisesNoRetiredWorkCommands(t *testing.T) {
 	}
 }
 
-func TestHelpPresentsFlatReviewCommandsAsCompatibilityPaths(t *testing.T) {
-	var buf bytes.Buffer
-	printHelp(&buf, "v1.0.0-test")
-	output := buf.String()
-	if !strings.Contains(output, "COMPATIBILITY COMMANDS\n  review-validate") {
-		t.Fatalf("help does not separate facade from compatibility commands:\n%s", output)
-	}
-}
-
 func TestHelpDescribesGGAProviderPreservation(t *testing.T) {
 	var buf bytes.Buffer
 	printHelp(&buf, "test")
@@ -83,9 +74,7 @@ func TestHelpDescribesCurrentReviewAuthorityAndCompatibilitySyntax(t *testing.T)
 	output := buf.String()
 	for _, want := range []string{
 		"the final capture closes and burns its review",
-		"--receipt <path> (--request <path> | --lineage <id> --gate <gate>)",
 		"ordinary repository policy decides delivery",
-		"compatibility inputs",
 	} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("help output missing %q", want)

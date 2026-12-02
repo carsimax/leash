@@ -50,10 +50,6 @@ COMMANDS
                off for good needs a deliberate 'gentle-ai review mode disable', and a session
                without a terminal reviews the change and says so instead of asking
 
-COMPATIBILITY COMMANDS
-  review-validate --cwd <repo> --receipt <path> (--request <path> | --lineage <id> --gate <gate>)
-               Validate read-only legacy v1 authority; ordinary repository policy decides delivery
-               Bundle, policy, ledger, fix-delta, evidence, CI, and release flags are compatibility inputs
   update       Check for available updates
   upgrade      Apply updates to managed tools
   restore      Restore a config backup

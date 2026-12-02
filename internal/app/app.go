@@ -86,8 +86,6 @@ func RunArgs(args []string, stdout io.Writer) error {
 				return cli.RunReviewMode(args[2:], stdout)
 			}
 			return cli.RunReview(args[1:], stdout)
-		case "review-validate":
-			return cli.RunReviewValidateNonDeciding(args[1:], stdout)
 		case "install":
 			if hasHelpFlag(args[1:]) {
 				cli.PrintInstallHelp(stdout)

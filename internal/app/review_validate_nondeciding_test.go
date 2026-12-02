@@ -111,22 +111,6 @@ func TestRunArgsReviewValidateNonDecidingNegotiatedAndLegacyRoutes(t *testing.T)
 		})
 	}
 
-	requestPath := filepath.Join(repo, "request.json")
-	if err := os.WriteFile(requestPath, []byte(`{"gate":"release"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var legacy bytes.Buffer
-	if err := RunArgs([]string{"review-validate", "--cwd", repo, "--receipt", filepath.Join(repo, "missing-receipt.json"), "--request", requestPath}, &legacy); err != nil {
-		t.Fatalf("legacy review-validate must not read receipt authority: %v\n%s", err, legacy.String())
-	}
-	var legacyResult map[string]any
-	if err := json.Unmarshal(legacy.Bytes(), &legacyResult); err != nil {
-		t.Fatal(err)
-	}
-	if legacyResult["delivery"] != "unmanaged" || legacyResult["context"].(map[string]any)["gate"] != "release" {
-		t.Fatalf("legacy non-deciding result = %s", legacy.String())
-	}
-
 	if err := RunArgs([]string{"review", "mode", "disable", "--scope", "global", "--cwd", repo}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
@@ -258,18 +242,6 @@ func TestRunArgsReviewValidateAllGatesRoutesAgreeAndMatchPublishedSchema(t *test
 				})
 			}
 
-			requestPath := filepath.Join(t.TempDir(), "legacy-request.json")
-			if err := os.WriteFile(requestPath, []byte(`{"gate":"`+gate+`"}`), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			var legacy bytes.Buffer
-			if err := RunArgs([]string{"review-validate", "--cwd", repo, "--receipt", filepath.Join(repo, "missing-receipt.json"), "--request", requestPath}, &legacy); err != nil {
-				t.Fatalf("legacy review-validate: %v\\n%s", err, legacy.String())
-			}
-			validate(t, legacy.Bytes())
-			if got := decode(t, legacy.Bytes()); !reflect.DeepEqual(got, want) {
-				t.Fatalf("legacy result = %#v, want %#v", got, want)
-			}
 		})
 	}
 }

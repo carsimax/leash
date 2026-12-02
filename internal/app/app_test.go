@@ -381,41 +381,6 @@ func TestRunArgsShellCommandIsRetired(t *testing.T) {
 	}
 }
 
-func TestRunArgsDispatchesNativeReviewOperationsBeforePlatformValidation(t *testing.T) {
-	origEnsure := ensureCurrentOSSupported
-	t.Cleanup(func() { ensureCurrentOSSupported = origEnsure })
-	ensureCurrentOSSupported = func() error { return fmt.Errorf("unsupported platform") }
-
-	for _, test := range []struct {
-		command string
-		want    string
-	}{
-		{command: "review-validate", want: "review-validate requires --cwd"},
-	} {
-		t.Run(test.command, func(t *testing.T) {
-			var output bytes.Buffer
-			err := RunArgs([]string{test.command}, &output)
-			if err == nil || !strings.Contains(err.Error(), test.want) {
-				t.Fatalf("RunArgs(%s) error = %v, want %q", test.command, err, test.want)
-			}
-		})
-	}
-}
-
-func TestRunArgsReviewSubcommandHelpExitsSuccessfully(t *testing.T) {
-	for _, command := range []string{"review-validate"} {
-		t.Run(command, func(t *testing.T) {
-			var output bytes.Buffer
-			if err := RunArgs([]string{command, "--help"}, &output); err != nil {
-				t.Fatalf("RunArgs(%s --help) error = %v", command, err)
-			}
-			if !strings.Contains(output.String(), "Usage: gentle-ai "+command+" [flags]") {
-				t.Fatalf("RunArgs(%s --help) output:\n%s", command, output.String())
-			}
-		})
-	}
-}
-
 func TestRunArgsDispatchesCompactReviewFacadeBeforePlatformValidation(t *testing.T) {
 	origEnsure := ensureCurrentOSSupported
 	t.Cleanup(func() { ensureCurrentOSSupported = origEnsure })

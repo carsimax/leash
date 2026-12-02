@@ -2,13 +2,11 @@ package cli
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
@@ -367,66 +365,6 @@ func (values *repeatedString) String() string { return strings.Join(*values, ","
 func (values *repeatedString) Set(value string) error {
 	*values = append(*values, value)
 	return nil
-}
-
-// RunReviewValidateNonDeciding is the shipped legacy review-validate route.
-// It retains legacy syntax only far enough to identify the repository and gate;
-// it never reads a receipt, authority, candidate, or gate evidence. The retained
-// RunReviewValidate evaluator below remains available for internal historical
-// coverage that explicitly exercises the old gate algebra.
-func RunReviewValidateNonDeciding(args []string, stdout io.Writer) error {
-	flags := newReviewFlagSet("review-validate", stdout, "Report the repository policy that governs delivery without deciding review authority.")
-	cwd := flags.String("cwd", "", "repository root")
-	_ = flags.String("receipt", "", "accepted historical review receipt JSON")
-	requestPath := flags.String("request", "", "optional historical gate request JSON used only to identify the gate")
-	_ = flags.String("lineage", "", "accepted historical authoritative review lineage identifier")
-	gate := flags.String("gate", "", "lifecycle gate: post-apply, pre-commit, pre-push, pre-pr, or release")
-	_ = flags.String("bundle", "", "accepted historical authoritative chain bundle artifact")
-	_ = flags.String("policy", "", "accepted historical receipt-bound policy artifact")
-	_ = flags.String("ledger", "", "accepted historical frozen ledger artifact")
-	_ = flags.String("fix-delta", "", "accepted historical correction delta artifact")
-	_ = flags.String("evidence", "", "accepted historical final verification evidence artifact")
-	_ = flags.String("base-ref", "", "accepted historical expected remote publication base")
-	_ = flags.String("pre-pr-ci-attestation", "", "accepted historical pre-pr CI attestation")
-	_ = flags.String("request-out", "", "accepted historical canonical native gate request output path")
-	_ = flags.String("release-configuration", "", "accepted historical release configuration artifact")
-	_ = flags.String("release-generated", "", "accepted historical generated artifact manifest")
-	_ = flags.String("release-provenance", "", "accepted historical release provenance artifact")
-	_ = flags.String("release-publication-boundary", "", "accepted historical sealed publication boundary artifact")
-	_ = flags.String("release-evidence-freshness", "", "accepted historical current release evidence artifact")
-	_ = flags.String("intended-untracked-manifest", "", "accepted historical intended untracked manifest")
-	var intended repeatedString
-	flags.Var(&intended, "intended-untracked", "accepted historical repository-relative intended untracked path")
-	if err := parseReviewFlags(flags, args); err != nil {
-		return err
-	}
-	if reviewHelpRequested(args) {
-		return nil
-	}
-	if flags.NArg() != 0 {
-		return fmt.Errorf("unexpected review-validate argument %q", flags.Arg(0))
-	}
-	if strings.TrimSpace(*cwd) == "" {
-		return errors.New("review-validate requires --cwd") // refusal:by-design operator-knowledge: only the caller knows the repository; retry with --cwd <repo>
-	}
-	selectedGate := reviewtransaction.GateKind(strings.TrimSpace(*gate))
-	if selectedGate == "" && strings.TrimSpace(*requestPath) != "" {
-		var requestHeader struct {
-			Gate reviewtransaction.GateKind `json:"gate"`
-		}
-		payload, err := os.ReadFile(*requestPath)
-		if err != nil {
-			return fmt.Errorf("read review gate request: %w", err)
-		}
-		if err := json.Unmarshal(payload, &requestHeader); err != nil {
-			return fmt.Errorf("parse review gate request gate: %w", err)
-		}
-		selectedGate = requestHeader.Gate
-	}
-	if !validReviewIntegrationGate(selectedGate) {
-		return fmt.Errorf("review-validate requires --gate, or --request containing one of %s", strings.Join(reviewIntegrationGateNames(), ", ")) // refusal:by-design operator-knowledge: only the caller knows the intended delivery gate
-	}
-	return runNonDecidingReviewGate(reviewtransaction.WithGitIdentityMemo(context.Background()), *cwd, selectedGate, false, "", stdout)
 }
 
 func reviewGateAction(result reviewtransaction.GateResult) string {
