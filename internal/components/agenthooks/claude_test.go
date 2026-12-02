@@ -262,7 +262,7 @@ func TestClaudeRetainedHooksWithoutSDD(t *testing.T) {
 	if err != nil || !first.Changed {
 		t.Fatalf("first: %+v %v", first, err)
 	}
-	want := []byte("{\n  \"hooks\": {\n    \"SessionStart\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"lsh review stop-hook --agent claude-code\",\n            \"timeout\": 30,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"startup|resume|clear|compact\"\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"echo keep\",\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      },\n      {\n        \"hooks\": [\n          {\n            \"command\": \"lsh review stop-hook --agent claude-code\",\n            \"timeout\": 60,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      }\n    ]\n  }\n}\n")
+	want := []byte("{\n  \"hooks\": {\n    \"PreToolUse\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"lsh guard pre-tool\",\n            \"timeout\": 10,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"Bash|Read|Edit|Write|MultiEdit|NotebookEdit\"\n      }\n    ],\n    \"SessionStart\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"lsh review stop-hook --agent claude-code\",\n            \"timeout\": 30,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"startup|resume|clear|compact\"\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"echo keep\",\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      },\n      {\n        \"hooks\": [\n          {\n            \"command\": \"lsh review stop-hook --agent claude-code\",\n            \"timeout\": 60,\n            \"type\": \"command\"\n          }\n        ],\n        \"matcher\": \"\"\n      }\n    ]\n  }\n}\n")
 	got, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -353,5 +353,42 @@ func TestClaudeRetainedHooksRefuseJSONCCommentInHooks(t *testing.T) {
 	got, _ := os.ReadFile(path)
 	if string(got) != settings {
 		t.Fatalf("file changed:\n%s", got)
+	}
+}
+
+func TestClaudeRetainedHooksInstallGuardPreToolUse(t *testing.T) {
+	user := `{"matcher":"Bash","hooks":[{"type":"command","command":"echo keep"}]}`
+	home, got, first := installHooksTest(t, `{"hooks":{"PreToolUse":[`+user+`]}}`)
+	if !first.Changed {
+		t.Fatalf("first install did not change: %+v", first)
+	}
+	var root struct {
+		Hooks map[string][]struct {
+			Matcher string
+			Hooks   []struct {
+				Command string
+				Timeout int
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(got), &root); err != nil {
+		t.Fatal(err)
+	}
+	pre := root.Hooks["PreToolUse"]
+	if len(pre) != 2 || pre[0].Hooks[0].Command != "echo keep" {
+		t.Fatalf("user PreToolUse hook not preserved first: %s", got)
+	}
+	g := pre[1]
+	if g.Matcher != "Bash|Read|Edit|Write|MultiEdit|NotebookEdit" || g.Hooks[0].Command != "lsh guard pre-tool" || g.Hooks[0].Timeout != 10 {
+		t.Fatalf("guard entry = %+v", g)
+	}
+	adapter, _ := agents.NewAdapter(model.AgentClaudeCode)
+	second, err := InstallRetainedClaudeHooks(home, adapter)
+	if err != nil || second.Changed {
+		t.Fatalf("second install: %+v %v", second, err)
+	}
+	after, _ := os.ReadFile(adapter.SettingsPath(home))
+	if string(after) != got || strings.Count(string(after), "lsh guard pre-tool") != 1 {
+		t.Fatalf("not idempotent: %s", after)
 	}
 }

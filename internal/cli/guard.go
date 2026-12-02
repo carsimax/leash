@@ -1,0 +1,44 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/gentleman-programming/gentle-ai/v5/internal/guard"
+)
+
+// maxGuardPayloadBytes bounds the hook stdin payload; a Write of a large file
+// can be big, but a hook payload larger than this is treated as malformed.
+const maxGuardPayloadBytes = 8 << 20
+
+// guardEvaluate is the rule engine; tests replace it to pin the output shape.
+var guardEvaluate = guard.Evaluate
+
+// RunGuard runs `lsh guard <subcommand>`; only `pre-tool` exists.
+func RunGuard(args []string, stdout io.Writer) error {
+	return runGuard(args, os.Stdin, stdout, os.Stderr)
+}
+
+func runGuard(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	if len(args) != 1 || args[0] != "pre-tool" {
+		return fmt.Errorf("usage: lsh guard pre-tool")
+	}
+	var in guard.Input
+	// Fail open: Claude Code's own permissions still apply, and a broken guard
+	// must not lock every tool.
+	if err := json.NewDecoder(io.LimitReader(stdin, maxGuardPayloadBytes)).Decode(&in); err != nil {
+		_, _ = fmt.Fprintf(stderr, "lsh guard: ignoring unreadable hook payload: %v\n", err)
+		return nil
+	}
+	d := guardEvaluate(in)
+	if d.Action == guard.Allow {
+		return nil
+	}
+	return json.NewEncoder(stdout).Encode(map[string]any{"hookSpecificOutput": map[string]string{
+		"hookEventName":            "PreToolUse",
+		"permissionDecision":       string(d.Action),
+		"permissionDecisionReason": d.Reason,
+	}})
+}

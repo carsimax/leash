@@ -440,7 +440,7 @@ func TestFullAgentClaudeRemovesSkillRegistryHook(t *testing.T) {
     "PreToolUse": [
       {
         "matcher": "Bash",
-        "hooks": [{"type": "command", "command": "echo pre"}]
+        "hooks": [{"type": "command", "command": "echo pre"}, {"type": "command", "command": "lsh guard pre-tool", "timeout": 10}]
       }
     ],
     "SubagentStop": [
@@ -482,7 +482,7 @@ func TestFullAgentClaudeRemovesSkillRegistryHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(raw)
-	if strings.Contains(text, "lsh skill-registry refresh") || strings.Contains(text, "lsh review stop-hook") {
+	if strings.Contains(text, "lsh skill-registry refresh") || strings.Contains(text, "lsh review stop-hook") || strings.Contains(text, "lsh guard pre-tool") {
 		t.Fatalf("managed hook should be removed:\n%s", text)
 	}
 	if !strings.Contains(text, "echo keep") || !strings.Contains(text, "echo pre") || !strings.Contains(text, "echo subagent keep") || !strings.Contains(text, "echo stop keep") {

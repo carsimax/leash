@@ -51,6 +51,7 @@ func InstallRetainedClaudeHooks(homeDir string, adapter agents.Adapter) (Result,
 	}{
 		{"Stop", "", command, 60, false},
 		{"SessionStart", "startup|resume|clear|compact", command, 30, false},
+		{"PreToolUse", "Bash|Read|Edit|Write|MultiEdit|NotebookEdit", GuardPreToolCommand, 10, false},
 	}
 	changed := false
 	for _, e := range entries {
@@ -82,6 +83,9 @@ func InstallRetainedClaudeHooks(homeDir string, adapter agents.Adapter) (Result,
 	}
 	return Result{Changed: wr.Changed, Files: []string{path}}, nil
 }
+
+// GuardPreToolCommand is the PreToolUse guard command; uninstall removes the same string.
+const GuardPreToolCommand = "lsh guard pre-tool"
 
 func claudeHookListContains(entries []any, command string) bool {
 	for _, entry := range entries {
