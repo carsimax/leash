@@ -226,6 +226,12 @@ func TestRenderRoutingOrganicTaskContinuity(t *testing.T) {
 			"If tools are unavailable, disclose limitations without inventing access or evidence",
 			"pause only unsafe decisions dependent on missing evidence",
 		}},
+		{"native web research for library and API docs", []string{
+			"use WebSearch with `allowed_domains` set to the official docs host and the project's version in the query",
+			"WebSearch returns only titles and URLs, so read the page with WebFetch before stating a fact, and cite its URL",
+			"Send multi-page reading to a fresh worker so fetched pages stay out of the parent context",
+			"the per-session search budget is shared with subagents",
+		}},
 		{"durable feature identity", []string{
 			"odd/tasks/<feature-name>.md",
 			"odd/<feature-name>/tasks",
