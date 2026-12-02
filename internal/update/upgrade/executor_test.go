@@ -1249,7 +1249,7 @@ func mockCmd(name string, args ...string) *exec.Cmd {
 
 // TestClaudePilotSnapshotRestoreRemovesModulePilot pins the #5256 S27 contract:
 // an upgrade snapshot taken before the Claude module pilot existed records its
-// nine known paths as absent, so manually restoring it after a later pilot
+// ten known paths as absent, so manually restoring it after a later pilot
 // install brings back the monolithic core and deletes every file at those
 // paths, including a module the user edited and a known module name the user
 // created. Files outside the known paths are not part of the snapshot and stay.
@@ -1286,7 +1286,7 @@ func TestClaudePilotSnapshotRestoreRemovesModulePilot(t *testing.T) {
 		t.Fatalf("install pilot: %v", err)
 	}
 	known, err := agentguidance.RoutingPathsWithOptions(home, model.AgentClaudeCode, options)
-	if err != nil || len(known) != 9 || known[0] != corePath {
+	if err != nil || len(known) != 10 || known[0] != corePath {
 		t.Fatalf("pilot paths = %v, %v; want the core and eight module paths", known, err)
 	}
 	moduleDir := filepath.Dir(known[1])

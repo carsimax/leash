@@ -1745,7 +1745,7 @@ func routingGuidanceOptions(homeDir, workspaceDir string, adapter agents.Adapter
 }
 
 // scopedRoutingGuidanceOptions extends routingGuidanceOptions with global-only
-// module delivery. Claude uses its explicit pilot opt-in and any installed pilot. The Claude ledger is always looked up, so a
+// module delivery. Global Claude always uses it. The Claude ledger is always looked up, so a
 // ledger that cannot be inspected is an error with or without the opt-in.
 //
 // The routing step and the install/sync snapshot planner both resolve through
@@ -1754,7 +1754,7 @@ func routingGuidanceOptions(homeDir, workspaceDir string, adapter agents.Adapter
 // other: an edit made while the run was in progress can be overwritten and a
 // file created meanwhile removed. Nothing here makes that restore concurrency
 // safe or atomic.
-func scopedRoutingGuidanceOptions(homeDir, workspaceDir string, scope InstallScope, adapter agents.Adapter, claudeModules bool) (agentguidance.RoutingOptions, error) {
+func scopedRoutingGuidanceOptions(homeDir, workspaceDir string, scope InstallScope, adapter agents.Adapter, _ bool) (agentguidance.RoutingOptions, error) {
 	options := routingGuidanceOptions(homeDir, workspaceDir, adapter)
 	if scope != ScopeGlobal {
 		return options, nil
@@ -1762,11 +1762,12 @@ func scopedRoutingGuidanceOptions(homeDir, workspaceDir string, scope InstallSco
 	if adapter.Agent() != model.AgentClaudeCode {
 		return options, nil
 	}
-	pilot, err := agentguidance.ClaudeGlobalModulePaths(homeDir)
-	if err != nil {
+	if _, err := agentguidance.ClaudeGlobalModulePaths(homeDir); err != nil {
 		return agentguidance.RoutingOptions{}, fmt.Errorf("detect installed Claude module pilot: %w", err)
 	}
-	options.ClaudeGlobalModules = claudeModules || len(pilot) > 0
+	// The core plus on-demand modules is the default global Claude delivery;
+	// the explicit flag (claudeModules) is now redundant.
+	options.ClaudeGlobalModules = true
 	return options, nil
 }
 

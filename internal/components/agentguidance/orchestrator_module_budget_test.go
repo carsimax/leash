@@ -30,8 +30,11 @@ var claudeModuleFiles = map[string]struct {
 	bytes  int
 	sha256 string
 }{
-	"orchestrator-writer.md": {3378, "9b7c108058e805e3ad22f851534ef9f0f8fcd0c6130ac59593e07fb394abed7b"},
-	"orchestrator-skills.md": {3318, "e5913d0bc74413681e29a4a94f7d0de1f4c8e2d5c5a4af7e391625529f340bf1"},
+	"orchestrator-delegation.md":   {1648, "7b1fbb1970b88c8e49f6c2e1c4fe782103599573d5e0772ee7f1f10ab5da56ad"},
+	"orchestrator-verification.md": {4486, "1a248eb89c982935c2a1076b1edbb993c676f07efad6f1eb054b63cf6a9cf3cd"},
+	"orchestrator-maintenance.md":  {927, "9567c9eab0c4343db15572773493109d78d5a44d154371fd58052a80ac45874b"},
+	"orchestrator-writer.md":       {3372, "bbd945fcc90f4e766c38cec50011e77991a21ad9794500e274ba70a8f4f6993e"},
+	"orchestrator-skills.md":       {3371, "e9e7a0b559e034eda1dca04b3784718b23047f81f59a958dd04151da0aec1bf5"},
 }
 
 // TestOrchestratorModuleBudgetClaudeGlobal measures the real user-global
@@ -109,10 +112,10 @@ func TestOrchestratorModuleBudgetClaudeGlobal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pilot InjectRoutingWithOptions error = %v", err)
 	}
-	// Planned: the core, all seven known module names and the ledger. Written:
+	// Planned: the core, all eight known module names and the ledger. Written:
 	// the core, only the modules the split produces, and the ledger.
 	files := result.Files
-	if len(planned) != 9 || len(files) < 3 || files[0] != planned[0] || files[len(files)-1] != planned[8] {
+	if len(planned) != 10 || len(files) < 3 || files[0] != planned[0] || files[len(files)-1] != planned[9] {
 		t.Fatalf("pilot wrote %v, planned %v", files, planned)
 	}
 
@@ -123,7 +126,7 @@ func TestOrchestratorModuleBudgetClaudeGlobal(t *testing.T) {
 	allLoaded := len(core)
 	installed := map[string]bool{}
 	for _, module := range files[1 : len(files)-1] {
-		if !slices.Contains(planned[1:8], module) {
+		if !slices.Contains(planned[1:len(planned)-1], module) {
 			t.Fatalf("pilot wrote unplanned module %s", module)
 		}
 		content := read(module)

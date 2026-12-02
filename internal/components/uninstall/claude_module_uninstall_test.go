@@ -75,8 +75,8 @@ func readTestFile(t *testing.T, path string) string {
 func pilotPaths(t *testing.T, home string) []string {
 	t.Helper()
 	paths, err := agentguidance.ClaudeGlobalModulePaths(home)
-	if err != nil || len(paths) != 9 {
-		t.Fatalf("ClaudeGlobalModulePaths = %v, %v; want nine paths", paths, err)
+	if err != nil || len(paths) != 10 {
+		t.Fatalf("ClaudeGlobalModulePaths = %v, %v; want ten paths", paths, err)
 	}
 	return paths
 }

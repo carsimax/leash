@@ -18,7 +18,7 @@ The registry is an **index** of skill names, triggers, scopes, and exact `SKILL.
 
 Resolution order:
 
-1. Read the current `.atl/skill-registry.md` disk index. Do not substitute a stale Engram or session copy.
+1. Use the project skill registry delivered as session-start context (a Skill / Trigger / Path table). When that context is absent, read the current `.atl/skill-registry.md` disk index; do not substitute a stale Engram copy.
 2. No disk index found → proceed without project skills and warn the user to run `lsh skill-registry refresh`.
 
 ### Step 2: Match Relevant Skills

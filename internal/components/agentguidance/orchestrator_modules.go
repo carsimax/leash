@@ -29,7 +29,7 @@ var (
 
 // orchestratorModuleNames is the module layout, in its order. A
 // module is built only when at least one fragment belongs to it.
-var orchestratorModuleNames = []string{"delegation", "verification", "tracking", "memory", "writer", "prompts", "skills"}
+var orchestratorModuleNames = []string{"delegation", "verification", "maintenance", "tracking", "memory", "writer", "prompts", "skills"}
 
 // orchestratorFragmentSpec names one marked fragment. The module is the ID
 // prefix before the first dot, so several disjoint fragments can share one
@@ -38,10 +38,17 @@ type orchestratorFragmentSpec struct{ id, title, reason string }
 
 // orchestratorFragmentSpecs are the fragments the shared Markdown marks.
 // Authority, safety, consent and the native review contract stay in the core,
-// and so do the Delegated Verification Gate and Simple Delegation routing:
-// review/consent fallback, prelaunch verification, mandatory delegation and
-// incident handling must apply before a pointer could fire.
+// and so do the Delegated Verification Gate, Simple Delegation routing and the
+// incident workflow: review/consent fallback, prelaunch verification,
+// mandatory delegation and incident handling must apply before a pointer could
+// fire. Gentle-shell's lazy cards map to the delegation, verification and
+// maintenance modules below.
 var orchestratorFragmentSpecs = []orchestratorFragmentSpec{
+	{id: "delegation.ladder", title: "Work Routing Ladder", reason: "you pick the smallest safe harness for a task and need the Inline Direct criteria and inline evidence budget"},
+	{id: "delegation.workflows", title: "Canonical Lightweight Workflows", reason: "you plan a bugfix with an unfamiliar flow or a conflict or dependency-marker cleanup"},
+	{id: "verification.recovery", title: "Verifier recovery and proportionality", reason: "a verifier setup fails, proof cannot be obtained, a verifier hits a temporary quota failure, or an auxiliary gate looks disproportionate"},
+	{id: "verification.parallel", title: "Parallel review protocol", reason: "several delegated units finish together or you hand a unit to an independent verifier"},
+	{id: "maintenance.rollback", title: "Worker-prohibited maintenance or rollback", reason: "you consider an upgrade, rollback or other maintenance a worker is prohibited from doing"},
 	{id: "writer.edit-surfaces", title: "Allowed edit surfaces", reason: "you prepare a bounded writer or adjudicate its edit-surface request (relay only human-owned scope)"},
 	{id: "skills.discovery", title: "Intent-Driven Skill Discovery", reason: "a request is skill-shaped or names a known workflow"},
 	{id: "skills.registry", title: "Skill Registry Protocol", reason: "you resolve skills before a first delegation or a subagent reports skill_resolution"},

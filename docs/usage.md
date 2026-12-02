@@ -246,7 +246,7 @@ lsh uninstall --agent claude-code --component skills --yes
 
 If no `--component` flag is provided for a partial uninstall, `lsh` removes all managed uninstallable components for the selected agent set.
 
-A complete Claude Code uninstall retires the optional orchestrator modules pilot. It keeps module files lsh does not own; component-only uninstall preserves the module layout. See [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-pilot).
+A complete Claude Code uninstall retires the orchestrator modules. It keeps module files lsh does not own; component-only uninstall preserves the module layout. See [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-pilot).
 
 ### update / upgrade
 
@@ -329,7 +329,7 @@ lsh -v
 | `--skill`, `--skills`         | Skills to install (comma-separated)                                                                               |
 | `--scope`                     | Install scope for agent-scoped files: `global` (default, writes to each selected agent's global config directory) or `workspace` (writes to the current project root). Also settable via `LSH_INSTALL_SCOPE` env var for CI/non-interactive use. |
 | `--channel`                   | Release channel: `stable` (default), `beta`, or `nightly` (alias for `beta`). Also settable via `LSH_CHANNEL`. |
-| `--claude-orchestrator-modules` | Global Claude Code only: install the orchestrator as an always-loaded core plus on-demand modules in `~/.claude/lsh/orchestrator/`. Off by default; rejected with `--scope workspace` or without `claude-code` in the selection. Sync, uninstall and restore limits: [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-pilot). |
+| `--claude-orchestrator-modules` | Global Claude Code only, now redundant: the global Claude Code install always delivers the orchestrator as an always-loaded core plus on-demand modules in `~/.claude/lsh/orchestrator/`. Rejected with `--scope workspace` or without `claude-code` in the selection. Sync, uninstall and restore limits: [Claude Code orchestrator modules](rollback.md#claude-code-orchestrator-modules-pilot). |
 | `--dry-run`                   | Preview the install plan without applying changes                                                                 |
 | `--force-community-tools`     | Force community tools (currently CodeGraph) to reinstall at `@latest` and re-run the reconcile, even when the installed CLI is current. Nothing is uninstalled first. Requires CodeGraph in the selection. |
 

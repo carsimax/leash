@@ -32,8 +32,8 @@ func TestClaudeModuleDeliveryPlansEveryPathBeforeWriting(t *testing.T) {
 	home := t.TempDir()
 	paths, err := RoutingPathsWithOptions(home, model.AgentClaudeCode, claudeModuleOptions)
 	want := plannedClaudeModulePaths(filepath.Join(home, ".claude"))
-	if err != nil || len(want) != 9 || !reflect.DeepEqual(paths, want) {
-		t.Fatalf("RoutingPathsWithOptions = %v, %v; want the nine planned paths %v", paths, err, want)
+	if err != nil || len(want) != 10 || !reflect.DeepEqual(paths, want) {
+		t.Fatalf("RoutingPathsWithOptions = %v, %v; want the ten planned paths %v", paths, err, want)
 	}
 	if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
 		t.Fatalf("planning touched the disk: %d entries, %v", len(entries), err)

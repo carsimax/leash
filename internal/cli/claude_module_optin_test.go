@@ -26,15 +26,15 @@ func claudeInstallArgs(extra ...string) []string {
 	return append([]string{"--agent", "claude-code", "--components", "persona"}, extra...)
 }
 
-// plannedClaudeModulePaths returns the nine paths a pilot-enabled global
+// plannedClaudeModulePaths returns the ten paths a pilot-enabled global
 // Claude install plans: the core, the seven known module names and the ledger.
 func plannedClaudeModulePaths(t *testing.T, home string) []string {
 	t.Helper()
 
 	options := agentguidance.RoutingOptions{ClaudeGlobalModules: true, ReviewContract: routingReviewContract}
 	paths, err := agentguidance.RoutingPathsWithOptions(home, model.AgentClaudeCode, options)
-	if err != nil || len(paths) != 9 {
-		t.Fatalf("RoutingPathsWithOptions(pilot) = %v, %v; want nine paths", paths, err)
+	if err != nil || len(paths) != 10 {
+		t.Fatalf("RoutingPathsWithOptions(pilot) = %v, %v; want ten paths", paths, err)
 	}
 	return paths
 }
@@ -121,7 +121,7 @@ func TestClaudeModuleOptInRejectsWorkspaceAndNonClaudeBeforeWriting(t *testing.T
 	})
 }
 
-func TestClaudeModuleOptInDefaultsToMonolithAndDryRunWritesNothing(t *testing.T) {
+func TestClaudeModuleDefaultsToPilotForGlobalAndDryRunWritesNothing(t *testing.T) {
 	t.Run("default install", func(t *testing.T) {
 		home := installTestHome(t)
 		if _, err := RunInstall(claudeInstallArgs(), system.DetectionResult{}); err != nil {
@@ -129,11 +129,30 @@ func TestClaudeModuleOptInDefaultsToMonolithAndDryRunWritesNothing(t *testing.T)
 		}
 		paths := plannedClaudeModulePaths(t, home)
 		files := pilotFileBytes(t, paths)
-		for _, path := range paths {
-			// Only the monolithic core exists; no module or ledger.
-			if want, got := path == paths[0], files[path] != absentPilotFile; got != want {
-				t.Errorf("default install: %s present = %v, want %v", path, got, want)
+		core, ledger := paths[0], paths[len(paths)-1]
+		if files[core] == absentPilotFile || files[ledger] == absentPilotFile {
+			t.Fatalf("default global install wrote no core or ledger: %v", files)
+		}
+		modules := 0
+		for _, path := range paths[1 : len(paths)-1] {
+			if files[path] != absentPilotFile {
+				modules++
 			}
+		}
+		if modules == 0 {
+			t.Fatal("default global install wrote no module")
+		}
+	})
+
+	t.Run("workspace install stays monolithic", func(t *testing.T) {
+		home := installTestHome(t)
+		workspace := t.TempDir()
+		t.Chdir(workspace)
+		if _, err := RunInstall(claudeInstallArgs("--scope", "workspace"), system.DetectionResult{}); err != nil {
+			t.Fatalf("RunInstall(workspace) error = %v", err)
+		}
+		if installed, err := agentguidance.ClaudeGlobalModulePaths(home); err != nil || len(installed) != 0 {
+			t.Fatalf("workspace install wrote a global pilot: %v, %v", installed, err)
 		}
 	})
 
@@ -175,7 +194,7 @@ func TestClaudeModuleOptInCreatesPilotAndKeepsItOnRerun(t *testing.T) {
 		t.Fatal("opt-in install wrote no module")
 	}
 
-	// The pre-install snapshot planned all nine paths, recording the absent
+	// The pre-install snapshot planned all ten paths, recording the absent
 	// ones, so restoring it removes the pilot again.
 	manifests, err := filepath.Glob(filepath.Join(home, ".lsh", "backups", "*", backup.ManifestFilename))
 	if err != nil || len(manifests) != 1 {
@@ -208,7 +227,7 @@ func TestClaudeModuleOptInCreatesPilotAndKeepsItOnRerun(t *testing.T) {
 // A ledger is detected by presence only, so a malformed one still selects the
 // pilot; module preparation then rejects it before any pilot file is written.
 // Earlier steps of the same run (hooks, persona) may write and are restored by
-// the ordinary install rollback; this test asserts only the nine pilot paths.
+// the ordinary install rollback; this test asserts only the ten pilot paths.
 func TestClaudeModuleOptInMalformedLedgerFailsWithoutPilotWrites(t *testing.T) {
 	home := installTestHome(t)
 	paths := plannedClaudeModulePaths(t, home)
