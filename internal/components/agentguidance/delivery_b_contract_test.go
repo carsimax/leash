@@ -24,7 +24,7 @@ const (
 	// S7: the oversized-delivery menu belongs to publishing, not to a local
 	// work-unit commit, and the feature document stays canonical.
 	publishOnlyDelivery = "apply the chosen strategy only when the user asks to publish (push or PR), never before a local work-unit commit"
-	stepSixProjection   = "mirror the file at each task transition"
+	stepSixProjection   = "mirror the file and project the visible todo list at each task transition"
 )
 
 // orchestratorVariants renders every non-Pi orchestrator in both capability

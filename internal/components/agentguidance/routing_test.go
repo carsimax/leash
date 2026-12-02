@@ -1049,12 +1049,19 @@ func TestRenderRoutingDelegatesForReason(t *testing.T) {
 			// pain-point-iteration S9 C8: the differential check compares old
 			// and new output of the commands that share the changed code.
 			"Before finishing, run a differential check: for each existing command that shares the code you changed, run it with the new or changed input (for example a new option passed to a sibling subcommand) against the previous code (a copy of the base commit in a `mktemp -d` scratch directory, never committed as a test; committed tests never read git history or a fixed commit) and against your change, and compare stdout, stderr, and exit code; any difference nobody asked for is a regression to fix and pin with a test.",
-			"Each test asserts every observable effect of the rule (output, exit code, persisted data), covers the cases the rule itself names, and goes through the public interface",
+			"Each test asserts every observable effect of the rule it covers (exit code, exact stdout and stderr, and that rejected input leaves stored data and counters unchanged), covers the cases the rule itself names (its examples, boundaries, and errors), and checks through the public interface, never internal storage",
 			"When you add or change a command, option, or message, update the help text and docs",
 		}, []string{
 			"configured TDD mode",
 			"strict TDD is active",
 		}},
+		// gentle-shell-parity-p0 S1: Track builds a visible todo list and Close
+		// reports an unavailable verifier instead of retrying it.
+		{"S1 gentle-shell parity", []string{
+			"then create or rebuild the visible todo list from the reconciled feature tasks",
+			"mirror the file and project the visible todo list at each task transition",
+			"An unavailable verifier or subagent is reported as unavailable, never retried or escalated into extra ceremony",
+		}, nil},
 		// pain-point-iteration S9 C3: parallel writers cannot see each other,
 		// so each writer prompt names the helpers that keep shared invariants.
 		{"S9 shared-state invariants", []string{
