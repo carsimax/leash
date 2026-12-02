@@ -26,6 +26,9 @@ func GGAPaths(homeDir string) []string {
 func RemoveGGA(homeDir string) ([]string, error) {
 	var removed []string
 	for _, path := range GGAPaths(homeDir) {
+		if isSymlink(filepath.Dir(path)) {
+			continue // a symlinked dir points at user-owned files (e.g. dotfiles); leave them
+		}
 		err := os.Remove(path)
 		switch {
 		case err == nil:
@@ -40,10 +43,18 @@ func RemoveGGA(homeDir string) ([]string, error) {
 		filepath.Join(homeDir, ".local", "share", "gga"),
 		filepath.Join(homeDir, ".config", "gga"),
 	} {
+		if isSymlink(dir) {
+			continue // os.Remove would unlink the symlink itself
+		}
 		// shortcut: a non-empty dir simply stays; only real failures surface.
 		if err := os.Remove(dir); err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, syscall.ENOTEMPTY) {
 			return removed, fmt.Errorf("remove empty gga directory %q: %w", dir, err)
 		}
 	}
 	return removed, nil
+}
+
+func isSymlink(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&os.ModeSymlink != 0
 }
