@@ -1272,7 +1272,7 @@ func runReviewStatus(ctx context.Context, args []string, stdout io.Writer) error
 		// could suppress it — the compact-reviewing replacement immediately
 		// below (which deliberately zeros Digest for the #1972 fail-closed
 		// recover read; do NOT touch that), newReviewNextTransition, and the
-		// rdd_disabled guard. Ordering does the work, not a new condition.
+		// review_disabled guard. Ordering does the work, not a new condition.
 		// `intendedUntrackedInventoryDigest` hashes a domain tag even for an
 		// empty population, so this is always non-empty for a projection
 		// that inspects untracked files; the staged branch above never
@@ -1594,7 +1594,7 @@ func runReviewStatus(ctx context.Context, args []string, stdout io.Writer) error
 		// result.Schema from the ReviewIntegrationStatusSchema alias, so no
 		// per-request bump is needed here anymore.
 		if intendedScope.NeedsSelection &&
-			(result.NextTransition == nil || result.NextTransition.Kind != reviewNextTransitionStop || result.NextTransition.ReasonCode != "rdd_disabled") {
+			(result.NextTransition == nil || result.NextTransition.Kind != reviewNextTransitionStop || result.NextTransition.ReasonCode != "review_disabled") {
 			transition := reviewIntendedUntrackedCollection(result, intendedScope, runtime, requestedLineage)
 			result.NextTransition = &transition
 		}
@@ -2576,7 +2576,7 @@ func runReviewFacadeStart(ctx context.Context, args []string, stdout io.Writer) 
 		return err
 	}
 	// Every enabled START creates or replays only its exact compact authority.
-	// Historical v1/v3 records never participate in ordinary RDD lifecycle
+	// Historical v1/v3 records never participate in ordinary review lifecycle
 	// routing; explicit compatibility owners remain responsible for any manual
 	// inspection or disposition.
 	{
@@ -2952,7 +2952,7 @@ func reviewFacadeStartResultFor(action string, lensesRequired bool, authority re
 
 // runReviewFacadeValidateNonDeciding is the shipped delivery-gate route. Gates
 // remain syntax-checked commands, but they no longer discover authority, read
-// receipts, derive candidates, or decide delivery. The effective RDD mode is the
+// receipts, derive candidates, or decide delivery. The effective review mode is the
 // only governing read: disabled uses the established disabled/unmanaged report;
 // enabled reports the equally non-deciding unmanaged disposition.
 func runReviewFacadeValidateNonDeciding(ctx context.Context, args []string, stdout io.Writer) error {
@@ -3271,7 +3271,7 @@ type reviewUnmanagedGateResult struct {
 }
 
 // runNonDecidingReviewGate resolves a repository only to determine the effective
-// user-owned RDD mode. It intentionally returns before authority discovery,
+// user-owned review mode. It intentionally returns before authority discovery,
 // receipt reads, candidate construction, pre-push range derivation, managed-asset
 // authorization, or any other gate evidence evaluation.
 func runNonDecidingReviewGate(ctx context.Context, cwd string, gate reviewtransaction.GateKind, negotiated bool, stdout io.Writer) error {

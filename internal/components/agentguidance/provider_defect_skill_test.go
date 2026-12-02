@@ -88,7 +88,7 @@ func TestRenderedOrchestratorsKeepOnlyTheProviderDefectStub(t *testing.T) {
 	slices.Sort(carriers)
 	slices.Sort(want)
 	if !slices.Equal(carriers, want) {
-		t.Fatalf("provider-defect stub carriers = %v, want the RDD runtimes %v", carriers, want)
+		t.Fatalf("provider-defect stub carriers = %v, want the review runtimes %v", carriers, want)
 	}
 }
 

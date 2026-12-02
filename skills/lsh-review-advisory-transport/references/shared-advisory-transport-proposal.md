@@ -1,10 +1,10 @@
-# RDD Shared Advisory Reviewer Transport
+# Review Shared Advisory Reviewer Transport
 
 ## Executive decision
 
-Replace the runtime-specific reviewer-transport implementations with one provider-owned Go contract for prompt construction, frozen evidence, result schema, raw-result validation, and native admission. Claude Code, OpenCode, Codex, and a future compatible runtime use thin adapters that invoke a reviewer with that contract and return its raw output. The runtime/model boundary is advisory: a runtime cannot create RDD authority, mutate a review state, mint a receipt, or decide a gate.
+Replace the runtime-specific reviewer-transport implementations with one provider-owned Go contract for prompt construction, frozen evidence, result schema, raw-result validation, and native admission. Claude Code, OpenCode, Codex, and a future compatible runtime use thin adapters that invoke a reviewer with that contract and return its raw output. The runtime/model boundary is advisory: a runtime cannot create review authority, mutate a review state, mint a receipt, or decide a gate.
 
-Native Go remains the authority. After Go validates and admits a result, the existing RDD pipeline continues to decide review-lifecycle causality, severity, blocking, refutation, correction, verification, terminal receipts, and review-context evaluation. Those outputs govern review lifecycle only; ordinary repository policy and independent SDD verification govern delivery and archive.
+Native Go remains the authority. After Go validates and admits a result, the existing review pipeline continues to decide review-lifecycle causality, severity, blocking, refutation, correction, verification, terminal receipts, and review-context evaluation. Those outputs govern review lifecycle only; ordinary repository policy and independent SDD verification govern delivery and archive.
 
 This proposal intentionally removes the OpenCode-specific premise that receipt-grade model transport requires a restarted process, a special user-visible session, an isolated child, or either `OPENCODE_DISABLE_PROJECT_CONFIG` or `OPENCODE_DISABLE_EXTERNAL_SKILLS`. Those mechanisms exist only to establish a stronger runtime transport claim than the confirmed advisory boundary requires.
 
@@ -13,8 +13,8 @@ This proposal intentionally removes the OpenCode-specific premise that receipt-g
 - Do not weaken frozen-candidate construction, schema admission, candidate-causality checks, refutation, correction limits, terminal receipt integrity, or review-context evaluation.
 - Do not create delivery authority: review receipts, gate/context outputs, and candidate identity remain review-lifecycle evidence only.
 - Do not let a model or runtime select a lens, change a severity, accept a finding, consume a correction budget, or create a receipt.
-- Do not turn all built-in agents into supported RDD runtimes. Capability advertisement remains evidence-based.
-- Do not replace ReviewCore or rewrite the RDD lifecycle.
+- Do not turn all built-in agents into supported review runtimes. Capability advertisement remains evidence-based.
+- Do not replace ReviewCore or rewrite the review lifecycle.
 - Do not preserve a compatibility shim for an obsolete isolated OpenCode reviewer process unless persisted data requires reading it. Historical receipts remain readable; new runtime transport does not need the old process topology.
 
 ## Architecture
@@ -23,7 +23,7 @@ This proposal intentionally removes the OpenCode-specific premise that receipt-g
 
 ```mermaid
 flowchart LR
-  RDD[Native RDD lifecycle] --> T[Runtime-specific transport choice]
+  review[Native review lifecycle] --> T[Runtime-specific transport choice]
   T --> C[Claude prompt-carried context]
   T --> O[OpenCode plugin: parse binding, call lens-context,
 isolation env checks, remote-instructions checks,
@@ -43,7 +43,7 @@ The native provider already owns most of the evidence and validation. The proble
 
 ```mermaid
 flowchart LR
-  RDD[Native RDD lifecycle] --> P[Go ReviewProviderContract]
+  review[Native review lifecycle] --> P[Go ReviewProviderContract]
   P --> Q[ProviderReviewRequest:
 binding + frozen evidence + mandate + schema]
   Q --> C[Claude thin adapter]
@@ -55,12 +55,12 @@ binding + frozen evidence + mandate + schema]
   M --> R[Raw output only]
   R --> V[Go result extraction, strict schema,
 subject/manifest/causality admission]
-  V --> S[Existing RDD semantic pipeline]
+  V --> S[Existing review semantic pipeline]
 ```
 
 The contract is built from native authority, not from adapter/model values. An adapter may report transport failure or return bytes. It may not rebuild bindings, interpret a reviewer result, choose a recovery policy, or publish an artifact.
 
-## RDD invariants
+## Review invariants
 
 The following are explicit invariants, not intentions. This change must preserve them exactly.
 
@@ -169,7 +169,7 @@ No slice may advertise a runtime as shared-contract-capable while it still relie
 | Native admission | Unknown fields, wrong subject, incomplete inspection, non-canonical/reordered paths, invalid lens/order, mismatched authority, invalid evidence class, and failed candidate causality remain rejected with no authority mutation. |
 | Historical compatibility | Existing receipts with `provider_command` and `runtime_interception` remain readable and no receipt descriptor is used as a gate input. |
 
-### RDD semantic regression tests
+### Review semantic regression tests
 
 1. Assert low/medium/high classification selects the same lenses and order as before.
 2. Assert deterministic and inferential findings retain their current classification and required proof.
@@ -212,7 +212,7 @@ Open empirical questions:
 
 - [ ] One Go provider contract owns prompt, evidence, schema, and raw-result validation.
 - [ ] Every advertised runtime has only a thin invoke-and-return-raw adapter.
-- [ ] No adapter can mint RDD authority or publish a reviewer result.
+- [ ] No adapter can mint review authority or publish a reviewer result.
 - [ ] OpenCode uses an ordinary session with no restart, child, special session, or global disable variables.
-- [ ] Native RDD semantics and review-context hooks have regression proof, including refuter and correction flows; no receipt or hook output controls delivery or archive.
+- [ ] Native review semantics and review-context hooks have regression proof, including refuter and correction flows; no receipt or hook output controls delivery or archive.
 - [ ] Codex remains unadvertised until the shared adapter passes organic positive and negative evidence.

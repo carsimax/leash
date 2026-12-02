@@ -106,16 +106,16 @@ func TestInstallAndSyncDeliverOrchestratorOnceForEveryRuntime(t *testing.T) {
 				"lsh Provider Defect Handoff",
 				"Receipt-driven development is user-owned",
 				"lsh review mode enable|disable|status",
-				"The native RDD refuter owns native review claims",
+				"The native review refuter owns native review claims",
 			} {
 				if got := strings.Contains(prompt, marker); got != rdd {
 					t.Errorf("installed prompt carries %q = %v, want %v", marker, got, rdd)
 				}
 			}
 			if !rdd {
-				for _, forbidden := range []string{"lsh review", "RDD", "receipt", "refuter", "native review"} {
+				for _, forbidden := range []string{"lsh review", "review", "receipt", "refuter", "native review"} {
 					if strings.Contains(prompt, forbidden) {
-						t.Errorf("non-RDD runtime prompt carries %q", forbidden)
+						t.Errorf("non-review runtime prompt carries %q", forbidden)
 					}
 				}
 			}

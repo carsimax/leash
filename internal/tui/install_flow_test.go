@@ -45,12 +45,12 @@ func TestFixedInstallFlowSkipsAgentPersonaPreset(t *testing.T) {
 		t.Fatalf("selection = %+v, want claude-code/neutral/full-gentleman/[codegraph] with the full component set", got)
 	}
 
-	// The plan goes straight to the final review (no RDD choice), then back again.
+	// The plan goes straight to the final review (no review choice), then back again.
 	m = applyFlowAction(t, m, flowAction{key: enterKey, cursor: 0, setCursor: true})
 	if m.Screen != ScreenReview {
 		t.Fatalf("plan continue = %v, want Review", m.Screen)
 	}
-	assertViewSections(t, m.View(), "Review and Confirm", "claude-code", "neutral", "full-gentleman", "RDD ON")
+	assertViewSections(t, m.View(), "Review and Confirm", "claude-code", "neutral", "full-gentleman", "review ON")
 	for name, action := range map[string]flowAction{
 		"esc":           {key: escKey},
 		"enter-on-back": {key: enterKey, cursor: 1, setCursor: true},

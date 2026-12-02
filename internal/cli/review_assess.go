@@ -51,7 +51,7 @@ type ReviewAssessmentCandidate struct {
 // negotiated continuation this product emits. Command is "lsh " plus
 // every argument's token joined by single spaces, so a caller never
 // hand-assembles the invocation from prose (issue: orchestrators skipped the
-// RDD preflight after a slice closed because the ODD rule was prose only).
+// review preflight after a slice closed because the ODD rule was prose only).
 type ReviewAssessmentNextTransition struct {
 	Operation string                     `json:"operation"`
 	Command   string                     `json:"command"`

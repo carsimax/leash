@@ -88,7 +88,7 @@ func reviewRuntimeWithImmutableTransport(agent string) (model.AgentID, error) {
 		return "", capability.Refusal
 	}
 	if !capability.Eligible {
-		// refusal:by-design world-action: runtimes outside the fixed RDD policy cannot receive immutable review authority
+		// refusal:by-design world-action: runtimes outside the fixed review policy cannot receive immutable review authority
 		return "", fmt.Errorf("the active runtime is not eligible for immutable receipt review%s", reviewTransportRefusalExitGuidance())
 	}
 	if !capability.supportsImmutableReceiptReview() {

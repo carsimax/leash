@@ -69,7 +69,7 @@ func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options Rou
 		return Result{}, err
 	}
 	if agent == model.AgentClaudeCode {
-		rendered += "\n\n### Claude ODD worker assignments\n\nUse the selected role’s values as native Agent `model` and `effort` for ODD, not RDD. Omit `effort` for `default` or when Agent lacks it (requires Claude Code 2.1.292+).\n\n" +
+		rendered += "\n\n### Claude ODD worker assignments\n\nUse the selected role’s values as native Agent `model` and `effort` for ODD, not review. Omit `effort` for `default` or when Agent lacks it (requires Claude Code 2.1.292+).\n\n" +
 			model.RenderClaudeODDAssignments(options.ClaudeModelAssignments, options.ClaudePhaseAssignments)
 	}
 

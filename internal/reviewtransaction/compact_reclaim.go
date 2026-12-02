@@ -309,7 +309,7 @@ const AuthorityDispositionClosureManifestSchema = "lsh.review-authority-disposit
 // It is never a lifecycle dependency: per-node resume state lives entirely in
 // each node's own reclaim-record.json plus the residue/ discriminator
 // (discoverAuthorityDispositionRecord/resumeAuthorityDispositionRecord);
-// recovery never reads this file. Design caps RDD at two operational
+// recovery never reads this file. Design caps review at two operational
 // artifacts — this is deliberately not a third.
 type AuthorityDispositionClosureManifest struct {
 	Schema                     string   `json:"schema"`

@@ -221,7 +221,7 @@ type ReviewModeUpdatedMsg struct {
 	Err    error
 }
 
-// InstallReviewModePersistedMsg reports the global RDD enable that runs after
+// InstallReviewModePersistedMsg reports the global review enable that runs after
 // a successful installation pipeline.
 type InstallReviewModePersistedMsg struct {
 	Status reviewtransaction.RDDModeStatus
@@ -490,7 +490,7 @@ type Model struct {
 	ReviewModeStatus      reviewtransaction.RDDModeStatus
 	ReviewModeErr         error
 
-	// InstallReviewMode* tracks the installer's global RDD enable, which is
+	// InstallReviewMode* tracks the installer's global review enable, which is
 	// saved only after the installation pipeline succeeds.
 	InstallReviewModePersisting bool
 	InstallReviewModePersistErr error
@@ -676,9 +676,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.InstallReviewModePersisting = false
 		m.InstallReviewModePersistErr = msg.Err
 		if msg.Err != nil {
-			m.Progress.AppendLog("FAILED: save global RDD mode — %s", msg.Err)
+			m.Progress.AppendLog("FAILED: save global review mode — %s", msg.Err)
 			m.Execution.ManualActions = append(m.Execution.ManualActions,
-				"RDD mode was not saved. Retry with `lsh review mode enable --scope global`.")
+				"review mode was not saved. Retry with `lsh review mode enable --scope global`.")
 		}
 		return m, nil
 	case ReviewStoreResetDoneMsg:
@@ -894,7 +894,7 @@ func (m Model) handlePipelineDone(msg PipelineDoneMsg) (tea.Model, tea.Cmd) {
 	m.Progress.AppendLog("pipeline completed successfully")
 	m.InstallReviewModePersisting = true
 	m.InstallReviewModePersistErr = nil
-	m.Progress.AppendLog("enabling global RDD mode")
+	m.Progress.AppendLog("enabling global review mode")
 	return m, m.persistInstallReviewMode()
 }
 
@@ -956,7 +956,7 @@ func (m Model) View() string {
 	case ScreenDependencyTree:
 		return screens.RenderDependencyTree(m.DependencyPlan, m.Selection, m.Cursor)
 	case ScreenReview:
-		out := screens.RenderReview(m.Review, m.Cursor, "RDD ON (global setting after successful installation)")
+		out := screens.RenderReview(m.Review, m.Cursor, "review ON (global setting after successful installation)")
 		if m.Err != nil {
 			out += "\n\nError: " + m.Err.Error()
 		}
@@ -1121,7 +1121,7 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case "esc":
-		// Don't allow leaving while the pipeline or its selected RDD mode is running.
+		// Don't allow leaving while the pipeline or its selected review mode is running.
 		if m.Screen == ScreenInstalling && (m.pipelineRunning || m.InstallReviewModePersisting) {
 			return m, nil
 		}

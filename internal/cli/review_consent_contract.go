@@ -296,11 +296,11 @@ func (result ReviewIntegrationConsentResult) Validate() error {
 	// The v3 shape must name a runtime that can actually carry immutable
 	// receipt-review transport -- the exact same authority
 	// reviewRuntimeWithImmutableTransport gates negotiated START on (Wave 4
-	// S4's fixed RDD policy) -- rather than a fresh allowlist that could drift
+	// S4's fixed review policy) -- rather than a fresh allowlist that could drift
 	// from it. This accepts every declared runtime proven eligible at START
 	// (claude-code today), and fail-closed rejects an empty
 	// identity, an unknown string, and a runtime that is eligible under the
-	// RDD policy but still dormant for this contract (a runtime with no
+	// review policy but still dormant for this contract (a runtime with no
 	// proven fresh-reviewer boundary), because none of those can ever
 	// legitimately reach this envelope.
 	currentNativeGitContract := result.Schema == ReviewIntegrationConsentSchemaV3 && result.Contract == ReviewIntegrationContractV2 &&

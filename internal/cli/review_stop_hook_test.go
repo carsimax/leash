@@ -74,7 +74,7 @@ func stageReviewStopHookCandidate(t *testing.T, repo string) {
 
 // TestReviewStopHookStaysSilentForAMediumCandidate is verify-always-rdd-high
 // S2: a medium candidate is not review_due, so Stop never blocks on it and
-// records no reminder, even with RDD enabled and START offered.
+// records no reminder, even with review enabled and START offered.
 func TestReviewStopHookStaysSilentForAMediumCandidate(t *testing.T) {
 	home := reviewModeHome(t)
 	repo := initReviewCLIRepo(t)
@@ -209,7 +209,7 @@ func TestReviewStopHookSilentWhenRDDOff(t *testing.T) {
 		t.Fatalf("expected silence, got stdout=%q stderr=%q", stdout.String(), stderr.String())
 	}
 	if _, err := os.Stat(reviewStopHookStateFile(home, "sess-off")); !os.IsNotExist(err) {
-		t.Fatalf("expected no reminder state file while RDD is off, stat err=%v", err)
+		t.Fatalf("expected no reminder state file while review is off, stat err=%v", err)
 	}
 }
 
@@ -490,7 +490,7 @@ func TestReviewStopHookSessionStartSilentWhenRDDOff(t *testing.T) {
 		t.Fatalf("SessionStart must print nothing, got stdout=%q stderr=%q", stdout.String(), stderr.String())
 	}
 	if _, err := os.Stat(reviewStopHookStateFile(home, "sess-rdd-off")); !os.IsNotExist(err) {
-		t.Fatalf("expected no baseline state file while RDD is off, stat err=%v", err)
+		t.Fatalf("expected no baseline state file while review is off, stat err=%v", err)
 	}
 }
 
@@ -606,7 +606,7 @@ func TestReviewStopHookRemindsWhenConsentStaleMarkerExpired(t *testing.T) {
 	}
 }
 
-// #4670: with RDD off the stop hook has nothing to check, so a clone-local
+// #4670: with review off the stop hook has nothing to check, so a clone-local
 // switch location that fails validation must not turn every turn into an
 // error.
 func TestReviewStopHookSilentWhenRDDOffAndTheCloneOverrideCannotBeValidated(t *testing.T) {
@@ -627,7 +627,7 @@ func TestReviewStopHookSilentWhenRDDOffAndTheCloneOverrideCannotBeValidated(t *t
 		t.Fatalf("expected silence, got stdout=%q stderr=%q", stdout.String(), stderr.String())
 	}
 	if _, err := os.Stat(reviewStopHookStateFile(home, "sess-off-unvalidatable")); !os.IsNotExist(err) {
-		t.Fatalf("expected no reminder state file while RDD is off, stat err=%v", err)
+		t.Fatalf("expected no reminder state file while review is off, stat err=%v", err)
 	}
 }
 

@@ -143,7 +143,7 @@ func runReviewStopHook(args []string, stdin io.Reader, stdout, stderr io.Writer)
 // runReviewStopHookSessionStart records the repository's current
 // unreviewed-candidate identity (if any) as sessionID's baseline. It is
 // always silent: SessionStart never prints a reminder, and every
-// precondition that keeps Stop silent (no usable cwd, RDD off, non-repository
+// precondition that keeps Stop silent (no usable cwd, review off, non-repository
 // cwd) also means there is nothing to baseline here.
 func runReviewStopHookSessionStart(ctx context.Context, sessionID, repo, runtimeAgent string) error {
 	_, targetIdentity, _, ok, err := reviewStopHookResolveTargetIdentity(ctx, repo, runtimeAgent)
@@ -240,11 +240,11 @@ func runReviewStopHookStop(ctx context.Context, payload reviewStopHookPayload, r
 // identity together -- the read-only preflight both SessionStart and Stop
 // need. ok is false whenever there is nothing to check: no usable cwd, a cwd
 // outside a Git repository (never bootstrapped: ResolveRepositoryRoot alone,
-// never PrepareReviewRepositoryRoot, so `git init` never runs), RDD off, or a
+// never PrepareReviewRepositoryRoot, so `git init` never runs), review off, or a
 // Git common directory whose filesystem cannot hold review authority (#4670).
 // err is non-nil only for a genuine unexpected internal failure.
 //
-// The Git-repository check runs before resolving RDD mode: the clone-local
+// The Git-repository check runs before resolving review mode: the clone-local
 // override lookup shells out to git, and on a genuinely non-Git cwd it
 // returns a hard error rather than "no override" -- so resolving the root
 // first is what keeps a non-repository cwd silent instead of surfacing as an

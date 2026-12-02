@@ -432,7 +432,7 @@ func startCommittedCorrectionFixture(t *testing.T, repo, lineage, baseRef string
 
 // forecastCommittedCorrection drives a real lineage from START through a
 // blocking finding to an open correction budget. Every caller continues that
-// lifecycle through the native CLI. RDD defaults to ON, but the fixture explicitly
+// lifecycle through the native CLI. Review defaults to ON, but the fixture explicitly
 // enables it to keep its lifecycle precondition independent of the default;
 // explicit OFF still prevents these transitions.
 func forecastCommittedCorrection(t *testing.T) (string, string, string) {

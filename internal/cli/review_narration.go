@@ -172,7 +172,7 @@ var reviewStopReasonNarration = map[string]string{
 	"acknowledged_predecessor_passive_delta": "This committed range only adds passive content (documentation or notes) to a candidate that was already approved and acknowledged, so there is nothing new to review. " +
 		"No review action is required and no review authority was created; delivery follows ordinary repository policy. Any non-passive change is offered for review again. " +
 		"Only when deliberately requesting a new independent review, use `lsh review start`.",
-	"rdd_disabled": "Review mode is disabled. Run `lsh review mode status --cwd <repo> --json` to inspect the deciding scope; STATUS renders the exact scoped enable command for this request.",
+	"review_disabled": "Review mode is disabled. Run `lsh review mode status --cwd <repo> --json` to inspect the deciding scope; STATUS renders the exact scoped enable command for this request.",
 	"staged_workspace_overlay_recovery_unavailable": "Pass `--lineage <id>` to continue the review you already started, " +
 		"or drop `--workspace-overlay` and run `lsh review start --projection staged` to start fresh.",
 	"unachievable_lens_slot": "A reviewer could not be completed for this candidate under current conditions, and every selected reviewer is required, so this review cannot finish as scoped. " +
@@ -181,7 +181,7 @@ var reviewStopReasonNarration = map[string]string{
 		reviewModeDisableCloneCaveat + " to deliver under ordinary repository policy instead.",
 }
 
-// reviewConsentPromptNarration registers the one-time RDD consent prompt's
+// reviewConsentPromptNarration registers the one-time review consent prompt's
 // vocabulary (review_mode.go) as Tier A: it already speaks confidently in
 // domain terms and is the one ceremony the happy path shows. Values are the
 // existing production constants themselves, not copies, so this registry can

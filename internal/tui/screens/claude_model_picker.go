@@ -25,7 +25,7 @@ var claudePhases = []string{
 }
 
 // claudePhaseLabels are the human-readable labels for each configurable
-// agent role (ODD, JD, and RDD).
+// agent role (ODD, JD, and review).
 var claudePhaseLabels = map[string]string{
 	"lsh-explore": "ODD Explorer",
 	"lsh-work":    "ODD Worker",
@@ -33,12 +33,12 @@ var claudePhaseLabels = map[string]string{
 	"lsh-judge-a": "JD Judge A",
 	"lsh-judge-b": "JD Judge B",
 	"lsh-fix":     "JD Fix Agent",
-	"risk":        "RDD Risk",
-	"readability": "RDD Readability",
-	"reliability": "RDD Reliability",
-	"resilience":  "RDD Resilience",
-	"refuter":     "RDD Refuter",
-	"validator":   "RDD Validator",
+	"risk":        "review Risk",
+	"readability": "review Readability",
+	"reliability": "review Reliability",
+	"resilience":  "review Resilience",
+	"refuter":     "review Refuter",
+	"validator":   "review Validator",
 }
 
 // claudeAliasOrder defines the display order in the model selection screen.

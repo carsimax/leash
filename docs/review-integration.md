@@ -7,9 +7,9 @@
 
 `lsh.review-integration/v2` coordinates one immutable review transaction at a time. Go owns the candidate snapshot, review admission, correction boundary, terminal burn, and all provider-facing bindings. Claude Code transports provider-issued work; no runtime adapter decides review or delivery.
 
-## RDD defaults to ON
+## Review defaults to ON
 
-RDD is on by default and opt-out. With no configured preference, status reports `effective: on, source: default` without saving a user decision. Explicit global or clone-local OFF wins; use `lsh review mode disable` to opt out. A global OFF never depends on reading the clone-local override: `review mode status` reports `off (decided by global)` and the stop hook stays silent even when the Git common directory cannot hold review authority, such as an SMB/UNC share on Windows. With reviews on, that directory is refused with a typed unsupported-filesystem error whose continuation is `lsh review mode disable --scope global` or moving the repository to a local NTFS or ReFS volume. A local long-path form such as `\\?\C:\repo\.git` is refused the same way, but the refusal does not describe it as a remote share. When the mode cannot be resolved, `review mode status`, `enable`, and `disable` print `receipt-driven development: unavailable` instead of a deciding source; the `--json` result keeps the fail-closed `off` projection. Automation must not toggle the mode or persist a preference on the user's behalf. The one exception is the TUI installer the user runs: after a successful installation it always saves global ON; turn it off afterwards from the welcome menu's Receipt-Driven Development entry or with `lsh review mode disable --scope global`. Candidate consent is separate, and delivery always follows ordinary repository policy. Enabling revalidates the current candidate; it never resumes stale authority.
+Review is on by default and opt-out. With no configured preference, status reports `effective: on, source: default` without saving a user decision. Explicit global or clone-local OFF wins; use `lsh review mode disable` to opt out. A global OFF never depends on reading the clone-local override: `review mode status` reports `off (decided by global)` and the stop hook stays silent even when the Git common directory cannot hold review authority, such as an SMB/UNC share on Windows. With reviews on, that directory is refused with a typed unsupported-filesystem error whose continuation is `lsh review mode disable --scope global` or moving the repository to a local NTFS or ReFS volume. A local long-path form such as `\\?\C:\repo\.git` is refused the same way, but the refusal does not describe it as a remote share. When the mode cannot be resolved, `review mode status`, `enable`, and `disable` print `receipt-driven development: unavailable` instead of a deciding source; the `--json` result keeps the fail-closed `off` projection. Automation must not toggle the mode or persist a preference on the user's behalf. The one exception is the TUI installer the user runs: after a successful installation it always saves global ON; turn it off afterwards from the welcome menu's Receipt-Driven Development entry or with `lsh review mode disable --scope global`. Candidate consent is separate, and delivery always follows ordinary repository policy. Enabling revalidates the current candidate; it never resumes stale authority.
 
 ## Quick path
 
@@ -282,7 +282,7 @@ When a review stops in `correction_required` or `escalated`, the correction requ
 
 START checks the frozen lens context budget before asking for review consent. An oversized candidate returns `lens_context_budget_exceeded` without creating review authority. With a smaller commit checked out, run the STATUS command the refusal prints from the repository and follow the returned transition. It reviews only that last commit's committed changes.
 
-Medium and high-risk START may return the typed `lsh.review-integration.consent/v3` envelope. Relay the complete choice envelope losslessly, preserve machine tokens and invocations exactly, and run only the invocation selected by the human. Global RDD mode permits review; it never grants per-candidate consent. A decline is not the kill switch.
+Medium and high-risk START may return the typed `lsh.review-integration.consent/v3` envelope. Relay the complete choice envelope losslessly, preserve machine tokens and invocations exactly, and run only the invocation selected by the human. Global review mode permits review; it never grants per-candidate consent. A decline is not the kill switch.
 
 ## Read-only risk assessment (`lsh review assess`)
 
@@ -337,8 +337,8 @@ When the candidate cannot be built or classified (for example an unresolvable `-
 
 | Mode | Informational result |
 | --- | --- |
-| RDD enabled | `invalidated/unmanaged` |
-| RDD disabled | `disabled/unmanaged` |
+| Review enabled | `invalidated/unmanaged` |
+| Review disabled | `disabled/unmanaged` |
 
 They never allow, approve, block, commit, push, or open a pull request. Delivery follows ordinary repository policy.
 
@@ -352,7 +352,7 @@ Contract v2 is the only negotiated contract. An explicit `--contract lsh.review-
 
 A `stop` carries one reason code and no executable transition. The table below is the complete continuation inventory for the atomic target-root lifecycle. `Terminal` means no in-lineage continuation exists; it never authorizes delivery. For every clone-scoped exit, gates remain unmanaged and ordinary repository policy decides delivery.
 
-When a last-event closure reports `targeted_validator_rejected`, its human-readable `action` prints a read-only v2 repair preflight. With RDD enabled, bound v2 STATUS for that same unchanged terminal lineage also prints it in the stop forecast's `description`, not in `next_transition`. Before consulting repair help, match a returned successor-only selector to the closure's `lineage_id` and `store_revision`, or to STATUS's `authority.lineage_id` and `authority.revision`. No exact match means this handoff does not apply. Preflight does not release authority; any release requires separate, explicit maintainer authorization. Changed-target STATUS keeps its existing target-scoped rules.
+When a last-event closure reports `targeted_validator_rejected`, its human-readable `action` prints a read-only v2 repair preflight. With review enabled, bound v2 STATUS for that same unchanged terminal lineage also prints it in the stop forecast's `description`, not in `next_transition`. Before consulting repair help, match a returned successor-only selector to the closure's `lineage_id` and `store_revision`, or to STATUS's `authority.lineage_id` and `authority.revision`. No exact match means this handoff does not apply. Preflight does not release authority; any release requires separate, explicit maintainer authorization. Changed-target STATUS keeps its existing target-scoped rules.
 
 | Reason code | Continuation |
 | --- | --- |
@@ -374,7 +374,7 @@ When a last-event closure reports `targeted_validator_rejected`, its human-reada
 | `target_already_acknowledged` | Terminal: this exact target was already acknowledged and its review authority burned. No further review action is required; delivery follows ordinary repository policy. Changed targets remain eligible for review. Only when deliberately requesting a new independent review, use `lsh review start`; do not automatically restart this consumed target. |
 | `acknowledged_predecessor_passive_delta` | Terminal: this committed range only adds passive content (documentation or notes) to a candidate that was already approved and acknowledged, so there is nothing new to review and no review authority was created. No further review action is required; delivery follows ordinary repository policy. Any non-passive change is offered for review again. Only when deliberately requesting a new independent review, use `lsh review start`. |
 | `acknowledged_boundary_reaches_head` | The reviewed boundary advances on acknowledgement (#5638) and reaches HEAD: every commit since the acknowledged boundary was empty, so nothing unreviewed remains between the boundary and the live candidate and no review authority was created. Continue working; any new commit re-derives a fresh candidate and `lsh review status --cwd <repo> --contract lsh.review-integration/v2 --agent {{LSH_RUNTIME_AGENT_ID}} --next-transition` offers it. |
-| `rdd_disabled` | Run the exact source-scoped `lsh review mode enable` command rendered by STATUS, then re-run its exact repository-bound STATUS command. |
+| `review_disabled` | Run the exact source-scoped `lsh review mode enable` command rendered by STATUS, then re-run its exact repository-bound STATUS command. |
 
 ## v1 schemas still referenced by v2
 

@@ -674,13 +674,13 @@ func (result ReviewTargetStatusResult) validateNextTransitionTargets() error {
 	if result.Applicability == reviewtransaction.TargetApplicabilityUnrelated {
 		if result.rddModeResolved && !result.rddMode.Enabled() {
 			// The kill switch answers before any selector-dependent invariant:
-			// a disabled fresh target stops with rdd_disabled whatever its
+			// a disabled fresh target stops with review_disabled whatever its
 			// projection, exactly as the transition builder decides it
 			// (issue #2981: the staged workspace-overlay STOP invariant below
 			// used to refuse that answer as a producer defect).
-			if result.NextTransition.Kind != reviewNextTransitionStop || result.NextTransition.ReasonCode != "rdd_disabled" {
-				// refusal:by-design world-action: only a producer defect can pair a disabled effective mode with a fresh transition other than rdd_disabled
-				return errors.New("disabled fresh target lacks an RDD STOP transition")
+			if result.NextTransition.Kind != reviewNextTransitionStop || result.NextTransition.ReasonCode != "review_disabled" {
+				// refusal:by-design world-action: only a producer defect can pair a disabled effective mode with a fresh transition other than review_disabled
+				return errors.New("disabled fresh target lacks a review STOP transition")
 			}
 			return nil
 		}

@@ -56,8 +56,8 @@ func seedStoreResetKillSwitch(t *testing.T, repo string) (current, legacy string
 	root := storeResetLshRoot(t, repo)
 	current = filepath.Join(root, "review-mode", "rar-authority", "v1", "rdd-mode", "gen-0000000001.json")
 	legacy = filepath.Join(root, "review-transactions", "rar-authority", "v1", "rdd-mode", "gen-0000000001.json")
-	writeStoreResetFile(t, current, `{"schema":"lsh.rdd-mode-override/v1","mode":"off"}`+"\n")
-	writeStoreResetFile(t, legacy, `{"schema":"lsh.rdd-mode-override/v1","mode":"off"}`+"\n")
+	writeStoreResetFile(t, current, `{"schema":"lsh.review-mode-override/v1","mode":"off"}`+"\n")
+	writeStoreResetFile(t, legacy, `{"schema":"lsh.review-mode-override/v1","mode":"off"}`+"\n")
 	return current, legacy
 }
 

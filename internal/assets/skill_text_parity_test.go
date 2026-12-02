@@ -33,14 +33,14 @@ func TestWorkUnitCommitsTriggerOmitsBareImplementation(t *testing.T) {
 	}
 }
 
-// lsh-review-defect-workflow is for fixing RDD defects, not for using or toggling RDD.
+// lsh-review-defect-workflow is for fixing review defects, not for using or toggling review.
 func TestRDDDefectWorkflowDescriptionIsNarrow(t *testing.T) {
 	skill := MustRead("skills/lsh-review-defect-workflow/SKILL.md")
-	want := "name: lsh-review-defect-workflow\ndescription: \"Trigger: fixing RDD defects (review authority, receipts/lineage, correction/recovery, delivery gate). Not for using or toggling RDD.\"\n"
+	want := "name: lsh-review-defect-workflow\ndescription: \"Trigger: fixing review defects (review authority, receipts/lineage, correction/recovery, delivery gate). Not for using or toggling review.\"\n"
 	if !strings.Contains(skill, want) {
-		t.Error("lsh-review-defect-workflow lacks the narrow fixing-RDD-defects description under its own name")
+		t.Error("lsh-review-defect-workflow lacks the narrow fixing-review-defects description under its own name")
 	}
-	for _, old := range []string{"Trigger: RDD, receipt-driven development", "Guide work."} {
+	for _, old := range []string{"Trigger: review, receipt-driven development", "Guide work."} {
 		if strings.Contains(skill, old) {
 			t.Errorf("lsh-review-defect-workflow still contains %q", old)
 		}

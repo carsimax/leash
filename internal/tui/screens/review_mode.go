@@ -20,18 +20,18 @@ func ReviewModeOptions(status reviewtransaction.RDDModeStatus, err error) []stri
 func RenderReviewMode(status reviewtransaction.RDDModeStatus, err error, cursor int) string {
 	var b strings.Builder
 	b.WriteString(styles.TitleStyle.Render("Receipt-Driven Development") + "\n\n")
-	b.WriteString(styles.SubtextStyle.Render("RDD runs a bounded review before delivery and records review evidence.") + "\n")
+	b.WriteString(styles.SubtextStyle.Render("review runs a bounded review before delivery and records review evidence.") + "\n")
 	b.WriteString(styles.SubtextStyle.Render("Delivery remains governed by repository policy, including required checks and branch protection.") + "\n\n")
 	if status.Schema != "" {
-		state := "RDD is currently DISABLED globally."
+		state := "review is currently DISABLED globally."
 		if status.Global == reviewtransaction.RDDModeOn {
-			state = "RDD is currently ENABLED globally."
+			state = "review is currently ENABLED globally."
 		}
 		b.WriteString(styles.HeadingStyle.Render(state) + "\n")
 		b.WriteString(styles.SubtextStyle.Render("Individual clones can override this global setting.") + "\n\n")
-		question := "Do you want to enable RDD globally?"
+		question := "Do you want to enable review globally?"
 		if status.Global == reviewtransaction.RDDModeOn {
-			question = "Do you want to disable RDD globally?"
+			question = "Do you want to disable review globally?"
 		}
 		b.WriteString("\n" + styles.SubtextStyle.Render(question) + "\n\n")
 	}

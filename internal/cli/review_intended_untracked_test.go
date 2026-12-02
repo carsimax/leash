@@ -647,7 +647,7 @@ func TestIntendedUntrackedRefusalsNameARunnableStatusInvocation(t *testing.T) {
 
 // TestEligibleUntrackedInventoryPublishedUnconditionally is design.md's R2:
 // the top-level eligible_untracked_inventory digest is present regardless of
-// declaration state or RDD mode, and equals an independently computed
+// declaration state or review mode, and equals an independently computed
 // SnapshotBuilder{Repo}.IntendedUntrackedInventory digest. R2's fifth
 // scenario, compact_reviewing, is covered by extending
 // TestExplicitFrozenReviewingStatusUsesFrozenUntrackedScope in
@@ -656,7 +656,7 @@ func TestIntendedUntrackedRefusalsNameARunnableStatusInvocation(t *testing.T) {
 // stale; the frozen status test already writes both a frozen and a live
 // untracked file).
 func TestEligibleUntrackedInventoryPublishedUnconditionally(t *testing.T) {
-	for _, scenario := range []string{"undeclared", "declared_select", "declared_exclude", "rdd_disabled"} {
+	for _, scenario := range []string{"undeclared", "declared_select", "declared_exclude", "review_disabled"} {
 		t.Run(scenario, func(t *testing.T) {
 			var repo string
 			var status ReviewTargetStatusResult
@@ -678,7 +678,7 @@ func TestEligibleUntrackedInventoryPublishedUnconditionally(t *testing.T) {
 				writeUndeclaredWorkspaceFile(t, repo, "candidate.txt", "candidate\n", 0o644)
 				digest, _ := intendedUntrackedSelection(t, intendedUntrackedStatus(t, repo))
 				status = intendedUntrackedStatus(t, repo, "--untracked-scope=exclude", "--expected-untracked-inventory="+digest)
-			case "rdd_disabled":
+			case "review_disabled":
 				reviewModeHome(t)
 				repo = initReviewCLIRepo(t)
 				if err := RunReviewMode([]string{"disable", "--cwd", repo}, io.Discard); err != nil {
@@ -689,8 +689,8 @@ func TestEligibleUntrackedInventoryPublishedUnconditionally(t *testing.T) {
 				}
 				writeUndeclaredWorkspaceFile(t, repo, "candidate.txt", "candidate\n", 0o644)
 				status = intendedUntrackedStatus(t, repo)
-				if status.NextTransition == nil || status.NextTransition.Kind != reviewNextTransitionStop || status.NextTransition.ReasonCode != "rdd_disabled" {
-					t.Fatalf("rdd_disabled fixture transition = %#v, want stop rdd_disabled", status.NextTransition)
+				if status.NextTransition == nil || status.NextTransition.Kind != reviewNextTransitionStop || status.NextTransition.ReasonCode != "review_disabled" {
+					t.Fatalf("review_disabled fixture transition = %#v, want stop review_disabled", status.NextTransition)
 				}
 			}
 			builder := reviewtransaction.SnapshotBuilder{Repo: repo}

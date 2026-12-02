@@ -63,9 +63,9 @@ func TestNegotiatedDeclineAndDisabledKillSwitchAreTypedNotStarted(t *testing.T) 
 
 	disabled := newReviewIntegrationFailure("review.start", nil, &reviewtransaction.RDDDisabledError{Operation: reviewtransaction.RDDOperationStart, Source: reviewtransaction.RDDModeSourceGlobal})
 	if disabled.MutationOutcome != ReviewMutationNotStarted {
-		t.Fatalf("rdd-disabled failure mutation_outcome = %q, want %q (todays bug: %q)", disabled.MutationOutcome, ReviewMutationNotStarted, ReviewMutationUnknown)
+		t.Fatalf("review-disabled failure mutation_outcome = %q, want %q (todays bug: %q)", disabled.MutationOutcome, ReviewMutationNotStarted, ReviewMutationUnknown)
 	}
-	if disabled.Code != "rdd_disabled" {
-		t.Fatalf("rdd-disabled failure code = %q, want a typed %q code", disabled.Code, "rdd_disabled")
+	if disabled.Code != "review_disabled" {
+		t.Fatalf("review-disabled failure code = %q, want a typed %q code", disabled.Code, "review_disabled")
 	}
 }

@@ -107,7 +107,7 @@ Skill files organized by category, embedded in the binary and injected into your
 | Chained PR | `chained-pr` | Plan and create reviewable stacked/chained pull requests |
 | Cognitive Doc Design | `cognitive-doc-design` | Write docs that reduce review and onboarding cognitive load |
 | Work Unit Commits | `work-unit-commits` | Split implementation into reviewable work units |
-| RDD Defect Workflow | `lsh-review-defect-workflow` | Guide receipt-driven defect work with truthful evidence and authority boundaries |
+| Review Defect Workflow | `lsh-review-defect-workflow` | Guide receipt-driven defect work with truthful evidence and authority boundaries |
 
 Of these, `go-testing`, `skill-creator`, `skill-improver`, `skill-registry`, `chained-pr`, `cognitive-doc-design` and `work-unit-commits` are installed by default. `lsh-review-defect-workflow` is an opt-in workflow skill: it remains selectable with an explicit `--skills <id>`, but the default selection does not install it.
 

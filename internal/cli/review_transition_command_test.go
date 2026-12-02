@@ -17,7 +17,7 @@ import (
 // names a dotted logical operation ("review.start") and per-argument tokens
 // ("--target=sha256:..."), but never the literal command line a caller can
 // paste. The product changelog promises "transitions run exactly as they are
-// printed", and docs/testing/organic-rdd-testing-guide.md Flow 11 step 3 tells
+// printed", and docs/testing/organic-review-testing-guide.md Flow 11 step 3 tells
 // the tester to copy-paste that command -- which was never emitted anywhere in
 // the payload.
 
@@ -329,7 +329,7 @@ func TestReviewTransitionCommandVerbIsOwnedByTheOperationRegistry(t *testing.T) 
 }
 
 // TestReviewTransitionCommandQuotesFreeTextValues proves the emitted line is
-// runnable even when a value is free text. review.repair carries operator-
+// runnable even when a value is free text. Review.repair carries operator-
 // supplied --reason and --actor values (from `review status --repair-reason`
 // / `--repair-actor`), which routinely contain spaces. Joining those tokens
 // raw would produce a line the shell splits into extra positional arguments,

@@ -574,7 +574,7 @@ var organicRoutingGuidanceRequiredFragments = []string{
 }
 
 // organicRoutingGuidanceRDDFragments pins the receipt-driven development
-// switch. Only RDD-capable runtimes (Claude Code) receive
+// switch. Only review-capable runtimes (Claude Code) receive
 // it; every other runtime is ODD-only and must not.
 var organicRoutingGuidanceRDDFragments = []string{
 	"lsh review mode enable|disable|status",

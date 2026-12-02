@@ -43,7 +43,7 @@ var knownEnvelopes = []string{
 	"lsh.review-result-artifact/v2",
 	"lsh.review-verification-evidence/v2",
 	"lsh.review-mode/v1",
-	"lsh.rdd-mode-status/v1",
+	"lsh.review-mode-status/v1",
 }
 
 func envelopeName(stdout string) string {

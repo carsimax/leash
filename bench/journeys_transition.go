@@ -3,7 +3,7 @@ package main
 const transitionAxis = "transition"
 
 func init() {
-	RegisterAxis(Axis{Name: transitionAxis, Title: "Mode changes during a live review", BlackBox: true, Review: reviewOptedIn, Properties: []string{"The sequence is produced through the CLI; disabling RDD leaves ordinary delivery available."}, Journeys: transitionJourneys})
+	RegisterAxis(Axis{Name: transitionAxis, Title: "Mode changes during a live review", BlackBox: true, Review: reviewOptedIn, Properties: []string{"The sequence is produced through the CLI; disabling review leaves ordinary delivery available."}, Journeys: transitionJourneys})
 }
 func transitionJourneys() []Journey {
 	return []Journey{
@@ -11,7 +11,7 @@ func transitionJourneys() []Journey {
 			ID:     "tr09-mode-flip-while-a-review-lineage-is-open",
 			Review: reviewOptedIn,
 			Title:  "Turn review off while a review lineage is open",
-			Source: "Standalone RDD mode changes preserve ordinary delivery",
+			Source: "Standalone review mode changes preserve ordinary delivery",
 			// The switch's own contract says delivery falls back to ordinary
 			// repository policy. That is easy to honour when no review exists.
 			// The interesting state is a started, unfinalized lineage: authority

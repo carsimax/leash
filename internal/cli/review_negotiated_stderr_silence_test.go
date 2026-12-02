@@ -73,7 +73,7 @@ func TestNegotiatedStatusSuccessIsByteSilentOnStderr(t *testing.T) {
 }
 
 // TestNegotiatedStatusStopIsByteSilentOnStderr covers the stop-shaped success:
-// a negotiated STATUS answering `stop` (here rdd_disabled) still exits 0 with
+// a negotiated STATUS answering `stop` (here review_disabled) still exits 0 with
 // a valid envelope, so its Tier C stop narration and the rendered enable
 // continuation must not reach stderr either. The reason code stays structural
 // in next_transition.reason_code.
@@ -96,7 +96,7 @@ func TestNegotiatedStatusStopIsByteSilentOnStderr(t *testing.T) {
 	var status ReviewTargetStatusResult
 	decodeStrictReviewJSON(t, stdout.Bytes(), &status)
 	if status.NextTransition == nil || status.NextTransition.Kind != reviewNextTransitionStop ||
-		status.NextTransition.ReasonCode != "rdd_disabled" {
+		status.NextTransition.ReasonCode != "review_disabled" {
 		t.Fatalf("disabled transition = %#v", status.NextTransition)
 	}
 	if got := stderr(); got != "" {

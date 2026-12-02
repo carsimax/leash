@@ -384,12 +384,12 @@ func TestManagedAssetsContinuationSchemaRuleIsExercised(t *testing.T) {
 	}
 
 	// (c) the same continuation attached to an unrelated reason code (still a
-	// stop, e.g. rdd_disabled) must fail both oneOf branches: the generic one
+	// stop, e.g. review_disabled) must fail both oneOf branches: the generic one
 	// forbids the extra continuation property, and the dedicated one requires
 	// reason_code const managed_assets_outdated.
 	unrelatedReason := decodeJSONObjectCopy(t, stopOutput.Bytes())
 	unrelatedTransition := decodeJSONObjectCopy(t, stopOutput.Bytes())["next_transition"].(map[string]any)
-	unrelatedTransition["reason_code"] = "rdd_disabled"
+	unrelatedTransition["reason_code"] = "review_disabled"
 	unrelatedReason["next_transition"] = unrelatedTransition
 	if err := statusV9Schema.Validate(unrelatedReason); err == nil {
 		t.Fatal("status-v9.schema.json accepted a continuation attached to an unrelated stop reason code")

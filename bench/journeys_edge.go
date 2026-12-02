@@ -885,7 +885,7 @@ var statusOnlyCapability = &Capability{Verb: []string{"review", "status"}, Flags
 // that cannot be built deterministically here — network mounts, read-only
 // filesystems, full disks, case-insensitive volumes, Windows antivirus and
 // long paths, and a clock moving backwards — are flows in
-// docs/testing/organic-rdd-testing-guide.md instead, because a flaky journey in
+// docs/testing/organic-review-testing-guide.md instead, because a flaky journey in
 // a loop is worse than no journey: it gets blamed on whatever changed last.
 func edgeJourneys() []Journey {
 	return []Journey{

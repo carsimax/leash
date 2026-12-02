@@ -12,7 +12,7 @@ func ReviewOptions() []string {
 	return []string{"Install", "Back"}
 }
 
-// RenderReview adds the installer-only, deferred RDD selection to the final
+// RenderReview adds the installer-only, deferred review selection to the final
 // confirmation when reviewMode is non-empty.
 func RenderReview(payload planner.ReviewPayload, cursor int, reviewMode string) string {
 	var b strings.Builder

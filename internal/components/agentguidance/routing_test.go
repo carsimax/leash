@@ -58,8 +58,8 @@ func TestRenderRoutingKeepsTestScratchOutOfTheWorktree(t *testing.T) {
 // per-task commit rule made models commit every small task (branch plus seven
 // commits on a six-task feature); about 400-line slices keep the native review
 // candidate inside the reviewer context, and a high-risk unit still gets its
-// own commit so review can take it alone. RDD runtimes carry the canon byte
-// for byte; runtimes without RDD name verification instead of native review,
+// own commit so review can take it alone. Review runtimes carry the canon byte
+// for byte; runtimes without review name verification instead of native review,
 // as step 7 already does.
 func TestRenderRoutingCommitsWorkUnitsInReviewableSlices(t *testing.T) {
 	t.Parallel()
@@ -351,11 +351,11 @@ func TestRenderRoutingOrganicTaskContinuity(t *testing.T) {
 	}{
 		{"receipt-bound checkboxes and task size", []string{
 			"Checkboxes grant no approval or receipt",
-			"not a task acceptance criterion, hard cap, counter-trigger, automatic stop, forced split, or RDD trigger",
+			"not a task acceptance criterion, hard cap, counter-trigger, automatic stop, forced split, or review trigger",
 		}},
 		{"refuter owns native review claims", []string{
-			"The native RDD refuter owns native review claims; never duplicate or bypass it",
-			"preserve the applicable test-first policy, native RDD, safety, and consent requirements",
+			"The native review refuter owns native review claims; never duplicate or bypass it",
+			"preserve the applicable test-first policy, native review, safety, and consent requirements",
 		}},
 		{"existing checks and ownership", []string{
 			"Preserve existing native risk selection and applicable functional verification",
@@ -363,11 +363,11 @@ func TestRenderRoutingOrganicTaskContinuity(t *testing.T) {
 			"The native review candidate is a work-unit commit or a PR slice, never a TODO checkbox and never the accumulated feature branch",
 			"existing risk, consent, and authority",
 			"Never skip an existing delivery gate",
-			"A task list or assumption challenge never enables RDD",
+			"A task list or assumption challenge never enables review",
 			"Never enable receipt-driven development on the user's behalf",
 		}},
 		{"native risk before candidate consent", []string{
-			"When RDD is enabled, first use the existing native candidate risk assessment",
+			"When review is enabled, first use the existing native candidate risk assessment",
 			"lsh review assess --cwd <repo> --agent <runtime> --json",
 			"Passive/low uses silent structural checks with no reviewer or consent ceremony",
 			"Medium/high relays the existing candidate consent",
@@ -375,7 +375,7 @@ func TestRenderRoutingOrganicTaskContinuity(t *testing.T) {
 			"a decline continues under ordinary policy",
 			"Do not substitute model judgment, task size, or defect severity to lower prospective candidate risk",
 			"never infer low risk from a failed assessment",
-			"When RDD is disabled, do not start or prompt for RDD; ordinary checks remain",
+			"When review is disabled, do not start or prompt for review; ordinary checks remain",
 		}},
 	}
 	for _, agent := range catalog.AllAgents() {
@@ -567,7 +567,7 @@ func TestRenderRoutingAuthorizesOutcomesBeforeSelectingTopology(t *testing.T) {
 
 // TestRenderRoutingMakesTheReviewKillSwitchDiscoverable guards the product
 // promise that configuring an agent tells it what it may do. The kill switch is
-// only real for the user if every RDD runtime can name it, so the exact command
+// only real for the user if every review runtime can name it, so the exact command
 // surface must be projected into its routing block. A runtime without
 // receipt-driven development has no switch to name and receives none.
 func TestRenderRoutingMakesTheReviewKillSwitchDiscoverable(t *testing.T) {
@@ -588,7 +588,7 @@ func TestRenderRoutingMakesTheReviewKillSwitchDiscoverable(t *testing.T) {
 			}
 			if !model.SupportsReceiptDrivenDevelopment(agent.ID) {
 				if strings.Contains(rendered, "lsh review mode") {
-					t.Fatalf("RenderRouting(%q) names the RDD switch on a runtime without RDD:\n%s", agent.ID, rendered)
+					t.Fatalf("RenderRouting(%q) names the review switch on a runtime without review:\n%s", agent.ID, rendered)
 				}
 				return
 			}
@@ -668,8 +668,8 @@ func TestRenderRoutingOmitsRetiredRemoteControlPlaneVocabulary(t *testing.T) {
 func TestRenderRoutingIsSemanticallyEqualAcrossAgents(t *testing.T) {
 	t.Parallel()
 
-	// Routing is semantically equal across every runtime that shares an RDD
-	// capability: RDD runtimes carry the review clauses, the rest do not.
+	// Routing is semantically equal across every runtime that shares a review
+	// capability: review runtimes carry the review clauses, the rest do not.
 	type routingGroup struct{ rdd bool }
 	referenceAgent := map[routingGroup]model.AgentID{}
 	references := map[routingGroup][]string{}
@@ -951,7 +951,7 @@ func TestRenderRoutingSizesTasksByUnderstandingRiskAndResumability(t *testing.T)
 					"never lower it",
 					// pain-point-iteration S9 C1: the native tier decides native
 					// review only; it no longer "wins" for the independent verifier.
-					"When RDD is on, the native assess tier decides native review and you may only raise it; it never adds an independent verifier by itself, only a named high-risk item does.",
+					"When review is on, the native assess tier decides native review and you may only raise it; it never adds an independent verifier by itself, only a named high-risk item does.",
 				} {
 					if !strings.Contains(rendered, want) {
 						t.Fatalf("RenderRouting(%q) is missing agent escalation clause %q", agent.ID, want)

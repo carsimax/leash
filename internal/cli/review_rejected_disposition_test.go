@@ -149,7 +149,7 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 			}
 		})
 	}
-	t.Run("RDD disabled", func(t *testing.T) {
+	t.Run("review disabled", func(t *testing.T) {
 		reviewEnabledHome(t)
 		if _, err := SetGlobalReviewMode(t.Context(), repo, false); err != nil {
 			t.Fatal(err)
@@ -157,14 +157,14 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 		var disabled ReviewTargetStatusResult
 		out := read(&disabled, statusArgs...)
 		if disabled.NextTransition == nil || disabled.NextTransition.ReasonCode != "native_stop_required" || bytes.Contains(out, []byte("lsh review repair")) {
-			t.Fatalf("terminal handoff changed STATUS for an existing lineage with RDD disabled: %s", out)
+			t.Fatalf("terminal handoff changed STATUS for an existing lineage with review disabled: %s", out)
 		}
 		var unrelated ReviewTargetStatusResult
 		args := slices.Clone(statusArgs)
 		args[4] = "review-unrelated"
 		out = read(&unrelated, args...)
-		if unrelated.NextTransition == nil || unrelated.NextTransition.ReasonCode != "rdd_disabled" || bytes.Contains(out, []byte("lsh review repair")) {
-			t.Fatalf("terminal handoff escaped into an rdd_disabled stop: %s", out)
+		if unrelated.NextTransition == nil || unrelated.NextTransition.ReasonCode != "review_disabled" || bytes.Contains(out, []byte("lsh review repair")) {
+			t.Fatalf("terminal handoff escaped into an review_disabled stop: %s", out)
 		}
 	})
 	var inspection ReviewInspectAuthorityResult

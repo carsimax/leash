@@ -24,7 +24,7 @@ Branch: `refactor/lsh-prefix` · Delivery: ask-on-risk, local work-unit commits 
 
 - T1 [S1-S6, S8] Mechanical rename: literals, paths, env vars, asset and skill names, goldens. Route: inline (script). Status: done (commit below).
 - T2 [S7] Legacy migration: state dir, markers, hooks, retired assets, review store cleanup, with tests. Route: inline. Status: done.
-- T3 [S4] Prose pass over ODD/RDD acronyms in assets and docs. Route: inline. Status: pending.
+- T3 [S4] Prose pass over ODD/RDD acronyms in assets and docs. Route: inline. Status: done.
 - T4 Install the `lsh` binary, run a real `sync`, and remove `~/go/bin/gentle-ai`. Route: inline. Status: done.
 - T5 [S9] Rewrite the README with mermaid diagrams, and clean up about and contributions. Route: inline. Status: pending.
 
@@ -56,3 +56,9 @@ Branch: `refactor/lsh-prefix` · Delivery: ask-on-risk, local work-unit commits 
   - `go test ./internal/app` ran `RunArgs` against the real HOME and migrated `~/.gentle-ai` to `~/.lsh` before T4. The result matches the e2e run.
   - Mitigation: `go install ./cmd/lsh` right away, then a real `lsh sync` (35 files; the second sync reported "No files changed"). `~/go/bin/gentle-ai` is removed.
   - Fix: `internal/app/main_test.go` gives the tests a throwaway HOME.
+- L9 T3 evidence:
+  - "RDD" in prose and visible strings became "review". `rdd_disabled` became `review_disabled`, and `lsh.rdd-*` became `lsh.review-*`.
+  - Renamed `docs/testing/organic-review-testing-guide.md` and `docs/assets/diagrams/review-flow.svg`.
+  - The Go identifiers `RDD*` stay because they are internal, as does the persisted `rdd_mode` field in state.json.
+  - "ODD" stays as the name of the workflow.
+  - Full suite, bench, vet and deadcode all pass.

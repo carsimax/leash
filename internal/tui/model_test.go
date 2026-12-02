@@ -73,8 +73,8 @@ func TestInstallPersistsGlobalRDDOnExactlyOnceAfterSuccess(t *testing.T) {
 	if state.Screen != ScreenReview || cmd != nil {
 		t.Fatalf("after dependency confirmation = screen %v, command %t; want review and no command", state.Screen, cmd != nil)
 	}
-	if !strings.Contains(state.View(), "RDD ON") {
-		t.Fatalf("review summary does not show RDD ON:\n%s", state.View())
+	if !strings.Contains(state.View(), "review ON") {
+		t.Fatalf("review summary does not show review ON:\n%s", state.View())
 	}
 	if setCalls != 0 {
 		t.Fatalf("global mode changed before installation succeeded: %d calls", setCalls)
@@ -115,7 +115,7 @@ func TestInstallReviewModeDoesNotPersistAfterFailedInstallation(t *testing.T) {
 	m.Screen = ScreenInstalling
 	m.pipelineRunning = true
 	m.ReviewModeSetGlobalFn = func(context.Context, string, bool) (reviewtransaction.RDDModeStatus, error) {
-		t.Fatal("failed installation must not persist RDD mode")
+		t.Fatal("failed installation must not persist review mode")
 		return reviewtransaction.RDDModeStatus{}, nil
 	}
 
@@ -353,7 +353,7 @@ func TestEscBlockedWhileInstallReviewModePersists(t *testing.T) {
 
 			state := updateModel(m, tea.KeyMsg{Type: tea.KeyEsc})
 			if state.Screen != ScreenInstalling {
-				t.Fatalf("screen = %v, want ScreenInstalling while RDD mode persists", state.Screen)
+				t.Fatalf("screen = %v, want ScreenInstalling while review mode persists", state.Screen)
 			}
 
 			state = updateModel(state, InstallReviewModePersistedMsg{Err: testCase.err})
@@ -389,7 +389,7 @@ func TestEnterAtFullProgressWaitsForPipelineDone(t *testing.T) {
 	if state.Screen != ScreenInstalling {
 		t.Fatalf("screen after PipelineDoneMsg = %v, want ScreenInstalling until Enter", state.Screen)
 	}
-	// A successful pipeline queues the global RDD enable; simulate its result.
+	// A successful pipeline queues the global review enable; simulate its result.
 	state = updateModel(state, InstallReviewModePersistedMsg{})
 
 	state = updateModel(state, tea.KeyMsg{Type: tea.KeyEnter})

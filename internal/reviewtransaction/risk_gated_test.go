@@ -43,7 +43,7 @@ func TestUpdatePathTokenIsNotHighRisk(t *testing.T) {
 	}
 }
 
-// TestReviewAuthorityFilesAreNotHighByName is S2: touching an RDD authority
+// TestReviewAuthorityFilesAreNotHighByName is S2: touching a review authority
 // file is a consolidated review unless the change itself is large.
 func TestReviewAuthorityFilesAreNotHighByName(t *testing.T) {
 	t.Parallel()

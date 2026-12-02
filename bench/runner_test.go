@@ -311,12 +311,12 @@ func (terminal *slowFrameTTY) wait(context.Context, *exec.Cmd) error {
 func TestRunTTYToleratesASlowFirstFrameUnderLoad(t *testing.T) {
 	terminal := newSlowFrameTTY([]ttyFrame{
 		{silence: 400 * time.Millisecond, text: "\x1b[2J\x1b[HReceipt-Driven Development\r\n"},
-		{silence: 400 * time.Millisecond, text: "RDD is currently "},
+		{silence: 400 * time.Millisecond, text: "review is currently "},
 		{silence: 700 * time.Millisecond, text: "ENABLED globally.\r\n"},
 	}, false)
 	observation, err := runTTYWithTimeout(&exec.Cmd{}, terminal, []string{"review-mode"}, func(reader *bufio.Reader, writer io.WriteCloser) error {
 		var screen strings.Builder
-		for !strings.Contains(screen.String(), "RDD is currently ENABLED globally.") {
+		for !strings.Contains(screen.String(), "review is currently ENABLED globally.") {
 			b, err := reader.ReadByte()
 			if err != nil {
 				return fmt.Errorf("read TUI: %w; output: %q", err, screen.String())
@@ -329,7 +329,7 @@ func TestRunTTYToleratesASlowFirstFrameUnderLoad(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runTTY killed an exchange that never stopped making progress: %v", err)
 	}
-	if !strings.Contains(observation.Stdout, "RDD is currently ENABLED globally.") {
+	if !strings.Contains(observation.Stdout, "review is currently ENABLED globally.") {
 		t.Fatalf("transcript = %q, want the banner the exchange waited for", observation.Stdout)
 	}
 	if observation.ExitCode != 0 {

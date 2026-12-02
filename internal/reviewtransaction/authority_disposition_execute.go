@@ -348,7 +348,7 @@ func lockedAuthorityDispositionMutation(ctx context.Context, maintenance *Mainte
 	// The forensic-only closure manifest is written once, only after every
 	// closure member has committed (design.md's Data Flow places this step
 	// after the ordered loop, before readback) — it is never a lifecycle
-	// dependency (design caps RDD at two operational artifacts: the reclaim
+	// dependency (design caps review at two operational artifacts: the reclaim
 	// record and residue/; this manifest is a third, forensic-only artifact
 	// that recovery never reads).
 	if err := writeAuthorityDispositionClosureManifest(lastCommitted.QuarantinePath, AuthorityDispositionClosureManifest{

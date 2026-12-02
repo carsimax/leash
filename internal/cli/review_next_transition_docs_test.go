@@ -141,11 +141,11 @@ func TestEveryReviewStopReasonCodeHasAShippedContinuation(t *testing.T) {
 	// Issue #3972: the clone-local override can only disable, so
 	// `enable --scope clone` cannot turn reviews on when the global switch is
 	// unset or off; it only clears a clone-local off. The one command that
-	// enables is the global form, and the rdd_disabled continuation must name
-	// it, or the documented loop is rdd_disabled -> clone enable (no-op) ->
-	// rdd_disabled.
-	if continuation := assetCodes["rdd_disabled"]; !strings.Contains(continuation, "`lsh review mode enable --scope global`") {
-		t.Errorf("shipped %s entry for rdd_disabled does not name the command that enables (`lsh review mode enable --scope global`): %q", reviewLedgerContractAsset, continuation)
+	// enables is the global form, and the review_disabled continuation must name
+	// it, or the documented loop is review_disabled -> clone enable (no-op) ->
+	// review_disabled.
+	if continuation := assetCodes["review_disabled"]; !strings.Contains(continuation, "`lsh review mode enable --scope global`") {
+		t.Errorf("shipped %s entry for review_disabled does not name the command that enables (`lsh review mode enable --scope global`): %q", reviewLedgerContractAsset, continuation)
 	}
 }
 

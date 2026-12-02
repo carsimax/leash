@@ -167,7 +167,7 @@ func TestCaptureRefusalKeepsOperatorErrorAndKillSwitchIdentity(t *testing.T) {
 		t.Fatalf("kill-switch identity lost through envelope emission: %v", err)
 	}
 	failure := decodeCaptureRefusalEnvelope(t, err, output.Bytes())
-	if failure.Code != "rdd_disabled" || failure.MutationOutcome != ReviewMutationNotStarted {
+	if failure.Code != "review_disabled" || failure.MutationOutcome != ReviewMutationNotStarted {
 		t.Fatalf("kill-switch refusal envelope = %#v", failure)
 	}
 }

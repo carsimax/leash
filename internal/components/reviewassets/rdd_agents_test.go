@@ -26,7 +26,7 @@ func TestNativeAgentManifestShipsReviewAgentsOnlyToRDDRuntimes(t *testing.T) {
 	for agent, names := range NativeAgentManifest {
 		for _, name := range names {
 			if isRDDAgentFile(name) && !model.SupportsReceiptDrivenDevelopment(agent) {
-				t.Errorf("%s installs RDD agent %s but does not support receipt-driven development", agent, name)
+				t.Errorf("%s installs review agent %s but does not support receipt-driven development", agent, name)
 			}
 		}
 	}
@@ -39,7 +39,7 @@ func TestNativeAgentManifestShipsReviewAgentsOnlyToRDDRuntimes(t *testing.T) {
 	}
 	for _, want := range []string{"review-risk.md", "review-refuter.md"} {
 		if !containsName(NativeAgentManifest[model.AgentClaudeCode], want) {
-			t.Errorf("Claude Code lost RDD agent %s", want)
+			t.Errorf("Claude Code lost review agent %s", want)
 		}
 	}
 }

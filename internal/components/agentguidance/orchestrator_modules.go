@@ -39,7 +39,7 @@ type orchestratorFragmentSpec struct{ id, title, reason string }
 // orchestratorFragmentSpecs are the fragments the shared Markdown marks.
 // Authority, safety, consent and the native review contract stay in the core,
 // and so do the Delegated Verification Gate and Simple Delegation routing:
-// RDD/consent fallback, prelaunch verification, mandatory delegation and
+// review/consent fallback, prelaunch verification, mandatory delegation and
 // incident handling must apply before a pointer could fire.
 var orchestratorFragmentSpecs = []orchestratorFragmentSpec{
 	{id: "writer.edit-surfaces", title: "Allowed edit surfaces", reason: "you prepare a bounded writer or adjudicate its edit-surface request (relay only human-owned scope)"},

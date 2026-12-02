@@ -122,7 +122,7 @@ func TestEveryDocumentedReviewCommandIsReal(t *testing.T) {
 // reviewIntegrationTestingGuidePath is the community-facing testing guide.
 // Its Flow 11 is the flow an external tester reported as FAIL: step 3 told the
 // tester to copy-paste the emitted command, and no emitter produced one.
-const reviewIntegrationTestingGuidePath = "../../docs/testing/organic-rdd-testing-guide.md"
+const reviewIntegrationTestingGuidePath = "../../docs/testing/organic-review-testing-guide.md"
 
 // reviewIntegrationGuideTransitionFieldRegexp extracts every backtick-quoted
 // next_transition field path the testing guide points a tester at, e.g.
@@ -134,7 +134,7 @@ const reviewIntegrationTestingGuidePath = "../../docs/testing/organic-rdd-testin
 var reviewIntegrationGuideTransitionFieldRegexp = regexp.MustCompile("`(next_transition(?:\\.[a-z_]+)+)`")
 
 // TestEveryTestingGuideTransitionFieldIsEmitted is Guard D. It generalizes the
-// exact defect this change closed: docs/testing/organic-rdd-testing-guide.md
+// exact defect this change closed: docs/testing/organic-review-testing-guide.md
 // Flow 11 instructed a tester to copy-paste an emitted command, and no
 // emitter produced one anywhere in the payload. Every next_transition field
 // path the guide quotes must be backed by a real JSON tag on a production Go

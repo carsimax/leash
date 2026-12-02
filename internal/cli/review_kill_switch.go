@@ -48,7 +48,7 @@ func resolveReviewMutationRoot(ctx context.Context, cwd string) (string, error) 
 }
 
 // resolveReviewOperationRoot resolves the repository and applies the single
-// operation-classified RDD policy before a command can reach authority.
+// operation-classified review policy before a command can reach authority.
 func resolveReviewOperationRoot(ctx context.Context, cwd string, operation reviewtransaction.RDDOperation) (string, error) {
 	root, err := (reviewtransaction.SnapshotBuilder{Repo: cwd}).ResolveRepositoryRoot(ctx)
 	if err != nil {

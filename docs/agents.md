@@ -15,7 +15,7 @@ lsh configures agents you already have; it does not install an AI agent for you.
 
 lsh installs or refreshes managed guidance, skills, and supported review agents for selected clients. Installing a single agent merges it into the recorded installed-agent selection; sync normally refreshes only that selection. `lsh install --scope=workspace` places supported agent-scoped files in the project instead of the global agent configuration, while global-only settings remain global.
 
-Delegated work stays focused: the parent supplies task context and exact relevant skill paths, then checks the outcome. A client without native delegation can perform smaller work inline; native availability does not grant permission for extra writes. Review agents are separate from ordinary ODD implementation agents; RDD runs only under the user-owned switch and candidate consent when applicable.
+Delegated work stays focused: the parent supplies task context and exact relevant skill paths, then checks the outcome. A client without native delegation can perform smaller work inline; native availability does not grant permission for extra writes. Review agents are separate from ordinary ODD implementation agents; review runs only under the user-owned switch and candidate consent when applicable.
 
 ## Client-specific details
 

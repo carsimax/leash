@@ -42,7 +42,7 @@ func TestReviewModeTUI(t *testing.T) {
 		return settleReviewMode(t, updated.(Model), cmd)
 	}
 	m = open(m)
-	if view := m.View(); !strings.Contains(view, "RDD runs a bounded review before delivery and records review evidence.") || !strings.Contains(view, "Delivery remains governed by repository policy, including required checks and branch protection.") || !strings.Contains(view, "Individual clones can override this global setting.") || !strings.Contains(view, "RDD is currently DISABLED globally.") || !strings.Contains(view, "Do you want to enable RDD globally?") || !strings.Contains(view, "Enable globally") || !strings.Contains(view, "Back") || !strings.Contains(view, "esc: back") || strings.Contains(view, "Continue") || strings.Contains(view, "Global:") || strings.Contains(view, "Clone-local:") || strings.Contains(view, "Effective:") || strings.Contains(view, "Decided by:") || strings.Contains(view, "Disable globally") {
+	if view := m.View(); !strings.Contains(view, "review runs a bounded review before delivery and records review evidence.") || !strings.Contains(view, "Delivery remains governed by repository policy, including required checks and branch protection.") || !strings.Contains(view, "Individual clones can override this global setting.") || !strings.Contains(view, "review is currently DISABLED globally.") || !strings.Contains(view, "Do you want to enable review globally?") || !strings.Contains(view, "Enable globally") || !strings.Contains(view, "Back") || !strings.Contains(view, "esc: back") || strings.Contains(view, "Continue") || strings.Contains(view, "Global:") || strings.Contains(view, "Clone-local:") || strings.Contains(view, "Effective:") || strings.Contains(view, "Decided by:") || strings.Contains(view, "Disable globally") {
 		t.Fatalf("disabled view was not state-aware:\n%s", view)
 	}
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -51,7 +51,7 @@ func TestReviewModeTUI(t *testing.T) {
 		t.Fatalf("enable = screen %v mutations %v", m.Screen, mutations)
 	}
 	m = open(m)
-	if view := m.View(); !strings.Contains(view, "RDD is currently ENABLED globally.") || !strings.Contains(view, "Do you want to disable RDD globally?") || !strings.Contains(view, "Disable globally") || !strings.Contains(view, "Back") || strings.Contains(view, "Enable globally") || strings.Contains(view, "Decided by:") {
+	if view := m.View(); !strings.Contains(view, "review is currently ENABLED globally.") || !strings.Contains(view, "Do you want to disable review globally?") || !strings.Contains(view, "Disable globally") || !strings.Contains(view, "Back") || strings.Contains(view, "Enable globally") || strings.Contains(view, "Decided by:") {
 		t.Fatalf("enabled view was not state-aware:\n%s", view)
 	}
 	m.Cursor = 1
@@ -88,7 +88,7 @@ func TestReviewModeTUI(t *testing.T) {
 	m = open(m)
 	updated, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = settleReviewMode(t, updated.(Model), cmd)
-	if view := m.View(); m.Screen != ScreenReviewMode || !strings.Contains(view, "revision conflict") || !strings.Contains(view, "RDD is currently DISABLED globally.") || !strings.Contains(view, "Enable globally") || !strings.Contains(view, "Back") || strings.Contains(view, "Disable globally") {
+	if view := m.View(); m.Screen != ScreenReviewMode || !strings.Contains(view, "revision conflict") || !strings.Contains(view, "review is currently DISABLED globally.") || !strings.Contains(view, "Enable globally") || !strings.Contains(view, "Back") || strings.Contains(view, "Disable globally") {
 		t.Fatalf("mutation error was hidden or not retryable:\n%s", view)
 	}
 }

@@ -1,7 +1,7 @@
 package model
 
 // receiptDrivenDevelopmentAgents is the closed set of runtimes that receive
-// receipt-driven development (RDD): its orchestrator and routing instructions
+// receipt-driven review: its orchestrator and routing instructions
 // and its native review agents (review-* lenses, refuter, and validator). Every
 // other runtime receives Organic Driven Development only.
 //

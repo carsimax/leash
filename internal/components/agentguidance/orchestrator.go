@@ -50,7 +50,7 @@ var nonRDDReplacements = strings.NewReplacer(
 // development must never be handed a piece of the review lifecycle because an
 // asset gained wording the gate above does not know about yet.
 var nonRDDLeakMarkers = []string{
-	"RDD",
+	"review",
 	"receipt",
 	"Receipt",
 	"refuter",

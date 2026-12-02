@@ -17,7 +17,7 @@ Test-first development is the default when a relevant runnable deterministic tes
 
 ## Review is a separate choice
 
-Receipt-Driven Development (RDD) checks an exact change candidate when enabled. The user controls the switch with `lsh review mode status`, `lsh review mode enable`, and `lsh review mode disable`. Review risk, consent, and authority come from the native review contract, not task checkboxes or model guesses. Disabling RDD leaves ordinary checks and repository delivery policy intact; a review result does not authorize commit, push, or release. See [Review](review-integration.md).
+Receipt-Driven Development checks an exact change candidate when enabled. The user controls the switch with `lsh review mode status`, `lsh review mode enable`, and `lsh review mode disable`. Review risk, consent, and authority come from the native review contract, not task checkboxes or model guesses. Disabling review leaves ordinary checks and repository delivery policy intact; a review result does not authorize commit, push, or release. See [Review](review-integration.md).
 
 ## Delegation and skills
 

@@ -18,7 +18,7 @@ import (
 // mismatch into a truthful cause, and next_action branches between
 // wait-and-rederive and stop.
 
-// reviewTargetEvidenceRelaySetup prepares one RDD-enabled repository with a
+// reviewTargetEvidenceRelaySetup prepares one review-enabled repository with a
 // medium-risk candidate and returns the repo plus the relayed consent
 // question for its negotiated candidate.
 func reviewTargetEvidenceRelaySetup(t *testing.T) (string, ReviewIntegrationConsentResult) {

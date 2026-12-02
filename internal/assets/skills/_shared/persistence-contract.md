@@ -16,4 +16,4 @@ Skill paths are supplied in `## Skills to load before work`; workers read those 
 
 Engram upserts replace existing topic content. Read, merge and write the complete task document rather than replacing earlier completed work with one batch. Set `capture_prompt: false` for an automated task mirror when the tool supports it; normal human-directed saves use the memory provider's default behavior. Never claim a write succeeded without readback. After persisting, finish with a complete text handoff; a memory tool result is not a reply. A worker does not close the parent's session.
 
-Optional research findings stay in the conversation unless the user or authorized task contract requests persistence; disclose failed writes honestly. Native RDD review remains separate from task persistence, and delivery follows ordinary repository policy.
+Optional research findings stay in the conversation unless the user or authorized task contract requests persistence; disclose failed writes honestly. Native review remains separate from task persistence, and delivery follows ordinary repository policy.

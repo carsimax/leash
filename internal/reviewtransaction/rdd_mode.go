@@ -20,10 +20,10 @@ const (
 	// RDDModeStatusSchema identifies the observable projection of the kill
 	// switch. It reports both sources plus the effective mode; it is never an
 	// authorization and never carries a review outcome.
-	RDDModeStatusSchema = "lsh.rdd-mode-status/v1"
+	RDDModeStatusSchema = "lsh.review-mode-status/v1"
 
-	rddModeOverrideSchema   = "lsh.rdd-mode-override/v1"
-	rddModeDigestDomain     = "lsh.rdd-mode-override-digest/v1"
+	rddModeOverrideSchema   = "lsh.review-mode-override/v1"
+	rddModeDigestDomain     = "lsh.review-mode-override-digest/v1"
 	rddModeDirectory        = "rdd-mode"
 	rddModeLockName         = "LOCK"
 	rddModeGenerationPrefix = "gen-"
@@ -39,7 +39,7 @@ const (
 
 	// rddConsentSchema identifies the one-shot latch recording that the user has
 	// already been asked whether receipt-driven development may run.
-	rddConsentSchema = "lsh.rdd-consent-asked/v1"
+	rddConsentSchema = "lsh.review-consent-asked/v1"
 	// rddConsentName never matches the gen-%010d.json generation pattern, so the
 	// override head scan ignores it instead of mistaking it for a generation.
 	rddConsentName = "asked.json"
@@ -131,7 +131,7 @@ const (
 	// RDDDeliveryUnmanaged is delivery with the switch on but no receipt yet.
 	RDDDeliveryUnmanaged RDDDelivery = "unmanaged"
 	// RDDDeliveryCandidateDeclinedUnmanaged is delivery the operator explicitly
-	// chose to leave outside RDD for one exact candidate. It is not a receipt,
+	// chose to leave outside review for one exact candidate. It is not a receipt,
 	// approval, or global mode change.
 	RDDDeliveryCandidateDeclinedUnmanaged RDDDelivery = "candidate_declined/unmanaged"
 )

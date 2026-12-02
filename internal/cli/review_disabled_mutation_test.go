@@ -195,8 +195,8 @@ func TestDisabledReviewCaptureResultEmitsTheTypedFailure(t *testing.T) {
 	}
 	var failure ReviewIntegrationFailure
 	decodeStrictReviewJSON(t, output.Bytes(), &failure)
-	if failure.Code != "rdd_disabled" {
-		t.Fatalf("capture-result failure code = %q, want rdd_disabled\n%s", failure.Code, output.String())
+	if failure.Code != "review_disabled" {
+		t.Fatalf("capture-result failure code = %q, want review_disabled\n%s", failure.Code, output.String())
 	}
 	if failure.MutationOutcome != ReviewMutationNotStarted {
 		t.Fatalf("capture-result failure claimed mutation outcome %q", failure.MutationOutcome)
@@ -212,7 +212,7 @@ func TestDisabledReviewCaptureResultEmitsTheTypedFailure(t *testing.T) {
 // Issue #2981: a well-formed staged workspace-overlay STATUS with reviews off
 // failed in `pre_native` with a content-free envelope because the selector's
 // snapshot work ran before the kill switch was consulted. The plain STATUS
-// answers `stop rdd_disabled`; the overlay selector must answer the same.
+// answers `stop review_disabled`; the overlay selector must answer the same.
 func TestDisabledReviewOverlayStatusAnswersRddDisabled(t *testing.T) {
 	repo, _ := disabledReviewRepo(t, "review-disabled-overlay")
 
@@ -227,7 +227,7 @@ func TestDisabledReviewOverlayStatusAnswersRddDisabled(t *testing.T) {
 	var status ReviewTargetStatusResult
 	decodeStrictReviewJSON(t, output.Bytes(), &status)
 	if status.NextTransition == nil || status.NextTransition.Kind != reviewNextTransitionStop ||
-		status.NextTransition.ReasonCode != "rdd_disabled" {
-		t.Fatalf("staged overlay transition while disabled = %#v, want stop rdd_disabled", status.NextTransition)
+		status.NextTransition.ReasonCode != "review_disabled" {
+		t.Fatalf("staged overlay transition while disabled = %#v, want stop review_disabled", status.NextTransition)
 	}
 }

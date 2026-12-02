@@ -24,7 +24,7 @@ func TestVerifierReviewDueContract(t *testing.T) {
 			if !model.SupportsReceiptDrivenDevelopment(a.ID) {
 				for _, bad := range []string{"review_due", "lsh review mode", "Medium/high relays"} {
 					if strings.Contains(text, bad) {
-						t.Errorf("non-RDD guidance carries %q", bad)
+						t.Errorf("non-review guidance carries %q", bad)
 					}
 				}
 				return
@@ -39,7 +39,7 @@ func TestVerifierReviewDueContract(t *testing.T) {
 				"Medium/high relays the existing candidate consent only when `review_due` is true or the user explicitly asks",
 				"native review runs only on grant; a decline continues under ordinary policy",
 				"Follow native continuations and authority without bypassing gates",
-				"When RDD is disabled, do not start or prompt for RDD; ordinary checks remain",
+				"When review is disabled, do not start or prompt for review; ordinary checks remain",
 				"Candidate consent remains separate from the mode default",
 				"Never toggle the mode automatically",
 			} {

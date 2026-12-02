@@ -317,7 +317,7 @@ invents a metric is worse than one that admits a gap.
    during a receipt write, a case-insensitive or Unicode-normalizing volume,
    Windows antivirus holding a file mid-write, Windows long paths, and a system
    clock moving backwards all need a machine this harness cannot build. They
-   are flows 27 to 33 of `docs/testing/organic-rdd-testing-guide.md`. A flaky
+   are flows 27 to 33 of `docs/testing/organic-review-testing-guide.md`. A flaky
    journey inside a loop is worse than no journey, because it gets blamed on
    whatever changed last.
 
@@ -569,7 +569,7 @@ and every native authority state is reached through the measured binary.
 | `j51-unrelated-noop-authority-keeps-composed-delivery` | two approved delivered segments, recorded composed pre-PR span, unrelated clean approved no-op, identical composed span afterward | issue #2125 |
 
 `j44` proves the linked checkout/common-dir topology and remote baseline before
-review starts, then proves the staged delivery tree equals the corrected receipt
+Review starts, then proves the staged delivery tree equals the corrected receipt
 and `HEAD` is exactly one clean commit above upstream before pre-push runs.
 `j45` constructs the canonical incident and exact maintainer authorization only
 from negotiated status fields, then requires the global inventory to report the

@@ -208,7 +208,7 @@ func TestRenderRoutingContinuesAuthorizedWork(t *testing.T) {
 const nativeCheckingClosePointer = "Continuity and missing proof follow the ODD Close (step 7)."
 
 // TestInstalledNativeCheckingContinuesAuthorizedWork proves the S3 canon still
-// governs checking on every runtime, RDD or not: the Native Checking Contract
+// governs checking on every runtime, review or not: the Native Checking Contract
 // points at the ODD Close instead of restating it, and that Close, rendered for
 // the same runtime, states every continuity and missing-proof rule. Delivery of
 // both into the same installed guidance is pinned by

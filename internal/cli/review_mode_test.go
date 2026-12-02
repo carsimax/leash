@@ -969,7 +969,7 @@ func TestReviewModeCloneScopeEnableInheritsDefaultOnWhileGlobalUnset(t *testing.
 		switch key {
 		case "schema", "global", "clone_local", "effective", "source", "revision", "reach":
 		default:
-			t.Fatalf("status envelope grew a field %q; gentle-pi decodes lsh.rdd-mode-status/v1 as an exact object", key)
+			t.Fatalf("status envelope grew a field %q; gentle-pi decodes lsh.review-mode-status/v1 as an exact object", key)
 		}
 	}
 	if strings.Contains(output.String(), "--scope global") {

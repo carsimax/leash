@@ -18,7 +18,7 @@ import (
 // LargeChangeLines is a review-composition boundary, not a general tier input.
 // Volume deliberately no longer selects a review tier: a five-line
 // authorization edit outranks a five-thousand-line mechanical rename, so only
-// evidence escalates. The single exception is the RDD authority files, whose
+// evidence escalates. The single exception is the review authority files, whose
 // own changed lines reaching this boundary select focused 4R by size.
 const LargeChangeLines = 400
 const MaxCorrectionChangedLines = 200
@@ -1588,7 +1588,7 @@ func hotPathRiskSignals(logicalPath string) []RiskSignal {
 	return canonicalRiskSignals(signals)
 }
 
-// isLargeAuthorityChange counts only the authored lines changed inside the RDD
+// isLargeAuthorityChange counts only the authored lines changed inside the review
 // authority files, with the same exclusions CountChangedLines applies.
 func isLargeAuthorityChange(stats []DiffStat) bool {
 	lines := 0

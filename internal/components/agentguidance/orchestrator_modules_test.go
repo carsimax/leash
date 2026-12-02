@@ -193,7 +193,7 @@ func TestOrchestratorModuleCoreKeepsAuthorityAndSafety(t *testing.T) {
 }
 
 // Until a model is proved to read a module when its pointer fires, policy
-// that decides RDD/consent fallback, prelaunch verification and handoff,
+// that decides review/consent fallback, prelaunch verification and handoff,
 // mandatory delegation and incident handling must stay always loaded. The
 // canonical bodies are compared whole, so no part of them can move behind a
 // pointer; the clauses only prove that the derived bodies still carry them.
@@ -213,12 +213,12 @@ func TestOrchestratorModuleCoreKeepsCriticalPolicy(t *testing.T) {
 		name, body string
 		clauses    []string
 	}{
-		// pain-point-iteration S9 C1: the gate follows the same rule with RDD on
+		// pain-point-iteration S9 C1: the gate follows the same rule with review on
 		// or off, but no longer the native tier alone (only a named item adds a
 		// verifier), so its opening clause changed.
 		{"Delegated Verification Gate", sharedOrchestratorSection(shared, "Delegated Verification Gate (MANDATORY)"), []string{
-			"follows the same rule whether receipt-driven development (RDD) is on or off", "**Risk tier**",
-			"**RDD on**", "never replaces or skips the tier's verification", "**Verify handoff**", "The writer receives `## Verification`",
+			"follows the same rule whether receipt-driven review is on or off", "**Risk tier**",
+			"**Review on**", "never replaces or skips the tier's verification", "**Verify handoff**", "The writer receives `## Verification`",
 		}},
 		{"Simple Delegation", strings.TrimSpace(routing[start:end]), []string{
 			"The delegation trigger stays mandatory", "requires one read-only explorer", "parent-context backstop",

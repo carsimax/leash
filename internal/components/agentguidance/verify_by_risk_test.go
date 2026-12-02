@@ -8,7 +8,7 @@ import (
 )
 
 // TestRDDNeverReplacesTheRiskTierVerification is verify-always-rdd-high S1:
-// on every RDD runtime the installed guidance verifies a delegated writer's
+// on every review runtime the installed guidance verifies a delegated writer's
 // work by the same rule whether receipt-driven development is on or off. The
 // native review adds an outside view; it never makes the writer's report the
 // verification of record or turns the verifier on-demand. The wanted clauses
@@ -31,17 +31,17 @@ func TestRDDNeverReplacesTheRiskTierVerification(t *testing.T) {
 			}
 			prompt := deliveredGuidance(t, result.Files[0])
 			for _, want := range []string{
-				"follows the same rule whether receipt-driven development (RDD) is on or off",
+				"follows the same rule whether receipt-driven review is on or off",
 				"high through a named high-risk item: writer self-verification plus one independent verifier",
 				"never replaces or skips the tier's verification",
 			} {
 				if !strings.Contains(prompt, want) {
-					t.Errorf("RDD runtime prompt is missing %q", want)
+					t.Errorf("review runtime prompt is missing %q", want)
 				}
 			}
 			for _, banned := range []string{"verification of record", "stays on-demand only"} {
 				if strings.Contains(prompt, banned) {
-					t.Errorf("RDD runtime prompt still lets the native review replace verification (%q)", banned)
+					t.Errorf("review runtime prompt still lets the native review replace verification (%q)", banned)
 				}
 			}
 		})

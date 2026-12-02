@@ -24,7 +24,7 @@ func TestODDOnlyEmbeddedInventory(t *testing.T) {
 		name := entry.Name()
 		for _, part := range parts {
 			if strings.HasPrefix(part, "sdd-") || strings.HasPrefix(part, "gentle-sdd-") || part == "sdd" || part == "openspec-convention.md" {
-				// Existing orchestrators are mixed ODD/RDD assets; their
+				// Existing orchestrators are mixed ODD/review assets; their
 				// SDD content must be rewritten, not removed wholesale.
 				if name != "sdd-orchestrator.md" {
 					forbidden = append(forbidden, path)
@@ -45,7 +45,7 @@ func TestODDOnlyEmbeddedInventory(t *testing.T) {
 	}
 	for _, runtime := range []string{"claude"} {
 		if !orchestrators[runtime] {
-			t.Errorf("%s lost its ODD/RDD orchestrator asset", runtime)
+			t.Errorf("%s lost its ODD/review orchestrator asset", runtime)
 		}
 	}
 	if len(forbidden) != 0 {

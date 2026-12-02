@@ -174,7 +174,7 @@
       "/SANDBOX/demo",
       "--json"
     ],
-    "stdout": "{\n  \"schema\": \"lsh.review-mode/v1\",\n  \"operation\": \"disable\",\n  \"scope\": \"global\",\n  \"status\": {\n    \"schema\": \"lsh.rdd-mode-status/v1\",\n    \"global\": \"off\",\n    \"clone_local\": \"\",\n    \"effective\": \"off\",\n    \"source\": \"global\"\n  }\n}",
+    "stdout": "{\n  \"schema\": \"lsh.review-mode/v1\",\n  \"operation\": \"disable\",\n  \"scope\": \"global\",\n  \"status\": {\n    \"schema\": \"lsh.review-mode-status/v1\",\n    \"global\": \"off\",\n    \"clone_local\": \"\",\n    \"effective\": \"off\",\n    \"source\": \"global\"\n  }\n}",
     "stderr": "",
     "exit_code": 0,
     "stdout_captured": true,

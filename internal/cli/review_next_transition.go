@@ -206,7 +206,7 @@ func resolveReviewNextTransition(status ReviewTargetStatusResult, selectedLenses
 		switch status.Applicability {
 		case reviewtransaction.TargetApplicabilityUnrelated:
 			if input.RDDModeResolved && !input.RDDMode.Enabled() {
-				return reviewStopTransition("rdd_disabled")
+				return reviewStopTransition("review_disabled")
 			}
 			if status.Action == reviewtransaction.TargetStatusActionStop && status.Replayability == reviewtransaction.ReplayabilityNotReplayable {
 				if status.passiveDeltaAfterAcknowledgement {

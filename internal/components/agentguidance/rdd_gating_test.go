@@ -9,16 +9,16 @@ import (
 )
 
 // rddOnlyHeadings are the sections receipt-driven development owns. They reach
-// the prompt of an RDD runtime exactly once and never any other runtime.
+// the prompt of a review runtime exactly once and never any other runtime.
 var rddOnlyHeadings = []string{
 	"lsh Provider Defect Handoff",
 	"Native Compact Review Orchestration",
 	"Receipt-driven development is user-owned",
 }
 
-// rddVocabulary is every phrase that would hand a non-RDD runtime a piece of
+// rddVocabulary is every phrase that would hand a non-review runtime a piece of
 // the review lifecycle: its commands, consent envelope, receipts, lenses, the
-// refuter, or an RDD on/off branch. Matching is case-insensitive, except for
+// refuter, or a review on/off branch. Matching is case-insensitive, except for
 // the acronyms, which are matched exactly so ordinary words never collide.
 var rddVocabulary = []string{
 	"Native Compact Review Orchestration",
@@ -37,26 +37,26 @@ var rddVocabulary = []string{
 	"native review",
 }
 
-var rddAcronyms = []string{"RDD", "RAR"}
+var rddAcronyms = []string{"review", "RAR"}
 
-// assertNoRDDContent fails for every RDD phrase content carries.
+// assertNoRDDContent fails for every review phrase content carries.
 func assertNoRDDContent(t *testing.T, content string) {
 	t.Helper()
 
 	lower := strings.ToLower(content)
 	for _, forbidden := range rddVocabulary {
 		if strings.Contains(lower, strings.ToLower(forbidden)) {
-			t.Errorf("non-RDD runtime carries RDD content %q", forbidden)
+			t.Errorf("non-review runtime carries review content %q", forbidden)
 		}
 	}
 	for _, forbidden := range rddAcronyms {
 		if strings.Contains(content, forbidden) {
-			t.Errorf("non-RDD runtime carries RDD content %q", forbidden)
+			t.Errorf("non-review runtime carries review content %q", forbidden)
 		}
 	}
 }
 
-// oddContractClauses are ODD instructions every runtime keeps, RDD or not.
+// oddContractClauses are ODD instructions every runtime keeps, review or not.
 var oddContractClauses = []string{
 	"### ODD protocol (MANDATORY, in this order, on every request)",
 	"Use at most one scoped independent read-only assumption challenge for a high-consequence unproven premise",
@@ -106,17 +106,17 @@ func TestInstalledPromptCarriesRDDOnlyOnRDDRuntimes(t *testing.T) {
 			if model.SupportsReceiptDrivenDevelopment(agent) {
 				for _, heading := range rddOnlyHeadings {
 					if got := headingCount(prompt, heading); got != 1 {
-						t.Errorf("RDD heading %q appears %d times, want 1", heading, got)
+						t.Errorf("review heading %q appears %d times, want 1", heading, got)
 					}
 				}
 				for _, want := range []string{
-					"The native RDD refuter owns native review claims; never duplicate or bypass it.",
+					"The native review refuter owns native review claims; never duplicate or bypass it.",
 					"lsh review mode enable|disable|status",
 					"lsh review assess --cwd <repo> --agent " + string(agent) + " --json",
-					"**RDD on**",
+					"**Review on**",
 				} {
 					if !strings.Contains(prompt, want) {
-						t.Errorf("RDD runtime prompt is missing %q", want)
+						t.Errorf("review runtime prompt is missing %q", want)
 					}
 				}
 				return
@@ -151,7 +151,7 @@ func TestRenderRoutingGatesRDDByRuntime(t *testing.T) {
 
 			hasRDD := strings.Contains(rendered, "Receipt-driven development is user-owned")
 			if want := model.SupportsReceiptDrivenDevelopment(agent.ID); hasRDD != want {
-				t.Fatalf("routing carries the RDD switch = %v, want %v", hasRDD, want)
+				t.Fatalf("routing carries the review switch = %v, want %v", hasRDD, want)
 			}
 			if model.SupportsReceiptDrivenDevelopment(agent.ID) {
 				return

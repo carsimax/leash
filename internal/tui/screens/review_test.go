@@ -71,9 +71,9 @@ func TestRenderReviewOmitsLegacyStrictTDDChoice(t *testing.T) {
 }
 
 func TestRenderReviewShowsDeferredInstallReviewMode(t *testing.T) {
-	out := RenderReview(planner.ReviewPayload{}, 0, "RDD ON (global setting after successful installation)")
-	if !strings.Contains(out, "Receipt-Driven Development") || !strings.Contains(out, "RDD ON") {
-		t.Fatalf("review summary omitted selected RDD mode:\n%s", out)
+	out := RenderReview(planner.ReviewPayload{}, 0, "review ON (global setting after successful installation)")
+	if !strings.Contains(out, "Receipt-Driven Development") || !strings.Contains(out, "review ON") {
+		t.Fatalf("review summary omitted selected review mode:\n%s", out)
 	}
 }
 

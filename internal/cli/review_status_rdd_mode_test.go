@@ -67,12 +67,12 @@ func TestNegotiatedStatusMatchesReviewStartRDDMode(t *testing.T) {
 				if allowed.Action != "stop" || allowed.ReasonCode != "forbidden_rdd_disabled" {
 					t.Fatalf("disabled eligibility = %#v", status.Eligibility)
 				}
-				if status.NextTransition.Kind != reviewNextTransitionStop || status.NextTransition.ReasonCode != "rdd_disabled" {
+				if status.NextTransition.Kind != reviewNextTransitionStop || status.NextTransition.ReasonCode != "review_disabled" {
 					t.Fatalf("disabled transition = %#v", status.NextTransition)
 				}
 			}
 			// A successful negotiated STATUS is byte-silent on stderr in
-			// every mode: the rdd_disabled continuation is not narrated, the
+			// every mode: the review_disabled continuation is not narrated, the
 			// reason code stays structural in next_transition.reason_code.
 			if got := stderr(); got != "" {
 				t.Fatalf("negotiated STATUS wrote stderr, want zero bytes:\n%q", got)
@@ -134,13 +134,13 @@ func TestNegotiatedStatusKeepsRDDDisabledStopWhenUntrackedSelectionIsNeeded(t *t
 	if allowed := status.Eligibility.AllowedActions[0]; allowed.Action != "stop" || allowed.ReasonCode != "forbidden_rdd_disabled" {
 		t.Fatalf("disabled eligibility = %#v", status.Eligibility)
 	}
-	if status.NextTransition.Kind != reviewNextTransitionStop || status.NextTransition.ReasonCode != "rdd_disabled" || status.NextTransition.Collect != nil {
+	if status.NextTransition.Kind != reviewNextTransitionStop || status.NextTransition.ReasonCode != "review_disabled" || status.NextTransition.Collect != nil {
 		t.Fatalf("disabled transition was replaced by untracked collection: %#v", status.NextTransition)
 	}
 }
 
 // TestDisabledStatusStaysSilentForEveryCWDSpelling replaces the old
-// narration-canonicalization test: the rdd_disabled continuation is no longer
+// narration-canonicalization test: the review_disabled continuation is no longer
 // narrated at all, because a successful negotiated STATUS must write zero
 // bytes to stderr regardless of how the caller spelled --cwd.
 func TestDisabledStatusStaysSilentForEveryCWDSpelling(t *testing.T) {
@@ -164,7 +164,7 @@ func TestDisabledStatusStaysSilentForEveryCWDSpelling(t *testing.T) {
 			if err := json.Unmarshal(output.Bytes(), &status); err != nil {
 				t.Fatalf("decode STATUS: %v\n%s", err, output.String())
 			}
-			if status.NextTransition == nil || status.NextTransition.ReasonCode != "rdd_disabled" {
+			if status.NextTransition == nil || status.NextTransition.ReasonCode != "review_disabled" {
 				t.Fatalf("disabled transition = %#v", status.NextTransition)
 			}
 			if got := stderr(); got != "" {

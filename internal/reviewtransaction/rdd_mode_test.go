@@ -216,7 +216,7 @@ func TestDisabledRDDRejectsStartsAndLeavesCurrentOpenAuthorityIntact(t *testing.
 	}
 }
 
-// Re-enabling must leave a recovery path. RDD is post-candidate by design: the
+// Re-enabling must leave a recovery path. Review is post-candidate by design: the
 // review freezes a snapshot now and reviews those exact bytes, so when the work
 // was authored is irrelevant. Stranding work authored during a disabled window
 // would force the user to discard and redo it, which is not a safety property.

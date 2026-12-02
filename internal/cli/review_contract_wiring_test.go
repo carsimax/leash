@@ -38,7 +38,7 @@ func TestRoutingGuidanceOptionsAlwaysWireReviewContract(t *testing.T) {
 }
 
 // Not parallel: it swaps the installer's review contract source. Without a
-// source the orchestrator cannot render for an RDD runtime, so the routing step
+// source the orchestrator cannot render for a review runtime, so the routing step
 // fails with an error naming the agent, and the install rolls the prompt back.
 func TestInstallWithoutReviewContractSourceFailsAndKeepsPromptUnchanged(t *testing.T) {
 	home := installTestHome(t)

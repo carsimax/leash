@@ -42,7 +42,7 @@ func TestClaudePickerPreservesLegacyAssignmentsWithoutShowingRows(t *testing.T) 
 func TestClaudePickerOffersOnlyActiveRoles(t *testing.T) {
 	picker := NewClaudeModelPickerStateFromPhaseAssignments(nil)
 	rows := RenderClaudeModelPicker(picker, 0)
-	for _, role := range []string{"ODD Explorer", "ODD Worker", "ODD Verify", "RDD Risk", "RDD Validator"} {
+	for _, role := range []string{"ODD Explorer", "ODD Worker", "ODD Verify", "review Risk", "review Validator"} {
 		if !strings.Contains(rows, role) {
 			t.Errorf("missing active role %q: %s", role, rows)
 		}

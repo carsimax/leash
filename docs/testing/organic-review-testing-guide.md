@@ -1,4 +1,4 @@
-# 🧪 How to test — Organic RDD (prerelease 2.2.0-rc.1)
+# 🧪 How to test — Organic review (prerelease 2.2.0-rc.1)
 
 > [!IMPORTANT]
 > **Current closure and delivery semantics.** A zero-lens START, or the final admitted lens, refuter, or validation capture, closes and burns a review. Delivery always follows ordinary repository policy; review closure is informational.
@@ -274,7 +274,7 @@ If `hdiutil` rejects the filesystem name, `hdiutil create -help` lists the ones 
 
 @edwinsaavedran reported that concurrent first use of the former SDD runtime store leaked a raw `ENOENT` to losing writers instead of a typed conflict. It was fail-closed and no ledger was corrupted, but a controller could not classify or retry an untyped errno. The published Refresh 5 asset (`2551c0a5`) failed 181/200 attempts; the branch after `0bcff694` passed 200/200. The original failure produced no Go data-race report: it was a filesystem race.
 
-The `internal/sddstatus` package and its test oracle are retired on the ODD-only branch. **Do not run Flow 22 against current branch source or treat it as a current regression check.** The other review-store and RDD flows in this guide remain separate; this historical result does not replace their validation.
+The `internal/sddstatus` package and its test oracle are retired on the ODD-only branch. **Do not run Flow 22 against current branch source or treat it as a current regression check.** The other review-store and review flows in this guide remain separate; this historical result does not replace their validation.
 
 ### Flow 23: Managed profiles (#1781)
 

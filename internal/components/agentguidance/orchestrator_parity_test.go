@@ -16,13 +16,13 @@ import (
 // pins its absence.
 //
 // The list carries ODD and orchestration sections only: receipt-driven
-// development applies to a subset of runtimes, so RDD sections (Provider Defect
+// development applies to a subset of runtimes, so review sections (Provider Defect
 // Handoff, the user-owned switch, and the review lifecycle) are asserted where
-// RDD ships (rdd_gating_test.go), not here.
+// review ships (rdd_gating_test.go), not here.
 //
 // Deliberately absent: Organic feature continuity and the memory lifecycle
 // rule (owned by the routing block's ODD protocol and the Engram protocol),
-// lsh RDD ownership (RDD-specific), Judgment Day dispatch (owned by the
+// lsh review ownership (review-specific), Judgment Day dispatch (owned by the
 // lsh-judgment skill), and every Pi-only binding (phase signaling, subagent
 // model routing, background policy, and runtime overlays).
 var gentleShellParityHeadings = []string{
@@ -307,12 +307,12 @@ func TestInstalledOrchestratorDelegatesForReason(t *testing.T) {
 				"The writer adds the probes as regression tests; the parent commits them when authorized.",
 			}
 			if model.SupportsReceiptDrivenDevelopment(agent) {
-				// Native RDD review allows exactly one correction attempt
+				// Native review allows exactly one correction attempt
 				// (reviewtransaction.MaxCompactCorrectionAttempts); the
 				// same-blocker second correction applies to the verifier only.
 				required = append(required, "One immutable candidate permits at most one scoped correction; there is no loop-until-clean behavior.")
 				if strings.Contains(prompt, "One immutable candidate permits at most one scoped correction, and a second") {
-					t.Errorf("installed orchestrator for %q grants native RDD review a second correction", agent)
+					t.Errorf("installed orchestrator for %q grants native review a second correction", agent)
 				}
 			} else {
 				// The checking contract points at the gate's bound instead of
