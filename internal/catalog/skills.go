@@ -35,6 +35,7 @@ var mvpSkills = []Skill{
 	{ID: model.SkillCognitiveDoc, Name: "cognitive-doc-design", Category: "workflow", Priority: "p0"},
 	{ID: model.SkillWorkUnitCommits, Name: "work-unit-commits", Category: "workflow", Priority: "p0"},
 	{ID: model.SkillRDDDefectWorkflow, Name: "lsh-review-defect-workflow", Category: "workflow", Priority: "p0"},
+	{ID: model.SkillTUIDesign, Name: "tui-design", Category: "workflow", Priority: "p0"},
 }
 
 func MVPSkills() []Skill {

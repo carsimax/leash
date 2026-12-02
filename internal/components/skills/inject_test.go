@@ -68,6 +68,21 @@ func TestInjectCopiesNonSDDSkillReferences(t *testing.T) {
 	}
 }
 
+func TestInjectWritesTUIDesignWithReferences(t *testing.T) {
+	home := t.TempDir()
+
+	if _, err := Inject(home, claudeAdapter(), []model.SkillID{model.SkillTUIDesign}); err != nil {
+		t.Fatalf("Inject() error = %v", err)
+	}
+
+	dir := filepath.Join(home, ".claude", "skills", "tui-design")
+	assertNonEmptyFile(t, filepath.Join(dir, "SKILL.md"))
+	assertNonEmptyFile(t, filepath.Join(dir, "NOTICE.md"))
+	for _, ref := range []string{"commands", "critique", "design-doc", "terminal-craft", "visual-loop"} {
+		assertNonEmptyFile(t, filepath.Join(dir, "references", ref+".md"))
+	}
+}
+
 func TestInjectSkipsSddSkills(t *testing.T) {
 	home := t.TempDir()
 

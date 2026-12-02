@@ -1,6 +1,6 @@
 ---
 name: skill-creator
-description: "Trigger: new skills, agent instructions, documenting AI usage patterns. Create LLM-first skills with valid frontmatter."
+description: "Trigger: skill creation, create skill, new skill, agent instructions, AI usage patterns. Create LLM-first skills with valid frontmatter."
 license: Apache-2.0
 metadata:
   author: gentleman-programming
@@ -14,8 +14,9 @@ Create a skill when:
 - Project-specific conventions differ from generic best practices
 - Complex workflows need step-by-step instructions
 - Decision trees help AI choose the right approach
+- Examples, templates, or references would make future execution more reliable
 
-Do not create a skill when the pattern is trivial, one-off, or better served by normal documentation.
+Do not create a skill for a one-off task, generic documentation, trivial patterns, or rules that belong in code or tests. If an existing skill covers the need, update it instead.
 
 ## Hard Rules
 
@@ -26,6 +27,7 @@ Do not create a skill when the pattern is trivial, one-off, or better served by 
 - Do not add a `Keywords` section; preserve essential trigger words in `description`.
 - References must point to local files.
 - Keep the skill body concise: target 180–450 tokens, recommended max 700, hard max 1000.
+- Use imperative instructions and concrete gates; avoid tutorials and background prose.
 
 ## Decision Gates
 
@@ -35,6 +37,7 @@ Do not create a skill when the pattern is trivial, one-off, or better served by 
 | Conceptual detail, edge cases, existing docs | Put local links in `references/` |
 | Long explanation in `SKILL.md` | Move it to a supporting file |
 | Multiple meaningful paths | Add a compact decision table |
+| Skill affects delegation discovery | Put trigger words in `description` |
 
 ## Execution Steps
 
@@ -65,7 +68,7 @@ metadata:
 ---
 ```
 6. Write sections in this order: Activation Contract, Hard Rules, Decision Gates, Execution Steps, Output Contract, References.
-7. Register the skill in `AGENTS.md` when it is a project skill.
+7. Register the skill in `AGENTS.md` when it is a project skill, then refresh the skill registry (`skill-registry`) so triggers are indexed.
 
 ## Inline Fallback Rules
 

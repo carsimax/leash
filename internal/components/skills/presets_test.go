@@ -85,6 +85,7 @@ func TestAllSkillIDsIncludesEveryKnownSkill(t *testing.T) {
 		model.SkillImprover,
 		model.SkillGoTesting,
 		model.SkillLshBench,
+		model.SkillTUIDesign,
 	}
 
 	skillSet := make(map[model.SkillID]struct{}, len(all))

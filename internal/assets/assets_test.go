@@ -691,8 +691,8 @@ func TestEmbeddedAssetCount(t *testing.T) {
 
 	// Only retained skills with embedded files count; deleted SDD directories
 	// contain no embedded assets.
-	if skillDirs != 11 {
-		t.Fatalf("expected 11 retained skill directories, got %d", skillDirs)
+	if skillDirs != 12 {
+		t.Fatalf("expected 12 retained skill directories, got %d", skillDirs)
 	}
 
 	// Verify each skill directory has a SKILL.md.

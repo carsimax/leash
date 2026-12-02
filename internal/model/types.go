@@ -72,6 +72,7 @@ const (
 	SkillWorkUnitCommits   SkillID = "work-unit-commits"
 	SkillRDDDefectWorkflow SkillID = "lsh-review-defect-workflow"
 	SkillLshBench          SkillID = "lsh-bench"
+	SkillTUIDesign         SkillID = "tui-design"
 )
 
 // PersonaID names the managed persona. Neutral is the only one installed;

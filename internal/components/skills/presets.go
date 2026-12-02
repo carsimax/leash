@@ -23,6 +23,7 @@ var selectableFoundationSkills = []model.SkillID{
 	model.SkillSkillRegistry,
 	model.SkillChainedPR,
 	model.SkillCognitiveDoc,
+	model.SkillTUIDesign,
 	model.SkillWorkUnitCommits,
 	model.SkillRDDDefectWorkflow,
 }
