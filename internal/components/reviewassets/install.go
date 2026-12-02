@@ -183,7 +183,8 @@ func renderNativeAgent(adapter agents.Adapter, name string, opts InstallOptions)
 	if strings.HasPrefix(name, "jd-judge-") {
 		content = replaceJudgmentSection(content, JudgmentDayReviewerContract())
 	}
-	phase := strings.TrimSuffix(name, ".md")
+	// The picker stores review roles under short keys: review-risk.md reads "risk" (upstream #5358).
+	phase := strings.TrimPrefix(strings.TrimSuffix(name, ".md"), "review-")
 	if cmr, ok := adapter.(claudeModelResolver); ok {
 		assignment := model.ResolveClaudeAssignment(opts.ClaudeModelAssignments, opts.ClaudePhaseAssignments, phase)
 		content = strings.ReplaceAll(content, "{{CLAUDE_MODEL}}", cmr.ClaudeModelID(assignment.Model))

@@ -12,9 +12,9 @@ Objective: remove Claude model presets (the per-role picker becomes the only pat
 
 ## Tasks
 
-- T0 — S0 — inline — pending
-- T1 — S1, S2 — inline — pending
-- T2 — S3, S4 — inline — pending
+- T0 — S0 — inline — done (commit `45b4cef2` fix(models): offer effort levels for Claude Haiku)
+- T1 — S1, S2 — inline — done (commit feat(models)!: replace Claude model presets with per-role defaults)
+- T2 — S3, S4 — inline — done (commit fix(models): apply picked Claude review roles everywhere)
 
 ## Log
 
@@ -24,3 +24,7 @@ Objective: remove Claude model presets (the per-role picker becomes the only pat
 - L4 (user): "y agrega lo necesario apra que cada agente y/o componente cumpla ocn la tabla propuesta"
 - L5 (user, 2026-12-02): "Ok bmoas con ese plan entonces" → steps 0-5 approved; optional omitClaudeMd/maxTurns/Explore override not included.
 - L6 (evidence): upstream already merged into fork: #6194, #5360. #5358/#6085 open with no fix PR; #5653 closed not-planned.
+- L7 (evidence T0): RED `ClaudeEffortsForModel("haiku") len = 1, want 6`; GREEN after unifying the effort list.
+- L8 (evidence T1): `TestClaudeDefaultAssignmentsMatchRoleTable` RED (undefined) then GREEN. Picker tests were rewritten after the implementation (not observed RED). Behavior change: built-in defaults now cover every role, so General delegation and legacy `default` only fill roles outside the table; the orchestrator key is no longer seeded. Dead `NewClaudeModelPickerState` and `renderRadio` removed (deadcode ratchet).
+- L9 (evidence T2): RED `review-risk.md missing "model: haiku"` (#5358) and in-process reviewer `targeted-validator = {}` (#6085); GREEN after `TrimPrefix(..., "review-")` and `savedClaudeReviewAssignment` -> `ResolveClaudeAssignment`. App tests that relied on the long `review-risk` key (the #5358 workaround) now use the picker key `risk`. Smoke: sync with no state renders the user table; with `risk: haiku/high`, `refuter: sonnet/low` the files carry them. Full suite, vet, deadcode, bench green.
+- L10 (risk): item 3 (installed defaults and resolution semantics change; persisted format unchanged).

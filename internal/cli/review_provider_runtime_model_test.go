@@ -48,7 +48,7 @@ func TestClaudeReviewAdapterUsesSavedModelForEachNativeRole(t *testing.T) {
 	}
 }
 
-func TestClaudeReviewAdapterMissingAndInvalidAssignmentsUseNativeDefault(t *testing.T) {
+func TestClaudeReviewAdapterMissingAndInvalidAssignmentsUseRoleDefault(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -66,8 +66,8 @@ func TestClaudeReviewAdapterMissingAndInvalidAssignmentsUseNativeDefault(t *test
 			t.Fatal(err)
 		}
 		claude := adapter.(*reviewerprovider.ClaudeAdapter)
-		if claude.Model != "" || claude.Effort != model.ClaudeEffortDefault {
-			t.Errorf("invalid or absent assignment selected model=%q effort=%q", claude.Model, claude.Effort)
+		if claude.Model != model.ClaudeModelOpus || claude.Effort != model.ClaudeEffortMedium {
+			t.Errorf("invalid or absent assignment selected model=%q effort=%q, want the risk default opus/medium", claude.Model, claude.Effort)
 		}
 	}
 	if err := state.Write(home, state.InstallState{ClaudeModelAssignments: map[string]string{"refuter": "sonnet"}}); err != nil {
@@ -111,7 +111,39 @@ func TestClaudeReviewAdapterMissingAndInvalidAssignmentsUseNativeDefault(t *test
 	if err := os.WriteFile(state.Path(home), []byte("invalid JSON"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := savedClaudeReviewAssignment("refuter"); got != (model.ClaudePhaseAssignment{}) {
-		t.Fatalf("invalid persisted state selected %+v", got)
+	if got := savedClaudeReviewAssignment("refuter"); got != (model.ClaudePhaseAssignment{Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortMedium}) {
+		t.Fatalf("invalid persisted state selected %+v, want the refuter default", got)
+	}
+}
+
+// A validator or refuter with no saved key must not run on the CLI account
+// default (upstream #6085): it gets the built-in role default.
+func TestClaudeReviewAdapterUnsavedRolesUseRoleDefaults(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if err := state.Write(home, state.InstallState{ClaudePhaseAssignments: map[string]state.ClaudePhaseAssignmentState{"risk": {Model: "sonnet"}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		role, lens string
+		want       model.ClaudePhaseAssignment
+	}{
+		{reviewProviderRoleTargetedValidator, "", model.ClaudePhaseAssignment{Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortMedium}},
+		{reviewProviderRoleRefuter, "", model.ClaudePhaseAssignment{Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortMedium}},
+		{reviewProviderRoleLens, "review-readability", model.ClaudePhaseAssignment{Model: model.ClaudeModelSonnet, Effort: model.ClaudeEffortMedium}},
+	} {
+		args := []string{}
+		if tc.lens != "" {
+			args = append(args, tc.lens)
+		}
+		adapter, err := reviewProviderAdapter(tc.role, model.AgentClaudeCode, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		claude := adapter.(*reviewerprovider.ClaudeAdapter)
+		if got := (model.ClaudePhaseAssignment{Model: claude.Model, Effort: claude.Effort}); got != tc.want {
+			t.Errorf("%s %s = %+v, want %+v", tc.role, tc.lens, got, tc.want)
+		}
 	}
 }

@@ -54,35 +54,27 @@ func reviewProviderAdapter(role string, agent model.AgentID, lens ...string) (re
 	return adapter, nil
 }
 
-// savedClaudeReviewAssignment never replaces the native transport's defaults
-// for missing or malformed assignments. A valid phase assignment takes priority
-// over the legacy model-only representation, which inherits default effort.
+// savedClaudeReviewAssignment resolves a review role exactly as the installed
+// review agents do: a valid phase assignment, then the legacy model-only value
+// (default effort), then the built-in role default. An unreadable state uses
+// the role default, so a reviewer never runs without --model (upstream #6085).
 func savedClaudeReviewAssignment(role string) model.ClaudePhaseAssignment {
 	if role == "" {
 		return model.ClaudePhaseAssignment{}
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return model.ClaudePhaseAssignment{}
+	var installed state.InstallState
+	if home, err := os.UserHomeDir(); err == nil {
+		installed, _ = state.Read(home)
 	}
-	installed, err := state.Read(home)
-	if err != nil {
-		return model.ClaudePhaseAssignment{}
+	legacy := make(map[string]model.ClaudeModelAlias, len(installed.ClaudeModelAssignments))
+	for key, alias := range installed.ClaudeModelAssignments {
+		legacy[key] = model.ClaudeModelAlias(alias)
 	}
-	if assignment, ok := installed.ClaudePhaseAssignments[role]; ok {
-		configured := model.ClaudePhaseAssignment{
-			Model:  model.ClaudeModelAlias(assignment.Model),
-			Effort: model.ClaudeEffort(assignment.Effort),
-		}
-		if configured.Valid() {
-			return configured
-		}
+	phases := make(map[string]model.ClaudePhaseAssignment, len(installed.ClaudePhaseAssignments))
+	for key, assignment := range installed.ClaudePhaseAssignments {
+		phases[key] = model.ClaudePhaseAssignment{Model: model.ClaudeModelAlias(assignment.Model), Effort: model.ClaudeEffort(assignment.Effort)}
 	}
-	alias := model.ClaudeModelAlias(installed.ClaudeModelAssignments[role])
-	if alias.Valid() {
-		return model.ClaudePhaseAssignment{Model: alias}
-	}
-	return model.ClaudePhaseAssignment{}
+	return model.ResolveClaudeAssignment(legacy, phases, role)
 }
 
 var reviewProviderAdapterFor = func(contract reviewerprovider.Contract, agent model.AgentID) (reviewerprovider.Adapter, error) {

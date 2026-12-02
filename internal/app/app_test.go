@@ -764,9 +764,9 @@ func TestTuiSyncClaudeModelConfigWritesSelectedAssignments(t *testing.T) {
 	}
 
 	assignments := map[string]model.ClaudeModelAlias{
-		"review-risk": model.ClaudeModelHaiku,
-		"jd-judge-a":  model.ClaudeModelHaiku,
-		"default":     model.ClaudeModelHaiku,
+		"risk":       model.ClaudeModelHaiku,
+		"jd-judge-a": model.ClaudeModelHaiku,
+		"default":    model.ClaudeModelHaiku,
 	}
 
 	changed, err := tuiSync(home)(&model.SyncOverrides{
@@ -833,7 +833,7 @@ func TestTuiSyncModelConfigPropagatesAssignmentWriteFailure(t *testing.T) {
 	_, err := tuiSync(home)(&model.SyncOverrides{
 		TargetAgents: []model.AgentID{model.AgentClaudeCode},
 		ClaudeModelAssignments: map[string]model.ClaudeModelAlias{
-			"review-risk": model.ClaudeModelSonnet,
+			"risk": model.ClaudeModelSonnet,
 		},
 	})
 	if err == nil {
@@ -856,11 +856,11 @@ func TestTuiSyncClaudePhaseAssignmentsPersistAndGenerateEffort(t *testing.T) {
 	}
 
 	phaseAssignments := model.ClaudePhaseAssignmentsFromLegacy(map[string]model.ClaudeModelAlias{
-		"review-risk": model.ClaudeModelSonnet,
-		"jd-judge-a":  model.ClaudeModelSonnet,
-		"default":     model.ClaudeModelSonnet,
+		"risk":       model.ClaudeModelSonnet,
+		"jd-judge-a": model.ClaudeModelSonnet,
+		"default":    model.ClaudeModelSonnet,
 	})
-	phaseAssignments["review-risk"] = model.ClaudePhaseAssignment{
+	phaseAssignments["risk"] = model.ClaudePhaseAssignment{
 		Model:  model.ClaudeModelSonnet,
 		Effort: model.ClaudeEffortMax,
 	}
@@ -880,9 +880,9 @@ func TestTuiSyncClaudePhaseAssignmentsPersistAndGenerateEffort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("state.Read: %v", err)
 	}
-	reviewState, ok := persisted.ClaudePhaseAssignments["review-risk"]
+	reviewState, ok := persisted.ClaudePhaseAssignments["risk"]
 	if !ok {
-		t.Fatalf("persisted state missing claude_phase_assignments.review-risk: %#v", persisted.ClaudePhaseAssignments)
+		t.Fatalf("persisted state missing claude_phase_assignments.risk: %#v", persisted.ClaudePhaseAssignments)
 	}
 	if reviewState.Model != string(model.ClaudeModelSonnet) || reviewState.Effort != string(model.ClaudeEffortMax) {
 		t.Fatalf("persisted review-risk = %#v, want sonnet/max", reviewState)
