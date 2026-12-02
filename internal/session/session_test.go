@@ -171,3 +171,31 @@ func TestEndRemovesScratchAndLedger(t *testing.T) {
 	}
 	End(f.env, "never-started") // no ledger: no panic, no effect
 }
+
+// A ledger may name its own temp root; only the current temp root is trusted.
+func TestSweepAndEndRefuseForeignTempRoot(t *testing.T) {
+	f := newFixture(t)
+	foreign, _ := filepath.EvalSymlinks(t.TempDir())
+	victims := map[string]string{}
+	for _, id := range []string{"forged", "self"} {
+		dir := filepath.Join(foreign, "lsh"+map[string]string{"forged": "VICTIM", "self": "SELFXX"}[id])
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.WriteFile(filepath.Join(dir, "keep"), []byte("x"), 0o600)
+		l := Ledger{SessionID: id, Pid: 999999, StartToken: "gone", TempRoot: foreign, ScratchDir: dir}
+		if err := writeLedgerFile(f.ledgerPath(id), l); err != nil {
+			t.Fatal(err)
+		}
+		old := time.Now().Add(-3 * time.Hour)
+		_ = os.Chtimes(f.ledgerPath(id), old, old)
+		victims[id] = dir
+	}
+	Start(f.env, "new")
+	End(f.env, "self")
+	for id, dir := range victims {
+		if _, err := os.Stat(filepath.Join(dir, "keep")); err != nil {
+			t.Fatalf("%s: scratch under a foreign temp root removed: %v", id, err)
+		}
+	}
+}

@@ -109,12 +109,14 @@ func (e Env) live(l Ledger) bool {
 }
 
 // refusal says why a ledger's scratch is not ours to remove; "absent" when gone, "" when removable.
-func refusal(l Ledger) string {
+// The ledger is user-writable, so its recorded temp root must also be the current one.
+func (e Env) refusal(l Ledger) string {
 	dir, root := l.ScratchDir, l.TempRoot
 	if dir == "" || !filepath.IsAbs(dir) || !scratchName.MatchString(filepath.Base(dir)) {
 		return "name"
 	}
-	if root == "" || !filepath.IsAbs(root) || filepath.Dir(dir) != root {
+	current, err := filepath.EvalSymlinks(e.TempDir)
+	if err != nil || root == "" || root != current || filepath.Dir(dir) != root {
 		return "root"
 	}
 	st, err := os.Lstat(dir)
@@ -134,8 +136,8 @@ func refusal(l Ledger) string {
 }
 
 // removeScratch removes the scratch only when no refusal applies.
-func removeScratch(l Ledger) {
-	if refusal(l) == "" {
+func (e Env) removeScratch(l Ledger) {
+	if e.refusal(l) == "" {
 		_ = os.RemoveAll(l.ScratchDir)
 	}
 }
@@ -187,11 +189,11 @@ func Start(e Env, id string) string {
 	}
 	prev, hadPrev := readLedger(e.ledgerPath(id))
 	dir := ""
-	if hadPrev && e.live(prev) && refusal(prev) == "" {
+	if hadPrev && e.live(prev) && e.refusal(prev) == "" {
 		dir = prev.ScratchDir
 	} else {
 		if hadPrev {
-			removeScratch(prev)
+			e.removeScratch(prev)
 		}
 		root, err := filepath.EvalSymlinks(e.TempDir)
 		if err != nil {
@@ -242,7 +244,7 @@ func (e Env) sweep(self string) {
 		if !ok || err != nil || e.live(l) || e.Now().Sub(st.ModTime()) < grace {
 			continue
 		}
-		removeScratch(l)
+		e.removeScratch(l)
 		_ = os.Remove(path)
 	}
 }
@@ -253,7 +255,7 @@ func End(e Env, id string) {
 		return
 	}
 	if l, ok := readLedger(e.ledgerPath(id)); ok {
-		removeScratch(l)
+		e.removeScratch(l)
 	}
 	_ = os.Remove(e.ledgerPath(id))
 }
