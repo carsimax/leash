@@ -6,7 +6,7 @@ import (
 )
 
 func printHelp(w io.Writer, version string) {
-	fmt.Fprintf(w, `lsh — lsh: Ecosystem, Frameworks, Workflows (%s)
+	fmt.Fprintf(w, `lsh — leash: a managed Claude Code setup (%s)
 
 USAGE
   lsh                     Launch interactive TUI

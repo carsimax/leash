@@ -1,299 +1,110 @@
-<!-- markdownlint-disable-next-line MD041 -->
-<a id="top"></a>
+# leash
 
-<div align="center">
+`lsh` keeps one macOS Claude Code setup (`~/.claude`) in a known, reproducible state. It installs and syncs:
 
-<img width="100%" alt="Gentle-AI neon rose banner: the rose blooms in, the GENTLE-AI wordmark is written on, and the tagline Ecosystem, Framework, Workflows appears" src="docs/assets/brand/gentle-ai-banner.gif" />
+- **Guidance:** the ODD workflow for everyday work and the review contract for high-risk changes.
+- **Skills and agents:** curated skills plus the reviewer and judge agents.
+- **Memory and tools:** Engram persistent memory and CodeGraph.
+- **Claude settings:** permissions and hooks.
 
-<h1>Gentle-AI™</h1>
+It never installs Claude Code itself. It configures the one you already have, and it snapshots every file before writing to it.
 
-<p><strong>The deterministic engineering environment for the AI agent you already use.</strong></p>
-
-<p>
-<a href="https://github.com/Gentleman-Programming/gentle-ai/stargazers"><img src="https://img.shields.io/github/stars/Gentleman-Programming/gentle-ai?style=for-the-badge&labelColor=1A1218&color=F095C8" alt="Stars"></a>
-<img src="https://img.shields.io/badge/macOS-D7A0B8?style=for-the-badge&labelColor=1A1218" alt="Platform">
-<a href="LICENSE"><img src="https://img.shields.io/badge/MIT-D7A0B8?style=for-the-badge&labelColor=1A1218" alt="License: MIT"></a>
-</p>
-
-<p>
-<a href="https://trendshift.io/repositories/24855?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-24855" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/24855" alt="Gentleman-Programming%2Fgentle-ai | Trendshift" width="250" height="55"/></a>
-<a href="https://trendshift.io/repositories/24855?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-24855" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/24855/weekly?language=Go" alt="Gentleman-Programming%2Fgentle-ai | Trendshift" width="250" height="55"/></a>
-<a href="https://trendshift.io/repositories/24855?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-24855" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/24855/monthly?language=Go" alt="Gentleman-Programming%2Fgentle-ai | Trendshift" width="250" height="55"/></a>
-</p>
-
-<p>
-<a href="https://gentlemanprogramming.com/"><strong>Website</strong></a> &bull;
-<a href="docs/quickstart.md"><strong>Quickstart</strong></a> &bull;
-<a href="docs/intended-usage.md"><strong>Docs</strong></a> &bull;
-<a href="https://gentle-ai-wiki.gentlemanprogramming.com/"><strong>Wiki</strong></a>
-</p>
-
-<br/>
-
-<p>
-Your agent writes code, then forgets everything. It has no opinion about your project,
-and no way to prove what it did beyond asking you to read every line.
-<strong>Gentle-AI gives it memory, a workflow, and evidence.</strong>
-</p>
-
-<p>
- <h3>See it in action</h3>
-
-   <p>
-   One prompt, from idea to reviewed commit: memory, workflow, and evidence in a real session.
-   </p>
-
-https://github.com/user-attachments/assets/fa5c0cfe-06e7-4c0d-bd6e-8ac7cb934339
-
-
-   <p>Prefer Spanish subtitles?</p>
-   
-
-https://github.com/user-attachments/assets/6d2bc422-a4dd-4ecf-a04b-fcd3bea7fea9
-
-
-</p>
-
-<br/>
-
-<sub><strong>If Gentle-AI made your agent worth trusting, a star helps other people find it.</strong></sub>
-
-<!--
-  sealed_token is a GitHub fine-grained token encrypted against Star History's
-  public key, so only the encrypted value is published here. It is required
-  because GitHub restricted the stargazers API to a repository's admins and
-  collaborators on 2026-06-30; without it the chart renders an error placeholder.
-  Regenerate it at https://www.star-history.com/?repos=Gentleman-Programming%2Fgentle-ai&type=date&legend=top-left
--->
-
-<a href="https://www.star-history.com/?repos=Gentleman-Programming%2Fgentle-ai&type=date&legend=top-left">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=Gentleman-Programming%2Fgentle-ai&type=date&theme=dark&legend=top-left&sealed_token=zwrd_DfwYZeJU7nhGYNtREEheKWYEslW_uzrqORlZ36v-JSMepdqGLkKExp1M-xbNq6t-ebVS5iM3WoPDO26tXbSGkjXC2Jo3kHQ3uNzlRkCrWoqRHkPVQXvosKciY109ObiwGV1z8aajyedcloppmekCGrvVKJb6KWxGLXW_mHcRAVIBZUOa4SzW75D" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=Gentleman-Programming%2Fgentle-ai&type=date&legend=top-left&sealed_token=zwrd_DfwYZeJU7nhGYNtREEheKWYEslW_uzrqORlZ36v-JSMepdqGLkKExp1M-xbNq6t-ebVS5iM3WoPDO26tXbSGkjXC2Jo3kHQ3uNzlRkCrWoqRHkPVQXvosKciY109ObiwGV1z8aajyedcloppmekCGrvVKJb6KWxGLXW_mHcRAVIBZUOa4SzW75D" />
-    <img width="620" alt="Star History Chart" src="https://api.star-history.com/chart?repos=Gentleman-Programming%2Fgentle-ai&type=date&legend=top-left&sealed_token=zwrd_DfwYZeJU7nhGYNtREEheKWYEslW_uzrqORlZ36v-JSMepdqGLkKExp1M-xbNq6t-ebVS5iM3WoPDO26tXbSGkjXC2Jo3kHQ3uNzlRkCrWoqRHkPVQXvosKciY109ObiwGV1z8aajyedcloppmekCGrvVKJb6KWxGLXW_mHcRAVIBZUOa4SzW75D" />
-  </picture>
-</a>
-
-<br/>
-
-<sub><strong>WORKS WITH THE AGENT YOU ALREADY HAVE</strong></sub>
-
-<strong><a href="docs/agents.md#claude-code">Claude Code</a></strong>
-
-<sub>native configuration · <a href="docs/agents.md">compare capabilities →</a></sub>
-
-</div>
-
-<div align="center"><img src="docs/assets/brand/rose.png" width="28" alt="" /></div>
-
-## Features
-
----
-
-### Engram™ — Keep your project context
-
-<img width="100%" src="docs/assets/diagrams/engram-memory.svg" alt="Three work sessions separated by a restart and by context compaction. Each break cuts the session layer but stops at the memory layer underneath. The first session saves a decision, the next one asks memory before asking you, and weeks later the same question is answered from memory instead of by re-reading the repository." />
-
-The cost of a fresh session is not the tokens — it is you, re-explaining the same decisions every morning. Engram removes that: your agent writes down what it learns as it goes and reaches for it before it reaches for you, so context accumulates instead of resetting.
-
-**[Docs →](docs/engram.md)**
-
----
-
-### ODD — Keep small work small
-
-<img width="100%" src="docs/assets/diagrams/odd-cycle.svg" alt="ODD authorizes and understands a request. Read-only work ends separately; authorized work stays lightweight when small or keeps a recoverable record when substantial, then is implemented, checked, and closed." />
-
-Small changes should not need a planning pipeline, and larger work should not lose its context between sessions. **Organic Driven Development (ODD)** keeps understood changes lightweight and gives substantial, authorized work one recoverable feature document. Questions, reviews and proposals stay read-only until you ask for a change. The agent explores before changing code, checks the results, and keeps progress current so work can resume without rebuilding the plan.
-
-Tasks are sized by understanding, risk, and resumability, never by file count. A small task — understood, with contained risk, and resumable from the diff alone — runs inline: no subagents, no task document. Work becomes large only when it can't be resumed from the diff — several sessions, external waits, or requirements too long to survive compaction — never because of its size. The feature document of a large task holds your spec verbatim, and every handoff points at it instead of paraphrasing it.
-
-https://github.com/user-attachments/assets/857a2195-34b8-4720-87af-f71bca3dec92
-
-**[Docs →](docs/usage.md#organic-driven-development-odd)**
-
----
-
-### Delegate for a reason — Not for size
-
-A subagent costs a fresh session, uncached reads, and a handoff. So the orchestrator delegates only when it can name the reason:
-
-| Reason | When it applies |
-| :--- | :--- |
-| **Exploration** | Understanding needs more than one inline batch (about 3 calls and 10k tokens) or more than about five sequential lookups; one read-only explorer returns a short map with `path:line` evidence |
-| **Parallel writers** | Two or more independent units of behavior (code, tests, and docs together) with disjoint edit surfaces, each needing several minutes of work: several files or roughly 100+ changed lines, because a subagent spends one to two minutes reading before it writes. A delivery that depends on another is not independent |
-| **Context backstop** | A long session hands its next bounded unit to a fresh worker |
-| **Independent verifier** | A change that names a high-risk item (data, security, shared contracts, concurrency, delivery, or no test that would catch a regression); never a native risk tier alone, an unclear or failed assessment, or the model that wrote the change |
-
-A trigger holds only when its condition truly holds; none holds by default, and when in doubt the parent works inline. Without a reason the parent writes inline, following its feature document. File count, task size, or a model price ratio never decide the route on their own.
-
-https://github.com/user-attachments/assets/ccd96c9e-e0fd-4504-ad94-0302398f13a9
-
-**[Docs →](docs/trigger-rules.md)**
-
----
-
-### Test-first by default — Prove each requested rule
-
-ODD applies test-first development by default when a relevant runnable test and a clear expected outcome exist: capture a failing behavior test before implementation, make it pass, then refactor while tests stay green. Each requested rule gets one RED test, each touched existing command or option gets one test proving its previous behavior still holds, and nothing else is padded in. Without a meaningful runnable test, the agent explains the exception and runs applicable functional checks anyway.
-
-**[Docs →](docs/usage.md#organic-driven-development-odd)**
-
----
-
-### Review — Check finished work at the right depth
-
-<img width="100%" src="docs/assets/diagrams/review-flow.svg" alt="How review checks a finished change. The exact change is frozen to a lineage, revision and target, then a read-only risk assessment picks the depth: passive gets a structural readback with zero reviewer lenses, medium gets one focused lens, high gets the canonical 4R — Risk, Resilience, Readability and Reliability. At most one bounded correction is allowed, and one exact acknowledgement closes the transaction. Delivery stays human-owned." />
-
-Receipt-Driven Development is on by default and opt-out: run `gentle-ai review mode disable` to turn it off. Explicit global or clone-local OFF choices remain OFF. Its point is that a review cannot drift: the candidate is frozen before anything reads it, so the evidence belongs to the exact version you are about to rely on — not to whatever the worktree looked like a moment later. The depth comes from that frozen candidate rather than from the model's judgment, and the result is informational. Commit, push and release stay your call.
-
-Review is proportionate: an automatic review is due only for a high-risk candidate, and the agent can name the 4R lenses that fit what it touched — with a reason frozen alongside the authority — instead of paying for all four. Verification by risk tier covers the rest.
-
-https://github.com/user-attachments/assets/9d3b176f-6e59-48f3-aba2-1196f20a4a6f
-
-**[Docs →](docs/review-integration.md)**
-
----
-
-### Deterministic by design — Know the next valid step
-
-<img width="100%" src="docs/assets/diagrams/deterministic.svg" alt="A different agent, a different model and a brand-new session all converge on the gentle-ai binary. It reads the change state from files on disk and returns the only valid next transition, so no model votes on what comes next. The answer is always one of four public states: Working, Checking, Ready, or Needs your decision." />
-
-A model that guesses the next step guesses differently tomorrow, and differently again for your teammate. That is the gap between a workflow and a suggestion. The **`gentle-ai` binary** owns native review transitions; ODD guidance keeps ordinary work proportional to the request. Review evidence is bound to the candidate rather than a model's recollection.
-
-**[Docs →](docs/trigger-rules.md)**
-
----
-
-### Claude Code — Keep the agent you already use
-
-Gentle-AI brings its shared workflow to Claude Code and uses its native capabilities, such as delegation and review.
-
-**[Docs →](docs/agents.md)**
-
----
-
-### Also in the box
-
-| Component | What it does |
-| :--- | :--- |
-| **Skills library** | Loaded automatically when the task matches |
-| **CodeGraph** | Read-only symbol graph of your codebase |
-| **Security deny-list** | Blocks `~/.ssh`, `.env` and credential files |
-| **Config backups** | Snapshotted before every single write |
-| **Doctor** | `gentle-ai doctor` — read-only health report |
-| **Persona** | Neutral mentor persona: rigorous, no regional tone |
-| **Model assignment** | Configure supported agent and review-role models where available |
-
-> **Every component, skill and preset: [Full breakdown →](docs/components.md)**
-
-<div align="right"><a href="#top">Back to top</a></div>
-
-<div align="center"><img src="docs/assets/brand/rose.png" width="28" alt="" /></div>
-
-## Get started
+## Install
 
 ```bash
-# Needs Go 1.25.10+ (macOS only)
-git clone https://github.com/carsimax/leash.git && cd leash && go build -o gentle-ai ./cmd/gentle-ai
+# Needs Go 1.25.10+ and macOS
+git clone https://github.com/carsimax/leash.git && cd leash
+go install ./cmd/lsh        # builds lsh into $(go env GOPATH)/bin
+lsh                         # interactive setup
+lsh doctor                  # read-only health check
 ```
 
-To update, run `git pull && go build -o gentle-ai ./cmd/gentle-ai` from the clone. `go install ./cmd/gentle-ai` also works; it puts `gentle-ai` in `$(go env GOBIN)` or `$(go env GOPATH)/bin`, which you may need to add to your `PATH`.
+To update, run `git pull && go install ./cmd/lsh && lsh sync`. `lsh` has no releases and no self-update.
 
-```bash
-gentle-ai          # pick your agents, components and persona
-gentle-ai doctor   # verify — read-only, changes nothing
+## How sync works
+
+```mermaid
+flowchart LR
+    A[lsh install / sync / TUI] --> B[Detect Claude Code<br/>and normalize flags]
+    B --> C[Planner<br/>components + order]
+    C --> D[Pipeline]
+    D --> E[(Backup snapshot)]
+    D --> F[Write managed blocks<br/>marker-based merge]
+    F --> G{Step failed?}
+    G -- yes --> H[Roll back from snapshot]
+    G -- no --> I[Verify readiness]
 ```
 
-If `doctor` cannot read `state.json`, inspect the reported file and parent directory's access; for permission errors, check permissions and ownership. Keep the existing state file. For invalid JSON, restore a valid backup or repair the content while preserving your installation settings. Then re-run `gentle-ai doctor`; it never changes the file or its permissions.
+Managed content lives between `<!-- lsh:ID -->` markers, so your own text in `CLAUDE.md` and `settings.json` is never overwritten. `lsh sync` is idempotent: when everything is current, it changes nothing.
 
-Then use your agent normally. Your configs are snapshotted before every write, and **Gentle-AI never installs an AI agent for you** — it configures what you already have.
+## How Claude works with the installed guidance (ODD)
 
-> **Beta channel and per-distro prerequisites: [Quickstart →](docs/quickstart.md)**
+```mermaid
+flowchart TD
+    R[Request] --> A{Change authorized?}
+    A -- no --> RO[Read-only answer]
+    A -- yes --> X[Explore just enough]
+    X --> S{Small task?<br/>understood, contained,<br/>resumable from the diff}
+    S -- yes --> IN[Work inline<br/>RED → GREEN → suite]
+    S -- no --> DOC[lsh/tasks/FEATURE.md<br/>+ Engram mirror]
+    DOC --> T[Task by task,<br/>work-unit commits]
+    IN --> C[Close with Risk line]
+    T --> C
+```
 
-<div align="right"><a href="#top">Back to top</a></div>
+A task gets a subagent only for a named reason (mapping, parallel units, or verification of a high-risk change), never for its size alone.
 
-<div align="center"><img src="docs/assets/brand/rose.png" width="28" alt="" /></div>
+## How review works
+
+```mermaid
+sequenceDiagram
+    participant C as Claude
+    participant L as lsh review
+    participant U as You
+    C->>L: assess (risk of the commit)
+    L-->>C: review_due?
+    alt high risk or asked
+        C->>L: status --next-transition
+        L-->>U: consent for this candidate
+        U-->>L: granted / declined
+        L->>L: freeze candidate, run lenses<br/>(risk, resilience, readability, reliability)
+        L-->>C: approved or one bounded correction
+        C->>L: acknowledge (burns the authority)
+    else low or medium risk
+        L-->>C: continue under normal policy
+    end
+```
+
+Turn reviews off or on with `lsh review mode disable|enable`. Turning them off never blocks delivery.
+
+## Commands
+
+| Command | What it does |
+| :--- | :--- |
+| `lsh` | Interactive setup (TUI) |
+| `lsh install` / `lsh sync` | Configure, or refresh managed assets to this version |
+| `lsh doctor` | Read-only health check |
+| `lsh review …` | Review lifecycle (`assess`, `status`, `start`, `mode`) |
+| `lsh codegraph init --cwd <repo>` | Index a project for CodeGraph |
+| `lsh skill-registry refresh` | Re-index the installed skills |
+| `lsh update` / `lsh upgrade` | Check or upgrade Engram |
+| `lsh restore` | Restore a config backup |
+| `lsh uninstall` | Remove the managed files |
+
+State lives in `~/.lsh` (`state.json`, backups). Set `LSH_HOME` to move it.
 
 ## Documentation
 
-| Where to go | What you'll find |
+| Page | Topic |
 | :--- | :--- |
-| **[Intended Usage](docs/intended-usage.md)** | The mental model. If you read one page, read this one. |
-| **[Quickstart](docs/quickstart.md)** · **[Usage](docs/usage.md)** | Install, prerequisites, every CLI command and flag |
-| **[Agents](docs/agents.md)** | Claude Code integration notes |
-| **[ODD](docs/usage.md#organic-driven-development-odd)** · **[Routing](docs/trigger-rules.md)** | Everyday direct and delegated work |
-| **[Review](docs/review-integration.md)** | The review contract, lifecycle and threat model |
-| **[Engram](docs/engram.md)** · **[Components](docs/components.md)** | Memory commands, skills, presets and personas |
-| **[Codebase Guide](docs/CODEBASE-GUIDE.md)** | Extend the codebase |
+| [Intended usage](docs/intended-usage.md) | The mental model |
+| [Quickstart](docs/quickstart.md) · [Usage](docs/usage.md) | Every command and flag |
+| [Routing](docs/trigger-rules.md) | When work is delegated |
+| [Review](docs/review-integration.md) | The review contract and lifecycle |
+| [Engram](docs/engram.md) · [Components](docs/components.md) | Memory, skills, persona |
+| [Rollback](docs/rollback.md) | Restoring a snapshot |
+| [Codebase guide](docs/CODEBASE-GUIDE.md) | Working on lsh itself |
 
-<div align="right"><a href="#top">Back to top</a></div>
+## License
 
-<div align="center"><img src="docs/assets/brand/rose.png" width="28" alt="" /></div>
-
-<div align="right"><a href="#top">Back to top</a></div>
-
-<div align="center"><img src="docs/assets/brand/rose.png" width="28" alt="" /></div>
-
-## Built with Gentle-AI
-
-Shipped something with Gentle-AI? Wear the rose. Paste this into your README and the badge links back here:
-
-<div align="center">
-
-<a href="https://github.com/Gentleman-Programming/gentle-ai">
-  <img width="280" src="docs/assets/brand/built-with-gentle-ai.png" alt="Built with Gentle-AI" />
-</a>
-
-</div>
-
-```html
-<a href="https://github.com/Gentleman-Programming/gentle-ai">
-  <img width="220" src="https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/docs/assets/brand/built-with-gentle-ai.png" alt="Built with Gentle-AI" />
-</a>
-```
-
-Prefer plain Markdown?
-
-```markdown
-[![Built with Gentle-AI](https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/docs/assets/brand/built-with-gentle-ai.png)](https://github.com/Gentleman-Programming/gentle-ai)
-```
-
-Keep the image URL exactly as shown — it is how I find and feature the projects that carry the badge.
-
-<div align="right"><a href="#top">Back to top</a></div>
-
-<div align="center"><img src="docs/assets/brand/rose.png" width="28" alt="" /></div>
-
-## About the author
-
-Built by [Alan Buscaglia](https://github.com/Gentleman-Programming) (Gentleman Programming): 15 years of enterprise architecture, a community of thousands of developers testing these tools daily, and one rule for AI-assisted work — **verifying beats generating**.
-
-Teams adopting AI and finding it isn't working — resistance, everyone prompting their own way, no shared quality bar — can reach out about engagements built on these same open-source tools.
-
-<div align="center">
-
-<a href="https://gentlemanprogramming.com/"><img src="https://img.shields.io/badge/Website-F095C8?style=for-the-badge&labelColor=1A1218&logo=googlechrome&logoColor=F095C8" alt="Website"></a>
-<a href="https://www.youtube.com/@GentlemanProgramming"><img src="https://img.shields.io/badge/YouTube-F095C8?style=for-the-badge&labelColor=1A1218&logo=youtube&logoColor=F095C8" alt="YouTube"></a>
-<a href="https://github.com/Gentleman-Programming"><img src="https://img.shields.io/badge/GitHub-D7A0B8?style=for-the-badge&labelColor=1A1218&logo=github&logoColor=D7A0B8" alt="GitHub"></a>
-<a href="mailto:gentleman@ohmybitz.com"><img src="https://img.shields.io/badge/Email-D7A0B8?style=for-the-badge&labelColor=1A1218&logo=maildotru&logoColor=D7A0B8" alt="Email"></a>
-
-</div>
-
----
-
-<div align="center">
-
-<img src="docs/assets/brand/rose.png" width="56" alt="" />
-
-<br/>
-
-<h3>Gentle-AI is crafted with Gentle-AI</h3>
-
-<br/><br/>
-
-<a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F095C8?style=for-the-badge&labelColor=1A1218" alt="License: MIT"></a>
-
-</div>
-
-> **Trademark notice:** The lsh™ and Engram™ names and logos are trademarks of Alan Buscaglia. Both marks are used throughout this document; the symbol appears on the first prominent mention of each, and this notice covers the rest. The MIT License applies to the code; it does not permit implying endorsement or official affiliation.
+MIT. See [LICENSE](LICENSE).

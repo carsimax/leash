@@ -26,7 +26,7 @@ Branch: `refactor/lsh-prefix` · Delivery: ask-on-risk, local work-unit commits 
 - T2 [S7] Legacy migration: state dir, markers, hooks, retired assets, review store cleanup, with tests. Route: inline. Status: done.
 - T3 [S4] Prose pass over ODD/RDD acronyms in assets and docs. Route: inline. Status: done.
 - T4 Install the `lsh` binary, run a real `sync`, and remove `~/go/bin/gentle-ai`. Route: inline. Status: done.
-- T5 [S9] Rewrite the README with mermaid diagrams, and clean up about and contributions. Route: inline. Status: pending.
+- T5 [S9] Rewrite the README with mermaid diagrams, and clean up about and contributions. Route: inline. Status: README and help banner done; GitHub About and contributors pending a user decision.
 
 ## Log
 
@@ -62,3 +62,9 @@ Branch: `refactor/lsh-prefix` · Delivery: ask-on-risk, local work-unit commits 
   - The Go identifiers `RDD*` stay because they are internal, as does the persisted `rdd_mode` field in state.json.
   - "ODD" stays as the name of the workflow.
   - Full suite, bench, vet and deadcode all pass.
+- L10 T5:
+  - The README is rewritten around leash and `lsh`, with 3 mermaid diagrams (sync, ODD, review).
+  - The help banner says "leash: a managed Claude Code setup".
+  - `docs/assets/brand` is deleted.
+  - The welcome test bans "Gentle-AI" and "Gentle AI" again; the T1 sed had changed that entry to "lsh".
+  - Still open: the GitHub About (upstream description and homepage) and the Contributors list, which comes from the 5,290 upstream commits in the history.
