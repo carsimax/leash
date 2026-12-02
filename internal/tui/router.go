@@ -9,8 +9,6 @@ var linearRoutes = map[Screen]Route{
 	ScreenWelcome:                 {Forward: ScreenDetection},
 	ScreenDetection:               {Forward: ScreenDependencyTree, Backward: ScreenWelcome},
 	ScreenClaudeModelPicker:       {Forward: ScreenDependencyTree, Backward: ScreenDetection},
-	ScreenCommunityToolInstalling: {Forward: ScreenCommunityToolResult},
-	ScreenCommunityToolResult:     {Backward: ScreenWelcome},
 	ScreenDependencyTree:          {Forward: ScreenReview, Backward: ScreenDetection},
 	ScreenInstallReviewMode:       {Forward: ScreenReview, Backward: ScreenDependencyTree},
 	ScreenReview:                  {Forward: ScreenInstalling, Backward: ScreenInstallReviewMode},

@@ -184,7 +184,7 @@ See [Skill Registry](skill-registry.md) for the full index-first flow and diagra
 
 ### Community Tools
 
-The installer’s **Community Tools** screen offers opt-in integrations that are never selected by a preset or detection.
+`install` always includes CodeGraph, and `sync` keeps it current. There is no separate menu to pick or install community tools; `install --force-community-tools` reinstalls CodeGraph at @latest and re-runs its reconcile.
 
 ### sync
 

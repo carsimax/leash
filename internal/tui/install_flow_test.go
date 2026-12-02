@@ -75,18 +75,6 @@ func TestFixedInstallFlowSkipsAgentPersonaPreset(t *testing.T) {
 	}
 }
 
-// TestStartInstallationRestoresCodegraphAfterStandaloneTools guards the
-// default against the standalone Community Tools menu, which clears the
-// shared selection when it exits.
-func TestStartInstallationRestoresCodegraphAfterStandaloneTools(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Selection.CommunityTools = nil
-	m = applyFlowAction(t, m, flowAction{key: enterKey, cursor: 0, setCursor: true})
-	if !reflect.DeepEqual(m.Selection.CommunityTools, []model.CommunityToolID{model.CommunityToolCodeGraph}) {
-		t.Fatalf("CommunityTools = %v, want [codegraph]", m.Selection.CommunityTools)
-	}
-}
-
 func installReviewModeStatusFixture(state Model) Model {
 	state.ReviewModeCwdFn = func() (string, error) { return "/isolated-repo", nil }
 	state.ReviewModeStatusFn = func(context.Context, string) (reviewtransaction.RDDModeStatus, error) {

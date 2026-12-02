@@ -79,16 +79,3 @@ func TestWelcomeHasNoLogoAndTitleIsVersionOnly(t *testing.T) {
 		t.Errorf("welcome view missing version or menu:\n%s", out)
 	}
 }
-
-func TestCommunityScreenHasNoBrandProse(t *testing.T) {
-	outs := []string{
-		screens.RenderCommunityTools(nil, 0, nil, false, nil),
-	}
-	for _, out := range outs {
-		for _, banned := range []string{"Your own Gentleman", "Gentle AI", "themes", "logo", "Polish"} {
-			if strings.Contains(out, banned) {
-				t.Errorf("screen contains brand prose %q:\n%s", banned, out)
-			}
-		}
-	}
-}

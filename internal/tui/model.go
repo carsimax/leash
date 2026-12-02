@@ -16,7 +16,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/cli"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	componentuninstall "github.com/gentleman-programming/gentle-ai/v5/internal/components/uninstall"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
@@ -49,8 +48,6 @@ var osGetwdFn = os.Getwd
 var osExecutableFn = os.Executable
 var osRemoveFn = os.Remove
 var execCommandFn = exec.Command
-var communityToolInstallFn = communitytool.Install
-var communityToolStatusFn = communitytool.DetectStatus
 
 func containsString(values []string, target string) bool {
 	for _, value := range values {
@@ -239,16 +236,6 @@ type InstallReviewModePersistedMsg struct {
 	Err    error
 }
 
-type CommunityToolInstallationDoneMsg struct {
-	Results []communitytool.Result
-	Err     error
-}
-
-type CommunityToolStatusLoadedMsg struct {
-	Statuses []communitytool.Status
-	Err      error
-}
-
 // UpgradeFunc is the signature of the function injected to perform tool upgrades.
 type UpgradeFunc func(ctx context.Context, results []update.UpdateResult) upgrade.UpgradeReport
 
@@ -300,9 +287,6 @@ const (
 	ScreenWelcome
 	ScreenDetection
 	ScreenClaudeModelPicker
-	ScreenCommunityTools
-	ScreenCommunityToolInstalling
-	ScreenCommunityToolResult
 	ScreenDependencyTree
 	ScreenInstallReviewMode
 	ScreenReview
@@ -526,12 +510,6 @@ type Model struct {
 	InstallReviewModeEnabled    bool
 	InstallReviewModePersisting bool
 	InstallReviewModePersistErr error
-	CommunityToolsStandalone    bool
-	CommunityToolStatusLoading  bool
-	CommunityToolStatuses       []communitytool.Status
-	CommunityToolStatusErr      error
-	CommunityToolResults        []communitytool.Result
-	CommunityToolErr            error
 }
 
 // NewModel constructs the initial TUI model for the given detection result.
@@ -743,21 +721,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ReviewStoreResetReport = msg.Report
 		m.ReviewStoreResetErr = msg.Err
 		m.setScreen(ScreenReviewStoreResetResult)
-		return m, nil
-	case CommunityToolInstallationDoneMsg:
-		if m.Screen != ScreenCommunityToolInstalling {
-			return m, nil
-		}
-		m.OperationRunning = false
-		m.CommunityToolResults = msg.Results
-		m.CommunityToolErr = msg.Err
-		m.CommunityToolStatuses = communityToolStatusesFromResults(msg.Results, m.CommunityToolStatuses)
-		m.setScreen(ScreenCommunityToolResult)
-		return m, nil
-	case CommunityToolStatusLoadedMsg:
-		m.CommunityToolStatusLoading = false
-		m.CommunityToolStatuses = msg.Statuses
-		m.CommunityToolStatusErr = msg.Err
 		return m, nil
 	case StepProgressMsg:
 		return m.handleStepProgress(msg)
@@ -1025,12 +988,6 @@ func (m Model) View() string {
 		return screens.RenderDetection(m.Detection, m.Cursor)
 	case ScreenClaudeModelPicker:
 		return screens.RenderClaudeModelPicker(m.ClaudeModelPicker, m.Cursor, m.Height)
-	case ScreenCommunityTools:
-		return screens.RenderCommunityTools(m.Selection.CommunityTools, m.Cursor, m.CommunityToolStatuses, m.CommunityToolStatusLoading, m.CommunityToolStatusErr)
-	case ScreenCommunityToolInstalling:
-		return screens.RenderCommunityToolInstalling(m.Selection.CommunityTools, screens.SpinnerChar(m.SpinnerFrame), m.CommunityToolStatuses)
-	case ScreenCommunityToolResult:
-		return screens.RenderCommunityToolResult(m.CommunityToolResults, m.CommunityToolErr)
 	case ScreenDependencyTree:
 		return screens.RenderDependencyTree(m.DependencyPlan, m.Selection, m.Cursor)
 	case ScreenInstallReviewMode:
@@ -1205,7 +1162,7 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "esc":
 		// Don't allow leaving while the pipeline or its selected RDD mode is running.
-		if (m.Screen == ScreenInstalling && (m.pipelineRunning || m.InstallReviewModePersisting)) || m.Screen == ScreenCommunityToolInstalling {
+		if m.Screen == ScreenInstalling && (m.pipelineRunning || m.InstallReviewModePersisting) {
 			return m, nil
 		}
 		var cmd tea.Cmd
@@ -1219,8 +1176,6 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.toggleCurrentUninstallComponent()
 		case ScreenUninstallEngramScope:
 			m.toggleCurrentUninstallEngramScope()
-		case ScreenCommunityTools:
-			m.toggleCurrentCommunityTool()
 		}
 		return m, nil
 	case "r":
@@ -1278,8 +1233,6 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 		}
 		switch label {
 		case "Start installation":
-			// The standalone Community Tools menu clears this selection on exit.
-			m.Selection.CommunityTools = defaultCommunityTools()
 			m.setScreen(ScreenDetection)
 		case "Upgrade tools":
 			m = m.withResetOperationState()
@@ -1316,16 +1269,6 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			return m.startReviewModeLoad()
 		case "Managed uninstall":
 			m.setScreen(ScreenUninstallMode)
-		case "Community Tools":
-			m.CommunityToolsStandalone = true
-			m.CommunityToolResults = nil
-			m.CommunityToolErr = nil
-			m.CommunityToolStatuses = nil
-			m.CommunityToolStatusErr = nil
-			m.CommunityToolStatusLoading = true
-			m.Selection.CommunityTools = nil
-			m.setScreen(ScreenCommunityTools)
-			return m, m.startCommunityToolStatusDetection()
 		case "Quit":
 			return m, tea.Quit
 		}
@@ -1519,18 +1462,6 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
-	case ScreenCommunityTools:
-		return m.confirmCommunityTools()
-	case ScreenCommunityToolResult:
-		m.CommunityToolsStandalone = false
-		m.Selection.CommunityTools = nil
-		m.CommunityToolStatuses = nil
-		m.CommunityToolStatusErr = nil
-		m.CommunityToolStatusLoading = false
-		m.CommunityToolResults = nil
-		m.CommunityToolErr = nil
-		m.setScreen(ScreenWelcome)
-		return m, nil
 	case ScreenDependencyTree:
 		if m.Cursor == 0 {
 			m.Review = planner.BuildReviewPayload(m.Selection, m.DependencyPlan)
@@ -1993,119 +1924,6 @@ func (m Model) withResetReviewStoreResetState() Model {
 	return m
 }
 
-func (m Model) startCommunityToolInstallation() tea.Cmd {
-	tools := append([]model.CommunityToolID(nil), m.Selection.CommunityTools...)
-	workspaceDir, _ := osGetwdFn()
-	runner := communityToolRuntimeRunner{}
-	return func() tea.Msg {
-		results := make([]communitytool.Result, 0, len(tools))
-		for _, tool := range tools {
-			var result communitytool.Result
-			var err error
-			result, err = communityToolInstallFn(tool, workspaceDir, runner)
-			if err != nil {
-				if hasCommunityToolResultContext(result) {
-					results = append(results, result)
-				}
-				return CommunityToolInstallationDoneMsg{Results: results, Err: err}
-			}
-			results = append(results, result)
-		}
-		return CommunityToolInstallationDoneMsg{Results: results}
-	}
-}
-
-func (m Model) startCommunityToolStatusDetection() tea.Cmd {
-	definitions := communityToolDefinitions()
-	tools := make([]model.CommunityToolID, 0, len(definitions))
-	for _, definition := range definitions {
-		tools = append(tools, definition.ID)
-	}
-	home := homeDir()
-	detector := communitytool.DetectorFunc(func(name string) (string, error) {
-		path, err := exec.LookPath(name)
-		return path, err
-	})
-	return func() tea.Msg {
-		statuses := make([]communitytool.Status, 0, len(tools))
-		for _, tool := range tools {
-			statuses = append(statuses, communityToolStatusFn(tool, home, detector))
-		}
-		return CommunityToolStatusLoadedMsg{Statuses: statuses}
-	}
-}
-
-func communityToolStatusesFromResults(results []communitytool.Result, fallback []communitytool.Status) []communitytool.Status {
-	if len(results) == 0 {
-		return fallback
-	}
-	statuses := make([]communitytool.Status, 0, len(results))
-	for _, result := range results {
-		if result.StatusAfter != nil {
-			statuses = append(statuses, *result.StatusAfter)
-			continue
-		}
-		if result.StatusBefore != nil {
-			statuses = append(statuses, *result.StatusBefore)
-		}
-	}
-	if len(statuses) == 0 {
-		return fallback
-	}
-	return statuses
-}
-
-func hasCommunityToolResultContext(result communitytool.Result) bool {
-	return result.Tool != "" || len(result.CommandsRun) > 0 || len(result.ManualActions) > 0
-}
-
-type communityToolRuntimeRunner struct{}
-
-func (communityToolRuntimeRunner) Run(name string, args ...string) error {
-	return executeExternalCommand(execCommandFn, name, args...)
-}
-
-func (communityToolRuntimeRunner) RunWithEnv(environment map[string]string, name string, args ...string) error {
-	cmd := execCommandFn(name, args...)
-	system.EnsureCommandDir(cmd)
-	cmd.Env = commandEnvironmentWithOverrides(os.Environ(), environment)
-	output, err := cmd.CombinedOutput()
-	if err != nil && len(output) > 0 {
-		return fmt.Errorf("%w\noutput:\n%s", err, strings.TrimSpace(string(output)))
-	}
-	return err
-}
-
-func commandEnvironmentWithOverrides(environment []string, overrides map[string]string) []string {
-	out := make([]string, 0, len(environment)+len(overrides))
-	for _, entry := range environment {
-		key, _, found := strings.Cut(entry, "=")
-		if found {
-			if _, replace := overrides[key]; replace {
-				continue
-			}
-		}
-		out = append(out, entry)
-	}
-	for key, value := range overrides {
-		out = append(out, key+"="+value)
-	}
-	return out
-}
-
-func executeExternalCommand(commandFn func(string, ...string) *exec.Cmd, name string, args ...string) error {
-	cmd := commandFn(name, args...)
-	system.EnsureCommandDir(cmd)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		if len(output) > 0 {
-			return fmt.Errorf("%w\noutput:\n%s", err, strings.TrimSpace(string(output)))
-		}
-		return err
-	}
-	return nil
-}
-
 func (m Model) startUninstall() tea.Cmd {
 	uninstallFn := m.UninstallFn
 	uninstallWithEngramScopeFn := m.UninstallWithEngramScopeFn
@@ -2290,15 +2108,6 @@ func (m Model) goBack(cmd *tea.Cmd) Model {
 		return m
 	}
 
-	if m.Screen == ScreenCommunityToolResult {
-		m.CommunityToolsStandalone = false
-		m.Selection.CommunityTools = nil
-		m.CommunityToolResults = nil
-		m.CommunityToolErr = nil
-		m.setScreen(ScreenWelcome)
-		return m
-	}
-
 	// ScreenUninstallConfirm: dynamic back navigation based on uninstall mode.
 	// - with Engram scope selection: go back to the Engram scope screen
 	// - partial: go back to component selection (ScreenUninstallComponents)
@@ -2340,10 +2149,6 @@ func (m Model) goBack(cmd *tea.Cmd) Model {
 			m.applyPickerEntry(prev)
 			return m
 		}
-	}
-
-	if m.Screen == ScreenCommunityTools {
-		return m.goBackFromCommunityTools()
 	}
 
 	if m.Screen == ScreenClaudeModelPicker {
@@ -2490,12 +2295,6 @@ func (m Model) optionCount() int {
 		return len(screens.DetectionOptions())
 	case ScreenClaudeModelPicker:
 		return screens.ClaudeModelPickerOptionCount(m.ClaudeModelPicker)
-	case ScreenCommunityTools:
-		return screens.CommunityToolsOptionCount()
-	case ScreenCommunityToolInstalling:
-		return 0
-	case ScreenCommunityToolResult:
-		return 0
 	case ScreenDependencyTree:
 		return len(screens.DependencyTreeOptions())
 	case ScreenInstallReviewMode:
@@ -2598,70 +2397,6 @@ func (m *Model) toggleCurrentUninstallEngramScope() {
 	}
 	if idx == 1 {
 		m.UninstallEngramScope = model.EngramUninstallScopeGlobal
-	}
-}
-
-func (m *Model) toggleCurrentCommunityTool() {
-	defs := communityToolDefinitions()
-	if m.Cursor%2 != 0 || m.Cursor/2 >= len(defs) {
-		return
-	}
-	id := defs[m.Cursor/2].ID
-	for idx, selected := range m.Selection.CommunityTools {
-		if selected == id {
-			m.Selection.CommunityTools = append(m.Selection.CommunityTools[:idx], m.Selection.CommunityTools[idx+1:]...)
-			return
-		}
-	}
-	m.Selection.CommunityTools = append(m.Selection.CommunityTools, id)
-}
-
-func (m Model) confirmCommunityTools() (tea.Model, tea.Cmd) {
-	defs := communityToolDefinitions()
-	toolRows := len(defs) * 2
-	switch {
-	case m.Cursor < toolRows && m.Cursor%2 == 0:
-		m.toggleCurrentCommunityTool()
-		return m, nil
-	case m.Cursor < toolRows && m.Cursor%2 == 1:
-		return m, openBrowserCmd(defs[m.Cursor/2].RepoURL)
-	case m.Cursor == toolRows:
-		if m.CommunityToolsStandalone {
-			m.CommunityToolResults = nil
-			m.CommunityToolErr = nil
-			m.OperationRunning = len(m.Selection.CommunityTools) > 0
-			if len(m.Selection.CommunityTools) == 0 {
-				m.setScreen(ScreenCommunityToolResult)
-				return m, nil
-			}
-			m.setScreen(ScreenCommunityToolInstalling)
-			return m, tea.Batch(m.startCommunityToolInstallation(), tickCmd())
-		}
-		return m, nil
-	default:
-		return m.goBackFromCommunityTools(), nil
-	}
-}
-
-func (m Model) goBackFromCommunityTools() Model {
-	if m.CommunityToolsStandalone {
-		m.CommunityToolsStandalone = false
-		m.Selection.CommunityTools = nil
-		m.CommunityToolResults = nil
-		m.CommunityToolErr = nil
-		m.setScreen(ScreenWelcome)
-	}
-	return m
-}
-
-func communityToolDefinitions() []communitytool.Definition {
-	return communitytool.Definitions()
-}
-
-func openBrowserCmd(url string) tea.Cmd {
-	return func() tea.Msg {
-		_ = execCommandFn("open", url).Start()
-		return nil
 	}
 }
 

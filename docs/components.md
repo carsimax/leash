@@ -93,9 +93,9 @@ gga install
 
 ---
 
-## Optional Community Tools
+## Community Tools
 
-Community Tools are opt-in and are not included by presets or automatic detection. Select them from the installer’s **Community Tools** screen.
+CodeGraph is part of every install (`install` and the TUI's Start installation) and `sync` keeps it current. There is no separate menu for community tools.
 
 | Tool | Behavior | Removal |
 |---|---|---|

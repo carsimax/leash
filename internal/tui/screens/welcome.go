@@ -32,7 +32,6 @@ func WelcomeOptions(updateResults []update.UpdateResult, updateCheckDone bool) [
 		"Reset review store",
 		"Receipt-Driven Development",
 		"Managed uninstall",
-		"Community Tools",
 		"Quit",
 	}
 	return opts
