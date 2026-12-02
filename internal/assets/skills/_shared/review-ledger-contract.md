@@ -21,7 +21,7 @@ Give one `--lenses-reason` naming what you touched and how. Requirement complian
 
 ## Atomic lifecycle
 
-1. **Selectorless preflight.** Selectorless STATUS evaluates only the current worktree candidate and normally returns one exact START invocation. It never discovers ambient authority from another lineage or worktree: `gentle-ai review status --cwd <repo> --contract gentle-ai.review-integration/v2 --agent {{GENTLE_AI_RUNTIME_AGENT_ID}} --next-transition --lenses <r,...> --lenses-reason "<what you touched and how>"`. Choose the lenses yourself; see "Lens selection" below. Omit both flags only when `gentle-ai review capabilities --contract gentle-ai.review-integration/v2` does not list `start_lens_selection`.
+1. **Selectorless preflight.** Selectorless STATUS evaluates only the current worktree candidate and normally returns one exact START invocation. It never discovers ambient authority from another lineage or worktree: `gentle-ai review status --cwd <repo> --contract gentle-ai.review-integration/v2 --agent {{GENTLE_AI_RUNTIME_AGENT_ID}} --next-transition --lenses <r,...> --lenses-reason "<what you touched and how>"`. Choose the lenses yourself; see "Lens selection" below. Omit both flags only when `gentle-ai review capabilities` does not list `start_lens_selection`.
 
 2. **Freeze once.** Invoke only the returned START operation and its ordered tokens unchanged. START freezes one compact atomic transaction with an explicit lineage, worktree, and target binding. It ignores every other lineage and worktree. Capture the returned lineage, revision, and target tokens. An exact replay of an active START may return `replayed`; a genuinely new START is independent.
 
