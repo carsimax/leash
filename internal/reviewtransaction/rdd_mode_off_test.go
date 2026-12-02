@@ -118,21 +118,6 @@ func TestSetCloneLocalRDDModeStillValidatesAnUnvalidatableCommonDir(t *testing.T
 	}
 }
 
-// An override that predates the switch relocation is still an override: its
-// presence alone sends the read through full validation.
-func TestResolveRDDModeLegacyOverrideStillValidatesTheCommonDir(t *testing.T) {
-	repo := initSnapshotRepo(t)
-	legacy := filepath.Join(repo, ".git", "gentle-ai", rddModeLegacySwitchDirectory, rarAuthorityDirectory, rarAuthorityVersion, rddModeDirectory)
-	if err := os.MkdirAll(legacy, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	unvalidatableGitCommonDir(t)
-
-	if _, err := ResolveRDDMode(context.Background(), repo, RDDGlobalMode{}); !errors.Is(err, errUnsafeRARAuthorityPath) {
-		t.Fatalf("err = %v, want the unsafe-path refusal", err)
-	}
-}
-
 // The clone-scope compare-and-set token is read with the strict resolver: a
 // global OFF must not hide the head a disable --scope clone has to replace.
 func TestSetCloneLocalRDDModeKeepsItsRevisionWhileGlobalOff(t *testing.T) {

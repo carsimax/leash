@@ -159,8 +159,8 @@ move back also fails, the directory is kept rather than deleted, and the report
 names it, names where it was left, and withdraws its usual claim that nothing
 marked SKIPPED was touched.
 
-It **preserves** the receipt-driven-development kill switch in both the
-`review-mode/` location and the pre-#2882 mirror inside
+It **preserves** the receipt-driven-development kill switch in
+`review-mode/` and its old, no longer read pre-#2882 copy inside
 `review-transactions/rar-authority/`, along with the legacy `sdd-runtime/` attempt state,
 `defect-reports/`, `review-artifacts/`, `incidents/`, and
 `REVIEW-MAINTENANCE.lock`. Reviews that were off stay off. The list is an

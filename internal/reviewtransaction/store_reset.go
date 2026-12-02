@@ -32,12 +32,10 @@ import (
 // The failure mode of a denylist here is destroying state nobody remembered to
 // exclude, and that failure is silent.
 //
-// The kill switch is not lineage state. It lives in two places, and one of them
-// (review-transactions/rar-authority/v1/rdd-mode) is *inside* the authority
-// tree, still written for gentle-ai builds installed before #2882 that read
-// only that location. A reset that removed review-transactions/ wholesale would
-// switch reviews back on for a user who had turned them off, which is the worst
-// thing this command could possibly do.
+// The kill switch is not lineage state. Its pre-#2882 copy
+// (review-transactions/rar-authority/v1/rdd-mode) sits *inside* the authority
+// tree; nothing reads or writes it anymore, but it is the user's own decision,
+// so a reset leaves it in place rather than deleting it.
 //
 // Honest accounting beats a clean-looking report. Bytes are counted as freed
 // only after they are actually gone. A category that could not be moved is
@@ -173,7 +171,7 @@ var storeResetPreservedTargets = []storeResetTarget{
 	},
 	{
 		name: "review-transactions/rar-authority", parts: []string{"review-transactions", "rar-authority"},
-		reason: "holds the pre-#2882 mirror of that same kill switch, still written for installed builds that read only this location",
+		reason: "holds the pre-#2882 copy of that same kill switch; no longer read or written, kept because it records a user decision",
 	},
 	{
 		name: "sdd-runtime", parts: []string{"sdd-runtime"},

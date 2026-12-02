@@ -340,62 +340,6 @@ func TestReviewModeCloneScopeEnableIsIdempotentWhenGlobalOn(t *testing.T) {
 	}
 }
 
-// TestReviewModeCloneScopeEnableMigratesLegacyRevision seeds the clone-local
-// override against an explicit global "on": clearing it must return to that
-// same global opinion rather than merely inherit the ON default.
-func TestReviewModeCloneScopeEnableMigratesLegacyRevision(t *testing.T) {
-	reviewEnabledHome(t)
-	repo := initReviewCLIRepo(t)
-	ctx := context.Background()
-	disabled, err := reviewtransaction.SetCloneLocalRDDMode(ctx, repo, reviewtransaction.RDDModeOff, "", reviewtransaction.RDDGlobalMode{Value: "on"})
-	if err != nil {
-		t.Fatalf("seed clone-local override: %v", err)
-	}
-	current, err := reviewtransaction.CloneLocalRDDModeRecordPath(ctx, repo)
-	if err != nil {
-		t.Fatalf("current record path: %v", err)
-	}
-	legacyBytes, err := os.ReadFile(current)
-	if err != nil {
-		t.Fatalf("read current record: %v", err)
-	}
-	legacyRoot := filepath.Join(repo, ".git", "gentle-ai", "review-transactions")
-	// The seeding write publishes into both locations, because the switch is
-	// machine state rather than build state (#3284). This fixture is the clone
-	// that only ever had the pre-relocation one, so its mirror is dropped
-	// before the relocated root takes that name.
-	if err := os.RemoveAll(legacyRoot); err != nil {
-		t.Fatalf("drop the mirrored fixture copy: %v", err)
-	}
-	if err := os.Rename(filepath.Join(repo, ".git", "gentle-ai", "review-mode"), legacyRoot); err != nil {
-		t.Fatalf("relocate secure legacy fixture: %v", err)
-	}
-	if _, err := os.Lstat(filepath.Join(repo, ".git", "gentle-ai", "review-mode")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("legacy fixture left a separately created private directory: %v", err)
-	}
-	legacy := filepath.Join(legacyRoot, "rar-authority", "v1", "rdd-mode", filepath.Base(current))
-
-	var output bytes.Buffer
-	if err := RunReviewMode([]string{"status", "--cwd", repo, "--json"}, &output); err != nil {
-		t.Fatalf("legacy status: %v", err)
-	}
-	status := decodeReviewModeResult(t, output.Bytes()).Status
-	if status.Revision != disabled.Revision || status.CloneLocal != reviewtransaction.RDDModeOff {
-		t.Fatalf("legacy CLI status = %#v", status)
-	}
-	output.Reset()
-	if err := RunReviewMode([]string{"enable", "--cwd", repo, "--scope", "clone", "--expected-revision", status.Revision, "--json"}, &output); err != nil {
-		t.Fatalf("legacy CLI enable: %v", err)
-	}
-	migrated := decodeReviewModeResult(t, output.Bytes()).Status
-	if !migrated.Enabled() || migrated.Revision == "" || migrated.Revision == status.Revision {
-		t.Fatalf("migrated CLI status = %#v", migrated)
-	}
-	if after, err := os.ReadFile(legacy); err != nil || !bytes.Equal(after, legacyBytes) {
-		t.Fatalf("legacy CLI bytes changed: err=%v", err)
-	}
-}
-
 func TestReviewModeCloneScopeEnableRejectsGlobalOffWithoutLocalOverride(t *testing.T) {
 	home := reviewModeHome(t)
 	repo := initReviewCLIRepo(t)
@@ -1135,36 +1079,6 @@ func TestReviewModeFailedMutationReportsTheModeAsUnavailable(t *testing.T) {
 				t.Fatalf("failed %s --json status = %#v, want the unchanged fail-closed off projection", operation, result.Status)
 			}
 		})
-	}
-}
-
-// #5533: a refusal returned beside a resolved status is not a failed
-// resolution. A clone write that applied here but could not be published for
-// pre-relocation installs keeps its resolved state and the this-build note.
-func TestReviewModePartiallyAppliedMutationKeepsItsResolvedState(t *testing.T) {
-	reviewModeHome(t)
-	repo := initReviewCLIRepo(t)
-	if err := RunReviewMode([]string{"disable", "--scope", "clone", "--cwd", repo}, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	// A directory in the pre-relocation location's next slot makes its
-	// immutable publish refuse after this build's own root has advanced.
-	blocked := filepath.Join(repo, ".git", "gentle-ai", "review-transactions", "rar-authority", "v1", "rdd-mode", "gen-0000000002.json")
-	if err := os.Mkdir(blocked, 0o700); err != nil {
-		t.Fatal(err)
-	}
-
-	var output bytes.Buffer
-	err := RunReviewMode([]string{"enable", "--scope", "clone", "--cwd", repo}, &output)
-	if !errors.Is(err, reviewtransaction.ErrRDDModePartiallyApplied) {
-		t.Fatalf("enable error = %v, want ErrRDDModePartiallyApplied", err)
-	}
-	want := "receipt-driven development: on (decided by default)\n" +
-		"  global:      unset\n" +
-		"  clone-local: unset\n" +
-		"  note:        applied for this gentle-ai only; a gentle-ai installed before the switch moved reads a location this command could not open, and keeps enforcing the value it holds there\n"
-	if got := output.String(); got != want {
-		t.Fatalf("partially applied enable output = %q, want %q", got, want)
 	}
 }
 

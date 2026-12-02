@@ -38,7 +38,7 @@ func TestReviewModePrivateGlobalSource(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := decodeReviewModeResult(t, output.Bytes())
-		if got.Schema != ReviewModeSchema || got.Operation != step.operation || got.Scope != "global" || got.Status.Effective != step.want || got.Status.Global != step.want || got.Status.Source != reviewtransaction.RDDModeSourceGlobal || got.Status.CloneLocal != "" || got.Status.Revision != "" || got.Status.Reach != "" {
+		if got.Schema != ReviewModeSchema || got.Operation != step.operation || got.Scope != "global" || got.Status.Effective != step.want || got.Status.Global != step.want || got.Status.Source != reviewtransaction.RDDModeSourceGlobal || got.Status.CloneLocal != "" || got.Status.Revision != "" {
 			t.Fatalf("global-only %s: %#v", step.operation, got)
 		}
 	}
