@@ -922,7 +922,9 @@ func managedRetainedHookCommand(cmd string) bool {
 	return cmd == `lsh skill-registry refresh --quiet --no-gitignore --cwd "${CLAUDE_PROJECT_DIR:-$PWD}" || true` ||
 		cmd == `lsh skill-registry refresh --quiet --no-gitignore --cwd "$PWD" || true` ||
 		cmd == "lsh review stop-hook --agent "+string(model.AgentClaudeCode) ||
-		cmd == "lsh guard pre-tool"
+		cmd == "lsh guard pre-tool" ||
+		cmd == "lsh guard post-tool" ||
+		cmd == "lsh guard prompt"
 }
 
 // removeSkillRegistryHook removes the managed hook commands. Strict JSON is

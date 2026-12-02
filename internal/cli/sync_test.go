@@ -650,7 +650,10 @@ func TestRunSyncRefreshesPersistedSelection(t *testing.T) {
 	// persisted, so a first sync of a purely visual selection still delivers it
 	// (issue #1794).
 	wantFiles := []string{
+		filepath.Join(home, ".claude", "agents", "lsh-explore.md"),
 		filepath.Join(home, ".claude", "agents", "lsh-fix.md"),
+		filepath.Join(home, ".claude", "agents", "lsh-verify.md"),
+		filepath.Join(home, ".claude", "agents", "lsh-work.md"),
 		filepath.Join(home, ".claude", "agents", "lsh-judge-a.md"),
 		filepath.Join(home, ".claude", "agents", "lsh-judge-b.md"),
 		filepath.Join(home, ".claude", "agents", "review-readability.md"),

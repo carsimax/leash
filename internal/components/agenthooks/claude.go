@@ -51,7 +51,9 @@ func InstallRetainedClaudeHooks(homeDir string, adapter agents.Adapter) (Result,
 	}{
 		{"Stop", "", command, 60, false},
 		{"SessionStart", "startup|resume|clear|compact", command, 30, false},
-		{"PreToolUse", "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob|LS", GuardPreToolCommand, 10, false},
+		{"PreToolUse", "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob|LS|Agent|Task", GuardPreToolCommand, 10, false},
+		{"PostToolUse", "", GuardPostToolCommand, 10, false},
+		{"UserPromptSubmit", "", GuardPromptCommand, 10, false},
 	}
 	changed := false
 	for _, e := range entries {
@@ -60,7 +62,12 @@ func InstallRetainedClaudeHooks(homeDir string, adapter agents.Adapter) (Result,
 		if exists && !ok {
 			return Result{}, fmt.Errorf("Claude settings %q has unsupported hooks.%s shape: want array", path, e.key)
 		}
-		if claudeHookListContains(list, e.command) {
+		if entry := claudeHookEntryWith(list, e.command); entry != nil {
+			// Refresh a managed entry written by an older leash in place.
+			if entry["matcher"] != e.matcher {
+				entry["matcher"] = e.matcher
+				changed = true
+			}
 			continue
 		}
 		hook := map[string]any{"type": "command", "command": e.command, "timeout": e.timeout}
@@ -85,9 +92,14 @@ func InstallRetainedClaudeHooks(homeDir string, adapter agents.Adapter) (Result,
 }
 
 // GuardPreToolCommand is the PreToolUse guard command; uninstall removes the same string.
-const GuardPreToolCommand = "lsh guard pre-tool"
+const (
+	GuardPreToolCommand  = "lsh guard pre-tool"
+	GuardPostToolCommand = "lsh guard post-tool"
+	GuardPromptCommand   = "lsh guard prompt"
+)
 
-func claudeHookListContains(entries []any, command string) bool {
+// claudeHookEntryWith returns the matcher entry that runs command, or nil.
+func claudeHookEntryWith(entries []any, command string) map[string]any {
 	for _, entry := range entries {
 		item, ok := entry.(map[string]any)
 		if !ok {
@@ -100,9 +112,9 @@ func claudeHookListContains(entries []any, command string) bool {
 		for _, hook := range hooks {
 			h, ok := hook.(map[string]any)
 			if ok && h["command"] == command {
-				return true
+				return item
 			}
 		}
 	}
-	return false
+	return nil
 }

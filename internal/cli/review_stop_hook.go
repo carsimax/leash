@@ -166,24 +166,44 @@ func runReviewStopHookStop(ctx context.Context, payload reviewStopHookPayload, r
 	if payload.StopHookActive {
 		return nil
 	}
-
-	root, targetIdentity, status, ok, err := reviewStopHookResolveTargetIdentity(ctx, repo, runtimeAgent)
+	// The verifier runs before review, so its reminder comes first; both share
+	// one Stop output, because stop_hook_active silences the next Stop.
+	var review bytes.Buffer
+	targetIdentity, err := runReviewStopHookReviewReminder(ctx, payload, repo, runtimeAgent, &review)
 	if err != nil {
 		return err
 	}
-	if !ok {
+	if err := writeStopHookOutput(stdout, verifierSettleReminder(payload.TranscriptPath), review.String()); err != nil {
+		return err
+	}
+	if targetIdentity == "" {
 		return nil
+	}
+	// Record only after delivery, so a failed write never silences the reminder.
+	_, err = recordReviewStopHookReminder(payload.SessionID, targetIdentity)
+	return err
+}
+
+// runReviewStopHookReviewReminder writes the review reminder, if one is due,
+// and returns the reminded target identity ("" when none was written).
+func runReviewStopHookReviewReminder(ctx context.Context, payload reviewStopHookPayload, repo, runtimeAgent string, stdout io.Writer) (string, error) {
+	root, targetIdentity, status, ok, err := reviewStopHookResolveTargetIdentity(ctx, repo, runtimeAgent)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", nil
 	}
 	if status.NextTransition == nil || status.NextTransition.Kind != reviewNextTransitionExecute ||
 		status.NextTransition.Execute == nil || status.NextTransition.Execute.Operation != "review.start" {
-		return nil
+		return "", nil
 	}
 	// Only a review_due candidate earns a reminder (verify-always-rdd-high
 	// S2). The decision is reviewAssessDue's, read through `review assess`
 	// over the selectors the offered START carries (#4815); the hook computes
 	// no due rule of its own (the live-review exception below is separate).
 	if !reviewStopHookReviewDue(ctx, root, runtimeAgent, &status) {
-		return nil
+		return "", nil
 	}
 
 	// Check first, persist after delivery below: recording before the write
@@ -191,15 +211,15 @@ func runReviewStopHookStop(ctx context.Context, payload reviewStopHookPayload, r
 	if reviewStopHookSessionIDPattern.MatchString(payload.SessionID) {
 		home, herr := os.UserHomeDir()
 		if herr != nil {
-			return fmt.Errorf("resolve user home directory: %w", herr)
+			return "", fmt.Errorf("resolve user home directory: %w", herr)
 		}
 		record, hadRecord, rerr := readReviewStopHookRecord(reviewStopHookRecordPath(home, payload.SessionID))
 		if rerr != nil {
-			return rerr
+			return "", rerr
 		}
 		if hadRecord && ((record.BaselineTargetIdentity != "" && record.BaselineTargetIdentity == targetIdentity) ||
 			(record.TargetIdentity != "" && record.TargetIdentity == targetIdentity)) {
-			return nil
+			return "", nil
 		}
 		if marker, ok, merr := readReviewConsentStaleMarker(root); merr == nil && ok &&
 			time.Since(marker.LastRefusedAt) < reviewConsentStaleMarkerWindow {
@@ -212,9 +232,9 @@ func runReviewStopHookStop(ctx context.Context, payload reviewStopHookPayload, r
 			// reminder resumes; the window bounds the silence either way.
 			if record.LastSeenTargetIdentity != targetIdentity {
 				if serr := recordReviewStopHookLastSeen(payload.SessionID, targetIdentity); serr != nil {
-					return serr
+					return "", serr
 				}
-				return nil
+				return "", nil
 			}
 		}
 	}
@@ -226,13 +246,12 @@ func runReviewStopHookStop(ctx context.Context, payload reviewStopHookPayload, r
 	}
 	encoded, err := json.Marshal(output)
 	if err != nil {
-		return fmt.Errorf("review stop-hook: encode reminder: %w", err)
+		return "", fmt.Errorf("review stop-hook: encode reminder: %w", err)
 	}
 	if _, err := fmt.Fprintln(stdout, string(encoded)); err != nil {
-		return err
+		return "", err
 	}
-	_, err = recordReviewStopHookReminder(payload.SessionID, targetIdentity)
-	return err
+	return targetIdentity, nil
 }
 
 // reviewStopHookResolveTargetIdentity resolves the repository root, the

@@ -48,7 +48,7 @@ Core principle: **does this inflate the parent context without need?** If yes, u
 
 Use Claude Code's native Agent/Task mechanism for delegated-direct work. Summarize any needed handoff explicitly.
 
-`lsh-explore`, `lsh-work`, and `lsh-verify` are worker classes, not installed named agents. Follow the Claude ODD worker assignments table for Agent tool `model` and `effort`, including when to omit `effort`.
+The orchestrator launches explorers, writers and verifiers with Agent `subagent_type` `lsh-explore`, `lsh-work` and `lsh-verify`, and Judgment Day fixes with `lsh-fix`; these are installed named agents. Follow the Claude ODD worker assignments table for Agent tool `model` and `effort`, including when to omit `effort`.
 
 Pass the authorized edit surfaces, acceptance criteria, the applicable test-first policy and runner from `## Implementation Routing`, applicable verification commands, and relevant prior context explicitly to bounded implementation workers. Workers preserve unrelated working-tree changes and return observed outcomes and checks.
 
@@ -59,7 +59,7 @@ Keep each delegated writer bounded, with a short synthesized handoff.
 These are parent-orchestrator routing boundaries. Each trigger holds only when its condition truly holds, and only then is it mandatory; no trigger holds by default, and when in doubt work inline. Use the smallest useful topology and keep the safety machinery behind the outcome-first interaction. Do not pass these rules to child agents as permission to orchestrate.
 
 1. **Evidence budget rule**: decide or verify inline with one parallel batch, at most 3 calls and approximately 10k tokens. Use bounded search/line ranges, not whole large files.
-2. **Mapping rule**: understanding that needs more evidence or more than approximately 5 sequential lookups requires one read-only explorer; with its handoff, re-evaluate task size. Return at most approximately 2k tokens with path:line evidence and one parent spot check. Do not reread the entire mapped evidence.
+2. **Mapping rule**: understanding that needs more evidence or more than approximately 3 sequential lookups requires one read-only explorer; with its handoff, re-evaluate task size. Return at most approximately 2k tokens with path:line evidence and one parent spot check. Do not reread the entire mapped evidence.
    - Keep parent bash output bounded to counts, --stat, tail, or summaries. On a large task, delegate long suites and builds; return concise observed results, including failures.
    - The approximately 150k parent-context backstop is advisory guidance, not mechanically observed or enforced. Pause and delegate the next bounded unit; do not claim runtime telemetry or enforcement.
 3. **Write rule**: a small task's writes stay inline, even across files; delegate a writer only for a named reason: parallel units launched together in one turn (two or more independent units of behavior with disjoint edit surfaces, each needing several minutes of work: several files or roughly 100+ changed lines, because a subagent spends one to two minutes reading before it writes) or the context backstop. A unit is one independent piece of behavior with its code, tests, and docs together: never split one behavior into test, docs, and code writers, and a delivery that depends on another is not independent; several small independent changes run inline, one after another. Never for size, a large task alone, file count, or a price ratio; without a reason the parent writes inline, following its logbook. File count never fires this rule.

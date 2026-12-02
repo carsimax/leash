@@ -22,7 +22,7 @@ import (
 // Review agents (review-* lenses and the refuter) belong to receipt-driven
 // development and ship only to runtimes in model.SupportsReceiptDrivenDevelopment.
 var NativeAgentManifest = map[model.AgentID][]string{
-	model.AgentClaudeCode: {"lsh-fix.md", "lsh-judge-a.md", "lsh-judge-b.md", "review-readability.md", "review-refuter.md", "review-reliability.md", "review-resilience.md", "review-risk.md"},
+	model.AgentClaudeCode: {"lsh-explore.md", "lsh-fix.md", "lsh-verify.md", "lsh-work.md", "lsh-judge-a.md", "lsh-judge-b.md", "review-readability.md", "review-refuter.md", "review-reliability.md", "review-resilience.md", "review-risk.md"},
 }
 
 // NativeAgentsSupported reports whether the native agent installer handles a

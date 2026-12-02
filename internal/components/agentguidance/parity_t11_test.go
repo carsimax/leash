@@ -19,8 +19,8 @@ func TestRenderRoutingKeepsApproximateExplorationGate(t *testing.T) {
 	t.Parallel()
 
 	want := []string{
-		"more than approximately 5 sequential lookups takes one read-only explorer",
-		"needs more than approximately 5 sequential lookups, delegate one read-only explorer",
+		"more than approximately 3 sequential lookups takes one read-only explorer",
+		"needs more than approximately 3 sequential lookups, delegate one read-only explorer",
 		"at approximately 150k parent-context tokens, pause and delegate the next bounded unit. This is advisory context guidance, not mechanically observed or enforced",
 	}
 	for _, agent := range catalog.AllAgents() {

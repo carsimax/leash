@@ -1,7 +1,7 @@
 # Roadmap: gentle-shell parity for leash
 
 Objective: bring leash as close to 1:1 with gentle-shell (`.references/gentle-shell`, commit `eca0d32d2`) as Claude Code allows, without reintroducing what leash removed on purpose.
-Status: P0 done on `feat/gentle-shell-parity-p0` (`lsh/tasks/gentle-shell-parity-p0.md`); later phases planning only. Each phase becomes its own ODD feature (`lsh/tasks/<feature>.md`) when started.
+Status: P0 done (`lsh/tasks/gentle-shell-parity-p0.md`), P1 done (`lsh/tasks/lsh-guard.md`), P2 in progress (`lsh/tasks/odd-admission.md`); later phases planning only. Each phase becomes its own ODD feature (`lsh/tasks/<feature>.md`) when started.
 Sources: four read-only inventories run on 2026-12-02 (extensions/runtime/bin; odd/skills/prompts/contracts; lib/herdr/design/web/scripts; Pi API → Claude Code mapping).
 
 ## 1. The one-paragraph picture

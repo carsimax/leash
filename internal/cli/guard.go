@@ -22,8 +22,16 @@ func RunGuard(args []string, stdout io.Writer) error {
 }
 
 func runGuard(args []string, stdin io.Reader, stdout, stderr io.Writer) (err error) {
+	if len(args) == 1 {
+		switch args[0] {
+		case "post-tool":
+			return runGuardPostTool(stdin, stdout, stderr)
+		case "prompt":
+			return runGuardPrompt(stdin, stdout, stderr)
+		}
+	}
 	if len(args) != 1 || args[0] != "pre-tool" {
-		return fmt.Errorf("usage: lsh guard pre-tool")
+		return fmt.Errorf("usage: lsh guard pre-tool|post-tool|prompt")
 	}
 	// A panic would exit 2, which Claude Code treats as a blocking error; fail open instead.
 	defer func() {

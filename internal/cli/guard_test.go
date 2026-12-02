@@ -101,3 +101,11 @@ func TestGuardPanicFailsOpen(t *testing.T) {
 		t.Fatalf("want fail-open, got err=%v stdout=%q stderr=%q", err, stdout, stderr)
 	}
 }
+
+func TestGuardDispatchesSignalSubcommands(t *testing.T) {
+	for _, sub := range []string{"post-tool", "prompt"} {
+		if _, _, err := runGuardTest(t, []string{sub}, `{}`); err != nil {
+			t.Fatalf("lsh guard %s: %v", sub, err)
+		}
+	}
+}
