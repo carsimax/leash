@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/guard"
@@ -57,9 +58,8 @@ func verifierSettleReminder(transcriptPath string) string {
 		}
 		switch e.Type {
 		case "user":
-			// A plain-text user message starts a new prompt; tool results do not.
-			var text string
-			if json.Unmarshal(e.Message.Content, &text) == nil {
+			// A user message with text starts a new prompt; tool results do not.
+			if isPromptContent(e.Message.Content) {
 				finalText, attempted = "", false
 			}
 		case "assistant":
@@ -91,4 +91,45 @@ func verifierSettleReminder(transcriptPath string) string {
 		return ""
 	}
 	return verifierSettleReminderText(item)
+}
+
+// isPromptContent reports whether user content is typed text (a string or text
+// parts) rather than tool results.
+func isPromptContent(raw json.RawMessage) bool {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return true
+	}
+	var parts []transcriptPart
+	if json.Unmarshal(raw, &parts) != nil {
+		return false
+	}
+	for _, p := range parts {
+		if p.Type == "text" {
+			return true
+		}
+	}
+	return false
+}
+
+// writeStopHookOutput prints at most one Stop decision: the verifier reminder,
+// the review reminder, or both joined with the verifier first.
+func writeStopHookOutput(stdout io.Writer, verifier, review string) error {
+	if verifier == "" {
+		_, err := io.WriteString(stdout, review)
+		return err
+	}
+	out := map[string]string{"decision": "block", "reason": verifier}
+	if review != "" {
+		if err := json.Unmarshal([]byte(review), &out); err != nil {
+			return err
+		}
+		out["reason"] = verifier + "\n\n" + out["reason"]
+	}
+	encoded, err := json.Marshal(out)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, string(encoded))
+	return err
 }

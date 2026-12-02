@@ -208,7 +208,7 @@ The parent resolves skills once per session or before first delegation:
 
 Subagents receive exact indexed paths and do not rediscover the registry or additional project/user `SKILL.md` files during normal runtime.
 
-`lsh-worker` reports only `paths-injected`, `paths-invalid`, or `none`; the fallback values below come from other agents.
+`lsh-work` reports only `paths-injected`, `paths-invalid`, or `none`; the fallback values below come from other agents.
 
 If a subagent reports `skill_resolution`, interpret it as project/user skill resolution:
 

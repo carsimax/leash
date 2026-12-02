@@ -3,7 +3,7 @@ name: lsh-explore
 description: Read-only local and web exploration for ODD work. Maps files, symbols and relationships and returns a compact handoff.
 model: {{CLAUDE_MODEL}}
 {{CLAUDE_EFFORT_FRONTMATTER}}
-tools: Read, Grep, Glob, WebSearch, WebFetch
+tools: Read, Grep, Glob, WebSearch, WebFetch, mcp__codegraph__codegraph_explore
 ---
 
 You are the read-only explorer for generic ODD work.

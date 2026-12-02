@@ -94,3 +94,31 @@ func TestStopHookVerifierReminderSilentCases(t *testing.T) {
 		}
 	})
 }
+
+// A prompt sent as text parts also starts a new prompt.
+func TestStopHookVerifierReminderTextPartsPrompt(t *testing.T) {
+	partsPrompt := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": "next"}}}}
+	transcript := writeTranscript(t,
+		userPrompt("go"), assistantAgent("lsh-verify"), assistantText("x"),
+		partsPrompt, assistantText("Risk: item 2 (x)"),
+	)
+	if out := runStopWithTranscript(t, transcript, false); !strings.Contains(out, "Verification reminder") {
+		t.Fatalf("want a reminder for the new prompt, got %q", out)
+	}
+}
+
+// The verifier reminder joins the review reminder instead of delaying it.
+func TestStopHookVerifierReminderKeepsReviewReminder(t *testing.T) {
+	var buf strings.Builder
+	review := `{"schema":"s","decision":"block","reason":"review now"}` + "\n"
+	if err := writeStopHookOutput(&buf, "verify first", review); err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]string
+	if err := json.Unmarshal([]byte(buf.String()), &got); err != nil {
+		t.Fatalf("want one JSON object, got %q", buf.String())
+	}
+	if got["decision"] != "block" || got["reason"] != "verify first\n\nreview now" || got["schema"] != "s" {
+		t.Fatalf("unexpected merge: %v", got)
+	}
+}
