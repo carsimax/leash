@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -99,24 +100,25 @@ func reviewAuthorityRoot(ctx context.Context, repo string) (string, string, erro
 	if err != nil {
 		return "", "", fmt.Errorf("resolve repository Git identity: %w", err)
 	}
-	if err := removeLegacyReviewStore(identity.GitCommonDir); err != nil {
-		return "", "", err
-	}
+	removeLegacyReviewStore(identity.GitCommonDir)
 	return reviewAuthorityRootIn(identity.GitCommonDir), identity.RepositoryRoot, nil
 }
 
+// legacyStoreWarnings receives the notice when the legacy store cannot be removed.
+var legacyStoreWarnings io.Writer = os.Stderr
+
 // removeLegacyReviewStore deletes the review store written under the
 // gentle-ai name: its schemas and digests predate the lsh rename, so no lsh
-// build can read it.
-func removeLegacyReviewStore(gitCommonDir string) error {
+// build can read it. The lsh store never depends on it, so a failed removal
+// only warns and review keeps working; the next resolution retries.
+func removeLegacyReviewStore(gitCommonDir string) {
 	legacy := filepath.Join(gitCommonDir, "gentle-ai")
 	if _, err := os.Lstat(legacy); err != nil {
-		return nil
+		return
 	}
 	if err := os.RemoveAll(legacy); err != nil {
-		return fmt.Errorf("remove legacy gentle-ai review store: %w", err)
+		fmt.Fprintf(legacyStoreWarnings, "lsh: could not remove the legacy gentle-ai review store %q (%v); delete it by hand\n", legacy, err)
 	}
-	return nil
 }
 
 func reviewAuthorityRootIn(gitCommonDir string) string {

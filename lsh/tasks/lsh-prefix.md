@@ -85,3 +85,4 @@ Branch: `refactor/lsh-prefix` · Delivery: ask-on-risk, local work-unit commits 
     - The failure paths have no tests.
   - The migration already ran on the real home, so only the review-store finding still applies to the user.
   - The other commits were not reviewed: T1 and T3 are too large for the budget, and the rest are passive or medium risk.
+- L13 (2026-12-02): User: "Si corrige". The failed removal of `.git/gentle-ai` now only warns on stderr and review keeps working (RED→GREEN `TestRemoveLegacyReviewStoreWarnsInsteadOfFailing`). The full suite and deadcode pass.
