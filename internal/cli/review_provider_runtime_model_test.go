@@ -56,7 +56,6 @@ func TestClaudeReviewAdapterMissingAndInvalidAssignmentsUseNativeDefault(t *test
 		{},
 		{ClaudePhaseAssignments: map[string]state.ClaudePhaseAssignmentState{"risk": {Model: "invalid"}}},
 		{ClaudePhaseAssignments: map[string]state.ClaudePhaseAssignmentState{"risk": {Model: "opus", Effort: "invalid"}}},
-		{ClaudePhaseAssignments: map[string]state.ClaudePhaseAssignmentState{"risk": {Model: "haiku", Effort: "low"}}},
 		{ClaudeModelAssignments: map[string]string{"risk": "invalid"}},
 	} {
 		if err := state.Write(home, persisted); err != nil {

@@ -1,0 +1,26 @@
+# claude-model-defaults
+
+Objective: remove Claude model presets (the per-role picker becomes the only path), make the installed defaults match the user's table, and fix upstream bugs #5358/#6085/#5653 so the picked model and effort reach every role. Branch: `feat/claude-model-defaults`. Delivery: local work-unit commits. Test runner: `scripts/test.sh -count=1`, `go vet ./...`.
+
+## Specs
+
+- S0 (#5653): haiku accepts the same efforts as sonnet/opus (`low`, `medium`, `high`, `xhigh`, `max`). Evidence: Claude Haiku 5.5 supports effort low..max (API skill; code.claude.com/docs/en/model-config.md).
+- S1 (defaults): "Quitar los presets de los modelos de claude, la única forma es por medio del selector de modelos por agente". Defaults (user table, every effort `medium`): review-refuter opus, review-validator opus, jd-judge-a opus, jd-judge-b sonnet, jd-fix-agent sonnet, gentle-ai-explore (`odd-explorer`) haiku, gentle-ai-verify (`odd-verify`) opus, gentle-ai-worker (`odd-worker`) sonnet, review-readability sonnet, review-reliability sonnet, review-resilience sonnet, review-risk opus. Assumption: `default` row = sonnet/medium. The default table seeds `ResolveClaudeAssignment` and the picker.
+- S2 (#6085): the picker opens directly on the role list; what it shows is what Confirm persists (all roles).
+- S3 (#5358): installed `review-*.md` agents receive the model/effort picked for their role (`review-risk` reads key `risk`).
+- S4 (#6085): the in-process reviewer (lenses, refuter, validator) falls back to the defaults/`default` row instead of running without `--model`.
+
+## Tasks
+
+- T0 — S0 — inline — pending
+- T1 — S1, S2 — inline — pending
+- T2 — S3, S4 — inline — pending
+
+## Log
+
+- L1 (user, 2026-12-01): "Quitar los presets de los modelos de claude, la única forma es por medio del selector de modelos por agente, resolver el tema de los issues reportados en el upstream de que no se pasan los modelos y el nivel de pensamiento seleccionado (reivisar las issues y las prs relacionadas al problema para portear la solución). de momento solo explorar, investigar y dar la propuesta de solucion en lo que el otro agente termina su cambio"
+- L2 (user): "Podemos añadir al plan que los modelos por defecto sean estos?" (table image, S1)
+- L3 (user): "Investiga sobre la familia de modelos 5.5 haiku 5.5 ya acepta niveles de pensamiento, investiga primero" → confirmed (S0).
+- L4 (user): "y agrega lo necesario apra que cada agente y/o componente cumpla ocn la tabla propuesta"
+- L5 (user, 2026-12-02): "Ok bmoas con ese plan entonces" → steps 0-5 approved; optional omitClaudeMd/maxTurns/Explore override not included.
+- L6 (evidence): upstream already merged into fork: #6194, #5360. #5358/#6085 open with no fix PR; #5653 closed not-planned.

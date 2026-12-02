@@ -81,7 +81,7 @@ func TestClaudeEffortsForModelOfficialMatrix(t *testing.T) {
 		{"fable", model.ClaudeModelFable, []model.ClaudeEffort{"", "low", "medium", "high", "xhigh", "max"}},
 		{"opus", model.ClaudeModelOpus, []model.ClaudeEffort{"", "low", "medium", "high", "xhigh", "max"}},
 		{"sonnet", model.ClaudeModelSonnet, []model.ClaudeEffort{"", "low", "medium", "high", "xhigh", "max"}},
-		{"haiku", model.ClaudeModelHaiku, []model.ClaudeEffort{""}},
+		{"haiku", model.ClaudeModelHaiku, []model.ClaudeEffort{"", "low", "medium", "high", "xhigh", "max"}},
 		{"invalid", model.ClaudeModelAlias("bogus"), []model.ClaudeEffort{""}},
 	}
 
@@ -156,7 +156,7 @@ func TestRenderClaudeODDAssignmentsResolvesRoleModelsAndEfforts(t *testing.T) {
 			name: "invalid assignment falls back like sync restore",
 			phases: map[string]model.ClaudePhaseAssignment{
 				"default":    {Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortLow},
-				"odd-verify": {Model: model.ClaudeModelHaiku, Effort: model.ClaudeEffortHigh},
+				"odd-verify": {Model: model.ClaudeModelHaiku, Effort: "bogus"},
 			},
 			want: []string{"| `odd-verify` | `opus` | `low` |"},
 		},
