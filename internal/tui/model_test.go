@@ -2039,20 +2039,19 @@ func installReviewModeTestModel(t *testing.T, m Model) Model {
 	return m
 }
 
-// ─── Issue #147: Cursor not reset after ClaudeModelPicker custom mode Back ───
+// ─── Issue #147: Cursor not reset after leaving the ClaudeModelPicker ───
 
-// TestClaudeModelPickerCustomModeEscResetsCursor verifies that after entering
-// custom mode and pressing Esc, the cursor is reset to 0.
+// TestClaudeModelPickerEscLeavesAndResetsCursor verifies that Esc on the role
+// list leaves the picker with the cursor reset to 0.
 //
 // Closes #147.
-func TestClaudeModelPickerCustomModeEscResetsCursor(t *testing.T) {
+func TestClaudeModelPickerEscLeavesAndResetsCursor(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenClaudeModelPicker
-	// Set custom mode active with cursor at some non-zero position (e.g. 7).
 	m.ClaudeModelPicker = screens.NewClaudeModelPickerStateFromPhaseAssignments(nil)
-	m.Cursor = 7 // simulate user navigated down in custom phase list
+	m.Cursor = 7 // simulate user navigated down the role list
 
-	// Press Esc — should exit custom mode and reset cursor to 0.
+	// Press Esc — should leave the picker and reset cursor to 0.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	state := updated.(Model)
 
@@ -2061,24 +2060,20 @@ func TestClaudeModelPickerCustomModeEscResetsCursor(t *testing.T) {
 	}
 	// Cursor must be reset to 0 (not remain at 7).
 	if state.Cursor != 0 {
-		t.Fatalf("Cursor = %d, want 0 after Esc from custom mode (bug: cursor not reset)", state.Cursor)
+		t.Fatalf("Cursor = %d, want 0 after Esc from the picker (bug: cursor not reset)", state.Cursor)
 	}
 }
 
-// TestClaudeModelPickerBackRowExitCustomModeResetsCursor verifies that pressing
-// Enter on the "Back" row (last option in custom mode list) also resets the cursor.
+// TestClaudeModelPickerEscFromMidListResetsCursor verifies that leaving the
+// picker from the middle of the role list also resets the cursor.
 //
 // Closes #147.
-func TestClaudeModelPickerBackRowExitCustomModeResetsCursor(t *testing.T) {
+func TestClaudeModelPickerEscFromMidListResetsCursor(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenClaudeModelPicker
 	m.ClaudeModelPicker = screens.NewClaudeModelPickerStateFromPhaseAssignments(nil)
-	// Back row = len(claudePhases) + 1 = 10 + 1 = 11 (Confirm is +0, Back is +1).
-	// However cursor is controlled by m.Cursor (the global model cursor).
-	m.Cursor = 9 // in custom mode, simulate cursor at some mid position
+	m.Cursor = 9 // simulate cursor at some mid position of the role list
 
-	// This test verifies the cursor is 0 after leaving custom mode, regardless of method.
-	// Simulate ESC path (same code path as Back row for InCustomMode=false transition).
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	state := updated.(Model)
 
@@ -3658,8 +3653,8 @@ func TestApplyPickerEntry(t *testing.T) {
 					t.Fatalf("Screen = %v, want ScreenClaudeModelPicker", got.Screen)
 				}
 				// NewClaudeModelPickerStateFromPhaseAssignments seeds every role.
-				if got.ClaudeModelPicker.CustomAssignments == nil {
-					t.Fatalf("ClaudeModelPicker.CustomAssignments is nil — state not initialized")
+				if got.ClaudeModelPicker.Assignments == nil {
+					t.Fatalf("ClaudeModelPicker.Assignments is nil — state not initialized")
 				}
 			},
 		},

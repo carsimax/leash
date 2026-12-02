@@ -24,13 +24,12 @@ func TestClaudeODDRoutingRendersRoleModelTable(t *testing.T) {
 	for _, want := range []string{
 		"### Claude ODD worker assignments", "native Agent `model` and `effort`", "ODD, not RDD",
 		"Omit `effort` for `default`", "when Agent lacks it", "Claude Code 2.1.292+",
-		"General delegation fills only unassigned roles.",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Claude routing missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{"reasoning_effort", "an unassigned `odd-verify`"} {
+	for _, unwanted := range []string{"reasoning_effort", "an unassigned `odd-verify`", "General delegation"} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("Claude routing unexpectedly contains %q", unwanted)
 		}

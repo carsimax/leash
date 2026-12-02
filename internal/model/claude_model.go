@@ -108,8 +108,8 @@ func (a ClaudePhaseAssignment) Valid() bool {
 }
 
 // ResolveClaudeAssignment uses valid phase assignments over legacy choices and
-// the built-in role defaults. General delegation fills only roles missing from
-// that table.
+// the built-in role defaults. The internal "default" row is a safety fallback
+// for a role missing from that table; the picker does not expose it.
 func ResolveClaudeAssignment(legacy map[string]ClaudeModelAlias, phases map[string]ClaudePhaseAssignment, role string) ClaudePhaseAssignment {
 	merged := ClaudeDefaultAssignments()
 	maps.Copy(merged, ClaudePhaseAssignmentsFromLegacy(legacy))

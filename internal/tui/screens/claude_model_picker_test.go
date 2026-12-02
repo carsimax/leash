@@ -42,12 +42,13 @@ func TestClaudePickerPreservesLegacyAssignmentsWithoutShowingRows(t *testing.T) 
 func TestClaudePickerOffersOnlyActiveRoles(t *testing.T) {
 	picker := NewClaudeModelPickerStateFromPhaseAssignments(nil)
 	rows := RenderClaudeModelPicker(picker, 0)
-	for _, role := range []string{"ODD Explorer", "ODD Worker", "ODD Verify", "RDD Risk", "RDD Validator", "General delegation"} {
+	for _, role := range []string{"ODD Explorer", "ODD Worker", "ODD Verify", "RDD Risk", "RDD Validator"} {
 		if !strings.Contains(rows, role) {
 			t.Errorf("missing active role %q: %s", role, rows)
 		}
 	}
-	for _, role := range []string{"sdd-", "SDD phase", "Explore   ", "Apply   "} {
+	// General delegation only fills roles outside the default table, so it is not editable.
+	for _, role := range []string{"sdd-", "SDD phase", "Explore   ", "Apply   ", "General delegation"} {
 		if strings.Contains(rows, role) {
 			t.Errorf("retired SDD role %q visible: %s", role, rows)
 		}
@@ -81,8 +82,8 @@ func TestClaudePickerSavesAndReopensNativeReviewRoles(t *testing.T) {
 	}
 	reopened := NewClaudeModelPickerStateFromPhaseAssignments(saved)
 	for _, role := range roles {
-		if reopened.CustomAssignments[role].Model != model.ClaudeModelHaiku {
-			t.Errorf("reopened %s = %v, want haiku", role, reopened.CustomAssignments[role])
+		if reopened.Assignments[role].Model != model.ClaudeModelHaiku {
+			t.Errorf("reopened %s = %v, want haiku", role, reopened.Assignments[role])
 		}
 	}
 }
@@ -114,22 +115,22 @@ func TestNewClaudeModelPickerStateFromPhaseAssignmentsOverlaysValidSavedRoles(t 
 		"orchestrator": {Model: model.ClaudeModelOpus},
 	}
 	state := NewClaudeModelPickerStateFromPhaseAssignments(saved)
-	if got := state.CustomAssignments["risk"]; got != saved["risk"] {
+	if got := state.Assignments["risk"]; got != saved["risk"] {
 		t.Errorf("risk = %+v, want saved %+v", got, saved["risk"])
 	}
-	if got, want := state.CustomAssignments["odd-verify"], model.ClaudeDefaultAssignments()["odd-verify"]; got != want {
+	if got, want := state.Assignments["odd-verify"], model.ClaudeDefaultAssignments()["odd-verify"]; got != want {
 		t.Errorf("invalid odd-verify = %+v, want default %+v", got, want)
 	}
-	if got := state.CustomAssignments["orchestrator"]; got != saved["orchestrator"] {
+	if got := state.Assignments["orchestrator"]; got != saved["orchestrator"] {
 		t.Errorf("hidden orchestrator key = %+v, want preserved", got)
 	}
 	saved["risk"] = model.ClaudePhaseAssignment{Model: model.ClaudeModelHaiku}
-	if state.CustomAssignments["risk"].Model == model.ClaudeModelHaiku {
-		t.Error("CustomAssignments shares memory with the input map")
+	if state.Assignments["risk"].Model == model.ClaudeModelHaiku {
+		t.Error("Assignments shares memory with the input map")
 	}
 }
 
-func TestHandleCustomPhaseNav_EnterPhaseOpensModelSelect(t *testing.T) {
+func TestHandlePhaseNav_EnterPhaseOpensModelSelect(t *testing.T) {
 	state := NewClaudeModelPickerStateFromPhaseAssignments(nil)
 
 	handled, assignments := HandleClaudeModelPickerNav("enter", &state, 0)
@@ -147,7 +148,7 @@ func TestHandleCustomPhaseNav_EnterPhaseOpensModelSelect(t *testing.T) {
 	}
 }
 
-func TestHandleCustomModelSelect_SelectsModelThenEffort(t *testing.T) {
+func TestHandleModelSelect_SelectsModelThenEffort(t *testing.T) {
 	state := NewClaudeModelPickerStateFromPhaseAssignments(nil)
 	state.Mode = ClaudeModeModelSelect
 	state.SelectedPhase = claudePhases[0]
@@ -156,7 +157,7 @@ func TestHandleCustomModelSelect_SelectsModelThenEffort(t *testing.T) {
 	if !handled || assignments != nil {
 		t.Fatalf("enter on model row = handled %v assignments %v, want handled with nil assignments", handled, assignments)
 	}
-	if got := state.CustomAssignments[claudePhases[0]].Model; got != model.ClaudeModelOpus {
+	if got := state.Assignments[claudePhases[0]].Model; got != model.ClaudeModelOpus {
 		t.Fatalf("selected model = %q, want opus", got)
 	}
 	if state.Mode != ClaudeModeEffortSelect {
@@ -164,7 +165,7 @@ func TestHandleCustomModelSelect_SelectsModelThenEffort(t *testing.T) {
 	}
 }
 
-func TestHandleCustomPhaseNav_ConfirmAndBackRows(t *testing.T) {
+func TestHandlePhaseNav_ConfirmAndBackRows(t *testing.T) {
 	state := NewClaudeModelPickerStateFromPhaseAssignments(nil)
 
 	handled, assignments := HandleClaudeModelPickerNav("enter", &state, len(claudePhases))
@@ -186,7 +187,7 @@ func TestSonnetXHighSelectionAndRendering(t *testing.T) {
 	state.Mode = ClaudeModeEffortSelect
 	phase := claudePhases[0]
 	state.SelectedPhase = phase
-	state.CustomAssignments[phase] = model.ClaudePhaseAssignment{Model: model.ClaudeModelSonnet}
+	state.Assignments[phase] = model.ClaudePhaseAssignment{Model: model.ClaudeModelSonnet}
 
 	out := RenderClaudeModelPicker(state, 0)
 	if !strings.Contains(out, "xhigh") {
@@ -196,7 +197,7 @@ func TestSonnetXHighSelectionAndRendering(t *testing.T) {
 	if !handled || assignments != nil || state.Mode != ClaudeModePhaseList {
 		t.Fatalf("effort selection = handled %v assignments %v mode %v", handled, assignments, state.Mode)
 	}
-	if got := state.CustomAssignments[phase]; got.Model != model.ClaudeModelSonnet || got.Effort != model.ClaudeEffortXHigh {
+	if got := state.Assignments[phase]; got.Model != model.ClaudeModelSonnet || got.Effort != model.ClaudeEffortXHigh {
 		t.Fatalf("assignment = %+v, want sonnet/xhigh", got)
 	}
 	if out := RenderClaudeModelPicker(state, 0); !strings.Contains(out, "[xhigh]") {
@@ -204,7 +205,7 @@ func TestSonnetXHighSelectionAndRendering(t *testing.T) {
 	}
 }
 
-func TestHandleCustomEffortSelect_OnlyOffersSupportedEfforts(t *testing.T) {
+func TestHandleEffortSelect_OnlyOffersSupportedEfforts(t *testing.T) {
 	state := NewClaudeModelPickerStateFromPhaseAssignments(nil)
 	phase := claudePhases[0]
 	state.SelectedPhase = phase
@@ -216,9 +217,9 @@ func TestHandleCustomEffortSelect_OnlyOffersSupportedEfforts(t *testing.T) {
 	}
 
 	state.Mode = ClaudeModeEffortSelect
-	state.CustomAssignments[phase] = model.ClaudePhaseAssignment{Model: model.ClaudeModelOpus}
+	state.Assignments[phase] = model.ClaudePhaseAssignment{Model: model.ClaudeModelOpus}
 	_, _ = HandleClaudeModelPickerNav("enter", &state, 1) // low
-	if got := state.CustomAssignments[phase].Effort; got != model.ClaudeEffortLow {
+	if got := state.Assignments[phase].Effort; got != model.ClaudeEffortLow {
 		t.Fatalf("opus selected effort = %q, want low", got)
 	}
 	if state.Mode != ClaudeModePhaseList {
@@ -226,17 +227,17 @@ func TestHandleCustomEffortSelect_OnlyOffersSupportedEfforts(t *testing.T) {
 	}
 }
 
-// TestRenderClaudeModelPicker_CustomModeRendersFable verifies that custom
-// mode renders the [fable] badge for a fable-assigned phase and explains the
+// TestRenderClaudeModelPicker_RendersFable verifies that the role list
+// renders the [fable] badge for a fable-assigned phase and explains the
 // explicit model/effort selection flow.
-func TestRenderClaudeModelPicker_CustomModeRendersFable(t *testing.T) {
+func TestRenderClaudeModelPicker_RendersFable(t *testing.T) {
 	state := NewClaudeModelPickerStateFromAssignments(map[string]model.ClaudeModelAlias{
 		"odd-explorer": model.ClaudeModelFable,
 	})
 
 	out := RenderClaudeModelPicker(state, 0)
 	if !strings.Contains(out, "[fable]") {
-		t.Errorf("expected [fable] tag in custom mode render, got:\n%s", out)
+		t.Errorf("expected [fable] tag in role list render, got:\n%s", out)
 	}
 	if !strings.Contains(out, "choose its model, then choose a supported effort") {
 		t.Errorf("expected explicit model/effort help text, got:\n%s", out)

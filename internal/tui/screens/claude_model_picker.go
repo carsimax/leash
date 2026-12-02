@@ -22,11 +22,10 @@ var claudePhases = []string{
 	"resilience",
 	"refuter",
 	"validator",
-	"default",
 }
 
 // claudePhaseLabels are the human-readable labels for each configurable
-// agent role (ODD, JD, RDD, and the general delegation row).
+// agent role (ODD, JD, and RDD).
 var claudePhaseLabels = map[string]string{
 	"odd-explorer": "ODD Explorer",
 	"odd-worker":   "ODD Worker",
@@ -40,7 +39,6 @@ var claudePhaseLabels = map[string]string{
 	"resilience":   "RDD Resilience",
 	"refuter":      "RDD Refuter",
 	"validator":    "RDD Validator",
-	"default":      "General delegation",
 }
 
 // claudeAliasOrder defines the display order in the model selection screen.
@@ -62,10 +60,10 @@ const (
 
 // ClaudeModelPickerState holds navigation state for the Claude model picker screen.
 type ClaudeModelPickerState struct {
-	// CustomAssignments holds the model+effort assignment of every role. It
+	// Assignments holds the model+effort assignment of every role. It
 	// starts from model.ClaudeDefaultAssignments, so Confirm persists exactly
 	// what the role list shows.
-	CustomAssignments map[string]model.ClaudePhaseAssignment
+	Assignments map[string]model.ClaudePhaseAssignment
 
 	// Mode identifies which picker sub-screen is active.
 	Mode ClaudePickerMode
@@ -90,7 +88,7 @@ func NewClaudeModelPickerStateFromPhaseAssignments(assignments map[string]model.
 			merged[key] = value
 		}
 	}
-	return ClaudeModelPickerState{CustomAssignments: merged, Mode: ClaudeModePhaseList}
+	return ClaudeModelPickerState{Assignments: merged, Mode: ClaudeModePhaseList}
 }
 
 func copyPhaseAssignments(m map[string]model.ClaudePhaseAssignment) map[string]model.ClaudePhaseAssignment {
@@ -114,15 +112,15 @@ func HandleClaudeModelPickerNav(
 ) (handled bool, assignments map[string]model.ClaudePhaseAssignment) {
 	switch state.Mode {
 	case ClaudeModeModelSelect:
-		return handleClaudeCustomModelSelectNav(key, state, cursor)
+		return handleModelSelectNav(key, state, cursor)
 	case ClaudeModeEffortSelect:
-		return handleClaudeCustomEffortSelectNav(key, state, cursor)
+		return handleEffortSelectNav(key, state, cursor)
 	default:
-		return handleCustomPhaseNav(key, state, cursor)
+		return handlePhaseNav(key, state, cursor)
 	}
 }
 
-func handleCustomPhaseNav(
+func handlePhaseNav(
 	key string,
 	state *ClaudeModelPickerState,
 	cursor int,
@@ -136,12 +134,12 @@ func handleCustomPhaseNav(
 		return true, nil
 	}
 	if cursor == len(claudePhases) { // Confirm
-		return true, copyPhaseAssignments(state.CustomAssignments)
+		return true, copyPhaseAssignments(state.Assignments)
 	}
 	return false, nil // Back: the caller leaves the screen.
 }
 
-func handleClaudeCustomModelSelectNav(
+func handleModelSelectNav(
 	key string,
 	state *ClaudeModelPickerState,
 	cursor int,
@@ -156,12 +154,12 @@ func handleClaudeCustomModelSelectNav(
 			return true, nil
 		}
 		phase := state.SelectedPhase
-		assignment := state.CustomAssignments[phase]
+		assignment := state.Assignments[phase]
 		assignment.Model = claudeAliasOrder[cursor]
 		if !model.ClaudeEffortAllowedForModel(assignment.Model, assignment.Effort) {
 			assignment.Effort = model.ClaudeEffortDefault
 		}
-		state.CustomAssignments[phase] = assignment
+		state.Assignments[phase] = assignment
 		if len(model.ClaudeEffortsForModel(assignment.Model)) > 1 {
 			state.Mode = ClaudeModeEffortSelect
 		} else {
@@ -172,13 +170,13 @@ func handleClaudeCustomModelSelectNav(
 	return false, nil
 }
 
-func handleClaudeCustomEffortSelectNav(
+func handleEffortSelectNav(
 	key string,
 	state *ClaudeModelPickerState,
 	cursor int,
 ) (bool, map[string]model.ClaudePhaseAssignment) {
 	phase := state.SelectedPhase
-	assignment := state.CustomAssignments[phase]
+	assignment := state.Assignments[phase]
 	levels := model.ClaudeEffortsForModel(assignment.Model)
 	switch key {
 	case "esc":
@@ -190,7 +188,7 @@ func handleClaudeCustomEffortSelectNav(
 			return true, nil
 		}
 		assignment.Effort = levels[cursor]
-		state.CustomAssignments[phase] = assignment
+		state.Assignments[phase] = assignment
 		state.Mode = ClaudeModePhaseList
 		return true, nil
 	}
@@ -201,19 +199,19 @@ func handleClaudeCustomEffortSelectNav(
 func RenderClaudeModelPicker(state ClaudeModelPickerState, cursor int, height ...int) string {
 	switch state.Mode {
 	case ClaudeModeModelSelect:
-		return renderCustomModelSelect(state, cursor)
+		return renderModelSelect(state, cursor)
 	case ClaudeModeEffortSelect:
-		return renderCustomEffortSelect(state, cursor)
+		return renderEffortSelect(state, cursor)
 	default:
 		availableHeight := 0
 		if len(height) > 0 {
 			availableHeight = height[0]
 		}
-		return renderCustomPhaseList(state, cursor, availableHeight)
+		return renderPhaseList(state, cursor, availableHeight)
 	}
 }
 
-func renderCustomPhaseList(state ClaudeModelPickerState, cursor, height int) string {
+func renderPhaseList(state ClaudeModelPickerState, cursor, height int) string {
 	// Keep the title, instruction, and help visible while following the cursor
 	// through the phase and action rows on short terminals.
 	start, end := 0, len(claudePhases)+2
@@ -249,7 +247,7 @@ func renderCustomPhaseList(state ClaudeModelPickerState, cursor, height int) str
 			continue
 		}
 		focused := idx == cursor
-		assignment := state.CustomAssignments[phase]
+		assignment := state.Assignments[phase]
 		if !assignment.Model.Valid() {
 			assignment = model.ClaudeDefaultAssignments()[phase]
 		}
@@ -278,10 +276,10 @@ func renderCustomPhaseList(state ClaudeModelPickerState, cursor, height int) str
 	return b.String()
 }
 
-func renderCustomModelSelect(state ClaudeModelPickerState, cursor int) string {
+func renderModelSelect(state ClaudeModelPickerState, cursor int) string {
 	var b strings.Builder
 	phase := state.SelectedPhase
-	current := state.CustomAssignments[phase]
+	current := state.Assignments[phase]
 	b.WriteString(styles.TitleStyle.Render("Select Claude model"))
 	b.WriteString("\n")
 	b.WriteString(styles.SubtextStyle.Render(claudePhaseLabels[phase] + " — current " + string(current.Model)))
@@ -302,10 +300,10 @@ func renderCustomModelSelect(state ClaudeModelPickerState, cursor int) string {
 	return b.String()
 }
 
-func renderCustomEffortSelect(state ClaudeModelPickerState, cursor int) string {
+func renderEffortSelect(state ClaudeModelPickerState, cursor int) string {
 	var b strings.Builder
 	phase := state.SelectedPhase
-	assignment := state.CustomAssignments[phase]
+	assignment := state.Assignments[phase]
 	levels := model.ClaudeEffortsForModel(assignment.Model)
 	b.WriteString(styles.TitleStyle.Render("Select Claude effort"))
 	b.WriteString("\n")
@@ -371,7 +369,7 @@ func ClaudeModelPickerOptionCount(state ClaudeModelPickerState) int {
 	case ClaudeModeModelSelect:
 		return len(claudeAliasOrder) + 1 // aliases + Back
 	case ClaudeModeEffortSelect:
-		assignment := state.CustomAssignments[state.SelectedPhase]
+		assignment := state.Assignments[state.SelectedPhase]
 		return len(model.ClaudeEffortsForModel(assignment.Model)) + 1 // efforts + Back
 	default:
 		return len(claudePhases) + 2 // phases + Confirm + Back
