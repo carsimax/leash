@@ -19,7 +19,7 @@ Branch: `feat/full-delegation` (from main 712ffcc15). Delivery: local work-unit 
 - T2 — S3, S4 — delegated writer (parallel unit B) — done — `19a69704f`
 - T3 — S5 — delegated writer (parallel unit C) — done — `ebd261425`
 - T4 — S6 — delegated writer (parallel unit D) — done — `ad035582e`
-- T5 — baselines, docs, seam check, verifier, native review — parent — in progress (verifier running)
+- T5 — baselines, docs, seam check, verifier, native review — parent — done (L7-L9)
 
 ## Log
 
@@ -29,3 +29,6 @@ Branch: `feat/full-delegation` (from main 712ffcc15). Delivery: local work-unit 
 - L4 (user, 2026-12-02): "implementemos Coordinador de revision tambien". Exploration verdict: medium value (one call instead of 6-10, removes hand-built tokens and missed concurrent launches); risk: consent must never be auto-granted.
 - L5 (route): four writers in parallel with disjoint surfaces. The orchestrator module baseline pins both orchestrator and review-contract bytes, so writers A and D do not regenerate `internal/components/agentguidance/testdata/orchestrator-module-baseline.json` or `routing-sha256.json` for each other's text: the parent regenerates goldens once at the end.
 - L6 (evidence): all four writers report GREEN tests but no observed RED (tests written after code); the verifier runs a mutation check per unit. Writer B ran `git stash`/`stash pop` once (all files restored, 29 entries). Parent fixed the `review --help` verb pin in `internal/app/app_test.go` and added docs/usage.md "orchestrator mode"; a fix writer named resolutions for new refusals (ratchet) and removed the now-unused `RenderRouting`/`buildOrchestratorModules` wrappers (deadcode). Orchestrator module baseline needed no regeneration (organic bytes unchanged). Seam check `scripts/test.sh -count=1`: only the 6 pre-existing engram-download failures; vet, deadcode, gofmt OK. Slice: ~2290 authored lines in 5 commits.
+- L7 (evidence, independent verifier, opus): no blockers; S1-S5 met; S6 met up to reviewer captures (no `claude` on PATH in its scratch). Should-fix: consent-required without a resume handle, dropped capture failure causes, guard deny message exposed the mode switch (self-bypass), contract said "never retries" vs one relaunch; nits: by-design marker on a user-reachable second START, leftover "small path". Mutation checks: 7 mutations did not bite.
+- L8 (correction, `b63a3dca0`): all findings fixed (consent result carries `target_identity` and a resume hint; a lineage does not exist before consent, so none is invented); regression tests added and each confirmed to fail under its mutation. Seam check: only the 6 pre-existing failures; vet, deadcode OK.
+- L9 (review): whole range refused `lens_context_budget_exceeded` (2,465 lines; native assess said medium/under_budget, escalated as item 2). User decision: "Revisar por commit". User granted three per-commit reviews (risk + reliability, escalated item 2), each in a detached worktree: ebd261425 (review-ccb6c1f8eb8459c2), ad035582e (review-be66d7b9f6104189), b63a3dca0 (review-da1ab7af6624c764): all approved, acknowledged, authority burned. Merged to main, installed and synced.
