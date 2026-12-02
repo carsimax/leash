@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
@@ -123,14 +124,21 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 			}
 		}
 
-		for _, retiredPath := range stylePaths.Remove {
-			styleRemoved, err := removeFileAtomic(retiredPath)
+		if selectedStyle {
+			retiredPath := filepath.Join(adapter.OutputStyleDir(homeDir), LegacyGentlemanStyleFile)
+			legacy, err := filemerge.IsLegacyGentlemanStyle(retiredPath)
 			if err != nil {
 				return InjectionResult{}, fmt.Errorf("remove retired output style: %w", err)
 			}
-			if styleRemoved {
-				changed = true
-				files = append(files, retiredPath)
+			if legacy {
+				styleRemoved, err := removeFileAtomic(retiredPath)
+				if err != nil {
+					return InjectionResult{}, fmt.Errorf("remove retired output style: %w", err)
+				}
+				if styleRemoved {
+					changed = true
+					files = append(files, retiredPath)
+				}
 			}
 		}
 	}
@@ -179,7 +187,12 @@ func mergeJSONFile(path string, overlay []byte) (filemerge.WriteResult, error) {
 	if err != nil {
 		return filemerge.WriteResult{}, err
 	}
-	merged, err := filemerge.MergeJSONObjectsForPath(path, baseJSON, overlay)
+	// Prefer the comment-preserving merge so a JSONC settings file keeps its
+	// other members byte-for-byte; documents it refuses fall back to the strict merge.
+	merged, err := filemerge.MergeJSONCObjects(baseJSON, overlay)
+	if err != nil {
+		merged, err = filemerge.MergeJSONObjectsForPath(path, baseJSON, overlay)
+	}
 	if err != nil {
 		return filemerge.WriteResult{}, err
 	}

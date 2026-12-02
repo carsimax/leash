@@ -20,29 +20,27 @@ func TestResourcePlanOutputStylePaths(t *testing.T) {
 		want    persona.OutputStylePaths
 	}{
 		{
-			name:    "gentleman writes its selected style without removing neutral",
+			name:    "gentleman writes neutral and backs up the legacy gentleman style",
 			persona: model.PersonaGentleman,
 			want: persona.OutputStylePaths{
-				Write:  gentleman,
+				Write:  neutral,
 				Backup: []string{gentleman, neutral},
 			},
 		},
 		{
-			name:    "neutral writes its selected style and removes retired gentleman",
+			name:    "neutral writes neutral",
 			persona: model.PersonaNeutral,
 			want: persona.OutputStylePaths{
 				Write:  neutral,
 				Backup: []string{gentleman, neutral},
-				Remove: []string{gentleman},
 			},
 		},
 		{
-			name:    "legacy neutral alias writes neutral and removes retired gentleman",
+			name:    "legacy neutral alias writes neutral",
 			persona: model.PersonaGentlemanNeutralArtifacts,
 			want: persona.OutputStylePaths{
 				Write:  neutral,
 				Backup: []string{gentleman, neutral},
-				Remove: []string{gentleman},
 			},
 		},
 		{

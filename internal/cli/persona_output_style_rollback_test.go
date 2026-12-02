@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
@@ -16,8 +15,8 @@ import (
 
 var errInjectedRetiredStyleRemoval = errors.New("injected retired output style removal failure")
 
-// outputStyleTransitionFixture is a Claude home with the Gentleman persona
-// applied, plus a user-owned output style and an unrelated settings key.
+// outputStyleTransitionFixture is a Claude home left by a release that shipped
+// the Gentleman output style, plus a user-owned output style and an unrelated settings key.
 type outputStyleTransitionFixture struct {
 	home      string
 	gentleman string
@@ -37,12 +36,10 @@ func newOutputStyleTransitionFixture(t *testing.T, home string) outputStyleTrans
 		settings:  filepath.Join(claudeDir, "settings.json"),
 		userStyle: filepath.Join(claudeDir, "output-styles", "user-owned.md"),
 	}
-	mustWriteFile(t, f.settings, []byte(`{"permissions":{"allow":["Read"]}}`))
+	mustWriteFile(t, f.settings, []byte("{\n  \"outputStyle\": \"Gentleman\",\n  \"permissions\": {\"allow\": [\"Read\"]}\n}\n"))
 	mustWriteFile(t, f.userStyle, []byte("user-owned style\n"))
-
-	if _, err := persona.Inject(home, claude.NewAdapter(), model.PersonaGentleman); err != nil {
-		t.Fatalf("Inject(gentleman) error = %v", err)
-	}
+	mustWriteFile(t, f.gentleman, legacyGentlemanStyleFixture(t))
+	mustWriteFile(t, filepath.Join(claudeDir, "CLAUDE.md"), []byte("# notes\n"))
 
 	f.before = map[string][]byte{}
 	for _, path := range []string{f.gentleman, f.settings, f.userStyle, filepath.Join(claudeDir, "CLAUDE.md")} {
@@ -185,4 +182,14 @@ func TestSyncRollsBackOutputStyleSwitchWhenRetiredStyleRemovalFails(t *testing.T
 			t.Fatalf("second sync changed %s = %q, want %q", path, got, want)
 		}
 	}
+}
+
+// legacyGentlemanStyleFixture is a formerly shipped, hash-listed gentleman.md.
+func legacyGentlemanStyleFixture(t *testing.T) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "components", "persona", "testdata", "legacy-gentleman-style.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
 }

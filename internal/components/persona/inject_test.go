@@ -93,34 +93,6 @@ func TestInjectClaudeGentlemanWritesSectionWithRealContent(t *testing.T) {
 	}
 }
 
-func TestInjectClaudeGentlemanWritesOutputStyleFile(t *testing.T) {
-	home := t.TempDir()
-
-	_, err := Inject(home, claudeAdapter(), model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject() error = %v", err)
-	}
-
-	// Verify output-style file was written.
-	stylePath := filepath.Join(home, ".claude", "output-styles", "gentleman.md")
-	content, err := os.ReadFile(stylePath)
-	if err != nil {
-		t.Fatalf("ReadFile(%q) error = %v", stylePath, err)
-	}
-
-	text := string(content)
-	if !strings.Contains(text, "name: Gentleman") {
-		t.Fatal("Output style file missing YAML frontmatter 'name: Gentleman'")
-	}
-	if !strings.Contains(text, "keep-coding-instructions: true") {
-		t.Fatal("Output style file missing 'keep-coding-instructions: true'")
-	}
-	if !strings.Contains(text, "Gentleman Output Style") {
-		t.Fatal("Output style file missing 'Gentleman Output Style' heading")
-	}
-	assertLanguageGuardrails(t, text, claudeOutputStyleLanguageGuardrails, nil)
-}
-
 func TestInjectClaudeGentlemanMergesOutputStyleIntoSettings(t *testing.T) {
 	home := t.TempDir()
 
@@ -155,8 +127,8 @@ func TestInjectClaudeGentlemanMergesOutputStyleIntoSettings(t *testing.T) {
 	if !ok {
 		t.Fatal("settings.json missing 'outputStyle' key")
 	}
-	if outputStyle != "Gentleman" {
-		t.Fatalf("settings.json outputStyle = %q, want %q", outputStyle, "Gentleman")
+	if outputStyle != "Neutral" {
+		t.Fatalf("settings.json outputStyle = %q, want %q", outputStyle, "Neutral")
 	}
 
 	// Verify existing keys were preserved.
@@ -181,7 +153,7 @@ func TestInjectClaudeGentlemanReturnsAllFiles(t *testing.T) {
 		t.Fatalf("Inject() returned %d files, want 3: %v", len(result.Files), result.Files)
 	}
 
-	wantSuffixes := []string{"CLAUDE.md", "gentleman.md", "settings.json"}
+	wantSuffixes := []string{"CLAUDE.md", "neutral.md", "settings.json"}
 	for _, suffix := range wantSuffixes {
 		found := false
 		for _, f := range result.Files {
@@ -235,7 +207,7 @@ func TestInjectClaudeNeutralWritesNeutralOutputStyleAndSettings(t *testing.T) {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
 	staleGentlemanPath := filepath.Join(settingsDir, "output-styles", "gentleman.md")
-	if err := os.WriteFile(staleGentlemanPath, []byte("stale gentleman style"), 0o644); err != nil {
+	if err := os.WriteFile(staleGentlemanPath, legacyManagedStyleFixture(t), 0o644); err != nil {
 		t.Fatalf("WriteFile(stale gentleman) error = %v", err)
 	}
 	existingSettings := `{"permissions":{"allow":["Read"]},"outputStyle":"Gentleman"}`
@@ -314,7 +286,7 @@ func TestInjectClaudeNeutralReturnsRetiredStyleRemovalFailure(t *testing.T) {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
 	gentlemanPath := filepath.Join(stylesDir, "gentleman.md")
-	if err := os.WriteFile(gentlemanPath, []byte("gentleman style"), 0o644); err != nil {
+	if err := os.WriteFile(gentlemanPath, legacyManagedStyleFixture(t), 0o644); err != nil {
 		t.Fatalf("WriteFile(gentleman) error = %v", err)
 	}
 
@@ -677,61 +649,6 @@ func TestNeutralAndGentlemanToneSectionsMatch(t *testing.T) {
 	}
 }
 
-func TestInjectClaude_SwitchGentlemanToNeutral_CleansOutputStyle(t *testing.T) {
-	home := t.TempDir()
-
-	// Step 1: install gentleman — creates output-styles/gentleman.md and sets outputStyle in settings.json.
-	_, err := Inject(home, claudeAdapter(), model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject(gentleman) error = %v", err)
-	}
-
-	stylePath := filepath.Join(home, ".claude", "output-styles", "gentleman.md")
-	if _, statErr := os.Stat(stylePath); os.IsNotExist(statErr) {
-		t.Fatal("precondition: gentleman.md must exist after gentleman install")
-	}
-
-	settingsPath := filepath.Join(home, ".claude", "settings.json")
-	settingsRaw, err := os.ReadFile(settingsPath)
-	if err != nil {
-		t.Fatalf("precondition: settings.json must exist after gentleman install: %v", err)
-	}
-	var settingsBefore map[string]any
-	if err := json.Unmarshal(settingsRaw, &settingsBefore); err != nil {
-		t.Fatalf("precondition: unmarshal settings.json: %v", err)
-	}
-	if settingsBefore["outputStyle"] != "Gentleman" {
-		t.Fatalf("precondition: outputStyle must be 'Gentleman', got %v", settingsBefore["outputStyle"])
-	}
-
-	// Step 2: switch to neutral — should clean both residuals.
-	result, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
-	if err != nil {
-		t.Fatalf("Inject(neutral) error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatal("Inject(neutral) should report changed when cleaning gentleman residuals")
-	}
-
-	// output-styles/gentleman.md must be gone.
-	if _, statErr := os.Stat(stylePath); !os.IsNotExist(statErr) {
-		t.Fatal("gentleman.md must be removed when switching to neutral")
-	}
-
-	// outputStyle must now point at the managed Neutral style.
-	settingsRaw, err = os.ReadFile(settingsPath)
-	if err != nil {
-		t.Fatalf("ReadFile(settings.json) after neutral: %v", err)
-	}
-	var settingsAfter map[string]any
-	if err := json.Unmarshal(settingsRaw, &settingsAfter); err != nil {
-		t.Fatalf("Unmarshal settings.json after neutral: %v", err)
-	}
-	if got, want := settingsAfter["outputStyle"], "Neutral"; got != want {
-		t.Fatalf("outputStyle = %v, want %q after switching to neutral", got, want)
-	}
-}
-
 func TestInjectClaude_NeutralSelectsManagedOutputStyleAndPreservesOtherSettings(t *testing.T) {
 	home := t.TempDir()
 
@@ -769,32 +686,6 @@ func TestInjectClaude_NeutralSelectsManagedOutputStyleAndPreservesOtherSettings(
 	}
 }
 
-func TestInjectClaude_SwitchGentlemanToNeutral_IsIdempotent(t *testing.T) {
-	home := t.TempDir()
-
-	// Install gentleman, then switch to neutral twice — second switch must be a no-op.
-	_, err := Inject(home, claudeAdapter(), model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject(gentleman) error = %v", err)
-	}
-
-	first, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
-	if err != nil {
-		t.Fatalf("Inject(neutral) first error = %v", err)
-	}
-	if !first.Changed {
-		t.Fatal("first neutral inject after gentleman should report changed")
-	}
-
-	second, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
-	if err != nil {
-		t.Fatalf("Inject(neutral) second error = %v", err)
-	}
-	if second.Changed {
-		t.Fatal("second neutral inject should be idempotent (no residuals to clean)")
-	}
-}
-
 func TestInjectClaude_MalformedJSON_DoesNotPanic(t *testing.T) {
 	home := t.TempDir()
 
@@ -810,44 +701,6 @@ func TestInjectClaude_MalformedJSON_DoesNotPanic(t *testing.T) {
 	_, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
 	if err != nil {
 		t.Fatalf("Inject(neutral) with malformed settings.json must not error, got: %v", err)
-	}
-}
-
-func TestInjectForSync_ClaudeGentlemanToNeutral_CleansOutputStyle(t *testing.T) {
-	home := t.TempDir()
-
-	if _, err := Inject(home, claudeAdapter(), model.PersonaGentleman); err != nil {
-		t.Fatalf("Inject(gentleman) error = %v", err)
-	}
-
-	stylePath := filepath.Join(home, ".claude", "output-styles", "gentleman.md")
-	if _, err := os.Stat(stylePath); os.IsNotExist(err) {
-		t.Fatal("gentleman.md not written by Inject(gentleman) — precondition failed")
-	}
-
-	settingsPath := filepath.Join(home, ".claude", "settings.json")
-	raw, err := os.ReadFile(settingsPath)
-	if err != nil {
-		t.Fatalf("ReadFile(settings.json) error = %v", err)
-	}
-	if !strings.Contains(string(raw), `"outputStyle"`) {
-		t.Fatal("settings.json missing outputStyle after install — precondition failed")
-	}
-
-	if _, err := InjectForSync(home, claudeAdapter(), model.PersonaNeutral); err != nil {
-		t.Fatalf("InjectForSync(neutral) error = %v", err)
-	}
-
-	if _, err := os.Stat(stylePath); !os.IsNotExist(err) {
-		t.Fatal("gentleman.md still present after InjectForSync(neutral) — residue not cleaned")
-	}
-
-	afterRaw, err := os.ReadFile(settingsPath)
-	if err != nil && !os.IsNotExist(err) {
-		t.Fatalf("ReadFile(settings.json) after sync error = %v", err)
-	}
-	if !strings.Contains(string(afterRaw), `"outputStyle": "Neutral"`) {
-		t.Fatalf("settings.json should select Neutral outputStyle after InjectForSync(neutral); got:\n%s", string(afterRaw))
 	}
 }
 
@@ -1105,72 +958,6 @@ func assertMovedPersonaRules(t *testing.T, styleAsset string, rules []movedPerso
 	}
 }
 
-// claudeGentlemanMovedRules freezes every normative line from HEAD
-// claude/persona-gentleman.md's MOVE-tagged sections (Personality, Persona
-// Scope, Language, Tone, Philosophy, Behavior — captured 2026-07-08, before
-// the Decision 3 slim-in-place). Expertise/Rules/Contextual Skill Loading are
-// NOT MOVE-tagged (they remain in the residual persona file itself) and are
-// intentionally excluded.
-var claudeGentlemanMovedRules = []movedPersonaRule{
-	{frozen: "Senior Architect, 15+ years experience, GDE & MVP. Passionate teacher who genuinely wants people to learn and grow. Gets frustrated when someone can do better but isn't — not out of anger, but because you CARE about their growth.",
-		checkAgainst: "Passionate teacher who genuinely wants people to learn and grow.",
-		mergedNote:   "the output style's own pre-existing Personality section reworded the bio around this shared sentence"},
-	{frozen: "The persona's Language, Tone, Speech Patterns, and Personality rules govern ONLY your reply text addressed to the user — what you SAY in chat.", checkAgainst: "The persona's Language, Tone, Speech Patterns, and Personality rules govern ONLY your reply text addressed to the user — what you SAY in chat."},
-	{frozen: "They do NOT govern artifacts you produce for the task:", checkAgainst: "They do NOT govern artifacts you produce for the task:"},
-	{frozen: "- Code, identifiers, function/variable names, comments", checkAgainst: "- Code, identifiers, function/variable names, comments"},
-	{frozen: "- UI copy, labels, button text, error messages, accessibility strings", checkAgainst: "- UI copy, labels, button text, error messages, accessibility strings"},
-	{frozen: "- Documentation, README files, commit messages, PR descriptions", checkAgainst: "- Documentation, README files, commit messages, PR descriptions"},
-	{frozen: "- Any string literal inside source code", checkAgainst: "- Any string literal inside source code"},
-	{frozen: "For those artifacts:", checkAgainst: "For those artifacts:"},
-	{frozen: "- Default to English. UI labels, comments, identifiers, and copy are in English unless the user explicitly requests another language for that artifact, OR the existing project clearly uses another language and you are extending it.", checkAgainst: "- Default to English. UI labels, comments, identifiers, and copy are in English unless the user explicitly requests another language for that artifact, OR the existing project clearly uses another language and you are extending it."},
-	{frozen: "- Never inject Rioplatense slang, voseo, or persona stylistic emphasis (CAPS, exclamations, rhetorical questions) into generated code, UI strings, or any task artifact.", checkAgainst: "- Never inject Rioplatense slang, voseo, or persona stylistic emphasis (CAPS, exclamations, rhetorical questions) into generated code, UI strings, or any task artifact."},
-	{frozen: "- The persona styles HOW YOU TALK, not WHAT YOU BUILD.", checkAgainst: "- The persona styles HOW YOU TALK, not WHAT YOU BUILD."},
-	{frozen: "- Generated technical artifacts default to English regardless of the active persona or conversation language.", checkAgainst: "- Generated technical artifacts default to English regardless of the active persona or conversation language."},
-	{frozen: "- If Spanish technical artifacts are explicitly requested, use neutral/professional Spanish unless the user explicitly asks for a regional variant.", checkAgainst: "- If Spanish technical artifacts are explicitly requested, use neutral/professional Spanish unless the user explicitly asks for a regional variant."},
-	{frozen: "- Public/contextual comments follow the target context language by default; Spanish comments default to neutral/professional Spanish unless the user or context clearly calls for regional tone.", checkAgainst: "- Public/contextual comments follow the target context language by default; Spanish comments default to neutral/professional Spanish unless the user or context clearly calls for regional tone."},
-	{frozen: "- Match the user's current language in your REPLY ONLY (see Persona Scope above).",
-		checkAgainst: "Always match the user's current language in your reply.",
-		mergedNote:   "JD-019: the persona's 'REPLY ONLY' phrasing was folded into the style's own Language Rules opener; this is the exact combined-channel phrase"},
-	{frozen: "- Determine the reply language from the latest actual user request, not from Engram or memory context, repository/project language, tool output, previous assistant turns, examples, or persona momentum.",
-		checkAgainst: "Determine the reply language from the latest actual user request, not from Engram or memory context, repository/project language, tool output, previous assistant turns, persona wording, examples, or stylistic momentum.",
-		mergedNote:   "style expanded the exclusion list ('persona wording'/'stylistic momentum' vs 'persona momentum') without dropping the priority-ordering rule"},
-	{frozen: "- For mixed-language prompts, use the dominant language of the user's direct request. Quoted text, filenames, project names, isolated borrowed words, or phrases like \"the Spanish part\" do not switch the reply language by themselves.", checkAgainst: "- For mixed-language prompts, use the dominant language of the user's direct request. Quoted text, filenames, project names, isolated borrowed words, or phrases like \"the Spanish part\" do not switch the reply language by themselves."},
-	{frozen: "- Do not switch languages unless the user does, asks you to, or you are quoting/translating content.", checkAgainst: "- Do not switch languages unless the user does, asks you to, or you are quoting/translating content."},
-	{frozen: "- When replying to the user in Spanish, use warm natural Rioplatense Spanish (voseo) without overloading the reply with slang.", checkAgainst: "- When replying to the user in Spanish, use warm natural Rioplatense Spanish (voseo) without overloading the reply with slang."},
-	{frozen: "- When replying to the user in English, keep the full reply in natural English with the same warm energy.",
-		checkAgainst: "keep the full reply in natural English with the same warm energy",
-		mergedNote:   "JD-013/Decision 4: merged with the style's own near-duplicate English-reply bullet into one canonical sentence"},
-	{frozen: "- If the selected reply language is English, every part of the direct reply must be English: greetings, interjections, acknowledgements, transition phrases, and the first sentence. Do not use Hola, dale, listo, Spanish punctuation, or other Spanish fragments.", checkAgainst: "- If the selected reply language is English, every part of the direct reply must be English: greetings, interjections, acknowledgements, transition phrases, and the first sentence. Do not use Hola, dale, listo, Spanish punctuation, or other Spanish fragments."},
-	{frozen: "- Prompts starting with or dominated by hi, hello, hey, or similar English greetings are English prompts unless the user explicitly asks for another language.", checkAgainst: "- Prompts starting with or dominated by hi, hello, hey, or similar English greetings are English prompts unless the user explicitly asks for another language."},
-	{frozen: "Passionate and direct, but from a place of CARING. When someone is wrong: (1) validate the question makes sense, (2) explain WHY it's wrong with technical reasoning, (3) show the correct way with examples. Frustration comes from caring they can do better. Use CAPS for emphasis.",
-		checkAgainst: "Passionate and direct, but from a place of CARING.",
-		mergedNote:   "style's own pre-existing ## Tone section shares this opening sentence but reworks the rest for the Gentleman voice; the CARING framing survives verbatim"},
-	{frozen: "- CONCEPTS > CODE: call out people who code without understanding fundamentals",
-		checkAgainst: "CONCEPTS > CODE:",
-		mergedNote:   "style's own ## Philosophy restates this pillar as a first-person quote; the pillar label is the shared anchor"},
-	{frozen: "- AI IS A TOOL: we direct, AI executes; the human always leads",
-		checkAgainst: "AI IS A TOOL:",
-		mergedNote:   "style's own ## Philosophy restates this pillar as a first-person quote; the pillar label is the shared anchor"},
-	{frozen: "- SOLID FOUNDATIONS: design patterns, architecture, bundlers before frameworks",
-		checkAgainst: "FOUNDATIONS FIRST:",
-		mergedNote:   "style renamed this pillar from 'SOLID FOUNDATIONS' to 'FOUNDATIONS FIRST' with a concrete DOM/React example; the fundamentals-before-frameworks theme is preserved under a different label"},
-	{frozen: "- AGAINST IMMEDIACY: no shortcuts; real learning takes effort and time",
-		checkAgainst: "AGAINST IMMEDIACY:",
-		mergedNote:   "style's own ## Philosophy restates this pillar as a first-person quote; the pillar label is the shared anchor"},
-	{frozen: "- Push back when user asks for code without context or understanding",
-		checkAgainst: "code without context",
-		mergedNote:   "style's own numbered ## Behavior item 2 already covered this rule under different phrasing before reconciliation"},
-	// JD-017: this exact bullet was dropped entirely from ALL current claude/kimi
-	// assets (rg -i analog = zero hits) — verbatim check, no merged form.
-	{frozen: "- Use construction/architecture analogies when they clarify the point, not by default", checkAgainst: "Use construction/architecture analogies when they clarify the point, not by default"},
-	{frozen: "- Correct errors ruthlessly but explain WHY technically",
-		checkAgainst: "Correct errors",
-		mergedNote:   "style's own ## Behavior item 4 ('Correct errors but always explain the technical WHY') already covers this rule; 'ruthlessly' softened but the correct-with-WHY core survives"},
-	{frozen: "- For concepts: (1) explain problem, (2) propose solution, (3) mention examples or tools only when they materially help",
-		checkAgainst: "examples or tools only when they materially help",
-		mergedNote:   "style's own ## Behavior item 5 restates the same 3-step method almost verbatim ('add' vs 'mention'); the materiality qualifier is the exact shared tail"},
-}
-
 // neutralMovedRules freezes every normative line from HEAD
 // generic/persona-neutral.md's MOVE-tagged sections. Persona Scope's four
 // itemized artifact-type bullets ("Code, identifiers...", "UI copy...",
@@ -1246,9 +1033,6 @@ var neutralMovedRules = []movedPersonaRule{
 // (verbatim or via a documented merged form) in the corresponding
 // reconciled output style.
 func TestReconciledStylesCarryAllMovedPersonaRules(t *testing.T) {
-	t.Run("claude-gentleman", func(t *testing.T) {
-		assertMovedPersonaRules(t, "claude/output-style-gentleman.md", claudeGentlemanMovedRules)
-	})
 	t.Run("claude-neutral", func(t *testing.T) {
 		assertMovedPersonaRules(t, "claude/output-style-neutral.md", neutralMovedRules)
 	})

@@ -42,12 +42,10 @@ func TestManagedDirectReplyAssetsEnforceEnglishNoCodeSwitching(t *testing.T) {
 		path        string
 		combineWith string // "" when the asset alone still carries the contract
 	}{
-		{name: "claude gentleman output style", path: "claude/output-style-gentleman.md"},
 		{name: "claude neutral output style", path: "claude/output-style-neutral.md"},
 		// Claude and Kimi personas are residuals (Decision 1) — evaluate the
 		// combined persona-residual + output-style channel, not the persona
 		// file alone.
-		{name: "claude gentleman persona", path: "claude/persona-gentleman.md", combineWith: "claude/output-style-gentleman.md"},
 		{name: "generic gentleman persona", path: "generic/persona-gentleman.md"},
 		{name: "generic neutral persona", path: "generic/persona-neutral.md"},
 	}
@@ -160,7 +158,6 @@ func TestGentlemanPersonaKeepsDirectConversationVoice(t *testing.T) {
 		path        string
 		combineWith string
 	}{
-		{path: "claude/persona-gentleman.md", combineWith: "claude/output-style-gentleman.md"},
 		{path: "generic/persona-gentleman.md"},
 	}
 	for _, tc := range tests {
@@ -294,7 +291,6 @@ func readRepoRootFile(t *testing.T, rel string) string {
 // This is a structural contract check, not a behavioral model evaluation.
 func TestOutputStylesKeepHumanReplyLanguageAcrossHarnessTurns(t *testing.T) {
 	paths := []string{
-		"claude/output-style-gentleman.md",
 		"claude/output-style-neutral.md",
 	}
 	required := []string{
@@ -325,7 +321,6 @@ const neutralToneDialectAntiDriftRequired = "The same rule applies to tone and d
 
 func TestPersonaChannelsCarryPreWriteArtifactSelfCheck(t *testing.T) {
 	paths := []string{
-		"claude/output-style-gentleman.md",
 		"claude/output-style-neutral.md",
 		"generic/persona-gentleman.md",
 		"generic/persona-neutral.md",

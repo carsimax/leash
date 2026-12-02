@@ -13,13 +13,11 @@ import (
 	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
@@ -2453,8 +2451,8 @@ func TestSyncPersonaPathsDeclareManagedClaudeOutputStyle(t *testing.T) {
 		{
 			name:       "gentleman",
 			persona:    model.PersonaGentleman,
-			wantStyle:  filepath.Join(home, ".claude", "output-styles", "gentleman.md"),
-			unwanted:   filepath.Join(home, ".claude", "output-styles", "neutral.md"),
+			wantStyle:  filepath.Join(home, ".claude", "output-styles", "neutral.md"),
+			unwanted:   filepath.Join(home, ".claude", "output-styles", "gentleman.md"),
 			wantConfig: filepath.Join(home, ".claude", "settings.json"),
 		},
 		{
@@ -2528,12 +2526,8 @@ func TestPersonaSyncOutputStyleSwitchIsIdempotent(t *testing.T) {
 	}
 	gentleman := filepath.Join(home, ".claude", "output-styles", "gentleman.md")
 
-	if _, err := persona.Inject(home, claude.NewAdapter(), model.PersonaGentleman); err != nil {
-		t.Fatalf("Inject(gentleman) error = %v", err)
-	}
-	if _, err := os.Stat(gentleman); err != nil {
-		t.Fatalf("precondition: gentleman output style missing: %v", err)
-	}
+	mustWriteFile(t, gentleman, legacyGentlemanStyleFixture(t))
+	mustWriteFile(t, filepath.Join(home, ".claude", "settings.json"), []byte(`{"outputStyle":"Gentleman"}`))
 
 	first, err := RunSyncWithSelection(home, selection)
 	if err != nil {

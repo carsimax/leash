@@ -333,6 +333,30 @@ func TestPartialUninstallPersonaRemovesLegacyThemeLeftoversOnly(t *testing.T) {
 	}
 }
 
+func TestPartialUninstallPersonaRemovesLegacyGentlemanOutputStyle(t *testing.T) {
+	homeDir := t.TempDir()
+	svc, err := NewService(homeDir, t.TempDir(), "dev")
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	svc.snapshotter = stubSnapshotter{}
+
+	style := filepath.Join(homeDir, ".claude", "output-styles", "gentleman.md")
+	if err := os.MkdirAll(filepath.Dir(style), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(style, []byte("legacy style"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := svc.PartialUninstall([]model.AgentID{model.AgentClaudeCode}, []model.ComponentID{model.ComponentPersona}); err != nil {
+		t.Fatalf("PartialUninstall() error = %v", err)
+	}
+	if _, err := os.Stat(style); !os.IsNotExist(err) {
+		t.Fatalf("legacy gentleman.md should be removed on uninstall: %v", err)
+	}
+}
+
 func readJSONFileForTest(t *testing.T, path string) map[string]any {
 	t.Helper()
 	data, err := os.ReadFile(path)
