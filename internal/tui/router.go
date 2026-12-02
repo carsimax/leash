@@ -20,6 +20,7 @@ var linearRoutes = map[Screen]Route{
 	ScreenReviewStoreResetConfirm: {Backward: ScreenWelcome},
 	ScreenReviewStoreResetResult:  {Backward: ScreenWelcome},
 	ScreenReviewMode:              {Backward: ScreenWelcome},
+	ScreenOrchestratorMode:        {Backward: ScreenWelcome},
 	ScreenDeleteResult:            {Backward: ScreenBackups},
 	ScreenRenameBackup:            {Backward: ScreenBackups},
 	ScreenUpgrade:                 {Backward: ScreenWelcome},

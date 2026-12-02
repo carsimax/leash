@@ -96,6 +96,11 @@ func RunArgs(args []string, stdout io.Writer) error {
 			return cli.RunStatusline(args[1:], stdout)
 		case "session":
 			return cli.RunSession(args[1:], stdout)
+		case "orchestrator":
+			if len(args) >= 2 && args[1] == "mode" {
+				return cli.RunOrchestratorMode(args[2:], stdout)
+			}
+			return fmt.Errorf("usage: lsh orchestrator mode <full-delegation|organic|status> [--json]")
 		case "review":
 			// The kill switch must stay reachable even when review authority
 			// itself is disabled, so it is dispatched ahead of the facade.
