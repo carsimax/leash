@@ -392,7 +392,7 @@ func TestReviewCapabilitiesSchemaAndFixtureAreStrict(t *testing.T) {
 	for _, name := range featureNames {
 		accepted[name.(string)] = true
 	}
-	for _, surface := range [][]ReviewCapabilityFeature{result.Features.Optional, reviewCapabilitiesStaticSurface().Features.Optional} {
+	for _, surface := range [][]ReviewCapabilityFeature{result.Features.Optional, reviewCapabilitiesStaticSurface(ReviewIntegrationContractV1).Features.Optional} {
 		if optionalSchema["minItems"] != float64(13) || optionalSchema["maxItems"] != float64(17) || len(surface) < 13 || len(surface) > 17 {
 			t.Fatalf("optional feature bounds do not accept provider surface: %#v", optionalSchema)
 		}
@@ -685,7 +685,7 @@ func TestReviewCapabilitiesFeatureRequirementsAreExplicit(t *testing.T) {
 	}
 	restore := stubReviewCapabilityIdentity(t, executable)
 	defer restore()
-	result, err := buildReviewCapabilities()
+	result, err := buildReviewCapabilities(ReviewIntegrationContractV1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -736,7 +736,7 @@ func TestReviewCapabilitiesBootstrapIsOptionalForExistingV1Consumers(t *testing.
 	}
 	restore := stubReviewCapabilityIdentity(t, executable)
 	defer restore()
-	legacy, err := buildReviewCapabilities()
+	legacy, err := buildReviewCapabilities(ReviewIntegrationContractV1)
 	if err != nil {
 		t.Fatal(err)
 	}

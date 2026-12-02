@@ -25,8 +25,8 @@ func TestReviewStatusTargetSelectorsRequireContractNamesValue(t *testing.T) {
 func TestReviewStartTargetRequiresContractNamesValue(t *testing.T) {
 	repo := initReviewCLIRepo(t)
 	err := RunReviewFacadeStart([]string{"--cwd", repo, "--target", "sha256:" + strings.Repeat("a", 64)}, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "--contract "+ReviewIntegrationContractV1) {
-		t.Fatalf("review start --target error = %v, want it to name --contract %s", err, ReviewIntegrationContractV1)
+	if err == nil || !strings.Contains(err.Error(), "--contract "+ReviewIntegrationContractV2) {
+		t.Fatalf("review start --target error = %v, want it to name --contract %s", err, ReviewIntegrationContractV2)
 	}
 }
 

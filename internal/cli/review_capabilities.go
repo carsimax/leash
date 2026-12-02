@@ -155,7 +155,7 @@ type ReviewCapabilitiesLegacyWindow struct {
 
 func RunReviewCapabilities(args []string, stdout io.Writer) error {
 	flags := newReviewFlagSet("review capabilities", stdout, "Report the repository-independent negotiated review provider surface and self-reported executable identity.")
-	contract := flags.String("contract", ReviewIntegrationContractV1, "review integration contract to negotiate")
+	contract := flags.String("contract", ReviewIntegrationContractV2, "review integration contract to negotiate")
 	if err := parseReviewFlags(flags, args); err != nil {
 		return err
 	}
@@ -183,7 +183,7 @@ func validateReviewIntegrationContract(contract string) error {
 }
 
 func buildReviewCapabilities(contracts ...string) (ReviewCapabilitiesResult, error) {
-	contract := ReviewIntegrationContractV1
+	contract := ReviewIntegrationContractV2
 	if len(contracts) > 0 {
 		contract = contracts[0]
 	}
@@ -212,7 +212,7 @@ func buildReviewCapabilities(contracts ...string) (ReviewCapabilitiesResult, err
 }
 
 func reviewCapabilitiesStaticSurface(contracts ...string) ReviewCapabilitiesResult {
-	contract := ReviewIntegrationContractV1
+	contract := ReviewIntegrationContractV2
 	if len(contracts) > 0 {
 		contract = contracts[0]
 	}

@@ -255,7 +255,7 @@ reason=<reason>
 
 This releases active authority without approving the candidate, changing the rejected verdict, restoring the consumed correction, or starting another review. It does not authorize delivery.`)
 	cwd := flags.String("cwd", ".", "repository path")
-	contract := flags.String("contract", ReviewIntegrationContractV1, "review integration contract")
+	contract := flags.String("contract", ReviewIntegrationContractV2, "review integration contract")
 	preflight := flags.Bool("preflight", false, "perform deterministic read-only classification without authority mutation")
 	lineage := flags.String("lineage", "", "optional preflight selector or exact provider-owned lineage")
 	actor := flags.String("actor", "", "maintainer actor; never emitted in public output")

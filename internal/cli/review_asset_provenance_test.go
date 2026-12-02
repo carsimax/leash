@@ -263,6 +263,7 @@ func TestManagedAssetsRefusalHonorsV1FailureSchema(t *testing.T) {
 	})
 	t.Run("validate rejects a v1 continuation", func(t *testing.T) {
 		failure := newReviewIntegrationPreflightFailure("review.start", "managed_assets_outdated", reviewPreflightManagedAssetsReason.Message)
+		failure.Schema, failure.Contract = ReviewIntegrationFailureSchema, ReviewIntegrationContractV1
 		failure.NextAction = reviewPreflightManagedAssetsReason.NextAction
 		failure.Continuation = managedAssetsContinuation("", []string{"sha256:stale"})
 		if err := failure.Validate(); err == nil {
@@ -295,10 +296,9 @@ func TestManagedAssetsNarrationMatchesTheAgentlessContinuation(t *testing.T) {
 
 // TestCollectCaptureManagedAssetsRefusalPublishesOnlyUnderV2 pins the
 // ordering the classifier relies on (#4379 review): capture verbs carry no
-// --contract flag, so newReviewIntegrationFailure classifies them under v1
-// yet attaches the continuation, an intermediate envelope Validate rejects.
-// Only the collect dispatcher's v2 identity, applied after classification and
-// before emission, makes it publishable. The published-schema shape of the
+// --contract flag, so newReviewIntegrationFailure classifies them under the
+// default v2 identity with the continuation attached, and the collect
+// dispatcher keeps that identity on emission. The published-schema shape of the
 // emitted envelope is pinned end to end by
 // TestCaptureResultClassifiesStaleManagedAssetsAsTypedRefusal.
 func TestCollectCaptureManagedAssetsRefusalPublishesOnlyUnderV2(t *testing.T) {
@@ -314,12 +314,10 @@ func TestCollectCaptureManagedAssetsRefusalPublishesOnlyUnderV2(t *testing.T) {
 		captures++
 		t.Run(metadata.Command, func(t *testing.T) {
 			classified := newReviewIntegrationFailure(metadata.Operation, nil, authorizeManagedReviewerAssets())
-			if classified.Contract != ReviewIntegrationContractV1 || classified.Code != "managed_assets_outdated" || classified.Continuation == nil {
-				t.Fatalf("classified collect capture failure = %#v, want the v1 intermediate carrying the continuation", classified)
+			if classified.Contract != ReviewIntegrationContractV2 || classified.Code != "managed_assets_outdated" || classified.Continuation == nil {
+				t.Fatalf("classified collect capture failure = %#v, want the v2 envelope carrying the continuation", classified)
 			}
-			if err := classified.Validate(); err == nil {
-				t.Fatal("Validate accepted the pre-upgrade collect capture envelope; the dispatcher order is no longer load-bearing")
-			}
+			requireManagedAssetProvenanceNoError(t, classified.Validate())
 			published := reviewCollectCaptureFailureIdentity(classified)
 			if published.Contract != ReviewIntegrationContractV2 || published.Schema != ReviewIntegrationFailureSchemaV2 ||
 				!reflect.DeepEqual(published.Continuation, classified.Continuation) {

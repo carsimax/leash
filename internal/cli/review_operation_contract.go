@@ -586,21 +586,15 @@ func reviewIntegrationFailureRoute(args []string) (string, bool, *ReviewIntegrat
 		return operation, false, nil
 	}
 	if !provided {
-		contract = ReviewIntegrationContractV1
+		contract = ReviewIntegrationContractV2
 	}
 	if missing {
 		failure := newReviewIntegrationPreflightFailure(operation, "invalid_request", "The negotiated review request is invalid.")
-		if provided && contract == ReviewIntegrationContractV2 {
-			failure.Schema, failure.Contract = ReviewIntegrationFailureSchemaV2, ReviewIntegrationContractV2
-		}
 		failure.LineageID = safeReviewIntegrationLineage(operation, args[1:])
 		return operation, true, &failure
 	}
 	if contract == "" {
 		failure := newReviewIntegrationPreflightFailure(operation, "empty_contract", "The review integration contract cannot be empty.")
-		if provided && contract == ReviewIntegrationContractV2 {
-			failure.Schema, failure.Contract = ReviewIntegrationFailureSchemaV2, ReviewIntegrationContractV2
-		}
 		failure.LineageID = safeReviewIntegrationLineage(operation, args[1:])
 		return operation, true, &failure
 	}
@@ -634,7 +628,7 @@ func reviewIntegrationContractArgument(args []string) (provided bool, value stri
 
 func newReviewIntegrationPreflightFailure(operation, code, message string) ReviewIntegrationFailure {
 	return ReviewIntegrationFailure{
-		Schema: ReviewIntegrationFailureSchema, Contract: ReviewIntegrationContractV1, Operation: operation,
+		Schema: ReviewIntegrationFailureSchemaV2, Contract: ReviewIntegrationContractV2, Operation: operation,
 		Phase: "preflight", Code: code, Message: message, MutationOutcome: ReviewMutationNotStarted,
 		AuthorityApplicability: "not_evaluated", RetrySafe: true,
 		Replayability: reviewtransaction.ReplayabilityNotReplayable, RequiredInputs: []string{}, NextAction: "correct_request",
@@ -643,14 +637,14 @@ func newReviewIntegrationPreflightFailure(operation, code, message string) Revie
 
 func newReviewIntegrationFailure(operation string, args []string, runErr error) ReviewIntegrationFailure {
 	failure := ReviewIntegrationFailure{
-		Schema: ReviewIntegrationFailureSchema, Contract: ReviewIntegrationContractV1, Operation: operation,
+		Schema: ReviewIntegrationFailureSchemaV2, Contract: ReviewIntegrationContractV2, Operation: operation,
 		Phase: "native_running", Code: "operation_outcome_unknown",
 		Message:         "The negotiated review operation failed without authoritative mutation evidence.",
 		MutationOutcome: ReviewMutationUnknown, AuthorityApplicability: "not_evaluated", RetrySafe: false,
 		Replayability: reviewtransaction.ReplayabilityStatusRequired, RequiredInputs: []string{}, NextAction: "review.status",
 	}
-	if provided, contract, _ := reviewIntegrationContractArgument(args); provided && contract == ReviewIntegrationContractV2 {
-		failure.Schema, failure.Contract = ReviewIntegrationFailureSchemaV2, ReviewIntegrationContractV2
+	if provided, contract, _ := reviewIntegrationContractArgument(args); provided && contract == ReviewIntegrationContractV1 {
+		failure.Schema, failure.Contract = ReviewIntegrationFailureSchema, ReviewIntegrationContractV1
 	}
 	failure.LineageID = safeReviewIntegrationLineage(operation, args)
 	// Root 8 (#2471): the typed cause is projected ONCE, here, for every

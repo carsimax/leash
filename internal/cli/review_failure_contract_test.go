@@ -186,7 +186,7 @@ func TestReviewIntegrationOperationRegistryOwnsPublishedAndFailurePolicy(t *test
 		"review.capabilities", "review.repair", "review.start", "review.status", "review.validate",
 	}
 	if got := reviewIntegrationOperationNames(); !reflect.DeepEqual(got, wantOperations) ||
-		!reflect.DeepEqual(reviewCapabilitiesStaticSurface().Operations, wantOperations) {
+		!reflect.DeepEqual(reviewCapabilitiesStaticSurface(ReviewIntegrationContractV1).Operations, wantOperations) {
 		t.Fatalf("operation registry surface = %v", got)
 	}
 	commands := map[string]struct{}{}

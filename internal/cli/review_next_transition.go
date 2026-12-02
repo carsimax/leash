@@ -795,7 +795,7 @@ const reviewBaseRefCommitIDHexLength = 40
 func reviewStartArguments(status ReviewTargetStatusResult, lineage string, runtime model.AgentID, intended reviewIntendedUntrackedScope) []ReviewTransitionArgument {
 	contract := status.Contract
 	if contract == "" {
-		contract = ReviewIntegrationContractV1
+		contract = ReviewIntegrationContractV2
 	}
 	arguments := []ReviewTransitionArgument{
 		{Name: "cwd", Value: status.repositoryRoot}, {Name: "contract", Value: contract},

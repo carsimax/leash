@@ -247,10 +247,9 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 		t.Fatalf("STATUS preflight did not find its exact authority: %s", out)
 	}
 	selection := []string{"--successor-lineage", selector.SuccessorLineageID, "--successor-revision", selector.SuccessorExpectedRevision}
-	var v1, selected ReviewRepairResult
-	v1JSON := read(&v1, append([]string{"repair", "--cwd", repo, "--preflight"}, selection...)...)
+	var selected ReviewRepairResult
 	selectedJSON := read(&selected, append(preflightArgs, selection...)...)
-	for _, out := range [][]byte{statusJSON, inspectionJSON, choicesJSON, v1JSON} {
+	for _, out := range [][]byte{statusJSON, inspectionJSON, choicesJSON} {
 		if bytes.Contains(out, []byte(`"repository_binding"`)) {
 			t.Fatalf("repository binding escaped exact v2 preflight: %s", out)
 		}

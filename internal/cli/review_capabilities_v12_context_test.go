@@ -12,7 +12,7 @@ import (
 )
 
 func TestReviewCapabilitiesV13AdvertisesProviderAdmissionAndRecovery(t *testing.T) {
-	surface := reviewCapabilitiesStaticSurface()
+	surface := reviewCapabilitiesStaticSurface(ReviewIntegrationContractV1)
 	for _, want := range []ReviewCapabilityFeature{
 		{Name: "opaque_repository_context", Supported: true, Requires: []string{"compact_v2_authority", "native_next_transition"}},
 		{Name: "provider_artifact_admission", Supported: true, Requires: []string{"compact_v2_authority", "native_frozen_candidate_context", "opaque_repository_context"}},

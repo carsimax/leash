@@ -52,10 +52,11 @@ func reviewStartTransitionForCommand(t *testing.T, lineage string, kind reviewtr
 func TestReviewNextTransitionExecuteEmitsRunnableCommand(t *testing.T) {
 	got := reviewStartTransitionForCommand(t, "review-start-command", reviewtransaction.TargetCurrentChanges)
 	want := "gentle-ai review start" +
-		" --contract=gentle-ai.review-integration/v1" +
+		" --contract=gentle-ai.review-integration/v2" +
 		" --target=sha256:" + strings.Repeat("b", 64) +
 		" --projection=workspace" +
-		" --lineage=review-start-command"
+		" --lineage=review-start-command" +
+		" --consent=relay"
 	if got.Execute.Command != want {
 		t.Fatalf("execute command = %q, want %q", got.Execute.Command, want)
 	}
