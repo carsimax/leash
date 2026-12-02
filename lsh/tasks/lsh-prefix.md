@@ -26,7 +26,7 @@ Branch: `refactor/lsh-prefix` · Delivery: ask-on-risk, local work-unit commits 
 - T2 [S7] Legacy migration: state dir, markers, hooks, retired assets, review store cleanup, with tests. Route: inline. Status: done.
 - T3 [S4] Prose pass over ODD/RDD acronyms in assets and docs. Route: inline. Status: done.
 - T4 Install the `lsh` binary, run a real `sync`, and remove `~/go/bin/gentle-ai`. Route: inline. Status: done.
-- T5 [S9] Rewrite the README with mermaid diagrams, and clean up about and contributions. Route: inline. Status: README and help banner done; GitHub About and contributors pending a user decision.
+- T5 [S9] Rewrite the README with mermaid diagrams, and clean up about and contributions. Route: inline. Status: done.
 
 ## Log
 
@@ -68,3 +68,7 @@ Branch: `refactor/lsh-prefix` · Delivery: ask-on-risk, local work-unit commits 
   - `docs/assets/brand` is deleted.
   - The welcome test bans "Gentle-AI" and "Gentle AI" again; the T1 sed had changed that entry to "lsh".
   - Still open: the GitHub About (upstream description and homepage) and the Contributors list, which comes from the 5,290 upstream commits in the history.
+- L11 (2026-12-02): GitHub question answered "About only (Recommended)".
+  - `gh repo edit` set leash's description and cleared the homepage.
+  - The history is kept, so the upstream contributors stay listed.
+- Next: the branch `refactor/lsh-prefix` is local and not pushed. Merge and push are the user's decision.
