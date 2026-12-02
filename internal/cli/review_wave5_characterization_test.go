@@ -44,7 +44,7 @@ func TestCandidateDeclineDowngrade_DeniesLikeAnyNeverReviewedCandidate(t *testin
 	writeReviewStartCandidate(t, repo, "scripts/deploy.sh", "echo deploy\n", 0o644)
 
 	relayArgs := boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--lineage", "review-decline-characterization", "--consent", "relay",
 	})
 	question := decodeConsentQuestion(t, runConsentRelayStart(t, relayArgs).Bytes())

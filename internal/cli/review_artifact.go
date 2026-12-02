@@ -30,7 +30,7 @@ const (
 	// transport failure nor a bad binding: the slot holds a different reviewer
 	// result already.
 	reviewerResultSlotOccupiedCode   = "reviewer_result_slot_occupied"
-	reviewerResultSlotOccupiedAction = "refresh the negotiated STATUS transition with " + reviewNextTransitionRefreshCommandV21 + " and follow its authoritative continuation"
+	reviewerResultSlotOccupiedAction = "refresh the negotiated STATUS transition with " + reviewNextTransitionRefreshCommand + " and follow its authoritative continuation"
 )
 
 func reviewReviewerResultSlotOccupiedFailure() error {
@@ -228,7 +228,7 @@ func RunReviewCaptureResult(args []string, stdout io.Writer) error {
 	if state.State != reviewtransaction.StateReviewing || state.LineageID != *lineage || state.InitialSnapshot.Identity != *target ||
 		(strings.TrimSpace(*revision) != "" && state.CapturePhaseRevision != *revision) || *order >= len(state.SelectedLenses) || state.SelectedLenses[*order] != *lens {
 		if contextHandle != "" {
-			return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, fmt.Errorf("capture binding does not match the current reviewing authority under the provider-issued repository context; ask the parent orchestrator to refresh the exact native next transition by running %s", reviewNextTransitionRefreshCommandV21))
+			return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, fmt.Errorf("capture binding does not match the current reviewing authority under the provider-issued repository context; ask the parent orchestrator to refresh the exact native next transition by running %s", reviewNextTransitionRefreshCommand))
 		}
 		return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, fmt.Errorf("capture binding does not match the current reviewing authority under repository %q; verify the frozen lineage, target, lens, and order for that repository, or re-run with --cwd set to the repository where the review was started", root))
 	}
@@ -242,17 +242,11 @@ func RunReviewCaptureResult(args []string, stdout io.Writer) error {
 	}
 	currentSubject := subject
 	if subjectHashProvided && *subjectHash != currentSubject.SubjectHash {
-		var matched bool
-		if providerSHA256(*subjectHash) {
-			frozen, subject, matched = reviewProviderMatchLegacySubject(ctx, root, state, frozen, currentSubject, *subjectHash)
+		operation := "review capture"
+		if *preflight {
+			operation += " preflight"
 		}
-		if !matched {
-			operation := "review capture"
-			if *preflight {
-				operation += " preflight"
-			}
-			return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, fmt.Errorf("%s subject hash does not match the provider-owned authority; refresh the binding with gentle-ai review status --cwd <repo> --contract <same-contract> --next-transition", operation))
-		}
+		return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, fmt.Errorf("%s subject hash does not match the provider-owned authority; refresh the binding with gentle-ai review status --cwd <repo> --contract <same-contract> --next-transition", operation))
 	}
 	if *preflight && !rawInputSupplied {
 		publicRoot := root
@@ -419,7 +413,7 @@ func capturedCompactReviewView(ctx context.Context, repo, storeDir string, state
 		return reviewtransaction.CompactReviewView{}, nil, err
 	}
 	if len(artifacts) != len(state.SelectedLenses) {
-		return reviewtransaction.CompactReviewView{}, nil, fmt.Errorf("last-event closure requires all %d captured reviewer result(s); capture each missing one with `%s` (see `%s` for the exact lineage/target/lens/order bindings)", len(state.SelectedLenses), reviewCaptureResultCommandName(), reviewNextTransitionRefreshCommandV21)
+		return reviewtransaction.CompactReviewView{}, nil, fmt.Errorf("last-event closure requires all %d captured reviewer result(s); capture each missing one with `%s` (see `%s` for the exact lineage/target/lens/order bindings)", len(state.SelectedLenses), reviewCaptureResultCommandName(), reviewNextTransitionRefreshCommand)
 	}
 	view, err := state.CompactReviewView()
 	if err != nil {
@@ -448,25 +442,13 @@ func decodeBoundAdmittedReviewerResult(ctx context.Context, repo string, payload
 		state.State == reviewtransaction.StateReviewing && envelope.Subject.AuthorityRevision != storedPhase {
 		return facadeReviewerResult{}, reviewtransaction.ArtifactSubject{}, errors.New("captured reviewer result does not bind its stored capture phase") // refusal:by-design world-action: this structural compact-authority invariant requires a provider code fix; no operator command can safely repair it
 	}
-	subjectFrozen := frozen
-	var expected reviewtransaction.ArtifactSubject
-	var err error
-	if envelope.Subject.Schema == reviewtransaction.ArtifactSubjectSchemaV1 {
-		subjectFrozen, err = (reviewtransaction.SnapshotBuilder{Repo: repo}).WithLegacyCandidateDiff(ctx, state.InitialSnapshot, frozen)
-		if err == nil {
-			expected, err = reviewtransaction.NewLegacyArtifactSubject(
-				state, envelope.Subject.AuthorityRevision, subjectFrozen, state.SelectedLenses[order], order, envelope.Subject.CorrectionTargetIdentity,
-			)
-		}
-	} else {
-		expected, err = reviewtransaction.NewArtifactSubject(
-			state, envelope.Subject.AuthorityRevision, frozen, state.SelectedLenses[order], order, envelope.Subject.CorrectionTargetIdentity,
-		)
-	}
+	expected, err := reviewtransaction.NewArtifactSubject(
+		state, envelope.Subject.AuthorityRevision, frozen, state.SelectedLenses[order], order, envelope.Subject.CorrectionTargetIdentity,
+	)
 	if err != nil {
 		return facadeReviewerResult{}, reviewtransaction.ArtifactSubject{}, err
 	}
-	result, err := decodeAdmittedReviewerResult(ctx, payload, expected, subjectFrozen)
+	result, err := decodeAdmittedReviewerResult(ctx, payload, expected, frozen)
 	if err != nil {
 		return facadeReviewerResult{}, reviewtransaction.ArtifactSubject{}, err
 	}
@@ -481,11 +463,7 @@ func decodeAdmittedReviewerResult(ctx context.Context, payload []byte, expected 
 	if err := decodeFacadeJSONBytes(payload, &envelope); err != nil {
 		return facadeReviewerResult{}, err
 	}
-	wantSchema := reviewAdmittedResultSchema
-	if expected.Schema == reviewtransaction.ArtifactSubjectSchemaV1 {
-		wantSchema = reviewtransaction.AdmittedReviewerResultSchemaV1
-	}
-	if envelope.Schema != wantSchema || !reflect.DeepEqual(envelope.Subject, expected) {
+	if envelope.Schema != reviewAdmittedResultSchema || !reflect.DeepEqual(envelope.Subject, expected) {
 		return facadeReviewerResult{}, errors.New("captured reviewer result does not contain the exact provider-owned subject")
 	}
 	canonical, err := json.Marshal(envelope.Result)

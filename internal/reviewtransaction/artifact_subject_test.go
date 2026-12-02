@@ -76,32 +76,6 @@ func TestArtifactSubjectOptionalCorrectionIdentityIsBound(t *testing.T) {
 	}
 }
 
-func TestLegacyArtifactSubjectRetainsCandidateDiffBinding(t *testing.T) {
-	state, revision, frozen := artifactSubjectFixture(t)
-	diff, err := NewFrozenCandidateDiff([]byte("diff --git a/internal/a.go b/internal/a.go\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	frozen.LegacyCandidateDiff = &diff
-	legacy, err := NewLegacyArtifactSubject(state, revision, frozen, LensReliability, 0, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if legacy.Schema != ArtifactSubjectSchemaV1 || legacy.CandidateDiffSHA256 != diff.SHA256 || legacy.BaseTree != "" || legacy.CandidateTree != "" {
-		t.Fatalf("legacy subject = %#v", legacy)
-	}
-	if err := ValidateArtifactSubject(legacy); err != nil {
-		t.Fatal(err)
-	}
-	nativeGit, err := NewArtifactSubject(state, revision, frozen, LensReliability, 0, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if nativeGit.SubjectHash == legacy.SubjectHash {
-		t.Fatal("v1 candidate-diff and v2 native-Git subjects share an identity")
-	}
-}
-
 // TestArtifactSubjectBindsFrozenRequestContext proves the lens slot identity
 // commits to the request a review judges against: a changed request yields a
 // different authority revision and subject, so an admitted lens result can

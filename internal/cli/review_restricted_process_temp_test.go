@@ -97,7 +97,7 @@ func dirtyTrackedCandidate(t *testing.T, repo string) {
 // so selecting the older contract was never a workaround.
 func TestNegotiatedStatusUnderUnavailableProcessTempOffersFreshStartOnBothContracts(t *testing.T) {
 	reviewEnabledHome(t)
-	for _, contract := range []string{ReviewIntegrationContractV1, ReviewIntegrationContractV2} {
+	for _, contract := range []string{ReviewIntegrationContractV2, ReviewIntegrationContractV2} {
 		t.Run(contract, func(t *testing.T) {
 			repo := initReviewCLIRepo(t)
 			dirtyTrackedCandidate(t, repo)

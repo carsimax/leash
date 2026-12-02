@@ -126,7 +126,7 @@ func TestCandidateDecline_UnmanagedDelivery_ByteIdenticalToDisabled(t *testing.T
 		stubReviewConsole(t, false, "")
 		writeReviewStartCandidate(t, repo, candidatePath, candidateContents, 0o644)
 		question := decodeConsentQuestion(t, runConsentRelayStart(t, boundNegotiatedStartArgs(t, []string{
-			"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+			"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 			"--lineage", "review-decline-downgrade-byte-identical", "--consent", "relay",
 		})).Bytes())
 		declined := runConsentRelayStart(t, invocationArgs(t, question.Choices[1].Invocation))

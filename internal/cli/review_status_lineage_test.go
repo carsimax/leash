@@ -55,7 +55,7 @@ func TestReviewStatusLineageInventoryContinuationAndSelectorValidation(t *testin
 	if err == nil || !strings.Contains(err.Error(), reviewStatusTargetSelectorsRequireContractReason) {
 		t.Fatalf("expected contract required error, got: %v", err)
 	}
-	if !strings.Contains(reviewStatusTargetSelectorsRequireContractReason, ReviewIntegrationContractV1) ||
+	if !strings.Contains(reviewStatusTargetSelectorsRequireContractReason, ReviewIntegrationContractV2) ||
 		!strings.Contains(reviewStatusTargetSelectorsRequireContractReason, ReviewIntegrationContractV2) {
 		t.Fatalf("selector contract reason does not name both v1 and v2: %q", reviewStatusTargetSelectorsRequireContractReason)
 	}

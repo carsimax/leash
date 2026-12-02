@@ -17,56 +17,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-func TestNegotiatedReviewStartMatchesVersionedFixture(t *testing.T) {
-	reviewEnabledHome(t)
-	repo := initReviewCLIRepo(t)
-	writeReviewStartCandidate(t, repo, "scripts/deploy.sh", "echo deploy\n", 0o644)
-
-	var output bytes.Buffer
-	if err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--lineage", "review-start-fixture",
-	}), &output); err != nil {
-		t.Fatal(err)
-	}
-	result := decodeNegotiatedReviewStart(t, output.Bytes())
-	if err := result.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	wantReasons := []reviewtransaction.RiskReason{{
-		Code: reviewtransaction.RiskReasonShellSource, Signal: reviewtransaction.SignalShellProcess, Path: "scripts/deploy.sh",
-	}}
-	wantLenses := []string{
-		reviewtransaction.LensRisk, reviewtransaction.LensResilience,
-		reviewtransaction.LensReadability, reviewtransaction.LensReliability,
-	}
-	if result.Schema != ReviewIntegrationStartSchemaV2 || result.Contract != ReviewIntegrationContractV1 ||
-		result.Operation != "review.start" || result.Action != "created" || !result.LensesRequired ||
-		result.LineageID != "review-start-fixture" || result.State != reviewtransaction.StateReviewing ||
-		result.RiskLevel != reviewtransaction.RiskHigh || !reflect.DeepEqual(result.SelectedLenses, wantLenses) ||
-		result.Projection != reviewtransaction.ProjectionWorkspace || result.ChangedFiles != 1 ||
-		result.ChangedLines != 1 || result.CorrectionBudget != 1 || !reflect.DeepEqual(result.RiskReasons, wantReasons) ||
-		result.RepositoryContext == nil || result.RepositoryContext.Capability != reviewtransaction.ReviewRepositoryContextCapability {
-		t.Fatalf("negotiated START = %#v\n%s", result, output.String())
-	}
-	fixture, err := os.ReadFile(filepath.Join("..", "..", "contracts", "review-integration", "v1", "fixtures", "start-v2.fixture.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var fixtureResult ReviewIntegrationStartResult
-	if err := json.Unmarshal(fixture, &fixtureResult); err != nil {
-		t.Fatal(err)
-	}
-	normalized := bytes.ReplaceAll(output.Bytes(), []byte(result.RepositoryContext.Handle), []byte(fixtureResult.RepositoryContext.Handle))
-	normalized = bytes.ReplaceAll(normalized, []byte(result.RepositoryContext.Revision), []byte(fixtureResult.RepositoryContext.Revision))
-	for index, subject := range result.ArtifactSubjects {
-		normalized = bytes.ReplaceAll(normalized, []byte(subject.SubjectHash), []byte(fixtureResult.ArtifactSubjects[index].SubjectHash))
-		normalized = bytes.ReplaceAll(normalized, []byte(subject.AuthorityRevision), []byte(fixtureResult.ArtifactSubjects[index].AuthorityRevision))
-	}
-	if !bytes.Equal(normalized, fixture) {
-		t.Fatalf("START fixture mismatch:\ngot=%s\nwant=%s", output.String(), fixture)
-	}
-}
-
 func TestNegotiatedReviewStartRiskReasonsUseOnlyImmutableSnapshotEvidence(t *testing.T) {
 	reviewEnabledHome(t)
 	t.Run("mode-only executable transition", func(t *testing.T) {
@@ -151,7 +101,6 @@ func TestNegotiatedReviewStartAcceptsDangerousSinkReason(t *testing.T) {
 		contract, schemaVersion, schemaName string
 	}{
 		{contract: ReviewIntegrationContractV2, schemaVersion: "v2", schemaName: "start-v4.schema.json"},
-		{contract: ReviewIntegrationContractV1, schemaVersion: "v1", schemaName: "start-v2.schema.json"},
 	} {
 		t.Run(tt.contract, func(t *testing.T) {
 			repo := initReviewCLIRepo(t)
@@ -265,7 +214,7 @@ func TestNegotiatedReviewStartRoutesLargeCandidatesByEvidence(t *testing.T) {
 			repo := initReviewCLIRepo(t)
 			writeReviewStartCandidate(t, repo, tt.path, tt.prefix+strings.Repeat("line\n", tt.lines), 0o644)
 			args := []string{
-				"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+				"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 				"--lineage", fmt.Sprintf("large-doc-routing-%d", index),
 			}
 			if tt.focus != "" {
@@ -339,7 +288,7 @@ func TestNegotiatedReviewStartAndStatusExposeWorkspaceOverlay(t *testing.T) {
 	}
 
 	var startOutput bytes.Buffer
-	args := []string{"--contract", ReviewIntegrationContractV1, "--cwd", repo, "--base-ref", base, "--workspace-overlay", "--lineage", "review-overlay"}
+	args := []string{"--contract", ReviewIntegrationContractV2, "--cwd", repo, "--base-ref", base, "--workspace-overlay", "--lineage", "review-overlay"}
 	if err := RunReviewFacadeStart(boundNegotiatedStartArgs(t, args), &startOutput); err != nil {
 		t.Fatal(err)
 	}
@@ -357,11 +306,11 @@ func TestNegotiatedReviewStartAndStatusExposeWorkspaceOverlay(t *testing.T) {
 		t.Fatalf("overlay START/status mismatch: start=%#v status=%#v", start, status)
 	}
 	for _, selector := range [][]string{
-		{"--contract", ReviewIntegrationContractV1, "--cwd", repo, "--workspace-overlay"},
-		{"--contract", ReviewIntegrationContractV1, "--cwd", repo, "--base-ref", base, "--base-tree", start.BaseTree, "--workspace-overlay"},
-		{"--contract", ReviewIntegrationContractV1, "--cwd", repo, "--base-tree", start.BaseTree},
-		{"--contract", ReviewIntegrationContractV1, "--cwd", repo, "--base-tree", base, "--workspace-overlay"},
-		{"--contract", ReviewIntegrationContractV1, "--cwd", repo, "--base-tree", "HEAD", "--workspace-overlay"},
+		{"--contract", ReviewIntegrationContractV2, "--cwd", repo, "--workspace-overlay"},
+		{"--contract", ReviewIntegrationContractV2, "--cwd", repo, "--base-ref", base, "--base-tree", start.BaseTree, "--workspace-overlay"},
+		{"--contract", ReviewIntegrationContractV2, "--cwd", repo, "--base-tree", start.BaseTree},
+		{"--contract", ReviewIntegrationContractV2, "--cwd", repo, "--base-tree", base, "--workspace-overlay"},
+		{"--contract", ReviewIntegrationContractV2, "--cwd", repo, "--base-tree", "HEAD", "--workspace-overlay"},
 		{"--cwd", repo, "--base-ref", base, "--workspace-overlay"},
 	} {
 		if err := RunReviewStatus(selector, io.Discard); err == nil {
@@ -387,7 +336,7 @@ func TestNegotiatedOverlayStatusUsesResolvedStartBaseAfterSymbolicRefAdvances(t 
 	lineage := "review-overlay-resolved-base"
 	var startOutput bytes.Buffer
 	if err := RunReviewFacadeStart(boundNegotiatedStartArgs(t, []string{
-		"--contract", ReviewIntegrationContractV1, "--cwd", repo, "--base-ref", "review-base", "--workspace-overlay", "--lineage", lineage,
+		"--contract", ReviewIntegrationContractV2, "--cwd", repo, "--base-ref", "review-base", "--workspace-overlay", "--lineage", lineage,
 	}), &startOutput); err != nil {
 		t.Fatal(err)
 	}
@@ -396,7 +345,7 @@ func TestNegotiatedOverlayStatusUsesResolvedStartBaseAfterSymbolicRefAdvances(t 
 
 	var exactOutput bytes.Buffer
 	if err := RunReviewStatus([]string{
-		"--contract", ReviewIntegrationContractV1, "--cwd", repo, "--base-tree", start.BaseTree, "--workspace-overlay", "--lineage", lineage,
+		"--contract", ReviewIntegrationContractV2, "--cwd", repo, "--base-tree", start.BaseTree, "--workspace-overlay", "--lineage", lineage,
 	}, &exactOutput); err != nil {
 		t.Fatal(err)
 	}
@@ -409,7 +358,7 @@ func TestNegotiatedOverlayStatusUsesResolvedStartBaseAfterSymbolicRefAdvances(t 
 
 	var advancedOutput bytes.Buffer
 	if err := RunReviewStatus([]string{
-		"--contract", ReviewIntegrationContractV1, "--cwd", repo, "--base-ref", "review-base", "--workspace-overlay", "--lineage", lineage,
+		"--contract", ReviewIntegrationContractV2, "--cwd", repo, "--base-ref", "review-base", "--workspace-overlay", "--lineage", lineage,
 	}, &advancedOutput); err != nil {
 		t.Fatal(err)
 	}
@@ -661,7 +610,7 @@ func escalatedRecoveryProjectionFixture(t *testing.T, lineage string) (string, r
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
-	if err := RunReviewStatus([]string{"--contract", ReviewIntegrationContractV1, "--cwd", repo, "--projection", "staged"}, &output); err != nil {
+	if err := RunReviewStatus([]string{"--contract", ReviewIntegrationContractV2, "--cwd", repo, "--projection", "staged"}, &output); err != nil {
 		t.Fatal(err)
 	}
 	var status ReviewTargetStatusResult
@@ -760,75 +709,6 @@ func TestReviewRecoverReleaseScopeExpandsMergedSliceToFirstParentDiff(t *testing
 	if snapshot.Kind != reviewtransaction.TargetBaseDiff || snapshot.BaseTree != wantBase || snapshot.CandidateTree != mergedTree ||
 		!reflect.DeepEqual(snapshot.Paths, wantPaths) || successor.State.RiskLevel != reviewtransaction.RiskHigh || len(successor.State.SelectedLenses) != 4 {
 		t.Fatalf("release-scope successor = %#v", successor.State)
-	}
-}
-
-func TestNegotiatedReviewStartPreservesLegacyPayloadAndAuthorityIdentity(t *testing.T) {
-	reviewEnabledHome(t)
-	legacyRepo := initReviewCLIRepo(t)
-	negotiatedRepo := initReviewCLIRepo(t)
-	for _, repo := range []string{legacyRepo, negotiatedRepo} {
-		if err := os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("candidate\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	lineage := "review-start-authority-parity"
-	var legacyOutput bytes.Buffer
-	if err := RunReview([]string{"start", "--cwd", legacyRepo, "--lineage", lineage}, &legacyOutput); err != nil {
-		t.Fatal(err)
-	}
-	var legacyFields map[string]json.RawMessage
-	if err := json.Unmarshal(legacyOutput.Bytes(), &legacyFields); err != nil {
-		t.Fatal(err)
-	}
-	gotFields := make([]string, 0, len(legacyFields))
-	for field := range legacyFields {
-		gotFields = append(gotFields, field)
-	}
-	sortStrings(gotFields)
-	wantFields := []string{
-		"action", "changed_files", "changed_lines", "correction_budget", "lens_bindings", "lenses_required",
-		"lineage_id", "operation", "projection", "risk_evidence", "risk_level", "selected_lenses", "state", "target_identity",
-	}
-	if !reflect.DeepEqual(gotFields, wantFields) {
-		t.Fatalf("unnegotiated START fields = %v, want %v\n%s", gotFields, wantFields, legacyOutput.String())
-	}
-	var legacy ReviewFacadeStartResult
-	decoder := json.NewDecoder(bytes.NewReader(legacyOutput.Bytes()))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&legacy); err != nil {
-		t.Fatal(err)
-	}
-	if legacy.Operation != "review/start" {
-		t.Fatalf("legacy operation = %q", legacy.Operation)
-	}
-	if legacy.Action != "created" || legacy.LineageID != lineage || legacy.State != reviewtransaction.StateReviewing {
-		t.Fatalf("plain compact START identity = %#v", legacy)
-	}
-	if legacy.CorrectionBudget != 1 || bytes.Contains(legacyOutput.Bytes(), []byte("correction_budget_policy")) {
-		t.Fatalf("legacy START budget projection = %#v\n%s", legacy, legacyOutput.String())
-	}
-
-	var negotiatedOutput bytes.Buffer
-	if err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", negotiatedRepo, "--lineage", lineage,
-	}), &negotiatedOutput); err != nil {
-		t.Fatal(err)
-	}
-	negotiated := decodeNegotiatedReviewStart(t, negotiatedOutput.Bytes())
-	if negotiated.Operation != "review.start" || negotiated.Contract != ReviewIntegrationContractV1 ||
-		negotiated.Action != "created" || negotiated.LineageID != lineage || negotiated.State != reviewtransaction.StateReviewing {
-		t.Fatalf("negotiated compact START identity = %#v", negotiated)
-	}
-
-	for _, repo := range []string{legacyRepo, negotiatedRepo} {
-		store, err := reviewtransaction.CompactAuthoritativeStore(context.Background(), repo, lineage)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := store.Load(); err != nil {
-			t.Fatalf("load compact START authority: %v", err)
-		}
 	}
 }
 
@@ -1001,7 +881,7 @@ func reviewStartOutputTargetIdentity(t *testing.T, fields map[string]json.RawMes
 }
 
 func TestNegotiatedReviewStartRejectsInvalidContractsBeforeAuthorityMutation(t *testing.T) {
-	for _, contract := range []string{"", "gentle-ai.review-integration/v3", " " + ReviewIntegrationContractV1} {
+	for _, contract := range []string{"", "gentle-ai.review-integration/v3", " " + ReviewIntegrationContractV2} {
 		t.Run(strings.ReplaceAll(contract, "/", "_"), func(t *testing.T) {
 			repo := initReviewCLIRepo(t)
 			if err := os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("candidate\n"), 0o644); err != nil {
@@ -1115,67 +995,6 @@ func TestExplicitReviewStartRetriesAcrossSharedCommonDirWithoutReconstruction(t 
 		!reflect.DeepEqual(firstAuthority.State.InitialAtomicStart.Selector, secondAuthority.State.InitialAtomicStart.Selector) ||
 		firstAuthority.State.InitialAtomicStart.WorktreeIdentity == secondAuthority.State.InitialAtomicStart.WorktreeIdentity {
 		t.Fatalf("derived compact worktree bindings = %#v, %#v, %v", firstAuthority, secondAuthority, err)
-	}
-}
-
-func TestNegotiatedReviewStartSchemaAndFixtureAreStrict(t *testing.T) {
-	root := filepath.Join("..", "..", "contracts", "review-integration", "v1")
-	schemaPayload, err := os.ReadFile(filepath.Join(root, "schemas", "start-v2.schema.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var schema map[string]any
-	if err := json.Unmarshal(schemaPayload, &schema); err != nil {
-		t.Fatal(err)
-	}
-	if schema["$schema"] != "https://json-schema.org/draft/2020-12/schema" ||
-		schema["$id"] != ReviewIntegrationStartSchemaIDV2 || schema["additionalProperties"] != false {
-		t.Fatalf("START schema header = %#v", schema)
-	}
-	properties := schema["properties"].(map[string]any)
-	if properties["candidate_diff"] == nil || properties["base_tree"] == nil || properties["candidate_tree"] == nil || properties["changed_path_manifest"] == nil || schema["allOf"] == nil {
-		t.Fatalf("START schema does not declare conditional frozen context: %#v", schema)
-	}
-	dependencies := schema["dependentRequired"].(map[string]any)
-	if !reflect.DeepEqual(dependencies["candidate_diff"], []any{"changed_path_manifest"}) ||
-		!reflect.DeepEqual(dependencies["changed_path_manifest"], []any{"candidate_diff"}) {
-		t.Fatalf("START schema does not require frozen tree context fields together: %#v", dependencies)
-	}
-	fixture, err := os.ReadFile(filepath.Join(root, "fixtures", "start-v2.fixture.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := decodeNegotiatedReviewStart(t, fixture)
-	if err := result.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	for _, mutate := range []func(*ReviewIntegrationStartResult){
-		func(value *ReviewIntegrationStartResult) {
-			value.TargetMode = reviewtransaction.TargetBaseWorkspaceOverlay
-		},
-		func(value *ReviewIntegrationStartResult) { value.TargetIdentity = "sha256:" + strings.Repeat("a", 64) },
-		func(value *ReviewIntegrationStartResult) { value.BaseTree = strings.Repeat("a", 40) },
-		func(value *ReviewIntegrationStartResult) { value.CandidateTree = strings.Repeat("a", 40) },
-	} {
-		invalid := result
-		mutate(&invalid)
-		if err := invalid.Validate(); err == nil {
-			t.Fatalf("START accepted partial overlay identity: %#v", invalid)
-		}
-	}
-	var raw map[string]any
-	if err := json.Unmarshal(fixture, &raw); err != nil {
-		t.Fatal(err)
-	}
-	raw["unknown"] = true
-	malformed, err := json.Marshal(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoder := json.NewDecoder(bytes.NewReader(malformed))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&ReviewIntegrationStartResult{}); err == nil {
-		t.Fatal("strict negotiated START decoder accepted unknown top-level field")
 	}
 }
 

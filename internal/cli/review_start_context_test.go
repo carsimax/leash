@@ -308,7 +308,7 @@ func TestNegotiatedReviewStartContextFailureReportsTruthfulAuthorityProvenance(t
 		t.Cleanup(restore)
 
 		var output bytes.Buffer
-		if err := RunReview(boundNegotiatedStartArgs(t, []string{"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--lineage", lineage}), &output); err == nil {
+		if err := RunReview(boundNegotiatedStartArgs(t, []string{"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", lineage}), &output); err == nil {
 			t.Fatal("negotiated START unexpectedly succeeded")
 		}
 		failure := decodeReviewIntegrationFailure(t, output.Bytes())
@@ -345,7 +345,7 @@ func TestNegotiatedReviewStartContextFailureReportsTruthfulAuthorityProvenance(t
 
 		const attemptedLineage = "review-start-context-attempt"
 		var output bytes.Buffer
-		if err := RunReview(boundNegotiatedStartArgs(t, []string{"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--lineage", attemptedLineage}), &output); err == nil {
+		if err := RunReview(boundNegotiatedStartArgs(t, []string{"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", attemptedLineage}), &output); err == nil {
 			t.Fatal("negotiated START unexpectedly succeeded")
 		}
 		failure := decodeReviewIntegrationFailure(t, output.Bytes())

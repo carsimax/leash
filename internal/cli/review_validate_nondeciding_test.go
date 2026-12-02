@@ -284,7 +284,7 @@ func TestShippedReviewValidateAllGatesNegotiatedRoutesAgree(t *testing.T) {
 			want := decodeNonDecidingGateSemantic(t, plain)
 			validatePublishedReviewSchema(t, schema, plain)
 
-			for _, contract := range []string{ReviewIntegrationContractV1, ReviewIntegrationContractV2} {
+			for _, contract := range []string{ReviewIntegrationContractV2, ReviewIntegrationContractV2} {
 				t.Run(contract, func(t *testing.T) {
 					var output bytes.Buffer
 					if err := RunReview([]string{"validate", "--contract", contract, "--cwd", repo, "--gate", string(gate)}, &output); err != nil {

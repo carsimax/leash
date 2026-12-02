@@ -29,7 +29,7 @@ func TestNegotiatedReviewStartRefusesEmptyCandidateWithoutAuthority(t *testing.T
 
 	var output bytes.Buffer
 	err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--lineage", "empty-candidate",
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", "empty-candidate",
 	}), &output)
 	if err == nil {
 		t.Fatalf("negotiated review start admitted an empty candidate:\n%s", output.String())
@@ -74,7 +74,7 @@ func TestNegotiatedEmptyCandidateRefusalNamesBaseRefWithoutDerivingIt(t *testing
 
 	var output bytes.Buffer
 	err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--lineage", "empty-candidate-cause",
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", "empty-candidate-cause",
 	}), &output)
 	if err == nil {
 		t.Fatalf("negotiated review start admitted an empty candidate:\n%s", output.String())
@@ -105,7 +105,7 @@ func TestNegotiatedStartWithExplicitBaseRefOverCommittedWorkStillStarts(t *testi
 
 	var output bytes.Buffer
 	if err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--lineage", "explicit-base-ref",
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", "explicit-base-ref",
 		"--base-ref", "HEAD~1",
 	}), &output); err != nil {
 		t.Fatalf("negotiated start with an explicit base ref over committed work: %v\n%s", err, output.String())
@@ -172,7 +172,7 @@ func TestNegotiatedReviewStartRefusesEmptyBaseDiffCandidate(t *testing.T) {
 
 	var output bytes.Buffer
 	err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--lineage", "empty-base-diff",
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", "empty-base-diff",
 		"--base-ref", "HEAD",
 	}), &output)
 	if err == nil {

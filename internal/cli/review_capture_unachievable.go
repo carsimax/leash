@@ -119,7 +119,7 @@ func RunReviewCaptureUnachievable(args []string, stdout io.Writer) error {
 	if state.State != reviewtransaction.StateReviewing || state.LineageID != *lineage || state.InitialSnapshot.Identity != *target ||
 		state.CapturePhaseRevision != *revision {
 		if contextHandle != "" {
-			return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, fmt.Errorf("capture-unachievable binding does not match the current reviewing authority under the provider-issued repository context; ask the parent orchestrator to refresh the exact native next transition by running %s", reviewNextTransitionRefreshCommandV21))
+			return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, fmt.Errorf("capture-unachievable binding does not match the current reviewing authority under the provider-issued repository context; ask the parent orchestrator to refresh the exact native next transition by running %s", reviewNextTransitionRefreshCommand))
 		}
 		return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, fmt.Errorf("capture-unachievable binding does not match the current reviewing authority under repository %q; verify the frozen lineage, target, and revision by running gentle-ai review status --cwd %s --contract %s --next-transition, or re-run with --cwd set to the repository where the review was started", root, root, ReviewIntegrationContractV2))
 	}

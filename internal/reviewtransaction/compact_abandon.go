@@ -185,13 +185,13 @@ func compactDiscardedWorkSummary(ctx context.Context, store CompactStore, record
 		if err := decoder.Decode(&envelope); err != nil || decoder.Decode(new(struct{})) != io.EOF {
 			return CompactDiscardedWorkSummary{}, errors.New("decode admitted reviewer record value") // refusal:by-design world-action: this structural compact-authority invariant requires a provider code fix; no operator command can safely repair it
 		}
-		nativeFrozen, expected, err := artifactSubjectForSchema(ctx, builder, record.State, entry.CapturePhaseRevision,
-			frozen, entry.Lens, entry.SelectedOrder, envelope.Subject.CorrectionTargetIdentity, envelope.Subject.Schema)
-		if err != nil || envelope.Schema != admittedReviewerResultSchemaForSubject(expected) || envelope.Subject != expected ||
+		expected, err := NewArtifactSubject(record.State, entry.CapturePhaseRevision,
+			frozen, entry.Lens, entry.SelectedOrder, envelope.Subject.CorrectionTargetIdentity)
+		if err != nil || envelope.Schema != AdmittedReviewerResultSchema || envelope.Subject != expected ||
 			envelope.Admission.Validate(expected, append(append([]byte(nil), envelope.Result...), '\n')) != nil {
 			return CompactDiscardedWorkSummary{}, errors.New("admit captured reviewer record value") // refusal:by-design world-action: this structural compact-authority invariant requires a provider code fix; no operator command can safely repair it
 		}
-		result, admitted := reAdmitCompactReviewerResult(ctx, envelope, expected, nativeFrozen)
+		result, admitted := reAdmitCompactReviewerResult(ctx, envelope, expected, frozen)
 		if !admitted || result.ResultHash != entry.ResultHash {
 			return CompactDiscardedWorkSummary{}, errors.New("admit captured reviewer record value") // refusal:by-design world-action: this structural compact-authority invariant requires a provider code fix; no operator command can safely repair it
 		}

@@ -20,7 +20,7 @@ func startLowRiskFacadeReview(t *testing.T, repo string) string {
 	writeReviewStartCandidate(t, repo, "docs/ordinary-guide.md", strings.Join(lines, "\n")+"\n", 0o644)
 	var output bytes.Buffer
 	if err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 	}), &output); err != nil {
 		t.Fatalf("low-risk START: %v\n%s", err, output.String())
 	}

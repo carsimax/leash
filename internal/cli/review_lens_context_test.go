@@ -316,7 +316,7 @@ func TestReviewLensContextCarriesAggregateDeadline(t *testing.T) {
 		t.Fatalf("deadline guidance = %q, want %q", err, want)
 	}
 	if !strings.Contains(err.Error(), "execute the returned transition once") || !strings.Contains(err.Error(), "if the same lens slot reaches the same deadline again") ||
-		!strings.Contains(err.Error(), "split the candidate into a chained sequence of smaller reviewable commits") || !strings.Contains(err.Error(), reviewNextTransitionRefreshCommandV21) {
+		!strings.Contains(err.Error(), "split the candidate into a chained sequence of smaller reviewable commits") || !strings.Contains(err.Error(), reviewNextTransitionRefreshCommand) {
 		t.Fatalf("deadline guidance is not a single transition execution followed by a runnable reduced-scope exit: %q", err)
 	}
 }
@@ -415,9 +415,9 @@ func TestReviewLensContextRecoveryGuidanceRefreshesThenExecutesNextTransition(t 
 		action  string
 		command string
 	}{
-		{name: "evidence capacity", action: reviewLensContextBudgetAction, command: reviewNextTransitionRefreshCommandV21},
+		{name: "evidence capacity", action: reviewLensContextBudgetAction, command: reviewNextTransitionRefreshCommand},
 		{name: "start capacity", action: reviewLensContextStartBudgetAction, command: reviewLensContextStartBudgetRefreshCommand},
-		{name: "deadline", action: reviewLensContextDeadlineAction, command: reviewNextTransitionRefreshCommandV21},
+		{name: "deadline", action: reviewLensContextDeadlineAction, command: reviewNextTransitionRefreshCommand},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -761,7 +761,7 @@ func TestReviewLensContextAfterCollectionClosesNamesTheFindingsSurface(t *testin
 		t.Fatalf("lens-context after collection closed error = %v, want lens_context_unavailable_after_collection", err)
 	}
 	if !strings.Contains(refusal.Action, "next_transition.correction_request.findings") ||
-		!strings.Contains(refusal.Action, reviewNextTransitionRefreshCommandV21) {
+		!strings.Contains(refusal.Action, reviewNextTransitionRefreshCommand) {
 		t.Fatalf("lens-context after collection closed action = %q, want it to name the findings surface", refusal.Action)
 	}
 }

@@ -54,7 +54,7 @@ func TestReviewValidateRejectsUnsupportedGateBeforeRepositoryAndModeResolution(t
 				t.Run(form.name, func(t *testing.T) {
 					args := []string{"validate", "--cwd", fixture.cwd(t), "--gate", "unsupported"}
 					if form.negotiated {
-						args = append(args, "--contract", ReviewIntegrationContractV1)
+						args = append(args, "--contract", ReviewIntegrationContractV2)
 					}
 					var output bytes.Buffer
 					err := RunReview(args, &output)

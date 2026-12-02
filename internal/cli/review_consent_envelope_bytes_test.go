@@ -21,7 +21,6 @@ func TestReviewConsentEnvelopeSerializedBytesUnchanged(t *testing.T) {
 		name string
 		path string
 	}{
-		{name: "v1 consent", path: filepath.Join("..", "..", "contracts", "review-integration", "v1", "fixtures", "consent.fixture.json")},
 		{name: "v2 consent", path: filepath.Join("..", "..", "contracts", "review-integration", "v2", "fixtures", "consent.fixture.json")},
 		{name: "v2.1 consent-v3", path: filepath.Join("..", "..", "contracts", "review-integration", "v2", "fixtures", "consent-v3.fixture.json")},
 	}

@@ -55,7 +55,7 @@ func TestNegotiatedStartUnanticipatedFaultEmitsEnvelopeAndDefectReport(t *testin
 
 	var output bytes.Buffer
 	err := RunReview([]string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--projection", "workspace", "--target", reviewTestZeroTarget,
 	}, &output)
 	if err == nil {
@@ -105,14 +105,14 @@ func TestNamedRefusalsAndReadOnlyOperationsNeverWriteDefectReports(t *testing.T)
 	// is a typed, anticipated condition, not a defect.
 	var output bytes.Buffer
 	if err := RunReview([]string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--projection", "workspace", "--target", reviewTestZeroTarget,
 	}, &output); err == nil {
 		t.Fatalf("negotiated start admitted an embedded foreign repository:\n%s", output.String())
 	}
 	// Read-only operation failing on the same repository shape.
 	output.Reset()
-	_ = RunReview([]string{"status", "--contract", ReviewIntegrationContractV1, "--cwd", repo}, &output)
+	_ = RunReview([]string{"status", "--contract", ReviewIntegrationContractV2, "--cwd", repo}, &output)
 
 	if entries, err := os.ReadDir(reviewDefectReportDir(t, repo)); err == nil && len(entries) != 0 {
 		names := make([]string, 0, len(entries))
@@ -142,7 +142,7 @@ func TestDefectReportSaveFailureNeverMasksTheEnvelopeOrError(t *testing.T) {
 
 	var output bytes.Buffer
 	err := RunReview([]string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--projection", "workspace", "--target", reviewTestZeroTarget,
 	}, &output)
 	if err == nil {

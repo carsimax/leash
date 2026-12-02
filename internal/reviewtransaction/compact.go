@@ -1223,7 +1223,7 @@ func (state CompactState) CompactReviewView() (CompactReviewView, error) {
 				return CompactReviewView{}, invalidCompactReviewView("lens tuple does not match the active authority")
 			}
 			envelope, err := decodeCompactAdmittedReviewerValue(value)
-			if err != nil || envelope.Schema != admittedReviewerResultSchemaForSubject(envelope.Subject) ||
+			if err != nil || envelope.Schema != AdmittedReviewerResultSchema ||
 				envelope.Subject.LineageID != state.LineageID || envelope.Subject.AuthorityRevision != entry.CapturePhaseRevision ||
 				envelope.Subject.TargetIdentity != entry.TargetIdentity || envelope.Subject.Lens != entry.Lens ||
 				envelope.Subject.SelectedOrder != entry.SelectedOrder || envelope.Subject.CorrectionTargetIdentity != "" ||

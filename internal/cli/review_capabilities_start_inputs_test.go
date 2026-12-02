@@ -41,14 +41,6 @@ func TestReviewCapabilitiesAdvertiseStartRequestContextAndEscalation(t *testing.
 		validate func(t *testing.T, payload []byte) *jsonschema.Schema
 	}{
 		{
-			name: "v1.5", contract: ReviewIntegrationContractV1,
-			validate: func(t *testing.T, payload []byte) *jsonschema.Schema {
-				schema := compileWholePublishedReviewSchema(t, "v1", "capabilities-v1.5.schema.json")
-				validatePublishedReviewSchema(t, schema, payload)
-				return schema
-			},
-		},
-		{
 			name: "v2.6", contract: ReviewIntegrationContractV2,
 			validate: func(t *testing.T, payload []byte) *jsonschema.Schema {
 				return validateReviewCapabilitiesSchema(t, "capabilities-v2.6.schema.json", ReviewIntegrationCapabilitiesSchemaIDV26, payload)

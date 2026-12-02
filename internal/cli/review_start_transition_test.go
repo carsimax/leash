@@ -64,7 +64,7 @@ func TestStatusStartTransitionPreservesFrozenTarget(t *testing.T) {
 		repo := initReviewCLIRepo(t)
 		writeReviewStartCandidate(t, repo, "tracked.txt", "workspace\n", 0o644)
 		status := negotiatedStartStatus(t, repo, "--lineage", "status-start-workspace")
-		assertStartTransition(t, status, []string{"cwd", "contract", "target", "target-evidence", "projection", "lineage"})
+		assertStartTransition(t, status, []string{"cwd", "contract", "target", "target-evidence", "projection", "lineage", "consent"})
 		started := executeStartTransition(t, repo, status)
 		if negotiatedStartTarget(started) != status.TargetIdentity || started.LineageID != "status-start-workspace" {
 			t.Fatalf("START = %#v, status target = %q", started, status.TargetIdentity)
@@ -78,7 +78,7 @@ func TestStatusStartTransitionPreservesFrozenTarget(t *testing.T) {
 		runReviewCLIGit(t, repo, "add", "tracked.txt")
 		runReviewCLIGit(t, repo, "commit", "-qm", "candidate")
 		status := negotiatedStartStatus(t, repo, "--base-ref", "moving-base", "--committed-only")
-		assertStartTransition(t, status, []string{"cwd", "contract", "target", "target-evidence", "projection", "base-ref", "committed-only", "lineage"})
+		assertStartTransition(t, status, []string{"cwd", "contract", "target", "target-evidence", "projection", "base-ref", "committed-only", "lineage", "consent"})
 		if got := startTransitionArgumentValue(t, status, "committed-only"); got != "true" {
 			t.Fatalf("emitted committed-only = %q, want true", got)
 		}
@@ -99,7 +99,7 @@ func TestStatusStartTransitionPreservesFrozenTarget(t *testing.T) {
 		runReviewCLIGit(t, repo, "commit", "-qm", "candidate")
 		writeReviewStartCandidate(t, repo, "tracked.txt", "overlay\n", 0o644)
 		status := negotiatedStartStatus(t, repo, "--base-tree", base, "--workspace-overlay")
-		assertStartTransition(t, status, []string{"cwd", "contract", "target", "target-evidence", "projection", "base-ref", "workspace-overlay", "lineage"})
+		assertStartTransition(t, status, []string{"cwd", "contract", "target", "target-evidence", "projection", "base-ref", "workspace-overlay", "lineage", "consent"})
 		if started := executeStartTransition(t, repo, status); started.TargetIdentity != status.TargetIdentity || started.TargetMode != reviewtransaction.TargetBaseWorkspaceOverlay {
 			t.Fatalf("overlay START = %#v, want target %q", started, status.TargetIdentity)
 		}
@@ -113,7 +113,7 @@ func TestStatusStartTransitionPreservesFrozenTarget(t *testing.T) {
 		writeReviewStartCandidate(t, repo, "first.txt", "first\n", 0o644)
 		runReviewCLIGit(t, repo, "add", "first.txt")
 		status := negotiatedStartStatus(t, repo, "--projection", "staged")
-		assertStartTransition(t, status, []string{"cwd", "contract", "target", "target-evidence", "projection", "lineage"})
+		assertStartTransition(t, status, []string{"cwd", "contract", "target", "target-evidence", "projection", "lineage", "consent"})
 		if started := executeStartTransition(t, repo, status); negotiatedStartTarget(started) != status.TargetIdentity || started.Projection != reviewtransaction.ProjectionStaged {
 			t.Fatalf("unborn START = %#v, want target %q", started, status.TargetIdentity)
 		}
@@ -131,7 +131,7 @@ func TestNegotiatedStatusStartReplayCanonicalBaseDiffStaged(t *testing.T) {
 	if status.Projection.Projection != reviewtransaction.ProjectionWorkspace {
 		t.Fatalf("STATUS projection = %q, want canonical committed-only workspace projection", status.Projection.Projection)
 	}
-	assertStartTransition(t, status, []string{"cwd", "contract", "target", "target-evidence", "projection", "base-ref", "committed-only", "lineage"})
+	assertStartTransition(t, status, []string{"cwd", "contract", "target", "target-evidence", "projection", "base-ref", "committed-only", "lineage", "consent"})
 	if got := startTransitionArgumentValue(t, status, "projection"); got != string(reviewtransaction.ProjectionWorkspace) {
 		t.Fatalf("emitted projection = %q, want workspace", got)
 	}
@@ -148,8 +148,8 @@ func TestNegotiatedStatusInterpretsCommittedOnlyValue(t *testing.T) {
 		args []string
 		want string
 	}{
-		{name: "true without base", args: []string{"--contract", ReviewIntegrationContractV1, "--next-transition", "--cwd", repo, "--committed-only"}, want: "--committed-only requires --base-ref"},
-		{name: "false without base", args: []string{"--contract", ReviewIntegrationContractV1, "--next-transition", "--cwd", repo, "--committed-only=false"}},
+		{name: "true without base", args: []string{"--contract", ReviewIntegrationContractV2, "--next-transition", "--cwd", repo, "--committed-only"}, want: "--committed-only requires --base-ref"},
+		{name: "false without base", args: []string{"--contract", ReviewIntegrationContractV2, "--next-transition", "--cwd", repo, "--committed-only=false"}},
 		{name: "false without contract", args: []string{"--cwd", repo, "--committed-only=false"}, want: reviewStatusTargetSelectorsRequireContractReason},
 	}
 	for _, test := range tests {
@@ -163,7 +163,7 @@ func TestNegotiatedStatusInterpretsCommittedOnlyValue(t *testing.T) {
 
 	t.Run("omitted with base preserves compatibility", func(t *testing.T) {
 		err := RunReviewStatus([]string{
-			"--contract", ReviewIntegrationContractV1, "--next-transition", "--cwd", repo, "--base-ref", "HEAD",
+			"--contract", ReviewIntegrationContractV2, "--next-transition", "--cwd", repo, "--base-ref", "HEAD",
 		}, io.Discard)
 		if err != nil {
 			t.Fatalf("STATUS rejected --base-ref without --committed-only: %v", err)
@@ -172,7 +172,7 @@ func TestNegotiatedStatusInterpretsCommittedOnlyValue(t *testing.T) {
 
 	t.Run("false with base refuses like START", func(t *testing.T) {
 		statusErr := RunReviewStatus([]string{
-			"--contract", ReviewIntegrationContractV1, "--next-transition", "--cwd", repo,
+			"--contract", ReviewIntegrationContractV2, "--next-transition", "--cwd", repo,
 			"--base-ref", "HEAD", "--committed-only=false",
 		}, io.Discard)
 		if statusErr == nil {
@@ -180,7 +180,7 @@ func TestNegotiatedStatusInterpretsCommittedOnlyValue(t *testing.T) {
 		}
 
 		startErr := RunReviewFacadeStart([]string{
-			"--contract", ReviewIntegrationContractV1, "--cwd", repo,
+			"--contract", ReviewIntegrationContractV2, "--cwd", repo,
 			"--target", "sha256:" + strings.Repeat("0", 64), "--projection", "workspace",
 			"--base-ref", "HEAD", "--committed-only=false",
 		}, io.Discard)
@@ -224,12 +224,6 @@ func TestNegotiatedV2FreshStatusIncludesExactConsentRelay(t *testing.T) {
 	if err := invalid.Validate(); err == nil {
 		t.Fatal("v2 fresh STATUS accepted a START transition without consent=relay")
 	}
-
-	legacy := negotiatedStartStatusForContract(t, repo, ReviewIntegrationContractV1, "--lineage", "status-v1-compatible")
-	assertStartTransition(t, legacy, []string{"cwd", "contract", "target", "target-evidence", "projection", "lineage"})
-	if strings.Contains(legacy.NextTransition.Execute.Command, "--consent") {
-		t.Fatalf("v1 START command changed compatibility behavior: %s", legacy.NextTransition.Execute.Command)
-	}
 }
 
 func TestNegotiatedStartRejectsIncompleteBindingsWithoutAuthority(t *testing.T) {
@@ -237,7 +231,7 @@ func TestNegotiatedStartRejectsIncompleteBindingsWithoutAuthority(t *testing.T) 
 	repo := initReviewCLIRepo(t)
 	writeReviewStartCandidate(t, repo, "tracked.txt", "candidate\n", 0o644)
 	status := negotiatedStartStatus(t, repo)
-	valid := []string{"--contract=" + ReviewIntegrationContractV1, "--cwd=" + repo, "--target=" + status.TargetIdentity, "--projection=workspace", "--lineage=invalid-start-binding"}
+	valid := []string{"--contract=" + ReviewIntegrationContractV2, "--cwd=" + repo, "--target=" + status.TargetIdentity, "--projection=workspace", "--lineage=invalid-start-binding"}
 	otherTarget := "sha256:" + strings.Repeat("0", 64)
 	tests := []struct {
 		name string
@@ -385,7 +379,7 @@ func TestStatusRejectsNonCanonicalStartTransition(t *testing.T) {
 }
 
 func negotiatedStartStatus(t *testing.T, repo string, selectors ...string) ReviewTargetStatusResult {
-	return negotiatedStartStatusForContract(t, repo, ReviewIntegrationContractV1, selectors...)
+	return negotiatedStartStatusForContract(t, repo, ReviewIntegrationContractV2, selectors...)
 }
 
 func negotiatedStartStatusForContract(t *testing.T, repo, contract string, selectors ...string) ReviewTargetStatusResult {
@@ -436,7 +430,11 @@ func executeStartTransition(t *testing.T, repo string, status ReviewTargetStatus
 func transitionStartArgs(repo string, status ReviewTargetStatusResult) []string {
 	args := []string{"start", "--cwd=" + repo}
 	for _, argument := range status.NextTransition.Execute.Arguments {
-		args = append(args, "--"+argument.Name+"="+argument.Value)
+		value := argument.Value
+		if argument.Name == "consent" {
+			value = "granted" // answer the relayed consent question as the human would
+		}
+		args = append(args, "--"+argument.Name+"="+value)
 	}
 	return args
 }

@@ -16,20 +16,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const ReviewIntegrationContractV1 = "gentle-ai.review-integration/v1"
 const ReviewIntegrationContractV2 = "gentle-ai.review-integration/v2"
-const ReviewIntegrationCapabilitiesSchemaV1 = "gentle-ai.review-integration.capabilities/v1"
-const ReviewIntegrationCapabilitiesSchemaIDV1 = "https://gentle-ai.dev/contracts/review-integration/v1/schemas/capabilities.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV11 = "gentle-ai.review-integration.capabilities/v1.1"
-const ReviewIntegrationCapabilitiesSchemaIDV11 = "https://gentle-ai.dev/contracts/review-integration/v1/schemas/capabilities-v1.1.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV12 = "gentle-ai.review-integration.capabilities/v1.2"
-const ReviewIntegrationCapabilitiesSchemaIDV12 = "https://gentle-ai.dev/contracts/review-integration/v1/schemas/capabilities-v1.2.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV13 = "gentle-ai.review-integration.capabilities/v1.3"
-const ReviewIntegrationCapabilitiesSchemaIDV13 = "https://gentle-ai.dev/contracts/review-integration/v1/schemas/capabilities-v1.3.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV14 = "gentle-ai.review-integration.capabilities/v1.4"
-const ReviewIntegrationCapabilitiesSchemaIDV14 = "https://gentle-ai.dev/contracts/review-integration/v1/schemas/capabilities-v1.4.schema.json"
-const ReviewIntegrationCapabilitiesSchema = "gentle-ai.review-integration.capabilities/v1.5"
-const ReviewIntegrationCapabilitiesSchemaID = "https://gentle-ai.dev/contracts/review-integration/v1/schemas/capabilities-v1.5.schema.json"
 const ReviewIntegrationCapabilitiesSchemaV2 = "gentle-ai.review-integration.capabilities/v2"
 const ReviewIntegrationCapabilitiesSchemaIDV2 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/capabilities.schema.json"
 const ReviewIntegrationCapabilitiesSchemaV21 = "gentle-ai.review-integration.capabilities/v2.1"
@@ -57,8 +44,7 @@ const (
 // repository-context capture-binding mismatch refusal in review_artifact.go
 // both name this same runnable command instead of only describing the
 // concept, so they cannot drift from each other.
-const reviewNextTransitionRefreshCommand = "gentle-ai review status --cwd <repo> --contract " + ReviewIntegrationContractV1 + " --next-transition"
-const reviewNextTransitionRefreshCommandV21 = "gentle-ai review status --cwd <repo> --contract " + ReviewIntegrationContractV2 + " --next-transition"
+const reviewNextTransitionRefreshCommand = "gentle-ai review status --cwd <repo> --contract " + ReviewIntegrationContractV2 + " --next-transition"
 
 var reviewCapabilitiesBuildInfoReader = debug.ReadBuildInfo
 var reviewCapabilitiesExecutablePath = os.Executable
@@ -139,18 +125,6 @@ type ReviewCapabilitiesCompatibility struct {
 	UnknownMandatory     string   `json:"unknown_mandatory"`
 	UnknownOptional      string   `json:"unknown_optional"`
 	Modes                []string `json:"modes"`
-	// LegacyWindow is published only by the frozen v1 contract; v2 does not
-	// announce legacy v1 authority.
-	LegacyWindow *ReviewCapabilitiesLegacyWindow `json:"legacy_window,omitempty"`
-}
-
-type ReviewCapabilitiesLegacyWindow struct {
-	Mode                         string `json:"mode"`
-	State                        string `json:"state"`
-	ReadOnly                     bool   `json:"read_only"`
-	DeprecationStarted           bool   `json:"deprecation_started"`
-	Removal                      string `json:"removal"`
-	MinimumCompatibilityReleases int    `json:"minimum_compatibility_releases"`
 }
 
 func RunReviewCapabilities(args []string, stdout io.Writer) error {
@@ -168,7 +142,7 @@ func RunReviewCapabilities(args []string, stdout io.Writer) error {
 	if err := validateReviewIntegrationContract(*contract); err != nil {
 		return err
 	}
-	result, err := buildReviewCapabilities(*contract)
+	result, err := buildReviewCapabilities()
 	if err != nil {
 		return err
 	}
@@ -176,17 +150,13 @@ func RunReviewCapabilities(args []string, stdout io.Writer) error {
 }
 
 func validateReviewIntegrationContract(contract string) error {
-	if contract != ReviewIntegrationContractV1 && contract != ReviewIntegrationContractV2 {
-		return fmt.Errorf("unsupported review integration contract %q; retry with gentle-ai review capabilities --contract %s or gentle-ai review capabilities --contract %s", contract, ReviewIntegrationContractV1, ReviewIntegrationContractV2)
+	if contract != ReviewIntegrationContractV2 {
+		return fmt.Errorf("unsupported review integration contract %q; retry with gentle-ai review capabilities --contract %s", contract, ReviewIntegrationContractV2)
 	}
 	return nil
 }
 
-func buildReviewCapabilities(contracts ...string) (ReviewCapabilitiesResult, error) {
-	contract := ReviewIntegrationContractV2
-	if len(contracts) > 0 {
-		contract = contracts[0]
-	}
+func buildReviewCapabilities() (ReviewCapabilitiesResult, error) {
 	version := strings.TrimSpace(AppVersion)
 	if version == "" {
 		return ReviewCapabilitiesResult{}, errors.New("gentle-ai package version is unavailable")
@@ -199,7 +169,7 @@ func buildReviewCapabilities(contracts ...string) (ReviewCapabilitiesResult, err
 	if err != nil {
 		return ReviewCapabilitiesResult{}, err
 	}
-	result := reviewCapabilitiesStaticSurface(contract)
+	result := reviewCapabilitiesStaticSurface()
 	result.Package = ReviewCapabilitiesPackage{Name: "gentle-ai", Version: version, ReleaseChannel: reviewReleaseChannel(version)}
 	result.Build = build
 	result.Executable = ReviewCapabilitiesExecutable{
@@ -211,15 +181,11 @@ func buildReviewCapabilities(contracts ...string) (ReviewCapabilitiesResult, err
 	return result, nil
 }
 
-func reviewCapabilitiesStaticSurface(contracts ...string) ReviewCapabilitiesResult {
-	contract := ReviewIntegrationContractV2
-	if len(contracts) > 0 {
-		contract = contracts[0]
-	}
-	result := ReviewCapabilitiesResult{
-		Schema:     ReviewIntegrationCapabilitiesSchema,
-		Contract:   ReviewIntegrationContractV1,
-		Protocol:   ReviewCapabilitiesProtocol{Major: 1, Minor: 5},
+func reviewCapabilitiesStaticSurface() ReviewCapabilitiesResult {
+	return ReviewCapabilitiesResult{
+		Schema:     ReviewIntegrationCapabilitiesSchemaV26,
+		Contract:   ReviewIntegrationContractV2,
+		Protocol:   ReviewCapabilitiesProtocol{Major: 2, Minor: 6},
 		Operations: reviewIntegrationOperationNames(),
 		Gates: []string{
 			string(reviewtransaction.GatePostApply), string(reviewtransaction.GatePreCommit), string(reviewtransaction.GatePrePush),
@@ -227,30 +193,40 @@ func reviewCapabilitiesStaticSurface(contracts ...string) ReviewCapabilitiesResu
 		},
 		Projections: []string{string(reviewtransaction.ProjectionStaged), string(reviewtransaction.ProjectionWorkspace)},
 		Schemas: []string{
-			reviewtransaction.AdmittedReviewerResultSchemaV1,
-			reviewtransaction.ArtifactSubjectSchemaV1,
+			reviewtransaction.AdmittedReviewerResultSchema,
+			reviewtransaction.ArtifactSubjectSchema,
 			reviewtransaction.AuthorityRepairAssessmentSchema,
 			reviewtransaction.ReviewAuthorityStatusSchema,
 			reviewtransaction.GateRequestSchema,
-			ReviewIntegrationCapabilitiesSchema,
-			ReviewIntegrationFailureSchema,
-			ReviewIntegrationOperationSchema,
+			ReviewIntegrationCapabilitiesSchemaV26,
+			ReviewIntegrationFailureSchemaV2,
+			ReviewIntegrationOperationSchemaV2,
 			ReviewIntegrationProjectionSchema,
-			ReviewIntegrationRepairSchema,
-			ReviewIntegrationStartSchemaV2,
-			ReviewIntegrationStatusSchemaV2,
+			ReviewIntegrationRepairSchemaV2,
+			ReviewIntegrationStartSchema,
+			ReviewIntegrationStatusSchemaV5,
 			reviewtransaction.ReceiptSchema,
 			reviewResultArtifactSchema,
 			reviewtransaction.TargetedValidationRequestSchema,
 			reviewRefuterSchemaID,
 			reviewReviewerSchemaID,
 			reviewValidatorSchemaID,
+			// issue #4040: status/v7 publishes eligible_untracked_inventory
+			// unconditionally at the STATUS top level (design decision 5).
+			// The published capabilities-v2.6.schema.json advertisement is a
+			// closed enum (issue #4765's shipped surface); status/v9 (#4611) is
+			// additive to the status contract but is not yet advertised through
+			// capabilities, which stays its own separately versioned contract.
+			ReviewIntegrationStatusSchemaV6,
+			ReviewIntegrationConsentSchemaV3,
+			reviewIntendedUntrackedSelectionSchema,
+			ReviewIntegrationStatusSchemaV7,
+			ReviewIntegrationStatusSchemaV8,
 		},
 		Features: ReviewCapabilitiesFeatures{
 			Mandatory: []ReviewCapabilityFeature{
 				{Name: "compact_v2_authority", Supported: true, Requires: []string{}},
 				{Name: "immutable_snapshot", Supported: true, Requires: []string{}},
-				{Name: "legacy_v1_target_scoped_read_only", Supported: true, Requires: []string{"target_scoped_status"}},
 				{Name: "repository_independent_capabilities", Supported: true, Requires: []string{}},
 				{Name: "restart_safe_projection", Supported: true, Requires: []string{"target_scoped_status"}},
 				{Name: "target_scoped_status", Supported: true, Requires: []string{"repository_independent_capabilities"}},
@@ -280,6 +256,8 @@ func reviewCapabilitiesStaticSurface(contracts ...string) ReviewCapabilitiesResu
 				{Name: "start_options_preflight", Supported: true, Requires: []string{"native_next_transition", "start_agent_escalation", "start_request_context"}},
 				{Name: "start_request_context", Supported: true, Requires: []string{"compact_v2_authority"}},
 				{Name: "validating_result_reopen", Supported: true, Requires: []string{"compact_v2_authority", "provider_artifact_admission"}},
+				{Name: "provider_bound_native_git_context", Supported: true, Requires: []string{"native_frozen_candidate_context", "opaque_repository_context", "provider_artifact_admission"}},
+				{Name: "provider_submission_descriptors", Supported: true, Requires: []string{"native_next_transition", "opaque_repository_context", "provider_targeted_validation_request"}},
 			},
 		},
 		Bootstrap: &ReviewCapabilitiesBootstrap{
@@ -293,71 +271,11 @@ func reviewCapabilitiesStaticSurface(contracts ...string) ReviewCapabilitiesResu
 			RequiredFeature: "native_next_transition", UnsupportedOutcome: "unsupported-capability", ParentOnly: true,
 		},
 		Compatibility: ReviewCapabilitiesCompatibility{
-			MinimumProtocolMajor: 1, MaximumProtocolMajor: 1,
+			MinimumProtocolMajor: 2, MaximumProtocolMajor: 2,
 			AdditiveMinorPolicy: "optional-fields-only", UnknownMandatory: "reject", UnknownOptional: "ignore",
-			Modes: []string{"compact-v2", "legacy-v1"},
-			LegacyWindow: &ReviewCapabilitiesLegacyWindow{
-				Mode: "legacy-v1", State: "active", ReadOnly: true, DeprecationStarted: true,
-				Removal: "not-scheduled", MinimumCompatibilityReleases: 1,
-			},
+			Modes: []string{"compact-v2"},
 		},
 	}
-	if contract == ReviewIntegrationContractV2 {
-		result.Schema, result.Contract = ReviewIntegrationCapabilitiesSchemaV26, ReviewIntegrationContractV2
-		result.Protocol = ReviewCapabilitiesProtocol{Major: 2, Minor: 6}
-		for index, schema := range result.Schemas {
-			switch schema {
-			case reviewtransaction.AdmittedReviewerResultSchemaV1:
-				result.Schemas[index] = reviewtransaction.AdmittedReviewerResultSchema
-			case reviewtransaction.ArtifactSubjectSchemaV1:
-				result.Schemas[index] = reviewtransaction.ArtifactSubjectSchema
-			case ReviewIntegrationCapabilitiesSchema:
-				result.Schemas[index] = ReviewIntegrationCapabilitiesSchemaV26
-			case ReviewIntegrationFailureSchema:
-				result.Schemas[index] = ReviewIntegrationFailureSchemaV2
-			case ReviewIntegrationConsentSchema:
-				result.Schemas[index] = ReviewIntegrationConsentSchemaV3
-			case ReviewIntegrationOperationSchema:
-				result.Schemas[index] = ReviewIntegrationOperationSchemaV2
-			case ReviewIntegrationRepairSchema:
-				result.Schemas[index] = ReviewIntegrationRepairSchemaV2
-			case ReviewIntegrationStartSchemaV2:
-				result.Schemas[index] = ReviewIntegrationStartSchema
-			case ReviewIntegrationStatusSchemaV2:
-				result.Schemas[index] = ReviewIntegrationStatusSchemaV5
-			}
-		}
-		// issue #4040: status/v7 publishes eligible_untracked_inventory
-		// unconditionally at the STATUS top level (design decision 5).
-		// The published capabilities-v2.6.schema.json advertisement is a
-		// closed enum (issue #4765's shipped surface); status/v9 (#4611) is
-		// additive to the status contract but is not yet advertised through
-		// capabilities, which stays its own separately versioned contract.
-		result.Schemas = append(result.Schemas, ReviewIntegrationStatusSchemaV6, ReviewIntegrationConsentSchemaV3, reviewIntendedUntrackedSelectionSchema, ReviewIntegrationStatusSchemaV7, ReviewIntegrationStatusSchemaV8)
-		result.Features.Optional = append(result.Features.Optional, ReviewCapabilityFeature{
-			Name: "provider_bound_native_git_context", Supported: true,
-			Requires: []string{"native_frozen_candidate_context", "opaque_repository_context", "provider_artifact_admission"},
-		})
-		result.Features.Optional = append(result.Features.Optional, ReviewCapabilityFeature{
-			Name: "provider_submission_descriptors", Supported: true,
-			Requires: []string{"native_next_transition", "opaque_repository_context", "provider_targeted_validation_request"},
-		})
-		result.Bootstrap.Command = reviewNextTransitionRefreshCommandV21
-		result.Compatibility.MinimumProtocolMajor, result.Compatibility.MaximumProtocolMajor = 2, 2
-		result.Compatibility.AdditiveMinorPolicy = "optional-fields-only"
-		// Legacy v1 authority is unsupported: v2 announces no legacy mode,
-		// window or read-only feature.
-		result.Compatibility.Modes = []string{"compact-v2"}
-		result.Compatibility.LegacyWindow = nil
-		mandatory := make([]ReviewCapabilityFeature, 0, len(result.Features.Mandatory))
-		for _, feature := range result.Features.Mandatory {
-			if feature.Name != "legacy_v1_target_scoped_read_only" {
-				mandatory = append(mandatory, feature)
-			}
-		}
-		result.Features.Mandatory = mandatory
-	}
-	return result
 }
 
 func reviewCapabilitiesBuildIdentity(packageVersion string) (ReviewCapabilitiesBuild, error) {
@@ -436,7 +354,7 @@ func reviewReleaseChannel(version string) string {
 }
 
 func (result ReviewCapabilitiesResult) Validate() error {
-	static := reviewCapabilitiesStaticSurface(result.Contract)
+	static := reviewCapabilitiesStaticSurface()
 	if result.Schema != static.Schema || result.Contract != static.Contract || result.Protocol != static.Protocol ||
 		!reflect.DeepEqual(result.Operations, static.Operations) || !reflect.DeepEqual(result.Gates, static.Gates) ||
 		!reflect.DeepEqual(result.Projections, static.Projections) || !reflect.DeepEqual(result.Schemas, static.Schemas) ||

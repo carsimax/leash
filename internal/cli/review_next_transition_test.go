@@ -860,22 +860,12 @@ func TestReviewStatusEscalationRequiresCurrentSchema(t *testing.T) {
 	}
 	validatePublishedReviewSchema(t, compileWholeNativeStatusSchema(t, "status-v9.schema.json"), payload)
 
-	legacy := newReviewTargetStatusResultForContract(native, ReviewIntegrationContractV1)
-	legacy.Projection = status.Projection
-	if legacy.Escalation != nil {
-		t.Fatalf("v1 projection retained escalation: %#v", legacy.Escalation)
-	}
-	if err := legacy.Validate(); err != nil {
-		t.Fatalf("v1 projection validation error = %v", err)
-	}
-
 	for _, tt := range []struct {
 		name, schema, contract, wantErr string
 		action                          reviewtransaction.TargetStatusAction
 		disposition                     reviewtransaction.RecoveryDisposition
 		escalation                      *reviewtransaction.CompactEscalationEvidence
 	}{
-		{name: "v2", schema: ReviewIntegrationStatusSchemaV2, contract: ReviewIntegrationContractV1, action: reviewtransaction.TargetStatusActionStop, escalation: native.Escalation, wantErr: "status escalation requires review status schema v7"},
 		{name: "v3", schema: ReviewIntegrationStatusSchemaV3, contract: ReviewIntegrationContractV2, action: reviewtransaction.TargetStatusActionStop, escalation: native.Escalation, wantErr: "status escalation requires review status schema v7"},
 		{name: "v4", schema: ReviewIntegrationStatusSchemaV4, contract: ReviewIntegrationContractV2, action: reviewtransaction.TargetStatusActionStop, escalation: native.Escalation, wantErr: "status escalation requires review status schema v7"},
 		{name: "v5", schema: ReviewIntegrationStatusSchemaV5, contract: ReviewIntegrationContractV2, action: reviewtransaction.TargetStatusActionStop, escalation: native.Escalation, wantErr: "status escalation requires review status schema v7"},
@@ -902,7 +892,7 @@ func TestReviewStatusEscalationRequiresCurrentSchema(t *testing.T) {
 	}
 }
 
-func TestNegotiatedStatusForecastStaysStructuralAndV1StaysFrozen(t *testing.T) {
+func TestNegotiatedStatusForecastStaysStructural(t *testing.T) {
 	reviewEnabledHome(t)
 	repo := initReviewCLIRepo(t)
 	if err := os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("forecast\n"), 0o644); err != nil {
@@ -933,18 +923,6 @@ func TestNegotiatedStatusForecastStaysStructuralAndV1StaysFrozen(t *testing.T) {
 	// native process writes).
 	if got := stderr(); got != "" {
 		t.Errorf("negotiated STATUS narrated the forecast to stderr, want zero bytes:\n%q", got)
-	}
-
-	var legacy bytes.Buffer
-	if err := RunReviewStatus([]string{"--cwd", repo, "--contract", ReviewIntegrationContractV1, "--next-transition"}, &legacy); err != nil {
-		t.Fatal(err)
-	}
-	var v1 map[string]any
-	if err := json.Unmarshal(legacy.Bytes(), &v1); err != nil {
-		t.Fatal(err)
-	}
-	if _, found := v1["forecast"]; found {
-		t.Fatalf("v1 status gained forecast: %s", legacy.String())
 	}
 }
 

@@ -83,12 +83,11 @@ func TestConsentValidateRejectsUnknownOrEmptyRuntimeIdentity(t *testing.T) {
 	}
 }
 
-// TestConsentValidateAcceptsHistoricalShapes pins that neither the v1 legacy
-// contract nor the pre-v3 v2-schema/empty-agent shape were disturbed by
-// making Validate() fail-closed about the runtime identity.
+// TestConsentValidateAcceptsHistoricalShapes pins that the pre-v3
+// v2-schema/empty-agent shape was not disturbed by making Validate()
+// fail-closed about the runtime identity.
 func TestConsentValidateAcceptsHistoricalShapes(t *testing.T) {
 	for _, path := range []string{
-		filepath.Join("..", "..", "contracts", "review-integration", "v1", "fixtures", "consent.fixture.json"),
 		filepath.Join("..", "..", "contracts", "review-integration", "v2", "fixtures", "consent.fixture.json"),
 	} {
 		t.Run(path, func(t *testing.T) {

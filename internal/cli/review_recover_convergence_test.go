@@ -60,7 +60,7 @@ func TestNegotiatedRecoverTransitionRunsVerbatimForStagedPredecessorAfterRebase(
 	// staged authority as current_target and routes to recover).
 	var statusOut bytes.Buffer
 	if err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV1, "--next-transition",
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--next-transition",
 		"--lineage", startResult.LineageID,
 	}, &statusOut); err != nil {
 		t.Fatalf("post-rebase status: %v\n%s", err, statusOut.String())
@@ -90,7 +90,7 @@ func TestNegotiatedRecoverTransitionRunsVerbatimForStagedPredecessorAfterRebase(
 
 	statusOut.Reset()
 	if err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV1, "--next-transition",
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--next-transition",
 		"--lineage", startResult.LineageID,
 		"--recovery-successor-lineage", "staged-rebase-successor",
 		"--recovery-reason", "rebase across disjoint parent advance",
@@ -142,7 +142,7 @@ func TestNegotiatedStatusOffersFreshStartForByteIdenticalHistoricalApprovedCandi
 	const successor = "explicit-unused-successor"
 	var statusOut bytes.Buffer
 	if err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV1, "--next-transition",
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--next-transition",
 		"--lineage", successor,
 	}, &statusOut); err != nil {
 		t.Fatalf("explicit-successor status: %v\n%s", err, statusOut.String())
@@ -163,6 +163,9 @@ func TestNegotiatedStatusOffersFreshStartForByteIdenticalHistoricalApprovedCandi
 	for _, argument := range transition.Execute.Arguments {
 		if argument.Token == "" {
 			t.Fatalf("START argument %q carried no executable token", argument.Name)
+		}
+		if argument.Name == "consent" {
+			argument.Token = "--consent=granted" // answer the relayed consent question
 		}
 		arguments = append(arguments, argument.Token)
 	}

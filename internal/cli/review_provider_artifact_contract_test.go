@@ -446,11 +446,11 @@ func TestReviewProviderArtifactSchemasAreStrictAndBound(t *testing.T) {
 		{name: "admitted-result.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v1/schemas/admitted-result.schema.json"},
 		{name: "correction-plan-request.schema.json", id: reviewtransaction.CorrectionPlanRequestSchemaID},
 		{name: "result-artifact-v2.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v1/schemas/result-artifact-v2.schema.json"},
-		{name: "start-v2.schema.json", id: ReviewIntegrationStartSchemaIDV2},
-		{name: "status-v2.schema.json", id: ReviewIntegrationStatusSchemaIDV2},
+		{name: "start-v2.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v1/schemas/start-v2.schema.json"},
+		{name: "status-v2.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v1/schemas/status-v2.schema.json"},
 		{name: "transition-execution.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v1/schemas/transition-execution.schema.json"},
 		{name: "authority-repair-assessment.schema.json", id: reviewtransaction.AuthorityRepairAssessmentSchemaID},
-		{name: "repair.schema.json", id: ReviewIntegrationRepairSchemaID},
+		{name: "repair.schema.json", id: "https://gentle-ai.dev/contracts/review-integration/v1/schemas/repair.schema.json"},
 	}
 	documents := make(map[string]map[string]any, len(tests))
 	for _, tt := range tests {

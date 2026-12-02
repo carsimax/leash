@@ -921,7 +921,7 @@ func TestStatusStopsUnchangedBaseDiffRecoveryWithoutSuccessor(t *testing.T) {
 
 func selectorTransitionStatus(t *testing.T, repo string, selectors ...string) ReviewTargetStatusResult {
 	t.Helper()
-	args := []string{"status", "--cwd", repo, "--contract", ReviewIntegrationContractV1, "--next-transition"}
+	args := []string{"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--next-transition"}
 	args = append(args, selectors...)
 	var output bytes.Buffer
 	if err := RunReview(args, &output); err != nil {

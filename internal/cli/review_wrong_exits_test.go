@@ -23,7 +23,7 @@ func TestNextTransitionV1ApprovedPendingAcknowledgementIsNotTerminalStop(t *test
 	writeReviewStartCandidate(t, repo, "docs/approved.md", "# Approved\n", 0o644)
 	var startOutput bytes.Buffer
 	if err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--lineage", "v1-approved-pending",
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", "v1-approved-pending",
 	}), &startOutput); err != nil {
 		t.Fatal(negotiatedReviewStartFailure(err, startOutput.String()))
 	}
@@ -47,7 +47,7 @@ func TestNextTransitionV1ApprovedPendingAcknowledgementIsNotTerminalStop(t *test
 	var statusOutput bytes.Buffer
 	if err := RunReview([]string{
 		"status", "--cwd", repo, "--lineage", started.LineageID,
-		"--contract", ReviewIntegrationContractV1, "--next-transition",
+		"--contract", ReviewIntegrationContractV2, "--next-transition",
 	}, &statusOutput); err != nil {
 		t.Fatalf("v1 approved STATUS: %v\n%s", err, statusOutput.String())
 	}

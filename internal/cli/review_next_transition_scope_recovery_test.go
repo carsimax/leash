@@ -18,7 +18,7 @@ func TestNegotiatedStatusRoutesHistoricalScopeChangeToRecovery(t *testing.T) {
 
 	var output bytes.Buffer
 	if err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV1,
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2,
 		"--lineage", historical.Record.State.LineageID, "--next-transition",
 	}, &output); err != nil {
 		t.Fatal(err)
@@ -66,7 +66,6 @@ func TestRejectedTargetedValidatorCaptureRoutesEscalatedRecovery(t *testing.T) {
 		name, contract, schema string
 		wantEscalation         bool
 	}{
-		{name: "v1", contract: ReviewIntegrationContractV1, schema: ReviewIntegrationStatusSchemaV2},
 		{name: "v2", contract: ReviewIntegrationContractV2, schema: ReviewIntegrationStatusSchemaV9, wantEscalation: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

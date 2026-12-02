@@ -121,7 +121,7 @@ func TestOpaqueRepositoryContextCaptureNamesDistinctCauses(t *testing.T) {
 				}
 			},
 			code: reviewerResultSlotOccupiedCode,
-			want: reviewNextTransitionRefreshCommandV21,
+			want: reviewNextTransitionRefreshCommand,
 		},
 		{
 			name: "compact-authority-unwritable",

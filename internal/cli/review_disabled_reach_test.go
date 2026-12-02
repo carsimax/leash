@@ -149,7 +149,7 @@ func TestReviewValidateNegotiatedContractReportsDisabledUnmanagedDelivery(t *tes
 
 	var output bytes.Buffer
 	runErr := RunReview([]string{
-		"validate", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"validate", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--gate", string(reviewtransaction.GatePostApply),
 	}, &output)
 	if runErr != nil {
@@ -181,7 +181,7 @@ func TestReviewValidateNegotiatedContractUsesUnmanagedDeliveryWhileEnabled(t *te
 
 	var output bytes.Buffer
 	if err := RunReview([]string{
-		"validate", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"validate", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--gate", string(reviewtransaction.GatePostApply),
 	}, &output); err != nil {
 		t.Fatalf("negotiated enabled gate: %v\n%s", err, output.String())

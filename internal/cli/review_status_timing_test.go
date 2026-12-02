@@ -48,10 +48,10 @@ func TestRunReviewStatusPhaseTimingsOptInAndSilence(t *testing.T) {
 		args    []string
 		wantOut bool
 	}{
-		{[]string{"status", "--contract", ReviewIntegrationContractV1, "--cwd", repo}, false},
-		{[]string{"status", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--phase-timings", "--phase-timings=false"}, false},
-		{[]string{"status", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--phase-timings=false", "--phase-timings"}, true},
-		{[]string{"status", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--phase-timings"}, true},
+		{[]string{"status", "--contract", ReviewIntegrationContractV2, "--cwd", repo}, false},
+		{[]string{"status", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--phase-timings", "--phase-timings=false"}, false},
+		{[]string{"status", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--phase-timings=false", "--phase-timings"}, true},
+		{[]string{"status", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--phase-timings"}, true},
 	} {
 		stderrBuffer.Reset()
 		stdout.Reset()
@@ -87,7 +87,7 @@ func TestRunReviewStatusTimeoutIncludesPhaseTimingsInCause(t *testing.T) {
 	}
 
 	var stdout bytes.Buffer
-	if err := RunReview([]string{"status", "--contract", ReviewIntegrationContractV1, "--phase-timings"}, &stdout); err == nil {
+	if err := RunReview([]string{"status", "--contract", ReviewIntegrationContractV2, "--phase-timings"}, &stdout); err == nil {
 		t.Fatal("expected timeout error")
 	}
 	f := decodeReviewIntegrationFailure(t, stdout.Bytes())

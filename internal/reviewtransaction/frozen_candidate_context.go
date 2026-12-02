@@ -3,8 +3,6 @@ package reviewtransaction
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"maps"
@@ -17,50 +15,9 @@ import (
 )
 
 const (
-	FrozenCandidateDiffEncodingBase64 = "base64"
-	MaxFrozenCandidateDiffBytes       = 4 << 20
-	MaxFrozenCandidateDiffBase64Bytes = 5_592_408
-	maxFrozenCandidateManifestBytes   = 4 << 20
+	MaxFrozenCandidateDiffBytes     = 4 << 20
+	maxFrozenCandidateManifestBytes = 4 << 20
 )
-
-// FrozenCandidateDiff is retained only for negotiated v1 compatibility.
-// Provider-managed native-Git reviewers never receive this payload.
-type FrozenCandidateDiff struct {
-	Encoding string `json:"encoding"`
-	Data     string `json:"data"`
-	SHA256   string `json:"sha256"`
-	ByteSize int    `json:"byte_size"`
-}
-
-func NewFrozenCandidateDiff(payload []byte) (FrozenCandidateDiff, error) {
-	if len(payload) > MaxFrozenCandidateDiffBytes {
-		return FrozenCandidateDiff{}, &GitOutputLimitError{Args: []string{"diff"}, Limit: MaxFrozenCandidateDiffBytes, Actual: len(payload)}
-	}
-	digest := sha256.Sum256(payload)
-	return FrozenCandidateDiff{
-		Encoding: FrozenCandidateDiffEncodingBase64, Data: base64.StdEncoding.EncodeToString(payload),
-		SHA256: fmt.Sprintf("sha256:%x", digest), ByteSize: len(payload),
-	}, nil
-}
-
-func (diff FrozenCandidateDiff) Bytes() ([]byte, error) {
-	if diff.Encoding != FrozenCandidateDiffEncodingBase64 || diff.ByteSize < 0 || diff.ByteSize > MaxFrozenCandidateDiffBytes ||
-		len(diff.Data) > MaxFrozenCandidateDiffBase64Bytes || len(diff.Data) != base64.StdEncoding.EncodedLen(diff.ByteSize) {
-		return nil, errors.New("invalid frozen candidate diff metadata")
-	}
-	payload, err := base64.StdEncoding.Strict().DecodeString(diff.Data)
-	if err != nil || base64.StdEncoding.EncodeToString(payload) != diff.Data {
-		return nil, errors.New("frozen candidate diff data is not canonical base64")
-	}
-	if len(payload) != diff.ByteSize {
-		return nil, errors.New("frozen candidate diff byte size does not match data")
-	}
-	digest := sha256.Sum256(payload)
-	if diff.SHA256 != fmt.Sprintf("sha256:%x", digest) {
-		return nil, errors.New("frozen candidate diff digest does not match data")
-	}
-	return payload, nil
-}
 
 // CandidatePathStatus is the stable public status of one immutable tree-diff
 // entry. Renames are deliberately disabled, so the canonical surface contains
@@ -99,7 +56,6 @@ type frozenCandidatePathObjectIDs struct {
 type FrozenCandidateContext struct {
 	BaseTree            string
 	CandidateTree       string
-	LegacyCandidateDiff *FrozenCandidateDiff
 	ChangedPathManifest []ChangedPathManifestEntry
 	// RenamePairs is the rename pairing frozenRenamePairs computed once
 	// during THIS inspector's own preparation (#4107/#3208): it is exactly
@@ -154,36 +110,6 @@ type PreparedCandidateInspector struct {
 	// lenses that may run concurrently.
 	inspectionCache map[string][]byte
 	inspectionMu    sync.Mutex
-}
-
-// WithLegacyCandidateDiff adds the exact published v1 candidate transport.
-// Callers use it only after explicitly negotiating the legacy contract.
-func (builder SnapshotBuilder) WithLegacyCandidateDiff(ctx context.Context, snapshot Snapshot, frozen FrozenCandidateContext) (FrozenCandidateContext, error) {
-	if frozen.BaseTree != snapshot.BaseTree || frozen.CandidateTree != snapshot.CandidateTree {
-		return FrozenCandidateContext{}, errors.New("legacy candidate transport does not match frozen trees") // refusal:by-design world-action: provider code mixed immutable contexts and must be fixed before retry
-	}
-	repo, err := builder.repositoryRoot(ctx)
-	if err != nil {
-		return FrozenCandidateContext{}, err
-	}
-	isolation, cleanup, err := isolatedImmutableTreeGit(ctx, repo)
-	if err != nil {
-		return FrozenCandidateContext{}, err
-	}
-	defer cleanup()
-	payload, err := runGitLimited(ctx, repo, isolation, nil, MaxFrozenCandidateDiffBytes,
-		"diff", "--binary", "--full-index", "--no-color", "--no-renames", "--no-ext-diff", "--no-textconv",
-		"--diff-algorithm=myers", "--no-indent-heuristic", "--unified=3", "--ignore-submodules=none",
-		"--src-prefix=a/", "--dst-prefix=b/", snapshot.BaseTree, snapshot.CandidateTree, "--")
-	if err != nil {
-		return FrozenCandidateContext{}, fmt.Errorf("render legacy frozen candidate diff: %w", err)
-	}
-	diff, err := NewFrozenCandidateDiff(payload)
-	if err != nil {
-		return FrozenCandidateContext{}, err
-	}
-	frozen.LegacyCandidateDiff = &diff
-	return frozen, nil
 }
 
 // FrozenCandidateContext returns immutable Git tree references and their typed

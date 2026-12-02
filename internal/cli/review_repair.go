@@ -10,8 +10,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const ReviewIntegrationRepairSchema = "gentle-ai.review-integration.repair/v1"
-const ReviewIntegrationRepairSchemaID = "https://gentle-ai.dev/contracts/review-integration/v1/schemas/repair.schema.json"
 const ReviewIntegrationRepairSchemaV2 = "gentle-ai.review-integration.repair/v2"
 const ReviewIntegrationRepairSchemaIDV2 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/repair.schema.json"
 
@@ -110,9 +108,7 @@ type ReviewRepairResult struct {
 }
 
 func (result ReviewRepairResult) Validate() error {
-	legacyContract := result.Schema == ReviewIntegrationRepairSchema && result.Contract == ReviewIntegrationContractV1
-	nativeGitContract := result.Schema == ReviewIntegrationRepairSchemaV2 && result.Contract == ReviewIntegrationContractV2
-	if (!legacyContract && !nativeGitContract) ||
+	if result.Schema != ReviewIntegrationRepairSchemaV2 || result.Contract != ReviewIntegrationContractV2 ||
 		result.Operation != "review.repair" {
 		return errors.New("review repair result identity is invalid")
 	}
@@ -142,8 +138,7 @@ func (result ReviewRepairResult) Validate() error {
 				// refusal:by-design human-authority: this result is built by runReviewRepair itself from a freshly-derived plan digest and inventory revision; reaching this means a product defect a maintainer must fix, not a value any operator command supplies
 				return errors.New("review repair preflight disposition provider inputs are incomplete")
 			}
-			if binding := inputs.RepositoryBinding; binding != "" && (!nativeGitContract ||
-				result.Assessment.Status != reviewtransaction.AuthorityRepairUnsupported ||
+			if binding := inputs.RepositoryBinding; binding != "" && (result.Assessment.Status != reviewtransaction.AuthorityRepairUnsupported ||
 				!validReviewCapabilitySHA256(binding) || binding != strings.ToLower(binding) ||
 				inputs.SeedLineageID != "" || inputs.SeedExpectedRevision != "") {
 				// refusal:by-design world-action: preflight derives this binding from the selected plan; malformed provider output needs a code fix, not different operator input.
@@ -327,7 +322,7 @@ This releases active authority without approving the candidate, changing the rej
 			repairExecutionInputPresent(*planDigest, *inventoryRevision, *dispositionAuthorization) {
 			return reviewPreflightError(errors.New("review repair --preflight does not accept execution inputs"))
 		}
-		result := newReviewRepairPreflightResult(assessment, *contract)
+		result := newReviewRepairPreflightResult(assessment)
 		// A read-only preview: actor/reason stay empty, so nothing maintainer-
 		// specific is ever derived or published here. Only an eligible closure
 		// (derivation succeeds AND admits through AdmitAuthorityDispositionClosure,
@@ -350,7 +345,7 @@ This releases active authority without approving the candidate, changing the rej
 				inputs := &ReviewRepairDispositionProviderInputs{
 					PlanDigest: plan.PlanDigest, AuthorityInventoryRevision: plan.AuthorityInventoryRevision,
 				}
-				if *contract == ReviewIntegrationContractV2 && selectorPresent &&
+				if selectorPresent &&
 					assessment.Status == reviewtransaction.AuthorityRepairUnsupported &&
 					plan.AnomalyClass == reviewtransaction.RejectedValidatorDispositionClass {
 					inputs.RepositoryBinding = plan.RepositoryBinding
@@ -416,7 +411,7 @@ This releases active authority without approving the candidate, changing the rej
 			}
 			return &reviewRepairOperationError{message: "review repair leaf authority disposition execution did not complete", cause: err}
 		}
-		result, err := newReviewRepairDispositionExecutionResult(assessment, record, *contract)
+		result, err := newReviewRepairDispositionExecutionResult(assessment, record)
 		if err != nil {
 			return &reviewRepairOperationError{message: "review repair leaf authority disposition execution produced an invalid audit record", cause: err}
 		}
@@ -435,23 +430,20 @@ This releases active authority without approving the candidate, changing the rej
 // authority disposition CompactReclaimRecord into the safe, path-free public
 // result shape. assessment is the already-computed legacy classified-repair
 // assessment (unrelated to this execution but still a required result field).
-func newReviewRepairDispositionExecutionResult(assessment reviewtransaction.AuthorityRepairAssessment, record reviewtransaction.CompactReclaimRecord, contracts ...string) (ReviewRepairResult, error) {
+func newReviewRepairDispositionExecutionResult(assessment reviewtransaction.AuthorityRepairAssessment, record reviewtransaction.CompactReclaimRecord) (ReviewRepairResult, error) {
 	proof := record.AuthorityDisposition
 	if record.Status != reviewtransaction.CompactReclaimCommitted || proof == nil || strings.TrimSpace(record.LineageID) == "" {
 		// refusal:by-design human-authority: record is what reviewtransaction.RepairAuthorityDisposition itself just returned from a committed quarantine; reaching this means a product defect a maintainer must fix, not a value any operator command supplies
 		return ReviewRepairResult{}, errors.New("review repair leaf authority disposition audit record is invalid")
 	}
 	result := ReviewRepairResult{
-		Schema: ReviewIntegrationRepairSchema, Contract: ReviewIntegrationContractV1, Operation: "review.repair",
+		Schema: ReviewIntegrationRepairSchemaV2, Contract: ReviewIntegrationContractV2, Operation: "review.repair",
 		Mode: ReviewRepairModeExecute, Assessment: assessment, RequiredInputs: []string{},
 		DispositionExecution: &ReviewRepairDispositionExecution{
 			Schema: proof.Schema, Status: record.Status, LineageID: record.LineageID,
 			PlanDigest: proof.PlanDigest, AuthorityInventoryRevision: proof.AuthorityInventoryRevision,
 			AnomalyClass: proof.AnomalyClass, AuthorizationSHA256: proof.AuthorizationSHA256,
 		},
-	}
-	if len(contracts) > 0 && contracts[0] == ReviewIntegrationContractV2 {
-		result.Schema, result.Contract = ReviewIntegrationRepairSchemaV2, ReviewIntegrationContractV2
 	}
 	return result, nil
 }
@@ -465,13 +457,10 @@ func repairExecutionInputPresent(values ...string) bool {
 	return false
 }
 
-func newReviewRepairPreflightResult(assessment reviewtransaction.AuthorityRepairAssessment, contracts ...string) ReviewRepairResult {
+func newReviewRepairPreflightResult(assessment reviewtransaction.AuthorityRepairAssessment) ReviewRepairResult {
 	result := ReviewRepairResult{
-		Schema: ReviewIntegrationRepairSchema, Contract: ReviewIntegrationContractV1, Operation: "review.repair",
+		Schema: ReviewIntegrationRepairSchemaV2, Contract: ReviewIntegrationContractV2, Operation: "review.repair",
 		Mode: ReviewRepairModePreflight, Assessment: assessment, RequiredInputs: []string{},
-	}
-	if len(contracts) > 0 && contracts[0] == ReviewIntegrationContractV2 {
-		result.Schema, result.Contract = ReviewIntegrationRepairSchemaV2, ReviewIntegrationContractV2
 	}
 	// issue #3409: a truncated assessment classified nothing, so it must not
 	// be the end of the road. It names the unbounded per-entry diagnosis

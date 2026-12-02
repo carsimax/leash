@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -118,20 +117,6 @@ func TestStatusReportsUnbuildableCorrectionRequestTruthfully(t *testing.T) {
 				})
 			}
 		}
-	})
-	t.Run("frozen v1", func(t *testing.T) {
-		var output bytes.Buffer
-		if err := RunReview([]string{"status", "--cwd", repo, "--contract", "gentle-ai.review-integration/v1", "--next-transition", "--lineage", started.LineageID}, &output); err != nil {
-			t.Fatal(err)
-		}
-		var legacy ReviewTargetStatusResult
-		if err := json.Unmarshal(output.Bytes(), &legacy); err != nil {
-			t.Fatal(err)
-		}
-		if legacy.NextTransition == nil || legacy.NextTransition.ReasonCode != "correction_request_unavailable" || legacy.NextTransition.Continuation != nil {
-			t.Fatalf("frozen v1 must retain a compatible stop: %#v", legacy.NextTransition)
-		}
-		validatePublishedReviewSchema(t, compileWholePublishedReviewSchema(t, "v1", "status-v2.schema.json"), output.Bytes())
 	})
 	if status.NextTransition == nil || status.NextTransition.Kind != reviewNextTransitionStop || status.NextTransition.ReasonCode != "correction_request_unavailable" {
 		t.Fatalf("next_transition = %#v, want correction_request_unavailable stop", status.NextTransition)

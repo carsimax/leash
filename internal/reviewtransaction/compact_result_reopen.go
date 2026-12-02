@@ -12,19 +12,11 @@ import (
 )
 
 const (
-	AdmittedReviewerResultSchemaV1         = "gentle-ai.review-admitted-result/v1"
 	AdmittedReviewerResultSchema           = "gentle-ai.review-admitted-result/v2"
 	CompactResultReopenOperation           = "review/reopen-results"
 	compactResultReopenAuthorizationSchema = "gentle-ai.review-result-reopen-authorization/v1"
 	compactReviewerResultSizeLimit         = 4 << 20
 )
-
-func admittedReviewerResultSchemaForSubject(subject ArtifactSubject) string {
-	if subject.Schema == ArtifactSubjectSchemaV1 {
-		return AdmittedReviewerResultSchemaV1
-	}
-	return AdmittedReviewerResultSchema
-}
 
 // CompactResultReopenRequest names one maintainer-authorized selected lens whose
 // current captured value must be invalidated. The refuter from the same phase is

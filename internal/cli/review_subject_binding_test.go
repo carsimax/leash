@@ -19,7 +19,7 @@ func writeReviewerOutputWithOptionalEcho(t *testing.T, result facadeReviewerResu
 	return input
 }
 
-func TestReviewCaptureResultSubjectVersionSelection(t *testing.T) {
+func TestReviewCaptureResultSubjectSelection(t *testing.T) {
 	reviewEnabledHome(t)
 	for _, test := range []struct {
 		name string
@@ -28,29 +28,14 @@ func TestReviewCaptureResultSubjectVersionSelection(t *testing.T) {
 		want string
 	}{
 		{name: "manual without echo", want: "current"},
-		{name: "legacy echo fallback", echo: "legacy", want: "legacy"},
-		{name: "legacy host without echo", host: "legacy", want: "legacy"},
-		{name: "legacy host beats current echo", host: "legacy", echo: "current", want: "legacy"},
-		{name: "current host beats legacy echo", host: "current", echo: "legacy", want: "current"},
+		{name: "current echo", echo: "current", want: "current"},
+		{name: "current host", host: "current", want: "current"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			repo, started, _, record := newArtifactReview(t, true)
 			lens := record.State.SelectedLenses[0]
 			result := admittedReviewerResultForTest(t, repo, record, lens, 0)
-			builder := reviewtransaction.SnapshotBuilder{Repo: repo}
-			frozen, err := builder.FrozenCandidateContext(t.Context(), record.State.InitialSnapshot)
-			if err != nil {
-				t.Fatal(err)
-			}
-			legacyFrozen, err := builder.WithLegacyCandidateDiff(t.Context(), record.State.InitialSnapshot, frozen)
-			if err != nil {
-				t.Fatal(err)
-			}
-			legacy, err := reviewtransaction.NewLegacyArtifactSubject(record.State, record.State.CapturePhaseRevision, legacyFrozen, lens, 0, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			hashes := map[string]string{"current": result.SubjectHash, "legacy": legacy.SubjectHash}
+			hashes := map[string]string{"current": result.SubjectHash}
 			input := writeReviewerOutputWithOptionalEcho(t, result, hashes[test.echo])
 			argv := []string{
 				"capture-result", "--cwd", repo, "--lineage", started.LineageID,

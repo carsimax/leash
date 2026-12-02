@@ -34,7 +34,7 @@ func TestReviewStartExcludesNestedWorktreeFromFrozenManifest(t *testing.T) {
 
 	var output bytes.Buffer
 	if err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--lineage", "nested-worktree-1881",
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", "nested-worktree-1881",
 	}), &output); err != nil {
 		t.Fatalf("negotiated review start with a nested non-ignored worktree: %v\n%s", err, output.String())
 	}
@@ -65,7 +65,7 @@ func TestNegotiatedReviewStartRejectsEmbeddedForeignRepository(t *testing.T) {
 
 	var output bytes.Buffer
 	err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--lineage", "embedded-repository-2394",
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", "embedded-repository-2394",
 	}), &output)
 	if err == nil {
 		t.Fatal("negotiated review start beside an embedded foreign repository succeeded")

@@ -119,7 +119,7 @@ func TestNegotiatedStartUndeclaredConsentIsByteSilentOnStderr(t *testing.T) {
 	stderr := captureReviewProcessStderr(t)
 
 	output := runConsentRelayStart(t, boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--lineage", "review-negotiated-silent",
 	}))
 	started := decodeNegotiatedReviewStart(t, output.Bytes())
@@ -151,7 +151,7 @@ func TestNegotiatedStartConsentAnswersStayByteSilentOnStderr(t *testing.T) {
 	stderr := captureReviewProcessStderr(t)
 
 	relay := runConsentRelayStart(t, boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--lineage", "review-negotiated-consents", "--consent", "relay",
 	}))
 	question := decodeConsentQuestion(t, relay.Bytes())
@@ -160,7 +160,7 @@ func TestNegotiatedStartConsentAnswersStayByteSilentOnStderr(t *testing.T) {
 	}
 
 	granted := runConsentRelayStart(t, boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--lineage", "review-negotiated-consents", "--consent", "granted",
 	}))
 	started := decodeNegotiatedReviewStart(t, granted.Bytes())
@@ -236,7 +236,7 @@ func TestNegotiatedStartUndeclaredInteractiveKeepsConsentCeremony(t *testing.T) 
 
 	var output bytes.Buffer
 	err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--lineage", "review-negotiated-interactive",
 	}), &output)
 	if !errors.Is(err, errReviewDeclinedForCandidate) {
@@ -263,7 +263,7 @@ func TestNegotiatedStartUndeclaredAskedLatchProceedsSilently(t *testing.T) {
 	}
 
 	output := runConsentRelayStart(t, boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--lineage", "review-negotiated-asked-latch",
 	}))
 	started := decodeNegotiatedReviewStart(t, output.Bytes())

@@ -16,7 +16,7 @@ import (
 )
 
 func TestRetiredBindSDDRejectsBothPublishedContractsWithoutAnEnvelope(t *testing.T) {
-	for _, contract := range []string{ReviewIntegrationContractV1, ReviewIntegrationContractV2} {
+	for _, contract := range []string{ReviewIntegrationContractV2, ReviewIntegrationContractV2} {
 		t.Run(contract, func(t *testing.T) {
 			var output bytes.Buffer
 			err := RunReview([]string{"bind-sdd", "--contract", contract, "--cwd", t.TempDir()}, &output)
@@ -67,31 +67,6 @@ func TestNegotiatedReviewOperationsRejectInvalidContractsBeforeMutation(t *testi
 			}
 		})
 	}
-}
-
-func TestNegotiatedReviewOperationSchemaAndFixturesAreStrict(t *testing.T) {
-	root := filepath.Join("..", "..", "contracts", "review-integration", "v1")
-	schemaPayload, err := os.ReadFile(filepath.Join(root, "schemas", "operation.schema.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var schema map[string]any
-	if err := json.Unmarshal(schemaPayload, &schema); err != nil {
-		t.Fatal(err)
-	}
-	if schema["$schema"] != "https://json-schema.org/draft/2020-12/schema" ||
-		schema["$id"] != ReviewIntegrationOperationSchemaID || schema["additionalProperties"] != false {
-		t.Fatalf("operation schema header = %#v", schema)
-	}
-	payload, err := os.ReadFile(filepath.Join(root, "fixtures", "operation.fixture.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	envelope := decodeReviewOperationEnvelope(t, payload)
-	if err := envelope.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	assertNoPrivateReviewOperationFields(t, payload)
 }
 
 func startReviewOperationFixture(t *testing.T, repo, lineage string) ReviewFacadeStartResult {
@@ -196,23 +171,23 @@ func TestNegotiatedStatusAggregateTimeoutRetriesOnlyReadOnlyRequests(t *testing.
 		nextAction    string
 	}{
 		{
-			name: "read only", args: []string{"status", "--contract", ReviewIntegrationContractV1},
+			name: "read only", args: []string{"status", "--contract", ReviewIntegrationContractV2},
 			retrySafe: true, replayability: reviewtransaction.ReplayabilityNotReplayable, nextAction: "retry",
 		},
 		{
-			name: "read only projection selectors", args: []string{"status", "--contract", ReviewIntegrationContractV1, "--lineage", "status-timeout", "--next-transition", "--action-eligibility"},
+			name: "read only projection selectors", args: []string{"status", "--contract", ReviewIntegrationContractV2, "--lineage", "status-timeout", "--next-transition", "--action-eligibility"},
 			retrySafe: true, replayability: reviewtransaction.ReplayabilityNotReplayable, nextAction: "retry",
 		},
 		{
-			name: "repair authorization", args: []string{"status", "--contract", ReviewIntegrationContractV1, "--repair-actor", "maintainer", "--repair-reason", "fix"},
+			name: "repair authorization", args: []string{"status", "--contract", ReviewIntegrationContractV2, "--repair-actor", "maintainer", "--repair-reason", "fix"},
 			replayability: reviewtransaction.ReplayabilityManualActionRequired, nextAction: "stop",
 		},
 		{
-			name: "recovery authorization", args: []string{"status", "--contract", ReviewIntegrationContractV1, "--recovery-successor-lineage=successor", "--recovery-actor", "maintainer"},
+			name: "recovery authorization", args: []string{"status", "--contract", ReviewIntegrationContractV2, "--recovery-successor-lineage=successor", "--recovery-actor", "maintainer"},
 			replayability: reviewtransaction.ReplayabilityManualActionRequired, nextAction: "stop",
 		},
 		{
-			name: "unparseable arguments", args: []string{"status", "--contract", ReviewIntegrationContractV1, "--unknown-flag"},
+			name: "unparseable arguments", args: []string{"status", "--contract", ReviewIntegrationContractV2, "--unknown-flag"},
 			replayability: reviewtransaction.ReplayabilityManualActionRequired, nextAction: "stop",
 		},
 	} {
@@ -288,7 +263,7 @@ func TestNegotiatedStatusDeadlineRetryTruthUnderMaintenanceLock(t *testing.T) {
 	t.Cleanup(func() { reviewFacadeOperationTimeout = originalTimeout })
 	reviewFacadeOperationTimeout = 50 * time.Millisecond
 
-	base := []string{"status", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--lineage", started.LineageID}
+	base := []string{"status", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", started.LineageID}
 	retry := func(extra ...string) []string { return extra }
 	for _, tt := range []struct {
 		name  string

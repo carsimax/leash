@@ -25,7 +25,7 @@ func TestReviewStartSelectsCanonicalFourRForSubprocessWrapper(t *testing.T) {
 
 	var startOutput bytes.Buffer
 	if err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 	}), &startOutput); err != nil {
 		t.Fatal(err)
 	}

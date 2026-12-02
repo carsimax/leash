@@ -24,7 +24,7 @@ func TestOrdinaryMarkdownLowRiskLifecycleNeedsNoExternalEvidence(t *testing.T) {
 
 	var startOutput bytes.Buffer
 	if err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 	}), &startOutput); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestActiveMDXRequiresReviewerEvidence(t *testing.T) {
 	repo := initReviewCLIRepo(t)
 	writeReviewStartCandidate(t, repo, "docs/guide.mdx", "import Widget from './widget'\n\n# Active guide\n", 0o644)
 	var output bytes.Buffer
-	if err := RunReview(boundNegotiatedStartArgs(t, []string{"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo}), &output); err != nil {
+	if err := RunReview(boundNegotiatedStartArgs(t, []string{"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo}), &output); err != nil {
 		t.Fatal(err)
 	}
 	var started ReviewIntegrationStartResult
@@ -101,7 +101,7 @@ func TestLowRiskNativeVerificationSupportsStagedProjection(t *testing.T) {
 
 	var output bytes.Buffer
 	if err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--projection", "staged",
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--projection", "staged",
 	}), &output); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestLowRiskNativeVerificationSupportsStagedProjection(t *testing.T) {
 	}
 	output.Reset()
 	if err := RunReview([]string{
-		"validate", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"validate", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--lineage", started.LineageID, "--gate", string(reviewtransaction.GatePreCommit),
 	}, &output); err != nil {
 		t.Fatalf("staged pre-commit gate: %v\n%s", err, output.String())

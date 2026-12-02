@@ -63,7 +63,7 @@ func TestDisabledReviewRefusesEveryAuthorityProgressingVerb(t *testing.T) {
 		{verb: "capture-correction-plan", args: []string{"--lineage", "review-disabled-sweep", "--target", digest, "--expected-revision", digest, "--request-hash", digest, "--correction-lines", "1"}},
 		{verb: "capture-refuter", args: []string{"--lineage", "review-disabled-sweep", "--target", digest, "--expected-revision", digest, "--agent", "claude-code", "--execute=true"}},
 		{verb: "capture-validation", args: []string{"--lineage", "review-disabled-sweep", "--target", digest, "--expected-revision", digest, "--request-hash", digest, "--agent", "claude-code", "--execute=true"}},
-		{verb: "repair", args: []string{"--contract", ReviewIntegrationContractV1}},
+		{verb: "repair", args: []string{"--contract", ReviewIntegrationContractV2}},
 		{verb: "invalidate", args: []string{"--lineage", "review-disabled-sweep", "--expected-revision", digest}},
 		{verb: "recover", args: []string{"--predecessor-lineage", "review-disabled-sweep", "--expected-predecessor-revision", digest, "--successor-lineage", "review-disabled-successor", "--disposition", "scope_changed"}},
 		{verb: "reclaim", args: []string{"--lineage", "review-disabled-sweep", "--reason", "reason", "--actor", "maintainer"}},
@@ -136,7 +136,7 @@ func TestDisabledReviewKeepsReadOnlyInspectionAndDeliveryReachable(t *testing.T)
 	for _, args := range [][]string{
 		{"status", "--cwd", repo},
 		{"capabilities"},
-		{"status", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--lineage", started.LineageID},
+		{"status", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", started.LineageID},
 		{"capture-result", "--help"},
 		{"abandon", "--help"},
 	} {

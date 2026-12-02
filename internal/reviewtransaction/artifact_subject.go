@@ -8,7 +8,6 @@ import (
 	"reflect"
 )
 
-const ArtifactSubjectSchemaV1 = "gentle-ai.review-artifact-subject/v1"
 const ArtifactSubjectSchema = "gentle-ai.review-artifact-subject/v2"
 
 // ArtifactSubject is the provider-owned identity of one reviewer execution.
@@ -27,26 +26,6 @@ type ArtifactSubject struct {
 	Lens                      string `json:"lens"`
 	SelectedOrder             int    `json:"selected_order"`
 	CorrectionTargetIdentity  string `json:"correction_target_identity,omitempty"`
-}
-
-// NewLegacyArtifactSubject preserves the published v1 subject preimage for
-// consumers that explicitly negotiate review-integration/v1.
-func NewLegacyArtifactSubject(state CompactState, revision string, frozen FrozenCandidateContext, lens string, order int, correctionTargetIdentity string) (ArtifactSubject, error) {
-	if frozen.LegacyCandidateDiff == nil {
-		return ArtifactSubject{}, errors.New("legacy artifact subject requires candidate diff") // refusal:by-design world-action: provider construction omitted required immutable v1 transport and must be fixed before retry
-	}
-	if _, err := frozen.LegacyCandidateDiff.Bytes(); err != nil {
-		return ArtifactSubject{}, err
-	}
-	subject, err := newArtifactSubjectIdentity(state, revision, frozen, lens, order, correctionTargetIdentity)
-	if err != nil {
-		return ArtifactSubject{}, err
-	}
-	subject.Schema = ArtifactSubjectSchemaV1
-	subject.CandidateDiffSHA256 = frozen.LegacyCandidateDiff.SHA256
-	subject.BaseTree, subject.CandidateTree = "", ""
-	subject.SubjectHash = artifactSubjectHashV1(subject)
-	return subject, ValidateArtifactSubject(subject)
 }
 
 // ChangedPathManifestDigest returns the canonical provider-owned identity of
@@ -118,47 +97,16 @@ func ValidateArtifactSubject(subject ArtifactSubject) error {
 		(subject.CorrectionTargetIdentity != "" && !validSHA256(subject.CorrectionTargetIdentity)) {
 		return errors.New("artifact subject identity is incomplete")
 	}
-	var wantHash string
-	switch subject.Schema {
-	case ArtifactSubjectSchemaV1:
-		if !validSHA256(subject.CandidateDiffSHA256) || subject.BaseTree != "" || subject.CandidateTree != "" {
-			return errors.New("legacy artifact subject identity is incomplete") // refusal:by-design world-action: the immutable provider-owned v1 identity must be replaced by its producer
-		}
-		wantHash = artifactSubjectHashV1(subject)
-	case ArtifactSubjectSchema:
-		if subject.CandidateDiffSHA256 != "" || !validGitTree(subject.BaseTree) || !validGitTree(subject.CandidateTree) {
-			return errors.New("artifact subject tree identity is incomplete") // refusal:by-design world-action: the immutable provider-owned native Git identity must be replaced by its producer
-		}
-		wantHash = artifactSubjectHash(subject)
-	default:
+	if subject.Schema != ArtifactSubjectSchema {
 		return errors.New("artifact subject schema is unsupported") // refusal:by-design world-action: the immutable provider-owned subject must be replaced with a supported contract identity
 	}
-	if !validSHA256(subject.SubjectHash) || wantHash != subject.SubjectHash {
+	if subject.CandidateDiffSHA256 != "" || !validGitTree(subject.BaseTree) || !validGitTree(subject.CandidateTree) {
+		return errors.New("artifact subject tree identity is incomplete") // refusal:by-design world-action: the immutable provider-owned native Git identity must be replaced by its producer
+	}
+	if !validSHA256(subject.SubjectHash) || artifactSubjectHash(subject) != subject.SubjectHash {
 		return errors.New("artifact subject hash does not match its binding")
 	}
 	return nil
-}
-
-func artifactSubjectHashV1(subject ArtifactSubject) string {
-	preimage := struct {
-		Schema                    string `json:"schema"`
-		LineageID                 string `json:"lineage_id"`
-		AuthorityRevision         string `json:"authority_revision"`
-		TargetIdentity            string `json:"target_identity"`
-		CandidateDiffSHA256       string `json:"candidate_diff_sha256"`
-		ChangedPathManifestSHA256 string `json:"changed_path_manifest_sha256"`
-		Lens                      string `json:"lens"`
-		SelectedOrder             int    `json:"selected_order"`
-		CorrectionTargetIdentity  string `json:"correction_target_identity,omitempty"`
-	}{
-		Schema: subject.Schema, LineageID: subject.LineageID, AuthorityRevision: subject.AuthorityRevision,
-		TargetIdentity: subject.TargetIdentity, CandidateDiffSHA256: subject.CandidateDiffSHA256,
-		ChangedPathManifestSHA256: subject.ChangedPathManifestSHA256, Lens: subject.Lens,
-		SelectedOrder: subject.SelectedOrder, CorrectionTargetIdentity: subject.CorrectionTargetIdentity,
-	}
-	payload, _ := json.Marshal(preimage)
-	sum := sha256.Sum256(append([]byte("gentle-ai.review-artifact-subject/v1\x00"), payload...))
-	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 func artifactSubjectHash(subject ArtifactSubject) string {

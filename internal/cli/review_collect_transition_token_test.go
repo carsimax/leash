@@ -30,7 +30,7 @@ func TestNativeCaptureCollectArgumentsCarryRunnableTokens(t *testing.T) {
 	started := runNegotiatedReviewStart(t, repo, "collect-token-binding")
 	var output bytes.Buffer
 	if err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV1,
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2,
 		"--lineage", started.LineageID, "--next-transition",
 	}, &output); err != nil {
 		t.Fatal(err)

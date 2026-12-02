@@ -24,8 +24,7 @@ import (
 // source for the refusal when --action-eligibility or --next-transition is
 // requested without --contract. runReviewStatus emits it and names every
 // accepted contract value rather than only describing the requirement.
-const reviewContractRequiredForActionEligibilityReason = "--action-eligibility and --next-transition require --contract " +
-	ReviewIntegrationContractV1 + " or " + ReviewIntegrationContractV2
+const reviewContractRequiredForActionEligibilityReason = "--action-eligibility and --next-transition require --contract " + ReviewIntegrationContractV2
 
 // reviewNonBlockingFindingsRequiresContractReason refuses the
 // --non-blocking-findings opt-in outside the contract whose STATUS schema
@@ -37,8 +36,7 @@ const reviewNonBlockingFindingsRequiresContractReason = "--non-blocking-findings
 // exact contract value for the other set of --contract-gated review status
 // flags (target selectors such as --lineage, --base-ref, --base-tree,
 // --workspace-overlay, --projection, --gate, and the recovery selectors).
-const reviewStatusTargetSelectorsRequireContractReason = "review status target selectors require --contract " +
-	ReviewIntegrationContractV1 + " or " + ReviewIntegrationContractV2
+const reviewStatusTargetSelectorsRequireContractReason = "review status target selectors require --contract " + ReviewIntegrationContractV2
 
 // reviewStartTargetRequiresContractReason is the sibling of
 // reviewContractRequiredForActionEligibilityReason above, naming the same
@@ -702,7 +700,7 @@ func runReviewCollectCaptureCommand(operation string, args []string, stdout io.W
 		_, err := io.Copy(stdout, &output)
 		return err
 	}
-	failure := reviewCollectCaptureFailureIdentity(newReviewIntegrationFailure(operation, args[1:], runErr))
+	failure := newReviewIntegrationFailure(operation, args[1:], runErr)
 	// Generate the defect report before emitting the envelope so a stdout
 	// write failure cannot suppress the artifact, exactly as the negotiated
 	// route does.
@@ -721,18 +719,6 @@ func runReviewCollectCaptureCommand(operation string, args []string, stdout io.W
 		return errors.Join(typedFailure, emitErr)
 	}
 	return typedFailure
-}
-
-// reviewCollectCaptureFailureIdentity publishes a classified capture failure
-// under the v2 identity. The capture verbs exist only in the v2.1 negotiated
-// lifecycle and the published v1 failure schema does not admit their operation
-// names, so the envelope publishes under v2 unconditionally. Order matters:
-// the classifier sees no --contract flag on a capture and returns a v1
-// envelope that may already carry a managed_assets_outdated continuation
-// (#4379), which Validate rejects until this identity is applied.
-func reviewCollectCaptureFailureIdentity(failure ReviewIntegrationFailure) ReviewIntegrationFailure {
-	failure.Schema, failure.Contract = ReviewIntegrationFailureSchemaV2, ReviewIntegrationContractV2
-	return failure
 }
 
 func runReviewCommandContext(ctx context.Context, args []string, stdout io.Writer) error {
@@ -861,9 +847,6 @@ func runReviewStatus(ctx context.Context, args []string, stdout io.Writer) error
 		if err := validateReviewIntegrationContract(*contract); err != nil {
 			return err
 		}
-		if *nonBlockingFindings && *contract != ReviewIntegrationContractV2 {
-			return reviewPreflightError(errors.New(reviewNonBlockingFindingsRequiresContractReason))
-		}
 		// rdd-risk-gated S17: the START options are validated before the
 		// repository is touched, so a refused preflight writes nothing.
 		startOptions, err := parseReviewStatusStartOptions(args, *nextTransition, *contract, *requestContextSource, *escalateItem, *escalateReason, *lensSelection, *lensSelectionReason)
@@ -877,7 +860,7 @@ func runReviewStatus(ctx context.Context, args []string, stdout io.Writer) error
 		// names: a read-only STATUS creates no authority, tier, budget, or
 		// collection state, so it has no state to fail closed over, and the
 		// documented route never declares an identity.
-		if *contract == ReviewIntegrationContractV2 && reviewRuntimeAgentCount(args) != 0 {
+		if reviewRuntimeAgentCount(args) != 0 {
 			if reviewRuntimeAgentCount(args) != 1 {
 				// refusal:by-design world-action: an ambiguous runtime identity cannot safely select a review transport
 				return reviewPreflightRefusal(reviewImmutableTransportUnsupportedReason, errors.New("negotiated lifecycle STATUS requires exactly one generated runtime identity"))
@@ -1295,9 +1278,7 @@ func runReviewStatus(ctx context.Context, args []string, stdout io.Writer) error
 		// that inspects untracked files; the staged branch above never
 		// resolves intendedScope through intendedUntrackedScopeForTarget, so
 		// its Digest stays the zero value and `omitempty` drops the key.
-		if *contract == ReviewIntegrationContractV2 {
-			result.EligibleUntrackedInventory = intendedScope.Digest
-		}
+		result.EligibleUntrackedInventory = intendedScope.Digest
 		// Explicit reviewing resume keeps the immutable scope that the reviewer
 		// artifacts bind, rather than asking live workspace drift to select one.
 		// The same holds when the live target still equals the frozen one: an
@@ -1440,7 +1421,7 @@ func runReviewStatus(ctx context.Context, args []string, stdout io.Writer) error
 								}
 							}
 						}
-						if artifactErr == nil && *contract == ReviewIntegrationContractV2 && (record.State.State == reviewtransaction.StateCorrectionRequired || record.State.State == reviewtransaction.StateValidating) {
+						if artifactErr == nil && (record.State.State == reviewtransaction.StateCorrectionRequired || record.State.State == reviewtransaction.StateValidating) {
 							contextTarget := record.State.CurrentSnapshot.Identity
 							if validationRequest != nil {
 								contextTarget = validationRequest.CorrectionTargetIdentity
@@ -1472,7 +1453,7 @@ func runReviewStatus(ctx context.Context, args []string, stdout io.Writer) error
 								repositoryContext, artifactErr = reviewtransaction.DeriveReviewRepositoryContextHandle(ctx, root, reviewtransaction.ReviewRepositoryContextBinding{
 									LineageID: record.State.LineageID, TargetIdentity: record.State.InitialSnapshot.Identity, Revision: record.State.CapturePhaseRevision,
 								})
-								if artifactErr == nil && *contract == ReviewIntegrationContractV2 {
+								if artifactErr == nil {
 									result.RepositoryContext = &ReviewRepositoryContextReference{
 										Capability: reviewtransaction.ReviewRepositoryContextCapability, Handle: repositoryContext,
 										Revision: record.State.CapturePhaseRevision, TargetIdentity: record.State.InitialSnapshot.Identity,
@@ -1482,9 +1463,6 @@ func runReviewStatus(ctx context.Context, args []string, stdout io.Writer) error
 							if artifactErr == nil && !lensContextBudgetExceeded {
 								contextBuilder := reviewtransaction.SnapshotBuilder{Repo: root}
 								frozen, frozenErr := contextBuilder.FrozenCandidateContext(ctx, record.State.InitialSnapshot)
-								if frozenErr == nil && *contract == ReviewIntegrationContractV1 {
-									frozen, frozenErr = contextBuilder.WithLegacyCandidateDiff(ctx, record.State.InitialSnapshot, frozen)
-								}
 								if frozenErr != nil {
 									artifactErr = frozenErr
 								} else {
@@ -1492,9 +1470,7 @@ func runReviewStatus(ctx context.Context, args []string, stdout io.Writer) error
 									if artifactErr == nil && result.Frozen != nil {
 										digest, digestErr := frozenManifestDigestForProjection(frozen.ChangedPathManifest, result.Projection.Paths)
 										artifactErr = digestErr
-										if *contract == ReviewIntegrationContractV2 {
-											result.Frozen.ChangedPathManifestSHA256 = digest
-										}
+										result.Frozen.ChangedPathManifestSHA256 = digest
 									}
 								}
 							}
@@ -1622,14 +1598,11 @@ func runReviewStatus(ctx context.Context, args []string, stdout io.Writer) error
 			transition := reviewIntendedUntrackedCollection(result, intendedScope, runtime, requestedLineage)
 			result.NextTransition = &transition
 		}
-		// v1 envelopes keep their pinned schema; only v2 projects the root action.
-		if *contract == ReviewIntegrationContractV2 {
-			result.Action = reviewRootActionForTransition(result.Action, result.NextTransition)
-		}
+		result.Action = reviewRootActionForTransition(result.Action, result.NextTransition)
 		if err := reviewStatusStartOptionsUnapplied(startOptions, result.NextTransition, *contract); err != nil {
 			return reviewPreflightError(err)
 		}
-		if *contract == ReviewIntegrationContractV2 && result.NextTransition != nil {
+		if result.NextTransition != nil {
 			// The forecast is structural only: it rides the v2 envelope's
 			// `forecast` field and is never narrated to stderr, because a
 			// successful negotiated operation must stay byte-silent there.
@@ -1651,25 +1624,6 @@ func runReviewStatus(ctx context.Context, args []string, stdout io.Writer) error
 		}
 		if validationErr != nil {
 			return fmt.Errorf("validate negotiated review status: %w", validationErr)
-		}
-		if *contract == ReviewIntegrationContractV1 {
-			// Keep disposition available for routing/validation above, but the
-			// frozen v1 wire contract has no disposition field.
-			result.Disposition = nil
-			// Validate the full manifest identity before projecting the frozen
-			// v1 wire shape. Never alter the stored evidence or routing inputs.
-			if result.NextTransition != nil && result.NextTransition.Collect != nil {
-				for index := range result.NextTransition.Collect.Inputs {
-					input := &result.NextTransition.Collect.Inputs[index]
-					if input.ChangedPathManifest != nil {
-						manifest := append([]reviewtransaction.ChangedPathManifestEntry{}, (*input.ChangedPathManifest)...)
-						for entry := range manifest {
-							manifest[entry].Generated = false
-						}
-						input.ChangedPathManifest = &manifest
-					}
-				}
-			}
 		}
 		return encodeReviewJSON(stdout, result)
 	}
@@ -2597,7 +2551,7 @@ func runReviewFacadeStart(ctx context.Context, args []string, stdout io.Writer) 
 				reviewConsentFollowUpBase(*cwd, snapshot.Identity, formatReviewTargetEvidence(snapshot), selectedProjection, strings.TrimSpace(*lineage),
 					strings.TrimSpace(*baseRef), strings.TrimSpace(*policySource), strings.TrimSpace(*focus),
 					strings.TrimSpace(*tracePath), *committedOnly, *workspaceOverlay, *contract, *runtimeAgent, strings.TrimSpace(*locale), intendedScope)+
-					reviewRequestContextFollowUpArgument(strings.TrimSpace(*requestContextSource))+reviewEscalationFollowUpArguments(escalation)+reviewLensSelectionFollowUpArguments(selection), *contract, *runtimeAgent, consentLocale)
+					reviewRequestContextFollowUpArgument(strings.TrimSpace(*requestContextSource))+reviewEscalationFollowUpArguments(escalation)+reviewLensSelectionFollowUpArguments(selection), *runtimeAgent, consentLocale)
 			if questionErr != nil {
 				return questionErr
 			}
@@ -2632,9 +2586,6 @@ func runReviewFacadeStart(ctx context.Context, args []string, stdout io.Writer) 
 		if negotiated && len(request.Binding.SelectedLenses) > 0 {
 			contextBuilder := reviewtransaction.SnapshotBuilder{Repo: root}
 			contextResult, contextErr := renderReviewStartFrozenCandidateContext(ctx, contextBuilder, snapshot)
-			if contextErr == nil && *contract == ReviewIntegrationContractV1 {
-				contextResult, contextErr = contextBuilder.WithLegacyCandidateDiff(ctx, snapshot, contextResult)
-			}
 			if contextErr != nil {
 				return &reviewStartContextError{LineageID: request.Binding.LineageID, Cause: contextErr}
 			}
@@ -2678,7 +2629,7 @@ func runReviewFacadeStart(ctx context.Context, args []string, stdout io.Writer) 
 			if !negotiated {
 				return encodeReviewJSON(stdout, legacyResult)
 			}
-			negotiatedResult, err := newReviewIntegrationStartResult(legacyResult, assessment, snapshot.Kind, nil, nil, nil, *contract)
+			negotiatedResult, err := newReviewIntegrationStartResult(legacyResult, assessment, snapshot.Kind, nil, nil, nil)
 			if err != nil {
 				return err
 			}
@@ -2689,7 +2640,7 @@ func runReviewFacadeStart(ctx context.Context, args []string, stdout io.Writer) 
 			action = "resumed"
 		}
 		legacyResult := reviewFacadeStartResultFor(action, len(record.State.SelectedLenses) > 0, record.State)
-		if started.Replayed && (!negotiated || *contract == ReviewIntegrationContractV2) {
+		if started.Replayed {
 			legacyResult.Action = "replayed"
 		}
 		legacyResult.RiskEvidence = reviewConsentRiskEvidence(assessment)
@@ -2710,11 +2661,8 @@ func runReviewFacadeStart(ctx context.Context, args []string, stdout io.Writer) 
 		// The reviewing start/v4 envelope publishes its own exact re-entry
 		// (issue #3894): the consumer runs this returned STATUS invocation
 		// verbatim instead of hand-assembling selectors the CLI would refuse.
-		var nextTransition *ReviewNextTransition
-		if *contract == ReviewIntegrationContractV2 {
-			nextTransition = reviewStartStatusContinuation(record.State, record.State.CapturePhaseRevision, model.AgentID(strings.TrimSpace(*runtimeAgent)), repositoryContextHandle)
-		}
-		negotiatedResult, err := newReviewIntegrationStartResult(legacyResult, assessment, snapshot.Kind, frozenContext, repositoryContext, nextTransition, *contract)
+		nextTransition := reviewStartStatusContinuation(record.State, record.State.CapturePhaseRevision, model.AgentID(strings.TrimSpace(*runtimeAgent)), repositoryContextHandle)
+		negotiatedResult, err := newReviewIntegrationStartResult(legacyResult, assessment, snapshot.Kind, frozenContext, repositoryContext, nextTransition)
 		if err != nil {
 			return &reviewStartContextError{AuthoritySelected: true, LineageID: record.State.LineageID, StoreRevision: record.Revision, Cause: err}
 		}
@@ -3040,7 +2988,7 @@ func runReviewFacadeValidateNonDeciding(ctx context.Context, args []string, stdo
 	if strings.TrimSpace(*gate) == "" || !validReviewIntegrationGate(reviewtransaction.GateKind(*gate)) {
 		return reviewPreflightError(fmt.Errorf("review validate requires --gate: one of %s", strings.Join(reviewIntegrationGateNames(), ", ")))
 	}
-	return runNonDecidingReviewGate(ctx, *cwd, reviewtransaction.GateKind(*gate), negotiated, *contract, stdout)
+	return runNonDecidingReviewGate(ctx, *cwd, reviewtransaction.GateKind(*gate), negotiated, stdout)
 }
 
 func facadeSelectedLenses(assessment reviewtransaction.RiskAssessment, focus string) ([]string, error) {
@@ -3146,7 +3094,7 @@ func compactReviewInputFromView(view reviewtransaction.CompactReviewView) review
 
 func prepareCompactReviewerResults(state reviewtransaction.CompactState, results []facadeReviewerResult, refuter facadeRefuterResult, repository ...facadeRepositoryEvidence) (reviewtransaction.CompactReviewInput, error) {
 	if len(results) != len(state.SelectedLenses) {
-		return reviewtransaction.CompactReviewInput{}, fmt.Errorf("last-event closure requires all %d original reviewer result(s); capture each missing one with `%s` (see `%s` for the exact lineage/target/lens/order bindings)", len(state.SelectedLenses), reviewCaptureResultCommandName(), reviewNextTransitionRefreshCommandV21)
+		return reviewtransaction.CompactReviewInput{}, fmt.Errorf("last-event closure requires all %d original reviewer result(s); capture each missing one with `%s` (see `%s` for the exact lineage/target/lens/order bindings)", len(state.SelectedLenses), reviewCaptureResultCommandName(), reviewNextTransitionRefreshCommand)
 	}
 	lensResults := make([]reviewtransaction.LensResult, len(results))
 	classifications := make([]reviewtransaction.FindingEvidence, 0)
@@ -3326,7 +3274,7 @@ type reviewUnmanagedGateResult struct {
 // user-owned RDD mode. It intentionally returns before authority discovery,
 // receipt reads, candidate construction, pre-push range derivation, managed-asset
 // authorization, or any other gate evidence evaluation.
-func runNonDecidingReviewGate(ctx context.Context, cwd string, gate reviewtransaction.GateKind, negotiated bool, contract string, stdout io.Writer) error {
+func runNonDecidingReviewGate(ctx context.Context, cwd string, gate reviewtransaction.GateKind, negotiated bool, stdout io.Writer) error {
 	root, err := (reviewtransaction.SnapshotBuilder{Repo: cwd}).ResolveRepositoryRoot(ctx)
 	if err != nil {
 		return fmt.Errorf("resolve review repository root: %w", err)
@@ -3336,9 +3284,9 @@ func runNonDecidingReviewGate(ctx context.Context, cwd string, gate reviewtransa
 		return err
 	}
 	if disabled {
-		return emitDisabledUnmanagedDelivery(stdout, gate, negotiated, contract)
+		return emitDisabledUnmanagedDelivery(stdout, gate, negotiated)
 	}
-	return emitEnabledUnmanagedDelivery(stdout, gate, negotiated, contract)
+	return emitEnabledUnmanagedDelivery(stdout, gate, negotiated)
 }
 
 // emitDisabledUnmanagedDelivery reports a candidate no receipt governs under a
@@ -3367,7 +3315,7 @@ func runNonDecidingReviewGate(ctx context.Context, cwd string, gate reviewtransa
 // same request always returns the same bytes, and a decoy/corrupted store
 // contributes nothing to it — proven by
 // TestDisabledOutputIsByteIdenticalRegardlessOfAuthorityStoreContent.
-func emitDisabledUnmanagedDelivery(stdout io.Writer, gate reviewtransaction.GateKind, negotiated bool, contract string) error {
+func emitDisabledUnmanagedDelivery(stdout io.Writer, gate reviewtransaction.GateKind, negotiated bool) error {
 	result := reviewUnmanagedGateResult{
 		Schema: ReviewValidateSchema, Result: reviewtransaction.GateInvalidated, Allowed: false,
 		Action:   reviewDeliveryPolicyAction,
@@ -3375,20 +3323,20 @@ func emitDisabledUnmanagedDelivery(stdout io.Writer, gate reviewtransaction.Gate
 		Delivery: reviewtransaction.RDDDeliveryDisabledUnmanaged,
 		Context:  reviewUnmanagedGateContext{Gate: gate},
 	}
-	return encodeReviewIntegrationOperation(stdout, negotiated, ReviewIntegrationOperationValidate, result, result, contract)
+	return encodeReviewIntegrationOperation(stdout, negotiated, ReviewIntegrationOperationValidate, result, result)
 }
 
 // emitEnabledUnmanagedDelivery reports enabled-mode delivery without assigning
 // receipt authority. It is a successful repository-policy disposition, never a
 // denied gate result: callers must continue through their ordinary hooks, tests,
 // and CI rather than interpreting this command as an approval or veto.
-func emitEnabledUnmanagedDelivery(stdout io.Writer, gate reviewtransaction.GateKind, negotiated bool, contract string) error {
+func emitEnabledUnmanagedDelivery(stdout io.Writer, gate reviewtransaction.GateKind, negotiated bool) error {
 	result := reviewUnmanagedGateResult{
 		Schema: ReviewValidateSchema, Result: reviewtransaction.GateInvalidated, Allowed: false,
 		Action: reviewDeliveryPolicyAction, Reason: reviewEnabledUnmanagedReason,
 		Context: reviewUnmanagedGateContext{Gate: gate}, Delivery: reviewtransaction.RDDDeliveryUnmanaged,
 	}
-	return encodeReviewIntegrationOperation(stdout, negotiated, ReviewIntegrationOperationValidate, result, result, contract)
+	return encodeReviewIntegrationOperation(stdout, negotiated, ReviewIntegrationOperationValidate, result, result)
 }
 
 func facadePolicyBytes(path string) ([]byte, error) {

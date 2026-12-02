@@ -109,9 +109,9 @@ func normalizeConsentFixtureCWD(t *testing.T, payload []byte, root string) []byt
 
 func TestInvocationArgsParsesQuotedWindowsConsentFollowUp(t *testing.T) {
 	root := `C:\Users\Jane Doe\repo`
-	invocation := "gentle-ai review start --cwd '" + root + "' --contract " + ReviewIntegrationContractV1
+	invocation := "gentle-ai review start --cwd '" + root + "' --contract " + ReviewIntegrationContractV2
 
-	want := []string{"start", "--cwd", root, "--contract", ReviewIntegrationContractV1}
+	want := []string{"start", "--cwd", root, "--contract", ReviewIntegrationContractV2}
 	if got := invocationArgs(t, invocation); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("invocation args = %#v, want %#v", got, want)
 	}
@@ -120,7 +120,7 @@ func TestInvocationArgsParsesQuotedWindowsConsentFollowUp(t *testing.T) {
 func TestConsentFixtureNormalizationStripsRenderedWindowsCWDQuoting(t *testing.T) {
 	root := `C:\Users\Jane Doe\repo`
 	payload, err := json.Marshal(ReviewIntegrationConsentResult{Choices: []ReviewIntegrationConsentChoice{{
-		Invocation: "gentle-ai review start --cwd '" + root + "' --contract " + ReviewIntegrationContractV1,
+		Invocation: "gentle-ai review start --cwd '" + root + "' --contract " + ReviewIntegrationContractV2,
 	}}})
 	if err != nil {
 		t.Fatal(err)
@@ -139,14 +139,14 @@ func TestNegotiatedHighRiskStartWithRelayDeclarationEmitsBlockingConsentQuestion
 	writeReviewStartCandidate(t, repo, "scripts/deploy.sh", "echo deploy\n", 0o644)
 
 	output := runConsentRelayStart(t, boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--lineage", "review-consent-question", "--consent", "relay",
 	}))
 	question := decodeConsentQuestion(t, output.Bytes())
 	if err := question.Validate(); err != nil {
 		t.Fatalf("consent question does not validate: %v\n%s", err, output.String())
 	}
-	if question.Schema != ReviewIntegrationConsentSchema || question.Contract != ReviewIntegrationContractV1 ||
+	if question.Schema != ReviewIntegrationConsentSchemaV3 || question.Contract != ReviewIntegrationContractV2 ||
 		question.Operation != "review.start" || question.Action != "consent_required" || !question.Blocking {
 		t.Fatalf("consent question identity = %#v", question)
 	}
@@ -190,7 +190,7 @@ func TestNegotiatedHighRiskStartWithRelayDeclarationEmitsBlockingConsentQuestion
 	for _, choice := range question.Choices {
 		if !strings.Contains(choice.Invocation, "--consent "+choice.Answer) ||
 			!strings.Contains(choice.Invocation, "--target "+question.TargetIdentity) ||
-			!strings.Contains(choice.Invocation, "--contract "+ReviewIntegrationContractV1) ||
+			!strings.Contains(choice.Invocation, "--contract "+ReviewIntegrationContractV2) ||
 			!strings.Contains(choice.Invocation, "--lineage review-consent-question") {
 			t.Fatalf("consent invocation is not scoped and runnable: %#v", choice)
 		}
@@ -324,7 +324,13 @@ func TestGlobalReviewModeEnabledPermitsButDoesNotGrantV2Consent(t *testing.T) {
 	writeReviewStartCandidate(t, repo, "scripts/deploy.sh", "echo deploy\n", 0o644)
 
 	status := negotiatedStartStatusForContract(t, repo, ReviewIntegrationContractV2, "--lineage", "review-consent-global-enabled")
-	question := decodeConsentQuestion(t, runConsentRelayStart(t, transitionStartArgs(repo, status)).Bytes())
+	args := transitionStartArgs(repo, status)
+	for index, arg := range args {
+		if arg == "--consent=granted" {
+			args[index] = "--consent=relay" // run the transition verbatim: the relay is what is under test
+		}
+	}
+	question := decodeConsentQuestion(t, runConsentRelayStart(t, args).Bytes())
 	if question.Action != reviewConsentActionRequired || !question.Blocking {
 		t.Fatalf("global enabled was treated as automatic candidate consent: %#v", question)
 	}
@@ -363,7 +369,7 @@ func TestRelayedConsentDeclineIsScopedToTheCandidate(t *testing.T) {
 	writeReviewStartCandidate(t, repo, "scripts/deploy.sh", "echo deploy\n", 0o644)
 
 	relayArgs := boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--lineage", "review-consent-decline", "--consent", "relay",
 	})
 	question := decodeConsentQuestion(t, runConsentRelayStart(t, relayArgs).Bytes())
@@ -415,7 +421,7 @@ func TestNegotiatedStartWithoutConsentDeclarationKeepsTodaysEnvelope(t *testing.
 	writeReviewStartCandidate(t, repo, "scripts/deploy.sh", "echo deploy\n", 0o644)
 
 	output := runConsentRelayStart(t, boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--lineage", "review-undeclared",
 	}))
 	started := decodeNegotiatedReviewStart(t, output.Bytes())
@@ -456,7 +462,7 @@ func TestConsentDeclineOnLowRiskCandidateIsRefused(t *testing.T) {
 
 	var output bytes.Buffer
 	err := RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo,
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo,
 		"--lineage", "review-consent-low-decline", "--consent", "declined",
 	}), &output)
 	if err == nil || !strings.Contains(output.String(), "nothing to decline") ||
@@ -479,7 +485,7 @@ func TestConsentFlagRequiresNegotiatedContract(t *testing.T) {
 
 	output.Reset()
 	err = RunReview(boundNegotiatedStartArgs(t, []string{
-		"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--consent", "sometimes",
+		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--consent", "sometimes",
 	}), &output)
 	if err == nil || !strings.Contains(output.String(), "relay, granted, or declined") {
 		t.Fatalf("an unknown consent value must name the exact allowed answers: %v\n%s", err, output.String())
@@ -530,7 +536,6 @@ func TestConsentQuestionMatchesVersionedFixture(t *testing.T) {
 	for _, tt := range []struct {
 		name, contract, fixture, schema string
 	}{
-		{name: "v1", contract: ReviewIntegrationContractV1, fixture: filepath.Join("v1", "fixtures", "consent.fixture.json"), schema: filepath.Join("v1", "schemas", "consent.schema.json")},
 		{name: "v2.1", contract: ReviewIntegrationContractV2, fixture: filepath.Join("v2", "fixtures", "consent-v3.fixture.json"), schema: filepath.Join("v2", "schemas", "consent-v3.schema.json")},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -574,11 +579,7 @@ func TestConsentQuestionMatchesVersionedFixture(t *testing.T) {
 			if err := json.Unmarshal(schemaPayload, &schema); err != nil {
 				t.Fatal(err)
 			}
-			wantSchemaID := ReviewIntegrationConsentSchemaID
-			if tt.contract == ReviewIntegrationContractV2 {
-				wantSchemaID = ReviewIntegrationConsentSchemaIDV3
-			}
-			if schema["$id"] != wantSchemaID || schema["additionalProperties"] != false {
+			if schema["$id"] != ReviewIntegrationConsentSchemaIDV3 || schema["additionalProperties"] != false {
 				t.Fatalf("consent schema identity = %v additionalProperties = %v", schema["$id"], schema["additionalProperties"])
 			}
 			var fixtureFields map[string]any

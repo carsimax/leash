@@ -18,12 +18,8 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const ReviewIntegrationOperationSchema = "gentle-ai.review-integration.operation/v1"
-const ReviewIntegrationOperationSchemaID = "https://gentle-ai.dev/contracts/review-integration/v1/schemas/operation.schema.json"
 const ReviewIntegrationOperationSchemaV2 = "gentle-ai.review-integration.operation/v2"
 const ReviewIntegrationOperationSchemaIDV2 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/operation.schema.json"
-const ReviewIntegrationFailureSchema = "gentle-ai.review-integration.failure/v1"
-const ReviewIntegrationFailureSchemaID = "https://gentle-ai.dev/contracts/review-integration/v1/schemas/failure.schema.json"
 const ReviewIntegrationFailureSchemaV2 = "gentle-ai.review-integration.failure/v2"
 const ReviewIntegrationFailureSchemaIDV2 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/failure.schema.json"
 
@@ -598,7 +594,7 @@ func reviewIntegrationFailureRoute(args []string) (string, bool, *ReviewIntegrat
 		failure.LineageID = safeReviewIntegrationLineage(operation, args[1:])
 		return operation, true, &failure
 	}
-	if contract != ReviewIntegrationContractV1 && contract != ReviewIntegrationContractV2 {
+	if contract != ReviewIntegrationContractV2 {
 		failure := newReviewIntegrationPreflightFailure(operation, "unsupported_contract", "The requested review integration contract is not supported.")
 		failure.LineageID = safeReviewIntegrationLineage(operation, args[1:])
 		return operation, true, &failure
@@ -642,9 +638,6 @@ func newReviewIntegrationFailure(operation string, args []string, runErr error) 
 		Message:         "The negotiated review operation failed without authoritative mutation evidence.",
 		MutationOutcome: ReviewMutationUnknown, AuthorityApplicability: "not_evaluated", RetrySafe: false,
 		Replayability: reviewtransaction.ReplayabilityStatusRequired, RequiredInputs: []string{}, NextAction: "review.status",
-	}
-	if provided, contract, _ := reviewIntegrationContractArgument(args); provided && contract == ReviewIntegrationContractV1 {
-		failure.Schema, failure.Contract = ReviewIntegrationFailureSchema, ReviewIntegrationContractV1
 	}
 	failure.LineageID = safeReviewIntegrationLineage(operation, args)
 	// Root 8 (#2471): the typed cause is projected ONCE, here, for every
@@ -932,13 +925,7 @@ func newReviewIntegrationFailure(operation string, args []string, runErr error) 
 			preflightFailure.RetrySafe = false
 		}
 		preflightFailure.Cause = reviewIntegrationFailureCause(preflight)
-		// The published v1 failure schema forbids `continuation`; only v2
-		// defines it (#4379). A v1 caller still gets the typed code. Collect
-		// captures publish only v2 (their dispatcher upgrades the identity
-		// after this classifier), so they keep it too.
-		if metadata, _ := reviewIntegrationOperationByName(operation); preflightFailure.Contract == ReviewIntegrationContractV2 || metadata.CollectCapture {
-			preflightFailure.Continuation = preflight.continuation
-		}
+		preflightFailure.Continuation = preflight.continuation
 		return preflightFailure
 	}
 	var lockTimeout *reviewtransaction.AuthorityLockTimeoutError
@@ -1359,17 +1346,9 @@ func validReviewIntegrationLineage(value string) bool {
 }
 
 func (failure ReviewIntegrationFailure) Validate() error {
-	legacyContract := failure.Schema == ReviewIntegrationFailureSchema && failure.Contract == ReviewIntegrationContractV1
-	nativeGitContract := failure.Schema == ReviewIntegrationFailureSchemaV2 && failure.Contract == ReviewIntegrationContractV2
-	if (!legacyContract && !nativeGitContract) ||
+	if failure.Schema != ReviewIntegrationFailureSchemaV2 || failure.Contract != ReviewIntegrationContractV2 ||
 		!validReviewIntegrationFailureOperation(failure.Operation) {
 		return errors.New("invalid negotiated review failure identity")
-	}
-	// The published v1 failure schema pins the original eight-operation enum;
-	// only the v2 schema admits the collect-satisfying capture operations, so
-	// a capture refusal must never publish under the legacy identity.
-	if metadata, ok := reviewIntegrationOperationByName(failure.Operation); ok && metadata.CollectCapture && !nativeGitContract {
-		return errors.New("collect capture failures publish only the v2 failure schema") // refusal:by-design world-action: a capture envelope under the legacy identity is a construction bug and requires a code fix, not an operator command
 	}
 	if !validReviewIntegrationFailureCode(failure.Code) || strings.TrimSpace(failure.Message) != failure.Message ||
 		failure.Message == "" || len(failure.Message) > 240 || strings.ContainsAny(failure.Message, "\r\n") {
@@ -1473,10 +1452,7 @@ func (failure ReviewIntegrationFailure) Validate() error {
 			return errors.New("exact negotiated review repair replay is incomplete")
 		}
 	}
-	if legacyContract && failure.Continuation != nil {
-		return errors.New("v1 negotiated review failures carry no continuation") // refusal:by-design world-action: the published v1 failure schema forbids continuation, so attaching one is a construction bug that requires a code fix, not an operator command
-	}
-	if nativeGitContract && (failure.Code == "managed_assets_outdated") != (failure.Continuation != nil) {
+	if (failure.Code == "managed_assets_outdated") != (failure.Continuation != nil) {
 		return errors.New("managed_assets_outdated failures must carry exactly the sync continuation") // refusal:by-design world-action: a producer that pairs this code with no continuation, or attaches one to any other code, built a malformed envelope and requires a code fix, not an operator command
 	}
 	if continuation := failure.Continuation; continuation != nil {
@@ -1624,7 +1600,7 @@ func reviewFlagWasProvided(flags *flag.FlagSet, name string) bool {
 	return provided
 }
 
-func encodeReviewIntegrationOperation(stdout io.Writer, negotiated bool, operation string, legacyResult, publicResult any, contracts ...string) error {
+func encodeReviewIntegrationOperation(stdout io.Writer, negotiated bool, operation string, legacyResult, publicResult any) error {
 	if !negotiated {
 		return encodeReviewJSON(stdout, legacyResult)
 	}
@@ -1632,12 +1608,8 @@ func encodeReviewIntegrationOperation(stdout io.Writer, negotiated bool, operati
 	if err != nil {
 		return fmt.Errorf("encode negotiated %s result: %w", operation, err)
 	}
-	schema, contract := ReviewIntegrationOperationSchema, ReviewIntegrationContractV1
-	if len(contracts) > 0 && contracts[0] == ReviewIntegrationContractV2 {
-		schema, contract = ReviewIntegrationOperationSchemaV2, ReviewIntegrationContractV2
-	}
 	envelope := ReviewIntegrationOperationResult{
-		Schema: schema, Contract: contract,
+		Schema: ReviewIntegrationOperationSchemaV2, Contract: ReviewIntegrationContractV2,
 		Operation: operation, Result: payload,
 	}
 	if err := envelope.Validate(); err != nil {
@@ -1647,9 +1619,7 @@ func encodeReviewIntegrationOperation(stdout io.Writer, negotiated bool, operati
 }
 
 func (result ReviewIntegrationOperationResult) Validate() error {
-	legacyContract := result.Schema == ReviewIntegrationOperationSchema && result.Contract == ReviewIntegrationContractV1
-	nativeGitContract := result.Schema == ReviewIntegrationOperationSchemaV2 && result.Contract == ReviewIntegrationContractV2
-	if (!legacyContract && !nativeGitContract) || len(result.Result) == 0 {
+	if result.Schema != ReviewIntegrationOperationSchemaV2 || result.Contract != ReviewIntegrationContractV2 || len(result.Result) == 0 {
 		return errors.New("invalid negotiated review operation identity")
 	}
 	var document any

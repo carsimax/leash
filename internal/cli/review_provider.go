@@ -94,24 +94,10 @@ func reviewProviderExtractRoleRaw(role string, raw []byte) ([]byte, error) {
 	return payload, nil
 }
 
-// reviewProviderMatchLegacySubject recognizes a v1 hash only for the same
-// frozen slot, never from the content of a different lineage, lens, or order.
-func reviewProviderMatchLegacySubject(ctx context.Context, root string, state reviewtransaction.CompactState, frozen reviewtransaction.FrozenCandidateContext, subject reviewtransaction.ArtifactSubject, hash string) (reviewtransaction.FrozenCandidateContext, reviewtransaction.ArtifactSubject, bool) {
-	legacyFrozen, err := (reviewtransaction.SnapshotBuilder{Repo: root}).WithLegacyCandidateDiff(ctx, state.InitialSnapshot, frozen)
-	if err == nil {
-		legacy, err := reviewtransaction.NewLegacyArtifactSubject(state, subject.AuthorityRevision, legacyFrozen, subject.Lens, subject.SelectedOrder, subject.CorrectionTargetIdentity)
-		if err == nil && hash == legacy.SubjectHash {
-			return legacyFrozen, legacy, true
-		}
-	}
-	return frozen, subject, false
-}
-
 type reviewProviderEchoPolicy uint8
 
 const (
-	reviewProviderIgnoreEcho       reviewProviderEchoPolicy = iota // a host hash already selected the subject
-	reviewProviderPreferLegacyEcho                                 // in-process capture can use a matching legacy echo
+	reviewProviderIgnoreEcho       reviewProviderEchoPolicy = iota // the invocation already binds the slot
 	reviewProviderRequireEcho                                      // external transport without a host hash
 	reviewProviderRequireInputEcho                                 // capture-result --input, with CLI recovery guidance
 )
@@ -163,16 +149,12 @@ func reviewProviderAdmitRaw(ctx context.Context, root string, state reviewtransa
 					diagnostic += ": " + reviewProviderInputRecapture + subject.SubjectHash
 				}
 			}
-		case result.SubjectHash != "":
-			var matched bool
-			frozen, subject, matched = reviewProviderMatchLegacySubject(ctx, root, state, frozen, subject, result.SubjectHash)
-			if !matched && requireMatch {
-				decision = reviewtransaction.ArtifactAdmissionBindingMismatch
-				const mismatch = "reviewer result echoed a different artifact subject: "
-				diagnostic = mismatch + "expected " + subject.SubjectHash
-				if echo == reviewProviderRequireInputEcho {
-					diagnostic = mismatch + reviewProviderInputRecapture + subject.SubjectHash
-				}
+		case result.SubjectHash != "" && requireMatch:
+			decision = reviewtransaction.ArtifactAdmissionBindingMismatch
+			const mismatch = "reviewer result echoed a different artifact subject: "
+			diagnostic = mismatch + "expected " + subject.SubjectHash
+			if echo == reviewProviderRequireInputEcho {
+				diagnostic = mismatch + reviewProviderInputRecapture + subject.SubjectHash
 			}
 		}
 		if decision != "" {

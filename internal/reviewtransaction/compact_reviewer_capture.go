@@ -319,7 +319,7 @@ func (store CompactStore) resolveAdmittedReviewerResult(ctx context.Context, exp
 	if err != nil {
 		return LensResult{}, false, err
 	}
-	nativeFrozen, expected, err := artifactSubjectForSchema(ctx, builder, state, expectedRevision, nativeFrozen, subject.Lens, subject.SelectedOrder, subject.CorrectionTargetIdentity, subject.Schema)
+	expected, err := NewArtifactSubject(state, expectedRevision, nativeFrozen, subject.Lens, subject.SelectedOrder, subject.CorrectionTargetIdentity)
 	if err != nil {
 		return LensResult{}, false, err
 	}
@@ -421,9 +421,9 @@ func (store CompactStore) CaptureAdmittedReviewerResult(
 	if err != nil {
 		return CompactAdmittedReviewerCapture{}, err
 	}
-	nativeContext, expected, err := artifactSubjectForSchema(
-		ctx, builder, state, request.ExpectedRevision, nativeContext, request.ArtifactSubject.Lens,
-		request.ArtifactSubject.SelectedOrder, request.ArtifactSubject.CorrectionTargetIdentity, request.ArtifactSubject.Schema,
+	expected, err := NewArtifactSubject(
+		state, request.ExpectedRevision, nativeContext, request.ArtifactSubject.Lens,
+		request.ArtifactSubject.SelectedOrder, request.ArtifactSubject.CorrectionTargetIdentity,
 	)
 	if err != nil {
 		return CompactAdmittedReviewerCapture{}, err
@@ -463,7 +463,7 @@ func (store CompactStore) CaptureAdmittedReviewerResult(
 		canonicalPayload = downgradedPayload
 	}
 	envelopePayload, err := json.Marshal(compactAdmittedReviewerResult{
-		Schema:    admittedReviewerResultSchemaForSubject(expected),
+		Schema:    AdmittedReviewerResultSchema,
 		Subject:   expected,
 		Admission: admission,
 		Result:    append(json.RawMessage(nil), canonicalPayload[:len(canonicalPayload)-1]...),
@@ -735,7 +735,7 @@ func compactAdmittedReviewerCaptureFromSlot(
 	if err != nil {
 		return CompactAdmittedReviewerCapture{}, fmt.Errorf("decode admitted reviewer result readback: %w", err)
 	}
-	if envelope.Schema != admittedReviewerResultSchemaForSubject(subject) || envelope.Subject != subject ||
+	if envelope.Schema != AdmittedReviewerResultSchema || envelope.Subject != subject ||
 		envelope.Admission.Validate(subject, append(append([]byte(nil), envelope.Result...), '\n')) != nil {
 		// refusal:by-design human-authority: immutable readback bytes that no longer bind the admitted authority require storage inspection rather than replacement
 		return CompactAdmittedReviewerCapture{}, errors.New("admitted reviewer result readback does not match repository authority")
@@ -746,29 +746,6 @@ func compactAdmittedReviewerCaptureFromSlot(
 		return CompactAdmittedReviewerCapture{}, errors.New("admitted reviewer result readback failed native re-admission")
 	}
 	return CompactAdmittedReviewerCapture{LensResult: result, Slot: slot, Subject: envelope.Subject, Admission: envelope.Admission}, nil
-}
-
-func artifactSubjectForSchema(
-	ctx context.Context,
-	builder SnapshotBuilder,
-	state CompactState,
-	revision string,
-	frozen FrozenCandidateContext,
-	lens string,
-	order int,
-	correctionTargetIdentity string,
-	schema string,
-) (FrozenCandidateContext, ArtifactSubject, error) {
-	if schema == ArtifactSubjectSchemaV1 {
-		legacy, err := builder.WithLegacyCandidateDiff(ctx, state.InitialSnapshot, frozen)
-		if err != nil {
-			return FrozenCandidateContext{}, ArtifactSubject{}, err
-		}
-		subject, err := NewLegacyArtifactSubject(state, revision, legacy, lens, order, correctionTargetIdentity)
-		return legacy, subject, err
-	}
-	subject, err := NewArtifactSubject(state, revision, frozen, lens, order, correctionTargetIdentity)
-	return frozen, subject, err
 }
 
 // CompactReviewerResultSlot is a transient capture readback. It is not a

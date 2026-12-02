@@ -144,7 +144,7 @@ func TestNativeNextTransitionCarriesRepositoryContextCaptureBinding(t *testing.T
 	started := runNegotiatedReviewStart(t, repo, "repository-context-transition")
 	var output bytes.Buffer
 	if err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV1,
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2,
 		"--lineage", started.LineageID, "--next-transition",
 	}, &output); err != nil {
 		t.Fatal(err)
@@ -168,6 +168,7 @@ func TestNativeNextTransitionCarriesRepositoryContextCaptureBinding(t *testing.T
 		{Name: "repository-context", Value: started.RepositoryContext.Handle, Token: "--repository-context=" + started.RepositoryContext.Handle},
 		{Name: "lens", Value: started.SelectedLenses[0], Token: "--lens=" + started.SelectedLenses[0]},
 		{Name: "order", Value: "0", Token: "--order=0"},
+		{Name: "subject-hash", Value: input.ArtifactSubject.SubjectHash, Token: "--subject-hash=" + input.ArtifactSubject.SubjectHash},
 	}
 	if input.CaptureOperation != "review.capture-result" || !slices.Equal(input.Arguments, want) {
 		t.Fatalf("capture input = %#v, want %#v", input, want)
@@ -387,7 +388,7 @@ func TestNegotiatedStartRepositoryContextCoversWorkspaceStagedAndOverlay(t *test
 		t.Run(tt.name, func(t *testing.T) {
 			reviewEnabledHome(t)
 			repo := initReviewCLIRepo(t)
-			args := boundNegotiatedStartArgs(t, append([]string{"--cwd", repo, "--contract", ReviewIntegrationContractV1, "--lineage", "repository-context-" + strings.ReplaceAll(tt.name, " ", "-")}, tt.args(t, repo)...))
+			args := boundNegotiatedStartArgs(t, append([]string{"--cwd", repo, "--contract", ReviewIntegrationContractV2, "--lineage", "repository-context-" + strings.ReplaceAll(tt.name, " ", "-")}, tt.args(t, repo)...))
 			var output bytes.Buffer
 			if err := RunReviewFacadeStart(args, &output); err != nil {
 				t.Fatal(err)

@@ -10,8 +10,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const ReviewIntegrationConsentSchema = "gentle-ai.review-integration.consent/v1"
-const ReviewIntegrationConsentSchemaID = "https://gentle-ai.dev/contracts/review-integration/v1/schemas/consent.schema.json"
 const ReviewIntegrationConsentSchemaV2 = "gentle-ai.review-integration.consent/v2"
 const ReviewIntegrationConsentSchemaIDV2 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/consent.schema.json"
 const ReviewIntegrationConsentSchemaV3 = "gentle-ai.review-integration.consent/v3"
@@ -80,7 +78,7 @@ type reviewConsentEnvelopeText struct {
 	declinedLabel, declinedEffect, offPathNote string
 }
 
-func reviewConsentEnvelopeTextFor(locale reviewConsentLocale, assessment reviewtransaction.RiskAssessment, _ string) reviewConsentEnvelopeText {
+func reviewConsentEnvelopeTextFor(locale reviewConsentLocale, assessment reviewtransaction.RiskAssessment) reviewConsentEnvelopeText {
 	if locale != reviewConsentLocaleSpanish {
 		return reviewConsentEnvelopeText{
 			headline: reviewConsentHeadline, reason: reviewConsentReason(assessment), value: reviewConsentValue,
@@ -215,20 +213,19 @@ func newReviewIntegrationConsentResult(
 	snapshot reviewtransaction.Snapshot,
 	assessment reviewtransaction.RiskAssessment,
 	followUpBase string,
-	contract string,
 	runtimeAgent string,
 	locale reviewConsentLocale,
 ) (ReviewIntegrationConsentResult, error) {
 	// The evidence phrases may legitimately be empty (a large change with no
 	// sensitive path still escalates); the reason sentence always explains the
 	// tier, and an empty list must encode as [] rather than null.
-	copy := reviewConsentEnvelopeTextFor(locale, assessment, contract)
+	copy := reviewConsentEnvelopeTextFor(locale, assessment)
 	if copy.evidence == nil {
 		copy.evidence = []string{}
 	}
 	result := ReviewIntegrationConsentResult{
-		Schema:         ReviewIntegrationConsentSchema,
-		Contract:       ReviewIntegrationContractV1,
+		Schema:         ReviewIntegrationConsentSchemaV3,
+		Contract:       ReviewIntegrationContractV2,
 		Operation:      "review.start",
 		Action:         reviewConsentActionRequired,
 		Blocking:       true,
@@ -260,20 +257,18 @@ func newReviewIntegrationConsentResult(
 			Command: reviewConsentOffPathCommand,
 		},
 	}
-	if contract == ReviewIntegrationContractV2 {
-		// Issue #2676: this literal used to be unconditional, so a negotiated
-		// START explicitly bound to another runtime still
-		// reported "claude-code" here while its own follow-up invocations
-		// below were already rendered from the real binding. Bind the same
-		// declared identity the caller proved eligible; only the undeclared
-		// compatibility path (no runtime named at all) keeps the historical
-		// default, matching every existing manual-caller test and fixture.
-		agent := strings.TrimSpace(runtimeAgent)
-		if agent == "" {
-			agent = "claude-code"
-		}
-		result.Schema, result.Contract, result.Agent = ReviewIntegrationConsentSchemaV3, ReviewIntegrationContractV2, agent
+	// Issue #2676: this literal used to be unconditional, so a negotiated
+	// START explicitly bound to another runtime still
+	// reported "claude-code" here while its own follow-up invocations
+	// below were already rendered from the real binding. Bind the same
+	// declared identity the caller proved eligible; only the undeclared
+	// compatibility path (no runtime named at all) keeps the historical
+	// default, matching every existing manual-caller test and fixture.
+	agent := strings.TrimSpace(runtimeAgent)
+	if agent == "" {
+		agent = "claude-code"
 	}
+	result.Agent = agent
 	if err := result.Validate(); err != nil {
 		return ReviewIntegrationConsentResult{}, fmt.Errorf("validate consent question: %w", err)
 	}
@@ -297,7 +292,6 @@ func validateReviewConsentInvocations(result ReviewIntegrationConsentResult, fol
 }
 
 func (result ReviewIntegrationConsentResult) Validate() error {
-	legacyContract := result.Schema == ReviewIntegrationConsentSchema && result.Contract == ReviewIntegrationContractV1
 	historicalNativeGitContract := result.Schema == ReviewIntegrationConsentSchemaV2 && result.Contract == ReviewIntegrationContractV2 && result.Agent == ""
 	// The v3 shape must name a runtime that can actually carry immutable
 	// receipt-review transport -- the exact same authority
@@ -311,7 +305,7 @@ func (result ReviewIntegrationConsentResult) Validate() error {
 	// legitimately reach this envelope.
 	currentNativeGitContract := result.Schema == ReviewIntegrationConsentSchemaV3 && result.Contract == ReviewIntegrationContractV2 &&
 		reviewImmutableRuntimeCapability(model.AgentID(result.Agent)).supportsImmutableReceiptReview()
-	if (!legacyContract && !historicalNativeGitContract && !currentNativeGitContract) ||
+	if (!historicalNativeGitContract && !currentNativeGitContract) ||
 		result.Operation != "review.start" || result.Action != reviewConsentActionRequired || !result.Blocking {
 		return errors.New("invalid consent question identity") // refusal:by-design world-action: this envelope is built and validated by the same file; the exit is a code fix, not a command
 	}

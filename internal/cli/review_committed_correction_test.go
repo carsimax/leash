@@ -307,7 +307,7 @@ func TestSelectorlessCommittedCorrectionFailsClosedForUnreadableAuthority(t *tes
 
 	var output bytes.Buffer
 	err = RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV1, "--next-transition", "--lineage", "unreadable-authority",
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2, "--next-transition", "--lineage", "unreadable-authority",
 		"--base-ref", record.State.InitialSnapshot.BaseTree, "--committed-only",
 	}, &output)
 	if err == nil {
@@ -324,7 +324,7 @@ func TestSelectorlessCommittedCorrectionFailsClosedForOperationalReconstruction(
 
 	var output bytes.Buffer
 	err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV1,
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2,
 	}, &output)
 	assertOperationalReconstructionFailure(t, err, output.String())
 }
@@ -334,7 +334,7 @@ func TestSelectorlessCommittedCorrectionFailsClosedForOverBudgetReconstruction(t
 
 	var output bytes.Buffer
 	err := RunReview([]string{
-		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV1,
+		"status", "--cwd", repo, "--contract", ReviewIntegrationContractV2,
 	}, &output)
 	assertReconstructedBudgetFailure(t, err, output.String())
 }

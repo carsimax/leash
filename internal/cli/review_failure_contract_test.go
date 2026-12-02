@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -24,9 +23,9 @@ func TestNegotiatedReviewFailuresUseOneEnvelopeAcrossRoutes(t *testing.T) {
 		operation string
 	}{
 		{name: "capabilities", args: []string{"capabilities", "unexpected"}, operation: "review.capabilities"},
-		{name: "start", args: []string{"start", "--contract", ReviewIntegrationContractV1, "unexpected"}, operation: "review.start"},
-		{name: "status", args: []string{"status", "--contract", ReviewIntegrationContractV1, "unexpected"}, operation: "review.status"},
-		{name: "validate", args: []string{"validate", "--contract", ReviewIntegrationContractV1, "unexpected"}, operation: "review.validate"},
+		{name: "start", args: []string{"start", "--contract", ReviewIntegrationContractV2, "unexpected"}, operation: "review.start"},
+		{name: "status", args: []string{"status", "--contract", ReviewIntegrationContractV2, "unexpected"}, operation: "review.status"},
+		{name: "validate", args: []string{"validate", "--contract", ReviewIntegrationContractV2, "unexpected"}, operation: "review.validate"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -141,7 +140,7 @@ func TestNegotiatedReviewFailuresPreserveRequestedLineage(t *testing.T) {
 
 func TestRetiredBindSDDDoesNotProduceANegotiatedFailure(t *testing.T) {
 	var output bytes.Buffer
-	err := RunReview([]string{"bind-sdd", "--contract", ReviewIntegrationContractV1, "--cwd", t.TempDir()}, &output)
+	err := RunReview([]string{"bind-sdd", "--contract", ReviewIntegrationContractV2, "--cwd", t.TempDir()}, &output)
 	if err == nil || !strings.Contains(err.Error(), "unknown review command") {
 		t.Fatalf("retired bind-sdd error = %v", err)
 	}
@@ -186,7 +185,7 @@ func TestReviewIntegrationOperationRegistryOwnsPublishedAndFailurePolicy(t *test
 		"review.capabilities", "review.repair", "review.start", "review.status", "review.validate",
 	}
 	if got := reviewIntegrationOperationNames(); !reflect.DeepEqual(got, wantOperations) ||
-		!reflect.DeepEqual(reviewCapabilitiesStaticSurface(ReviewIntegrationContractV1).Operations, wantOperations) {
+		!reflect.DeepEqual(reviewCapabilitiesStaticSurface().Operations, wantOperations) {
 		t.Fatalf("operation registry surface = %v", got)
 	}
 	commands := map[string]struct{}{}
@@ -354,7 +353,7 @@ func TestNegotiatedStatusUsesRealMaintenanceLockTruth(t *testing.T) {
 	originalTimeout := reviewFacadeOperationTimeout
 	t.Cleanup(func() { reviewFacadeOperationTimeout = originalTimeout })
 	args := []string{
-		"status", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--lineage", started.LineageID,
+		"status", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", started.LineageID,
 	}
 
 	reviewFacadeOperationTimeout = 3 * time.Second
@@ -410,12 +409,12 @@ func TestNegotiatedFacadeAggregateTimeoutPreservesMutationTruth(t *testing.T) {
 		waitsForWorker bool
 	}{
 		{
-			name: "read only", args: []string{"status", "--contract", ReviewIntegrationContractV1},
+			name: "read only", args: []string{"status", "--contract", ReviewIntegrationContractV2},
 			phase: "pre_native", mutation: ReviewMutationNotStarted, retrySafe: true,
 			replayability: reviewtransaction.ReplayabilityNotReplayable, nextAction: "retry",
 		},
 		{
-			name: "repair execution", args: []string{"repair", "--contract", ReviewIntegrationContractV1, "--preflight=false", "--lineage", "repair-timeout"},
+			name: "repair execution", args: []string{"repair", "--contract", ReviewIntegrationContractV2, "--preflight=false", "--lineage", "repair-timeout"},
 			phase: "native_running", mutation: ReviewMutationUnknown,
 			replayability: reviewtransaction.ReplayabilityStatusRequired, nextAction: "review.status", lineage: "repair-timeout", waitsForWorker: true,
 		},
@@ -578,7 +577,7 @@ func TestNegotiatedStatusProcessControlFailureIsTypedAndDiagnosable(t *testing.T
 		})
 	}
 	var output bytes.Buffer
-	err := RunReview([]string{"status", "--contract", ReviewIntegrationContractV1}, &output)
+	err := RunReview([]string{"status", "--contract", ReviewIntegrationContractV2}, &output)
 	if err == nil {
 		t.Fatal("negotiated status with process-control failure succeeded")
 	}
@@ -616,54 +615,6 @@ func TestNegotiatedReadOnlyCatchAllScrubsItsCauseAndNeverAbsorbsProcessControl(t
 		typed.Replayability != reviewtransaction.ReplayabilityManualActionRequired || typed.NextAction != "stop" {
 		t.Fatalf("process-control failure reached the catch-all: %#v", typed)
 	}
-}
-
-func TestReviewIntegrationFailureSchemaAndFixtureAreStrict(t *testing.T) {
-	root := filepath.Join("..", "..", "contracts", "review-integration", "v1")
-	schemaPayload, err := os.ReadFile(filepath.Join(root, "schemas", "failure.schema.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var schema map[string]any
-	if err := json.Unmarshal(schemaPayload, &schema); err != nil {
-		t.Fatal(err)
-	}
-	if schema["$schema"] != "https://json-schema.org/draft/2020-12/schema" ||
-		schema["$id"] != ReviewIntegrationFailureSchemaID || schema["additionalProperties"] != false {
-		t.Fatalf("failure schema header = %#v", schema)
-	}
-	inputs := schemaStringArray(t, schema["properties"].(map[string]any)["required_inputs"].(map[string]any)["items"].(map[string]any)["enum"])
-	if !containsString(inputs, "base_ref") {
-		t.Fatalf("failure required_inputs vocabulary = %v", inputs)
-	}
-	fixture, err := os.ReadFile(filepath.Join(root, "fixtures", "failure.fixture.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	failure := decodeReviewIntegrationFailure(t, fixture)
-	if failure.Code != "gate_scope_changed" || failure.Context == nil || failure.Context.ScopeChange == nil {
-		t.Fatalf("failure fixture = %#v", failure)
-	}
-	failure.Context.ScopeChange.Expected.PathsDigest = "invalid"
-	if err := failure.Validate(); err == nil {
-		t.Fatal("failure validation accepted malformed scope-change evidence")
-	}
-	var raw map[string]any
-	if err := json.Unmarshal(fixture, &raw); err != nil {
-		t.Fatal(err)
-	}
-	contextObject := raw["context"].(map[string]any)
-	contextObject["scope_change"].(map[string]any)["paths"] = []string{"private/path"}
-	malformed, err := json.Marshal(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoder := json.NewDecoder(bytes.NewReader(malformed))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&ReviewIntegrationFailure{}); err == nil {
-		t.Fatal("strict failure decoder accepted a private scope-change field")
-	}
-
 }
 
 func TestReviewIntegrationFailureMapsTargetResolutionBeforeGateDenial(t *testing.T) {

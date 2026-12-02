@@ -137,7 +137,6 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 	for _, tc := range []struct{ name, lineage, contract string }{
 		{"selectorless", "", ReviewIntegrationContractV2},
 		{"unrelated lineage", "review-unrelated", ReviewIntegrationContractV2},
-		{"v1", lineage, ReviewIntegrationContractV1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := []string{"status", "--cwd", repo, "--contract", tc.contract, "--next-transition"}
@@ -145,7 +144,7 @@ func testRejectedValidatorDispositionCompiledCLI(t *testing.T, backtickPath bool
 				args = append(args, "--lineage", tc.lineage)
 			}
 			out, _ := run(t, 0, args...)
-			if bytes.Contains(out, []byte("gentle-ai review repair")) || tc.contract == ReviewIntegrationContractV1 && bytes.Contains(out, []byte(`"forecast"`)) {
+			if bytes.Contains(out, []byte("gentle-ai review repair")) {
 				t.Fatalf("terminal handoff escaped its bound v2 STATUS: %s", out)
 			}
 		})

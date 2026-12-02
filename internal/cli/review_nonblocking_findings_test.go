@@ -148,13 +148,9 @@ func TestApprovedStatusIgnoresNonBlockingFindingsOptIn(t *testing.T) {
 func TestNonBlockingFindingsOptInRequiresContractV2(t *testing.T) {
 	repo := initReviewCLIRepo(t)
 	reviewEnabledHome(t)
-	for _, args := range [][]string{
-		{"--cwd", repo, "--non-blocking-findings"},
-		{"--cwd", repo, "--contract", ReviewIntegrationContractV1, "--non-blocking-findings"},
-	} {
-		if err := RunReviewStatus(args, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), reviewNonBlockingFindingsRequiresContractReason) {
-			t.Fatalf("STATUS %v error = %v, want %q", args, err, reviewNonBlockingFindingsRequiresContractReason)
-		}
+	args := []string{"--cwd", repo, "--non-blocking-findings"}
+	if err := RunReviewStatus(args, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), reviewNonBlockingFindingsRequiresContractReason) {
+		t.Fatalf("STATUS %v error = %v, want %q", args, err, reviewNonBlockingFindingsRequiresContractReason)
 	}
 	// PRESERVE: the sibling opt-ins keep their own refusal.
 	if err := RunReviewStatus([]string{"--cwd", repo, "--action-eligibility"}, &bytes.Buffer{}); err == nil || err.Error() != reviewContractRequiredForActionEligibilityReason {

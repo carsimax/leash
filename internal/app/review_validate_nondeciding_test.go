@@ -83,7 +83,7 @@ func TestRunArgsReviewValidateNonDecidingNegotiatedAndLegacyRoutes(t *testing.T)
 		t.Fatal(err)
 	}
 
-	for _, contract := range []string{"gentle-ai.review-integration/v1", "gentle-ai.review-integration/v2"} {
+	for _, contract := range []string{"gentle-ai.review-integration/v2"} {
 		t.Run(contract, func(t *testing.T) {
 			var output bytes.Buffer
 			if err := RunArgs([]string{"review", "validate", "--contract", contract, "--cwd", repo, "--gate", "pre-commit"}, &output); err != nil {
@@ -218,7 +218,7 @@ func TestRunArgsReviewValidateAllGatesRoutesAgreeAndMatchPublishedSchema(t *test
 				t.Fatalf("empty/no-upstream pre-push result = %s", plain.String())
 			}
 
-			for _, contract := range []string{"gentle-ai.review-integration/v1", "gentle-ai.review-integration/v2"} {
+			for _, contract := range []string{"gentle-ai.review-integration/v2"} {
 				t.Run(contract, func(t *testing.T) {
 					var output bytes.Buffer
 					if err := RunArgs([]string{"review", "validate", "--contract", contract, "--cwd", repo, "--gate", gate}, &output); err != nil {

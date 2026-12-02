@@ -95,7 +95,7 @@ func reviewStartPreflightSideEffects(t *testing.T, roots ...string) map[string]s
 // fresh review.start vector carries them; running that vector verbatim makes
 // START freeze the request and the escalation itself.
 func TestReviewStatusPreflightsStartOptionsIntoTheFreshStart(t *testing.T) {
-	for _, contract := range []string{ReviewIntegrationContractV1, ReviewIntegrationContractV2} {
+	for _, contract := range []string{ReviewIntegrationContractV2, ReviewIntegrationContractV2} {
 		t.Run(contract, func(t *testing.T) {
 			reviewEnabledHome(t)
 			repo := initReviewCLIRepo(t)

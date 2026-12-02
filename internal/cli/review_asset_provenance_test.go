@@ -216,62 +216,6 @@ func TestManagedAssetsGateRefusalIsTypedForEveryCaller(t *testing.T) {
 	}
 }
 
-// TestManagedAssetsRefusalHonorsV1FailureSchema pins the contract split: the
-// published v1 failure schema forbids `continuation`, so a managed_assets_outdated
-// refusal negotiated under v1 publishes the typed code alone, while v2 keeps
-// the continuation it requires. Before this, START under v1 emitted an
-// envelope its own published schema rejects, and the shared mutation gate
-// would have extended that to negotiated repair.
-func TestManagedAssetsRefusalHonorsV1FailureSchema(t *testing.T) {
-	v1Schema := compileWholePublishedReviewSchema(t, "v1", "failure.schema.json")
-	t.Run("start", func(t *testing.T) {
-		home, repo := reviewEnabledHome(t), initReviewCLIRepo(t)
-		writeReviewStartCandidate(t, repo, "docs/stale-assets.md", "# Candidate\n", 0o644)
-		staleManagedReviewerAssets(t, home)
-		var output bytes.Buffer
-		err := RunReview(boundNegotiatedStartArgs(t, []string{
-			"start", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--agent", "claude-code", "--consent", "granted",
-		}), &output)
-		if err == nil {
-			t.Fatalf("stale managed assets START succeeded: %s", output.String())
-		}
-		failure := decodeReviewIntegrationFailure(t, output.Bytes())
-		if failure.Contract != ReviewIntegrationContractV1 || failure.Code != "managed_assets_outdated" ||
-			failure.MutationOutcome != ReviewMutationNotStarted || failure.Continuation != nil {
-			t.Fatalf("v1 stale managed assets failure = %#v", failure)
-		}
-		validatePublishedReviewSchema(t, v1Schema, output.Bytes())
-		requireManagedAssetProvenanceNoError(t, failure.Validate())
-	})
-	t.Run("repair gate", func(t *testing.T) {
-		home := t.TempDir()
-		t.Setenv("HOME", home)
-		t.Setenv("USERPROFILE", home)
-		staleManagedReviewerAssets(t, home)
-		for _, contract := range []string{ReviewIntegrationContractV1, ReviewIntegrationContractV2} {
-			failure := newReviewIntegrationFailure("review.repair", []string{"--contract", contract}, authorizeManagedReviewerAssets())
-			if failure.Code != "managed_assets_outdated" || (failure.Continuation != nil) != (contract == ReviewIntegrationContractV2) {
-				t.Fatalf("%s repair gate failure = %#v", contract, failure)
-			}
-			requireManagedAssetProvenanceNoError(t, failure.Validate())
-			if contract == ReviewIntegrationContractV1 {
-				var output bytes.Buffer
-				requireManagedAssetProvenanceNoError(t, emitReviewIntegrationFailure(&output, failure))
-				validatePublishedReviewSchema(t, v1Schema, output.Bytes())
-			}
-		}
-	})
-	t.Run("validate rejects a v1 continuation", func(t *testing.T) {
-		failure := newReviewIntegrationPreflightFailure("review.start", "managed_assets_outdated", reviewPreflightManagedAssetsReason.Message)
-		failure.Schema, failure.Contract = ReviewIntegrationFailureSchema, ReviewIntegrationContractV1
-		failure.NextAction = reviewPreflightManagedAssetsReason.NextAction
-		failure.Continuation = managedAssetsContinuation("", []string{"sha256:stale"})
-		if err := failure.Validate(); err == nil {
-			t.Fatal("Validate accepted a continuation under the v1 failure contract")
-		}
-	})
-}
-
 // TestManagedAssetsNarrationMatchesTheAgentlessContinuation keeps the human
 // statement for managed_assets_outdated consistent with the continuations the
 // refusal actually carries (#4379 review): mutation verbs carry an agentless
@@ -318,13 +262,8 @@ func TestCollectCaptureManagedAssetsRefusalPublishesOnlyUnderV2(t *testing.T) {
 				t.Fatalf("classified collect capture failure = %#v, want the v2 envelope carrying the continuation", classified)
 			}
 			requireManagedAssetProvenanceNoError(t, classified.Validate())
-			published := reviewCollectCaptureFailureIdentity(classified)
-			if published.Contract != ReviewIntegrationContractV2 || published.Schema != ReviewIntegrationFailureSchemaV2 ||
-				!reflect.DeepEqual(published.Continuation, classified.Continuation) {
-				t.Fatalf("published collect capture failure = %#v", published)
-			}
 			var output bytes.Buffer
-			requireManagedAssetProvenanceNoError(t, emitReviewIntegrationFailure(&output, published))
+			requireManagedAssetProvenanceNoError(t, emitReviewIntegrationFailure(&output, classified))
 			if decoded := decodeReviewIntegrationFailure(t, output.Bytes()); decoded.Contract != ReviewIntegrationContractV2 || decoded.Continuation == nil {
 				t.Fatalf("emitted collect capture failure = %#v", decoded)
 			}

@@ -46,7 +46,7 @@ func TestReviewFacadeKeepsInvalidatedAuthorityNonPoisoningAndNonUsable(t *testin
 
 	output.Reset()
 	if err := RunReview([]string{
-		"status", "--contract", ReviewIntegrationContractV1, "--cwd", repo, "--lineage", started.LineageID,
+		"status", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", started.LineageID,
 	}, &output); err != nil {
 		t.Fatal(err)
 	}

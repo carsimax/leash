@@ -3,8 +3,8 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -19,71 +19,6 @@ import (
 
 const capabilityFixtureExecutable = "gentle-ai capability fixture\n"
 
-func TestReviewCapabilitiesMatchesConformanceFixtureOutsideRepository(t *testing.T) {
-	fixturePath, err := filepath.Abs(filepath.Join("..", "..", "contracts", "review-integration", "v1", "fixtures", "capabilities-v1.5.fixture.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture, err := os.ReadFile(fixturePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	executable := filepath.Join(t.TempDir(), "gentle-ai-fixture")
-	if err := os.WriteFile(executable, []byte(capabilityFixtureExecutable), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	restore := stubReviewCapabilityIdentity(t, executable)
-	defer restore()
-	outside := t.TempDir()
-	if _, err := os.Stat(filepath.Join(outside, ".git")); !os.IsNotExist(err) {
-		t.Fatalf("outside runtime directory unexpectedly contains Git metadata: %v", err)
-	}
-	previous, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(outside); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = os.Chdir(previous) }()
-
-	var first, second bytes.Buffer
-	args := []string{"capabilities", "--contract", ReviewIntegrationContractV1}
-	if err := RunReview(args, &first); err != nil {
-		t.Fatal(err)
-	}
-	if err := RunReview(args, &second); err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(first.Bytes(), second.Bytes()) {
-		t.Fatalf("capabilities changed across identical calls:\nfirst=%s\nsecond=%s", first.String(), second.String())
-	}
-	if !bytes.Equal(first.Bytes(), fixture) {
-		t.Fatalf("capabilities do not match conformance fixture:\ngot=%s\nwant=%s", first.String(), fixture)
-	}
-	var result ReviewCapabilitiesResult
-	decoder := json.NewDecoder(bytes.NewReader(first.Bytes()))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&result); err != nil {
-		t.Fatal(err)
-	}
-	if err := result.Validate(); err != nil {
-		t.Fatalf("capabilities validation: %v", err)
-	}
-	if result.Protocol != (ReviewCapabilitiesProtocol{Major: 1, Minor: 5}) ||
-		!slices.ContainsFunc(result.Features.Optional, func(feature ReviewCapabilityFeature) bool {
-			return feature.Name == "native_frozen_candidate_context" && feature.Supported && slices.Equal(feature.Requires, []string{"immutable_snapshot"})
-		}) || !slices.ContainsFunc(result.Features.Optional, func(feature ReviewCapabilityFeature) bool {
-		return feature.Name == "classified_authority_repair" && feature.Supported && slices.Equal(feature.Requires, []string{"native_next_transition", "uniform_failure_envelope"})
-	}) {
-		t.Fatalf("capabilities do not advertise the current optional surface: %#v", result)
-	}
-	entries, err := os.ReadDir(outside)
-	if err != nil || len(entries) != 0 {
-		t.Fatalf("capabilities mutated outside-repository directory: entries=%v err=%v", entries, err)
-	}
-}
-
 func TestReviewCapabilitiesV23ArtifactRemainsReadable(t *testing.T) {
 	fixture, err := os.ReadFile(filepath.Join("..", "..", "contracts", "review-integration", "v2", "fixtures", "capabilities-v2.3.fixture.json"))
 	if err != nil {
@@ -97,7 +32,7 @@ func TestReviewCapabilitiesV23ArtifactRemainsReadable(t *testing.T) {
 		t.Fatalf("v2.3 capability bootstrap must not declare an unavailable runtime identity: %#v", got.Bootstrap)
 	}
 	if got.Schema != ReviewIntegrationCapabilitiesSchemaV23 || got.Protocol != (ReviewCapabilitiesProtocol{Major: 2, Minor: 3}) ||
-		got.Bootstrap == nil || got.Bootstrap.Command != reviewNextTransitionRefreshCommandV21 {
+		got.Bootstrap == nil || got.Bootstrap.Command != reviewNextTransitionRefreshCommand {
 		t.Fatalf("v2.3 capabilities artifact surface = %#v", got)
 	}
 	if !slices.Contains(got.Schemas, ReviewIntegrationStartSchemaV4) || slices.Contains(got.Schemas, ReviewIntegrationStartSchemaV3) {
@@ -139,8 +74,7 @@ func TestReviewCapabilitiesV26AdvertisementIsCurrent(t *testing.T) {
 
 // Legacy v1 is unsupported: capabilities v2.6 no longer announces it -- no
 // legacy_v1_target_scoped_read_only mandatory feature, modes is only
-// compact-v2, and there is no legacy_window. Negotiated v1 output belongs to a
-// frozen published contract and is unchanged.
+// compact-v2, and there is no legacy_window. Negotiating v1 is refused.
 func TestReviewCapabilitiesV26DoesNotAnnounceLegacyV1(t *testing.T) {
 	var output bytes.Buffer
 	if err := RunReview([]string{"capabilities", "--contract", ReviewIntegrationContractV2}, &output); err != nil {
@@ -189,11 +123,11 @@ func TestReviewCapabilitiesV26DoesNotAnnounceLegacyV1(t *testing.T) {
 	}
 
 	var v1 bytes.Buffer
-	if err := RunReview([]string{"capabilities", "--contract", ReviewIntegrationContractV1}, &v1); err != nil {
-		t.Fatal(err)
+	if err := RunReview([]string{"capabilities", "--contract", "gentle-ai.review-integration/v1"}, &v1); err == nil || decodeReviewIntegrationFailure(t, v1.Bytes()).Code != "unsupported_contract" {
+		t.Fatalf("v1 capabilities error = %v, want an unsupported_contract envelope:\n%s", err, v1.String())
 	}
-	if !strings.Contains(v1.String(), `"legacy-v1"`) || !strings.Contains(v1.String(), "legacy_window") {
-		t.Fatalf("frozen v1.5 capabilities changed:\n%s", v1.String())
+	if err := RunReviewCapabilities([]string{"--contract", "gentle-ai.review-integration/v1"}, io.Discard); err == nil || !strings.Contains(err.Error(), "--contract "+ReviewIntegrationContractV2) {
+		t.Fatalf("v1 capabilities error = %v, want a refusal naming v2", err)
 	}
 }
 
@@ -282,11 +216,11 @@ func TestReviewCapabilitiesContractValidationIsExactAndReadOnly(t *testing.T) {
 		contract string
 		wantErr  bool
 	}{
-		{name: "supported", contract: ReviewIntegrationContractV1},
 		{name: "native Git", contract: ReviewIntegrationContractV2},
+		{name: "retired v1", contract: "gentle-ai.review-integration/v1", wantErr: true},
 		{name: "empty", contract: "", wantErr: true},
 		{name: "future major", contract: "gentle-ai.review-integration/v3", wantErr: true},
-		{name: "surrounding whitespace", contract: " " + ReviewIntegrationContractV1, wantErr: true},
+		{name: "surrounding whitespace", contract: " " + ReviewIntegrationContractV2, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -319,7 +253,7 @@ func TestReviewCapabilitiesAdvertisesOnlyNativeSurface(t *testing.T) {
 	restore := stubReviewCapabilityIdentity(t, executable)
 	defer restore()
 	var output bytes.Buffer
-	if err := RunReviewCapabilities([]string{"--contract", ReviewIntegrationContractV1}, &output); err != nil {
+	if err := RunReviewCapabilities([]string{"--contract", ReviewIntegrationContractV2}, &output); err != nil {
 		t.Fatal(err)
 	}
 	var result ReviewCapabilitiesResult
@@ -334,10 +268,10 @@ func TestReviewCapabilitiesAdvertisesOnlyNativeSurface(t *testing.T) {
 	if !slices.Equal(result.Operations, wantOperations) || !slices.Equal(result.Gates, wantGates) || !slices.Equal(result.Projections, wantProjections) {
 		t.Fatalf("capability surface = operations %v gates %v projections %v", result.Operations, result.Gates, result.Projections)
 	}
-	if !slices.Contains(result.Schemas, reviewResultArtifactSchema) || !slices.Contains(result.Schemas, ReviewIntegrationOperationSchema) || !slices.Contains(result.Schemas, ReviewIntegrationStartSchemaV2) || !slices.Contains(result.Schemas, ReviewIntegrationStatusSchemaV2) || !slices.Contains(result.Schemas, ReviewIntegrationProjectionSchema) || !slices.Contains(result.Schemas, ReviewIntegrationRepairSchema) || !slices.Contains(result.Schemas, reviewtransaction.AuthorityRepairAssessmentSchema) {
+	if !slices.Contains(result.Schemas, reviewResultArtifactSchema) || !slices.Contains(result.Schemas, ReviewIntegrationOperationSchemaV2) || !slices.Contains(result.Schemas, ReviewIntegrationStartSchema) || !slices.Contains(result.Schemas, ReviewIntegrationStatusSchemaV5) || !slices.Contains(result.Schemas, ReviewIntegrationProjectionSchema) || !slices.Contains(result.Schemas, ReviewIntegrationRepairSchemaV2) || !slices.Contains(result.Schemas, reviewtransaction.AuthorityRepairAssessmentSchema) {
 		t.Fatalf("capability schemas do not advertise the negotiated provider surface: %v", result.Schemas)
 	}
-	if result.Bootstrap == nil || result.Bootstrap.Command != "gentle-ai review status --cwd <repo> --contract gentle-ai.review-integration/v1 --next-transition" ||
+	if result.Bootstrap == nil || result.Bootstrap.Command != "gentle-ai review status --cwd <repo> --contract gentle-ai.review-integration/v2 --next-transition" ||
 		result.Bootstrap.RequiredFeature != "native_next_transition" || result.Bootstrap.UnsupportedOutcome != "unsupported-capability" || !result.Bootstrap.ParentOnly ||
 		len(result.Bootstrap.TargetSelectorVariants) != 4 {
 		t.Fatalf("capability bootstrap = %#v", result.Bootstrap)
@@ -355,279 +289,6 @@ func TestReviewCapabilitiesAdvertisesOnlyNativeSurface(t *testing.T) {
 	forbidden := map[string]struct{}{"model": {}, "provider": {}, "profile": {}, "cwd": {}, "repository": {}, "store_path": {}, "executable_path": {}}
 	if field := findCapabilityForbiddenField(document, forbidden); field != "" {
 		t.Fatalf("capabilities exposed forbidden field %q", field)
-	}
-}
-
-func TestReviewCapabilitiesSchemaAndFixtureAreStrict(t *testing.T) {
-	root := filepath.Join("..", "..", "contracts", "review-integration", "v1")
-	schemaPayload, err := os.ReadFile(filepath.Join(root, "schemas", "capabilities-v1.5.schema.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var schema map[string]any
-	if err := json.Unmarshal(schemaPayload, &schema); err != nil {
-		t.Fatal(err)
-	}
-	if schema["$schema"] != "https://json-schema.org/draft/2020-12/schema" || schema["$id"] != ReviewIntegrationCapabilitiesSchemaID || schema["additionalProperties"] != false {
-		t.Fatalf("capabilities schema header = %#v", schema)
-	}
-	fixture, err := os.ReadFile(filepath.Join(root, "fixtures", "capabilities-v1.5.fixture.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	validatePublishedReviewSchema(t, compileWholePublishedReviewSchema(t, "v1", "capabilities-v1.5.schema.json"), fixture)
-	decoder := json.NewDecoder(bytes.NewReader(fixture))
-	decoder.DisallowUnknownFields()
-	var result ReviewCapabilitiesResult
-	if err := decoder.Decode(&result); err != nil {
-		t.Fatal(err)
-	}
-	if err := result.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	featureSchema := schema["properties"].(map[string]any)["features"].(map[string]any)["properties"].(map[string]any)
-	optionalSchema := featureSchema["optional"].(map[string]any)
-	featureNames := schema["$defs"].(map[string]any)["feature"].(map[string]any)["properties"].(map[string]any)["name"].(map[string]any)["enum"].([]any)
-	accepted := make(map[string]bool, len(featureNames))
-	for _, name := range featureNames {
-		accepted[name.(string)] = true
-	}
-	for _, surface := range [][]ReviewCapabilityFeature{result.Features.Optional, reviewCapabilitiesStaticSurface(ReviewIntegrationContractV1).Features.Optional} {
-		if optionalSchema["minItems"] != float64(13) || optionalSchema["maxItems"] != float64(17) || len(surface) < 13 || len(surface) > 17 {
-			t.Fatalf("optional feature bounds do not accept provider surface: %#v", optionalSchema)
-		}
-		for _, feature := range surface {
-			if !accepted[feature.Name] {
-				t.Fatalf("feature schema rejects %q", feature.Name)
-			}
-		}
-	}
-	var raw map[string]any
-	if err := json.Unmarshal(fixture, &raw); err != nil {
-		t.Fatal(err)
-	}
-	raw["unknown"] = true
-	malformed, err := json.Marshal(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoder = json.NewDecoder(bytes.NewReader(malformed))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&ReviewCapabilitiesResult{}); err == nil {
-		t.Fatal("strict capabilities decoder accepted unknown top-level field")
-	}
-}
-
-func TestReviewCapabilitiesVersionsKeepV1ReadableAndFailClosedAcrossSchemas(t *testing.T) {
-	root := filepath.Join("..", "..", "contracts", "review-integration", "v1")
-	legacySchemaPayload, err := os.ReadFile(filepath.Join(root, "schemas", "capabilities.schema.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var legacySchema map[string]any
-	if err := json.Unmarshal(legacySchemaPayload, &legacySchema); err != nil {
-		t.Fatal(err)
-	}
-	if legacySchema["$id"] != ReviewIntegrationCapabilitiesSchemaIDV1 {
-		t.Fatalf("legacy capabilities schema identity = %#v", legacySchema["$id"])
-	}
-	v11SchemaPayload, err := os.ReadFile(filepath.Join(root, "schemas", "capabilities-v1.1.schema.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var v11Schema map[string]any
-	if err := json.Unmarshal(v11SchemaPayload, &v11Schema); err != nil {
-		t.Fatal(err)
-	}
-	if v11Schema["$id"] != ReviewIntegrationCapabilitiesSchemaIDV11 {
-		t.Fatalf("v1.1 capabilities schema identity = %#v", v11Schema["$id"])
-	}
-	v12SchemaPayload, err := os.ReadFile(filepath.Join(root, "schemas", "capabilities-v1.2.schema.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var v12Schema map[string]any
-	if err := json.Unmarshal(v12SchemaPayload, &v12Schema); err != nil {
-		t.Fatal(err)
-	}
-	if v12Schema["$id"] != ReviewIntegrationCapabilitiesSchemaIDV12 {
-		t.Fatalf("v1.2 capabilities schema identity = %#v", v12Schema["$id"])
-	}
-	v13SchemaPayload, err := os.ReadFile(filepath.Join(root, "schemas", "capabilities-v1.3.schema.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var v13Schema map[string]any
-	if err := json.Unmarshal(v13SchemaPayload, &v13Schema); err != nil {
-		t.Fatal(err)
-	}
-	if v13Schema["$id"] != ReviewIntegrationCapabilitiesSchemaIDV13 {
-		t.Fatalf("v1.3 capabilities schema identity = %#v", v13Schema["$id"])
-	}
-	v14SchemaPayload, err := os.ReadFile(filepath.Join(root, "schemas", "capabilities-v1.4.schema.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var v14Schema map[string]any
-	if err := json.Unmarshal(v14SchemaPayload, &v14Schema); err != nil {
-		t.Fatal(err)
-	}
-	if v14Schema["$id"] != ReviewIntegrationCapabilitiesSchemaIDV14 {
-		t.Fatalf("v1.4 capabilities schema identity = %#v", v14Schema["$id"])
-	}
-	legacyFixture, err := os.ReadFile(filepath.Join(root, "fixtures", "capabilities.fixture.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	v11Fixture, err := os.ReadFile(filepath.Join(root, "fixtures", "capabilities-v1.1.fixture.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	v12Fixture, err := os.ReadFile(filepath.Join(root, "fixtures", "capabilities-v1.2.fixture.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	v13Fixture, err := os.ReadFile(filepath.Join(root, "fixtures", "capabilities-v1.3.fixture.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	v14Fixture, err := os.ReadFile(filepath.Join(root, "fixtures", "capabilities-v1.4.fixture.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	currentFixture, err := os.ReadFile(filepath.Join(root, "fixtures", "capabilities-v1.5.fixture.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	type identity struct {
-		Schema   string                     `json:"schema"`
-		Protocol ReviewCapabilitiesProtocol `json:"protocol"`
-	}
-	validateLegacy := func(payload []byte) error {
-		var value identity
-		if err := json.Unmarshal(payload, &value); err != nil {
-			return err
-		}
-		if value.Schema != ReviewIntegrationCapabilitiesSchemaV1 || value.Protocol != (ReviewCapabilitiesProtocol{Major: 1, Minor: 0}) {
-			return errors.New("unknown legacy capabilities schema")
-		}
-		return nil
-	}
-	if err := validateLegacy(legacyFixture); err != nil {
-		t.Fatalf("legacy consumer rejected v1.0 artifact: %v", err)
-	}
-	if err := validateLegacy(v11Fixture); err == nil {
-		t.Fatal("legacy consumer accepted unknown v1.1 capabilities schema")
-	}
-	if err := validateLegacy(v12Fixture); err == nil {
-		t.Fatal("legacy consumer accepted unknown v1.2 capabilities schema")
-	}
-	if err := validateLegacy(v13Fixture); err == nil {
-		t.Fatal("legacy consumer accepted unknown v1.3 capabilities schema")
-	}
-	if err := validateLegacy(v14Fixture); err == nil {
-		t.Fatal("legacy consumer accepted unknown v1.4 capabilities schema")
-	}
-	if err := validateLegacy(currentFixture); err == nil {
-		t.Fatal("legacy consumer accepted unknown v1.5 capabilities schema")
-	}
-	validateV11 := func(payload []byte) error {
-		var value identity
-		if err := json.Unmarshal(payload, &value); err != nil {
-			return err
-		}
-		if value.Schema != ReviewIntegrationCapabilitiesSchemaV11 || value.Protocol != (ReviewCapabilitiesProtocol{Major: 1, Minor: 1}) {
-			return errors.New("unknown v1.1 capabilities schema")
-		}
-		return nil
-	}
-	if err := validateV11(v11Fixture); err != nil {
-		t.Fatalf("v1.1 consumer rejected v1.1 artifact: %v", err)
-	}
-	if err := validateV11(v12Fixture); err == nil {
-		t.Fatal("v1.1 consumer accepted unknown v1.2 capabilities schema")
-	}
-	if err := validateV11(v13Fixture); err == nil {
-		t.Fatal("v1.1 consumer accepted unknown v1.3 capabilities schema")
-	}
-	if err := validateV11(v14Fixture); err == nil {
-		t.Fatal("v1.1 consumer accepted unknown v1.4 capabilities schema")
-	}
-	if err := validateV11(currentFixture); err == nil {
-		t.Fatal("v1.1 consumer accepted unknown v1.5 capabilities schema")
-	}
-	validateV12 := func(payload []byte) error {
-		var value identity
-		if err := json.Unmarshal(payload, &value); err != nil {
-			return err
-		}
-		if value.Schema != ReviewIntegrationCapabilitiesSchemaV12 || value.Protocol != (ReviewCapabilitiesProtocol{Major: 1, Minor: 2}) {
-			return errors.New("unknown v1.2 capabilities schema")
-		}
-		return nil
-	}
-	if err := validateV12(v12Fixture); err != nil {
-		t.Fatalf("v1.2 consumer rejected v1.2 artifact: %v", err)
-	}
-	if err := validateV12(v13Fixture); err == nil {
-		t.Fatal("v1.2 consumer accepted unknown v1.3 capabilities schema")
-	}
-	if err := validateV12(v14Fixture); err == nil {
-		t.Fatal("v1.2 consumer accepted unknown v1.4 capabilities schema")
-	}
-	if err := validateV12(currentFixture); err == nil {
-		t.Fatal("v1.2 consumer accepted unknown v1.5 capabilities schema")
-	}
-	validateV13 := func(payload []byte) error {
-		var value identity
-		if err := json.Unmarshal(payload, &value); err != nil {
-			return err
-		}
-		if value.Schema != ReviewIntegrationCapabilitiesSchemaV13 || value.Protocol != (ReviewCapabilitiesProtocol{Major: 1, Minor: 3}) {
-			return errors.New("unknown v1.3 capabilities schema")
-		}
-		return nil
-	}
-	if err := validateV13(v13Fixture); err != nil {
-		t.Fatalf("v1.3 consumer rejected v1.3 artifact: %v", err)
-	}
-	if err := validateV13(v14Fixture); err == nil {
-		t.Fatal("v1.3 consumer accepted unknown v1.4 capabilities schema")
-	}
-	if err := validateV13(currentFixture); err == nil {
-		t.Fatal("v1.3 consumer accepted unknown v1.5 capabilities schema")
-	}
-	validateV14 := func(payload []byte) error {
-		var value identity
-		if err := json.Unmarshal(payload, &value); err != nil {
-			return err
-		}
-		if value.Schema != ReviewIntegrationCapabilitiesSchemaV14 || value.Protocol != (ReviewCapabilitiesProtocol{Major: 1, Minor: 4}) {
-			return errors.New("unknown v1.4 capabilities schema")
-		}
-		return nil
-	}
-	if err := validateV14(v14Fixture); err != nil {
-		t.Fatalf("v1.4 consumer rejected v1.4 artifact: %v", err)
-	}
-	if err := validateV14(currentFixture); err == nil {
-		t.Fatal("v1.4 consumer accepted unknown v1.5 capabilities schema")
-	}
-	var current ReviewCapabilitiesResult
-	if err := json.Unmarshal(currentFixture, &current); err != nil {
-		t.Fatal(err)
-	}
-	if err := current.Validate(); err != nil {
-		t.Fatalf("v1.5 consumer rejected negotiated artifact: %v", err)
-	}
-	for name, payload := range map[string][]byte{"v1.0": legacyFixture, "v1.1": v11Fixture, "v1.2": v12Fixture, "v1.3": v13Fixture, "v1.4": v14Fixture} {
-		var previous ReviewCapabilitiesResult
-		if err := json.Unmarshal(payload, &previous); err != nil {
-			t.Fatal(err)
-		}
-		if err := previous.Validate(); err == nil {
-			t.Fatalf("v1.5 consumer accepted %s artifact without explicit negotiation", name)
-		}
 	}
 }
 
@@ -685,14 +346,13 @@ func TestReviewCapabilitiesFeatureRequirementsAreExplicit(t *testing.T) {
 	}
 	restore := stubReviewCapabilityIdentity(t, executable)
 	defer restore()
-	result, err := buildReviewCapabilities(ReviewIntegrationContractV1)
+	result, err := buildReviewCapabilities()
 	if err != nil {
 		t.Fatal(err)
 	}
 	wantMandatory := []ReviewCapabilityFeature{
 		{Name: "compact_v2_authority", Supported: true, Requires: []string{}},
 		{Name: "immutable_snapshot", Supported: true, Requires: []string{}},
-		{Name: "legacy_v1_target_scoped_read_only", Supported: true, Requires: []string{"target_scoped_status"}},
 		{Name: "repository_independent_capabilities", Supported: true, Requires: []string{}},
 		{Name: "restart_safe_projection", Supported: true, Requires: []string{"target_scoped_status"}},
 		{Name: "target_scoped_status", Supported: true, Requires: []string{"repository_independent_capabilities"}},
@@ -716,33 +376,15 @@ func TestReviewCapabilitiesFeatureRequirementsAreExplicit(t *testing.T) {
 		{Name: "start_options_preflight", Supported: true, Requires: []string{"native_next_transition", "start_agent_escalation", "start_request_context"}},
 		{Name: "start_request_context", Supported: true, Requires: []string{"compact_v2_authority"}},
 		{Name: "validating_result_reopen", Supported: true, Requires: []string{"compact_v2_authority", "provider_artifact_admission"}},
+		{Name: "provider_bound_native_git_context", Supported: true, Requires: []string{"native_frozen_candidate_context", "opaque_repository_context", "provider_artifact_admission"}},
+		{Name: "provider_submission_descriptors", Supported: true, Requires: []string{"native_next_transition", "opaque_repository_context", "provider_targeted_validation_request"}},
 	}
 	if !reflect.DeepEqual(result.Features.Mandatory, wantMandatory) || !reflect.DeepEqual(result.Features.Optional, wantOptional) {
 		t.Fatalf("feature requirements = %#v", result.Features)
 	}
-	if result.Compatibility.LegacyWindow == nil || result.Compatibility.LegacyWindow.State != "active" || !result.Compatibility.LegacyWindow.ReadOnly || !result.Compatibility.LegacyWindow.DeprecationStarted || result.Compatibility.LegacyWindow.Removal != "not-scheduled" || result.Compatibility.LegacyWindow.MinimumCompatibilityReleases != 1 {
-		t.Fatalf("legacy compatibility window = %#v", result.Compatibility.LegacyWindow)
-	}
 	result.Features.Optional = result.Features.Optional[3:4]
 	if err := result.Validate(); err == nil {
 		t.Fatal("capabilities accepted an incomplete optional feature surface")
-	}
-}
-
-func TestReviewCapabilitiesBootstrapIsOptionalForExistingV1Consumers(t *testing.T) {
-	executable := filepath.Join(t.TempDir(), "gentle-ai-fixture")
-	if err := os.WriteFile(executable, []byte(capabilityFixtureExecutable), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	restore := stubReviewCapabilityIdentity(t, executable)
-	defer restore()
-	legacy, err := buildReviewCapabilities(ReviewIntegrationContractV1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	legacy.Bootstrap = nil
-	if err := legacy.Validate(); err != nil {
-		t.Fatalf("existing v1 capability surface rejected: %v", err)
 	}
 }
 

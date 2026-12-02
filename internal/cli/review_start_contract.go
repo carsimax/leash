@@ -8,10 +8,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const ReviewIntegrationStartSchemaV1 = "gentle-ai.review-integration.start/v1"
-const ReviewIntegrationStartSchemaIDV1 = "https://gentle-ai.dev/contracts/review-integration/v1/schemas/start.schema.json"
-const ReviewIntegrationStartSchemaV2 = "gentle-ai.review-integration.start/v2"
-const ReviewIntegrationStartSchemaIDV2 = "https://gentle-ai.dev/contracts/review-integration/v1/schemas/start-v2.schema.json"
 const ReviewIntegrationStartSchemaV3 = "gentle-ai.review-integration.start/v3"
 const ReviewIntegrationStartSchemaIDV3 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/start.schema.json"
 const ReviewIntegrationStartSchemaV4 = "gentle-ai.review-integration.start/v4"
@@ -41,15 +37,11 @@ type ReviewIntegrationStartResult struct {
 	CorrectionBudget    int                                           `json:"correction_budget"`
 	RiskReasons         []reviewtransaction.RiskReason                `json:"risk_reasons"`
 	ArtifactSubjects    []reviewtransaction.ArtifactSubject           `json:"artifact_subjects"`
-	CandidateDiff       *reviewtransaction.FrozenCandidateDiff        `json:"candidate_diff,omitempty"`
 	ChangedPathManifest *[]reviewtransaction.ChangedPathManifestEntry `json:"changed_path_manifest,omitempty"`
 	RepositoryContext   *ReviewRepositoryContextReference             `json:"repository_context,omitempty"`
 	Acknowledgement     *ReviewTransitionExecution                    `json:"acknowledgement,omitempty"`
 	NextTransition      *ReviewNextTransition                         `json:"next_transition,omitempty"`
-	// Trace mirrors ReviewFacadeStartResult.Trace (#1854). It is carried
-	// only on the current (non-legacy-transport) envelope, the same gating
-	// Acknowledgement and NextTransition already use, so the frozen v1
-	// legacy-transport wire shape (start-v2.schema.json) never gains a field.
+	// Trace mirrors ReviewFacadeStartResult.Trace (#1854).
 	Trace *ReviewTraceOutcome `json:"trace,omitempty"`
 }
 
@@ -62,7 +54,7 @@ type ReviewRepositoryContextReference struct {
 	TargetIdentity string `json:"target_identity"`
 }
 
-func newReviewIntegrationStartResult(legacy ReviewFacadeStartResult, assessment reviewtransaction.RiskAssessment, targetMode reviewtransaction.TargetKind, frozenContext *reviewtransaction.FrozenCandidateContext, repositoryContext *ReviewRepositoryContextReference, nextTransition *ReviewNextTransition, contracts ...string) (ReviewIntegrationStartResult, error) {
+func newReviewIntegrationStartResult(legacy ReviewFacadeStartResult, assessment reviewtransaction.RiskAssessment, targetMode reviewtransaction.TargetKind, frozenContext *reviewtransaction.FrozenCandidateContext, repositoryContext *ReviewRepositoryContextReference, nextTransition *ReviewNextTransition) (ReviewIntegrationStartResult, error) {
 	assessment, err := reviewStartAssessmentForFrozenAuthority(legacy, assessment)
 	if err != nil {
 		return ReviewIntegrationStartResult{}, err
@@ -70,26 +62,14 @@ func newReviewIntegrationStartResult(legacy ReviewFacadeStartResult, assessment 
 	if assessment.Level != legacy.RiskLevel || assessment.ChangedLines != legacy.ChangedLines {
 		return ReviewIntegrationStartResult{}, errors.New("negotiated START risk assessment does not match frozen authority")
 	}
-	legacyTransport := len(contracts) > 0 && contracts[0] == ReviewIntegrationContractV1
-	if legacyTransport && frozenContext != nil && frozenContext.LegacyCandidateDiff == nil {
-		return ReviewIntegrationStartResult{}, errors.New("legacy negotiated START requires its published candidate transport") // refusal:by-design world-action: provider-built v1 START omitted required immutable transport and requires a code fix
-	}
-	schema, contract := ReviewIntegrationStartSchema, ReviewIntegrationContractV2
-	if legacyTransport {
-		schema, contract = ReviewIntegrationStartSchemaV2, ReviewIntegrationContractV1
-	}
 	result := ReviewIntegrationStartResult{
-		Schema: schema, Contract: contract, Operation: "review.start",
+		Schema: ReviewIntegrationStartSchema, Contract: ReviewIntegrationContractV2, Operation: "review.start",
 		Action: legacy.Action, LensesRequired: legacy.LensesRequired, LineageID: legacy.LineageID,
 		State: legacy.State, RiskLevel: legacy.RiskLevel, SelectedLenses: append([]string{}, legacy.SelectedLenses...),
 		Projection: legacy.Projection, ChangedFiles: legacy.ChangedFiles, ChangedLines: legacy.ChangedLines,
 		CorrectionBudget: legacy.CorrectionBudget, RiskReasons: append([]reviewtransaction.RiskReason{}, assessment.Reasons...),
 		ArtifactSubjects: []reviewtransaction.ArtifactSubject{}, RepositoryContext: repositoryContext,
-	}
-	if !legacyTransport {
-		result.Acknowledgement = legacy.Acknowledgement
-		result.NextTransition = nextTransition
-		result.Trace = legacy.Trace
+		Acknowledgement: legacy.Acknowledgement, NextTransition: nextTransition, Trace: legacy.Trace,
 	}
 	if targetMode == reviewtransaction.TargetBaseWorkspaceOverlay {
 		result.TargetMode = targetMode
@@ -101,12 +81,7 @@ func newReviewIntegrationStartResult(legacy ReviewFacadeStartResult, assessment 
 		if result.BaseTree != "" && (result.BaseTree != frozenContext.BaseTree || result.CandidateTree != frozenContext.CandidateTree) {
 			return ReviewIntegrationStartResult{}, errors.New("negotiated START trees do not match frozen reviewer context") // refusal:by-design world-action: this provider-built envelope is inconsistent; the exit is a code fix, not a command
 		}
-		if legacyTransport {
-			diff := *frozenContext.LegacyCandidateDiff
-			result.CandidateDiff = &diff
-		} else {
-			result.BaseTree, result.CandidateTree = frozenContext.BaseTree, frozenContext.CandidateTree
-		}
+		result.BaseTree, result.CandidateTree = frozenContext.BaseTree, frozenContext.CandidateTree
 		manifest := append([]reviewtransaction.ChangedPathManifestEntry(nil), frozenContext.ChangedPathManifest...)
 		if manifest == nil {
 			manifest = []reviewtransaction.ChangedPathManifestEntry{}
@@ -127,11 +102,7 @@ func newReviewIntegrationStartResult(legacy ReviewFacadeStartResult, assessment 
 			}
 			result.ArtifactSubjects = make([]reviewtransaction.ArtifactSubject, len(legacy.SelectedLenses))
 			for order, lens := range legacy.SelectedLenses {
-				if legacyTransport {
-					result.ArtifactSubjects[order], err = reviewtransaction.NewLegacyArtifactSubject(subjectState, repositoryContext.Revision, *frozenContext, lens, order, "")
-				} else {
-					result.ArtifactSubjects[order], err = reviewtransaction.NewArtifactSubject(subjectState, repositoryContext.Revision, *frozenContext, lens, order, "")
-				}
+				result.ArtifactSubjects[order], err = reviewtransaction.NewArtifactSubject(subjectState, repositoryContext.Revision, *frozenContext, lens, order, "")
 				if err != nil {
 					return ReviewIntegrationStartResult{}, fmt.Errorf("derive artifact subject %d: %w", order, err)
 				}
@@ -174,30 +145,19 @@ func reviewStartAssessmentForFrozenAuthority(legacy ReviewFacadeStartResult, ass
 }
 
 func (result ReviewIntegrationStartResult) Validate() error {
-	legacyTransport := result.Schema == ReviewIntegrationStartSchemaV2 && result.Contract == ReviewIntegrationContractV1
 	// Frozen start/v3 payloads (the pinned contract fixture and historical
 	// captures) remain decodable; only the live start/v4 identity carries the
 	// provider-issued status continuation.
-	nativeGitTransport := (result.Schema == ReviewIntegrationStartSchemaV4 || result.Schema == ReviewIntegrationStartSchemaV3) && result.Contract == ReviewIntegrationContractV2
-	if (!legacyTransport && !nativeGitTransport) || result.Operation != "review.start" {
+	if (result.Schema != ReviewIntegrationStartSchemaV4 && result.Schema != ReviewIntegrationStartSchemaV3) || result.Contract != ReviewIntegrationContractV2 || result.Operation != "review.start" {
 		return errors.New("invalid negotiated START identity")
 	}
 	if strings.TrimSpace(result.LineageID) == "" || result.SelectedLenses == nil || result.RiskReasons == nil || result.ArtifactSubjects == nil {
 		return errors.New("negotiated START response is incomplete")
 	}
-	switch {
-	case legacyTransport:
-		switch result.Action {
-		case "created", "resumed", "closed", "reuse-receipt", "blocked-scope-action":
-		default:
-			return fmt.Errorf("unsupported negotiated v1 START action %q", result.Action) // refusal:by-design world-action: a provider-built v1 START action outside the published enum is a contract implementation defect; only a code fix can make it representable
-		}
-	case nativeGitTransport:
-		switch result.Action {
-		case "created", "replayed", "closed":
-		default:
-			return fmt.Errorf("unsupported negotiated v2 START action %q", result.Action) // refusal:by-design world-action: a provider-built v2 START action outside the published enum is a contract implementation defect; only a code fix can make it representable
-		}
+	switch result.Action {
+	case "created", "replayed", "closed":
+	default:
+		return fmt.Errorf("unsupported negotiated v2 START action %q", result.Action) // refusal:by-design world-action: a provider-built v2 START action outside the published enum is a contract implementation defect; only a code fix can make it representable
 	}
 	if result.Projection != reviewtransaction.ProjectionWorkspace && result.Projection != reviewtransaction.ProjectionStaged {
 		return fmt.Errorf("unsupported negotiated START projection %q", result.Projection)
@@ -228,16 +188,14 @@ func (result ReviewIntegrationStartResult) Validate() error {
 		return err
 	}
 	hasTrees := result.BaseTree != "" || result.CandidateTree != ""
-	hasDiff := result.CandidateDiff != nil
 	hasManifest := result.ChangedPathManifest != nil
 	if hasTrees && (!validReviewGitTree(result.BaseTree) || !validReviewGitTree(result.CandidateTree)) {
 		return errors.New("negotiated START candidate tree context is incomplete") // refusal:by-design world-action: this provider-built envelope is inconsistent; the exit is a code fix, not a command
 	}
-	if legacyTransport && hasDiff != hasManifest || nativeGitTransport && result.TargetMode == "" && hasTrees != hasManifest ||
-		legacyTransport && result.TargetMode == "" && hasTrees || nativeGitTransport && hasDiff {
+	if result.TargetMode == "" && hasTrees != hasManifest {
 		return errors.New("negotiated START candidate context is incomplete")
 	}
-	if len(result.SelectedLenses) > 0 && ((!legacyTransport || !hasDiff) && (!nativeGitTransport || !hasTrees) || !hasManifest) {
+	if len(result.SelectedLenses) > 0 && (!hasTrees || !hasManifest) {
 		return errors.New("negotiated START selected lenses require frozen candidate context")
 	}
 	needsRepositoryContext := result.State == reviewtransaction.StateReviewing &&
@@ -264,7 +222,7 @@ func (result ReviewIntegrationStartResult) Validate() error {
 			return errors.New("negotiated START status continuation does not bind the reviewing authority") // refusal:by-design world-action: only a provider code fix can bind the continuation to its frozen authority
 		}
 	}
-	needsAcknowledgement := nativeGitTransport && result.Action == "closed" && result.State == reviewtransaction.StateApproved
+	needsAcknowledgement := result.Action == "closed" && result.State == reviewtransaction.StateApproved
 	if needsAcknowledgement != (result.Acknowledgement != nil) {
 		return errors.New("negotiated START acknowledgement does not match the approved zero-lens authority") // refusal:by-design world-action: STATUS must re-render the exact pending acknowledgement from active authority
 	}
@@ -293,12 +251,6 @@ func (result ReviewIntegrationStartResult) Validate() error {
 		}
 	}
 	if hasManifest {
-		if hasDiff {
-			diffBytes, diffErr := result.CandidateDiff.Bytes()
-			if diffErr != nil || (len(*result.ChangedPathManifest) == 0) != (len(diffBytes) == 0) {
-				return errors.New("negotiated START candidate diff does not match changed-path manifest")
-			}
-		}
 		manifest := *result.ChangedPathManifest
 		if err := reviewtransaction.ValidateChangedPathManifest(manifest); err != nil {
 			return err
@@ -313,8 +265,7 @@ func (result ReviewIntegrationStartResult) Validate() error {
 				subject.Lens != result.SelectedLenses[order] || subject.SelectedOrder != order || subject.CorrectionTargetIdentity != "" {
 				return fmt.Errorf("negotiated START artifact subject %d does not match frozen authority", order)
 			}
-			if legacyTransport && (subject.Schema != reviewtransaction.ArtifactSubjectSchemaV1 || subject.CandidateDiffSHA256 != result.CandidateDiff.SHA256) ||
-				nativeGitTransport && (subject.Schema != reviewtransaction.ArtifactSubjectSchema || subject.BaseTree != result.BaseTree || subject.CandidateTree != result.CandidateTree) {
+			if subject.Schema != reviewtransaction.ArtifactSubjectSchema || subject.BaseTree != result.BaseTree || subject.CandidateTree != result.CandidateTree {
 				return fmt.Errorf("negotiated START artifact subject %d uses the wrong context contract", order) // refusal:by-design world-action: provider-built START mixed contract identities and requires a code fix
 			}
 			manifestDigest, digestErr := reviewtransaction.ChangedPathManifestDigest(manifest)

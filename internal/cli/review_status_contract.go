@@ -12,10 +12,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const ReviewIntegrationStatusSchemaV1 = "gentle-ai.review-integration.status/v1"
-const ReviewIntegrationStatusSchemaIDV1 = "https://gentle-ai.dev/contracts/review-integration/v1/schemas/status.schema.json"
-const ReviewIntegrationStatusSchemaV2 = "gentle-ai.review-integration.status/v2"
-const ReviewIntegrationStatusSchemaIDV2 = "https://gentle-ai.dev/contracts/review-integration/v1/schemas/status-v2.schema.json"
 const ReviewIntegrationStatusSchemaV3 = "gentle-ai.review-integration.status/v3"
 const ReviewIntegrationStatusSchemaIDV3 = "https://gentle-ai.dev/contracts/review-integration/v2/schemas/status.schema.json"
 const ReviewIntegrationStatusSchemaV4 = "gentle-ai.review-integration.status/v4"
@@ -54,14 +50,7 @@ type ReviewForecast struct {
 	Steps   []ReviewForecastItem  `json:"steps"`
 }
 
-// ReviewV1ReceiptStatus is a compatibility marker, not receipt evidence.
-// Ordinary target STATUS selects no legacy receipt authority.
-type ReviewV1ReceiptStatus struct {
-	Status string `json:"status"`
-}
-
 type ReviewTargetStatusResult struct {
-	Receipt       *ReviewV1ReceiptStatus                `json:"receipt,omitempty"`
 	Schema        string                                `json:"schema"`
 	Contract      string                                `json:"contract"`
 	Operation     string                                `json:"operation"`
@@ -238,9 +227,6 @@ func newReviewTargetStatusResultForContract(native reviewtransaction.TargetStatu
 	switch native.Action {
 	}
 	schema := ReviewIntegrationStatusSchema
-	if contract == ReviewIntegrationContractV1 {
-		schema = ReviewIntegrationStatusSchemaV2
-	}
 	result := ReviewTargetStatusResult{
 		Schema: schema, Contract: contract, Operation: "review.status",
 		Applicability: native.Applicability, Action: native.Action, ActionDisposition: native.ActionDisposition,
@@ -257,11 +243,6 @@ func newReviewTargetStatusResultForContract(native reviewtransaction.TargetStatu
 			IntendedUntrackedProof:  native.Projection.IntendedUntrackedProof,
 			InitialSnapshotIdentity: native.Projection.InitialSnapshotIdentity, CurrentSnapshotIdentity: native.Projection.CurrentSnapshotIdentity,
 		},
-	}
-	if contract == ReviewIntegrationContractV1 {
-		// The native loader selects compact authority only; its lifecycle
-		// does not publish deciding receipts. Never infer presence/identity.
-		result.Receipt = &ReviewV1ReceiptStatus{Status: "not_applicable"}
 	}
 	if native.AuthorityVersion == reviewtransaction.AuthorityVersionCompact &&
 		native.AuthorityTargetIdentity != "" && native.AuthorityTargetIdentity != native.TargetIdentity {
@@ -352,9 +333,8 @@ func (result ReviewTargetStatusResult) Validate() error {
 }
 
 func (result ReviewTargetStatusResult) validateWithCompactAuthority(authority *reviewStatusCompactAuthority) error {
-	legacyTransport := result.Schema == ReviewIntegrationStatusSchemaV2 && result.Contract == ReviewIntegrationContractV1
 	nativeGitTransport := (result.Schema == ReviewIntegrationStatusSchemaV3 || result.Schema == ReviewIntegrationStatusSchemaV4 || result.Schema == ReviewIntegrationStatusSchemaV5 || result.Schema == ReviewIntegrationStatusSchemaV6 || result.Schema == ReviewIntegrationStatusSchemaV7 || result.Schema == ReviewIntegrationStatusSchemaV8 || result.Schema == ReviewIntegrationStatusSchemaV9) && result.Contract == ReviewIntegrationContractV2
-	if (!legacyTransport && !nativeGitTransport) || result.Operation != "review.status" {
+	if !nativeGitTransport || result.Operation != "review.status" {
 		return errors.New("invalid negotiated review status identity")
 	}
 	if !validReviewCapabilitySHA256(result.TargetIdentity) || result.Candidates == nil {
@@ -427,9 +407,6 @@ func (result ReviewTargetStatusResult) validateWithCompactAuthority(authority *r
 		}
 	}
 	if result.Forecast != nil {
-		if result.Contract != ReviewIntegrationContractV2 {
-			return errors.New("forecast requires the v2 review integration contract") // refusal:by-design world-action: frozen v1 status cannot accept additive routing data
-		}
 		if result.NextTransition == nil {
 			return errors.New("forecast without next_transition is invalid") // refusal:by-design world-action: status forecast requires next_transition
 		}
@@ -564,14 +541,6 @@ func (result ReviewTargetStatusResult) validateWithCompactAuthority(authority *r
 func (result ReviewTargetStatusResult) validateSubmissionDescriptors() error {
 	transition := result.NextTransition
 	if transition == nil || transition.Collect == nil {
-		return nil
-	}
-	for _, input := range transition.Collect.Inputs {
-		if input.Submission != nil && result.Contract != ReviewIntegrationContractV2 {
-			return errors.New("legacy negotiated status contains a submission descriptor") // refusal:by-design world-action: only a provider code fix can remove a descriptor from a legacy response
-		}
-	}
-	if result.Contract != ReviewIntegrationContractV2 {
 		return nil
 	}
 	if result.Schema == ReviewIntegrationStatusSchemaV3 {
@@ -807,14 +776,12 @@ func (result ReviewTargetStatusResult) validateNextTransitionTargets() error {
 		// issue #3922 / #4199 / gentle-pi#543: the native-git (v2) transport no
 		// longer inlines the manifest on this per-lens input -- it is already
 		// committed to by artifact_subject.changed_path_manifest_sha256 -- so a
-		// nil manifest here is valid for v2. The legacy (v1) transport still
-		// requires it below. When a manifest is present anyway, its paths must
+		// nil manifest here is valid. When a manifest is present anyway, its paths must
 		// still match the frozen projection.
 		if input.ChangedPathManifest != nil && !reflect.DeepEqual(manifestPathsForStatus(*input.ChangedPathManifest), result.Projection.Paths) {
 			return errors.New("negotiated status capture target differs from the frozen target identity")
 		}
-		if result.Contract == ReviewIntegrationContractV1 && (input.CandidateDiff == nil || input.BaseTree != "" || input.CandidateTree != "" || input.ChangedPathManifest == nil) ||
-			result.Contract == ReviewIntegrationContractV2 && (input.CandidateDiff != nil || input.BaseTree != result.Projection.BaseTree || input.CandidateTree != result.Projection.InitialReviewTree) {
+		if input.BaseTree != result.Projection.BaseTree || input.CandidateTree != result.Projection.InitialReviewTree {
 			return errors.New("negotiated status capture transport differs from its contract") // refusal:by-design world-action: provider-built STATUS mixed negotiated transports and requires a code fix
 		}
 	}
@@ -1119,12 +1086,8 @@ func (transition ReviewNextTransition) Validate() error {
 			}
 			if input.CaptureOperation == "review.capture-result" {
 				order, orderErr := strconv.Atoi(arguments["order"])
-				legacyTransport := input.ArtifactSubject != nil && input.ArtifactSubject.Schema == reviewtransaction.ArtifactSubjectSchemaV1
 				nativeGitTransport := input.ArtifactSubject != nil && input.ArtifactSubject.Schema == reviewtransaction.ArtifactSubjectSchema
-				argumentCount := 6
-				if nativeGitTransport {
-					argumentCount = 7
-				}
+				argumentCount := 7
 				providerRuntime := model.AgentID(arguments["agent"])
 				providerCapture := providerRuntime != "" && reviewProviderCaptureRuntime(providerRuntime)
 				if providerCapture {
@@ -1139,26 +1102,20 @@ func (transition ReviewNextTransition) Validate() error {
 					// issue #3922 / #4199 / gentle-pi#543: the native-git (v2)
 					// transport no longer requires an inlined manifest on this
 					// per-lens input -- artifact_subject.changed_path_manifest_sha256
-					// already commits to it. The legacy (v1) transport still
-					// requires the manifest, since its capture input carries no
-					// resolvable git tree to re-derive it from.
-					input.ArtifactSubject == nil || legacyTransport && input.ChangedPathManifest == nil ||
-					nativeGitTransport && arguments["subject-hash"] != input.ArtifactSubject.SubjectHash ||
+					// already commits to it.
+					!nativeGitTransport || arguments["subject-hash"] != input.ArtifactSubject.SubjectHash ||
 					providerRuntime != "" && !providerCapture ||
-					legacyTransport && input.CandidateDiff == nil || nativeGitTransport && (!validReviewGitTree(input.BaseTree) || !validReviewGitTree(input.CandidateTree)) ||
-					(!legacyTransport && !nativeGitTransport) {
+					!validReviewGitTree(input.BaseTree) || !validReviewGitTree(input.CandidateTree) {
 					return errors.New("review capture transition lacks an exact repository and authority binding")
 				}
 				subject := input.ArtifactSubject
 				if reviewtransaction.ValidateArtifactSubject(*subject) != nil ||
 					subject.LineageID != arguments["lineage"] || subject.AuthorityRevision != arguments["expected-revision"] ||
 					subject.TargetIdentity != arguments["target"] || subject.Lens != arguments["lens"] || subject.SelectedOrder != order ||
-					legacyTransport && subject.CandidateDiffSHA256 != input.CandidateDiff.SHA256 ||
-					nativeGitTransport && (subject.BaseTree != input.BaseTree || subject.CandidateTree != input.CandidateTree) {
+					subject.BaseTree != input.BaseTree || subject.CandidateTree != input.CandidateTree {
 					return errors.New("review capture transition frozen subject or candidate context is invalid")
 				}
-				// When a manifest is present -- always for the legacy transport,
-				// optionally for the native-git transport -- its digest must
+				// When a manifest is present, its digest must
 				// still match the subject's committed identity. When absent (the
 				// now-common native-git case), the subject hash alone remains
 				// the binding; this struct-level validator has no repository
@@ -1169,14 +1126,7 @@ func (transition ReviewNextTransition) Validate() error {
 						return errors.New("review capture transition frozen subject or candidate context is invalid")
 					}
 				}
-				if legacyTransport {
-					if _, diffErr := input.CandidateDiff.Bytes(); diffErr != nil || input.BaseTree != "" || input.CandidateTree != "" {
-						return errors.New("review capture transition legacy candidate diff is invalid") // refusal:by-design world-action: provider-built v1 transition contains invalid immutable transport and requires a code fix
-					}
-				} else if input.CandidateDiff != nil {
-					return errors.New("review capture transition native Git context contains a legacy candidate diff") // refusal:by-design world-action: provider-built v2 transition leaked legacy transport and requires a code fix
-				}
-			} else if input.ArtifactSubject != nil || input.CandidateDiff != nil || input.BaseTree != "" || input.CandidateTree != "" || input.ChangedPathManifest != nil {
+			} else if input.ArtifactSubject != nil || input.BaseTree != "" || input.CandidateTree != "" || input.ChangedPathManifest != nil {
 				return errors.New("non-reviewer collection transition contains frozen reviewer context")
 			}
 			if input.CaptureOperation == reviewCaptureRefuterCaptureOperation || input.CaptureOperation == reviewCaptureValidationCaptureOperation {

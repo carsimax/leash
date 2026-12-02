@@ -100,7 +100,6 @@ type ReviewTransitionInput struct {
 	Arguments           []ReviewTransitionArgument                    `json:"arguments"`
 	Submission          *ReviewTransitionSubmission                   `json:"submission,omitempty"`
 	ArtifactSubject     *reviewtransaction.ArtifactSubject            `json:"artifact_subject,omitempty"`
-	CandidateDiff       *reviewtransaction.FrozenCandidateDiff        `json:"candidate_diff,omitempty"`
 	BaseTree            string                                        `json:"base_tree,omitempty"`
 	CandidateTree       string                                        `json:"candidate_tree,omitempty"`
 	ChangedPathManifest *[]reviewtransaction.ChangedPathManifestEntry `json:"changed_path_manifest,omitempty"`
@@ -187,12 +186,6 @@ type ReviewTransitionArtifact struct {
 
 func newReviewNextTransition(status ReviewTargetStatusResult, selectedLenses []string, artifacts []ReviewTransitionArtifact, artifactErr error, input reviewNextTransitionInput) ReviewNextTransition {
 	transition := resolveReviewNextTransition(status, selectedLenses, artifacts, artifactErr, input)
-	// The frozen v1 STATUS shape has no correction-release continuation.
-	// Preserve its stop without widening that published schema.
-	if input.Contract == "gentle-ai.review-integration/v1" &&
-		(transition.ReasonCode == "correction_request_unavailable" || transition.ReasonCode == reviewCorrectionContextBudgetCode) {
-		transition.Continuation = nil
-	}
 	// Gate only active capture offers; recovery, acknowledgement, and existing
 	// stops retain their routing. Freshness never changes the bound authority.
 	if status.Applicability == reviewtransaction.TargetApplicabilityCurrent && status.Authority != nil && transition.Collect != nil {
@@ -663,30 +656,15 @@ func reviewCaptureInput(binding ReviewTransitionBinding, lens string, order int,
 	if context != nil && order >= 0 && order < len(context.ArtifactSubjects) {
 		subject := context.ArtifactSubjects[order]
 		input.ArtifactSubject = &subject
-		if context.FrozenContext.LegacyCandidateDiff != nil {
-			// The legacy (v1) transport still inlines the manifest: its capture
-			// input carries a candidate diff instead of base/candidate trees, and
-			// nothing downstream re-derives the changed paths from a resolvable
-			// git tree the way the native-git transport can, so the manifest
-			// itself remains the only carrier of that identity for this input.
-			manifest := append([]reviewtransaction.ChangedPathManifestEntry(nil), context.FrozenContext.ChangedPathManifest...)
-			if manifest == nil {
-				manifest = []reviewtransaction.ChangedPathManifestEntry{}
-			}
-			input.ChangedPathManifest = &manifest
-			diff := *context.FrozenContext.LegacyCandidateDiff
-			input.CandidateDiff = &diff
-		} else {
-			// issue #3922 / #4199 / gentle-pi#543: the native-git transport
-			// already commits to the manifest through
-			// artifact_subject.changed_path_manifest_sha256, so this per-lens
-			// collect input stops inlining a full copy of it -- a 200-file
-			// candidate used to repeat that ~46 KB manifest once per selected
-			// lens. The manifest itself stays on the START envelope (once per
-			// lineage) unchanged.
-			input.Arguments = append(input.Arguments, ReviewTransitionArgument{Name: "subject-hash", Value: subject.SubjectHash})
-			input.BaseTree, input.CandidateTree = context.FrozenContext.BaseTree, context.FrozenContext.CandidateTree
-		}
+		// issue #3922 / #4199 / gentle-pi#543: the native-git transport
+		// already commits to the manifest through
+		// artifact_subject.changed_path_manifest_sha256, so this per-lens
+		// collect input stops inlining a full copy of it -- a 200-file
+		// candidate used to repeat that ~46 KB manifest once per selected
+		// lens. The manifest itself stays on the START envelope (once per
+		// lineage) unchanged.
+		input.Arguments = append(input.Arguments, ReviewTransitionArgument{Name: "subject-hash", Value: subject.SubjectHash})
+		input.BaseTree, input.CandidateTree = context.FrozenContext.BaseTree, context.FrozenContext.CandidateTree
 	}
 	if len(runtime) > 0 {
 		switch {
@@ -966,13 +944,7 @@ func reviewDispositionTransition(status ReviewTargetStatusResult, input reviewNe
 func newReviewCaptureContext(state reviewtransaction.CompactState, revision string, frozen reviewtransaction.FrozenCandidateContext) (*reviewCaptureContext, error) {
 	subjects := make([]reviewtransaction.ArtifactSubject, len(state.SelectedLenses))
 	for order, lens := range state.SelectedLenses {
-		var subject reviewtransaction.ArtifactSubject
-		var err error
-		if frozen.LegacyCandidateDiff != nil {
-			subject, err = reviewtransaction.NewLegacyArtifactSubject(state, revision, frozen, lens, order, "")
-		} else {
-			subject, err = reviewtransaction.NewArtifactSubject(state, revision, frozen, lens, order, "")
-		}
+		subject, err := reviewtransaction.NewArtifactSubject(state, revision, frozen, lens, order, "")
 		if err != nil {
 			return nil, fmt.Errorf("derive restart artifact subject %d: %w", order, err)
 		}
