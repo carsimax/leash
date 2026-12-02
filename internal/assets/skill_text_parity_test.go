@@ -46,3 +46,48 @@ func TestRDDDefectWorkflowDescriptionIsNarrow(t *testing.T) {
 		}
 	}
 }
+
+// chained-pr offers the oversized delivery menu, treats size:exception as
+// target-repo policy, and verifies the default branch instead of assuming main.
+func TestChainedPRDeliveryMenuAndDefaultBranch(t *testing.T) {
+	skill := MustRead("skills/chained-pr/SKILL.md")
+	details := MustRead("skills/chained-pr/references/chaining-details.md")
+	for _, want := range []string{
+		"## Oversized Delivery Menu",
+		"`delivery_strategy=single-pr`",
+		"`chain_strategy=feature-branch-chain`",
+		"`chain_strategy=stacked-to-main`",
+		"verify the target repository's default branch",
+		"not a universal label requirement",
+		"A selected single PR may contain multiple coherent work-unit commits.",
+	} {
+		if !strings.Contains(skill, want) {
+			t.Errorf("chained-pr skill missing %q", want)
+		}
+	}
+	for _, want := range []string{"<default branch>", "One single PR"} {
+		if !strings.Contains(details, want) {
+			t.Errorf("chained-pr chaining-details missing %q", want)
+		}
+	}
+	if strings.Contains(skill, "Split PRs over **400 changed lines** unless") {
+		t.Error("chained-pr still treats size:exception as a universal gate")
+	}
+}
+
+// work-unit-commits names the four delivery strategies and the workload guard.
+func TestWorkUnitCommitsDeliveryAndBudget(t *testing.T) {
+	skill := MustRead("skills/work-unit-commits/SKILL.md")
+	for _, want := range []string{
+		"## Delivery And Budget",
+		"Delivery workload guard",
+		"`ask-on-risk`",
+		"`auto-chain`",
+		"`single-pr`",
+		"`exception-ok`",
+	} {
+		if !strings.Contains(skill, want) {
+			t.Errorf("work-unit-commits skill missing %q", want)
+		}
+	}
+}
