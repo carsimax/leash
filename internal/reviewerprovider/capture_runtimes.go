@@ -22,11 +22,6 @@ const ApprovedRuntimeContextBudget = 200 << 10
 // validation paths (negotiated START's immutable-transport admission, adapter
 // resolution), which this function does not replace.
 func RuntimeContextBudget(agent model.AgentID) int {
-	if RegisteredRuntime(agent) {
-		return ApprovedRuntimeContextBudget
-	}
-	// Fail closed: an unknown runtime identity earns the same conservative
-	// cap, never a larger one.
 	return ApprovedRuntimeContextBudget
 }
 

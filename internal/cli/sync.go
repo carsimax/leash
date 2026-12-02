@@ -470,15 +470,6 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 	// implementation route (issue #1794). It runs after the components so their
 	// managed assets are in place before guidance is merged.
 	for _, agent := range r.agentIDs {
-		if r.scope == ScopeWorkspace && skipWorkspaceRoutingGuidance(agent) {
-			// The routing guidance step couples prompt guidance with
-			// home-level state mutation for these agents (global orchestrator
-			// settings, hook installation). A workspace
-			// sync must never mutate the home root, so the operation is
-			// skipped, not leaked.
-			r.skippedActions = append(r.skippedActions, fmt.Sprintf("workspace scope skipped routing guidance for %s: managed only in the global scope", agent))
-			continue
-		}
 		apply = append(apply, agentRoutingGuidanceStep{
 			claudeModels: r.selection.ClaudeModelAssignments,
 			claudePhases: r.selection.ClaudePhaseAssignments,
@@ -573,24 +564,11 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 	// routing step mutates home-level state are skipped under ScopeWorkspace,
 	// exactly like the guidance step skips them.
 	for _, adapter := range adapters {
-		if workspace && skipWorkspaceRoutingGuidance(adapter.Agent()) {
-			continue
-		}
 		if path := agentguidance.StrictTDDPath(routingGuidanceDir(homeDir, workspaceDir, scope, adapter), adapter.Agent()); path != "" {
 			paths[path] = struct{}{}
 		}
 	}
-	guidanceAdapters := adapters
-	if workspace {
-		guidanceAdapters = nil
-		for _, adapter := range adapters {
-			if skipWorkspaceRoutingGuidance(adapter.Agent()) {
-				continue
-			}
-			guidanceAdapters = append(guidanceAdapters, adapter)
-		}
-	}
-	for _, path := range routingGuidancePaths(homeDir, workspaceDir, scope, guidanceAdapters) {
+	for _, path := range routingGuidancePaths(homeDir, workspaceDir, scope, adapters) {
 		paths[path] = struct{}{}
 	}
 	for _, path := range retiredSDDAssetBackupPaths(homeDir, workspaceDir, scope, selection.Agents) {
@@ -599,7 +577,7 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 	for _, path := range retiredSDDAgentBackupPaths(homeDir, scope, adapters) {
 		paths[path] = struct{}{}
 	}
-	for _, adapter := range guidanceAdapters {
+	for _, adapter := range adapters {
 		// The routing step installs the retained review and
 		// skill-registry hooks into the home Claude settings, whatever
 		// optional components were selected. A workspace sync installs none.
@@ -742,11 +720,6 @@ func workspaceAdapterManagedGlobally(component model.ComponentID, agent model.Ag
 // instead of leaking (issue #1074).
 func workspaceRoutingGuidanceGlobalOnly(agent model.AgentID) bool {
 	return agent == model.AgentClaudeCode
-}
-
-// Workspace sync refreshes Claude's project prompt without reinstalling hooks.
-func skipWorkspaceRoutingGuidance(agent model.AgentID) bool {
-	return agent != model.AgentClaudeCode && workspaceRoutingGuidanceGlobalOnly(agent)
 }
 
 // workspaceScopedAdapters drops the adapters whose sync writes for the

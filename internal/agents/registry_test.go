@@ -72,9 +72,9 @@ func TestRegistryRejectsDuplicateAgent(t *testing.T) {
 }
 
 func TestFactoryReturnsMVPAdapters(t *testing.T) {
-	registry, err := NewMVPRegistry()
+	registry, err := NewDefaultRegistry()
 	if err != nil {
-		t.Fatalf("NewMVPRegistry() returned error: %v", err)
+		t.Fatalf("NewDefaultRegistry() returned error: %v", err)
 	}
 
 	if _, ok := registry.Get(model.AgentClaudeCode); !ok {

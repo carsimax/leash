@@ -38,19 +38,3 @@ func NewDefaultRegistry() (*Registry, error) {
 
 	return registry, nil
 }
-
-// NewMVPRegistry creates a registry with only the MVP agents (Claude Code).
-// Kept for backward compatibility.
-func NewMVPRegistry() (*Registry, error) {
-	claudeAdapter, err := NewAdapter(model.AgentClaudeCode)
-	if err != nil {
-		return nil, fmt.Errorf("create claude adapter: %w", err)
-	}
-
-	registry, err := NewRegistry(claudeAdapter)
-	if err != nil {
-		return nil, fmt.Errorf("create registry: %w", err)
-	}
-
-	return registry, nil
-}

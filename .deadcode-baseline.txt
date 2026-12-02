@@ -1,10 +1,6 @@
-internal/agentbuilder/engine.go	MockEngine.Agent
-internal/agentbuilder/engine.go	MockEngine.Available
-internal/agentbuilder/engine.go	MockEngine.Generate
 internal/agents/discovery.go	ConfigRootsForBackup
 internal/agents/errors.go	CapabilityNotSupportedError.Error
 internal/agents/errors.go	CapabilityNotSupportedError.Is
-internal/agents/factory.go	NewMVPRegistry
 internal/agents/registry.go	Registry.CapabilityManifest
 internal/cli/restore.go	RunRestoreWithFn
 internal/cli/restore.go	RunRestoreWithFnAndInput
@@ -194,11 +190,4 @@ internal/tui/screens/upgrade.go	RenderUpgrade
 internal/tui/screens/upgrade_sync.go	RenderUpgradeSync
 internal/tui/screens/welcome.go	RenderWelcome
 internal/tui/screens/welcome.go	RenderWelcomeWithWidth
-internal/tui/styles/rose.go	RenderRoseFrame
-internal/tui/styles/rose.go	RoseFrameCount
-internal/tui/styles/rose.go	RoseFrameDelay
-internal/tui/styles/rose.go	RoseSize
-internal/tui/styles/rose.go	loadRose
-internal/tui/styles/rose.go	parseRose
-internal/tui/styles/rose.go	renderRoseLine
 internal/update/upgrade/executor.go	enumerateFilesInDir
