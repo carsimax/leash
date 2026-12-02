@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/screens"
 )
 
@@ -108,10 +107,8 @@ func TestWelcomeHasNoLogoAndTitleIsVersionOnly(t *testing.T) {
 	}
 }
 
-func TestPersonaPresetCommunityScreensHaveNoBrandProse(t *testing.T) {
+func TestCommunityScreenHasNoBrandProse(t *testing.T) {
 	outs := []string{
-		screens.RenderPersona(model.PersonaGentleman, 0),
-		screens.RenderPreset(model.PresetFullGentleman, 0),
 		screens.RenderCommunityTools(nil, 0, nil, false, nil),
 	}
 	for _, out := range outs {

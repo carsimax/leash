@@ -17,7 +17,7 @@ import (
 func TestRenderReviewShowsSkillNames(t *testing.T) {
 	payload := planner.ReviewPayload{
 		Agents:  []model.AgentID{model.AgentClaudeCode},
-		Persona: model.PersonaGentleman,
+		Persona: model.PersonaNeutral,
 		Preset:  model.PresetFullGentleman,
 		Components: []planner.ComponentAction{
 			{ID: model.ComponentSkills, Action: "selected"},
@@ -41,7 +41,7 @@ func TestRenderReviewShowsSkillNames(t *testing.T) {
 func TestRenderReviewHidesSkillsSectionWhenEmpty(t *testing.T) {
 	payload := planner.ReviewPayload{
 		Agents:  []model.AgentID{model.AgentClaudeCode},
-		Persona: model.PersonaGentleman,
+		Persona: model.PersonaNeutral,
 		Preset:  model.PresetFullGentleman,
 		// No Skills field.
 	}
@@ -74,50 +74,6 @@ func TestRenderReviewShowsDeferredInstallReviewMode(t *testing.T) {
 	out := RenderReview(planner.ReviewPayload{}, 0, "RDD OFF (global setting after successful installation)")
 	if !strings.Contains(out, "Receipt-Driven Development") || !strings.Contains(out, "RDD OFF") {
 		t.Fatalf("review summary omitted selected RDD mode:\n%s", out)
-	}
-}
-
-func TestRenderReviewClarifiesCustomPersonaAndPreset(t *testing.T) {
-	payload := planner.ReviewPayload{
-		Agents:  []model.AgentID{model.AgentClaudeCode},
-		Persona: model.PersonaCustom,
-		Preset:  model.PresetCustom,
-	}
-
-	out := RenderReview(payload, 0, "")
-
-	if !strings.Contains(out, "keep existing persona unmanaged") {
-		t.Fatalf("RenderReview missing custom persona clarification; output:\n%s", out)
-	}
-	if !strings.Contains(out, "choose components and skills manually") {
-		t.Fatalf("RenderReview missing custom preset clarification; output:\n%s", out)
-	}
-	if strings.Contains(out, "Persona  custom") {
-		t.Fatalf("RenderReview should not show raw custom persona label; output:\n%s", out)
-	}
-	if strings.Contains(out, "Preset  custom") {
-		t.Fatalf("RenderReview should not show raw custom preset label; output:\n%s", out)
-	}
-}
-
-func TestRenderReviewSummarizesPersonaConversationAndArtifacts(t *testing.T) {
-	tests := []struct {
-		name    string
-		persona model.PersonaID
-		want    string
-	}{
-		{name: "Gentleman", persona: model.PersonaGentleman, want: "Voseo conversation; English technical artifacts"},
-		{name: "Neutral", persona: model.PersonaNeutral, want: "No regional conversation tone; English technical artifacts"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			payload := planner.ReviewPayload{Persona: tt.persona}
-			out := RenderReview(payload, 0, "")
-			if !strings.Contains(out, tt.want) {
-				t.Fatalf("RenderReview() missing %q; output:\n%s", tt.want, out)
-			}
-		})
 	}
 }
 

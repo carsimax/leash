@@ -7,15 +7,11 @@ type Route struct {
 
 var linearRoutes = map[Screen]Route{
 	ScreenWelcome:                 {Forward: ScreenDetection},
-	ScreenDetection:               {Forward: ScreenAgents, Backward: ScreenWelcome},
-	ScreenAgents:                  {Forward: ScreenPersona, Backward: ScreenDetection},
-	ScreenPersona:                 {Forward: ScreenPreset, Backward: ScreenAgents},
-	ScreenPreset:                  {Forward: ScreenDependencyTree, Backward: ScreenPersona},
-	ScreenClaudeModelPicker:       {Forward: ScreenDependencyTree, Backward: ScreenPreset},
+	ScreenDetection:               {Forward: ScreenDependencyTree, Backward: ScreenWelcome},
+	ScreenClaudeModelPicker:       {Forward: ScreenDependencyTree, Backward: ScreenDetection},
 	ScreenCommunityToolInstalling: {Forward: ScreenCommunityToolResult},
 	ScreenCommunityToolResult:     {Backward: ScreenWelcome},
-	ScreenDependencyTree:          {Forward: ScreenReview, Backward: ScreenPreset},
-	ScreenSkillPicker:             {Forward: ScreenInstallReviewMode, Backward: ScreenDependencyTree},
+	ScreenDependencyTree:          {Forward: ScreenReview, Backward: ScreenDetection},
 	ScreenInstallReviewMode:       {Forward: ScreenReview, Backward: ScreenDependencyTree},
 	ScreenReview:                  {Forward: ScreenInstalling, Backward: ScreenInstallReviewMode},
 	ScreenInstalling:              {Forward: ScreenComplete, Backward: ScreenReview},

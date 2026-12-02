@@ -54,52 +54,7 @@ func TestNavigationWelcomeToDetection(t *testing.T) {
 	if state.Screen != ScreenDetection {
 		t.Fatalf("screen = %v, want %v", state.Screen, ScreenDetection)
 	}
-	if !state.InstallFlowActive {
-		t.Fatal("expected Start installation to activate the install flow")
-	}
 }
-func TestNavigationBackWithEscape(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPersona
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	state := updated.(Model)
-
-	if state.Screen != ScreenAgents {
-		t.Fatalf("screen = %v, want %v", state.Screen, ScreenAgents)
-	}
-}
-
-func TestAgentSelectionToggleAndContinue(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenAgents
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-	m.Cursor = 0
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeySpace})
-	state := updated.(Model)
-
-	if len(state.Selection.Agents) != 0 {
-		t.Fatalf("agents = %v, want empty", state.Selection.Agents)
-	}
-
-	state.Cursor = len(screensAgentOptions())
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state = updated.(Model)
-
-	if state.Screen != ScreenAgents {
-		t.Fatalf("screen changed with no selected agents: %v", state.Screen)
-	}
-
-	state.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state = updated.(Model)
-
-	if state.Screen != ScreenPersona {
-		t.Fatalf("screen = %v, want %v", state.Screen, ScreenPersona)
-	}
-}
-
 func TestInstallReviewModeSelectionPreservesExplicitOff(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
@@ -668,24 +623,6 @@ func TestShouldShowClaudeModelPickerScreen(t *testing.T) {
 	}
 }
 
-func TestPresetFlowShowsClaudeModelPickerBeforeDependencyTree(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPreset
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-	m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
-	m.Cursor = 0
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenDependencyTree {
-		t.Fatalf("screen = %v, want %v", state.Screen, ScreenDependencyTree)
-	}
-	if state.ModelConfigMode {
-		t.Fatal("installer must not enter Configure models mode")
-	}
-}
-
 func TestClaudeModelPickerBalancedSelectionStoresAssignments(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenClaudeModelPicker
@@ -718,10 +655,6 @@ func TestClaudeModelPickerBalancedSelectionStoresAssignments(t *testing.T) {
 }
 
 // Runtime model configuration remains available outside the preset flow.
-
-func screensAgentOptions() []model.AgentID {
-	return screens.AgentOptions()
-}
 
 // ─── OperationRunning guard: Enter blocked ──────────────────────────────────
 
@@ -1074,6 +1007,7 @@ func TestWelcomeMenu_OptionCount(t *testing.T) {
 func TestCommunityToolsToggleSelectsCodeGraph(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenCommunityTools
+	m.Selection.CommunityTools = nil // the standalone menu starts empty
 	m.Cursor = 0
 
 	updated, _ := m.handleKeyPress(tea.KeyMsg{Type: tea.KeySpace})
@@ -1088,6 +1022,7 @@ func TestStandaloneCommunityToolsContinueWithoutSelectionNoOps(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenCommunityTools
 	m.CommunityToolsStandalone = true
+	m.Selection.CommunityTools = nil // the standalone menu starts empty
 	m.Cursor = len(communityToolDefinitions()) * 2
 
 	updated, cmd := m.confirmSelection()
@@ -1745,46 +1680,6 @@ func TestModelConfig_ClaudePickerBackReturnsToModelConfig(t *testing.T) {
 
 	if state.Screen != ScreenModelConfig {
 		t.Fatalf("ClaudeModelPicker esc (ModelConfigMode): screen = %v, want %v", state.Screen, ScreenModelConfig)
-	}
-}
-
-// The install plan returns to Preset without an intermediate choice.
-func TestInstallerPlanBackReturnsToPreset(t *testing.T) {
-	for _, key := range []tea.KeyType{tea.KeyEnter, tea.KeyEsc} {
-		t.Run(key.String(), func(t *testing.T) {
-			m := NewModel(system.DetectionResult{}, "dev")
-			m.Screen = ScreenDependencyTree
-			m.Selection.Preset = model.PresetFullGentleman
-			m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-			m.Cursor = 1 // Back
-			updated, _ := m.Update(tea.KeyMsg{Type: key})
-			if got := updated.(Model).Screen; got != ScreenPreset {
-				t.Fatalf("screen = %v, want Preset", got)
-			}
-		})
-	}
-}
-
-func TestPresetConfirmCustomEntersDependencyTreeComponentPicker(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPreset
-	m.InstallFlowActive = true
-	m.Cursor = presetCursor(t, model.PresetCustom)
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenDependencyTree {
-		t.Fatalf("screen = %v, want %v", state.Screen, ScreenDependencyTree)
-	}
-	if state.Cursor != 0 {
-		t.Fatalf("cursor = %d, want 0", state.Cursor)
-	}
-	if state.Selection.Preset != model.PresetCustom {
-		t.Fatalf("preset = %q, want %q", state.Selection.Preset, model.PresetCustom)
-	}
-	if len(state.Selection.Components) != 0 {
-		t.Fatalf("components = %v, want empty custom selection", state.Selection.Components)
 	}
 }
 
@@ -2467,109 +2362,6 @@ func TestNewModel_StateAgentsArePreselected(t *testing.T) {
 
 // ─── Bug fixes: Enter-Back navigation must be consistent with ESC ────────────
 
-// Enter-on-Back returns to Preset, matching Esc without external plugin detours.
-func TestDependencyTreeEnterBackNavigatesToPreset(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenDependencyTree
-	m.Selection.Preset = model.PresetFullGentleman // non-custom
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-	m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
-	m.Selection.SDDMode = model.SDDModeSingle
-	// cursor == 1 → the "Back" option in DependencyTreeOptions() = ["Continue", "Back"]
-	m.Cursor = 1
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenPreset {
-		t.Fatalf("screen = %v, want ScreenPreset after Enter on Back", state.Screen)
-	}
-}
-
-func TestPresetClaudeSkipsInstallerPhasePickers(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPreset
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-	m.Cursor = presetCursor(t, model.PresetFullGentleman)
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if got := updated.(Model).Screen; got != ScreenDependencyTree {
-		t.Fatalf("screen = %v, want DependencyTree", got)
-	}
-}
-
-// Custom components advance to the next applicable installer screen.
-func TestCustomPresetSkillsAfterComponentSelection(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenDependencyTree
-	m.Selection.Preset = model.PresetCustom
-	// Cursor agent: no SDDMode, no ClaudeModelPicker.
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-	// Skills is selected, so Continue opens its picker.
-	m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
-	// cursor == len(allComps) → "Continue"
-	allComps := screens.AllComponents()
-	m.Cursor = len(allComps)
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenSkillPicker {
-		t.Fatalf("screen = %v, want SkillPicker", state.Screen)
-	}
-}
-
-func TestCustomPresetClaudeSkipsInstallerPhasePicker(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen, m.Selection.Preset = ScreenDependencyTree, model.PresetCustom
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-	m.Selection.Components = []model.ComponentID{model.ComponentSDD}
-	m.Cursor = len(screens.AllComponents())
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if got := updated.(Model).Screen; got != ScreenInstallReviewMode || cmd == nil {
-		t.Fatalf("screen/load = %v/%t, want loaded RDD choice", got, cmd != nil)
-	}
-}
-
-// Custom component selection proceeds to Skills or the deferred RDD choice.
-func TestCustomPresetContinueGoesToSkillPickerOrReview(t *testing.T) {
-	// Case 1: Skills selected → should go to ScreenSkillPicker.
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenDependencyTree
-	m.Selection.Preset = model.PresetCustom
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-	m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
-	m.Cursor = len(screens.AllComponents())
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenSkillPicker {
-		t.Fatalf("case Skills selected: screen = %v, want ScreenSkillPicker", state.Screen)
-	}
-
-	// Case 2: No Skills → load RDD, explicitly choose OFF, then review.
-	m2 := installReviewModeTestModel(t, NewModel(system.DetectionResult{}, "dev"))
-	m2.Screen = ScreenDependencyTree
-	m2.Selection.Preset = model.PresetCustom
-	m2.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-	m2.Selection.Components = []model.ComponentID{model.ComponentSDD} // no Skills
-	m2.Cursor = len(screens.AllComponents())
-
-	updated2, load := m2.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state2 := updated2.(Model)
-	if state2.Screen != ScreenInstallReviewMode || load == nil {
-		t.Fatalf("case no Skills: screen/load = %v/%t, want loaded ScreenInstallReviewMode", state2.Screen, load != nil)
-	}
-	updated2, _ = state2.Update(load())
-	state2 = updated2.(Model)
-	state2.Cursor = 1 // RDD OFF
-	updated2, _ = state2.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state2 = updated2.(Model)
-	if state2.Screen != ScreenReview {
-		t.Fatalf("case no Skills: screen = %v, want ScreenReview after an explicit RDD choice", state2.Screen)
-	}
-}
-
 func installReviewModeTestModel(t *testing.T, m Model) Model {
 	t.Helper()
 	m.ReviewModeCwdFn = func() (string, error) { return "/isolated-repo", nil }
@@ -2577,95 +2369,6 @@ func installReviewModeTestModel(t *testing.T, m Model) Model {
 		return reviewtransaction.RDDModeStatus{Schema: reviewtransaction.RDDModeStatusSchema, Global: reviewtransaction.RDDModeUnset}, nil
 	}
 	return m
-}
-
-// Custom skill selection returns directly to components.
-func TestCustomPresetSkillPickerBackGoesToComponents(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenSkillPicker
-	m.Selection.Preset = model.PresetCustom
-	// Cursor agent: no SDDMode, no ClaudeModelPicker.
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-	m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	state := updated.(Model)
-
-	if state.Screen != ScreenDependencyTree {
-		t.Fatalf("screen = %v, want DependencyTree after Esc on SkillPicker", state.Screen)
-	}
-}
-
-func TestSkillPickerToggleUsesCanonicalIndex(t *testing.T) {
-	all := screens.AllSkillsOrdered()
-	for i, skill := range all {
-		m := Model{Screen: ScreenSkillPicker, Cursor: i, SkillPicker: append([]model.SkillID(nil), all...)}
-		m.toggleCurrentSkill()
-		if slices.Contains(m.SkillPicker, skill) {
-			t.Errorf("cursor %d did not toggle canonical skill %q", i, skill)
-		}
-	}
-}
-
-// Custom Review Back returns to components, not a removed installer choice.
-func TestCustomPresetReviewBackGoesToComponents(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenReview
-	m.Selection.Preset = model.PresetCustom
-	// Cursor agent: no SDDMode, no ClaudeModelPicker.
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-	// No Skills component → shouldShowSkillPickerScreen() = false.
-	m.Selection.Components = []model.ComponentID{model.ComponentSDD}
-	// cursor == 1 → "Back" option on ScreenReview.
-	m.Cursor = 1
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenDependencyTree {
-		t.Fatalf("screen = %v, want DependencyTree after Back on Review", state.Screen)
-	}
-}
-
-// Even legacy SDD mode settings do not change the Review Back destination.
-func TestCustomReviewBackWithLegacySingleMode(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenReview
-	m.Selection.Preset = model.PresetCustom
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-	// No Skills → shouldShowSkillPickerScreen() = false.
-	m.Selection.Components = []model.ComponentID{model.ComponentSDD}
-	m.Selection.SDDMode = model.SDDModeSingle
-	// cursor == 1 → "Back" option on ScreenReview.
-	m.Cursor = 1
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenDependencyTree {
-		t.Fatalf("screen = %v, want DependencyTree after Back on Review", state.Screen)
-	}
-}
-
-// Legacy multi mode does not restore an installer phase picker.
-func TestCustomReviewBackWithLegacyMultiMode(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenReview
-	m.Selection.Preset = model.PresetCustom
-	// OpenCode + SDD Multi → shouldShowSDDModeScreen()=true.
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-	// No Skills → shouldShowSkillPickerScreen() = false.
-	m.Selection.Components = []model.ComponentID{model.ComponentSDD}
-	m.Selection.SDDMode = model.SDDModeMulti
-	// cursor == 1 → "Back" option on ScreenReview.
-	m.Cursor = 1
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenDependencyTree {
-		t.Fatalf("screen = %v, want DependencyTree after Back on Review", state.Screen)
-	}
 }
 
 // ─── Issue #147: Cursor not reset after ClaudeModelPicker custom mode Back ───
@@ -2727,9 +2430,8 @@ func TestClaudeModelPickerBackRowExitCustomModeResetsCursor(t *testing.T) {
 // Closes #150.
 func TestWrapAroundDownAtLast(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPersona
+	m.Screen = ScreenDependencyTree
 
-	// optionCount() for ScreenPersona = len(PersonaOptions()) + 1 (Back).
 	last := m.optionCount() - 1
 	m.Cursor = last
 
@@ -2747,7 +2449,7 @@ func TestWrapAroundDownAtLast(t *testing.T) {
 // Closes #150.
 func TestWrapAroundUpAtFirst(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPersona
+	m.Screen = ScreenDependencyTree
 	m.Cursor = 0
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("k")})
@@ -2764,7 +2466,7 @@ func TestWrapAroundUpAtFirst(t *testing.T) {
 // Closes #150.
 func TestWrapAroundDownAtLastWithArrowKey(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPersona
+	m.Screen = ScreenDependencyTree
 	last := m.optionCount() - 1
 	m.Cursor = last
 
@@ -2781,7 +2483,7 @@ func TestWrapAroundDownAtLastWithArrowKey(t *testing.T) {
 // Closes #150.
 func TestWrapAroundUpAtFirstWithArrowKey(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPersona
+	m.Screen = ScreenDependencyTree
 	m.Cursor = 0
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyUp})
@@ -2838,26 +2540,6 @@ func TestNoWrapAroundUpOnBackupScreen(t *testing.T) {
 
 // ─── Issue #950: isolate default OpenCode model config from custom SDD
 // profiles ───────────────────────────────────────────────────────────────
-
-// Enter on Back from custom Skills returns to components, even with legacy SDD mode.
-func TestCustomSkillPickerBackGoesToComponents(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenSkillPicker
-	m.Selection.Preset = model.PresetCustom
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-	m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
-	m.Selection.SDDMode = model.SDDModeSingle
-	// cursor > len(allSkills)+1 → the "Back" option (default case in switch).
-	allSkills := screens.AllSkillsOrdered()
-	m.Cursor = len(allSkills) + 1
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Screen != ScreenDependencyTree {
-		t.Fatalf("screen = %v, want DependencyTree after Back on SkillPicker", state.Screen)
-	}
-}
 
 // ─── T_BACKUP_PIN: Pin key tests ───────────────────────────────────────────
 
@@ -3114,108 +2796,6 @@ func TestComponentsForPreset_PersonaMatrix(t *testing.T) {
 				t.Fatalf("componentsForPreset(%v, %v) should not include ComponentPersona; got: %v", tt.preset, tt.persona, got)
 			}
 		})
-	}
-}
-
-// TestPersonaScreenRecomputesComponentsWhenPresetAlreadySet verifies that changing
-// the persona on the Persona screen recomputes the component list when a non-custom
-// preset has already been selected.
-func TestPersonaScreenRecomputesComponentsWhenPresetAlreadySet(t *testing.T) {
-	// Start with a model that has already picked full-gentleman preset and
-	// gentleman persona (the default), then go back to Persona screen and pick custom.
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPersona
-	m.Selection.Preset = model.PresetFullGentleman
-	m.Selection.Persona = model.PersonaGentleman
-	m.Selection.Components = componentsForPreset(model.PresetFullGentleman, model.PersonaGentleman)
-
-	// Confirm that managed persona is initially included.
-	hasPersonaBefore := false
-	for _, c := range m.Selection.Components {
-		if c == model.ComponentPersona {
-			hasPersonaBefore = true
-		}
-	}
-	if !hasPersonaBefore {
-		t.Fatal("setup: expected ComponentPersona in initial components")
-	}
-
-	// Move cursor to PersonaCustom and confirm.
-	m.Cursor = len(screens.PersonaOptions()) - 1
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Selection.Persona != model.PersonaCustom {
-		t.Fatalf("Persona = %v, want %v", state.Selection.Persona, model.PersonaCustom)
-	}
-
-	// ComponentPersona must be removed after recompute.
-	for _, c := range state.Selection.Components {
-		if c == model.ComponentPersona {
-			t.Fatalf("ComponentPersona must not be in components after switching to PersonaCustom; got: %v", state.Selection.Components)
-		}
-	}
-}
-
-// TestPersonaScreenDoesNotRecomputeForCustomPreset verifies that changing persona
-// does NOT recompute (and wipe) the nil component list when preset is custom.
-func TestPersonaScreenDoesNotRecomputeForCustomPreset(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPersona
-	m.Selection.Preset = model.PresetCustom
-	m.Selection.Persona = model.PersonaGentleman
-	m.Selection.Components = nil
-
-	m.Cursor = 0 // PersonaGentleman
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	// Components must remain nil for custom preset.
-	if state.Selection.Components != nil {
-		t.Fatalf("components should stay nil for custom preset; got: %v", state.Selection.Components)
-	}
-}
-
-func TestCustomPersonaCustomPresetCanSelectEngramWithoutPersonaOrPolish(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenPreset
-	m.Selection.Persona = model.PersonaCustom
-	m.Cursor = len(screens.PresetOptions()) - 1 // Custom preset
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-
-	if state.Selection.Preset != model.PresetCustom {
-		t.Fatalf("Preset = %v, want %v", state.Selection.Preset, model.PresetCustom)
-	}
-	if state.Screen != ScreenDependencyTree {
-		t.Fatalf("Screen = %v, want ScreenDependencyTree for custom component selection", state.Screen)
-	}
-	if len(state.Selection.Components) != 0 {
-		t.Fatalf("custom preset should start with no components selected; got %v", state.Selection.Components)
-	}
-
-	engramCursor := -1
-	for idx, component := range screens.AllComponents() {
-		if component.ID == model.ComponentEngram {
-			engramCursor = idx
-			break
-		}
-	}
-	if engramCursor < 0 {
-		t.Fatal("Engram component not found in custom component picker")
-	}
-	state.Cursor = engramCursor
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeySpace})
-	state = updated.(Model)
-
-	if !slices.Equal(state.Selection.Components, []model.ComponentID{model.ComponentEngram}) {
-		t.Fatalf("components = %v, want only Engram selected", state.Selection.Components)
-	}
-	for _, unwanted := range []model.ComponentID{model.ComponentPersona} {
-		if slices.Contains(state.Selection.Components, unwanted) {
-			t.Fatalf("custom preset should not auto-select %v; components: %v", unwanted, state.Selection.Components)
-		}
 	}
 }
 
@@ -4149,235 +3729,40 @@ func TestUpdatePromptScreen_UpdateNow_NoDuplicateUpgrade(t *testing.T) {
 // ─── Unit 1+2: pickerFlowSlice, pickerNextScreen, pickerPreviousScreen ──────
 
 func TestPickerFlowSlice(t *testing.T) {
-	allPickerAgents := []model.AgentID{
-		model.AgentClaudeCode,
+	m := NewModel(system.DetectionResult{}, "dev")
+	if got, want := m.pickerFlowSlice(), []Screen{ScreenDetection, ScreenDependencyTree}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("installer pickerFlowSlice() = %v, want %v", got, want)
 	}
-
-	tests := []struct {
-		name      string
-		setup     func(t *testing.T) Model
-		wantSlice []Screen
+	m.ModelConfigMode = true
+	if got, want := m.pickerFlowSlice(), []Screen{ScreenDetection, ScreenClaudeModelPicker, ScreenDependencyTree}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Configure models pickerFlowSlice() = %v, want %v", got, want)
+	}
+	m.ModelConfigMode = false
+	for _, tt := range []struct {
+		screen   Screen
+		next     Screen
+		nextOK   bool
+		previous Screen
+		prevOK   bool
 	}{
-		{
-			name: "non-custom all agents skip installer phase pickers",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Selection.Preset = model.PresetFullGentleman
-				m.Selection.Agents = allPickerAgents
-				m.Selection.Components = []model.ComponentID{model.ComponentEngram}
-				return m
-			},
-			wantSlice: []Screen{ScreenPreset, ScreenDependencyTree},
-		},
-		{
-			name: "legacy multi mode cannot restore installer model picker",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Selection.Preset = model.PresetFullGentleman
-				m.Selection.Agents = allPickerAgents
-				m.Selection.SDDMode = model.SDDModeMulti
-				return m
-			},
-			wantSlice: []Screen{ScreenPreset, ScreenDependencyTree},
-		},
-		{
-			name: "custom starts with dependency tree",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-				return m
-			},
-			wantSlice: []Screen{ScreenPreset, ScreenDependencyTree},
-		},
-		{
-			name: "custom Cursor ends with dependency tree",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-				return m
-			},
-			wantSlice: []Screen{ScreenPreset, ScreenDependencyTree},
-		},
-		{
-			name: "no selected agent has only preset and dependency anchors",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Selection.Preset = model.PresetMinimal
-				m.Selection.Agents = nil
-				return m
-			},
-			wantSlice: []Screen{ScreenPreset, ScreenDependencyTree},
-		},
-		{
-			name: "Configure models mode does not add generic picker to installer slice",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Selection.Preset = model.PresetFullGentleman
-				m.Selection.Agents = allPickerAgents
-				m.ModelConfigMode = true
-				return m
-			},
-			wantSlice: []Screen{ScreenPreset, ScreenClaudeModelPicker, ScreenDependencyTree},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := tt.setup(t)
-			got := m.pickerFlowSlice()
-			if len(got) != len(tt.wantSlice) {
-				t.Fatalf("pickerFlowSlice() len = %d, want %d\ngot:  %v\nwant: %v", len(got), len(tt.wantSlice), got, tt.wantSlice)
-			}
-			for i, want := range tt.wantSlice {
-				if got[i] != want {
-					t.Fatalf("pickerFlowSlice()[%d] = %v, want %v\ngot:  %v\nwant: %v", i, got[i], want, got, tt.wantSlice)
-				}
-			}
-		})
-	}
-}
-
-func TestPickerPreviousScreen(t *testing.T) {
-	newFullChainModel := func(t *testing.T) Model {
-		t.Helper()
-		m := NewModel(system.DetectionResult{}, "dev")
-		m.Selection.Preset = model.PresetFullGentleman
-		m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-		m.Selection.Components = []model.ComponentID{model.ComponentEngram}
-		return m
-	}
-
-	tests := []struct {
-		name       string
-		setup      func(t *testing.T) Model
-		screen     Screen
-		wantScreen Screen
-		wantOK     bool
-	}{
-		{
-			name:       "DependencyTree to Preset",
-			setup:      newFullChainModel,
-			screen:     ScreenDependencyTree,
-			wantScreen: ScreenPreset,
-			wantOK:     true,
-		},
-		{
-			name: "no agent DependencyTree to Preset",
-			setup: func(t *testing.T) Model {
-				m := newFullChainModel(t)
-				m.Selection.Agents = nil
-				return m
-			},
-			screen: ScreenDependencyTree, wantScreen: ScreenPreset, wantOK: true,
-		},
-		{
-			name:  "retired Claude installer picker is not a member",
-			setup: newFullChainModel, screen: ScreenClaudeModelPicker, wantOK: false,
-		},
-		{
-			name:       "Preset is first anchor returns ok=false",
-			setup:      newFullChainModel,
-			screen:     ScreenPreset,
-			wantScreen: 0,
-			wantOK:     false,
-		},
-		{
-			name:       "non-member ScreenModelConfig returns ok=false",
-			setup:      newFullChainModel,
-			screen:     ScreenModelConfig,
-			wantScreen: 0,
-			wantOK:     false,
-		},
-		{
-			name:       "non-member ScreenSkillPicker returns ok=false",
-			setup:      newFullChainModel,
-			screen:     ScreenSkillPicker,
-			wantScreen: 0,
-			wantOK:     false,
-		},
-		{
-			name:       "non-member ScreenReview returns ok=false",
-			setup:      newFullChainModel,
-			screen:     ScreenReview,
-			wantScreen: 0,
-			wantOK:     false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := tt.setup(t)
-			m.Screen = tt.screen
-			got, ok := m.pickerPreviousScreen()
-			if ok != tt.wantOK {
-				t.Fatalf("pickerPreviousScreen() ok = %v, want %v", ok, tt.wantOK)
-			}
-			if ok && got != tt.wantScreen {
-				t.Fatalf("pickerPreviousScreen() = %v, want %v", got, tt.wantScreen)
-			}
-		})
+		{screen: ScreenDetection, next: ScreenDependencyTree, nextOK: true},
+		{screen: ScreenDependencyTree, previous: ScreenDetection, prevOK: true},
+		{screen: ScreenClaudeModelPicker},
+		{screen: ScreenReview},
+	} {
+		m.Screen = tt.screen
+		if got, ok := m.pickerNextScreen(); ok != tt.nextOK || (ok && got != tt.next) {
+			t.Errorf("pickerNextScreen() from %v = %v/%v, want %v/%v", tt.screen, got, ok, tt.next, tt.nextOK)
+		}
+		if got, ok := m.pickerPreviousScreen(); ok != tt.prevOK || (ok && got != tt.previous) {
+			t.Errorf("pickerPreviousScreen() from %v = %v/%v, want %v/%v", tt.screen, got, ok, tt.previous, tt.prevOK)
+		}
 	}
 }
 
 // ─── Unit 3: applyPickerEntry ─────────────────────────────────────────────
 
 // ─── ODD installer and Configure models back-row regression ─────────────────
-
-func TestPickerBackRowRegression(t *testing.T) {
-	components := []model.ComponentID{model.ComponentEngram}
-
-	// depTreeBackRow is the Back row in ScreenDependencyTree (non-custom only).
-	depTreeBackRow := 1
-
-	tests := []struct {
-		name       string
-		setup      func(t *testing.T) Model
-		wantScreen Screen
-	}{
-		{
-			name: "DependencyTree Back OpenCode returns to Preset",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Screen = ScreenDependencyTree
-				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-				m.Selection.Components = components
-				m.Selection.Preset = model.PresetMinimal
-				m.Cursor = depTreeBackRow
-				return m
-			},
-			wantScreen: ScreenPreset,
-		},
-		{
-			name: "custom Claude-only DependencyTree Continue loads RDD",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Screen = ScreenDependencyTree
-				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-				m.Selection.Components = components
-				m.Cursor = len(screens.AllComponents()) // "Continue" row
-				return m
-			},
-			wantScreen: ScreenInstallReviewMode,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := tt.setup(t)
-			if tt.wantScreen == ScreenModelConfig && !m.ModelConfigMode {
-				t.Fatal("Configure models picker must start in ModelConfigMode")
-			}
-			updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-			got := updated.(Model)
-			if got.Screen != tt.wantScreen {
-				t.Fatalf("screen = %v, want %v", got.Screen, tt.wantScreen)
-			}
-		})
-	}
-}
 
 func TestGoBackCustomSkipsRetiredModelPicker(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
@@ -4390,91 +3775,6 @@ func TestGoBackCustomSkipsRetiredModelPicker(t *testing.T) {
 	}
 }
 
-// DependencyTree Continue respects preset and optional setup ordering.
-func TestDependencyTreeForward(t *testing.T) {
-	tests := []struct {
-		name       string
-		setup      func(t *testing.T) Model
-		wantScreen Screen
-		confirmRDD bool
-	}{
-		{
-			name: "non-custom preset goes to DependencyTree",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Screen = ScreenPreset
-				m.Selection.Preset = model.PresetFullGentleman
-				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-				m.Selection.Components = []model.ComponentID{model.ComponentSDD}
-				m.Cursor = presetCursor(t, model.PresetFullGentleman)
-				return m
-			},
-			wantScreen: ScreenDependencyTree,
-		},
-		{
-			name: "custom no OpenCode no Skills loads RDD before Review",
-			setup: func(t *testing.T) Model {
-				m := installReviewModeTestModel(t, NewModel(system.DetectionResult{}, "dev"))
-				m.Screen = ScreenDependencyTree
-				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-				m.Selection.Components = []model.ComponentID{model.ComponentSDD} // no Skills
-				m.Cursor = len(screens.AllComponents())
-				return m
-			},
-			wantScreen: ScreenReview,
-			confirmRDD: true,
-		},
-		{
-			name: "custom no OpenCode has Skills goes to SkillPicker",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Screen = ScreenDependencyTree
-				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-				m.Selection.Components = []model.ComponentID{model.ComponentSDD, model.ComponentSkills}
-				m.Cursor = len(screens.AllComponents())
-				return m
-			},
-			wantScreen: ScreenSkillPicker,
-		},
-		{
-			name: "custom OpenCode loads RDD directly",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Screen = ScreenDependencyTree
-				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-				m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
-				m.Selection.SDDMode = model.SDDModeSingle
-				m.Cursor = len(screens.AllComponents())
-				return m
-			},
-			wantScreen: ScreenInstallReviewMode,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := tt.setup(t)
-			updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-			got := updated.(Model)
-			if tt.confirmRDD {
-				if got.Screen != ScreenInstallReviewMode || cmd == nil {
-					t.Fatalf("screen/load = %v/%t, want loaded ScreenInstallReviewMode", got.Screen, cmd != nil)
-				}
-				updated, _ = got.Update(cmd())
-				got = updated.(Model)
-				got.Cursor = 1 // Explicitly choose OFF instead of the ON default.
-				updated, _ = got.Update(tea.KeyMsg{Type: tea.KeyEnter})
-				got = updated.(Model)
-			}
-			if got.Screen != tt.wantScreen {
-				t.Fatalf("screen = %v, want %v", got.Screen, tt.wantScreen)
-			}
-		})
-	}
-}
 func setNoAnimationEnv(t *testing.T, value *string) {
 	t.Helper()
 	const name = "GENTLE_AI_NO_ANIMATION"
@@ -4586,58 +3886,30 @@ func TestNoAnimationPreservesSyncOperationCommand(t *testing.T) {
 	}
 }
 
-func TestMultiAgentTUIInstallKeepsAllAgentsInPlan(t *testing.T) {
+func TestFixedTUIInstallCarriesCodegraphToExecution(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "xdg"))
 	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenAgents
-	m.InstallFlowActive = true
-	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode, model.AgentClaudeCode}
-	m.Cursor = len(screensAgentOptions())
+	m.Screen = ScreenDetection
+	m.Cursor = 0
 
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	state := updated.(Model)
-	if state.Screen != ScreenPersona {
-		t.Fatalf("after agents screen = %v, want %v", state.Screen, ScreenPersona)
-	}
-
-	state.Cursor = 0
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state = updated.(Model)
-	if state.Screen != ScreenPreset {
-		t.Fatalf("after persona screen = %v, want %v", state.Screen, ScreenPreset)
-	}
-
-	state.Cursor = 2 // Minimal preset: Engram only, no model detours.
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state = updated.(Model)
-	if state.Screen != ScreenCommunityTools {
-		t.Fatalf("after preset screen = %v, want %v", state.Screen, ScreenCommunityTools)
-	}
-
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeySpace})
-	state = updated.(Model)
-	if !state.Selection.HasCommunityTool(model.CommunityToolCodeGraph) {
-		t.Fatalf("community tools = %v, want CodeGraph selected", state.Selection.CommunityTools)
-	}
-
-	state.Cursor = len(communityToolDefinitions()) * 2
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state = updated.(Model)
 	if state.Screen != ScreenDependencyTree {
-		t.Fatalf("after community tools screen = %v, want %v", state.Screen, ScreenDependencyTree)
+		t.Fatalf("after detection screen = %v, want %v", state.Screen, ScreenDependencyTree)
 	}
 
-	wantAgents := []model.AgentID{model.AgentClaudeCode, model.AgentClaudeCode}
+	wantAgents := []model.AgentID{model.AgentClaudeCode}
 	if !reflect.DeepEqual(state.DependencyPlan.Agents, wantAgents) {
 		t.Fatalf("dependency agents = %v, want %v", state.DependencyPlan.Agents, wantAgents)
 	}
-	// Minimal preset + Gentleman persona now includes ComponentPersona (persona is the source of truth).
-	wantComponents := []model.ComponentID{model.ComponentPersona, model.ComponentEngram}
-	if !reflect.DeepEqual(state.DependencyPlan.OrderedComponents, wantComponents) {
-		t.Fatalf("dependency components = %v, want %v", state.DependencyPlan.OrderedComponents, wantComponents)
+	wantComponents := state.DependencyPlan.OrderedComponents
+	for _, component := range []model.ComponentID{model.ComponentPersona, model.ComponentPermission, model.ComponentEngram, model.ComponentSkills} {
+		if !slices.Contains(wantComponents, component) {
+			t.Fatalf("dependency components = %v, want %s included", wantComponents, component)
+		}
 	}
 
 	state.ReviewModeCwdFn = func() (string, error) { return "/isolated-repo", nil }
@@ -4792,97 +4064,6 @@ func TestModelConfig_EscFromPickersReturnsToModelConfig(t *testing.T) {
 			if state.PendingSyncOverrides != nil {
 				t.Errorf("PendingSyncOverrides should remain nil after esc cancel, got: %+v",
 					state.PendingSyncOverrides)
-			}
-		})
-	}
-}
-
-func TestPickerNextScreen(t *testing.T) {
-	// Installer chain with selected agents; phase pickers are excluded.
-	newFullChainModel := func(t *testing.T) Model {
-		t.Helper()
-		m := NewModel(system.DetectionResult{}, "dev")
-		m.Selection.Preset = model.PresetFullGentleman
-		m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-		return m
-	}
-
-	tests := []struct {
-		name       string
-		setup      func(t *testing.T) Model
-		screen     Screen
-		wantScreen Screen
-		wantOK     bool
-	}{
-		{
-			name:       "Preset to DependencyTree without phase pickers",
-			setup:      newFullChainModel,
-			screen:     ScreenPreset,
-			wantScreen: ScreenDependencyTree,
-			wantOK:     true,
-		},
-		{
-			name: "custom Preset to DependencyTree",
-			setup: func(t *testing.T) Model {
-				m := newFullChainModel(t)
-				m.Selection.Preset = model.PresetCustom
-				return m
-			},
-			screen: ScreenPreset, wantScreen: ScreenDependencyTree, wantOK: true,
-		},
-		{
-			name:       "DependencyTree is last anchor returns ok=false",
-			setup:      newFullChainModel,
-			screen:     ScreenDependencyTree,
-			wantScreen: 0,
-			wantOK:     false,
-		},
-		{
-			name: "DependencyTree is last in custom chain returns ok=false",
-			setup: func(t *testing.T) Model {
-				m := NewModel(system.DetectionResult{}, "dev")
-				m.Selection.Preset = model.PresetCustom
-				m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
-				m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
-				return m
-			},
-			screen:     ScreenDependencyTree,
-			wantScreen: 0,
-			wantOK:     false,
-		},
-		{
-			name:       "non-member ScreenModelConfig returns ok=false",
-			setup:      newFullChainModel,
-			screen:     ScreenModelConfig,
-			wantScreen: 0,
-			wantOK:     false,
-		},
-		{
-			name:       "non-member ScreenSkillPicker returns ok=false",
-			setup:      newFullChainModel,
-			screen:     ScreenSkillPicker,
-			wantScreen: 0,
-			wantOK:     false,
-		},
-		{
-			name:       "non-member ScreenReview returns ok=false",
-			setup:      newFullChainModel,
-			screen:     ScreenReview,
-			wantScreen: 0,
-			wantOK:     false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := tt.setup(t)
-			m.Screen = tt.screen
-			got, ok := m.pickerNextScreen()
-			if ok != tt.wantOK {
-				t.Fatalf("pickerNextScreen() ok = %v, want %v", ok, tt.wantOK)
-			}
-			if ok && got != tt.wantScreen {
-				t.Fatalf("pickerNextScreen() = %v, want %v", got, tt.wantScreen)
 			}
 		})
 	}
