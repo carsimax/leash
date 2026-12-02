@@ -36,6 +36,7 @@ func TestNativeReviewPostApplyErrorsRestoreDeduplicatedSnapshot(t *testing.T) {
 			runCommand = func(string, ...string) error { return nil }
 			cmdLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 			t.Cleanup(func() { osUserHomeDir, runCommand, cmdLookPath = originalHome, originalCommand, originalLookPath })
+			stubEngramLookPath(t, home)
 			if _, err := RunInstall([]string{"--agent", "claude-code"}, system.DetectionResult{}); err != nil {
 				t.Fatalf("seed install: %v", err)
 			}

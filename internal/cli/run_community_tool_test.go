@@ -371,7 +371,7 @@ func TestRunInstallForwardsForceCommunityToolsToTheInstallRuntime(t *testing.T) 
 		{name: "flag absent", want: false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			installTestHome(t)
+			stubEngramLookPath(t, installTestHome(t))
 			t.Chdir(t.TempDir())
 			previousPlan := installStagePlan
 			t.Cleanup(func() { installStagePlan = previousPlan })

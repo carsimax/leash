@@ -34,6 +34,7 @@ var v370SharedReferences = []string{
 func installFullGentleman(t *testing.T, agent model.AgentID) string {
 	t.Helper()
 	home := installTestHome(t)
+	stubEngramLookPath(t, home)
 	if _, err := RunInstall([]string{"--agent", string(agent)}, system.DetectionResult{}); err != nil {
 		t.Fatalf("install %s: %v", agent, err)
 	}
@@ -165,6 +166,7 @@ func TestUninstallRemovesRestoredSharedAndCommandFiles(t *testing.T) {
 // references bound to the generic runtime slot, and the obsolete marker goes.
 func TestInstallRefreshesSharedReferencesInCompatibilityRoot(t *testing.T) {
 	home := installTestHome(t)
+	stubEngramLookPath(t, home)
 	sharedDir := filepath.Join(home, ".agents", "skills", "_shared")
 	if err := os.MkdirAll(sharedDir, 0o755); err != nil {
 		t.Fatal(err)
