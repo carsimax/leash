@@ -824,6 +824,13 @@ func (s nativeReviewAgentStep) Run() error {
 	if err != nil {
 		return fmt.Errorf("install native review agents for %q: %w", s.agent, err)
 	}
+	if s.scope == ScopeGlobal {
+		line, err := reviewassets.InstallStatusLine(target, adapter)
+		if err != nil {
+			return fmt.Errorf("install status line for %q: %w", s.agent, err)
+		}
+		res.Files = append(res.Files, line.Files...)
+	}
 	if s.changedFiles != nil {
 		*s.changedFiles = append(*s.changedFiles, res.Files...)
 	}
@@ -1568,6 +1575,11 @@ func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, sele
 			themesDir := reviewassets.ThemesDir(adapter, componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))
 			for _, name := range reviewassets.ThemeFileNames(adapter.Agent()) {
 				paths[filepath.Join(themesDir, name)] = struct{}{}
+			}
+			// The status line lives in the global config only (global scope).
+			if scope == ScopeGlobal && reviewassets.StatusLineSupported(adapter.Agent()) {
+				paths[reviewassets.StatusLineScriptPath(adapter, homeDir)] = struct{}{}
+				paths[adapter.SettingsPath(homeDir)] = struct{}{}
 			}
 		}
 	}

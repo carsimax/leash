@@ -716,3 +716,38 @@ func TestCompleteUninstallRemovesLeashThemes(t *testing.T) {
 		t.Fatalf("user theme removed: %v", err)
 	}
 }
+
+func TestCompleteUninstallRemovesLeashStatusLine(t *testing.T) {
+	for _, tc := range []struct {
+		name, command string
+		wantKept      bool
+	}{{"owned", "bash ~/.claude/lsh-statusline.sh", false}, {"foreign", "bash ~/mine.sh", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			script := filepath.Join(home, ".claude", "lsh-statusline.sh")
+			settings := filepath.Join(home, ".claude", "settings.json")
+			writeBatchFile(t, script, "#!/bin/bash\n")
+			writeBatchFile(t, settings, "{\n  // note\n  \"a\": 1,\n  \"statusLine\": {\"type\": \"command\", \"command\": \""+tc.command+"\"}\n}\n")
+			svc, err := NewService(home, t.TempDir(), "dev")
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc.snapshotter = stubSnapshotter{}
+			if _, err := svc.CompleteUninstall(); err != nil {
+				t.Fatalf("CompleteUninstall: %v", err)
+			}
+			if _, err := os.Stat(script); !os.IsNotExist(err) {
+				t.Fatalf("script not removed: %v", err)
+			}
+			data, err := os.ReadFile(settings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := string(data)
+			if strings.Contains(got, "statusLine") != tc.wantKept || !strings.Contains(got, "// note") || !strings.Contains(got, `"a": 1`) {
+				t.Fatalf("unexpected settings:\n%s", got)
+			}
+		})
+	}
+}

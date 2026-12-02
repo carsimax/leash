@@ -664,6 +664,7 @@ func TestRunSyncRefreshesPersistedSelection(t *testing.T) {
 		filepath.Join(home, ".claude", "agents", ".lsh-native-agent-ownership.json"),
 		filepath.Join(home, ".claude", "themes", "leash-dark.json"),
 		filepath.Join(home, ".claude", "themes", "leash-light.json"),
+		filepath.Join(home, ".claude", "lsh-statusline.sh"),
 		filepath.Join(home, ".claude", "settings.json"),
 		filepath.Join(home, ".claude", "CLAUDE.md"),
 		// The global Claude orchestrator is a core plus on-demand modules.

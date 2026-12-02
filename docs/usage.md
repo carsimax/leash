@@ -282,6 +282,10 @@ For Claude Code there are no presets: the picker lists every role (ODD Explorer/
 
 For Claude Code, install and sync write two custom themes, `~/.claude/themes/leash-dark.json` and `leash-light.json`, built from the Claude palette, and every installed subagent carries a matching `color:` label. lsh never changes your `theme` setting: pick one with `/theme`, or set `"theme": "custom:leash-dark"` (or `custom:leash-light`) in `settings.json`. A complete uninstall removes both files.
 
+### Claude Code status line
+
+For Claude Code, global install and sync also write `~/.claude/lsh-statusline.sh` and set `"statusLine": {"type": "command", "command": "bash ~/.claude/lsh-statusline.sh"}` in `~/.claude/settings.json`, replacing any existing `statusLine` value (the previous `settings.json` is backed up and restorable). The one-line display shows model and effort, a context bar with the autocompact marker, the 5h and 7d limits with reset times, repo, branch, ahead/behind and the `+/-` diff, in the Claude palette; it needs `jq`. A complete uninstall removes the script and the `statusLine` key only while it still points at that script.
+
 ### doctor
 
 Read-only ecosystem health diagnostics — no changes made to your configuration:

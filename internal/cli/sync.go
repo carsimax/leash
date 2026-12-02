@@ -574,6 +574,11 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 			for _, name := range reviewassets.ThemeFileNames(adapter.Agent()) {
 				paths[filepath.Join(themesDir, name)] = struct{}{}
 			}
+			// The status line lives in the global config only (global scope).
+			if scope == ScopeGlobal && reviewassets.StatusLineSupported(adapter.Agent()) {
+				paths[reviewassets.StatusLineScriptPath(adapter, homeDir)] = struct{}{}
+				paths[adapter.SettingsPath(homeDir)] = struct{}{}
+			}
 		}
 	}
 	adapterSkillPaths, err := syncAdapterSkillBackupTargetsScoped(homeDir, workspaceDir, scope, selection, adapters)
