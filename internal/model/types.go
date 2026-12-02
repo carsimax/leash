@@ -26,7 +26,9 @@ const (
 	ComponentContext7   ComponentID = "context7"
 	ComponentPersona    ComponentID = "persona"
 	ComponentPermission ComponentID = "permissions"
-	ComponentGGA        ComponentID = "gga"
+	// ComponentGGA is retired: it is no longer installable, and the ID only
+	// lets sync/install find state files that still list it and clean up.
+	ComponentGGA ComponentID = "gga"
 )
 
 type UninstallMode string

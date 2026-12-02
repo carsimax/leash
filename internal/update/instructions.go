@@ -13,8 +13,6 @@ func updateHint(tool ToolInfo, profile system.PlatformProfile) string {
 	switch tool.Name {
 	case "engram":
 		return engramHint(profile)
-	case "gga":
-		return ggaHint(profile)
 	default:
 		return ""
 	}
@@ -25,13 +23,6 @@ func engramHint(_ system.PlatformProfile) string {
 		return hint
 	}
 	return "gentle-ai upgrade (downloads pre-built binary)"
-}
-
-func ggaHint(_ system.PlatformProfile) string {
-	if hint := homebrewManagedHint("gga"); hint != "" {
-		return hint
-	}
-	return "gentle-ai upgrade (git clone + install.sh), or see https://github.com/Gentleman-Programming/gentleman-guardian-angel"
 }
 
 // homebrewManagedHint returns the Homebrew warning when tool resolves to a

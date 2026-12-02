@@ -9,5 +9,3 @@
 package versions
 
 const Context7MCP = "2.2.5"
-
-const GGAVersion = "2.10.1"

@@ -35,10 +35,6 @@ func TestRunStrategyDarwinNeverSelectsBrew(t *testing.T) {
 	if downloads != 1 {
 		t.Fatalf("engram release downloads = %d, want 1", downloads)
 	}
-	ggaTool := update.Tools[1]
-	if _, err := runStrategy(context.Background(), update.UpdateResult{Tool: ggaTool, LatestVersion: "1.0.0"}, profile); err != nil {
-		t.Fatalf("gga upgrade error = %v", err)
-	}
 }
 
 func TestRunStrategyHomebrewManagedToolWarnsAndDoesNotInstall(t *testing.T) {

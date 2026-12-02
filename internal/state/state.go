@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -176,7 +177,9 @@ func Read(homeDir string) (InstallState, error) {
 }
 
 // KnownComponentIDs returns the component IDs Read keeps: every catalog
-// component plus legacy "sdd". It is a literal (not catalog.MVPComponents)
+// component plus legacy "sdd" and the retired "gga", which stays readable so
+// the one-shot cleanup of its files can see that the state still lists it
+// (see DropRetiredComponents). It is a literal (not catalog.MVPComponents)
 // because catalog's tests would form an import cycle; a parity test guards it.
 func KnownComponentIDs() []model.ComponentID {
 	return []model.ComponentID{
@@ -222,14 +225,40 @@ func (s InstallState) RestoreSelection(selection *model.Selection) {
 
 // activeComponents preserves the persisted legacy value for decoding and
 // historical restore while keeping it out of current install/sync selections.
+// Retired components are dropped here too: the cleanup runs from the state
+// listing them, never from the selection.
 func activeComponents(components []model.ComponentID) []model.ComponentID {
 	var active []model.ComponentID
 	for _, component := range components {
-		if component != model.ComponentSDD {
+		if component != model.ComponentSDD && !IsRetiredComponent(component) {
 			active = append(active, component)
 		}
 	}
 	return active
+}
+
+// IsRetiredComponent reports whether id is a component leash no longer
+// installs but whose managed files are removed once, when a state still lists
+// it.
+func IsRetiredComponent(id model.ComponentID) bool {
+	return id == model.ComponentGGA
+}
+
+// ListsComponent reports whether the persisted selection still lists id.
+func (s InstallState) ListsComponent(id model.ComponentID) bool {
+	for _, c := range s.Components {
+		if c == id {
+			return true
+		}
+	}
+	return false
+}
+
+// DropRetiredComponents removes retired component IDs from the persisted
+// selection. Callers run it only after the cleanup of their files succeeded,
+// which makes that cleanup a one-shot.
+func (s *InstallState) DropRetiredComponents() {
+	s.Components = slices.DeleteFunc(slices.Clone(s.Components), IsRetiredComponent)
 }
 
 // MergeAgents returns a new InstallState that combines existing with the

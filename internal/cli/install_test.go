@@ -88,7 +88,6 @@ func TestBareInstallDryRunSelectsTheFixedSetup(t *testing.T) {
 			model.ComponentSkills,
 			model.ComponentContext7,
 			model.ComponentPermission,
-			model.ComponentGGA,
 			model.ComponentPersona,
 		},
 		CommunityTools: []model.CommunityToolID{model.CommunityToolCodeGraph},
@@ -166,13 +165,13 @@ func TestNormalizeInstallFlagsChannelBeta(t *testing.T) {
 
 func TestNormalizeInstallFlagsAcceptsExplicitComponents(t *testing.T) {
 	input, err := NormalizeInstallFlags(InstallFlags{
-		Components: []string{string(model.ComponentGGA)},
+		Components: []string{string(model.ComponentSkills)},
 	}, system.DetectionResult{})
 	if err != nil {
 		t.Fatalf("NormalizeInstallFlags() error = %v", err)
 	}
 
-	want := []model.ComponentID{model.ComponentGGA}
+	want := []model.ComponentID{model.ComponentSkills}
 	if !reflect.DeepEqual(input.Selection.Components, want) {
 		t.Fatalf("components = %#v, want %#v", input.Selection.Components, want)
 	}

@@ -13,12 +13,11 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-// missingBinaryLookPath simulates all installable binaries (engram, gga) as
+// missingBinaryLookPath simulates all installable binaries (engram) as
 // missing. Go availability is no longer required for engram installation
 // (pre-built binaries are downloaded directly from GitHub Releases).
 func missingBinaryLookPath(name string) (string, error) {
@@ -141,38 +140,6 @@ func TestRunInstallReturnsStatePersistenceFailure(t *testing.T) {
 		t.Fatalf("state after failed install changed:\n got %s\nwant %s", finalState, originalState)
 	}
 }
-func TestRunCommandSequenceWithProgressStopsAfterFailedCommand(t *testing.T) {
-	restoreCommand := runCommand
-	t.Cleanup(func() { runCommand = restoreCommand })
-	var commands []string
-	runCommand = func(name string, args ...string) error {
-		commands = append(commands, strings.Join(append([]string{name}, args...), " "))
-		return errors.New("package install failed")
-	}
-
-	var events []pipeline.ProgressEvent
-	err := runCommandSequenceWithProgress(
-		[][]string{{"pi", "install", "npm:first"}, {"pi", "install", "npm:second"}},
-		func(event pipeline.ProgressEvent) { events = append(events, event) },
-		"agent:pi",
-	)
-	if err == nil || !strings.Contains(err.Error(), "package install failed") {
-		t.Fatalf("runCommandSequenceWithProgress() error = %v, want package failure", err)
-	}
-	if len(commands) != 1 || commands[0] != "pi install npm:first" {
-		t.Fatalf("commands = %v, want only the failed command", commands)
-	}
-	if len(events) != 2 {
-		t.Fatalf("progress events = %v, want running and failed", events)
-	}
-	if events[0].StepID != "agent:pi:pi install npm:first" || events[0].Status != pipeline.StepStatusRunning {
-		t.Fatalf("running event = %+v", events[0])
-	}
-	if events[1].StepID != events[0].StepID || events[1].Status != pipeline.StepStatusFailed || events[1].Err == nil {
-		t.Fatalf("failed event = %+v", events[1])
-	}
-}
-
 func TestRunInstallRollsBackOnComponentFailure(t *testing.T) {
 	home := t.TempDir()
 	settingsPath := filepath.Join(home, ".claude", "settings.json")
@@ -670,118 +637,6 @@ func TestRunInstallEngramDefaultModeAttemptsClaudeSetup(t *testing.T) {
 	}
 }
 
-func TestRunInstallGGASkipsInstallWhenAlreadyOnPath(t *testing.T) {
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = func(name string) (string, error) {
-		return "/usr/local/bin/" + name, nil
-	}
-	recorder := &commandRecorder{}
-	runCommand = recorder.record
-
-	detection := macOSDetectionResult()
-	result, err := RunInstall(
-		[]string{"--agent", "claude-code", "--component", "gga"},
-		detection,
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false")
-	}
-
-	// No brew/git clone commands for GGA should have been recorded.
-	for _, cmd := range recorder.get() {
-		if strings.Contains(cmd, "gga") || strings.Contains(cmd, "gentleman-guardian-angel") {
-			t.Fatalf("expected gga install to be skipped, but got command: %s", cmd)
-		}
-	}
-
-	prModePath := filepath.Join(home, ".local", "share", "gga", "lib", "pr_mode.sh")
-	content, err := os.ReadFile(prModePath)
-	if err != nil {
-		t.Fatalf("expected gga runtime asset at %q: %v", prModePath, err)
-	}
-	if !strings.Contains(string(content), "detect_base_branch") {
-		t.Fatalf("expected pr_mode.sh to contain detect_base_branch")
-	}
-}
-
-func TestRunInstallGGAIncludesTempCleanupBeforeClone(t *testing.T) {
-	useMissingStandardExecutablePaths(t)
-	home := t.TempDir()
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	cmdLookPath = func(name string) (string, error) {
-		if name == "gga" {
-			return "", exec.ErrNotFound
-		}
-		return "/usr/local/bin/" + name, nil
-	}
-	recorder := &commandRecorder{}
-	runCommand = recorder.record
-
-	result, err := RunInstall(
-		[]string{"--agent", "claude-code", "--component", "gga"},
-		macOSDetectionResult(),
-	)
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-	if !result.Verify.Ready {
-		t.Fatalf("verification ready = false")
-	}
-
-	commands := recorder.get()
-	cleanupIdx := -1
-	cloneIdx := -1
-	for i, cmd := range commands {
-		if strings.Contains(cmd, "rm -rf /tmp/gentleman-guardian-angel") {
-			cleanupIdx = i
-		}
-		// Match the clone intent (URL + dest) instead of the full literal command,
-		// so the test stays valid when extra flags like --depth/--branch are added.
-		if strings.Contains(cmd, "git") && strings.Contains(cmd, "https://github.com/Gentleman-Programming/gentleman-guardian-angel.git") && strings.Contains(cmd, "/tmp/gentleman-guardian-angel") {
-			cloneIdx = i
-		}
-	}
-
-	for _, cmd := range commands {
-		if strings.Contains(cmd, "gga install") || strings.Contains(cmd, "gga init") {
-			t.Fatalf("expected global gga provisioning only, got repo-level command: %s", cmd)
-		}
-	}
-
-	if cleanupIdx == -1 {
-		t.Fatalf("expected cleanup command before clone, got commands: %v", commands)
-	}
-	if cloneIdx == -1 {
-		t.Fatalf("expected clone command, got commands: %v", commands)
-	}
-	if cleanupIdx >= cloneIdx {
-		t.Fatalf("cleanup should run before clone (cleanup=%d clone=%d)", cleanupIdx, cloneIdx)
-	}
-}
-
 // TestRunInstallEngramUsesDirectDownloadNoGoRequired verifies that on Linux,
 // engram is now installed via pre-built binary download — Go is NOT required.
 func TestRunInstallEngramUsesDirectDownloadNoGoRequired(t *testing.T) {
@@ -1193,10 +1048,10 @@ func TestRunInstallExplicitComponentsResolveCorrectly(t *testing.T) {
 			len(result.Resolved.OrderedComponents), result.Resolved.OrderedComponents)
 	}
 
-	// Verify persona, skills, context7, gga are NOT in the plan.
+	// Verify persona, skills, context7 are NOT in the plan.
 	for _, c := range result.Resolved.OrderedComponents {
 		switch c {
-		case model.ComponentPersona, model.ComponentContext7, model.ComponentGGA:
+		case model.ComponentPersona, model.ComponentContext7:
 			t.Fatalf("unexpected component %q in explicit component plan", c)
 		}
 	}

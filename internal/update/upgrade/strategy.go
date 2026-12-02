@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/cli"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
@@ -42,7 +41,6 @@ type strategyOutcome struct {
 // Strategy routing (gentle-ai is never routed here; it is updated by hand):
 //   - Homebrew-managed binary → manual fallback with a `brew uninstall` warning
 //   - binary → engramBinaryUpgrade
-//   - script → ggaScriptUpgrade (git clone approach)
 //   - anything else → manualFallback with explicit message
 func runStrategy(ctx context.Context, r update.UpdateResult, profile system.PlatformProfile) (bool, error) {
 	// A Homebrew-managed copy is never upgraded over: warn and let the user
@@ -55,8 +53,6 @@ func runStrategy(ctx context.Context, r update.UpdateResult, profile system.Plat
 	case update.InstallBinary:
 		// engram is the only managed tool distributed as a release binary.
 		return false, engramBinaryUpgrade(profile)
-	case update.InstallScript:
-		return false, ggaScriptUpgrade(ctx, r)
 	default:
 		return false, &ManualFallbackError{
 			Hint: fmt.Sprintf("upgrade %q: unsupported install method %q — please update manually. See: https://github.com/Gentleman-Programming/%s",
@@ -111,59 +107,5 @@ func engramBinaryUpgrade(profile system.PlatformProfile) error {
 		// Non-fatal: the binary was downloaded or installed successfully. Warn and continue.
 		fmt.Fprintf(os.Stderr, "WARNING: could not add %s to PATH: %v\n", binDir, err)
 	}
-	return nil
-}
-
-// ggaMkdirTemp is the function used to create a temporary directory for GGA git clone.
-// Package-level var for testability — swapped in tests to control the temp dir path.
-var ggaMkdirTemp = func() (string, error) {
-	return os.MkdirTemp("", "gentle-ai-gga-*")
-}
-
-// ggaScriptUpgrade upgrades GGA by cloning its repository and running install.sh
-// from within the cloned repo — the same approach used by the initial install resolver.
-//
-// This is required because GGA's install.sh references $SCRIPT_DIR/bin/gga and
-// $SCRIPT_DIR/lib/*.sh (relative to the cloned repo).
-func ggaScriptUpgrade(ctx context.Context, r update.UpdateResult) error {
-	// Use an unpredictable temp directory to avoid TOCTOU races on the fixed path.
-	tmpDir, err := ggaMkdirTemp()
-	if err != nil {
-		return fmt.Errorf("create temp dir for gga clone: %w", err)
-	}
-	defer os.RemoveAll(tmpDir)
-
-	// Fetch and check out the exact release tag so the install.sh
-	// executed here matches the version the user is upgrading TO, not whatever
-	// is on main at the moment of the upgrade or a homonymous branch ref.
-	targetTagRef := "refs/tags/v" + r.LatestVersion
-	repoURL := fmt.Sprintf("https://github.com/%s/%s.git", r.Tool.Owner, r.Tool.Repo)
-
-	initCmd := execCommand("git", "init", tmpDir)
-	initCmd.Stdin = nil
-	if out, err := initCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git init %s: %w (output: %s)", r.Tool.Repo, err, strings.TrimSpace(string(out)))
-	}
-
-	fetchCmd := execCommand("git", "-C", tmpDir, "fetch", "--depth=1", repoURL, targetTagRef+":"+targetTagRef)
-	fetchCmd.Stdin = nil
-	if out, err := fetchCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git fetch %s: %w (output: %s)", r.Tool.Repo, err, strings.TrimSpace(string(out)))
-	}
-
-	checkoutCmd := execCommand("git", "-C", tmpDir, "checkout", "-f", targetTagRef)
-	checkoutCmd.Stdin = nil
-	if out, err := checkoutCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git checkout %s: %w (output: %s)", r.Tool.Repo, err, strings.TrimSpace(string(out)))
-	}
-
-	// Execute install.sh from within the cloned repo (non-interactive).
-	installScript := filepath.Join(tmpDir, "install.sh")
-	installCmd := execCommand("bash", installScript)
-	installCmd.Stdin = nil
-	if out, err := installCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("install.sh failed for %q: %w\nOutput: %s", r.Tool.Name, err, strings.TrimSpace(string(out)))
-	}
-
 	return nil
 }

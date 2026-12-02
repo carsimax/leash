@@ -2,16 +2,12 @@ package installcmd
 
 import (
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/versions"
 )
 
 func TestValidateGoForModuleInstall(t *testing.T) {
@@ -282,19 +278,6 @@ func TestResolveComponentInstall(t *testing.T) {
 			wantErr:   true,
 		},
 		{
-			name:      "gga on darwin uses git clone and install.sh",
-			profile:   system.PlatformProfile{OS: "darwin"},
-			component: model.ComponentGGA,
-			want: CommandSequence{
-				{"rm", "-rf", "/tmp/gentleman-guardian-angel"},
-				{"mkdir", "-p", "/tmp/gentleman-guardian-angel"},
-				{"git", "init", "/tmp/gentleman-guardian-angel"},
-				{"git", "-C", "/tmp/gentleman-guardian-angel", "fetch", "--depth=1", "https://github.com/Gentleman-Programming/gentleman-guardian-angel.git", "refs/tags/v" + versions.GGAVersion + ":refs/tags/v" + versions.GGAVersion},
-				{"git", "-C", "/tmp/gentleman-guardian-angel", "checkout", "-f", "refs/tags/v" + versions.GGAVersion},
-				{"bash", "/tmp/gentleman-guardian-angel/install.sh"},
-			},
-		},
-		{
 			name:      "unsupported component returns error",
 			profile:   system.PlatformProfile{OS: "darwin"},
 			component: "unsupported",
@@ -317,91 +300,5 @@ func TestResolveComponentInstall(t *testing.T) {
 				t.Fatalf("ResolveComponentInstall() = %v, want %v", command, tt.want)
 			}
 		})
-	}
-}
-
-func TestResolveGGAInstall_UsesPinnedReleaseTag(t *testing.T) {
-	r := NewResolver()
-	cmds, err := r.ResolveComponentInstall(
-		system.PlatformProfile{OS: "darwin"},
-		model.ComponentGGA,
-	)
-	if err != nil {
-		t.Fatalf("ResolveComponentInstall() error = %v", err)
-	}
-	if len(cmds) < 2 {
-		t.Fatalf("ResolveComponentInstall() returned %d commands, want clone command", len(cmds))
-	}
-
-	tagRef := "refs/tags/v" + versions.GGAVersion
-	wantFetch := []string{
-		"git",
-		"-C",
-		"/tmp/gentleman-guardian-angel",
-		"fetch",
-		"--depth=1",
-		"https://github.com/Gentleman-Programming/gentleman-guardian-angel.git",
-		tagRef + ":" + tagRef,
-	}
-	if !reflect.DeepEqual(cmds[3], wantFetch) {
-		t.Fatalf("GGA fetch command = %v, want %v", cmds[3], wantFetch)
-	}
-}
-
-func TestGGAInstall_CleanupCommandBehavior(t *testing.T) {
-	// Create a temp directory to simulate the clone destination.
-	tmpDir := t.TempDir()
-	staleDir := filepath.Join(tmpDir, "gentleman-guardian-angel")
-	if err := os.MkdirAll(staleDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	// Write a file to make it non-empty.
-	staleFile := filepath.Join(staleDir, "stale_file.txt")
-	if err := os.WriteFile(staleFile, []byte("stale content"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	// Resolve the installation command sequence to get the cleanup command.
-	r := NewResolver()
-	profile := system.PlatformProfile{OS: "darwin"}
-
-	cmds, err := r.ResolveComponentInstall(profile, model.ComponentGGA)
-	if err != nil {
-		t.Fatalf("failed to resolve GGA install: %v", err)
-	}
-	if len(cmds) < 2 {
-		t.Fatalf("expected at least 2 commands, got %d", len(cmds))
-	}
-
-	// Replace the resolved target path with our test staleDir in the cleanup command.
-	cleanupCmd := cmds[0]
-	// Cleanup command: rm -rf /tmp/gentleman-guardian-angel
-	// Substitute /tmp/... with our local staleDir.
-	testCmd := []string{cleanupCmd[0], cleanupCmd[1], staleDir}
-
-	// Run the cleanup command.
-	var execCmd *exec.Cmd
-	if len(testCmd) > 1 {
-		execCmd = exec.Command(testCmd[0], testCmd[1:]...)
-	} else {
-		execCmd = exec.Command(testCmd[0])
-	}
-	if out, err := execCmd.CombinedOutput(); err != nil {
-		t.Fatalf("cleanup command failed: %v, output: %s", err, string(out))
-	}
-
-	// Assert the stale directory has been deleted.
-	if _, err := os.Stat(staleDir); !os.IsNotExist(err) {
-		t.Fatalf("expected stale directory %q to be deleted, but it still exists", staleDir)
-	}
-
-	// Run the cleanup command again (when directory doesn't exist) to verify no-op/success.
-	if len(testCmd) > 1 {
-		execCmd = exec.Command(testCmd[0], testCmd[1:]...)
-	} else {
-		execCmd = exec.Command(testCmd[0])
-	}
-	if out, err := execCmd.CombinedOutput(); err != nil {
-		t.Fatalf("cleanup command failed on non-existent directory: %v, output: %s", err, string(out))
 	}
 }

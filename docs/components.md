@@ -16,7 +16,6 @@
 | Context7 | `context7` | MCP server for live framework/library documentation |
 | Persona | `persona` | Managed neutral persona injection |
 | Permissions | `permissions` | Security-first defaults and guardrails. Applied to Claude Code. Default sensitive-paths deny list: `~/.ssh/*`, `~/.ssh/**/*`, `**/*.pem`, `**/*.key`, `**/.env*`, `~/.credentials/*`, `~/.aws/credentials`, `~/.config/gh/hosts.yml`, `~/Library/Keychains/*`, `**/secrets/*`, `**/*.p12`, `**/*.pfx`. |
-| GGA | `gga` | Gentleman Guardian Angel — AI provider switcher |
 
 ODD (Organic Driven Development) is shared routing guidance, not a separate component to install. It is the only implementation workflow for direct and delegated work. See [ODD and recovery](usage.md#organic-driven-development-odd).
 
@@ -70,26 +69,9 @@ Always-installed agent guidance includes a canonical remote-operation boundary, 
 
 This first delivery covers the primary instruction carrier, not every executor role or named profile. The behavioral section provides no sandbox or fresh-human-per-execution guarantee. See [sync update instructions and limitations](usage.md#sync).
 
-## GGA Behavior
+## Retired GGA
 
-`gentle-ai install --component gga` installs/provisions the `gga` binary globally on your machine.
-
-Install and sync preserve an existing literal `PROVIDER`, including custom/future names such as `ollama:my-model`, regardless of selected agents. Only a missing provider is initialized from the known mapping: Claude Code → `claude`.
-
-With an empty agent selection, an existing literal provider leaves the **entire config byte-for-byte unchanged**, including custom patterns, timeout, comments and formatting. No provider change is needed. A Claude Code selection still regenerates the managed defaults while preserving the literal provider; this is not a general config merge.
-
-If no provider is configured and no mapping exists, the config stays unchanged or absent; guidance asks you to set a literal provider or select a mapped agent. Runtime assets and the starter `AGENTS.md` can still refresh in either case. GGA notices appear once in CLI output or in the TUI completion screen's manual actions, not as stray TUI stderr.
-
-GGA config is shell-sourced, but Gentle AI never sources or evaluates it. It recognizes simple standalone literal assignments (optionally `export`) and comments. Ambiguous, dynamic, malformed, duplicate, or unsupported syntax preserves the **entire config byte-for-byte**, with guidance even on repeat/no-op syncs. For example, `PROVIDER='ollama:my-model'` is literal; `PROVIDER="$MODEL"` and `PROVIDER=$(choose-provider)` require manual simplification. Unreadable config is an error, not permission to replace it. Other managed config defaults continue to refresh when the config is safe to update.
-
-It does **not** run project-level hook setup automatically (`gga init` / `gga install`) because that should be an explicit decision per repository.
-
-After global install, enable GGA per project with:
-
-```bash
-gga init
-gga install
-```
+The GGA component (`gga`) is retired. `gentle-ai install --component gga` is rejected like any unknown component. A `~/.gentle-ai/state.json` written by an older release may still list `gga`; the next `gentle-ai sync` or `gentle-ai install` then removes the files leash managed for it once (`~/.config/gga/config`, `~/.config/gga/AGENTS.md`, `~/.local/share/gga/lib/pr_mode.sh`, plus those directories when they end up empty) and drops `gga` from the state. The pre-change snapshot makes that removal restorable, and `sync --dry-run` / `install --dry-run` list it as the `cleanup:retired:gga` step. The `gga` binary and anything else you keep in those directories are left alone.
 
 ---
 
@@ -138,4 +120,4 @@ For framework-specific skills (React 19, Angular, TypeScript, Tailwind 4, Zod 4,
 
 ## Presets
 
-Every install uses one setup, recorded as preset `full-gentleman` (Dev Stack + Permissions): Engram, Skills, Context7, GGA, Permissions and the neutral Persona, all default skills, and the CodeGraph community tool. `--component` and `--skill` narrow it from the CLI. State files that recorded the retired `gentleman` or `custom` persona are read as neutral.
+Every install uses one setup, recorded as preset `full-gentleman` (Dev Stack + Permissions): Engram, Skills, Context7, Permissions and the neutral Persona, all default skills, and the CodeGraph community tool. `--component` and `--skill` narrow it from the CLI. State files that recorded the retired `gentleman` or `custom` persona are read as neutral.

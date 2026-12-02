@@ -10,7 +10,6 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/versions"
 )
 
 // cmdLookPath, osGetenv, and cmdGoVersion are package-level vars for testability.
@@ -100,8 +99,6 @@ func (profileResolver) ResolveComponentInstall(profile system.PlatformProfile, c
 	switch component {
 	case model.ComponentEngram:
 		return resolveEngramInstall(profile)
-	case model.ComponentGGA:
-		return resolveGGAInstall(profile)
 	default:
 		return nil, fmt.Errorf("install command is not supported for component %q", component)
 	}
@@ -114,24 +111,6 @@ func (profileResolver) ResolveDependencyInstall(profile system.PlatformProfile, 
 
 	// gentle-ai never installs system dependencies on macOS: hints only.
 	return nil, fmt.Errorf("unsupported package manager for os=%q", profile.OS)
-}
-
-// resolveGGAInstall returns the install command sequence for GGA on macOS:
-// git clone + install.sh (GGA is a pure Bash project, NOT a Go module).
-func resolveGGAInstall(profile system.PlatformProfile) (CommandSequence, error) {
-	if profile.OS != "darwin" {
-		return nil, fmt.Errorf("unsupported platform for gga: os=%q", profile.OS)
-	}
-	const tmpDir = "/tmp/gentleman-guardian-angel"
-	tagRef := "refs/tags/v" + versions.GGAVersion
-	return CommandSequence{
-		{"rm", "-rf", tmpDir},
-		{"mkdir", "-p", tmpDir},
-		{"git", "init", tmpDir},
-		{"git", "-C", tmpDir, "fetch", "--depth=1", "https://github.com/Gentleman-Programming/gentleman-guardian-angel.git", tagRef + ":" + tagRef},
-		{"git", "-C", tmpDir, "checkout", "-f", tagRef},
-		{"bash", tmpDir + "/install.sh"},
-	}, nil
 }
 
 // validateGoForModuleInstall checks that Go ≥1.24 is installed and GO111MODULE is not

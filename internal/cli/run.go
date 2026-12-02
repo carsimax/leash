@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -22,10 +21,10 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agenthooks"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mcp"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/permissions"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/retired"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -65,10 +64,6 @@ var (
 	injectInstallPersona            = persona.Inject
 	injectSyncPersona               = persona.InjectForSync
 	addUserPath                     = system.AddToUserPath
-
-	// ggaAvailableCheck is an optional override for ggaAvailable behavior.
-	// When set, it is called instead of the default filesystem check.
-	ggaAvailableCheck func(system.PlatformProfile) bool
 
 	// engramDownloadFn is the function used to download the engram binary on every platform.
 	// Package-level var for testability — tests can replace this to avoid real HTTP calls.
@@ -153,12 +148,16 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	if err != nil {
 		return InstallResult{}, fmt.Errorf("resolve user home directory: %w", err)
 	}
-	if _, stateErr := state.Read(homeDir); stateErr != nil && !errors.Is(stateErr, os.ErrNotExist) {
+	preflightState, stateErr := state.Read(homeDir)
+	if stateErr != nil && !errors.Is(stateErr, os.ErrNotExist) {
 		return InstallResult{}, fmt.Errorf("persist install state preflight: %w", stateErr)
 	}
 
 	review := planner.BuildReviewPayload(input.Selection, resolved)
 	stagePlan := buildStagePlan(input.Selection, resolved)
+	if input.DryRun && input.Scope == ScopeGlobal && retiredGGAListed(preflightState) {
+		stagePlan.Apply = append(stagePlan.Apply, retiredGGACleanupStep{homeDir: homeDir})
+	}
 
 	result := InstallResult{
 		Selection:    input.Selection,
@@ -190,6 +189,7 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	// step through the runtime so the installer re-runs @latest instead of
 	// taking the reconcile short-circuit.
 	runtime.forceCommunityTools = flags.ForceCommunityTools
+	runtime.cleanupRetiredGGA = input.Scope == ScopeGlobal && retiredGGAListed(preflightState)
 	defer runtime.state.cleanupCompatibilityTransaction()
 	defer runtime.state.cleanupRollbackSnapshot()
 
@@ -207,9 +207,6 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 
 	orchestrator := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy())
 	result.Execution = orchestrator.Execute(stagePlan)
-	// Keep notices visible even if a later pipeline step failed. The shared
-	// component records them without writing to TUI stderr.
-	writeGGAProviderNotices(os.Stderr, runtime.state.ggaNotices)
 	if result.Execution.Err != nil {
 		return result, fmt.Errorf("execute install pipeline: %w", result.Execution.Err)
 	}
@@ -293,6 +290,7 @@ func persistInstallState(homeDir string, newState state.InstallState, agentIDs [
 			newState = mergeFullInstallState(existing, newState)
 		}
 		newState.ManagedAssetDigest = writer
+		newState.DropRetiredComponents()
 		return state.WriteReconciled(homeDir, newState)
 	})
 }
@@ -364,9 +362,6 @@ func mergeExplicitAgentInstallState(homeDir string, newState state.InstallState,
 func withPostInstallNotes(report verify.Report, resolved planner.ResolvedPlan) verify.Report {
 	report = withReadyAgentRunNote(report, resolved)
 	report = withFailedVerificationNote(report, resolved)
-	if hasComponent(resolved.OrderedComponents, model.ComponentGGA) && report.Ready {
-		report.FinalNote = report.FinalNote + "\n\nGGA is now installed globally. To enable project hooks, run in each repo:\n- gga init\n- gga install"
-	}
 	report = withGoInstallPathNote(report, resolved)
 	return report
 }
@@ -614,6 +609,10 @@ type installRuntime struct {
 	// hands it to every community-tool step so the installer reinstalls the
 	// tool at @latest even when the installed CLI is current and reconciled.
 	forceCommunityTools bool
+
+	// cleanupRetiredGGA is set when the loaded state still lists the retired
+	// gga component, so the plan removes its files once.
+	cleanupRetiredGGA bool
 }
 
 type runtimeState struct {
@@ -621,8 +620,6 @@ type runtimeState struct {
 	rollbackSnapshotDir      string
 	nativeReviewActions      []string
 	compatibilityTransaction compatibilityRefreshTransaction
-	ggaConfigCreationSkipped bool
-	ggaNotices               []string
 
 	// engramVersionResolved, engramVersion, and engramVersionErr cache the
 	// single `engram version` invocation performed by componentApplyStep.Run
@@ -632,27 +629,6 @@ type runtimeState struct {
 	engramVersionResolved bool
 	engramVersion         string
 	engramVersionErr      error
-}
-
-// recordGGAInjection carries the actual write decision into verification. Agent
-// selection alone cannot excuse a missing config that should have been written.
-func (s *runtimeState) recordGGAInjection(result gga.InjectionResult) {
-	if s != nil {
-		s.ggaConfigCreationSkipped = result.ConfigCreationSkipped
-		s.ggaNotices = append([]string(nil), result.Notices...)
-	}
-}
-
-// ggaManualActions returns the completion actions owed by the GGA steps.
-func (s *runtimeState) ggaManualActions() []string {
-	if s == nil {
-		return nil
-	}
-	return append([]string(nil), s.ggaNotices...)
-}
-
-func (s *runtimeState) skipsGGAConfigVerification(homeDir string, component model.ComponentID, path string) bool {
-	return s != nil && s.ggaConfigCreationSkipped && component == model.ComponentGGA && path == gga.ConfigPath(homeDir)
 }
 
 func (s *runtimeState) cleanupRollbackSnapshot() {
@@ -713,6 +689,9 @@ func newInstallRuntime(homeDir string, scope InstallScope, channel InstallChanne
 
 func (r *installRuntime) stagePlan() pipeline.StagePlan {
 	targets, targetErr := installBackupTargets(r.homeDir, r.workspaceDir, r.scope, r.selection, r.resolved, r.claudeOrchestratorModules)
+	if r.cleanupRetiredGGA {
+		targets = append(targets, retired.GGAPaths(r.homeDir)...)
+	}
 	prepare := []pipeline.Step{
 		prepareBackupStep{
 			id:          "prepare:backup-snapshot",
@@ -733,6 +712,10 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 	prepare = append([]pipeline.Step{checkDependenciesStep{id: "prepare:check-dependencies", profile: r.profile, homeDir: r.homeDir, selection: r.selection, resolved: r.resolved, channel: r.channel}}, prepare...)
 	apply = append(apply, rollbackRestoreStep{id: "apply:rollback-restore", state: r.state, homeDir: r.homeDir, workspaceDir: r.workspaceDir})
 	// Before every prompt writer.
+
+	if r.cleanupRetiredGGA {
+		apply = append(apply, retiredGGACleanupStep{homeDir: r.homeDir})
+	}
 
 	// One progress step per selected agent; agent config is written by the
 	// component steps below, so the step itself has nothing left to do.
@@ -1391,54 +1374,8 @@ func (s componentApplyStep) Run() error {
 			}
 		}
 		return nil
-	case model.ComponentGGA:
-		installGGA := !ggaAvailable(s.profile)
-		if !installGGA {
-			if path, found := findGGAExecutable(s.profile); found {
-				warnIfHomebrewManaged("gga", path)
-			}
-		}
-		if installGGA {
-			// GGA not found on any known PATH — install it.
-			commands, err := gga.InstallCommand(s.profile)
-			if err != nil {
-				return fmt.Errorf("resolve install command for component %q: %w", s.component, err)
-			}
-			installErr := runCommandSequence(commands)
-			if installErr != nil {
-				if ggaAvailable(s.profile) {
-					// The GGA install script uses `set -e` and `read -p` for
-					// the "already installed" confirmation. Without a TTY
-					// (common in automated/re-run scenarios), `read` fails
-					// with exit code 1 and `set -e` kills the script before
-					// it can exit 0. If GGA is actually available after the
-					// script ran, the install succeeded functionally — treat
-					// as success but warn the user.
-					fmt.Fprintf(os.Stderr, "WARNING: gga install command reported an error but gga is available — continuing. Error was: %v\n", installErr)
-				} else {
-					return installErr
-				}
-			}
-		}
-		if err := gga.EnsureRuntimeAssets(s.homeDir); err != nil {
-			return fmt.Errorf("ensure gga runtime assets: %w", err)
-		}
-		res, err := gga.Inject(s.homeDir, s.agents)
-		if err != nil {
-			return fmt.Errorf("inject gga config: %w", err)
-		}
-		s.state.recordGGAInjection(res)
-		return nil
 	default:
 		return fmt.Errorf("component %q is not supported in install runtime", s.component)
-	}
-}
-
-// writeGGAProviderNotices keeps installation skips visible without treating
-// missing inference or conservative preservation as an installation failure.
-func writeGGAProviderNotices(w io.Writer, notices []string) {
-	for _, notice := range notices {
-		fmt.Fprintf(w, "WARNING: %s\n", notice)
 	}
 }
 
@@ -1455,10 +1392,12 @@ func ExecuteTUIInstall(homeDir string, selection model.Selection, resolved plann
 		return pipeline.ExecutionResult{Err: err}, nil
 	}
 	defer runtime.state.cleanupCompatibilityTransaction()
+	if persisted, readErr := state.Read(homeDir); readErr == nil {
+		runtime.cleanupRetiredGGA = retiredGGAListed(persisted)
+	}
 	runtime.progress = onProgress
 	orchestrator := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy(), pipeline.WithFailurePolicy(pipeline.ContinueOnError), pipeline.WithProgressFunc(onProgress), pipeline.WithTerminalCleanup(runtime.state.cleanupRollbackSnapshot))
 	result := orchestrator.Execute(tuiInstallStagePlan(runtime))
-	result.ManualActions = append(result.ManualActions, runtime.state.ggaManualActions()...)
 	result.ManualActions = append(result.ManualActions, runtime.state.nativeReviewActions...)
 	return result, orchestrator
 }
@@ -1483,34 +1422,6 @@ func ResolveInstallProfile(detection system.DetectionResult) system.PlatformProf
 		OS:        "darwin",
 		Supported: true,
 	}
-}
-
-// ggaAvailable reports whether the gga binary is reachable. gga is often
-// installed to ~/.local/bin (the default for install.sh), which may not be on
-// PATH. On macOS, install.sh may place it in /usr/local/bin.
-// We check the filesystem directly to avoid spawning a subprocess and to work
-// regardless of whether the install directory has been added to PATH.
-func ggaAvailable(profile system.PlatformProfile) bool {
-	// Allow test override.
-	if ggaAvailableCheck != nil {
-		return ggaAvailableCheck(profile)
-	}
-	if _, err := cmdLookPath("gga"); err == nil {
-		return true
-	}
-	homeDir, err := osUserHomeDir()
-	if err != nil {
-		return false
-	}
-	if _, err := osStat(filepath.Join(homeDir, ".local", "bin", "gga")); err == nil {
-		return true
-	}
-	// A copy under a Homebrew prefix counts as present (never installed over);
-	// it may not be in the shell PATH yet.
-	if _, found := findGGAExecutable(profile); found {
-		return true
-	}
-	return false
 }
 
 func isExecutableFile(path string) bool {
@@ -1546,18 +1457,6 @@ func resolveEngramInstalledPath(profile system.PlatformProfile) (string, bool) {
 	return "", false
 }
 
-// findGGAExecutable locates an existing gga on PATH or, on macOS, in the
-// standard bin directories that PATH may omit.
-func findGGAExecutable(profile system.PlatformProfile) (string, bool) {
-	if path, err := cmdLookPath("gga"); err == nil {
-		return path, true
-	}
-	if profile.OS == "darwin" {
-		return standardHomebrewExecutable("gga")
-	}
-	return "", false
-}
-
 // warnIfHomebrewManaged prints the Homebrew warning when an existing tool
 // resolves to a Homebrew-managed path. gentle-ai never installs over it and
 // never runs brew; the user decides whether to uninstall it.
@@ -1567,49 +1466,6 @@ func warnIfHomebrewManaged(tool, path string) bool {
 	}
 	fmt.Fprintf(os.Stderr, "WARNING: %s (%s)\n", system.HomebrewManagedWarning(tool), path)
 	return true
-}
-
-// runCommandSequence runs each command in the sequence one at a time, stopping on first error.
-func runCommandSequence(commands [][]string) error {
-	return runCommandSequenceWithProgress(commands, nil, "")
-}
-
-// runCommandSequenceWithProgress is the common command runner used by agent
-// installation steps. The optional callback reports each command as a generic
-// pipeline progress event; the command producer remains responsible for the
-// command content, so the pipeline does not need to know any agent-specific
-// package names.
-func runCommandSequenceWithProgress(commands [][]string, progress pipeline.ProgressFunc, stepPrefix string) error {
-	if len(commands) == 0 {
-		return fmt.Errorf("empty command sequence")
-	}
-
-	for _, command := range commands {
-		if len(command) == 0 {
-			return fmt.Errorf("empty command in sequence")
-		}
-
-		stepID := ""
-		if stepPrefix != "" {
-			stepID = stepPrefix + ":" + strings.Join(command, " ")
-		}
-		if progress != nil {
-			progress(pipeline.ProgressEvent{StepID: stepID, Status: pipeline.StepStatusRunning})
-		}
-
-		err := runCommand(command[0], command[1:]...)
-		if err != nil {
-			if progress != nil {
-				progress(pipeline.ProgressEvent{StepID: stepID, Status: pipeline.StepStatusFailed, Err: err})
-			}
-			return fmt.Errorf("run command %q: %w", strings.Join(command, " "), err)
-		}
-		if progress != nil {
-			progress(pipeline.ProgressEvent{StepID: stepID, Status: pipeline.StepStatusSucceeded})
-		}
-	}
-
-	return nil
 }
 
 func executeCommand(name string, args ...string) error {
@@ -1889,9 +1745,6 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 			if p != "" {
 				paths = append(paths, p)
 			}
-		case model.ComponentGGA:
-			paths = append(paths, gga.ConfigPath(homeDir))
-			paths = append(paths, gga.AgentsTemplatePath(homeDir))
 		}
 	}
 
@@ -2008,7 +1861,7 @@ func runPostApplyVerification(input postApplyVerificationInput) verify.Report {
 			continue
 		}
 		for _, path := range componentPathsWithWorkspaceScoped(input.HomeDir, input.WorkspaceDir, input.Scope, input.Selection, adapters, component) {
-			if path == "" || input.State.skipsGGAConfigVerification(input.HomeDir, component, path) {
+			if path == "" {
 				continue
 			}
 			if _, dup := seenPath[path]; dup {

@@ -20,10 +20,10 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mcp"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/permissions"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/retired"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -198,7 +198,7 @@ FLAGS
 
 // BuildSyncSelection builds a model.Selection for the sync command.
 //
-// Default sync scope: Engram, Context7, GGA, Skills, Persona.
+// Default sync scope: Engram, Context7, Skills, Persona.
 // Excluded by default: Permissions (no markers; managed via JSON overlays
 // where user customization cannot be safely diff-merged).
 // Permissions can be opted-in via a flag.
@@ -217,7 +217,6 @@ func BuildSyncSelection(flags SyncFlags, agentIDs []model.AgentID) model.Selecti
 		model.ComponentPersona,
 		model.ComponentEngram,
 		model.ComponentContext7,
-		model.ComponentGGA,
 		model.ComponentSkills,
 	}
 
@@ -356,6 +355,7 @@ type syncRuntime struct {
 	state                *runtimeState
 	managedPaths         []string
 	changedFiles         []string // accumulates candidate paths reported by component injectors
+	cleanupRetiredGGA    bool     // loaded state still lists gga: remove its files once
 	skippedActions       []string // workspace-scope skips of global-only operations, surfaced as manual actions
 	skippedParts         []SyncSkippedAgent
 }
@@ -400,6 +400,10 @@ func newSyncRuntimeWithScope(homeDir string, selection model.Selection, scope In
 func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 	adapters := resolveAdapters(r.agentIDs)
 	targets, targetErr := syncBackupTargetsScoped(r.homeDir, r.workspaceDir, r.scope, r.selection, adapters)
+	if r.cleanupRetiredGGA {
+		targets = append(targets, retired.GGAPaths(r.homeDir)...)
+		sort.Strings(targets)
+	}
 	r.managedPaths = targets
 
 	snapshotDir := filepath.Join(r.backupRoot, time.Now().UTC().Format("20060102150405.000000000"))
@@ -426,6 +430,9 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 	}
 	// Before every prompt writer.
 
+	if r.cleanupRetiredGGA {
+		apply = append(apply, retiredGGACleanupStep{homeDir: r.homeDir, changedFiles: &r.changedFiles})
+	}
 	for _, component := range installOrderedComponents(r.selection.Components) {
 		apply = append(apply, componentSyncStep{
 			id:           "sync:component:" + string(component),
@@ -509,9 +516,6 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 	paths := map[string]struct{}{}
 	for _, component := range selection.Components {
 		if component == model.ComponentSDD {
-			continue
-		}
-		if workspace && workspaceGlobalOnlyComponent(component) {
 			continue
 		}
 		componentAdapters := adapters
@@ -654,17 +658,6 @@ func pathUnder(path, dir string) bool {
 		return false
 	}
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != string(filepath.Separator)
-}
-
-// workspaceGlobalOnlyComponent reports whether a sync component is managed
-// only in the global scope, so a workspace sync must skip it instead of
-// leaking writes into the user's home (issue #1074).
-func workspaceGlobalOnlyComponent(component model.ComponentID) bool {
-	switch component {
-	case model.ComponentGGA:
-		return true
-	}
-	return false
 }
 
 // workspaceAdapterManagedGlobally reports whether the component's sync writes
@@ -866,10 +859,6 @@ func (s componentSyncStep) Run() error {
 	adapters := resolveAdapters(s.agents)
 
 	if s.scope == ScopeWorkspace {
-		if workspaceGlobalOnlyComponent(s.component) {
-			s.skipWorkspace(s.component, "")
-			return nil
-		}
 		for _, adapter := range adapters {
 			if workspaceAdapterManagedGlobally(s.component, adapter.Agent()) {
 				s.skipWorkspace(s.component, adapter.Agent())
@@ -941,32 +930,6 @@ func (s componentSyncStep) Run() error {
 			}
 			s.countChanged(boolToInt(res.Changed), res.Files...)
 		}
-		return nil
-
-	case model.ComponentGGA:
-		// Sync: ensure runtime assets are current and inject config.
-		// NO binary install.
-		if err := gga.EnsureRuntimeAssets(s.homeDir); err != nil {
-			return fmt.Errorf("sync gga runtime assets: %w", err)
-		}
-		res, err := gga.Inject(s.homeDir, s.agents)
-		if err != nil {
-			return fmt.Errorf("sync gga config: %w", err)
-		}
-		s.state.recordGGAInjection(res)
-		if s.skipped != nil {
-			*s.skipped = append(*s.skipped, res.Notices...)
-		}
-		// Count GGA files changed based on individual Changed flags.
-		total := boolToInt(res.ConfigChanged) + boolToInt(res.AgentsChanged)
-		var ggaFiles []string
-		if res.ConfigChanged && res.ConfigFile != "" {
-			ggaFiles = append(ggaFiles, res.ConfigFile)
-		}
-		if res.AgentsChanged && res.AgentsFile != "" {
-			ggaFiles = append(ggaFiles, res.AgentsFile)
-		}
-		s.countChanged(total, ggaFiles...)
 		return nil
 
 	case model.ComponentPermission:
@@ -1338,6 +1301,8 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 	}
 	defer rt.state.cleanupCompatibilityTransaction()
 	defer rt.state.cleanupRollbackSnapshot()
+	// The cleanup touches the global home only, never a workspace sync.
+	rt.cleanupRetiredGGA = scope == ScopeGlobal && retiredGGAListed(persistedState)
 
 	stagePlan := syncStagePlan(rt)
 	result.Plan = stagePlan
@@ -1503,6 +1468,7 @@ func RunSync(args []string) (SyncResult, error) {
 		}
 		defer rt.state.cleanupCompatibilityTransaction()
 		defer rt.state.cleanupRollbackSnapshot()
+		rt.cleanupRetiredGGA = scope == ScopeGlobal && retiredGGAListed(persistedState)
 		result.Plan = rt.stagePlan()
 		for _, step := range result.Plan.Prepare {
 			if prepare, ok := step.(prepareBackupStep); ok && prepare.targetErr != nil {
@@ -1611,6 +1577,7 @@ func RenderSyncReport(result SyncResult) string {
 		}
 		fmt.Fprintf(&b, "Prepare steps: %d\n", len(result.Plan.Prepare))
 		fmt.Fprintf(&b, "Apply steps: %d\n", len(result.Plan.Apply))
+		renderRetiredCleanup(&b, result.Plan)
 		for _, stop := range result.DryRunStops {
 			fmt.Fprintf(&b, "Would stop: %s\n", stop)
 		}
@@ -1710,9 +1677,6 @@ func runPostSyncVerificationWithState(homeDir, workspaceDir string, scope Instal
 			// Legacy state remains readable, but retired assets are not installed.
 			continue
 		}
-		if workspace && workspaceGlobalOnlyComponent(component) {
-			continue
-		}
 		componentAdapters := adapters
 		if workspace {
 			componentAdapters = workspaceScopedAdapters(component, adapters)
@@ -1722,9 +1686,6 @@ func runPostSyncVerificationWithState(homeDir, workspaceDir string, scope Instal
 			paths = componentPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, componentAdapters, component)
 		}
 		for _, path := range paths {
-			if state.skipsGGAConfigVerification(homeDir, component, path) {
-				continue
-			}
 			if workspace && pathUnderHomeOnly(path, homeDir, workspaceDir) {
 				continue
 			}
@@ -1761,6 +1722,7 @@ func persistSyncManagedAssetState(homeDir string, selection model.Selection, wri
 		// the user discovering the skew mid-review at START preflight.
 		latest.InstalledBinaryVersion = AppVersion
 		latest.ManagedAssetDigest = writer
+		latest.DropRetiredComponents()
 		if !latest.CommunityToolsConfigured && selection.CommunityTools != nil {
 			latest.CommunityTools = communityToolIDsToStrings(selection.CommunityTools)
 			latest.CommunityToolsConfigured = true

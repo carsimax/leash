@@ -18,12 +18,13 @@ internal/
   system/                  macOS detection, dependency checks, platform guards
   cli/                     Install flags, validation, orchestration, dry-run
   planner/                 Dependency graph, resolution, ordering, review payloads
-  installcmd/              Command resolver (macOS: engram release download, gga git clone + install.sh)
+  installcmd/              Command resolver (macOS: engram release download)
   pipeline/                Staged execution + rollback orchestration
   backup/                  Config snapshot + restore
   assets/                  Embedded skill files + persona templates
   components/              Per-component install/inject logic
-    engram/  skills/  mcp/  persona/  permissions/  gga/
+    engram/  skills/  mcp/  persona/  permissions/
+    retired/               One-shot removal of files from components leash no longer installs
     agentguidance/         Always-installed routing guidance projected into every agent
     agenthooks/            Runtime hook installation independent of optional components
     reviewassets/          Runtime review contract rendering for each agent
@@ -35,7 +36,7 @@ internal/
   agents/                  Agent adapters (config strategy per agent)
     <agent>/               One adapter per supported agent; see agents.md
   state/                   Installation state tracking
-  update/                  Update check + engram/gga upgrade logic
+  update/                  Update check + engram upgrade logic
     upgrade/               Tool upgrade execution and reporting
   verify/                  Post-apply health checks + reporting
   tui/                     Bubbletea TUI

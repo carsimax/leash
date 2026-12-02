@@ -188,11 +188,9 @@ See [Skill Registry](skill-registry.md) for the full index-first flow and diagra
 
 ### sync
 
-Refresh managed assets to the current version. Run it after replacing or upgrading the `gentle-ai` binary, including after `git pull && go build`. It does NOT reinstall binaries (engram, GGA) — only updates managed prompts, skills, MCP configs, and agent guidance.
+Refresh managed assets to the current version. Run it after replacing or upgrading the `gentle-ai` binary, including after `git pull && go build`. It does NOT reinstall binaries (engram) — only updates managed prompts, skills, MCP configs, and agent guidance.
 
-GGA sync preserves your existing literal provider. With no selected agents, it also preserves the entire existing config byte-for-byte: custom patterns, timeout, comments and formatting remain intact while the starter `AGENTS.md` can refresh. Mapped selections still regenerate managed defaults while retaining the literal provider; this is not a general config merge.
-
-A missing provider is initialized only from a known agent mapping—never a Claude fallback. If both provider and mapping are missing, set a literal `PROVIDER='your-provider'` in the config path printed by the notice, or select a mapped agent, then rerun `gentle-ai sync`. Dynamic, duplicate, malformed, or unsupported shell assignments leave the whole config unchanged and print manual guidance, including on no-op repeats; Gentle AI never evaluates shell config. Runtime/template refresh can continue. Install notices appear once in CLI output or the TUI completion screen's manual actions. See [GGA behavior](components.md#gga-behavior) for mappings and examples.
+A state that still lists the retired `gga` component makes sync (and install) remove the GGA files leash managed once, then drop `gga` from the state; see [Retired GGA](components.md#retired-gga).
 
 When no managed files change but manual actions remain, sync reports `No managed files changed; review the manual actions below.` The listed actions explain what was preserved or skipped; this summary does not imply a native agent was preserved.
 
@@ -252,13 +250,13 @@ A complete Claude Code uninstall retires the optional orchestrator modules pilot
 
 ### update / upgrade
 
-Check for and install new versions of the managed tools (`engram`, `gga`). `gentle-ai` itself is never downloaded or installed by these commands: update it with `git pull && go build -o gentle-ai ./cmd/gentle-ai`. The pre-upgrade backup snapshot covers only the agents recorded in `state.InstalledAgents` (`~/.gentle-ai/state.json`) — not every agent config directory that exists on your machine.
+Check for and install new versions of the managed tools (`engram`). `gentle-ai` itself is never downloaded or installed by these commands: update it with `git pull && go build -o gentle-ai ./cmd/gentle-ai`. The pre-upgrade backup snapshot covers only the agents recorded in `state.InstalledAgents` (`~/.gentle-ai/state.json`) — not every agent config directory that exists on your machine.
 
 ```bash
-# Check if newer versions of engram / gga are available
+# Check if newer versions of engram are available
 gentle-ai update
 
-# Upgrade engram / gga
+# Upgrade engram
 gentle-ai upgrade
 ```
 
@@ -270,7 +268,7 @@ After any upgrade or manual binary replacement, run `gentle-ai sync` to refresh 
 
 If GitHub rate-limits update checks, export `GITHUB_TOKEN` or `GH_TOKEN` before running `gentle-ai update`/`upgrade`.
 
-`upgrade` installs engram from the GitHub release (checksum-verified) and gga from a git clone of the release tag plus `bash install.sh`, on every OS. It never runs `brew`: if a tool resolves to a Homebrew-managed binary, the upgrade is skipped with a warning containing `brew uninstall <tool>`; run that yourself and then `gentle-ai install`.
+`upgrade` installs engram from the GitHub release (checksum-verified). It never runs `brew`: if a tool resolves to a Homebrew-managed binary, the upgrade is skipped with a warning containing `brew uninstall <tool>`; run that yourself and then `gentle-ai install`.
 
 `gentle-ai` has no self-update: `update` and `upgrade` print `git pull && go build -o gentle-ai ./cmd/gentle-ai` as the way to update it.
 

@@ -27,7 +27,7 @@ func TestHintsWarnWhenToolResolvesIntoCellar(t *testing.T) {
 	t.Cleanup(func() { lookPath = orig })
 	lookPath = func(name string) (string, error) { return "/usr/local/Cellar/" + name + "/1/bin/" + name, nil }
 	profile := system.PlatformProfile{OS: "darwin", Supported: true}
-	for tool, hint := range map[string]string{"engram": engramHint(profile), "gga": ggaHint(profile)} {
+	for tool, hint := range map[string]string{"engram": engramHint(profile)} {
 		if !strings.Contains(hint, "brew uninstall "+tool) {
 			t.Errorf("%sHint = %q, want it to contain `brew uninstall %s`", tool, hint, tool)
 		}

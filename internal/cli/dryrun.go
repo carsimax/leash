@@ -23,6 +23,7 @@ func RenderDryRun(result InstallResult) string {
 	_, _ = fmt.Fprintf(b, "Platform decision: %s\n", formatPlatformDecision(result.Review.PlatformDecision))
 	_, _ = fmt.Fprintf(b, "Prepare steps: %d\n", len(result.Plan.Prepare))
 	_, _ = fmt.Fprintf(b, "Apply steps: %d\n", len(result.Plan.Apply))
+	renderRetiredCleanup(b, result.Plan)
 
 	if len(result.Dependencies.Dependencies) > 0 {
 		_, _ = fmt.Fprintln(b, "")

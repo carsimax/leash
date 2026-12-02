@@ -10,7 +10,6 @@ import (
 //
 // InstallMethod controls which upgrade strategy the executor uses:
 //   - InstallBinary: downloaded binary from GitHub Releases
-//   - InstallScript: the project's install.sh
 //
 // A tool resolving to a Homebrew-managed binary is never upgraded: the
 // executor reports a `brew uninstall` warning instead.
@@ -32,28 +31,6 @@ var Tools = []ToolInfo{
 				return nil
 			}
 			return []string{filepath.Join(homeDir, ".local", "bin", "engram")}
-		},
-	},
-	{
-		Name:          "gga",
-		Owner:         "Gentleman-Programming",
-		Repo:          "gentleman-guardian-angel",
-		DetectCmd:     []string{"gga", "--version"},
-		VersionPrefix: "v",
-		// gga: git clone + install.sh.
-		// GGA does not publish pre-built release binary assets — only source archives.
-		// Using InstallScript runs curl | bash via the project's install.sh.
-		InstallMethod: InstallScript,
-		// FallbackPaths covers the install.sh locations (~/.local/bin/gga and
-		// ~/bin/gga), which may not be in PATH immediately after install.
-		FallbackPaths: func(homeDir string) []string {
-			if homeDir == "" {
-				return nil
-			}
-			return []string{
-				filepath.Join(homeDir, ".local", "bin", "gga"),
-				filepath.Join(homeDir, "bin", "gga"),
-			}
 		},
 	},
 }

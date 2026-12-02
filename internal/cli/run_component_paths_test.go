@@ -98,14 +98,14 @@ func TestNativeReviewPostApplyErrorsRestoreDeduplicatedSnapshot(t *testing.T) {
 				installStagePlan = func(rt *installRuntime) pipeline.StagePlan {
 					plan := planFor(rt.backupRoot, rt.workspaceDir, rt.state, selection, nil)
 					// Keep the real component outcome: unmapped Kiro deliberately
-					// leaves GGA config absent, which verification must observe.
+					// leaves persona output absent, which verification must observe.
 					for _, step := range originalInstall(rt).Apply {
-						if component, ok := step.(componentApplyStep); ok && component.component == model.ComponentGGA {
+						if component, ok := step.(componentApplyStep); ok && component.component == model.ComponentPersona {
 							plan.Apply = append(plan.Apply, step)
 							return plan
 						}
 					}
-					t.Fatal("normal install plan has no GGA apply step")
+					t.Fatal("normal install plan has no persona apply step")
 					return plan
 				}
 				_, runErr = RunInstall([]string{"--agent", "claude-code"}, system.DetectionResult{})

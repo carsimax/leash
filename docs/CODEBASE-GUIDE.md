@@ -16,7 +16,7 @@ This guide helps maintainers find the right code path before changing Gentle-AI.
 
 ## 90-second mental model
 
-Gentle-AI is a Go CLI/TUI that configures AI coding agents. It installs and syncs managed assets such as ODD guidance, skills, MCP entries, permissions, personas, GGA support, Engram™ wiring, skill registries, and community tool/plugin helpers.
+Gentle-AI is a Go CLI/TUI that configures AI coding agents. It installs and syncs managed assets such as ODD guidance, skills, MCP entries, permissions, personas, Engram™ wiring, skill registries, and community tool/plugin helpers.
 
 ```text
 User
@@ -33,7 +33,7 @@ gentle-ai CLI / Bubbletea TUI
 Agent config roots (~/.claude)
   |
   v
-External tools and agents: Engram, Context7, GGA, Claude Code
+External tools and agents: Engram, Context7, Claude Code
 ```
 
 Golden rule: **agent-specific paths belong in adapters; reusable behavior belongs in components or shared orchestration packages.**

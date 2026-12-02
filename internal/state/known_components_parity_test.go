@@ -10,7 +10,7 @@ import (
 )
 
 // legacyComponentIDs are kept on read for historical restore but are not in the catalog.
-var legacyComponentIDs = []model.ComponentID{model.ComponentSDD}
+var legacyComponentIDs = []model.ComponentID{model.ComponentSDD, model.ComponentGGA}
 
 func TestKnownComponentIDsMatchCatalogPlusLegacy(t *testing.T) {
 	assertParity(t, state.KnownComponentIDs())
@@ -19,7 +19,7 @@ func TestKnownComponentIDsMatchCatalogPlusLegacy(t *testing.T) {
 // The check must catch a known set missing a catalog ID or holding a stray one.
 func TestKnownComponentParityCheckDetectsDrift(t *testing.T) {
 	full := state.KnownComponentIDs()
-	missing := slices.DeleteFunc(slices.Clone(full), func(c model.ComponentID) bool { return c == model.ComponentGGA })
+	missing := slices.DeleteFunc(slices.Clone(full), func(c model.ComponentID) bool { return c == model.ComponentSkills })
 	if got := parityErrors(missing); len(got) == 0 {
 		t.Error("parity check accepted a set missing a catalog ID")
 	}

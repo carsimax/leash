@@ -4,16 +4,16 @@
 
 ### macOS
 
-- No package manager is needed. Engram comes from the GitHub release download and GGA from a git clone plus `install.sh`.
+- No package manager is needed. Engram comes from the GitHub release download.
 - `git` available (`xcode-select --install` if missing). When Node.js or Go is missing, `gentle-ai install` prints a hint only (<https://nodejs.org/> or nvm; <https://go.dev/dl/>).
 
-### Existing Homebrew copies of Engram or GGA
+### Existing Homebrew copy of Engram
 
-Gentle AI never runs `brew`. If `engram` or `gga` already resolves to a
+Gentle AI never runs `brew`. If `engram` already resolves to a
 Homebrew-managed binary, install and upgrade do not touch it and print a
-warning containing `brew uninstall engram gga` (naming the affected tool). Run
+warning containing `brew uninstall engram` (naming the affected tool). Run
 that yourself, then rerun `gentle-ai install` to switch to the release download
-(Engram) or git clone plus `install.sh` (GGA).
+(Engram).
 
 ### Requirements
 

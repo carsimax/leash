@@ -8,7 +8,6 @@ func DefaultComponents() []ComponentID {
 		ComponentSkills,
 		ComponentContext7,
 		ComponentPermission,
-		ComponentGGA,
 		ComponentPersona,
 	}
 }

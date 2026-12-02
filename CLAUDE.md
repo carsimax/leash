@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`leash` is a personal, macOS-only fork of Gentle-AI: a Go CLI/TUI (`gentle-ai` binary) that installs and syncs managed assets into Claude Code's config root (`~/.claude`): ODD guidance, skills, MCP entries, permissions, hooks, the review (RDD) contract, Engram memory wiring, GGA, and community tools such as codegraph. The module path is still upstream (`github.com/gentleman-programming/gentle-ai/v5`), so never `go install` the module: that would replace this fork with upstream code. There are no releases, no CI workflows and no self-upgrade. Ongoing trim work (telemetry, themes, Windows/Linux, brew and collaboration tooling removed) is recorded in `odd/tasks/*.md`.
+`leash` is a personal, macOS-only fork of Gentle-AI: a Go CLI/TUI (`gentle-ai` binary) that installs and syncs managed assets into Claude Code's config root (`~/.claude`): ODD guidance, skills, MCP entries, permissions, hooks, the review (RDD) contract, Engram memory wiring, and community tools such as codegraph. The module path is still upstream (`github.com/gentleman-programming/gentle-ai/v5`), so never `go install` the module: that would replace this fork with upstream code. There are no releases, no CI workflows and no self-upgrade. Ongoing trim work (telemetry, themes, Windows/Linux, brew and collaboration tooling removed) is recorded in `odd/tasks/*.md`.
 
 ## Commands
 
@@ -33,7 +33,7 @@ Flow: CLI flags or Bubbletea TUI → detection and flag normalization → `plann
 - `internal/components/*`: per-component install/inject logic. `filemerge` does marker-based merging so user content is never clobbered; `mutationjournal` and `internal/backup` keep before-images so every managed write can be rolled back. Any new user-config write needs a recovery story.
 - `internal/assets`: embedded skills, guidance and templates (`go:embed`), which is what gets installed. Root `skills/` holds repo-maintainer skills and is not installed.
 - `internal/reviewtransaction`, `reviewerprovider`, `consentenvelope`, `contracts/review-integration/`: the RDD review engine (receipts, authority, transport, schemas).
-- `internal/update` (+ `upgrade/`): version checks and upgrades for `engram` and `gga` only, without Homebrew (engram via release download plus sha256, gga via git clone plus `install.sh`).
+- `internal/update` (+ `upgrade/`): version checks and upgrades for `engram` only, without Homebrew (release download plus sha256).
 - `internal/state`: install state in `~/.gentle-ai/state.json`. `internal/tui`: Bubbletea screens.
 - `bench/`: journey benchmark harness. `e2e/organicruntime`: tests against a real agent runtime.
 

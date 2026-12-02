@@ -563,15 +563,12 @@ func TestCheckAll(t *testing.T) {
 	profile := system.PlatformProfile{OS: "darwin", Supported: true}
 	results := CheckAll(context.Background(), "1.5.0", profile)
 
-	if len(results) != 2 {
-		t.Fatalf("len(results) = %d, want 2", len(results))
+	if len(results) != 1 {
+		t.Fatalf("len(results) = %d, want 1", len(results))
 	}
 
 	// engram: 0.3.2 local < 0.4.0 remote → UpdateAvailable
 	assertResult(t, results[0], "engram", UpdateAvailable, "0.3.2", "0.4.0")
-
-	// gga: not installed
-	assertResult(t, results[1], "gga", NotInstalled, "", "2.0.0")
 }
 
 func TestCheckSingleTool_EngramUsesBinaryReleaseChannel(t *testing.T) {
@@ -657,9 +654,6 @@ func TestCheckAll_NetworkError(t *testing.T) {
 	if results[0].Status != CheckFailed {
 		t.Fatalf("engram status = %q, want %q", results[0].Status, CheckFailed)
 	}
-	if results[1].Status != CheckFailed {
-		t.Fatalf("gga status = %q, want %q", results[1].Status, CheckFailed)
-	}
 }
 
 func TestCheckFiltered_FetchErrorPreservesCheckFailedForMissingTool(t *testing.T) {
@@ -724,19 +718,6 @@ func TestUpdateHint(t *testing.T) {
 			tool:    ToolInfo{Name: "engram"},
 			profile: system.PlatformProfile{OS: "darwin"},
 			want:    "gentle-ai upgrade (downloads pre-built binary)",
-		},
-		{
-			name:          "gga macOS Homebrew-managed",
-			tool:          ToolInfo{Name: "gga"},
-			profile:       system.PlatformProfile{OS: "darwin"},
-			brewInstalled: true,
-			want:          system.HomebrewManagedWarning("gga"),
-		},
-		{
-			name:    "gga macOS",
-			tool:    ToolInfo{Name: "gga"},
-			profile: system.PlatformProfile{OS: "darwin"},
-			want:    "gentle-ai upgrade (git clone + install.sh), or see https://github.com/Gentleman-Programming/gentleman-guardian-angel",
 		},
 		{
 			name:    "unknown tool",
@@ -892,8 +873,8 @@ func TestParseVersionFromOutput(t *testing.T) {
 
 // TestRegistryContents verifies the registry has all expected tools.
 func TestRegistryContents(t *testing.T) {
-	if len(Tools) != 2 {
-		t.Fatalf("len(Tools) = %d, want 2", len(Tools)) // gentle-ai is deliberately not managed
+	if len(Tools) != 1 {
+		t.Fatalf("len(Tools) = %d, want 1", len(Tools)) // gentle-ai is deliberately not managed
 	}
 
 	expected := map[string]struct {
@@ -901,7 +882,6 @@ func TestRegistryContents(t *testing.T) {
 		repo  string
 	}{
 		"engram": {owner: "Gentleman-Programming", repo: "engram"},
-		"gga":    {owner: "Gentleman-Programming", repo: "gentleman-guardian-angel"},
 	}
 
 	for _, tool := range Tools {
@@ -917,15 +897,12 @@ func TestRegistryContents(t *testing.T) {
 		}
 	}
 
-	// engram and gga must have non-nil DetectCmd.
+	// engram must have a non-nil DetectCmd.
 	if Tools[0].DetectCmd == nil {
 		t.Fatalf("engram DetectCmd should not be nil")
 	}
 	if Tools[0].ReleaseTagPattern != `^v[0-9]+\.[0-9]+\.[0-9]+$` {
 		t.Fatalf("engram ReleaseTagPattern = %q, want binary v* channel pattern", Tools[0].ReleaseTagPattern)
-	}
-	if Tools[1].DetectCmd == nil {
-		t.Fatalf("gga DetectCmd should not be nil")
 	}
 }
 
@@ -1101,23 +1078,17 @@ func TestNoUpdatesPath(t *testing.T) {
 		}
 		return mockCmd("false")
 	}
-	Tools = []ToolInfo{Tools[0], Tools[1]}
 
 	profile := system.PlatformProfile{OS: "darwin", Supported: true}
 
 	results := CheckFiltered(context.Background(), "1.0.0", profile, nil)
-	if len(results) != 2 {
-		t.Fatalf("len = %d, want 2", len(results))
+	if len(results) != 1 {
+		t.Fatalf("len = %d, want 1", len(results))
 	}
 
 	// engram: up to date
 	if results[0].Status != UpToDate {
 		t.Fatalf("engram status = %q, want UpToDate", results[0].Status)
-	}
-
-	// gga: not installed
-	if results[1].Status != NotInstalled {
-		t.Fatalf("gga status = %q, want NotInstalled", results[1].Status)
 	}
 }
 

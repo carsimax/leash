@@ -25,10 +25,6 @@ internal/components/filemerge/json_merge.go	MergeJSONDefaultsForPath
 internal/components/filemerge/json_merge.go	mergeJSONDefaultsForPath
 internal/components/filemerge/json_merge.go	mergeJSONDefaultsForPathBody
 internal/components/filemerge/writer.go	RefuseLockedSettingsFile
-internal/components/gga/config.go	InjectionResult.FilesWritten
-internal/components/gga/config.go	PostInstallMessages
-internal/components/gga/install.go	ShouldInstall
-internal/components/gga/runtime.go	RuntimeBinDir
 internal/components/mcp/inject.go	context7Args
 internal/components/mutationjournal/journal.go	Journal.Write
 internal/installcmd/resolver.go	ValidateAgentInstallPreflight
