@@ -1,7 +1,7 @@
 # Roadmap: gentle-shell parity for leash
 
 Objective: bring leash as close to 1:1 with gentle-shell (`.references/gentle-shell`, commit `eca0d32d2`) as Claude Code allows, without reintroducing what leash removed on purpose.
-Status: P0 done (`lsh/tasks/gentle-shell-parity-p0.md`), P1 done (`lsh/tasks/lsh-guard.md`), P2 done (`lsh/tasks/odd-admission.md`), P3 done except P3.4, left out by decision (`lsh/tasks/p3-cards-session.md`), P4 done in reduced scope: statusline segment and doctor status (`lsh/tasks/p4-ux.md`); later phases planning only. Each phase becomes its own ODD feature (`lsh/tasks/<feature>.md`) when started.
+Status: P0 done (`lsh/tasks/gentle-shell-parity-p0.md`), P1 done (`lsh/tasks/lsh-guard.md`), P2 done (`lsh/tasks/odd-admission.md`), P3 done except P3.4, left out by decision (`lsh/tasks/p3-cards-session.md`), P4 done in reduced scope: statusline segment and doctor status (`lsh/tasks/p4-ux.md`); P5 dropped (user, 2026-12-02: "no lo veo relevante"), D1 resolved as hooks only; later phases planning only. Each phase becomes its own ODD feature (`lsh/tasks/<feature>.md`) when started.
 Sources: four read-only inventories run on 2026-12-02 (extensions/runtime/bin; odd/skills/prompts/contracts; lib/herdr/design/web/scripts; Pi API → Claude Code mapping).
 
 ## 1. The one-paragraph picture
@@ -211,7 +211,7 @@ Mods-based UI (cards, bands, tool-row rendering), tower dashboard, design canvas
 
 | ID | Decision | Options and tradeoff |
 |---|---|---|
-| D1 | Mods or settings hooks only | Hooks: Go-only, stable, enough for Phases 1-4. Mods: closest to gentle-shell's UI, but brings TypeScript back into a Go repo, needs Claude Code ≥ 2.1.287, unsandboxed. Recommendation: hooks now, revisit mods after Phase 4 |
+| D1 | Mods or settings hooks only | Hooks: Go-only, stable, enough for Phases 1-4. Mods: closest to gentle-shell's UI, but brings TypeScript back into a Go repo, needs Claude Code ≥ 2.1.287, unsandboxed. Recommendation: hooks now, revisit mods after Phase 4. **Resolved: hooks only; P5 dropped** |
 | D2 | Keep review contract always in CLAUDE.md or load it only when RDD is on | Conditional loading saves tokens every turn but adds a hook dependency to correctness |
 | D3 | Orchestrator cards as skills or `@`-imports | Skills load on demand (true lazy); imports always load (no savings, just structure) |
 | D4 | `lsh-review-defect-workflow` strictness | Keep leash's hard rules or adopt gentle-shell's heuristic wording |
