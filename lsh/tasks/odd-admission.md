@@ -19,7 +19,7 @@ Branch: `feat/odd-admission` (from main f644e445f). Delivery: local work-unit co
 - T2 — S3, S4 — delegated writer (parallel unit) — done — `cd44e48c5`
 - T3 — S6 — delegated writer (parallel unit) — done — `ba8fbeb81`
 - T4 — S5, S7, S4 backstop wiring, roadmap status — inline — done — `3dfbca525`
-- T5 — seam check, independent verifier, native review — parent — verifier done (L6-L7), native review pending
+- T5 — seam check, independent verifier, native review — parent — done: verifier L6-L7, native review unavailable (L8)
 
 ## Log
 
@@ -30,3 +30,4 @@ Branch: `feat/odd-admission` (from main f644e445f). Delivery: local work-unit co
 - L5 (evidence, parent T4 + seam check): real transcript confirmed the Agent tool_use input keys `description, model, prompt, run_in_background, subagent_type`, plain-string user prompts and `message.usage`. S5 in `internal/cli/review_stop_hook_verifier.go` (RED `TestStopHookRemindsVerifierAfterDeclaredRisk`), verifier backstop wired through `oddsignal.TranscriptTokens` (RED `TestVerifierAdmittedAtMeasuredContextBackstop`), install entries and in-place matcher refresh (RED `TestClaudeRetainedHooksInstallODDSignalHooks`, `TestClaudeRetainedHooksRefreshOlderGuardMatcher`), dispatch (RED `TestGuardDispatchesSignalSubcommands`). `scripts/test.sh -count=1`: only the 6 pre-existing engram-download failures; vet OK; deadcode OK. Probes with a built binary: `lsh-work` without surfaces → deny, with a valid section → admitted, `lsh-verify` without risk → deny, `lsh guard prompt` → `Receipt-driven development: on (decided by default)`.
 - L6 (evidence, independent verifier, opus): S1-S7 pass, no blockers; should-fix: the verifier reminder suppressed the review reminder on the same Stop, and a prompt sent as text parts did not reset the turn. Nits: lsh-explore lacked codegraph; `lsh-worker` left in `_shared/lsh-orchestrator-sections.md`.
 - L7 (correction): one batch fixed all four (`writeStopHookOutput` joins both reasons, review reminder recorded after delivery, `isPromptContent`; RED `TestStopHookVerifierReminderTextPartsPrompt`, `TestStopHookVerifierReminderKeepsReviewReminder`); native agents digest re-pinned. Focused tests, components, vet and deadcode green; cli only the 6 pre-existing failures.
+- L8 (review): native review of f644e445f..HEAD refused `lens_context_budget_exceeded` (lineage review-86c051ce59915baa, no authority created). User decision: "Aceptar con verificador (Recommended)". Merged to main, installed and synced.
