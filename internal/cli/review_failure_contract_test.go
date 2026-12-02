@@ -115,7 +115,6 @@ func TestNegotiatedReviewFailuresPreserveRequestedLineage(t *testing.T) {
 	}{
 		{name: "reviewer preflight", runErr: reviewPreflightError(errors.New("invalid reviewer payload")), wantCode: "invalid_request"},
 		{name: "unknown native outcome", runErr: errors.New("transport interrupted"), wantCode: "operation_outcome_unknown"},
-		{name: "legacy read only", runErr: reviewtransaction.NewLegacyReadOnlyError("review/start", lineage), wantCode: reviewtransaction.LegacyReadOnlyErrorCode},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -619,43 +618,6 @@ func TestNegotiatedReadOnlyCatchAllScrubsItsCauseAndNeverAbsorbsProcessControl(t
 	}
 }
 
-func TestNegotiatedLegacyReadOnlyFailurePreservesTypedStartCause(t *testing.T) {
-	tests := []struct {
-		name              string
-		contractOperation string
-		legacyOperation   string
-	}{
-		{name: "start collision", contractOperation: "review.start", legacyOperation: "review/start"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			lineage := "legacy-negotiated-" + strings.ReplaceAll(tt.name, " ", "-")
-			typed := reviewtransaction.NewLegacyReadOnlyError(tt.legacyOperation, lineage)
-			secret := "/tmp/private-authority token=secret"
-			runErr := fmt.Errorf("%s: %w", secret, typed)
-			failure := newReviewIntegrationFailure(tt.contractOperation, []string{"--lineage", lineage}, runErr)
-			if err := failure.Validate(); err != nil {
-				t.Fatal(err)
-			}
-			// organic-dx Phase 3b task 3b.4: the negotiated envelope now
-			// carries the same "choose a new lineage for compact authority"
-			// route the non-negotiated START collision already names
-			// (review_facade.go:1080), instead of a bare stop.
-			if failure.Code != reviewtransaction.LegacyReadOnlyErrorCode || failure.MutationOutcome != ReviewMutationNotStarted ||
-				failure.RetrySafe || failure.Replayability != reviewtransaction.ReplayabilityNotReplayable ||
-				failure.NextAction != "review.start" || !strings.Contains(failure.Message, "choose a new lineage for compact authority") ||
-				strings.Contains(failure.Message, secret) || strings.Contains(failure.Message, "/tmp/") {
-				t.Fatalf("legacy negotiated failure = %#v", failure)
-			}
-			publicErr := newReviewIntegrationFailureError(failure, runErr)
-			var preserved *reviewtransaction.LegacyReadOnlyError
-			if !errors.Is(publicErr, reviewtransaction.ErrLegacyReadOnly) || !errors.As(publicErr, &preserved) || preserved != typed {
-				t.Fatalf("negotiated wrapper lost typed legacy cause: %#v", publicErr)
-			}
-		})
-	}
-}
-
 func TestReviewIntegrationFailureSchemaAndFixtureAreStrict(t *testing.T) {
 	root := filepath.Join("..", "..", "contracts", "review-integration", "v1")
 	schemaPayload, err := os.ReadFile(filepath.Join(root, "schemas", "failure.schema.json"))
@@ -831,18 +793,6 @@ func TestNewReviewIntegrationFailureCauseIsUniversal(t *testing.T) {
 	}
 	if err := failure.Validate(); err != nil {
 		t.Fatalf("contention envelope with cause validation = %v", err)
-	}
-
-	// The legacy read-only refusal: constant Message, and before this change
-	// no Cause at all, so the lineage the error names never reached the
-	// caller's machine-readable envelope.
-	legacy := &reviewtransaction.LegacyReadOnlyError{Operation: "review/start", LineageID: "cause-universal-legacy"}
-	failure = newReviewIntegrationFailure("review.start", nil, legacy)
-	if failure.Code != reviewtransaction.LegacyReadOnlyErrorCode {
-		t.Fatalf("legacy envelope code = %q", failure.Code)
-	}
-	if !strings.Contains(failure.Cause, "cause-universal-legacy") {
-		t.Fatalf("legacy envelope discarded the typed cause: %#v", failure)
 	}
 
 	// The read-only catch-all inherits the universal scrubbed cause too

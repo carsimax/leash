@@ -2,7 +2,6 @@ package reviewtransaction
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -423,65 +422,5 @@ func TestAbandonSucceedsAcrossAnUnachievableDeclarationAndQuarantinedRecordValid
 	}
 	if err := quarantinedRecord.State.Validate(); err != nil {
 		t.Fatalf("quarantined record with a standing declaration must validate: %v", err)
-	}
-}
-
-// TestParseCompactRecordDropsStaleUnachievableLensAttemptsOnLoad proves the
-// load-time tolerance (issue #3442): a record written before
-// setCompactStateExit centralized the clearing of UnachievableLensAttempts
-// can carry a declaration left standing after the phase moved on. Loading it
-// must recover -- dropping the stale entries with a diagnostic note -- not
-// refuse forever. The fabricated record is built and checksummed exactly
-// like a real one (makeCompactRecord), only its in-memory State field is
-// hand-set to bypass Invalidate()'s own pristine gate, simulating exactly
-// the shape a pre-fix exit could have left on disk.
-func TestParseCompactRecordDropsStaleUnachievableLensAttemptsOnLoad(t *testing.T) {
-	repo := initSnapshotRepo(t)
-	writeSnapshotFile(t, repo, "tracked.txt", "candidate\n")
-	state := newUnachievableLensFixtureState(t, repo, "legacy-stuck-unachievable")
-	state, store := startReviewingCompactAuthority(t, repo, state)
-
-	if _, err := store.RecordUnachievableLensAttempt(context.Background(), CompactUnachievableLensAttemptRequest{
-		ExpectedRevision: state.CapturePhaseRevision, TargetIdentity: state.InitialSnapshot.Identity,
-		Lens: state.SelectedLenses[0], SelectedOrder: 0, SubjectHash: hash("a"), Reason: "relay_transport_bound_exceeded",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	record, err := store.Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	stuck := record.State
-	stuck.State = StateInvalidated
-	stuck.InvalidationReason = "legacy exit predates centralized clearing"
-	_, payload, err := makeCompactRecord(stuck)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(store.StatePath(), payload, 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	var notes []string
-	original := compactStaleUnachievableLensAttemptsNote
-	compactStaleUnachievableLensAttemptsNote = func(lineageID string, dropState State, dropped int) {
-		notes = append(notes, fmt.Sprintf("%s|%s|%d", lineageID, dropState, dropped))
-	}
-	t.Cleanup(func() { compactStaleUnachievableLensAttemptsNote = original })
-
-	reloaded, err := store.Load()
-	if err != nil {
-		t.Fatalf("a legacy stuck record must load, not refuse: %v", err)
-	}
-	if len(reloaded.State.UnachievableLensAttempts) != 0 {
-		t.Fatalf("stale unachievable lens attempts were not dropped: %#v", reloaded.State.UnachievableLensAttempts)
-	}
-	if err := reloaded.State.Validate(); err != nil {
-		t.Fatalf("the tolerant reloaded record must validate: %v", err)
-	}
-	wantNote := fmt.Sprintf("%s|%s|1", stuck.LineageID, StateInvalidated)
-	if len(notes) != 1 || notes[0] != wantNote {
-		t.Fatalf("debug note = %v, want exactly [%q]", notes, wantNote)
 	}
 }

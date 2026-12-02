@@ -947,19 +947,6 @@ func newReviewIntegrationFailure(operation string, args []string, runErr error) 
 		}
 		return preflightFailure
 	}
-	var legacy *reviewtransaction.LegacyReadOnlyError
-	if errors.As(runErr, &legacy) {
-		failure.Code = reviewtransaction.LegacyReadOnlyErrorCode
-		// The non-negotiated START collision (review_facade.go) already names
-		// this exact route; the negotiated envelope now carries the same one
-		// instead of a bare stop.
-		failure.Message = "Legacy v1 review authority is read-only and cannot be mutated: choose a new lineage for compact authority."
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.AuthorityApplicability = "current_target"
-		failure.Replayability = reviewtransaction.ReplayabilityNotReplayable
-		failure.NextAction = "review.start"
-		return failure
-	}
 	var lockTimeout *reviewtransaction.AuthorityLockTimeoutError
 	var lockCancelled *reviewtransaction.AuthorityLockCancelledError
 	if errors.As(runErr, &lockTimeout) || errors.As(runErr, &lockCancelled) {

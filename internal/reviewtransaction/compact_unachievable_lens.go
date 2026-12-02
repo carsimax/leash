@@ -77,9 +77,6 @@ func (store CompactStore) RecordUnachievableLensAttempt(ctx context.Context, req
 	if err != nil {
 		return false, err
 	}
-	if record.HistoricalCompat {
-		return false, NewLegacyReadOnlyError("review/capture-unachievable", record.State.LineageID)
-	}
 	state := record.State
 	if state.State != StateReviewing || state.CapturePhaseRevision != request.ExpectedRevision ||
 		state.InitialSnapshot.Identity != request.TargetIdentity ||
@@ -189,9 +186,6 @@ func (store CompactStore) WithdrawUnachievableLensAttempt(ctx context.Context, r
 	record, err := store.loadCompactRecordLocked()
 	if err != nil {
 		return false, err
-	}
-	if record.HistoricalCompat {
-		return false, NewLegacyReadOnlyError("review/capture-unachievable", record.State.LineageID)
 	}
 	state := record.State
 	if state.State != StateReviewing || state.CapturePhaseRevision != request.ExpectedRevision || state.InitialSnapshot.Identity != request.TargetIdentity {

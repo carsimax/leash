@@ -309,9 +309,6 @@ func (store CompactStore) resolveAdmittedReviewerResult(ctx context.Context, exp
 		return LensResult{}, false, err
 	}
 	state := record.State
-	if record.HistoricalCompat {
-		return LensResult{}, false, NewLegacyReadOnlyError("review/capture-result", state.LineageID)
-	}
 	if state.CapturePhaseRevision != expectedRevision || state.State != StateReviewing || state.InitialSnapshot.Identity != targetIdentity ||
 		subject.SelectedOrder < 0 || subject.SelectedOrder >= len(state.SelectedLenses) || state.SelectedLenses[subject.SelectedOrder] != subject.Lens {
 		// refusal:by-design operator-knowledge: the provider must refresh the exact current revision, target, lens, and order before resolving this slot
@@ -411,9 +408,6 @@ func (store CompactStore) CaptureAdmittedReviewerResult(
 	record, err := store.LoadContext(ctx)
 	if err != nil {
 		return CompactAdmittedReviewerCapture{}, err
-	}
-	if record.HistoricalCompat {
-		return CompactAdmittedReviewerCapture{}, NewLegacyReadOnlyError("review/capture-result", record.State.LineageID)
 	}
 	state := record.State
 	if state.State != StateReviewing || state.CapturePhaseRevision != request.ExpectedRevision ||
@@ -538,9 +532,6 @@ func (store CompactStore) mergeAdmittedLensResult(
 	record, err := store.loadCompactRecordLocked()
 	if err != nil {
 		return CompactAdmittedReviewerCapture{}, err
-	}
-	if record.HistoricalCompat {
-		return CompactAdmittedReviewerCapture{}, NewLegacyReadOnlyError("review/capture-result", record.State.LineageID)
 	}
 	state := record.State
 	if state.State != StateReviewing || state.CapturePhaseRevision != request.ExpectedRevision ||
@@ -682,9 +673,6 @@ func (store CompactStore) mergeAdmittedNonLensRoleResult(
 	record, err := store.loadCompactRecordLocked()
 	if err != nil {
 		return err
-	}
-	if record.HistoricalCompat {
-		return NewLegacyReadOnlyError("review/capture-provider-role", record.State.LineageID)
 	}
 	state := record.State
 	if state.CapturePhaseRevision != expectedPhase {
@@ -959,9 +947,6 @@ func (store CompactStore) RecordInconclusiveTargetedValidatorAttempt(ctx context
 	record, err := store.loadCompactRecordLocked()
 	if err != nil {
 		return false, err
-	}
-	if record.HistoricalCompat {
-		return false, NewLegacyReadOnlyError("review/capture-validation", record.State.LineageID)
 	}
 	state := record.State
 	if state.State != StateCorrectionRequired || state.ProposedCorrectionLines == nil ||

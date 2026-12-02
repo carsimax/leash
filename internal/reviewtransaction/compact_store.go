@@ -33,12 +33,9 @@ const (
 	compactReceiptFileName         = "review-receipt.json"
 	compactFinalizeJournalFileName = "finalize-attempt-journal.json"
 )
-const LegacyReadOnlyErrorCode = "legacy_v1_read_only"
 
 var compactStartLockTimeout = 2 * time.Second
 var compactStartLockPollInterval = 25 * time.Millisecond
-
-var ErrLegacyReadOnly = errors.New("legacy v1 review lineage is read-only")
 
 // errCompactRecoveryTargetUnchanged identifies the unchanged-target recovery
 // anomaly so reconcile-authority can gate quarantine to exactly this class.
@@ -114,10 +111,6 @@ func (err *CompactRecoveryAuthorizationInexactError) Unwrap() error {
 // escalated-recovery maintainer authorization binding.
 const compactRecoveryAuthorizationSchema = "gentle-ai.review-recovery-authorization/v1"
 
-// ErrHistoricalCompatReadOnly denies ordinary mutation of authority loaded
-// through the retired-field compatibility path.
-var ErrHistoricalCompatReadOnly = errors.New("historical compatibility authority is read-only")
-
 // compactRetiredStateFieldPaths lists dot-separated compact state field paths
 // persisted by older builds and removed from the current schema. Each path is
 // tolerated only at its exact nesting level: top-level entries remain top-level,
@@ -166,33 +159,10 @@ var compactRetiredStateFieldPaths = map[string]struct{}{
 // survives here only as the forensic retirement marker.
 const retiredRecoveryFinalVerificationRetry RecoveryDisposition = "final_verification_retry"
 
-// LegacyReadOnlyError is the typed ordinary-mutation denial for historical
-// legacy-v1 authority. Legacy authority remains available for read-only
-// compatibility and explicit maintenance transport operations only.
-type LegacyReadOnlyError struct {
-	Operation string
-	LineageID string
-}
-
-func (err *LegacyReadOnlyError) Error() string {
-	return fmt.Sprintf("%s: %s for lineage %q", ErrLegacyReadOnly, err.Operation, err.LineageID)
-}
-
-func (err *LegacyReadOnlyError) Unwrap() error { return ErrLegacyReadOnly }
-
-func (err *LegacyReadOnlyError) Code() string { return LegacyReadOnlyErrorCode }
-
-func NewLegacyReadOnlyError(operation, lineageID string) error {
-	return &LegacyReadOnlyError{Operation: strings.TrimSpace(operation), LineageID: strings.TrimSpace(lineageID)}
-}
-
 type CompactRecord struct {
 	Schema   string       `json:"schema"`
 	Revision string       `json:"revision"`
 	State    CompactState `json:"state"`
-	// HistoricalCompat marks a record loaded through the retired-field
-	// compatibility path; such authority is read-only.
-	HistoricalCompat bool `json:"-"`
 }
 
 // historicalCompactForensicRecord is raw-byte identity, never authority.
@@ -331,9 +301,6 @@ func RecoverCompactAuthority(ctx context.Context, repo string, request CompactRe
 	if err != nil {
 		return CompactRecord{}, fmt.Errorf("load recovery predecessor: %w", err)
 	}
-	if predecessor.HistoricalCompat {
-		return CompactRecord{}, fmt.Errorf("%w: recovery predecessor lineage %q", ErrHistoricalCompatReadOnly, predecessor.State.LineageID)
-	}
 	if predecessor.Revision != request.ExpectedPredecessorRevision {
 		return CompactRecord{}, fmt.Errorf("%w: expected predecessor revision %q, current %q", ErrConcurrentUpdate, request.ExpectedPredecessorRevision, predecessor.Revision)
 	}
@@ -387,9 +354,6 @@ func RecoverCompactAuthority(ctx context.Context, repo string, request CompactRe
 	existing, existingErr := successorStore.Load()
 	if existingErr != nil && !os.IsNotExist(existingErr) {
 		return CompactRecord{}, existingErr
-	}
-	if existingErr == nil && existing.HistoricalCompat {
-		return CompactRecord{}, fmt.Errorf("%w: recovery successor lineage %q", ErrHistoricalCompatReadOnly, existing.State.LineageID)
 	}
 	if request.RecoveredAt.IsZero() && existingErr == nil && existing.State.Recovery != nil {
 		request.RecoveredAt = existing.State.Recovery.RecoveredAt
@@ -1396,9 +1360,6 @@ func (store CompactStore) CreateOrReplayAtomicStart(ctx context.Context, request
 		if parseErr != nil {
 			return CompactAtomicStartResult{}, &CompactAtomicStartCorruptionError{LineageID: store.lineageID, Cause: parseErr}
 		}
-		if record.HistoricalCompat {
-			return CompactAtomicStartResult{}, fmt.Errorf("%w: atomic START lineage %q", ErrHistoricalCompatReadOnly, record.State.LineageID)
-		}
 		if !compactAtomicStartActive(record.State.State) {
 			return conflict("state")
 		}
@@ -1570,9 +1531,6 @@ func (store CompactStore) replaceContextGuarded(ctx context.Context, expectedRev
 		loaded, parseErr := parseCompactRecord(payload, store.lineageID)
 		if parseErr != nil {
 			return "", parseErr
-		}
-		if loaded.HistoricalCompat {
-			return "", fmt.Errorf("%w: %s for lineage %q", ErrHistoricalCompatReadOnly, operation, loaded.State.LineageID)
 		}
 		current = &loaded
 	} else if !os.IsNotExist(err) {
@@ -1923,6 +1881,7 @@ func parseCompactRecord(payload []byte, lineageID string) (CompactRecord, error)
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.DisallowUnknownFields()
 	var record CompactRecord
+	retired := false
 	if strictErr := decoder.Decode(&record); strictErr != nil {
 		if !retiredCompactFieldError(strictErr) {
 			if compactAuthorityFromNewerRelease(strictErr) {
@@ -1933,13 +1892,13 @@ func parseCompactRecord(payload []byte, lineageID string) (CompactRecord, error)
 			}
 			return CompactRecord{}, strictErr
 		}
-		historical, historicalErr := parseHistoricalCompactRecord(payload)
-		if historicalErr != nil {
-			// Keep the strict cause's classification while exposing why
-			// compatibility also failed, without admitting the record.
-			return CompactRecord{}, fmt.Errorf("compact review state %q: strict decode: %w; historical compatibility: %v", lineageID, strictErr, historicalErr)
+		// Retired fields only reach the forensic classification below; the
+		// tolerant view already bound its revision to the exact persisted bytes.
+		view, viewErr := decodeTolerantCompactStateView(payload)
+		if viewErr != nil {
+			return CompactRecord{}, fmt.Errorf("compact review state %q: strict decode: %w; historical compatibility: %v", lineageID, strictErr, viewErr)
 		}
-		record = historical
+		record, retired = CompactRecord{Schema: view.schema, Revision: view.revision, State: view.state}, true
 	} else {
 		var extra any
 		if err := decoder.Decode(&extra); err != io.EOF {
@@ -1949,45 +1908,21 @@ func parseCompactRecord(payload []byte, lineageID string) (CompactRecord, error)
 	if record.Schema != compactRecordSchema || !validSHA256(record.Revision) {
 		return CompactRecord{}, errors.New("invalid compact review state record")
 	}
-	validateErr := record.State.Validate()
-	staleUnachievableLensAttempts := false
-	if validateErr != nil {
-		// A record whose ONLY semantic problem is a non-empty
-		// UnachievableLensAttempts ledger outside StateReviewing predates the
-		// centralized exit clearing (setCompactStateExit, issue #3442): every
-		// lifecycle mutator now clears it on any exit from StateReviewing, so
-		// this shape can no longer be freshly produced, but an already-stuck
-		// lineage written before that fix must still be able to load. The
-		// drop happens further down, only after the checksum below has
-		// verified this is exactly what was persisted -- never before, which
-		// would let a genuinely corrupted or tampered file masquerade as "just
-		// a legacy ledger".
-		tolerant := record.State
-		tolerant.UnachievableLensAttempts = nil
-		if tolerant.Validate() == nil {
-			staleUnachievableLensAttempts = true
-		} else {
-			forensic, historical := forensicHistoricalCompactRecord(payload, lineageID)
-			return CompactRecord{}, &CompactSemanticStateError{LineageID: record.State.LineageID, State: record.State.State, Problem: validateErr.Error(),
-				OutdatedIdentity: historical, PriorSchemaPredecessorLineageID: forensic.PredecessorLineageID}
-		}
+	if validateErr := record.State.Validate(); validateErr != nil {
+		forensic, historical := forensicHistoricalCompactRecord(payload, lineageID)
+		return CompactRecord{}, &CompactSemanticStateError{LineageID: record.State.LineageID, State: record.State.State, Problem: validateErr.Error(),
+			OutdatedIdentity: historical, PriorSchemaPredecessorLineageID: forensic.PredecessorLineageID}
+	}
+	if retired {
+		// refusal:by-design world-action: authority carrying fields retired before this build was only ever readable through the removed read-only compatibility path
+		return CompactRecord{}, fmt.Errorf("compact review state %q carries fields retired before this build and can no longer be loaded", record.State.LineageID)
 	}
 	if lineageID != "" && record.State.LineageID != lineageID {
 		return CompactRecord{}, errors.New("compact state lineage does not match its directory")
 	}
-	if !record.HistoricalCompat {
-		// Checksummed against the untouched, exactly-as-persisted state
-		// (stale ledger included, if present): this is the authenticity
-		// proof the tolerance above depends on, so it must run before, never
-		// after, the ledger is dropped.
-		want, _, err := makeCompactRecord(record.State)
-		if err != nil || want.Revision != record.Revision {
-			return CompactRecord{}, errors.New("compact review state checksum mismatch")
-		}
-	}
-	if staleUnachievableLensAttempts {
-		compactStaleUnachievableLensAttemptsNote(record.State.LineageID, record.State.State, len(record.State.UnachievableLensAttempts))
-		record.State.UnachievableLensAttempts = nil
+	want, _, err := makeCompactRecord(record.State)
+	if err != nil || want.Revision != record.Revision {
+		return CompactRecord{}, errors.New("compact review state checksum mismatch")
 	}
 	return record, nil
 }
@@ -2193,7 +2128,6 @@ type tolerantCompactStateView struct {
 	schema                        string
 	revision                      string
 	state                         CompactState
-	retiredFields                 int
 	retiredResultReopenSlots      bool
 	retiredFinalVerificationRetry bool
 }
@@ -2233,7 +2167,6 @@ func decodeTolerantCompactStateView(payload []byte) (tolerantCompactStateView, e
 		if !deleted {
 			continue
 		}
-		view.retiredFields++
 		switch path {
 		case "result_reopens.quarantined", "result_reopens.retained", "result_reopens.authorized_lenses":
 			view.retiredResultReopenSlots = true
@@ -2263,23 +2196,6 @@ func decodeTolerantCompactStateView(payload []byte) (tolerantCompactStateView, e
 		return tolerantCompactStateView{}, errors.New("compact review state checksum mismatch")
 	}
 	return view, nil
-}
-
-// parseHistoricalCompactRecord tolerates only retired state field paths from
-// older builds, each removed at its exact nesting level. The persisted
-// revision must bind the exact historical state bytes, so loading preserves
-// revisions and provenance without ever rewriting or re-hashing persisted
-// authority; retired content such as recovery.review_start stays intact on
-// disk and is only dropped from the decoded in-memory view.
-func parseHistoricalCompactRecord(payload []byte) (CompactRecord, error) {
-	view, err := decodeTolerantCompactStateView(payload)
-	if err != nil {
-		return CompactRecord{}, err
-	}
-	if view.retiredFields == 0 {
-		return CompactRecord{}, errors.New("compact review state has no tolerated retired fields")
-	}
-	return CompactRecord{Schema: view.schema, Revision: view.revision, State: view.state, HistoricalCompat: true}, nil
 }
 
 // deleteRetiredCompactField removes one retired field at the exact nesting
@@ -2401,17 +2317,6 @@ func (err *compactTraceWriteError) Error() string {
 
 func (err *compactTraceWriteError) Unwrap() error { return err.cause }
 
-// compactStaleUnachievableLensAttemptsNote reports a load-time recovery, not
-// a failure: a record written before setCompactStateExit centralized the
-// clearing of UnachievableLensAttempts (issue #3442) can carry declarations
-// left standing after the phase moved on. parseCompactRecord drops them so
-// the lineage loads instead of refusing forever; this note is the one
-// diagnostic trace of that silent-but-lossy repair, following the same
-// package-level test-seam convention as compactTraceWarn below.
-var compactStaleUnachievableLensAttemptsNote = func(lineageID string, state State, dropped int) {
-	fmt.Fprintf(os.Stderr, "NOTE: dropped %d stale unachievable-lens declaration(s) for lineage %s loaded in state %q; declarations apply only while a phase is actively reviewing\n", dropped, lineageID, state)
-}
-
 // compactTraceWarn is the fallback report for a trace write failure on a
 // call path with no projected machine result to carry CompactTraceOutcome
 // (#1854): a native review finding (R4) is exactly this -- TraceOutcome is
@@ -2491,7 +2396,7 @@ func appendCompactTrace(path string, entry CompactTraceEntry) error {
 // other immutable difference is left untouched and still conflicts.
 func (request *CompactAtomicStartRequest) AdoptFrozenLensSelection(record CompactRecord) bool {
 	existing := record.State.InitialAtomicStart
-	if existing == nil || record.HistoricalCompat || !compactAtomicStartActive(record.State.State) {
+	if existing == nil || !compactAtomicStartActive(record.State.State) {
 		return false
 	}
 	candidate := cloneCompactAtomicStartBinding(request.Binding)

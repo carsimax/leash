@@ -196,6 +196,8 @@ When strict compact-state decoding and historical compatibility both fail,
 strict error as its wrapped cause. The record remains rejected and unchanged;
 `review inspect-authority` keeps its existing problem codes, not these details.
 This diagnostic does not grant compatibility, recovery, or mutation authority.
+A record carrying retired fields is never loaded: it either classifies as
+outdated prior-schema authority or is refused.
 
 Explicit compatibility remains available through the complete successor,
 `--recovery-actor`, `--recovery-reason`, and `--recovery-authorization` binding.

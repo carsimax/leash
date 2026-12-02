@@ -228,38 +228,6 @@ func TestIssue2995DamagedBytesRemainMalformed(t *testing.T) {
 	})
 }
 
-// TestIssue2995NonEmptyRetiredLensResultsWithCurrentIdentitiesStillLoads
-// proves the tolerance does not loosen the live path: a record whose retired
-// lens_results projection is non-empty but whose snapshot identities follow
-// the CURRENT formula and whose revision binds its bytes still loads
-// read-only through the retired-field compatibility path, exactly as it did
-// before this change.
-func TestIssue2995NonEmptyRetiredLensResultsWithCurrentIdentitiesStillLoads(t *testing.T) {
-	repo := initSnapshotRepo(t)
-	lineage := "issue2995-tolerant-load"
-	state := newCompactTestState(t, repo, lineage)
-	_, payload, err := makeCompactRecord(state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	payload = issue2995InjectStateFields(t, payload, map[string]any{
-		"lens_results": []any{map[string]any{"lens": "review-reliability", "results": []any{map[string]any{"verdict": "approve"}}}},
-	})
-	record, err := parseCompactRecord(payload, lineage)
-	if err != nil {
-		t.Fatalf("non-empty retired projection with current-formula identities must still load read-only: %v", err)
-	}
-	if !record.HistoricalCompat {
-		t.Fatal("record loaded through the retired-field path must be marked read-only historical compatibility authority")
-	}
-	if len(record.State.AdmittedRoleResults) != 0 {
-		t.Fatalf("retired projection content leaked into operational state: %+v", record.State.AdmittedRoleResults)
-	}
-	if view, marshalErr := json.Marshal(record.State); marshalErr != nil || bytes.Contains(view, []byte(`"lens_results"`)) {
-		t.Fatalf("loaded operational state still carries the retired projection: %s", view)
-	}
-}
-
 // TestIssue2995RetiredResultReopenSlotsClassifyOutdatedNotNewerRelease pins
 // the pre-v2.5 result_reopens slot shape: entries carrying the deleted
 // quarantined/retained/authorized_lenses fields must take the retired-field

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
@@ -33,21 +32,6 @@ func TestGateEscalatedDenialNamesStatus(t *testing.T) {
 	escalated := newReviewIntegrationFailure("review.validate", nil, ReviewGateDeniedError{Result: reviewtransaction.GateEscalated})
 	if escalated.Code != "gate_escalated" || escalated.NextAction != "review.status" {
 		t.Fatalf("escalated gate denial failure = %#v, want next_action %q", escalated, "review.status")
-	}
-}
-
-// TestLegacyReadOnlyNegotiatedEnvelopeCarriesTheNonNegotiatedRoute is task
-// 3b.4: the non-negotiated twin (review_facade.go:1080) already names
-// "choose a new lineage for compact authority"; the negotiated envelope must
-// carry that same route instead of a bare stop.
-func TestLegacyReadOnlyNegotiatedEnvelopeCarriesTheNonNegotiatedRoute(t *testing.T) {
-	typed := reviewtransaction.NewLegacyReadOnlyError("review/start", "legacy-collision")
-	failure := newReviewIntegrationFailure("review.start", []string{"--lineage", "legacy-collision"}, typed)
-	if failure.NextAction != "review.start" {
-		t.Fatalf("legacy_read_only next_action = %q, want %q", failure.NextAction, "review.start")
-	}
-	if !strings.Contains(failure.Message, "choose a new lineage for compact authority") {
-		t.Fatalf("legacy_read_only message = %q, want it to name the same route as the non-negotiated twin", failure.Message)
 	}
 }
 

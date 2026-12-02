@@ -33,12 +33,10 @@ import (
 // (relative to this package directory) -> identifier names that file must
 // still declare. candidate_decline.go lives outside this package's own
 // directory, so its path is relative to this package's own directory.
-// NewLegacyReadOnlyError is declared inside THIS package (compact_store.go).
 // The v1 store read path (AuthoritativeStore/LoadChain) was removed with the
 // v1 store itself.
 var legacyRetainedReadSymbols = map[string][]string{
 	"candidate_decline.go": {"parseCandidateDeclineAuthorization"},
-	"compact_store.go":     {"NewLegacyReadOnlyError"},
 }
 
 // legacyRetiredMutationVerbs is the exact case-clause literal set this wave

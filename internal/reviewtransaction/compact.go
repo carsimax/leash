@@ -2381,15 +2381,6 @@ func compactStateEqual(left, right CompactState) bool {
 }
 
 func normalizeCompactState(state *CompactState) {
-	// A legacy record loaded before setCompactStateExit existed (issue
-	// #3442) may still carry declarations outside StateReviewing; equality
-	// comparisons here treat it the same way parseCompactRecord's own load
-	// tolerance does -- drop, don't refuse -- so a stuck lineage's stale
-	// ledger never manufactures a spurious inequality against a freshly
-	// normalized successor.
-	if state.State != StateReviewing && len(state.UnachievableLensAttempts) > 0 {
-		state.UnachievableLensAttempts = nil
-	}
 	normalizeSnapshot := func(snapshot *Snapshot) {
 		if snapshot.IntendedUntracked == nil {
 			snapshot.IntendedUntracked = []string{}
