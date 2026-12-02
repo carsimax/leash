@@ -917,16 +917,6 @@ func (s agentRoutingGuidanceStep) Run() error {
 	if s.changedFiles != nil && retainedHooks.Changed {
 		*s.changedFiles = append(*s.changedFiles, retainedHooks.Files...)
 	}
-	if adapter.Agent() == model.AgentClaudeCode {
-		// Retired theme component: drop its exact leftovers on install and sync.
-		themeFiles, err := filemerge.RemoveLegacyClaudeTheme(adapter.SettingsPath(hookRoot), filepath.Join(adapter.GlobalConfigDir(hookRoot), "themes"))
-		if err != nil {
-			return fmt.Errorf("remove retired Claude theme for %q: %w", s.agent, err)
-		}
-		if s.changedFiles != nil {
-			*s.changedFiles = append(*s.changedFiles, themeFiles...)
-		}
-	}
 	hooks, err := agenthooks.InstallSkillRegistry(hookRoot, adapter)
 	if err != nil {
 		return fmt.Errorf("install skill-registry hook for %q: %w", s.agent, err)

@@ -202,10 +202,6 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 		add(adapter.MCPConfigPath(homeDir, "engram"), adapter.MCPConfigPath(homeDir, "context7"))
 	}
 
-	if adapter.SupportsOutputStyles() {
-		add(filepath.Join(adapter.OutputStyleDir(homeDir), "gentleman.md"))
-	}
-
 	if adapter.SupportsSubAgents() {
 		for _, name := range embeddedFileNames(adapter.EmbeddedSubAgentsDir(), diagnostics) {
 			add(filepath.Join(adapter.SubAgentsDir(homeDir), name))
@@ -219,9 +215,6 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 	switch adapter.Agent() {
 	case model.AgentClaudeCode:
 		add(claude.UserConfigPath(homeDir))
-		// The upgraded binary's sync deletes these retired theme files when unmodified.
-		themes := filepath.Join(adapter.GlobalConfigDir(homeDir), "themes")
-		add(filepath.Join(themes, "gentleman.json"), filepath.Join(themes, "gentleman-cute.json"))
 		// The opt-in global module pilot rewrites the core and may write any
 		// known module name plus its ledger, which records only the modules it
 		// installed. Plan all of these paths, present or not, so a

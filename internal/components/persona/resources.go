@@ -7,8 +7,7 @@ import (
 )
 
 // OutputStylePaths describes the output-style resources owned for one persona.
-// Write is also the post-apply verification target. Backup may include a retired
-// style because a switch removes it and must be recoverable.
+// Write is also the post-apply verification target.
 type OutputStylePaths struct {
 	Write  string
 	Backup []string
@@ -27,22 +26,10 @@ type ResourcePlan struct {
 	outputStyle *OutputStyle
 }
 
-// LegacyGentlemanStyleFile is the retired output style, removed only when it
-// still matches a formerly shipped version (filemerge.IsLegacyGentlemanStyle).
-const LegacyGentlemanStyleFile = "gentleman.md"
-
 var neutralOutputStyle = OutputStyle{Name: "Neutral", File: "neutral.md", AssetPath: "claude/output-style-neutral.md"}
-
-func canonicalPersona(persona model.PersonaID) model.PersonaID {
-	if persona == model.PersonaGentlemanNeutralArtifacts {
-		return model.PersonaNeutral
-	}
-	return persona
-}
 
 // ResourcePlanFor returns the managed resources selected by persona.
 func ResourcePlanFor(persona model.PersonaID) ResourcePlan {
-	persona = canonicalPersona(persona)
 	switch {
 	case isGentlemanConversationPersona(persona), persona == model.PersonaNeutral:
 		return ResourcePlan{outputStyle: &neutralOutputStyle}
@@ -67,6 +54,6 @@ func (p ResourcePlan) OutputStylePaths(dir string) OutputStylePaths {
 
 	return OutputStylePaths{
 		Write:  filepath.Join(dir, p.outputStyle.File),
-		Backup: []string{filepath.Join(dir, LegacyGentlemanStyleFile), filepath.Join(dir, p.outputStyle.File)},
+		Backup: []string{filepath.Join(dir, p.outputStyle.File)},
 	}
 }

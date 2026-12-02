@@ -1,10 +1,8 @@
 package persona
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
@@ -37,7 +35,6 @@ func InjectForSync(homeDir string, adapter agents.Adapter, persona model.Persona
 }
 
 func injectInternal(homeDir string, adapter agents.Adapter, persona model.PersonaID) (InjectionResult, error) {
-	persona = canonicalPersona(persona)
 	if !adapter.SupportsSystemPrompt() {
 		return InjectionResult{}, nil
 	}
@@ -62,18 +59,7 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 			return InjectionResult{}, err
 		}
 
-		// Auto-heal: strip any legacy free-text Gentleman persona block that was
-		// written before the marker-based injection system existed. This is safe
-		// for StrategyMarkdownSections because InjectMarkdownSection preserves
-		// all existing marker sections — only the unmarked free-text preamble is
-		// removed, and StripLegacyPersonaBlock requires ALL three fingerprints
-		// to be present in the pre-marker zone before stripping.
-		healed := filemerge.StripLegacyPersonaBlock(existing)
-
-		// Also strip legacy Agent Teams Lite block (standalone ATL installer leftover).
-		healed = filemerge.StripLegacyATLBlock(healed)
-
-		updated := filemerge.InjectMarkdownSection(healed, "persona", content)
+		updated := filemerge.InjectMarkdownSection(existing, "persona", content)
 
 		writeResult, err := filemerge.WriteFileAtomic(promptPath, []byte(updated), 0o644)
 		if err != nil {
@@ -83,9 +69,8 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 		files = append(files, promptPath)
 	}
 
-	// 3. Write the selected managed output style, then remove only the retired
-	// resources declared by the persona plan. The backup/verify callers derive
-	// their paths from this same plan.
+	// 3. Write the selected managed output style. The backup/verify callers
+	// derive their paths from this same plan.
 	plan := ResourcePlanFor(persona)
 	style, selectedStyle := plan.OutputStyle()
 	if adapter.SupportsOutputStyles() {
@@ -113,43 +98,15 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 			}
 			changed = changed || settingsResult.Changed
 			files = append(files, settingsPath)
-		} else if settingsPath != "" {
-			removed, err := removeJSONKeyIfValue(settingsPath, "outputStyle", "Gentleman")
-			if err != nil {
-				return InjectionResult{}, fmt.Errorf("clean outputStyle from settings: %w", err)
-			}
-			if removed {
-				changed = true
-				files = append(files, settingsPath)
-			}
 		}
 
-		if selectedStyle {
-			retiredPath := filepath.Join(adapter.OutputStyleDir(homeDir), LegacyGentlemanStyleFile)
-			legacy, err := filemerge.IsLegacyGentlemanStyle(retiredPath)
-			if err != nil {
-				return InjectionResult{}, fmt.Errorf("remove retired output style: %w", err)
-			}
-			if legacy {
-				styleRemoved, err := removeFileAtomic(retiredPath)
-				if err != nil {
-					return InjectionResult{}, fmt.Errorf("remove retired output style: %w", err)
-				}
-				if styleRemoved {
-					changed = true
-					files = append(files, retiredPath)
-				}
-			}
-		}
 	}
 
 	return InjectionResult{Changed: changed, Files: files}, nil
 }
 
 // isGentlemanConversationPersona reports whether the persona keeps the voseo
-// conversation tone. The gentleman-neutral-artifacts legacy alias is remapped
-// to neutral (cli.normalizePersona in internal/cli/validate.go, mirrored at
-// the injectInternal entry) and is intentionally NOT gentleman here.
+// conversation tone.
 func isGentlemanConversationPersona(persona model.PersonaID) bool {
 	return persona == model.PersonaGentleman
 }
@@ -163,7 +120,6 @@ func residualChannel(adapter agents.Adapter) bool {
 
 // personaContent returns the persona asset for the given agent and persona.
 func personaContent(agent model.AgentID, persona model.PersonaID, residualContentAvailable bool) string {
-	persona = canonicalPersona(persona)
 	switch persona {
 	case model.PersonaNeutral:
 		if residualContentAvailable && agent == model.AgentClaudeCode {
@@ -231,77 +187,4 @@ func readFileOrEmpty(path string) (string, error) {
 		return "", fmt.Errorf("read file %q: %w", path, err)
 	}
 	return string(data), nil
-}
-
-var osRemove = os.Remove
-
-// SetRemoveForTest replaces the file removal used by persona injection for the
-// duration of a test and restores the original after the test completes.
-// Exported so that external test packages (e.g. internal/cli) can fail a real
-// removal inside the install and sync pipelines.
-func SetRemoveForTest(t interface {
-	Helper()
-	Cleanup(func())
-}, remove func(string) error) {
-	t.Helper()
-	orig := osRemove
-	osRemove = remove
-	t.Cleanup(func() { osRemove = orig })
-}
-
-// removeFileAtomic removes path if it exists. Returns true when the file was
-// present and successfully deleted, false when it did not exist. Any other
-// OS-level error is returned as-is.
-func removeFileAtomic(path string) (bool, error) {
-	err := osRemove(path)
-	if err == nil {
-		return true, nil
-	}
-	if os.IsNotExist(err) {
-		return false, nil
-	}
-	return false, err
-}
-
-// removeJSONKeyIfValue reads the JSON object at path, removes the top-level key
-// only when its current string value equals wantValue, and writes the result
-// back atomically. Returns true when the key was actually removed.
-// If the file does not exist, the key is absent, or the value differs, it is
-// a no-op and returns false.
-func removeJSONKeyIfValue(path, key, wantValue string) (bool, error) {
-	raw, err := osReadFile(path)
-	if err != nil {
-		return false, err
-	}
-	if len(raw) == 0 {
-		return false, nil
-	}
-
-	root := map[string]any{}
-	if err := json.Unmarshal(raw, &root); err != nil {
-		// Malformed settings — leave untouched to avoid data loss.
-		return false, nil
-	}
-
-	current, ok := root[key]
-	if !ok {
-		return false, nil
-	}
-	if current != wantValue {
-		// User has a different value — do not touch it.
-		return false, nil
-	}
-
-	delete(root, key)
-
-	encoded, err := json.MarshalIndent(root, "", "  ")
-	if err != nil {
-		return false, fmt.Errorf("marshal settings after cleanup: %w", err)
-	}
-	encoded = append(encoded, '\n')
-
-	if _, err := filemerge.WriteFileAtomic(path, encoded, filemerge.ExistingFileMode(path, 0o644)); err != nil {
-		return false, err
-	}
-	return true, nil
 }

@@ -2462,13 +2462,6 @@ func TestSyncPersonaPathsDeclareManagedClaudeOutputStyle(t *testing.T) {
 			unwanted:   filepath.Join(home, ".claude", "output-styles", "gentleman.md"),
 			wantConfig: filepath.Join(home, ".claude", "settings.json"),
 		},
-		{
-			name:       "legacy neutral alias",
-			persona:    model.PersonaGentlemanNeutralArtifacts,
-			wantStyle:  filepath.Join(home, ".claude", "output-styles", "neutral.md"),
-			unwanted:   filepath.Join(home, ".claude", "output-styles", "gentleman.md"),
-			wantConfig: filepath.Join(home, ".claude", "settings.json"),
-		},
 	}
 
 	for _, tt := range tests {
@@ -2488,17 +2481,13 @@ func TestSyncPersonaPathsDeclareManagedClaudeOutputStyle(t *testing.T) {
 	}
 }
 
-// TestSyncBackupTargetsCaptureBothManagedOutputStyles pins the persona-switch
-// backup fix: the pre-sync snapshot must capture BOTH managed output-style
-// files so switching personas (which removes the previously selected file) can
-// be rolled back. Verification stays on the selected file (asserted by
-// TestSyncPersonaPathsDeclareManagedClaudeOutputStyle).
-func TestSyncBackupTargetsCaptureBothManagedOutputStyles(t *testing.T) {
+// TestSyncBackupTargetsCaptureManagedOutputStyle pins that the pre-sync
+// snapshot captures the managed output-style file.
+func TestSyncBackupTargetsCaptureManagedOutputStyle(t *testing.T) {
 	home := t.TempDir()
 	reg, _ := agents.NewDefaultRegistry()
 	a, _ := reg.Get(model.AgentClaudeCode)
 
-	gentleman := filepath.Join(home, ".claude", "output-styles", "gentleman.md")
 	neutral := filepath.Join(home, ".claude", "output-styles", "neutral.md")
 
 	for _, persona := range []model.PersonaID{model.PersonaGentleman, model.PersonaNeutral} {
@@ -2508,9 +2497,6 @@ func TestSyncBackupTargetsCaptureBothManagedOutputStyles(t *testing.T) {
 			t.Fatalf("syncBackupTargets(%q) error = %v", persona, err)
 		}
 
-		if !containsPath(targets, gentleman) {
-			t.Errorf("syncBackupTargets(%q) missing gentleman.md; got %v", persona, targets)
-		}
 		if !containsPath(targets, neutral) {
 			t.Errorf("syncBackupTargets(%q) missing neutral.md; got %v", persona, targets)
 		}
@@ -2522,11 +2508,9 @@ func TestPersonaSyncOutputStyleSwitchIsIdempotent(t *testing.T) {
 	selection := model.Selection{
 		Agents:     []model.AgentID{model.AgentClaudeCode},
 		Components: []model.ComponentID{model.ComponentPersona},
-		Persona:    model.PersonaGentlemanNeutralArtifacts,
+		Persona:    model.PersonaNeutral,
 	}
-	gentleman := filepath.Join(home, ".claude", "output-styles", "gentleman.md")
 
-	mustWriteFile(t, gentleman, legacyGentlemanStyleFixture(t))
 	mustWriteFile(t, filepath.Join(home, ".claude", "settings.json"), []byte(`{"outputStyle":"Gentleman"}`))
 
 	first, err := RunSyncWithSelection(home, selection)
@@ -2535,9 +2519,6 @@ func TestPersonaSyncOutputStyleSwitchIsIdempotent(t *testing.T) {
 	}
 	if first.FilesChanged == 0 || first.NoOp {
 		t.Fatalf("first sync files changed = %d, no-op = %t; want output-style switch", first.FilesChanged, first.NoOp)
-	}
-	if _, err := os.Stat(gentleman); !os.IsNotExist(err) {
-		t.Fatalf("first sync left retired gentleman output style: %v", err)
 	}
 
 	second, err := RunSyncWithSelection(home, selection)
@@ -2549,11 +2530,10 @@ func TestPersonaSyncOutputStyleSwitchIsIdempotent(t *testing.T) {
 	}
 }
 
-// TestBackupTargetsCaptureBothManagedOutputStyles is the install-side twin.
-func TestBackupTargetsCaptureBothManagedOutputStyles(t *testing.T) {
+// TestBackupTargetsCaptureManagedOutputStyle is the install-side twin.
+func TestBackupTargetsCaptureManagedOutputStyle(t *testing.T) {
 	home := t.TempDir()
 
-	gentleman := filepath.Join(home, ".claude", "output-styles", "gentleman.md")
 	neutral := filepath.Join(home, ".claude", "output-styles", "neutral.md")
 
 	for _, persona := range []model.PersonaID{model.PersonaGentleman, model.PersonaNeutral} {
@@ -2567,9 +2547,6 @@ func TestBackupTargetsCaptureBothManagedOutputStyles(t *testing.T) {
 			t.Fatalf("backupTargets(%q) error = %v", persona, err)
 		}
 
-		if !containsPath(targets, gentleman) {
-			t.Errorf("backupTargets(%q) missing gentleman.md; got %v", persona, targets)
-		}
 		if !containsPath(targets, neutral) {
 			t.Errorf("backupTargets(%q) missing neutral.md; got %v", persona, targets)
 		}
@@ -2675,7 +2652,7 @@ func TestRunSyncFallsBackToNeutralWhenStateLacksPersona(t *testing.T) {
 }
 
 // The inner sync must resolve persona from the caller's preflight snapshot,
-// not a second read; the alias migration keeps its own locked re-read (#1677).
+// not a second read (#1677).
 func TestRunSyncWithSelectionScopeUsesCapturedPersistedState(t *testing.T) {
 	for _, tc := range []struct {
 		name, captured, later string
@@ -2684,7 +2661,6 @@ func TestRunSyncWithSelectionScopeUsesCapturedPersistedState(t *testing.T) {
 	}{
 		{name: "global", captured: `{"persona":"gentleman"}`, later: `{"persona":"custom"}`, want: model.PersonaGentleman, scope: ScopeGlobal},
 		{name: "workspace", captured: `{"persona":"gentleman"}`, later: `{"persona":"custom"}`, want: model.PersonaGentleman, scope: ScopeWorkspace},
-		{name: "alias migration keeps latest persona", captured: `{"persona":"gentleman-neutral-artifacts"}`, later: `{"persona":"custom"}`, want: model.PersonaNeutral, scope: ScopeGlobal},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()

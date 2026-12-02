@@ -212,11 +212,8 @@ FLAGS
 // This is the reusable managed-asset sync contract. A future `upgrade --sync`
 // flow can call this function to get the same managed-only selection semantics.
 func BuildSyncSelection(flags SyncFlags, agentIDs []model.AgentID) model.Selection {
-	// Order matters: Persona must run BEFORE Engram/MCP because those
-	// components inject content with substrings (e.g. "## Personality",
-	// "Senior Architect") that overlap with persona's legacy-block fingerprints.
-	// Running persona last would cause its StripLegacyPersonaBlock pass to
-	// detect the just-written managed sections as legacy and strip them.
+	// Persona runs first: it writes the base prompt file the other components
+	// append their sections to (see planner softOrderingPairs).
 	components := []model.ComponentID{
 		model.ComponentPersona,
 		model.ComponentEngram,
@@ -1249,7 +1246,7 @@ func applyResolvedPersona(selection *model.Selection, persisted string) {
 		return
 	}
 	if persisted != "" {
-		if id, _, err := normalizePersona(persisted); err == nil {
+		if id, err := normalizePersona(persisted); err == nil {
 			selection.Persona = id
 			return
 		}
@@ -1257,50 +1254,6 @@ func applyResolvedPersona(selection *model.Selection, persisted string) {
 	}
 	// Default-safe fallback for state files written before persona persistence.
 	selection.Persona = model.PersonaNeutral
-}
-
-// migratePersistedPersonaAlias rewrites a persisted legacy
-// gentleman-neutral-artifacts persona to neutral, printing the remap notice
-// once. State that predates persona persistence, explicit gentleman state,
-// and unreadable state are untouched.
-//
-// The persisted parameter is only an advisory snapshot: the rewrite re-reads
-// the latest state inside the canonical install-state lock and re-checks the
-// alias there, so a concurrent writer's change between the advisory read and
-// the write is never clobbered.
-func migratePersistedPersonaAlias(homeDir string, persisted *state.InstallState, persistedErr error) error {
-	if persistedErr != nil || persisted == nil || persisted.Persona != string(model.PersonaGentlemanNeutralArtifacts) {
-		return nil
-	}
-	remapped := false
-	if err := withInstallStateLock(homeDir, func() error {
-		latest, readErr := state.Read(homeDir)
-		if readErr != nil {
-			// The advisory caller read succeeded, so a missing file now means a
-			// concurrent delete removed the state: nothing is left to migrate.
-			if os.IsNotExist(readErr) {
-				return nil
-			}
-			return fmt.Errorf("read persisted installation state: %w", readErr)
-		}
-		if latest.Persona != string(model.PersonaGentlemanNeutralArtifacts) {
-			return nil
-		}
-		latest.Persona = string(model.PersonaNeutral)
-		if err := state.Write(homeDir, latest); err != nil {
-			return fmt.Errorf("persist remapped persona: %w", err)
-		}
-		remapped = true
-		return nil
-	}); err != nil {
-		return err
-	}
-	// Notice only after the rewrite is durably persisted: a failed write must
-	// not tell the user the remap happened.
-	if remapped {
-		fmt.Fprintln(personaNoticeWriter, personaAliasRemapNotice)
-	}
-	return nil
 }
 
 // validatePersistedSyncState rejects state that cannot safely drive sync.
@@ -1324,7 +1277,7 @@ func validatePersistedSyncState(persisted state.InstallState, readErr error) err
 	if strings.TrimSpace(persisted.Persona) == "" {
 		return fmt.Errorf("validate persisted persona: whitespace-only persona is not valid") // refusal:by-design operator-knowledge: only the operator can choose the intended persona to replace malformed persisted state
 	}
-	if _, _, err := normalizePersona(persisted.Persona); err != nil {
+	if _, err := normalizePersona(persisted.Persona); err != nil {
 		return fmt.Errorf("validate persisted persona: %w", err)
 	}
 	return nil
@@ -1353,7 +1306,7 @@ func RunSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 		if strings.TrimSpace(string(selection.Persona)) == "" {
 			return SyncResult{Agents: selection.Agents, Selection: selection}, fmt.Errorf("validate selected persona: whitespace-only persona is not valid") // refusal:by-design operator-knowledge: only the caller can choose the intended persona
 		}
-		persona, _, err := normalizePersona(string(selection.Persona))
+		persona, err := normalizePersona(string(selection.Persona))
 		if err != nil {
 			return SyncResult{Agents: selection.Agents, Selection: selection}, fmt.Errorf("validate selected persona: %w", err)
 		}
@@ -1393,18 +1346,6 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 		var persistedPersona string
 		persistedPersona = persistedState.Persona
 		applyResolvedPersona(&selection, persistedPersona)
-	}
-
-	// Migrate a persisted legacy alias BEFORE any early return: a no-agent
-	// no-op sync and a failing pipeline must still leave state.json remapped,
-	// otherwise the one-time migration never fires for those users. State
-	// records intent — the next sync applies the neutral assets. A workspace
-	// sync never mutates state, so the migration is deferred to the next
-	// global sync (issue #1074).
-	if scope == ScopeGlobal {
-		if err := migratePersistedPersonaAlias(homeDir, &persistedState, persistedStateErr); err != nil {
-			return SyncResult{Agents: agentIDs, Selection: selection}, err
-		}
 	}
 
 	result := SyncResult{

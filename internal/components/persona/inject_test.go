@@ -2,7 +2,6 @@ package persona
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -206,10 +205,6 @@ func TestInjectClaudeNeutralWritesNeutralOutputStyleAndSettings(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(settingsDir, "output-styles"), 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
-	staleGentlemanPath := filepath.Join(settingsDir, "output-styles", "gentleman.md")
-	if err := os.WriteFile(staleGentlemanPath, legacyManagedStyleFixture(t), 0o644); err != nil {
-		t.Fatalf("WriteFile(stale gentleman) error = %v", err)
-	}
 	existingSettings := `{"permissions":{"allow":["Read"]},"outputStyle":"Gentleman"}`
 	if err := os.WriteFile(filepath.Join(settingsDir, "settings.json"), []byte(existingSettings), 0o644); err != nil {
 		t.Fatalf("WriteFile(settings) error = %v", err)
@@ -220,7 +215,7 @@ func TestInjectClaudeNeutralWritesNeutralOutputStyleAndSettings(t *testing.T) {
 		t.Fatalf("Inject() error = %v", err)
 	}
 
-	for _, suffix := range []string{"CLAUDE.md", "neutral.md", "settings.json", "gentleman.md"} {
+	for _, suffix := range []string{"CLAUDE.md", "neutral.md", "settings.json"} {
 		found := false
 		for _, file := range result.Files {
 			if strings.HasSuffix(file, suffix) {
@@ -248,9 +243,6 @@ func TestInjectClaudeNeutralWritesNeutralOutputStyleAndSettings(t *testing.T) {
 	if strings.Contains(styleText, "Rioplatense") || strings.Contains(styleText, "voseo") {
 		t.Fatalf("neutral output style contains regional wording:\n%s", styleText)
 	}
-	if _, err := os.Stat(staleGentlemanPath); !os.IsNotExist(err) {
-		t.Fatalf("stale gentleman output style should be removed, stat err=%v", err)
-	}
 
 	settingsContent, err := os.ReadFile(filepath.Join(settingsDir, "settings.json"))
 	if err != nil {
@@ -273,40 +265,6 @@ func TestInjectClaudeNeutralWritesNeutralOutputStyleAndSettings(t *testing.T) {
 	}
 	if second.Changed {
 		t.Fatalf("second neutral Claude inject changed = true, want idempotent false")
-	}
-}
-
-// TestInjectClaudeNeutralReturnsRetiredStyleRemovalFailure pins the contract
-// the install/sync rollback boundary depends on: a failed removal of the
-// retired output style is returned to the caller instead of being swallowed.
-func TestInjectClaudeNeutralReturnsRetiredStyleRemovalFailure(t *testing.T) {
-	home := t.TempDir()
-	stylesDir := filepath.Join(home, ".claude", "output-styles")
-	if err := os.MkdirAll(stylesDir, 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	gentlemanPath := filepath.Join(stylesDir, "gentleman.md")
-	if err := os.WriteFile(gentlemanPath, legacyManagedStyleFixture(t), 0o644); err != nil {
-		t.Fatalf("WriteFile(gentleman) error = %v", err)
-	}
-
-	injected := errors.New("injected remove failure")
-	SetRemoveForTest(t, func(path string) error {
-		if path == gentlemanPath {
-			return injected
-		}
-		return os.Remove(path)
-	})
-
-	_, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
-	if !errors.Is(err, injected) {
-		t.Fatalf("Inject() error = %v, want wrapped injected remove failure", err)
-	}
-	if !strings.Contains(err.Error(), "remove retired output style") {
-		t.Fatalf("Inject() error = %q, want retired output style context", err)
-	}
-	if _, statErr := os.Stat(gentlemanPath); statErr != nil {
-		t.Fatalf("retired gentleman output style should remain after failed removal, stat err=%v", statErr)
 	}
 }
 
@@ -382,11 +340,8 @@ func TestInjectNeutralIdempotentWithManagedSections(t *testing.T) {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
 
-	// Set up: neutral + managed sections
-	// Simulate a file with neutral persona + managed sections.
-	// Use a fingerprint from the real neutral asset so the test is realistic.
-	neutralContent := assets.MustRead("generic/persona-neutral.md")
-	initial := neutralContent + "\n\n<!-- gentle-ai:sdd-orchestrator -->\nSDD content\n<!-- /gentle-ai:sdd-orchestrator -->\n\n<!-- gentle-ai:engram-protocol -->\nEngram content\n<!-- /gentle-ai:engram-protocol -->\n"
+	// Set up: a prompt file that already holds other managed sections.
+	initial := "<!-- gentle-ai:sdd-orchestrator -->\nSDD content\n<!-- /gentle-ai:sdd-orchestrator -->\n\n<!-- gentle-ai:engram-protocol -->\nEngram content\n<!-- /gentle-ai:engram-protocol -->\n"
 	if err := os.WriteFile(promptPath, []byte(initial), 0o644); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
@@ -466,124 +421,6 @@ Senior Architect, 15+ years experience, GDE & MVP.
 - Push back when user asks for code without context.
 
 `
-
-func TestInjectClaudeAutoHealsStaleFreeTextPersona(t *testing.T) {
-	home := t.TempDir()
-
-	// Pre-populate CLAUDE.md with legacy persona content (no markers) followed
-	// by a properly-marked section from a previous installer run.
-	claudeMD := filepath.Join(home, ".claude", "CLAUDE.md")
-	if err := os.MkdirAll(filepath.Dir(claudeMD), 0o755); err != nil {
-		t.Fatalf("MkdirAll error = %v", err)
-	}
-
-	// Simulate a stale install: free-text persona block at top, then a different
-	// marked section below (e.g., from a previous SDD install).
-	stalePreamble := legacyClaudePersonaBlock + "\n<!-- gentle-ai:sdd -->\nOld SDD content.\n<!-- /gentle-ai:sdd -->\n"
-	if err := os.WriteFile(claudeMD, []byte(stalePreamble), 0o644); err != nil {
-		t.Fatalf("WriteFile error = %v", err)
-	}
-
-	result, err := Inject(home, claudeAdapter(), model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject() error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatal("Inject() should have changed the file to remove the legacy block")
-	}
-
-	content, err := os.ReadFile(claudeMD)
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-	text := string(content)
-
-	// The file should now have the persona inside markers, not as free text.
-	if !strings.Contains(text, "<!-- gentle-ai:persona -->") {
-		t.Fatal("CLAUDE.md missing persona marker after heal")
-	}
-	if !strings.Contains(text, "<!-- /gentle-ai:persona -->") {
-		t.Fatal("CLAUDE.md missing persona close marker after heal")
-	}
-
-	// The existing SDD section must be preserved.
-	if !strings.Contains(text, "<!-- gentle-ai:sdd -->") {
-		t.Fatal("CLAUDE.md lost the sdd section during heal")
-	}
-	if !strings.Contains(text, "Old SDD content.") {
-		t.Fatal("CLAUDE.md lost the sdd section content during heal")
-	}
-
-	// The persona content is now the residual block — the legacy fixture's
-	// "Senior Architect" tone text must be fully stripped, not preserved or
-	// duplicated anywhere in the healed file.
-	if strings.Contains(text, "Senior Architect") {
-		t.Fatal("CLAUDE.md still contains legacy 'Senior Architect' text — legacy block not fully stripped")
-	}
-
-	openMarkerIdx := strings.Index(text, "<!-- gentle-ai:persona -->")
-	closeMarkerIdx := strings.Index(text, "<!-- /gentle-ai:persona -->")
-	if openMarkerIdx < 0 || closeMarkerIdx < 0 || closeMarkerIdx < openMarkerIdx {
-		t.Fatal("CLAUDE.md missing a valid persona marker section after heal")
-	}
-	markerSection := text[openMarkerIdx:closeMarkerIdx]
-	if !strings.Contains(markerSection, "## Rules") {
-		t.Fatal("healed persona marker section missing residual '## Rules'")
-	}
-	if !strings.Contains(markerSection, "Persona Voice") {
-		t.Fatal("healed persona marker section missing residual 'Persona Voice' pointer")
-	}
-}
-
-func TestInjectClaudeAutoHealStalePersonaOnlyFile(t *testing.T) {
-	home := t.TempDir()
-
-	// CLAUDE.md contains ONLY the legacy persona block (no markers at all).
-	claudeMD := filepath.Join(home, ".claude", "CLAUDE.md")
-	if err := os.MkdirAll(filepath.Dir(claudeMD), 0o755); err != nil {
-		t.Fatalf("MkdirAll error = %v", err)
-	}
-	if err := os.WriteFile(claudeMD, []byte(legacyClaudePersonaBlock), 0o644); err != nil {
-		t.Fatalf("WriteFile error = %v", err)
-	}
-
-	result, err := Inject(home, claudeAdapter(), model.PersonaGentleman)
-	if err != nil {
-		t.Fatalf("Inject() error = %v", err)
-	}
-	if !result.Changed {
-		t.Fatal("Inject() should have changed the file")
-	}
-
-	content, err := os.ReadFile(claudeMD)
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-	text := string(content)
-
-	// Must have markers now.
-	if !strings.Contains(text, "<!-- gentle-ai:persona -->") {
-		t.Fatal("CLAUDE.md missing persona marker")
-	}
-
-	// Must NOT have the legacy free-text block before markers.
-	openMarkerIdx := strings.Index(text, "<!-- gentle-ai:persona -->")
-	if openMarkerIdx >= 0 {
-		before := text[:openMarkerIdx]
-		if strings.Contains(before, "## Rules") {
-			t.Fatal("legacy '## Rules' block still present before persona marker")
-		}
-	}
-
-	// The legacy fixture's "Senior Architect" tone content must be fully
-	// replaced by the residual, not preserved anywhere in the healed file.
-	if strings.Contains(text, "Senior Architect") {
-		t.Fatal("CLAUDE.md still contains legacy 'Senior Architect' text after heal")
-	}
-	if !strings.Contains(text, "Persona Voice") {
-		t.Fatal("CLAUDE.md missing residual 'Persona Voice' pointer after heal")
-	}
-}
 
 func TestInjectClaudeHealDoesNotTouchNonPersonaContent(t *testing.T) {
 	home := t.TempDir()
@@ -710,19 +547,6 @@ func TestInjectClaude_MalformedJSON_DoesNotPanic(t *testing.T) {
 // that must NOT appear in Hermes personas (Hermes uses ~/.hermes/skills/ natively,
 // not the Claude-style <available_skills> injection mechanism).
 const availableSkillsIsAuthoritative = "block in your system prompt is authoritative"
-
-// TestPersonaContentAliasRoutesToNeutral verifies that the gentleman-neutral-artifacts
-// alias is routed to neutral content, not gentleman content.
-func TestPersonaContentAliasRoutesToNeutral(t *testing.T) {
-	alias := personaContent(model.AgentClaudeCode, model.PersonaGentlemanNeutralArtifacts, false)
-	neutral := personaContent(model.AgentClaudeCode, model.PersonaNeutral, false)
-	if alias != neutral {
-		t.Fatal("gentleman-neutral-artifacts must produce identical content to neutral")
-	}
-	if alias == "" {
-		t.Fatal("alias persona content must not be empty")
-	}
-}
 
 // TestPersonaContentResidualDispatchAllAgents is a table-driven regression test
 // covering every model.AgentID constant (13 total): Claude Code and Kimi
@@ -1101,97 +925,6 @@ func TestMergeJSONFileToleratingMalformed(t *testing.T) {
 
 		if _, err := mergeJSONFileToleratingMalformed(filepath.Join(home, "denied.json"), []byte(`{}`)); err == nil {
 			t.Fatal("mergeJSONFileToleratingMalformed(non-json error) error = nil")
-		}
-	})
-}
-
-func TestRemoveJSONKeyIfValueScenarios(t *testing.T) {
-	home := t.TempDir()
-
-	t.Run("removes matching managed value and preserves siblings", func(t *testing.T) {
-		path := filepath.Join(home, "matching.json")
-		if err := os.WriteFile(path, []byte(`{"outputStyle":"Gentleman","theme":"dark"}`), 0o644); err != nil {
-			t.Fatalf("WriteFile(matching): %v", err)
-		}
-
-		removed, err := removeJSONKeyIfValue(path, "outputStyle", "Gentleman")
-		if err != nil {
-			t.Fatalf("removeJSONKeyIfValue(matching) error = %v", err)
-		}
-		if !removed {
-			t.Fatal("removeJSONKeyIfValue(matching) removed = false")
-		}
-
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("ReadFile(matching): %v", err)
-		}
-		text := string(raw)
-		if strings.Contains(text, "outputStyle") {
-			t.Fatalf("outputStyle was not removed; got:\n%s", text)
-		}
-		if !strings.Contains(text, `"theme": "dark"`) {
-			t.Fatalf("sibling key was not preserved; got:\n%s", text)
-		}
-	})
-
-	t.Run("preserves user value", func(t *testing.T) {
-		path := filepath.Join(home, "custom.json")
-		original := `{"outputStyle":"MyCustom","theme":"dark"}`
-		if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
-			t.Fatalf("WriteFile(custom): %v", err)
-		}
-
-		removed, err := removeJSONKeyIfValue(path, "outputStyle", "Gentleman")
-		if err != nil {
-			t.Fatalf("removeJSONKeyIfValue(custom) error = %v", err)
-		}
-		if removed {
-			t.Fatal("removeJSONKeyIfValue(custom) removed = true")
-		}
-
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("ReadFile(custom): %v", err)
-		}
-		if string(raw) != original {
-			t.Fatalf("custom JSON was modified; got %q, want %q", string(raw), original)
-		}
-	})
-
-	t.Run("ignores malformed json", func(t *testing.T) {
-		path := filepath.Join(home, "malformed-cleanup.json")
-		original := `{"outputStyle":"Gentleman", invalid`
-		if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
-			t.Fatalf("WriteFile(malformed): %v", err)
-		}
-
-		removed, err := removeJSONKeyIfValue(path, "outputStyle", "Gentleman")
-		if err != nil {
-			t.Fatalf("removeJSONKeyIfValue(malformed) error = %v", err)
-		}
-		if removed {
-			t.Fatal("removeJSONKeyIfValue(malformed) removed = true")
-		}
-
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("ReadFile(malformed): %v", err)
-		}
-		if string(raw) != original {
-			t.Fatalf("malformed JSON was modified; got %q, want %q", string(raw), original)
-		}
-	})
-
-	t.Run("propagates read errors", func(t *testing.T) {
-		originalReadFile := osReadFile
-		t.Cleanup(func() { osReadFile = originalReadFile })
-		osReadFile = func(string) ([]byte, error) {
-			return nil, fmt.Errorf("read failed")
-		}
-
-		if _, err := removeJSONKeyIfValue(filepath.Join(home, "denied-cleanup.json"), "outputStyle", "Gentleman"); err == nil {
-			t.Fatal("removeJSONKeyIfValue(read error) error = nil")
 		}
 	})
 }

@@ -13,12 +13,8 @@ func PersonaOptions() []model.PersonaID {
 
 var personaDescriptions = map[model.PersonaID]string{
 	model.PersonaGentleman: "Voseo conversation; English technical artifacts",
-	// The legacy alias is remapped at normalization time and no longer offered
-	// in the picker; the entry stays so the review screen can label persisted
-	// state that has not been migrated yet.
-	model.PersonaGentlemanNeutralArtifacts: "No regional conversation tone; English technical artifacts (legacy alias, remapped)",
-	model.PersonaNeutral:                   "No regional conversation tone; English technical artifacts",
-	model.PersonaCustom:                    "Do not install a managed persona; keep your existing persona instructions",
+	model.PersonaNeutral:   "No regional conversation tone; English technical artifacts",
+	model.PersonaCustom:    "Do not install a managed persona; keep your existing persona instructions",
 }
 
 func RenderPersona(selected model.PersonaID, cursor int) string {

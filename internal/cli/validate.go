@@ -2,8 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"io"
-	"os"
 	"sort"
 	"strings"
 
@@ -36,12 +34,9 @@ func NormalizeInstallFlags(flags InstallFlags, detection system.DetectionResult)
 	}
 	selection.Agents = unique(agents)
 
-	persona, personaRemapped, err := normalizePersona(flags.Persona)
+	persona, err := normalizePersona(flags.Persona)
 	if err != nil {
 		return InstallInput{}, err
-	}
-	if personaRemapped {
-		fmt.Fprintln(personaNoticeWriter, personaAliasRemapNotice)
 	}
 	selection.Persona = persona
 
@@ -133,29 +128,17 @@ func validateInstallModifierConsumers(flags InstallFlags, selection model.Select
 	return nil
 }
 
-// personaAliasRemapNotice is printed whenever the legacy
-// gentleman-neutral-artifacts alias is remapped to the neutral persona.
-const personaAliasRemapNotice = `"gentleman-neutral-artifacts" now maps to "neutral". For a voseo conversation use --persona gentleman.`
-
-// personaNoticeWriter is swappable in tests.
-var personaNoticeWriter io.Writer = os.Stderr
-
 // normalizePersona resolves a --persona flag or persisted state value.
-// The second return is true when the legacy gentleman-neutral-artifacts
-// alias was remapped to neutral: its name promised a neutral tone, so the
-// name now wins; users who want voseo have --persona gentleman.
-func normalizePersona(value string) (model.PersonaID, bool, error) {
+func normalizePersona(value string) (model.PersonaID, error) {
 	if strings.TrimSpace(value) == "" {
-		return model.PersonaGentleman, false, nil
+		return model.PersonaGentleman, nil
 	}
 
 	switch model.PersonaID(value) {
-	case model.PersonaGentlemanNeutralArtifacts:
-		return model.PersonaNeutral, true, nil
 	case model.PersonaGentleman, model.PersonaNeutral, model.PersonaCustom:
-		return model.PersonaID(value), false, nil
+		return model.PersonaID(value), nil
 	default:
-		return "", false, fmt.Errorf("unsupported persona %q", value)
+		return "", fmt.Errorf("unsupported persona %q", value)
 	}
 }
 

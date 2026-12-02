@@ -784,16 +784,7 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 				return updated, sectionsChanged || personaChanged
 			}))
 		}
-		if adapter.Agent() == model.AgentClaudeCode {
-			settings := adapter.SettingsPath(homeDir)
-			themesDir := filepath.Join(adapter.GlobalConfigDir(homeDir), "themes")
-			targets = append(targets, settings, filepath.Join(themesDir, "gentleman.json"), filepath.Join(themesDir, "gentleman-cute.json"))
-			ops = append(ops, removeLegacyClaudeTheme(settings, themesDir))
-		}
 		if adapter.SupportsOutputStyles() {
-			path := filepath.Join(adapter.OutputStyleDir(homeDir), "gentleman.md")
-			targets = append(targets, path)
-			ops = append(ops, removeFile(path))
 			ops = append(ops, removeDirIfEmpty(adapter.OutputStyleDir(homeDir)))
 		}
 		for _, path := range settingsTargets(homeDir, adapter) {
@@ -1299,19 +1290,6 @@ func isManagedContext7ServerJSON(content []byte) bool {
 		strings.HasPrefix(args[1], "--package=@upstash/context7-mcp@") &&
 		args[2] == "--" &&
 		args[3] == "context7-mcp"
-}
-
-// removeLegacyClaudeTheme removes the exact leftovers of the retired theme
-// components (see filemerge.RemoveLegacyClaudeTheme).
-func removeLegacyClaudeTheme(settingsPath, themesDir string) operation {
-	return operation{
-		typeID: opRewriteFile,
-		path:   settingsPath,
-		apply: func(string) (bool, bool, error) {
-			changed, err := filemerge.RemoveLegacyClaudeTheme(settingsPath, themesDir)
-			return len(changed) > 0, false, err
-		},
-	}
 }
 
 func removeFile(path string) operation {

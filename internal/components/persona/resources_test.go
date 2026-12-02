@@ -11,7 +11,6 @@ import (
 
 func TestResourcePlanOutputStylePaths(t *testing.T) {
 	dir := t.TempDir()
-	gentleman := filepath.Join(dir, "gentleman.md")
 	neutral := filepath.Join(dir, "neutral.md")
 
 	tests := []struct {
@@ -20,11 +19,11 @@ func TestResourcePlanOutputStylePaths(t *testing.T) {
 		want    persona.OutputStylePaths
 	}{
 		{
-			name:    "gentleman writes neutral and backs up the legacy gentleman style",
+			name:    "gentleman writes neutral",
 			persona: model.PersonaGentleman,
 			want: persona.OutputStylePaths{
 				Write:  neutral,
-				Backup: []string{gentleman, neutral},
+				Backup: []string{neutral},
 			},
 		},
 		{
@@ -32,15 +31,7 @@ func TestResourcePlanOutputStylePaths(t *testing.T) {
 			persona: model.PersonaNeutral,
 			want: persona.OutputStylePaths{
 				Write:  neutral,
-				Backup: []string{gentleman, neutral},
-			},
-		},
-		{
-			name:    "legacy neutral alias writes neutral",
-			persona: model.PersonaGentlemanNeutralArtifacts,
-			want: persona.OutputStylePaths{
-				Write:  neutral,
-				Backup: []string{gentleman, neutral},
+				Backup: []string{neutral},
 			},
 		},
 		{
