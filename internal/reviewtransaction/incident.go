@@ -10,16 +10,6 @@ type IncidentTarget struct {
 	ProvenanceHash         string `json:"provenance_hash"`
 }
 
-func CanUseSeparateIncident(receipt Receipt, frozen, current IncidentTarget) bool {
-	if validateReceiptStructure(receipt) != nil || receipt.TerminalState != TerminalApproved {
-		return false
-	}
-	if !validIncidentTarget(frozen) || !validIncidentTarget(current) {
-		return false
-	}
-	return frozen == current && frozen.CodeTree == receipt.FinalCandidateTree
-}
-
 func validIncidentTarget(target IncidentTarget) bool {
 	return validGitTree(target.CodeTree) && validSHA256(target.ConfigHash) &&
 		validSHA256(target.GeneratedArtifactsHash) && validSHA256(target.ProvenanceHash)

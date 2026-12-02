@@ -33,7 +33,6 @@ const (
 	compactReceiptFileName         = "review-receipt.json"
 	compactFinalizeJournalFileName = "finalize-attempt-journal.json"
 )
-const CompactTransportSchema = "gentle-ai.review-transport/v2"
 const LegacyReadOnlyErrorCode = "legacy_v1_read_only"
 
 var compactStartLockTimeout = 2 * time.Second
@@ -269,12 +268,6 @@ type CompactTraceEntry struct {
 	Revision         string `json:"revision"`
 	State            State  `json:"state"`
 	RecordedAt       string `json:"recorded_at"`
-}
-
-type CompactTransport struct {
-	Schema       string        `json:"schema"`
-	Record       CompactRecord `json:"record"`
-	BundleDigest string        `json:"bundle_digest"`
 }
 
 type CompactRecoveryRequest struct {
@@ -2488,150 +2481,6 @@ func appendCompactTrace(path string, entry CompactTraceEntry) error {
 		return &compactTraceWriteError{class: compactTraceFailureClose, cause: err}
 	}
 	return nil
-}
-
-func (store CompactStore) ExportTransport() (CompactTransport, error) {
-	maintenance, err := store.acquireReadMaintenance(context.Background())
-	if err != nil {
-		return CompactTransport{}, err
-	}
-	if maintenance != nil {
-		defer maintenance.Release()
-	}
-	record, err := store.loadCompactRecordLocked()
-	if err != nil {
-		return CompactTransport{}, err
-	}
-	if record.HistoricalCompat {
-		// Transport re-marshals the typed record, which cannot reproduce the
-		// retired historical bytes or their revision; refuse before a
-		// checksum failure would mask the cause.
-		return CompactTransport{}, fmt.Errorf("%w: lineage %q cannot be exported as compact transport", ErrHistoricalCompatReadOnly, record.State.LineageID)
-	}
-	transport := CompactTransport{Schema: CompactTransportSchema, Record: record}
-	transport.BundleDigest = compactTransportDigest(transport)
-	return transport, nil
-}
-
-func ParseCompactTransport(payload []byte) (CompactTransport, error) {
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.DisallowUnknownFields()
-	var transport CompactTransport
-	if err := decoder.Decode(&transport); err != nil {
-		return CompactTransport{}, err
-	}
-	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
-		return CompactTransport{}, errors.New("multiple JSON values in compact review transport")
-	}
-	if transport.Schema != CompactTransportSchema || transport.BundleDigest != compactTransportDigest(transport) {
-		return CompactTransport{}, errors.New("compact review transport checksum mismatch")
-	}
-	recordPayload, _ := json.Marshal(transport.Record)
-	if _, err := parseCompactRecord(recordPayload, transport.Record.State.LineageID); err != nil {
-		return CompactTransport{}, err
-	}
-	return transport, nil
-}
-
-func WriteCompactTransportAtomic(path string, transport CompactTransport) error {
-	transport.BundleDigest = compactTransportDigest(transport)
-	payload, err := json.MarshalIndent(transport, "", "  ")
-	if err != nil {
-		return err
-	}
-	validated, err := ParseCompactTransport(append(payload, '\n'))
-	if err != nil || validated.BundleDigest != transport.BundleDigest {
-		return errors.New("invalid compact review transport")
-	}
-	return writeAtomic(path, append(payload, '\n'), 0o644)
-}
-
-func ImportCompactTransport(ctx context.Context, repo string, transport CompactTransport) (CompactRecord, error) {
-	payload, _ := json.Marshal(transport)
-	validated, err := ParseCompactTransport(payload)
-	if err != nil {
-		return CompactRecord{}, err
-	}
-	if validated.Record.State.InitialSnapshot.Kind == TargetBaseWorkspaceOverlay && validated.Record.State.InitialSnapshot.Projection == ProjectionStaged {
-		return CompactRecord{}, errors.New("staged workspace-overlay authority cannot be imported")
-	}
-	store, err := CompactAuthoritativeStore(ctx, repo, validated.Record.State.LineageID)
-	if err != nil {
-		return CompactRecord{}, err
-	}
-	if recovery := validated.Record.State.Recovery; recovery != nil {
-		predecessorStore, predecessorErr := CompactAuthoritativeStore(ctx, repo, recovery.PredecessorLineageID)
-		if predecessorErr != nil {
-			return CompactRecord{}, predecessorErr
-		}
-		predecessor, predecessorErr := predecessorStore.Load()
-		if predecessorErr != nil {
-			return CompactRecord{}, fmt.Errorf("load imported recovery predecessor: %w", predecessorErr)
-		}
-		if predecessor.HistoricalCompat {
-			return CompactRecord{}, fmt.Errorf("%w: imported recovery predecessor lineage %q", ErrHistoricalCompatReadOnly, predecessor.State.LineageID)
-		}
-		if err := validateCompactRecoveryEdge(predecessor, validated.Record.State); err != nil {
-			return CompactRecord{}, fmt.Errorf("validate imported recovery edge: %w", err)
-		}
-	}
-	lock, err := acquireStoreLock(store.lockPath)
-	if err != nil {
-		return CompactRecord{}, err
-	}
-	defer lock.release()
-	if err := store.installTransportRecordLocked(ctx, validated.Record); err != nil {
-		return CompactRecord{}, err
-	}
-	return store.loadCompactRecordLocked()
-}
-
-func (store CompactStore) installTransportRecordLocked(ctx context.Context, record CompactRecord) error {
-	if existing, loadErr := store.loadCompactRecordLocked(); loadErr == nil {
-		if existing.Revision == record.Revision && compactStateEqual(existing.State, record.State) {
-			return nil
-		}
-		return ErrConcurrentUpdate
-	} else if !os.IsNotExist(loadErr) {
-		return loadErr
-	}
-	if err := validateCompactTransportDelivery(ctx, store.repo, record.State); err != nil {
-		return err
-	}
-	want, payload, err := makeCompactRecord(record.State)
-	if err != nil || want.Revision != record.Revision {
-		return errors.New("imported compact record checksum changed")
-	}
-	return writeAtomic(store.StatePath(), payload, 0o644)
-}
-
-func validateCompactTransportDelivery(ctx context.Context, repo string, state CompactState) error {
-	builder := SnapshotBuilder{Repo: repo}
-	headTree, err := builder.resolveTree(ctx, "HEAD")
-	if err != nil || headTree != state.CurrentSnapshot.CandidateTree {
-		return errors.New("imported compact authority does not match the current delivered tree")
-	}
-	paths, err := builder.changedPaths(ctx, state.InitialSnapshot.BaseTree, state.CurrentSnapshot.CandidateTree)
-	if err != nil {
-		return fmt.Errorf("derive imported compact delivered scope: %w", err)
-	}
-	if !equalStrings(paths, state.GenesisPaths) || digestPaths(paths) != state.InitialSnapshot.PathsDigest {
-		return errors.New("imported compact authority does not match the original base-to-final path scope")
-	}
-	proof, err := builder.untrackedProof(ctx, state.CurrentSnapshot.CandidateTree, state.CurrentSnapshot.IntendedUntracked)
-	if err != nil || proof != state.CurrentSnapshot.IntendedUntrackedProof {
-		return errors.New("imported compact authority does not match delivered intended-untracked content")
-	}
-	return nil
-}
-
-func compactTransportDigest(transport CompactTransport) string {
-	copy := transport
-	copy.BundleDigest = ""
-	payload, _ := json.Marshal(copy)
-	sum := sha256.Sum256(append([]byte("gentle-ai.review-transport/v2\x00"), payload...))
-	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // AdoptFrozenLensSelection makes a resumed START keep the lens selection its

@@ -53,14 +53,10 @@ func TestManagedReviewerAssetProvenanceRefusesOnlyRecordedSkew(t *testing.T) {
 }
 
 // TestPlainReviewVerbsRenderManagedAssetsContinuation pins the plain CLI
-// boundary of the verbs with no negotiated failure envelope (bundle import,
-// abandon): the refusal text itself must carry the executable-anchored sync
+// boundary of the verb with no negotiated failure envelope (abandon): the refusal text itself must carry the executable-anchored sync
 // command while keeping both digests and the typed preflight refusal.
 func TestPlainReviewVerbsRenderManagedAssetsContinuation(t *testing.T) {
 	for name, run := range map[string]func(string, *bytes.Buffer) error{
-		"bundle import": func(repo string, output *bytes.Buffer) error {
-			return RunReviewBundleImport([]string{"--cwd", repo, "--bundle", filepath.Join(t.TempDir(), "bundle.json")}, output)
-		},
 		"abandon": func(repo string, output *bytes.Buffer) error {
 			return RunReviewAbandon([]string{"--cwd", repo, "--lineage", "lineage", "--expected-revision", "revision", "--reason", "reason", "--actor", "actor", "--maintainer-authorization", "authorization"}, output)
 		},

@@ -90,12 +90,7 @@ func TestAuthoritativeStorePathsAreCanonicalUnderAnAliasedRepository(t *testing.
 	if err != nil {
 		t.Fatalf("CompactAuthoritativeStore(aliased repository) error = %v", err)
 	}
-	legacy, err := AuthoritativeStore(context.Background(), aliasedRepo, "alias-lineage")
-	if err != nil {
-		t.Fatalf("AuthoritativeStore(aliased repository) error = %v", err)
-	}
-
-	for name, dir := range map[string]string{"compact store": compact.Dir, "legacy store": legacy.Dir} {
+	for name, dir := range map[string]string{"compact store": compact.Dir} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}

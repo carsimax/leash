@@ -51,12 +51,6 @@ COMMANDS
                without a terminal reviews the change and says so instead of asking
 
 COMPATIBILITY COMMANDS
-  review-resume --cwd <repo> --lineage <id>
-               Read shipped v1 authority without mutation
-  review-bundle-export --cwd <repo> --lineage <id> --out <path>
-               Export a read-only legacy v1 chain transport
-  review-bundle-import --cwd <repo> --bundle <path> [--receipt <path> --request <path>]
-               Import a read-only legacy v1 transport
   review-validate --cwd <repo> --receipt <path> (--request <path> | --lineage <id> --gate <gate>)
                Validate read-only legacy v1 authority; ordinary repository policy decides delivery
                Bundle, policy, ledger, fix-delta, evidence, CI, and release flags are compatibility inputs

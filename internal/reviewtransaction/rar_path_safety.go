@@ -75,18 +75,6 @@ func (err *PrivateModeIneffectiveError) Error() string {
 
 func (err *PrivateModeIneffectiveError) Unwrap() error { return err.Cause }
 
-func ensureRARRepositoryRoot(commonDir, root string, create bool) error {
-	want := filepath.Join(
-		"gentle-ai",
-		"review-transactions",
-		rarAuthorityDirectory,
-		rarAuthorityVersion,
-	)
-	// rar-authority and every descendant are owner-only; gentle-ai and
-	// review-transactions are the shared ancestors above it.
-	return ensureRARDirectoryChain(commonDir, root, want, 2, create)
-}
-
 // ensureRARSwitchRoot validates the kill switch's own root, a sibling of
 // review-transactions under gentle-ai. It reuses this file's walk, permission
 // rules, and private-directory helpers unchanged; the only thing it does not

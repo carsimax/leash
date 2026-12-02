@@ -774,8 +774,6 @@ func TestReviewRepairResultRejectsAMisplacedContinuation(t *testing.T) {
 func TestReviewRepairRemovedClassifiedFlagsAreUsageErrors(t *testing.T) {
 	reviewEnabledHome(t)
 	repo := initReviewCLIRepo(t)
-	legacy := addPristineLegacyAuthority(t, repo, "repair-v1-bystander")
-	before := readLegacyAuthorityTree(t, filepath.Dir(legacy.Dir))
 	for _, flag := range []string{"--class", "--cause", "--disposition", "--repository-binding", "--maintainer-authorization", "--expected-revision"} {
 		var output bytes.Buffer
 		err := RunReview([]string{"repair", "--cwd", repo, flag, "x"}, &output)
@@ -788,8 +786,5 @@ func TestReviewRepairRemovedClassifiedFlagsAreUsageErrors(t *testing.T) {
 		!strings.Contains(err.Error(), "executes only a leaf authority disposition plan") ||
 		!strings.Contains(err.Error(), "gentle-ai review repair --preflight") {
 		t.Fatalf("bare repair execution error = %v", err)
-	}
-	if after := readLegacyAuthorityTree(t, filepath.Dir(legacy.Dir)); !reflect.DeepEqual(after, before) {
-		t.Fatal("refused repair execution modified the v1 store")
 	}
 }

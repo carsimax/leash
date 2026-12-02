@@ -66,57 +66,6 @@ type ReleaseEvidence struct {
 	EvidenceFreshnessState  EvidenceFreshnessState `json:"evidence_freshness_state"`
 }
 
-func (transaction *Transaction) Receipt() (Receipt, error) {
-	var terminal TerminalState
-	switch transaction.State {
-	case StateApproved:
-		terminal = TerminalApproved
-	case StateEscalated:
-		terminal = TerminalEscalated
-	default:
-		return Receipt{}, errors.New("receipt requires a terminal approved or escalated transaction")
-	}
-	ledgerHash := transaction.LedgerHash
-	if ledgerHash == "" {
-		ledgerHash = EmptyFixDeltaHash
-	}
-	evidenceHash := transaction.EvidenceHash
-	if evidenceHash == "" {
-		evidenceHash = EmptyFixDeltaHash
-	}
-	receipt := Receipt{
-		Schema: ReceiptSchema, LineageID: transaction.LineageID, Mode: transaction.Mode,
-		Generation: transaction.Generation, BaseTree: transaction.BaseTree,
-		InitialReviewTree: transaction.InitialReviewTree, FinalCandidateTree: transaction.FinalCandidateTree,
-		PathsDigest: transaction.PathsDigest, FixDeltaHash: transaction.FixDeltaHash,
-		PolicyHash: transaction.PolicyHash, LedgerHash: ledgerHash, EvidenceHash: evidenceHash,
-		Release:  cloneReleaseEvidence(transaction.Release),
-		Counters: transaction.Counters, RiskLevel: transaction.RiskLevel, SelectedLenses: append([]string(nil), transaction.SelectedLenses...),
-		LensResults: append([]LensResult(nil), transaction.LensResults...), TerminalState: terminal,
-	}
-	if err := validateReceiptStructure(receipt); err != nil {
-		return Receipt{}, err
-	}
-	return receipt, nil
-}
-
-func ParseReceipt(payload []byte) (Receipt, error) {
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.DisallowUnknownFields()
-	var receipt Receipt
-	if err := decoder.Decode(&receipt); err != nil {
-		return Receipt{}, err
-	}
-	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
-		return Receipt{}, errors.New("multiple JSON values in review receipt")
-	}
-	if err := validateReceiptStructure(receipt); err != nil {
-		return Receipt{}, err
-	}
-	return receipt, nil
-}
-
 type GateResult string
 
 const (
@@ -350,74 +299,6 @@ func ParseGateContext(payload []byte) (GateContext, error) {
 
 var gitTreePattern = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 
-func validateReceiptStructure(receipt Receipt) error {
-	if receipt.Schema != ReceiptSchema {
-		return errors.New("unsupported review receipt schema")
-	}
-	if err := validateLineageID(receipt.LineageID); err != nil {
-		return err
-	}
-	if receipt.Generation < 1 {
-		return errors.New("receipt requires a positive generation")
-	}
-	if receipt.Mode != ModeOrdinary4R && receipt.Mode != ModeOrdinaryBounded {
-		return fmt.Errorf("invalid receipt mode %q", receipt.Mode)
-	}
-	for _, tree := range []string{receipt.BaseTree, receipt.InitialReviewTree, receipt.FinalCandidateTree} {
-		if !validGitTree(tree) {
-			return errors.New("receipt tree identities must be full lowercase Git object IDs")
-		}
-	}
-	for _, identity := range []string{receipt.PathsDigest, receipt.FixDeltaHash, receipt.PolicyHash, receipt.LedgerHash, receipt.EvidenceHash} {
-		if !validSHA256(identity) {
-			return errors.New("receipt hashes must be lowercase SHA-256 identities")
-		}
-	}
-	if err := validateCounters(receipt.Mode, receipt.Counters); err != nil {
-		return err
-	}
-	lensState := Transaction{Mode: receipt.Mode, State: StateApproved, RiskLevel: receipt.RiskLevel, SelectedLenses: receipt.SelectedLenses, LensResults: receipt.LensResults, Counters: receipt.Counters, Findings: mergedLensFindings(receipt.LensResults)}
-	if err := lensState.validateLensState(); err != nil {
-		return err
-	}
-	switch receipt.TerminalState {
-	case TerminalApproved:
-		if receipt.Counters.FinalVerifications != 1 {
-			return errors.New("approved receipt requires exactly one independent final verification")
-		}
-		switch receipt.Mode {
-		case ModeOrdinary4R:
-			if receipt.Counters.FullReviews != 1 || receipt.Counters.FixBatches != receipt.Counters.ScopedFixValidations {
-				return errors.New("approved ordinary receipt has incoherent review/fix counters")
-			}
-		case ModeOrdinaryBounded:
-			if len(receipt.LensResults) != len(receipt.SelectedLenses) || receipt.Counters.FixBatches != receipt.Counters.ScopedFixValidations {
-				return errors.New("approved ordinary bounded receipt has incomplete lenses or incoherent fix counters")
-			}
-		}
-	case TerminalEscalated:
-	default:
-		return fmt.Errorf("invalid terminal_state %q", receipt.TerminalState)
-	}
-	if receipt.Release != nil {
-		if err := validateReleaseEvidence(*receipt.Release); err != nil {
-			return err
-		}
-		if receipt.Release.ReleaseTree != receipt.FinalCandidateTree {
-			return errors.New("receipt release tree must match final candidate tree")
-		}
-	}
-	return nil
-}
-
-func mergedLensFindings(results []LensResult) []Finding {
-	findings := make([]Finding, 0)
-	for _, result := range results {
-		findings = append(findings, result.Findings...)
-	}
-	return findings
-}
-
 func validateReleaseEvidence(release ReleaseEvidence) error {
 	if !validGitTree(release.ReleaseTree) {
 		return errors.New("release evidence requires an immutable release tree")
@@ -440,14 +321,6 @@ func validateReleaseEvidence(release ReleaseEvidence) error {
 		return errors.New("release evidence must be current")
 	}
 	return nil
-}
-
-func cloneReleaseEvidence(release *ReleaseEvidence) *ReleaseEvidence {
-	if release == nil {
-		return nil
-	}
-	copy := *release
-	return &copy
 }
 
 func validSHA256(value string) bool {

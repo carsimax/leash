@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -38,100 +37,6 @@ func TestReviewGateActionScopeChangedRequiresExplicitMaintainerAction(t *testing
 			}
 		})
 	}
-}
-
-type legacyCLIFixture struct {
-	repo, lineage, policyPath, ledgerPath, evidencePath, receiptPath string
-	store                                                            reviewtransaction.Store
-	head                                                             string
-}
-
-func newLegacyCLIFixture(t *testing.T, lineage string) legacyCLIFixture {
-	t.Helper()
-	repo := initReviewCLIRepo(t)
-	branch := strings.TrimSpace(runReviewCLIGit(t, repo, "symbolic-ref", "--short", "HEAD"))
-	configureCLIReviewPublicationRemote(t, repo, branch)
-	if err := os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("candidate\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	policyPath := filepath.Join(dir, "policy.md")
-	ledgerPath := filepath.Join(dir, "ledger.json")
-	evidencePath := filepath.Join(dir, "evidence.txt")
-	if err := os.WriteFile(policyPath, []byte("legacy bounded policy\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	ledger, err := reviewtransaction.CanonicalLedger([]reviewtransaction.Finding{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(ledgerPath, ledger, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(evidencePath, []byte("legacy verification passed\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	snapshot, err := (reviewtransaction.SnapshotBuilder{Repo: repo}).Build(context.Background(), reviewtransaction.Target{
-		Kind: reviewtransaction.TargetCurrentChanges, Projection: reviewtransaction.ProjectionWorkspace, IntendedUntracked: []string{},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	policyHash, _ := reviewtransaction.HashArtifact(policyPath)
-	ledgerHash, _ := reviewtransaction.HashLedgerArtifact(ledgerPath)
-	evidenceHash, _ := reviewtransaction.HashArtifact(evidencePath)
-	tx, err := reviewtransaction.NewTransaction(reviewtransaction.Start{
-		LineageID: lineage, Mode: reviewtransaction.ModeOrdinary4R, Generation: 1,
-		Snapshot: snapshot, PolicyHash: policyHash,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	store, err := reviewtransaction.AuthoritativeStore(context.Background(), repo, lineage)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.StartReview(); err != nil {
-		t.Fatal(err)
-	}
-	head := appendLegacyCLIRecord(t, store, "", "review/start", *tx)
-	if err := tx.FreezeFindings([]reviewtransaction.Finding{}, ledger, ledgerHash); err != nil {
-		t.Fatal(err)
-	}
-	head = appendLegacyCLIRecord(t, store, head, "review/freeze-findings", *tx)
-	if _, err := tx.ClassifyEvidence([]reviewtransaction.FindingEvidence{}); err != nil {
-		t.Fatal(err)
-	}
-	head = appendLegacyCLIRecord(t, store, head, "review/classify-evidence", *tx)
-	if err := tx.BeginFinalVerification(); err != nil {
-		t.Fatal(err)
-	}
-	head = appendLegacyCLIRecord(t, store, head, "review/begin-final-verification", *tx)
-	if err := tx.CompleteFinalVerification(evidenceHash, true); err != nil {
-		t.Fatal(err)
-	}
-	head = appendLegacyCLIRecord(t, store, head, "review/complete-final-verification", *tx)
-	receipt, err := tx.Receipt()
-	if err != nil {
-		t.Fatal(err)
-	}
-	receiptPath := filepath.Join(store.Dir, "artifacts", "receipt.json")
-	if err := reviewtransaction.WriteReceiptAtomic(receiptPath, receipt); err != nil {
-		t.Fatal(err)
-	}
-	return legacyCLIFixture{
-		repo: repo, lineage: lineage, policyPath: policyPath, ledgerPath: ledgerPath,
-		evidencePath: evidencePath, receiptPath: receiptPath, store: store, head: head,
-	}
-}
-
-func appendLegacyCLIRecord(t *testing.T, store reviewtransaction.Store, previous, operation string, transaction reviewtransaction.Transaction) string {
-	t.Helper()
-	revision, err := store.Append(previous, reviewtransaction.Record{Operation: operation, Transaction: transaction})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return revision
 }
 
 func configureCLIReviewPublicationRemote(t *testing.T, repo, branch string) {

@@ -127,23 +127,3 @@ func TestAssessAuthorityRepairStopsLockedAndTruncatedInventory(t *testing.T) {
 		}
 	})
 }
-
-// The assessment no longer reads or classifies legacy v1 authority: a v1 store
-// alone yields the same stopped, candidate-free assessment as no store.
-func TestAssessAuthorityRepairIgnoresLegacyV1Store(t *testing.T) {
-	repo := initSnapshotRepo(t)
-	approvedCompactFixture(t, repo, "repair-v1-bystander")
-	v1Root := legacyV1Fixture(t, repo)
-	before := legacyV1TreeDigest(t, v1Root)
-	assessment, err := AssessAuthorityRepair(context.Background(), repo)
-	if err != nil || assessment.Status != AuthorityRepairUnsupported || assessment.Candidate != nil ||
-		assessment.Counts.LegacyLineages != 0 || assessment.Counts.Conflicts != 0 || assessment.Counts.UnsupportedLineages != 0 {
-		t.Fatalf("assessment with a v1 store = %#v, %v", assessment, err)
-	}
-	if err := assessment.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	if after := legacyV1TreeDigest(t, v1Root); after != before {
-		t.Fatal("assessment modified the v1 store")
-	}
-}

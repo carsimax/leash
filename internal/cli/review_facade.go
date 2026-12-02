@@ -66,9 +66,9 @@ type reviewCompactFacadeLineageAbsentError struct {
 
 func (err *reviewCompactFacadeLineageAbsentError) Error() string {
 	if strings.TrimSpace(err.LineageID) == "" {
-		return "no discoverable compact facade review lineage found; run gentle-ai review start to begin one, or use gentle-ai review-resume --cwd <repo> --lineage <lineage> for explicit read-only historical compatibility"
+		return "no discoverable compact facade review lineage found; run gentle-ai review start to begin one"
 	}
-	return fmt.Sprintf("no compact facade review lineage %q was found; run gentle-ai review start --lineage %s to begin a fresh compact review, or use gentle-ai review-resume --cwd <repo> --lineage %s for explicit read-only historical compatibility", err.LineageID, err.LineageID, err.LineageID)
+	return fmt.Sprintf("no compact facade review lineage %q was found; run gentle-ai review start --lineage %s to begin a fresh compact review", err.LineageID, err.LineageID)
 }
 
 func reviewCompactFacadeLineageAbsent(lineageID string) error {

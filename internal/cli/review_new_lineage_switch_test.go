@@ -85,11 +85,7 @@ func TestReviewStartCreatesNoLegacyOrV3Siblings(t *testing.T) {
 		t.Fatalf("compact lineage dir entries = %v, want exactly [review-state.json]", entries)
 	}
 
-	legacy, err := reviewtransaction.AuthoritativeStore(context.Background(), repo, "atomic-start-explicit")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := legacy.LoadChain(); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(repo, ".git", "gentle-ai", "review-transactions", "v1")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("atomic START also created a legacy v1 authority: %v", err)
 	}
 }

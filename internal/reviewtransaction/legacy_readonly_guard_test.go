@@ -33,12 +33,11 @@ import (
 // (relative to this package directory) -> identifier names that file must
 // still declare. candidate_decline.go lives outside this package's own
 // directory, so its path is relative to this package's own directory.
-// AuthoritativeStore/LoadChain/NewLegacyReadOnlyError are declared inside
-// THIS package (store.go, compact_store.go) — review_facade.go:1632-1635
-// (design.md) is only their call site, not their declaration.
+// NewLegacyReadOnlyError is declared inside THIS package (compact_store.go).
+// The v1 store read path (AuthoritativeStore/LoadChain) was removed with the
+// v1 store itself.
 var legacyRetainedReadSymbols = map[string][]string{
 	"candidate_decline.go": {"parseCandidateDeclineAuthorization"},
-	"store.go":             {"AuthoritativeStore", "LoadChain"},
 	"compact_store.go":     {"NewLegacyReadOnlyError"},
 }
 

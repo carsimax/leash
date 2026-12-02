@@ -17,12 +17,10 @@ func TestNegotiatedStatusStartLineageSelection(t *testing.T) {
 		name      string
 		lineage   string
 		successor string
-		occupy    bool
 		wantExact bool
 	}{
 		{name: "explicit free lineage", lineage: "status-start-free", wantExact: true},
-		{name: "free recovery successor", lineage: "status-start-predecessor", successor: "status-start-successor", occupy: true, wantExact: true},
-		{name: "explicit lineage whose name a legacy v1 record carries", lineage: "status-start-occupied", occupy: true, wantExact: true},
+		{name: "free recovery successor", lineage: "status-start-predecessor", successor: "status-start-successor", wantExact: true},
 		{name: "no explicit lineage"},
 	}
 	for _, test := range tests {
@@ -30,11 +28,6 @@ func TestNegotiatedStatusStartLineageSelection(t *testing.T) {
 			reviewEnabledHome(t)
 			repo := initReviewCLIRepo(t)
 			writeReviewStartCandidate(t, repo, "tracked.txt", "candidate\n", 0o644)
-			if test.occupy {
-				// A legacy-v1 record carrying the requested name is not authority:
-				// it neither occupies the name nor shadows the compact START target.
-				addPristineLegacyAuthority(t, repo, test.lineage)
-			}
 			selectors := []string{}
 			if test.lineage != "" {
 				selectors = append(selectors, "--lineage", test.lineage)

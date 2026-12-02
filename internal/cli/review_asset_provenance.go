@@ -121,7 +121,7 @@ func authorizeManagedReviewerAssets() error {
 }
 
 // withPlainReviewContinuation renders a typed refusal's continuation command
-// for a verb with no negotiated failure envelope (review-bundle-import), where
+// for a verb with no negotiated failure envelope (review abandon), where
 // the caller only ever sees Error(). The refusal text and digests stay intact
 // and the typed error stays reachable through errors.As.
 func withPlainReviewContinuation(err error) error {

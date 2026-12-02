@@ -1,16 +1,12 @@
 package reviewtransaction
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 )
@@ -161,35 +157,6 @@ type GateNextStep struct {
 
 var finalGateAuthorizationHook = func() {}
 var artifactPreimagesReadHook = func() {}
-
-func ParseGateRequest(payload []byte) (GateRequest, error) {
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.DisallowUnknownFields()
-	var request GateRequest
-	if err := decoder.Decode(&request); err != nil {
-		return GateRequest{}, err
-	}
-	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
-		return GateRequest{}, errors.New("multiple JSON values in review gate request")
-	}
-	if err := validateGateRequest(request); err != nil {
-		return GateRequest{}, err
-	}
-	return request, nil
-}
-
-func HashArtifact(path string) (string, error) {
-	if strings.TrimSpace(path) == "" {
-		return "", errors.New("artifact path is required")
-	}
-	payload, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(payload)
-	return "sha256:" + hex.EncodeToString(sum[:]), nil
-}
 
 type resolvedPrePRRefs struct {
 	Selection            PrePRBoundarySelection
@@ -631,88 +598,6 @@ func resolveCommit(ctx context.Context, repo, revision string) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(string(output)), nil
-}
-
-func validateGateRequest(request GateRequest) error {
-	if request.Schema != GateRequestSchema {
-		return errors.New("unsupported review gate request schema")
-	}
-	switch request.Gate {
-	case GatePostApply, GatePreCommit, GatePrePush, GatePrePR, GateRelease:
-	default:
-		return fmt.Errorf("unsupported review gate %q", request.Gate)
-	}
-	if !validSHA256(request.StoreRevision) || !validSHA256(request.GenesisRevision) || !validSHA256(request.ChainIdentity) || !validSHA256(request.BundleDigest) {
-		return errors.New("gate request requires the exact authoritative store revision, genesis, chain identity, and bundle digest")
-	}
-	// The target base ref is replayed verbatim as a Git argv element before the
-	// pre-PR boundary re-resolution runs, so it is held to the same
-	// structured-ref rule as an explicit boundary selector.
-	if request.Target.BaseRef != "" {
-		if err := validateBoundaryRefSelector("target base ref", request.Target.BaseRef); err != nil {
-			return err
-		}
-	}
-	if request.Gate == GateRelease && request.Release == nil {
-		return errors.New("release gate requires an immutable release request")
-	}
-	if request.Gate != GateRelease && request.Release != nil {
-		return errors.New("release request is only valid at the release gate")
-	}
-	if request.Gate != GatePrePR && request.PrePR != nil {
-		return errors.New("pre-PR evidence is only valid at the pre-PR gate")
-	}
-	if request.Gate != GatePrePush && request.Push != nil {
-		return errors.New("push evidence is only valid at the pre-push gate")
-	}
-	if request.Gate == GatePrePush && (request.Push == nil || request.Push.PushRemoteIdentity == "" || request.Push.Boundary.RemoteIdentity == "") {
-		return errors.New("pre-push gate requires repository-bound push evidence")
-	}
-	if request.Gate == GatePrePR && (request.PrePR == nil || request.PrePR.Boundary == nil || request.PrePR.PushRemoteIdentity == "" || request.PrePR.Boundary.RemoteIdentity == "") {
-		return errors.New("pre-PR gate requires repository-bound publication evidence; pass --base-ref <remote>/<branch>")
-	}
-	switch request.ExternalEvidence {
-	case ExternalEvidenceNone, ExternalEvidenceInvalidating, ExternalEvidenceEscalating:
-	default:
-		return fmt.Errorf("invalid external evidence disposition %q", request.ExternalEvidence)
-	}
-	return nil
-}
-
-func hashLedgerArtifact(path string) (string, error) {
-	hash, _, err := hashLedgerArtifactBinding(path)
-	return hash, err
-}
-
-func hashArtifactSource(path, content string) (string, error) {
-	if strings.TrimSpace(content) != "" {
-		sum := sha256.Sum256([]byte(content))
-		return "sha256:" + hex.EncodeToString(sum[:]), nil
-	}
-	return HashArtifact(path)
-}
-
-func hashLedgerArtifactSource(path, content string) (string, string, error) {
-	if strings.TrimSpace(content) == "" {
-		return hashLedgerArtifactBinding(path)
-	}
-	return hashLedgerPayload([]byte(content))
-}
-
-func hashLedgerArtifactBinding(path string) (string, string, error) {
-	payload, err := os.ReadFile(path)
-	if err != nil {
-		return "", "", err
-	}
-	return hashLedgerPayload(payload)
-}
-
-func hashLedgerPayload(payload []byte) (string, string, error) {
-	return validateCanonicalLedger(payload, nil, "")
-}
-
-func HashLedgerArtifact(path string) (string, error) {
-	return hashLedgerArtifact(path)
 }
 
 // EscalationAccountingReasonTemplate is the single source of truth for the

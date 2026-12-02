@@ -191,9 +191,6 @@ func TestCompactStoreLoadsHistoricalRecoveryReviewStartReadOnly(t *testing.T) {
 	if _, err := store.Replace(record.Revision, "review/invalidate", next); err == nil || !errors.Is(err, ErrHistoricalCompatReadOnly) {
 		t.Fatalf("historical mutation error = %v", err)
 	}
-	if _, err := store.ExportTransport(); err == nil || !errors.Is(err, ErrHistoricalCompatReadOnly) {
-		t.Fatalf("historical transport export error = %v", err)
-	}
 	if after, err := os.ReadFile(store.StatePath()); err != nil || !bytes.Equal(before, after) {
 		t.Fatalf("historical authority bytes changed: %v", err)
 	}
@@ -367,9 +364,6 @@ func TestCompactStoreLoadsHistoricalZeroEditEscalationReadOnly(t *testing.T) {
 	}
 	if _, err := store.Replace(record.Revision, "review/invalidate", next); err == nil || !errors.Is(err, ErrHistoricalCompatReadOnly) {
 		t.Fatalf("historical mutation error = %v", err)
-	}
-	if _, err := store.ExportTransport(); err == nil || !errors.Is(err, ErrHistoricalCompatReadOnly) {
-		t.Fatalf("historical transport export error = %v", err)
 	}
 	if after, err := os.ReadFile(store.StatePath()); err != nil || !bytes.Equal(before, after) {
 		t.Fatalf("historical authority bytes changed: %v", err)

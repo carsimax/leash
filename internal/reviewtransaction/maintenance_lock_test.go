@@ -309,11 +309,11 @@ func TestMaintenanceLockUsesGitCommonDirAcrossWorktrees(t *testing.T) {
 	gitSnapshot(t, repo, "worktree", "add", "--detach", linked)
 	t.Cleanup(func() { gitSnapshot(t, repo, "worktree", "remove", "--force", linked) })
 	t.Setenv("GIT_DIR", filepath.Join(t.TempDir(), "forged-git-dir"))
-	mainStore, err := AuthoritativeStore(context.Background(), repo, "common-dir-lock")
+	mainStore, err := CompactAuthoritativeStore(context.Background(), repo, "common-dir-lock")
 	if err != nil {
 		t.Fatal(err)
 	}
-	linkedStore, err := AuthoritativeStore(context.Background(), linked, "common-dir-lock")
+	linkedStore, err := CompactAuthoritativeStore(context.Background(), linked, "common-dir-lock")
 	if err != nil {
 		t.Fatal(err)
 	}

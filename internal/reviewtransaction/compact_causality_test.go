@@ -138,12 +138,6 @@ func TestCompactStoreLoadsHistoricalOutOfGenesisCausalityWithoutRewrite(t *testi
 	if loadErr != nil || readErr != nil || !bytes.Equal(after, payload) || loaded.Revision != record.Revision {
 		t.Fatalf("historical record changed: load=%v read=%v loaded=%q want=%q", loadErr, readErr, loaded.Revision, record.Revision)
 	}
-	transport := CompactTransport{Schema: CompactTransportSchema, Record: record}
-	transport.BundleDigest = compactTransportDigest(transport)
-	transportPayload, _ := json.Marshal(transport)
-	if parsedTransport, err := ParseCompactTransport(transportPayload); err != nil || parsedTransport.Record.Revision != record.Revision || parsedTransport.BundleDigest != transport.BundleDigest {
-		t.Fatalf("historical transport changed: %#v, %v", parsedTransport, err)
-	}
 }
 
 func persistHistoricalOutOfGenesisCompactState(t *testing.T, repo, lineage string) (CompactStore, CompactRecord, []byte) {

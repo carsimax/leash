@@ -1,6 +1,10 @@
 package reviewtransaction
 
-import "testing"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"testing"
+)
 
 // frozenCompactLedgerHash derives the canonical review-ledger hash for the
 // exact findings frozen by the authoritative compact state, independently of
@@ -11,11 +15,8 @@ func frozenCompactLedgerHash(t *testing.T, findings []Finding) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ledgerHash, _, err := validateCanonicalLedger(ledger, findings, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return ledgerHash
+	sum := sha256.Sum256(ledger)
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 func TestCompactStateLedgerHashDistinguishesPristineFromFrozenFindings(t *testing.T) {

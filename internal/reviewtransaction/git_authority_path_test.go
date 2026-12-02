@@ -230,10 +230,6 @@ func TestGitCommonDirectoryMismatchFailsBeforeAuthorityMutation(t *testing.T) {
 		name string
 		run  func(context.Context, string) error
 	}{
-		{name: "authoritative store", run: func(ctx context.Context, repo string) error {
-			_, err := AuthoritativeStore(ctx, repo, "unrelated-common-v1")
-			return err
-		}},
 		{name: "compact store", run: func(ctx context.Context, repo string) error {
 			_, err := CompactAuthoritativeStore(ctx, repo, "unrelated-common-v2")
 			return err

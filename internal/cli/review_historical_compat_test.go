@@ -184,38 +184,6 @@ func TestReviewStatusReportsHistoricalRecoveredStartLineage(t *testing.T) {
 	}
 }
 
-func TestReviewBundleExportRefusesHistoricalZeroEditEscalationClearly(t *testing.T) {
-	repo := initReviewCLIRepo(t)
-	if err := os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("historical candidate\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	historical := startFacadeReview(t, repo)
-	store, err := reviewtransaction.CompactAuthoritativeStore(context.Background(), repo, historical.LineageID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	injectCLIRetiredCompactStateField(t, store.StatePath(), "zero_edit_escalation", true)
-	before, err := os.ReadFile(store.StatePath())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	out := filepath.Join(t.TempDir(), "bundle.json")
-	exportErr := RunReviewBundleExport([]string{"--cwd", repo, "--lineage", historical.LineageID, "--out", out}, io.Discard)
-	if exportErr == nil || !errors.Is(exportErr, reviewtransaction.ErrHistoricalCompatReadOnly) {
-		t.Fatalf("historical bundle export error = %v, want %v", exportErr, reviewtransaction.ErrHistoricalCompatReadOnly)
-	}
-	if strings.Contains(exportErr.Error(), "invalid compact review transport") {
-		t.Fatalf("historical bundle export masked the real cause: %v", exportErr)
-	}
-	if _, err := os.Stat(out); !os.IsNotExist(err) {
-		t.Fatalf("refused historical export left a bundle: %v", err)
-	}
-	if after, err := os.ReadFile(store.StatePath()); err != nil || !bytes.Equal(before, after) {
-		t.Fatalf("historical authority bytes changed: %v", err)
-	}
-}
-
 func TestCurrentCaptureCompletionLeavesHistoricalSiblingBytePreserved(t *testing.T) {
 	reviewEnabledHome(t)
 	repo := initReviewCLIRepo(t)
