@@ -708,8 +708,10 @@ func TestRunDoctor_IntegrationAllMocked(t *testing.T) {
 Summary: 7 passed, 0 failed, 0 warnings
 Status:  healthy
 `, configPath, filepath.Join(homeDir, ".lsh"))
-	if got := buf.String(); got != want {
-		t.Fatalf("RunDoctor output mismatch\ngot:\n%s\nwant:\n%s", got, want)
+	// The informational Claude status section follows the unchanged report.
+	got := buf.String()
+	if !strings.HasPrefix(got, want) || !strings.Contains(strings.TrimPrefix(got, want), "Claude status") {
+		t.Fatalf("RunDoctor output mismatch\ngot:\n%s\nwant prefix:\n%s", got, want)
 	}
 	if pathSnapshots != 1 {
 		t.Fatalf("PATH snapshots = %d, want 1", pathSnapshots)

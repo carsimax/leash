@@ -298,6 +298,18 @@ Checks performed:
 
 Each check reports **pass**, **warn**, or **fail** with an optional remedy hint. Run `doctor` first when troubleshooting an unexpected install or sync result.
 
+After the checks, an informational **Claude status** section lists lsh-managed hooks per event (and any expected one that is missing), the orchestrator module layout and module count, the named agents `lsh-explore`, `lsh-work` and `lsh-verify`, the receipt-driven development mode with its deciding source, and the number of session scratch ledgers in `~/.lsh/scratch`. It never repairs anything and does not change the exit code.
+
+### statusline segment
+
+`lsh statusline --segment` reads Claude Code's statusLine JSON on stdin and prints one short line: the session's ODD phase (`exploring`, `planning`, `deciding`, `checking` or `implementing`, recorded by the `lsh guard post-tool` hook; omitted when unknown), the receipt-driven development mode and the session cost, for example `ODD implementing · RDD on · $1.23`. It prints nothing on bad input and never changes `statusLine` in `settings.json`. To add it to your own statusline script, keep stdin and append its output:
+
+```bash
+input=$(cat)
+# ... your existing statusline built from "$input" ...
+printf ' │ %s' "$(printf '%s' "$input" | lsh statusline --segment)"
+```
+
 For an asset-version warning, use the exact executable path printed by `doctor`, not a bare `lsh sync` that could select another installation. Paths requiring quoting use POSIX single quotes. If the invoked absolute path cannot be determined, `doctor` asks you to supply that path rather than suggesting a potentially different build. Sync refreshes assets for the selected build; it does not make different builds' asset versions agree.
 
 ### version
