@@ -16,7 +16,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
@@ -796,17 +795,12 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 		targets = append(targets, context7Targets(adapter, homeDir)...)
 		ops = append(ops, context7Operations(adapter, homeDir)...)
 		// Workspace-scoped installs write <workspace>/.mcp.json (issue
-		// #2213). Clean the managed entry there and the legacy inert
-		// settings.json block, preserving unrelated servers and any
-		// user-authored context7 server.
+		// #2213). Clean the managed entry there, preserving unrelated
+		// servers and any user-authored context7 server.
 		if adapter.Agent() == model.AgentClaudeCode && strings.TrimSpace(s.workspaceDir) != "" && s.workspaceDir != s.homeDir {
 			workspaceMCPPath := filepath.Join(s.workspaceDir, ".mcp.json")
 			targets = append(targets, workspaceMCPPath)
 			ops = append(ops, guardManagedContext7Entry(rewriteJSONFile(workspaceMCPPath, jsonPath{"mcpServers", "context7"})))
-			if p := adapter.SettingsPath(s.workspaceDir); p != "" {
-				targets = append(targets, p)
-				ops = append(ops, guardManagedContext7Entry(rewriteJSONFile(p, jsonPath{"mcpServers", "context7"})))
-			}
 		}
 	case model.ComponentEngram:
 		if s.engramUninstallScope == model.EngramUninstallScopeProject {
@@ -888,11 +882,6 @@ func skillDirOperations(skillDir string) ([]operation, []string, error) {
 		targets = append(targets, path)
 		ops = append(ops, removeFile(path))
 	}
-	// Upgraded installs may still hold the obsolete generated marker; install
-	// only ever removes it as a regular file, so uninstall does the same.
-	marker := skills.LegacySharedMarkerPath(skillDir)
-	targets = append(targets, marker)
-	ops = append(ops, removeRegularFile(marker))
 	ops = append(ops, removeDirIfEmpty(filepath.Join(skillDir, "_shared")))
 	return ops, targets, nil
 }
@@ -901,7 +890,7 @@ func context7Targets(adapter agents.Adapter, homeDir string) []string {
 	switch adapter.MCPStrategy() {
 	case model.StrategySeparateMCPFiles:
 		if adapter.Agent() == model.AgentClaudeCode {
-			return []string{claude.UserConfigPath(homeDir), adapter.SettingsPath(homeDir), adapter.MCPConfigPath(homeDir, "context7")}
+			return []string{claude.UserConfigPath(homeDir)}
 		}
 		return []string{adapter.MCPConfigPath(homeDir, "context7")}
 	default:
@@ -913,8 +902,7 @@ func context7Operations(adapter agents.Adapter, homeDir string) []operation {
 	switch adapter.MCPStrategy() {
 	case model.StrategySeparateMCPFiles:
 		if adapter.Agent() == model.AgentClaudeCode {
-			legacyPath := adapter.MCPConfigPath(homeDir, "context7")
-			return []operation{rewriteClaudeUserConfig(homeDir, jsonPath{"mcpServers", "context7"}), rewriteJSONFile(adapter.SettingsPath(homeDir), jsonPath{"mcpServers", "context7"}), removeManagedContext7File(legacyPath), removeDirIfEmpty(filepath.Dir(legacyPath))}
+			return []operation{rewriteClaudeUserConfig(homeDir, jsonPath{"mcpServers", "context7"})}
 		}
 		path := adapter.MCPConfigPath(homeDir, "context7")
 		return []operation{removeFile(path), removeDirIfEmpty(filepath.Dir(path))}
@@ -928,7 +916,7 @@ func engramTargets(adapter agents.Adapter, homeDir string) []string {
 	switch adapter.MCPStrategy() {
 	case model.StrategySeparateMCPFiles:
 		if adapter.Agent() == model.AgentClaudeCode {
-			return []string{claude.UserConfigPath(homeDir), adapter.MCPConfigPath(homeDir, "engram")}
+			return []string{claude.UserConfigPath(homeDir)}
 		}
 		targets = append(targets, adapter.MCPConfigPath(homeDir, "engram"))
 	}
@@ -938,10 +926,10 @@ func engramTargets(adapter agents.Adapter, homeDir string) []string {
 func engramOperations(adapter agents.Adapter, homeDir string) []operation {
 	switch adapter.MCPStrategy() {
 	case model.StrategySeparateMCPFiles:
-		path := adapter.MCPConfigPath(homeDir, "engram")
 		if adapter.Agent() == model.AgentClaudeCode {
-			return []operation{rewriteClaudeUserConfig(homeDir, jsonPath{"mcpServers", "engram"}), removeManagedEngramFile(path)}
+			return []operation{rewriteClaudeUserConfig(homeDir, jsonPath{"mcpServers", "engram"})}
 		}
+		path := adapter.MCPConfigPath(homeDir, "engram")
 		return []operation{removeFile(path), removeDirIfEmpty(filepath.Dir(path))}
 	default:
 		return nil
@@ -1196,29 +1184,6 @@ func removeSkillRegistryHook(raw []byte) ([]byte, bool, error) {
 	return append(out, '\n'), true, nil
 }
 
-func removeManagedContext7File(path string) operation {
-	return operation{
-		typeID: opRemoveFile,
-		path:   path,
-		apply: func(path string) (bool, bool, error) {
-			content, err := os.ReadFile(path)
-			if err != nil {
-				if os.IsNotExist(err) {
-					return false, false, nil
-				}
-				return false, false, err
-			}
-			if !isManagedContext7ServerJSON(content) {
-				return false, false, nil
-			}
-			if err := removeFileIfExists(path); err != nil {
-				return false, false, err
-			}
-			return true, true, nil
-		},
-	}
-}
-
 // guardManagedContext7Entry runs op only when the context7 entry under
 // mcpServers matches the managed shape, so a project file uninstall never
 // deletes a context7 server the user authored by hand. A missing, unparsable,
@@ -1252,17 +1217,6 @@ func guardManagedContext7Entry(op operation) operation {
 		return apply(path)
 	}
 	return op
-}
-
-func removeManagedEngramFile(path string) operation {
-	return operation{
-		typeID: opRemoveFile,
-		path:   path,
-		apply: func(path string) (bool, bool, error) {
-			removed, err := engram.RemoveManagedLegacyClaudeConfig(path)
-			return removed, removed, err
-		},
-	}
 }
 
 func isManagedContext7ServerJSON(content []byte) bool {
@@ -1302,31 +1256,6 @@ func removeFile(path string) operation {
 					return false, false, nil
 				}
 				return false, false, statErr
-			}
-			if err := removeFileIfExists(path); err != nil {
-				return false, false, err
-			}
-			return true, true, nil
-		},
-	}
-}
-
-// removeRegularFile removes path only when it is a regular file, leaving
-// symlinks, directories, and other non-regular entries untouched.
-func removeRegularFile(path string) operation {
-	return operation{
-		typeID: opRemoveFile,
-		path:   path,
-		apply: func(path string) (bool, bool, error) {
-			info, err := os.Lstat(path)
-			if os.IsNotExist(err) {
-				return false, false, nil
-			}
-			if err != nil {
-				return false, false, err
-			}
-			if !info.Mode().IsRegular() {
-				return false, false, nil
 			}
 			if err := removeFileIfExists(path); err != nil {
 				return false, false, err

@@ -1670,18 +1670,6 @@ func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, sele
 		for _, path := range componentPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, adapters, component) {
 			paths[path] = struct{}{}
 		}
-		if component == model.ComponentContext7 {
-			for _, path := range claudeMCPSettingsCleanupPaths(homeDir, workspaceDir, scope, adapters) {
-				paths[path] = struct{}{}
-			}
-		}
-		if component == model.ComponentEngram && scope == ScopeGlobal {
-			for _, adapter := range adapters {
-				if adapter.Agent() == model.AgentClaudeCode {
-					paths[adapter.MCPConfigPath(homeDir, "engram")] = struct{}{}
-				}
-			}
-		}
 		// Persona backup captures every managed output-style file, not just the
 		// selected one, so a failed persona switch can restore the file its
 		// cleanup removed. Backup-only: verification stays on the selected file.
@@ -1790,28 +1778,7 @@ func skillSupportBackupTargets(targetDir string, adapter agents.Adapter, selecti
 	if err != nil {
 		return nil, fmt.Errorf("enumerate %s skill support backup targets: %w", adapter.Agent(), err)
 	}
-	if skillDir := adapter.SkillsDir(targetDir); skillDir != "" {
-		support = append(support, skills.LegacySharedMarkerPath(skillDir))
-	}
 	return support, nil
-}
-
-// claudeMCPSettingsCleanupPaths returns legacy Claude settings files that MCP
-// injection may rewrite while removing an inert mcpServers block. These paths
-// belong in the rollback snapshot, but not in post-apply verification because
-// cleanup is best-effort and the file may not exist.
-func claudeMCPSettingsCleanupPaths(homeDir, workspaceDir string, scope InstallScope, adapters []agents.Adapter) []string {
-	paths := []string{}
-	for _, adapter := range adapters {
-		if adapter.Agent() != model.AgentClaudeCode || adapter.MCPStrategy() != model.StrategySeparateMCPFiles {
-			continue
-		}
-		targetDir := componentPathDirScoped(homeDir, workspaceDir, scope, adapter, model.ComponentContext7)
-		if path := adapter.SettingsPath(targetDir); path != "" {
-			paths = append(paths, path)
-		}
-	}
-	return paths
 }
 
 // routingGuidancePaths declares the files agentRoutingGuidanceStep rewrites for

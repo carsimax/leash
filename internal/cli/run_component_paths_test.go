@@ -745,7 +745,7 @@ func TestBackupTargetsIncludeRoutingGuidancePathsWithoutAnyComponent(t *testing.
 	}
 }
 
-func TestBackupTargetsEngramClaudeIncludeRegistryAndLegacyMigrationSource(t *testing.T) {
+func TestBackupTargetsEngramClaudeIncludeRegistry(t *testing.T) {
 	home := t.TempDir()
 	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, Components: []model.ComponentID{model.ComponentEngram}}
 	resolved := planner.ResolvedPlan{Agents: selection.Agents, OrderedComponents: selection.Components}
@@ -756,7 +756,6 @@ func TestBackupTargetsEngramClaudeIncludeRegistryAndLegacyMigrationSource(t *tes
 	}
 	for _, want := range []string{
 		filepath.Join(home, ".claude.json"),
-		filepath.Join(home, ".claude", "mcp", "engram.json"),
 	} {
 		if !containsPath(targets, want) {
 			t.Fatalf("backupTargets missing Claude Engram path %q; targets=%v", want, targets)
@@ -796,7 +795,7 @@ func TestBackupTargetsClaudeContext7IncludeCleanupWithoutVerificationRequirement
 			if tc.wantRoot == "workspace" {
 				root = workspace
 			}
-			// Retained routing hooks and Context7 cleanup share selected-scope settings.
+			// Retained routing hooks write the selected-scope settings.
 			wantSettings := adapters[0].SettingsPath(root)
 			if !containsPath(targets, wantSettings) {
 				t.Fatalf("backupTargets missing cleanup path %q; targets=%v", wantSettings, targets)

@@ -169,12 +169,9 @@ func TestInstallRefreshesSharedReferencesInCompatibilityRoot(t *testing.T) {
 	if err := os.MkdirAll(sharedDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	marker := filepath.Join(sharedDir, "SKILL.md")
 	userNote := filepath.Join(sharedDir, "my-notes.md")
-	for _, path := range []string{marker, userNote} {
-		if err := os.WriteFile(path, []byte("user"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.WriteFile(userNote, []byte("user"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := RunInstall([]string{"--agent", "claude-code", "--preset", "full-gentleman"}, system.DetectionResult{}); err != nil {
 		t.Fatal(err)
@@ -193,9 +190,6 @@ func TestInstallRefreshesSharedReferencesInCompatibilityRoot(t *testing.T) {
 	}
 	if !bytes.Contains(ledger, []byte("--agent <runtime>")) {
 		t.Error("compatibility review-ledger-contract.md is not bound to the generic <runtime> slot")
-	}
-	if _, err := os.Stat(marker); !os.IsNotExist(err) {
-		t.Errorf("legacy _shared/SKILL.md marker survived: %v", err)
 	}
 	if _, err := os.Stat(userNote); err != nil {
 		t.Errorf("user note removed: %v", err)

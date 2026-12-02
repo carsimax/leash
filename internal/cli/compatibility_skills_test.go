@@ -76,34 +76,6 @@ func TestCompatibilitySkillsRefreshRetainsOrdinarySkillsWithoutSDD(t *testing.T)
 	}
 }
 
-// TestCompatibilitySkillsRefreshRemovesLegacySharedSkillMarker restores the
-// v3.7.0 contract: the obsolete generated _shared/SKILL.md marker is removed
-// while the shared references and user-authored neighbors remain.
-func TestCompatibilitySkillsRefreshRemovesLegacySharedSkillMarker(t *testing.T) {
-	home := t.TempDir()
-	legacy := filepath.Join(home, ".agents", "skills", "_shared", "SKILL.md")
-	userNote := filepath.Join(home, ".agents", "skills", "_shared", "my-notes.md")
-	writeStale(t, legacy)
-	writeStale(t, userNote)
-	var changed []string
-	step := compatibilitySkillsRefreshStep{homeDir: home, components: []model.ComponentID{model.ComponentSkills, model.ComponentSDD}, selection: model.Selection{Skills: []model.SkillID{model.SkillGoTesting}}, changedFiles: &changed}
-	if err := step.Run(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
-		t.Fatalf("legacy marker survived the compatibility refresh: %v", err)
-	}
-	if !slices.Contains(changed, legacy) {
-		t.Fatalf("marker removal not reported as a change: %v", changed)
-	}
-	if content, err := os.ReadFile(userNote); err != nil || string(content) != "stale" {
-		t.Fatalf("user-authored shared note changed: %q, %v", content, err)
-	}
-	if _, err := os.Stat(filepath.Join(home, ".agents", "skills", "_shared", "skill-resolver.md")); err != nil {
-		t.Fatalf("shared reference not refreshed: %v", err)
-	}
-}
-
 func TestRunSyncDryRunMatchesZeroAgentCompatibilityRefresh(t *testing.T) {
 	home := t.TempDir()
 	setSyncTestHome(t, home)

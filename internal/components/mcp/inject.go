@@ -25,9 +25,7 @@ type InjectionResult struct {
 // workspace scope). Claude Code user-scope registration goes to ~/.claude.json,
 // the only user-scope file Claude Code reads MCP servers from (issue #1868);
 // workspace scope writes project-scoped servers to <project-root>/.mcp.json,
-// the file Claude Code loads project MCP servers from, then removes the inert
-// mcpServers block the legacy workspace path wrote into .claude/settings.json
-// (issue #2213).
+// the file Claude Code loads project MCP servers from (issue #2213).
 func Inject(homeDir, targetDir string, adapter agents.Adapter) (InjectionResult, error) {
 	if !adapter.SupportsMCP() {
 		return InjectionResult{}, nil
@@ -62,26 +60,13 @@ func injectClaudeUserConfig(homeDir string, adapter agents.Adapter) (InjectionRe
 		return InjectionResult{}, err
 	}
 
-	changed := writeResult.Changed
-	files := []string{configPath}
-	// Best-effort: the block is inert, so a settings.json that cannot be
-	// rewritten must not fail the injection that already succeeded above.
-	settingsPath := adapter.SettingsPath(homeDir)
-	if settingsChanged, cleanupErr := removeInertSettingsMCPServers(settingsPath); cleanupErr == nil && settingsChanged {
-		changed = true
-		files = append(files, settingsPath)
-	}
-
-	return InjectionResult{Changed: changed, Files: files}, nil
+	return InjectionResult{Changed: writeResult.Changed, Files: []string{configPath}}, nil
 }
 
 // injectClaudeWorkspaceMCPJSON registers Context7 in <project-root>/.mcp.json,
 // the file Claude Code loads project-scoped MCP servers from. The merge
 // preserves unrelated servers and any other top-level config the user authored,
 // and a backup is already snapshotted by the installer before this step runs.
-// It also removes the inert mcpServers block the legacy workspace path wrote
-// into <project-root>/.claude/settings.json, which Claude Code ignores for MCP
-// discovery (issue #2213).
 func injectClaudeWorkspaceMCPJSON(workspaceDir string, adapter agents.Adapter) (InjectionResult, error) {
 	mcpPath := filepath.Join(workspaceDir, ".mcp.json")
 	mcpWrite, err := mergeJSONFile(mcpPath, DefaultContext7OverlayJSON())
@@ -89,15 +74,7 @@ func injectClaudeWorkspaceMCPJSON(workspaceDir string, adapter agents.Adapter) (
 		return InjectionResult{}, fmt.Errorf("merge context7 into %q: %w", mcpPath, err)
 	}
 
-	changed := mcpWrite.Changed
-	files := []string{mcpPath}
-	// Best-effort cleanup of the inert settings.json block the legacy path wrote.
-	settingsPath := adapter.SettingsPath(workspaceDir)
-	if settingsChanged, cleanupErr := removeInertSettingsMCPServers(settingsPath); cleanupErr == nil && settingsChanged {
-		changed = true
-		files = append(files, settingsPath)
-	}
-	return InjectionResult{Changed: changed, Files: files}, nil
+	return InjectionResult{Changed: mcpWrite.Changed, Files: []string{mcpPath}}, nil
 }
 
 // releasedContext7ManagedDefaults contains complete persisted entries in canonical
@@ -110,43 +87,6 @@ var releasedContext7ManagedDefaults = []string{
 func isManagedContext7Entry(entry any) bool {
 	canonical, err := json.Marshal(entry)
 	return err == nil && slices.Contains(releasedContext7ManagedDefaults, string(canonical))
-}
-
-// removeInertSettingsMCPServers removes an inert, managed-only settings block.
-// Unparsable settings and customized entries are left untouched.
-func removeInertSettingsMCPServers(settingsPath string) (bool, error) {
-	if settingsPath == "" {
-		return false, nil
-	}
-	raw, err := osReadFile(settingsPath)
-	if err != nil {
-		return false, err
-	}
-	root, err := filemerge.UnmarshalJSONObject(raw)
-	if err != nil {
-		return false, nil
-	}
-	servers, ok := root["mcpServers"].(map[string]any)
-	if !ok || len(servers) != 1 {
-		return false, nil
-	}
-	entry, ok := servers["context7"]
-	if !ok || !isManagedContext7Entry(entry) {
-		return false, nil
-	}
-	delete(root, "mcpServers")
-
-	encoded, err := json.MarshalIndent(root, "", "  ")
-	if err != nil {
-		return false, fmt.Errorf("marshal cleaned settings json: %w", err)
-	}
-
-	writeResult, err := filemerge.WriteFileAtomic(settingsPath, append(encoded, '\n'), filemerge.ExistingFileMode(settingsPath, 0o644))
-	if err != nil {
-		return false, err
-	}
-
-	return writeResult.Changed, nil
 }
 
 func mergeJSONFile(path string, overlay []byte) (filemerge.WriteResult, error) {

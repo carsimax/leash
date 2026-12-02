@@ -18,7 +18,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
@@ -378,22 +377,15 @@ func TestComponentOperationsContext7ClaudeWorkspaceScopeRemovesManagedEntry(t *t
 
 	managedEntry := `{"command":"npx","args":["-y","--package=@upstash/context7-mcp@2.2.5","--","context7-mcp"]}`
 	workspaceMCPPath := filepath.Join(workspaceDir, ".mcp.json")
-	workspaceSettingsPath := adapter.SettingsPath(workspaceDir)
-	if err := os.MkdirAll(filepath.Dir(workspaceSettingsPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll(settings dir) error = %v", err)
-	}
 	if err := os.WriteFile(workspaceMCPPath, []byte(`{"mcpServers":{"codegraph":{"command":"codegraph"},"context7":`+managedEntry+`}}`), 0o644); err != nil {
 		t.Fatalf("WriteFile(workspace mcp.json) error = %v", err)
-	}
-	if err := os.WriteFile(workspaceSettingsPath, []byte(`{"mcpServers":{"context7":`+managedEntry+`},"theme":"dark"}`), 0o644); err != nil {
-		t.Fatalf("WriteFile(workspace settings) error = %v", err)
 	}
 
 	ops, targets, err := svc.componentOperations(adapter, model.ComponentContext7)
 	if err != nil {
 		t.Fatalf("componentOperations() error = %v", err)
 	}
-	for _, want := range []string{workspaceMCPPath, workspaceSettingsPath} {
+	for _, want := range []string{workspaceMCPPath} {
 		if !slices.Contains(targets, want) {
 			t.Fatalf("uninstall targets missing %q: %v", want, targets)
 		}
@@ -411,14 +403,6 @@ func TestComponentOperationsContext7ClaudeWorkspaceScopeRemovesManagedEntry(t *t
 	}
 	if _, kept := mcpServers["codegraph"]; !kept {
 		t.Fatalf("workspace .mcp.json lost unrelated mcpServers.codegraph: %#v", mcp)
-	}
-
-	settings := readJSONFileForTest(t, workspaceSettingsPath)
-	if _, inert := settings["mcpServers"]; inert {
-		t.Fatalf("workspace settings still contains inert mcpServers block: %#v", settings)
-	}
-	if settings["theme"] != "dark" {
-		t.Fatalf("workspace settings lost theme: %#v", settings)
 	}
 
 	for _, op := range ops {
@@ -599,70 +583,6 @@ func TestUninstallRestoreRootsSkipHomeWorkspace(t *testing.T) {
 	}
 }
 
-func TestComponentOperationsContext7ClaudeRemovesSettingsAndManagedLegacyFile(t *testing.T) {
-	homeDir := t.TempDir()
-	workspaceDir := t.TempDir()
-
-	svc, err := NewService(homeDir, workspaceDir, "dev")
-	if err != nil {
-		t.Fatalf("NewService() error = %v", err)
-	}
-	adapter, ok := svc.registry.Get(model.AgentClaudeCode)
-	if !ok {
-		t.Fatal("Claude adapter not found in registry")
-	}
-
-	settingsPath := adapter.SettingsPath(homeDir)
-	legacyPath := adapter.MCPConfigPath(homeDir, "context7")
-	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll(settings dir) error = %v", err)
-	}
-	if err := os.MkdirAll(filepath.Dir(legacyPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll(legacy dir) error = %v", err)
-	}
-	if err := os.WriteFile(settingsPath, []byte(`{"mcpServers":{"context7":{"command":"npx"},"engram":{"command":"engram"}},"theme":"dark"}`), 0o644); err != nil {
-		t.Fatalf("WriteFile(settings) error = %v", err)
-	}
-	legacyManaged := []byte(`{
-  "command": "npx",
-  "args": [
-    "-y",
-    "--package=@upstash/context7-mcp@1.0.0",
-    "--",
-    "context7-mcp"
-  ]
-}
-`)
-	if err := os.WriteFile(legacyPath, legacyManaged, 0o644); err != nil {
-		t.Fatalf("WriteFile(legacy) error = %v", err)
-	}
-
-	ops, targets, err := svc.componentOperations(adapter, model.ComponentContext7)
-	if err != nil {
-		t.Fatalf("componentOperations() error = %v", err)
-	}
-	if !slices.Contains(targets, settingsPath) || !slices.Contains(targets, legacyPath) {
-		t.Fatalf("targets = %#v, want settings and legacy paths", targets)
-	}
-	for _, op := range ops {
-		if _, _, err := op.apply(op.path); err != nil {
-			t.Fatalf("operation %v on %q error = %v", op.typeID, op.path, err)
-		}
-	}
-
-	if _, err := os.Stat(legacyPath); !os.IsNotExist(err) {
-		t.Fatalf("legacy managed context7 file should be removed; stat err = %v", err)
-	}
-	settings := readJSONFileForTest(t, settingsPath)
-	mcpServers := settings["mcpServers"].(map[string]any)
-	if _, ok := mcpServers["context7"]; ok {
-		t.Fatalf("settings still contains mcpServers.context7: %#v", settings)
-	}
-	if _, ok := mcpServers["engram"]; !ok {
-		t.Fatalf("settings lost unrelated mcpServers.engram: %#v", settings)
-	}
-}
-
 func TestComponentOperationsClaudeNeverDeleteUserRegistry(t *testing.T) {
 	homeDir := t.TempDir()
 	workspaceDir := t.TempDir()
@@ -709,7 +629,7 @@ func TestComponentOperationsClaudeNeverDeleteUserRegistry(t *testing.T) {
 	}
 }
 
-func TestComponentOperationsEngramClaudePreservesRegistryAndRemovesManagedLegacy(t *testing.T) {
+func TestComponentOperationsEngramClaudePreservesRegistry(t *testing.T) {
 	homeDir := t.TempDir()
 	svc, err := NewService(homeDir, t.TempDir(), "dev")
 	if err != nil {
@@ -725,19 +645,12 @@ func TestComponentOperationsEngramClaudePreservesRegistryAndRemovesManagedLegacy
 	if err := os.WriteFile(registryPath, registry, 0o600); err != nil {
 		t.Fatalf("WriteFile(user registry) error = %v", err)
 	}
-	legacyPath := adapter.MCPConfigPath(homeDir, "engram")
-	if err := os.MkdirAll(filepath.Dir(legacyPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll(legacy dir) error = %v", err)
-	}
-	if err := os.WriteFile(legacyPath, []byte(`{"command":"/usr/local/bin/engram","args":["mcp","--tools=agent"]}`), 0o644); err != nil {
-		t.Fatalf("WriteFile(legacy config) error = %v", err)
-	}
 
 	ops, targets, err := svc.componentOperations(adapter, model.ComponentEngram)
 	if err != nil {
 		t.Fatalf("componentOperations(engram) error = %v", err)
 	}
-	for _, want := range []string{registryPath, legacyPath} {
+	for _, want := range []string{registryPath} {
 		if !slices.Contains(targets, want) {
 			t.Fatalf("uninstall targets missing %q: %v", want, targets)
 		}
@@ -755,9 +668,6 @@ func TestComponentOperationsEngramClaudePreservesRegistryAndRemovesManagedLegacy
 	}
 	if got := remaining["oauthAccount"].(map[string]any)["emailAddress"]; got != "user@example.com" {
 		t.Fatalf("OAuth data changed during uninstall: %#v", remaining)
-	}
-	if _, statErr := os.Stat(legacyPath); !os.IsNotExist(statErr) {
-		t.Fatalf("managed legacy config must be removed; stat error = %v", statErr)
 	}
 	if info, statErr := os.Stat(registryPath); statErr != nil {
 		t.Fatalf("Stat(user registry) error = %v", statErr)
@@ -1181,63 +1091,6 @@ func TestUpdateStateAfterUninstallReReadsLatestStateAfterLockContention(t *testi
 	}
 	if got.RDDMode != string(reviewtransaction.RDDModeOn) {
 		t.Fatalf("concurrent RDDMode clobbered: got %q, want %q", got.RDDMode, reviewtransaction.RDDModeOn)
-	}
-}
-
-func TestUninstallSkillsRemovesLegacySharedMarkerAfterUpgrade(t *testing.T) {
-	for _, tt := range []struct {
-		name          string
-		dirMarker     bool
-		wantMarker    bool
-		wantSharedDir bool
-	}{
-		{name: "generated regular marker is removed with emptied _shared"},
-		{name: "non-regular marker is preserved", dirMarker: true, wantMarker: true, wantSharedDir: true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			home := t.TempDir()
-			skillDir := claude.NewAdapter().SkillsDir(home)
-			shared, err := skills.SharedReferencePaths(skillDir)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, path := range shared {
-				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(path, []byte("managed reference"), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			marker := skills.LegacySharedMarkerPath(skillDir)
-			if tt.dirMarker {
-				if err := os.MkdirAll(marker, 0o755); err != nil {
-					t.Fatal(err)
-				}
-			} else if err := os.WriteFile(marker, []byte("legacy generated marker"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-
-			svc, err := NewService(home, t.TempDir(), "dev")
-			if err != nil {
-				t.Fatal(err)
-			}
-			svc.snapshotter = stubSnapshotter{}
-			result, err := svc.PartialUninstall([]model.AgentID{model.AgentClaudeCode}, []model.ComponentID{model.ComponentSkills})
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if _, err := os.Lstat(marker); (err == nil) != tt.wantMarker {
-				t.Fatalf("legacy marker present = %v, want %v (err %v)", err == nil, tt.wantMarker, err)
-			}
-			if got := slices.Contains(result.RemovedFiles, marker); got == tt.wantMarker {
-				t.Fatalf("RemovedFiles contains marker = %v, want %v: %v", got, !tt.wantMarker, result.RemovedFiles)
-			}
-			if _, err := os.Stat(filepath.Dir(marker)); (err == nil) != tt.wantSharedDir {
-				t.Fatalf("_shared present = %v, want %v (err %v)", err == nil, tt.wantSharedDir, err)
-			}
-		})
 	}
 }
 

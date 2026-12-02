@@ -171,59 +171,6 @@ func TestInjectClaudeWritesUserConfigAndIsIdempotent(t *testing.T) {
 	}
 }
 
-// TestInjectClaudeSettingsInertBlockCleanup: the inert settings.json block is
-// removed when it only holds the managed context7 entry, and left untouched
-// when it carries servers gentle-ai does not manage.
-func TestInjectClaudeSettingsInertBlockCleanup(t *testing.T) {
-	cases := []struct {
-		name           string
-		settings       string
-		wantKeyRemoved bool
-	}{
-		{"managed-only block is removed", `{"theme":"dark","mcpServers":{"context7":` + string(DefaultContext7ServerJSON()) + `}}`, true},
-		{"foreign block is left alone", `{"theme":"dark","mcpServers":{"context7":{"command":"npx","args":["--","context7-mcp"]},"stranded":{"command":"stranded-server"}}}`, false},
-		{"user-authored context7 is left alone", `{"theme":"dark","mcpServers":{"context7":{"command":"my-own-proxy"}}}`, false},
-		{"empty block is left alone", `{"theme":"dark","mcpServers":{}}`, false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
-			settingsPath := filepath.Join(home, ".claude", "settings.json")
-			if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-				t.Fatalf("MkdirAll(settings dir) error = %v", err)
-			}
-			if err := os.WriteFile(settingsPath, []byte(tc.settings), 0o644); err != nil {
-				t.Fatalf("WriteFile(settings) error = %v", err)
-			}
-
-			if _, err := Inject(home, home, claudeAdapter()); err != nil {
-				t.Fatalf("Inject() error = %v", err)
-			}
-
-			readMCPServersContext7Entry(t, filepath.Join(home, ".claude.json"))
-
-			settingsRaw, err := os.ReadFile(settingsPath)
-			if err != nil {
-				t.Fatalf("ReadFile(settings) error = %v", err)
-			}
-			settings := map[string]any{}
-			if err := json.Unmarshal(settingsRaw, &settings); err != nil {
-				t.Fatalf("Unmarshal(settings) error = %v", err)
-			}
-			_, hasKey := settings["mcpServers"]
-			if tc.wantKeyRemoved && hasKey {
-				t.Fatalf("inert mcpServers key must be removed; got %s", settingsRaw)
-			}
-			if !tc.wantKeyRemoved && !hasKey {
-				t.Fatalf("foreign mcpServers block must be left untouched; got %s", settingsRaw)
-			}
-			if settings["theme"] != "dark" {
-				t.Fatalf("settings.theme = %#v; want dark preserved", settings["theme"])
-			}
-		})
-	}
-}
-
 // TestInjectClaudeWorkspaceWritesMCPJSONAndIsIdempotent verifies that workspace
 // scope (home != workspace) writes Context7 into <project-root>/.mcp.json — the
 // file Claude Code loads project-scoped MCP servers from — rather than the
@@ -538,41 +485,6 @@ func TestInjectClaudeWorkspacePreservesUnrelatedServersAndConfig(t *testing.T) {
 	}
 	if parsed["enableAllProjectMcpServers"] != true {
 		t.Fatalf("unrelated top-level config must be preserved; got %#v", parsed["enableAllProjectMcpServers"])
-	}
-}
-
-// TestInjectClaudeWorkspaceCleansInertSettingsBlock verifies workspace cleanup.
-func TestInjectClaudeWorkspaceCleansInertSettingsBlock(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-	settingsPath := filepath.Join(workspace, ".claude", "settings.json")
-	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll error = %v", err)
-	}
-	for _, tc := range []struct {
-		name, settings string
-		wantKey        bool
-	}{
-		{"managed-only", `{"theme":"dark","mcpServers":{"context7":` + string(DefaultContext7ServerJSON()) + `}}`, false},
-		{"foreign", `{"theme":"dark","mcpServers":{"context7":{"command":"npx","args":["--","context7-mcp"]},"stranded":{"command":"stranded-server"}}}`, true},
-		{"empty", `{"theme":"dark","mcpServers":{}}`, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if err := os.WriteFile(settingsPath, []byte(tc.settings), 0o644); err != nil {
-				t.Fatalf("WriteFile(settings) error = %v", err)
-			}
-			if _, err := Inject(home, workspace, claudeAdapter()); err != nil {
-				t.Fatalf("Inject() error = %v", err)
-			}
-			readMCPServersContext7Entry(t, filepath.Join(workspace, ".mcp.json"))
-			raw, err := os.ReadFile(settingsPath)
-			if err != nil {
-				t.Fatalf("ReadFile(settings) error = %v", err)
-			}
-			if got := strings.Contains(string(raw), `"mcpServers"`); got != tc.wantKey {
-				t.Fatalf("mcpServers presence = %t, want %t; got %s", got, tc.wantKey, raw)
-			}
-		})
 	}
 }
 

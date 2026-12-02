@@ -31,7 +31,6 @@ var lstatCompatibilityDestination = os.Lstat
 
 type compatibilityDirectoryWriter interface {
 	Write(string, []byte, fs.FileMode) (filemerge.WriteResult, error)
-	Remove(string) (bool, error)
 	Close() error
 }
 
@@ -106,13 +105,12 @@ func compatibilitySkillPaths(skillDir string, components []model.ComponentID, se
 		for _, path := range prospective {
 			paths[path] = struct{}{}
 		}
-		// The compatibility refresh also owns the shared references and the
-		// obsolete marker it removes, as it did in v3.7.0 (#4471).
+		// The compatibility refresh also owns the shared references (#4471).
 		shared, err := skills.SharedReferencePaths(skillDir)
 		if err != nil {
 			return nil, fmt.Errorf("enumerate compatibility shared references: %w", err)
 		}
-		for _, path := range append(shared, skills.LegacySharedMarkerPath(skillDir)) {
+		for _, path := range shared {
 			paths[path] = struct{}{}
 		}
 	}
@@ -192,7 +190,7 @@ func (s compatibilitySkillsRefreshStep) Run() error {
 	if slices.Contains(s.components, model.ComponentSkills) {
 		skillIDs := selectedSkillIDs(s.selection)
 		if len(skillIDs) > 0 {
-			result, injectErr := skills.InjectDirectoryWithWriter(skillDir, skillIDs, writer.Write, writer.Remove)
+			result, injectErr := skills.InjectDirectoryWithWriter(skillDir, skillIDs, writer.Write)
 			if injectErr != nil {
 				return fmt.Errorf("refresh compatibility skills: %w", injectErr)
 			}

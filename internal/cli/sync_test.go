@@ -732,18 +732,6 @@ func TestRunSyncRefreshesPersistedSelection(t *testing.T) {
 	}
 }
 
-func TestSyncBackupTargetsIncludeClaudeEngramLegacyMigrationSource(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}, Components: []model.ComponentID{model.ComponentEngram}}
-	targets, err := syncBackupTargetsScoped(home, "", ScopeGlobal, selection, resolveAdapters(selection.Agents))
-	if err != nil {
-		t.Fatalf("syncBackupTargets() error = %v", err)
-	}
-	want := filepath.Join(home, ".claude", "mcp", "engram.json")
-	if !containsPath(targets, want) {
-		t.Fatalf("sync backup targets missing legacy migration source %q: %v", want, targets)
-	}
-}
 func TestSyncBackupTargetsIncludeClaudeContext7CleanupPath(t *testing.T) {
 	home := t.TempDir()
 	selection := model.Selection{

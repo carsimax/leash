@@ -521,23 +521,6 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 		for _, path := range syncComponentPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, componentAdapters, component) {
 			paths[path] = struct{}{}
 		}
-		if component == model.ComponentContext7 {
-			for _, path := range claudeMCPSettingsCleanupPaths(homeDir, workspaceDir, scope, componentAdapters) {
-				paths[path] = struct{}{}
-			}
-		}
-		if component == model.ComponentEngram {
-			for _, adapter := range componentAdapters {
-				if adapter.Agent() == model.AgentClaudeCode {
-					// Scope the declared engram MCP target like the sync step
-					// writes it: workspace scope uses the workspace MCP config
-					// (<workspace>/.claude/mcp/engram.json); global scope keeps
-					// the user registry migration source.
-					mcpRoot := componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)
-					paths[adapter.MCPConfigPath(mcpRoot, "engram")] = struct{}{}
-				}
-			}
-		}
 		if component == model.ComponentPersona {
 			plan := persona.ResourcePlanFor(selection.Persona)
 			for _, adapter := range componentAdapters {

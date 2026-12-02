@@ -3,7 +3,6 @@ package skills
 import (
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -69,12 +68,6 @@ func sharedReferences(skillDir string) ([]directoryAsset, error) {
 	return references, nil
 }
 
-// LegacySharedMarkerPath is the obsolete generated file that made _shared look
-// like an invokable skill. Install removes it; snapshots must include it.
-func LegacySharedMarkerPath(skillDir string) string {
-	return filepath.Join(skillDir, sharedDirName, "SKILL.md")
-}
-
 // SupportFilePaths returns every support file InjectWithCapability writes for
 // the adapter: the shared references.
 func SupportFilePaths(homeDir string, adapter agents.Adapter, skillIDs []model.SkillID) ([]string, error) {
@@ -94,15 +87,6 @@ func injectSupportFiles(adapter agents.Adapter, skillDir string, skillIDs []mode
 	if err != nil {
 		return InjectionResult{}, err
 	}
-	removed, err := removeLegacySharedMarker(LegacySharedMarkerPath(skillDir))
-	if err != nil {
-		return InjectionResult{}, err
-	}
-	if removed {
-		result.Changed = true
-		result.Files = append(result.Files, LegacySharedMarkerPath(skillDir))
-	}
-
 	return result, nil
 }
 
@@ -138,24 +122,4 @@ func (r *InjectionResult) write(writeFile func(string, []byte, fs.FileMode) (fil
 	r.Changed = r.Changed || written.Changed
 	r.Files = append(r.Files, path)
 	return nil
-}
-
-// removeLegacySharedMarker removes only the obsolete regular marker file. It
-// never touches README.md or other shared references, and refuses non-regular
-// paths rather than following or removing them.
-func removeLegacySharedMarker(markerPath string) (bool, error) {
-	info, err := os.Lstat(markerPath)
-	if os.IsNotExist(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("stat legacy shared skill marker %s: %w", markerPath, err)
-	}
-	if !info.Mode().IsRegular() {
-		return false, fmt.Errorf("legacy shared skill marker %s is not a regular file", markerPath) // refusal:by-design world-action: replace or remove the non-regular legacy marker before refreshing shared skill references
-	}
-	if err := os.Remove(markerPath); err != nil {
-		return false, fmt.Errorf("remove legacy shared skill marker %s: %w", markerPath, err)
-	}
-	return true, nil
 }
