@@ -138,7 +138,7 @@ func startReviewedSupersetBaseDiff(run *journeyRun) error {
 }
 
 func readReviewedSupersetStatus(run *journeyRun) (reviewedSupersetStatus, error) {
-	observation := run.run(productArgsFor(run, "review", "status", "--contract", reviewContract, "--next-transition",
+	observation := run.run(productArgsFor(run, "review", "status", "--contract", reviewContractV2, "--next-transition",
 		"--lineage", reviewedSupersetLineage, "--base-ref", run.sandbox.Scratch["reviewed-superset-base"]), false)
 	var status reviewedSupersetStatus
 	if observation.ExitCode != 0 {

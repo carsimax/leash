@@ -769,7 +769,7 @@ func closureDispositionJourneys() []Journey {
 					// disposition is about. The route itself is unchanged --
 					// the same collect, the same two values, the same execute
 					// form -- which is what this journey has always measured.
-					Args: productArgs("review", "status", "--contract", reviewContract, "--next-transition",
+					Args: productArgs("review", "status", "--contract", reviewContractV2, "--next-transition",
 						"--lineage", damagedSuccessor),
 					After: func(sandbox *Sandbox, observation Observation) error {
 						var envelope statusEnvelope
@@ -798,7 +798,7 @@ func closureDispositionJourneys() []Journey {
 						const actor, reason = "bench", "quarantine the content-mismatched leaf"
 						authorization := dispositionAuthorization(binding, planDigest, inventoryRevision, actor, reason)
 						return []string{
-							"review", "status", "--cwd", sandbox.Repo, "--contract", reviewContract, "--next-transition",
+							"review", "status", "--cwd", sandbox.Repo, "--contract", reviewContractV2, "--next-transition",
 							"--lineage", damagedSuccessor,
 							"--repair-actor", actor, "--repair-reason", reason, "--repair-authorization", authorization,
 						}, nil

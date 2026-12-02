@@ -588,7 +588,7 @@ func TestReviewNextTransitionRecoverySelectorArgumentsValidateAgainstPublishedSc
 		if err != nil {
 			t.Fatal(err)
 		}
-		validateAgainstPublishedNextTransitionSchema(t, payload)
+		validateAgainstPublishedNextTransitionSchemaV2(t, payload)
 	})
 }
 
@@ -619,26 +619,12 @@ func TestReviewNextTransitionCollectArgumentsValidateAgainstPublishedV2Schema(t 
 	validateAgainstPublishedNextTransitionSchemaV5(t, payload)
 }
 
-// validateAgainstPublishedNextTransitionSchema validates payload against the
-// live $defs/next_transition subtree read straight out of the shipped
-// contracts/review-integration/v1/schemas/status.schema.json, so the
-// assertion stays honest as that file evolves. It deliberately compiles a
-// synthetic root document ($defs/next_transition's own keys merged with the
-// file's real, unmodified $defs) instead of status.schema.json's top-level
-// object schema: that top-level schema's unrelated "projection" property
-// resolves contracts/review-integration/v1/schemas/projection.schema.json,
-// whose $defs/paths/items pattern uses a negative-lookahead regex Go's RE2
-// engine cannot compile, which would fail metaschema validation for a
-// reason wholly unrelated to what this test checks.
-func validateAgainstPublishedNextTransitionSchema(t *testing.T, payload []byte) {
-	t.Helper()
-	validateAgainstPublishedStatusNextTransitionSchema(t, "v1", "status.schema.json", payload)
-}
-
-// validateAgainstPublishedNextTransitionSchemaV2 performs the identical
-// live-schema validation as validateAgainstPublishedNextTransitionSchema, but
-// against contracts/review-integration/v1/schemas/status-v2.schema.json's own
-// $defs/next_transition subtree, so the v2 wire shape stays pinned too.
+// validateAgainstPublishedNextTransitionSchemaV2 validates payload against the
+// live $defs/next_transition subtree of
+// contracts/review-integration/v1/schemas/status-v2.schema.json (still $ref'd
+// by v2). It compiles a synthetic root from that subtree and the file's real
+// $defs, because the top-level "projection" property resolves a pattern Go's
+// RE2 engine cannot compile.
 func validateAgainstPublishedNextTransitionSchemaV2(t *testing.T, payload []byte) {
 	t.Helper()
 	validateAgainstPublishedStatusNextTransitionSchema(t, "v1", "status-v2.schema.json", payload)

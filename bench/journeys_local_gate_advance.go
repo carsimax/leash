@@ -108,7 +108,7 @@ func captureApprovedBaseDiffLocalMergeEvidence(run *journeyRun) error {
 }
 
 func proveApprovedBaseDiffLocalMergeReceipt(run *journeyRun) error {
-	args := append([]string{"review", "status", "--contract", reviewContract, "--next-transition"}, approvedBaseDiffLocalMergeSelectors(run)...)
+	args := append([]string{"review", "status", "--contract", reviewContractV2, "--next-transition"}, approvedBaseDiffLocalMergeSelectors(run)...)
 	observation := run.run(productArgsFor(run, args...), false)
 	var status reviewedSupersetStatus
 	if observation.ExitCode != 0 || json.Unmarshal([]byte(strings.TrimSpace(observation.Stdout)), &status) != nil ||

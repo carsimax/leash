@@ -9,10 +9,6 @@ import (
 	"strings"
 )
 
-// reviewContract is the negotiated integration contract the status envelope
-// needs before it will emit next_transition.
-const reviewContract = "gentle-ai.review-integration/v1"
-
 const rejectedRecaptureLineage = "rejected-capture-recapture"
 
 // statusEnvelope is the subset of `review status --next-transition` this
@@ -149,7 +145,7 @@ func readStatus(r *journeyRun) (statusEnvelope, error) {
 }
 
 func readStatusFor(r *journeyRun, selectors ...string) (statusEnvelope, error) {
-	return readStatusForContract(r, reviewContract, selectors...)
+	return readStatusForContract(r, reviewContractV2, selectors...)
 }
 
 func readStatusForContract(r *journeyRun, contract string, selectors ...string) (statusEnvelope, error) {
@@ -796,7 +792,7 @@ func assertReviewParseRefusalsPreflight(run *journeyRun, operation, booleanFlag 
 			args := []string{"review", operation}
 			if negotiated {
 				mode = "negotiated"
-				args = append(args, "--contract", reviewContract)
+				args = append(args, "--contract", reviewContractV2)
 			}
 			observation := run.run(productArgsFor(run, append(args, test.args...)...), false)
 			if observation.ExitCode == 0 {

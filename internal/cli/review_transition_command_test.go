@@ -271,7 +271,7 @@ func TestEveryPublishedTransitionOperationProducesARunnableCommand(t *testing.T)
 		t.Fatal("found no dispatched review command verbs in review_facade.go; the extraction is stale")
 	}
 	published := map[string]bool{}
-	for _, schemaFile := range []string{"status.schema.json", "status-v2.schema.json"} {
+	for _, schemaFile := range []string{"status-v2.schema.json"} {
 		for _, operation := range reviewTransitionExecutionOperationEnum(t, schemaFile) {
 			published[operation] = true
 			verb, resolved := reviewTransitionCommandVerb(operation)
@@ -438,7 +438,7 @@ func TestReviewNextTransitionCollectAndStopCarryNoCommand(t *testing.T) {
 
 // TestReviewNextTransitionExecuteCommandValidatesAgainstPublishedSchemas
 // proves the emitted payload is admissible under the exact schemas it claims:
-// status-v2.schema.json for the STATUS result, and status.schema.json for the
+// status-v2.schema.json for the STATUS result and for the
 // compatibility next_transition payload.
 func TestReviewNextTransitionExecuteCommandValidatesAgainstPublishedSchemas(t *testing.T) {
 	got := reviewStartTransitionForCommand(t, "review-schema-command", reviewtransaction.TargetCurrentChanges)
@@ -450,7 +450,6 @@ func TestReviewNextTransitionExecuteCommandValidatesAgainstPublishedSchemas(t *t
 		t.Fatal(err)
 	}
 	validateAgainstPublishedNextTransitionSchemaV2(t, payload)
-	validateAgainstPublishedNextTransitionSchema(t, payload)
 }
 
 // TestReviewNextTransitionQuotedCommandValidatesAgainstPublishedSchemas keeps
@@ -490,7 +489,7 @@ func TestReviewNextTransitionQuotedCommandValidatesAgainstPublishedSchemas(t *te
 // $defs/transition_argument would therefore invalidate the product's own
 // payloads.
 func TestPublishedStatusSchemasRequireTokenOnExecutableArguments(t *testing.T) {
-	for _, schemaFile := range []string{"status.schema.json", "status-v2.schema.json"} {
+	for _, schemaFile := range []string{"status-v2.schema.json"} {
 		execution, defs := reviewTransitionExecutionSchema(t, schemaFile)
 		shared, ok := defs["transition_argument"].(map[string]any)
 		if !ok {

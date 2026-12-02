@@ -521,7 +521,7 @@ func widenWithCode(sandbox *Sandbox) error {
 func captureOneLensResult(sandbox *Sandbox) error {
 	var envelope statusEnvelope
 	if err := proveJSON(sandbox, &envelope, "review", "status", "--cwd", sandbox.Repo,
-		"--contract", reviewContract, "--next-transition"); err != nil {
+		"--contract", reviewContractV2, "--next-transition"); err != nil {
 		return err
 	}
 	if envelope.NextTransition.Kind != "collect" || len(envelope.NextTransition.Collect.Inputs) == 0 ||

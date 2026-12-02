@@ -69,7 +69,7 @@ func assertIssue2906MissingContractPreflight(run *journeyRun) error {
 		if observation.ExitCode == 0 {
 			return fmt.Errorf("%s accepted missing --contract", test.name)
 		}
-		want := "Error: --action-eligibility and --next-transition require --contract " + reviewContract
+		want := "Error: --action-eligibility and --next-transition require --contract " + reviewContractV2
 		if !strings.Contains(observation.Stderr, want) {
 			return fmt.Errorf("%s diagnostic = %q, want %q", test.name, strings.TrimSpace(observation.Stderr), want)
 		}

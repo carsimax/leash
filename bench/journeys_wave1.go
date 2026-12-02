@@ -398,7 +398,7 @@ func stageExpandedCorrection(sandbox *Sandbox) error {
 func recoverStagedCorrection(r *journeyRun) error {
 	selectors := stagedRecoverySelectors(r.sandbox)
 	selectors[1] = stagedRecoveryLineage
-	probeObservation := r.run(productArgsFor(r, append([]string{"review", "status", "--contract", reviewContract, "--next-transition", "--action-eligibility"}, selectors...)...), false)
+	probeObservation := r.run(productArgsFor(r, append([]string{"review", "status", "--contract", reviewContractV2, "--next-transition", "--action-eligibility"}, selectors...)...), false)
 	var probe waveCorrectionStatus
 	if err := decodeWaveObservation(probeObservation, &probe, "staged recovery probe"); err != nil {
 		return err
@@ -517,7 +517,7 @@ func readCorrectionStatus(r *journeyRun) (waveCorrectionStatus, error) {
 }
 
 func readCorrectionStatusFor(r *journeyRun, lineage string) (waveCorrectionStatus, error) {
-	return readCorrectionStatusForContract(r, lineage, reviewContract)
+	return readCorrectionStatusForContract(r, lineage, reviewContractV2)
 }
 
 func readCorrectionStatusForContract(r *journeyRun, lineage, contract string) (waveCorrectionStatus, error) {
@@ -600,7 +600,7 @@ func capturePassedCorrectionEvidence(r *journeyRun) error {
 }
 
 func capturePassedCorrectionEvidenceFor(r *journeyRun, lineage string) error {
-	return capturePassedCorrectionEvidenceForContract(r, lineage, reviewContract)
+	return capturePassedCorrectionEvidenceForContract(r, lineage, reviewContractV2)
 }
 
 func capturePassedCorrectionEvidenceForContract(r *journeyRun, lineage, contract string) error {
@@ -640,7 +640,7 @@ func completeBurnedCorrectedReview(r *journeyRun) error {
 }
 
 func completeCorrectedReviewFor(r *journeyRun, lineage string) error {
-	return completeCorrectedReviewForContract(r, lineage, reviewContract)
+	return completeCorrectedReviewForContract(r, lineage, reviewContractV2)
 }
 
 func completeCorrectedReviewForContract(r *journeyRun, lineage, contract string) error {
@@ -952,7 +952,7 @@ func requireReviewState(state, lineage string) func(*Sandbox, Observation) error
 }
 
 func retryFinalVerification(r *journeyRun) error {
-	statusObservation := r.run(productArgsFor(r, "review", "status", "--contract", reviewContract,
+	statusObservation := r.run(productArgsFor(r, "review", "status", "--contract", reviewContractV2,
 		"--action-eligibility", "--next-transition", "--lineage", retrySourceLineage), false)
 	var status waveRetryStatus
 	if err := decodeWaveObservation(statusObservation, &status, "failed final-verification status"); err != nil {
@@ -998,7 +998,7 @@ func retryFinalVerification(r *journeyRun) error {
 		"actor=" + actor,
 		"reason=" + reason,
 	}, "\n")
-	observation := r.run(productArgsFor(r, "review", "retry-final-verification", "--contract", reviewContract,
+	observation := r.run(productArgsFor(r, "review", "retry-final-verification", "--contract", reviewContractV2,
 		"--predecessor-lineage", status.Authority.LineageID, "--expected-predecessor-revision", status.Authority.Revision,
 		"--successor-lineage", retrySuccessorLineage, "--incident", incidentPath,
 		"--actor", actor, "--reason", reason, "--maintainer-authorization", authorization), false)
@@ -1015,7 +1015,7 @@ func retryFinalVerification(r *journeyRun) error {
 }
 
 func captureSuccessfulRetryEvidence(r *journeyRun) error {
-	observation := r.run(productArgsFor(r, "review", "status", "--contract", reviewContract,
+	observation := r.run(productArgsFor(r, "review", "status", "--contract", reviewContractV2,
 		"--next-transition", "--lineage", retrySuccessorLineage), false)
 	var envelope statusEnvelope
 	if err := decodeWaveObservation(observation, &envelope, "retry successor status"); err != nil {
@@ -1296,7 +1296,7 @@ func waveOneJourneys() []Journey {
 				{Name: "capture correction-local repository evidence", Requires: captureOutcomeEvidenceCapability, Composite: func(r *journeyRun) error { return capturePassedCorrectionEvidenceFor(r, fullScopeLineage) }},
 				{Name: "approve corrected full candidate", Requires: finalizeValidationCapability, Composite: func(r *journeyRun) error { return completeCorrectedReviewFor(r, fullScopeLineage) }},
 				{Name: "fixture: stage exact corrected candidate", Fixture: stageFullCorrectedTree},
-				{Name: "corrected authority preserves full tree and paths", Requires: statusCapability, Args: productArgs("review", "status", "--contract", reviewContract, "--lineage", fullScopeLineage), After: proveFullScopeStatus(fullScopeLineage, "full-scope-tree")},
+				{Name: "corrected authority preserves full tree and paths", Requires: statusCapability, Args: productArgs("review", "status", "--contract", reviewContractV2, "--lineage", fullScopeLineage), After: proveFullScopeStatus(fullScopeLineage, "full-scope-tree")},
 				{Name: "immediate corrected pre-commit allows", Requires: validateCapability, Args: productArgs("review", "validate", "--lineage", fullScopeLineage, "--gate", "pre-commit"), After: func(_ *Sandbox, observation Observation) error {
 					return requireGateForLineage(observation, fullScopeLineage, false)
 				}},
@@ -1306,7 +1306,7 @@ func waveOneJourneys() []Journey {
 				{Name: "finish successor review", Requires: finalizeResultsCapability, Args: productArgs("review", "finalize", "--lineage", fullScopeSuccessor, "--captured-results=true")},
 				{Name: "capture successor verification", Requires: captureOutcomeEvidenceCapability, Composite: func(r *journeyRun) error { return captureFinalEvidenceFor(r, "--lineage", fullScopeSuccessor) }},
 				{Name: "approve recovered successor", Requires: finalizeEvidenceCapability, Args: productArgs("review", "finalize", "--lineage", fullScopeSuccessor, "--captured-evidence=true")},
-				{Name: "successor preserves full tree and paths", Requires: statusCapability, Args: productArgs("review", "status", "--contract", reviewContract, "--lineage", fullScopeSuccessor), After: proveFullScopeStatus(fullScopeSuccessor, "recovered-tree")},
+				{Name: "successor preserves full tree and paths", Requires: statusCapability, Args: productArgs("review", "status", "--contract", reviewContractV2, "--lineage", fullScopeSuccessor), After: proveFullScopeStatus(fullScopeSuccessor, "recovered-tree")},
 				{Name: "immediate successor pre-commit allows", Requires: validateCapability, Args: productArgs("review", "validate", "--lineage", fullScopeSuccessor, "--gate", "pre-commit"), After: func(_ *Sandbox, observation Observation) error {
 					return requireGateForLineage(observation, fullScopeSuccessor, false)
 				}},

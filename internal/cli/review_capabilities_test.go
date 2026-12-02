@@ -395,9 +395,7 @@ func TestReviewIntegrationDocumentationMatchesRuntimeContract(t *testing.T) {
 	}
 	document := string(payload)
 	for _, required := range []string{
-		"`stop`", "`legacy_v1_read_only`", "`mutation_outcome`", "`not_started`", "`unknown`", "`committed`",
-		"retry and replay disabled", "Historical `ordinary_4r` legacy status omits `frozen`",
-		"START, BIND-SDD, invalidation, and direct append",
+		"`stop`",
 		"`native_frozen_candidate_context`", "`base_tree`", "`candidate_tree`", "`changed_path_manifest`",
 		"`opaque_repository_context`", "`provider_targeted_validation_request`",
 		"`provider_artifact_admission`", "`validating_result_reopen`", "`recovered_correction_evidence`",
@@ -424,7 +422,6 @@ func TestReviewIntegrationDocumentationMatchesPublishedArtifactInventory(t *test
 		claim     string
 	}{
 		{directory: "schemas", claim: "strict JSON Schemas"},
-		{directory: "fixtures", claim: "deterministic conformance fixtures"},
 	} {
 		path := filepath.Join("..", "..", "contracts", "review-integration", "v1", inventory.directory)
 		entries, err := os.ReadDir(path)
