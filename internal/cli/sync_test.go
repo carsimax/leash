@@ -104,9 +104,6 @@ func TestParseSyncFlagsDefaults(t *testing.T) {
 	if flags.IncludePermissions {
 		t.Errorf("IncludePermissions = true, want false")
 	}
-	if flags.IncludeTheme {
-		t.Errorf("IncludeTheme = true, want false")
-	}
 	if flags.SDDMode != "" {
 		t.Errorf("SDDMode = %q, want empty", flags.SDDMode)
 	}
@@ -200,16 +197,22 @@ func TestParseSyncFlagsSDDMode(t *testing.T) {
 	}
 }
 
-func TestParseSyncFlagsIncludePermissionsAndTheme(t *testing.T) {
-	flags, err := ParseSyncFlags([]string{"--include-permissions", "--include-theme"})
-	if err != nil {
-		t.Fatalf("ParseSyncFlags() error = %v", err)
+func TestParseSyncFlagsRejectsRetiredIncludeTheme(t *testing.T) {
+	if _, err := ParseSyncFlags([]string{"--include-theme"}); err == nil {
+		t.Fatal("ParseSyncFlags(--include-theme) error = nil, want unknown flag")
 	}
-	if !flags.IncludePermissions {
-		t.Errorf("IncludePermissions = false, want true")
+	flags, err := ParseSyncFlags([]string{"--include-permissions"})
+	if err != nil || !flags.IncludePermissions {
+		t.Fatalf("ParseSyncFlags(--include-permissions) = %+v, %v", flags, err)
 	}
-	if !flags.IncludeTheme {
-		t.Errorf("IncludeTheme = false, want true")
+}
+
+func TestNormalizeInstallFlagsRejectsRetiredThemeComponents(t *testing.T) {
+	for _, id := range []string{"theme", "claude-theme"} {
+		_, err := normalizeComponents([]string{id}, model.PresetFullGentleman, model.PersonaGentleman)
+		if err == nil || !strings.Contains(err.Error(), "unsupported component") {
+			t.Fatalf("normalizeComponents(%q) error = %v, want unsupported component", id, err)
+		}
 	}
 }
 
@@ -343,7 +346,7 @@ func TestBuildSyncSelectionDefaultScopeIncludesManagedComponents(t *testing.T) {
 	}
 }
 
-func TestBuildSyncSelectionDefaultExcludesPermissionsTheme(t *testing.T) {
+func TestBuildSyncSelectionDefaultExcludesPermissions(t *testing.T) {
 	agents := []model.AgentID{model.AgentClaudeCode}
 	flags := SyncFlags{}
 
@@ -351,7 +354,6 @@ func TestBuildSyncSelectionDefaultExcludesPermissionsTheme(t *testing.T) {
 
 	excluded := []model.ComponentID{
 		model.ComponentPermission,
-		model.ComponentTheme,
 	}
 
 	for _, comp := range excluded {
@@ -378,24 +380,6 @@ func TestBuildSyncSelectionIncludePermissionsWhenFlagSet(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("BuildSyncSelection() expected ComponentPermission when --include-permissions is set")
-	}
-}
-
-func TestBuildSyncSelectionIncludeThemeWhenFlagSet(t *testing.T) {
-	agents := []model.AgentID{model.AgentClaudeCode}
-	flags := SyncFlags{IncludeTheme: true}
-
-	sel := BuildSyncSelection(flags, agents)
-
-	found := false
-	for _, comp := range sel.Components {
-		if comp == model.ComponentTheme {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Errorf("BuildSyncSelection() expected ComponentTheme when --include-theme is set")
 	}
 }
 
@@ -683,7 +667,7 @@ func TestComponentSyncStepRunsGGAInjectWithoutBinaryInstall(t *testing.T) {
 	}
 }
 
-func TestRunSyncRefreshesPersistedVisualComponents(t *testing.T) {
+func TestRunSyncRefreshesPersistedSelection(t *testing.T) {
 	workspace, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatalf("EvalSymlinks(workspace) error = %v", err)
@@ -696,10 +680,7 @@ func TestRunSyncRefreshesPersistedVisualComponents(t *testing.T) {
 	if err := state.Write(home, state.InstallState{
 		InstalledAgents:     []string{"claude-code"},
 		SelectionConfigured: true,
-		Components: []model.ComponentID{
-			model.ComponentClaudeTheme,
-		},
-		Persona: "neutral",
+		Persona:             "neutral",
 	}); err != nil {
 		t.Fatalf("state.Write() error = %v", err)
 	}
@@ -718,8 +699,6 @@ func TestRunSyncRefreshesPersistedVisualComponents(t *testing.T) {
 	// persisted, so a first sync of a purely visual selection still delivers it
 	// (issue #1794).
 	wantFiles := []string{
-		filepath.Join(home, ".claude", "themes", "gentleman.json"),
-		filepath.Join(home, ".claude", "themes", "gentleman-cute.json"),
 		filepath.Join(home, ".claude", "agents", "jd-fix-agent.md"),
 		filepath.Join(home, ".claude", "agents", "jd-judge-a.md"),
 		filepath.Join(home, ".claude", "agents", "jd-judge-b.md"),

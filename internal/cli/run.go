@@ -31,7 +31,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/theme"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
@@ -1054,6 +1053,16 @@ func (s agentRoutingGuidanceStep) Run() error {
 	if s.changedFiles != nil && retainedHooks.Changed {
 		*s.changedFiles = append(*s.changedFiles, retainedHooks.Files...)
 	}
+	if adapter.Agent() == model.AgentClaudeCode {
+		// Retired theme component: drop its exact leftovers on install and sync.
+		themeFiles, err := filemerge.RemoveLegacyClaudeTheme(adapter.SettingsPath(hookRoot), filepath.Join(adapter.GlobalConfigDir(hookRoot), "themes"))
+		if err != nil {
+			return fmt.Errorf("remove retired Claude theme for %q: %w", s.agent, err)
+		}
+		if s.changedFiles != nil {
+			*s.changedFiles = append(*s.changedFiles, themeFiles...)
+		}
+	}
 	hooks, err := agenthooks.InstallSkillRegistry(hookRoot, adapter)
 	if err != nil {
 		return fmt.Errorf("install skill-registry hook for %q: %w", s.agent, err)
@@ -1624,20 +1633,6 @@ func (s componentApplyStep) Run() error {
 		}
 		s.state.recordGGAInjection(res)
 		return nil
-	case model.ComponentTheme:
-		for _, adapter := range adapters {
-			if _, err := theme.Inject(s.homeDir, adapter); err != nil {
-				return fmt.Errorf("inject theme for %q: %w", adapter.Agent(), err)
-			}
-		}
-		return nil
-	case model.ComponentClaudeTheme:
-		for _, adapter := range adapters {
-			if _, err := theme.InjectVisualThemes(s.homeDir, adapter); err != nil {
-				return fmt.Errorf("inject visual themes for %q: %w", adapter.Agent(), err)
-			}
-		}
-		return nil
 	default:
 		return fmt.Errorf("component %q is not supported in install runtime", s.component)
 	}
@@ -2157,13 +2152,6 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 		case model.ComponentGGA:
 			paths = append(paths, gga.ConfigPath(homeDir))
 			paths = append(paths, gga.AgentsTemplatePath(homeDir))
-		case model.ComponentTheme:
-			p := adapter.SettingsPath(homeDir)
-			if p != "" {
-				paths = append(paths, p)
-			}
-		case model.ComponentClaudeTheme:
-			paths = append(paths, theme.VisualThemePaths(homeDir, adapter)...)
 		}
 	}
 

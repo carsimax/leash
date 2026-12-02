@@ -247,7 +247,7 @@ func TestReconcileSharedComponentsWithUnreadableState(t *testing.T) {
 		if slices.Contains(components, model.ComponentGGA) {
 			t.Fatalf("components = %v, want GGA dropped when state cannot be read", components)
 		}
-		if !slices.Contains(components, model.ComponentTheme) {
+		if !slices.Contains(components, model.ComponentSkills) {
 			t.Fatalf("components = %v, want unrelated components preserved so the rest of the uninstall proceeds", components)
 		}
 		if !strings.Contains(note, "GGA") || !strings.Contains(note, "could not be read") {
@@ -290,52 +290,23 @@ func TestCompleteUninstallKeepsExecutableRemovalAction(t *testing.T) {
 	}
 }
 
-func TestExpandVisualPolishUninstallComponents(t *testing.T) {
-	for _, trigger := range []model.ComponentID{model.ComponentTheme} {
-		got := expandVisualPolishUninstallComponents([]model.ComponentID{trigger})
-		for _, want := range model.VisualPolishComponents() {
-			if !slices.Contains(got, want) {
-				t.Fatalf("%q expansion missing %q: %v", trigger, want, got)
-			}
-		}
-	}
-	for _, component := range []model.ComponentID{model.ComponentClaudeTheme, model.ComponentPersona} {
-		got := expandVisualPolishUninstallComponents([]model.ComponentID{component})
-		if !slices.Equal(got, []model.ComponentID{component}) {
-			t.Fatalf("%q should not expand: %v", component, got)
-		}
-	}
-}
-
-func TestPartialUninstallClaudeThemeRemovesOnlyThemeAssets(t *testing.T) {
+func TestPartialUninstallPersonaRemovesLegacyThemeLeftoversOnly(t *testing.T) {
 	homeDir := t.TempDir()
-	workspaceDir := t.TempDir()
-
-	svc, err := NewService(homeDir, workspaceDir, "dev")
+	svc, err := NewService(homeDir, t.TempDir(), "dev")
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
 	}
 	svc.snapshotter = stubSnapshotter{}
 
-	managed := []string{
-		filepath.Join(homeDir, ".claude", "themes", "gentleman.json"),
-		filepath.Join(homeDir, ".claude", "themes", "gentleman-cute.json"),
+	themes := filepath.Join(homeDir, ".claude", "themes")
+	managed := "{\n  \"name\": \"gentleman\",\n  \"base\": \"dark\",\n  \"overrides\": {\n    \"briefLabelYou\": \"#DCA561\",\n    \"chromeYellow\": \"#DCA561\",\n    \"diffAdded\": \"#3F4A2D\",\n    \"diffAddedWord\": \"#76946A\",\n    \"diffRemoved\": \"#5C3838\",\n    \"diffRemovedWord\": \"#C34043\",\n    \"rainbow_yellow\": \"#DCA561\",\n    \"yellow_FOR_SUBAGENTS_ONLY\": \"#DCA561\"\n  }\n}\n"
+	files := map[string]string{
+		filepath.Join(themes, "gentleman.json"):                     managed,
+		filepath.Join(themes, "gentleman-cute.json"):                `{"name":"mine"}`,
+		filepath.Join(homeDir, ".claude", "settings.json"):          "{\n  \"theme\": \"gentleman\",\n  \"model\": \"opus\"\n}\n",
+		filepath.Join(homeDir, ".claude", "commands", "keep-me.md"): "# keep\n",
 	}
-	for _, path := range managed {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(`{"name":"managed"}`), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	preserved := map[string]string{
-		filepath.Join(homeDir, ".claude", "settings.json"):                   `{"theme":"active","outputStyle":"gentleman"}`,
-		filepath.Join(homeDir, ".claude", "CLAUDE.md"):                       "# persona\n",
-		filepath.Join(homeDir, ".claude", "output-styles", "gentleman.md"):   "# output style\n",
-		filepath.Join(homeDir, ".claude", "commands", "gentle-sdd-apply.md"): "# SDD asset\n",
-	}
-	for path, content := range preserved {
+	for path, content := range files {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -344,22 +315,21 @@ func TestPartialUninstallClaudeThemeRemovesOnlyThemeAssets(t *testing.T) {
 		}
 	}
 
-	if _, err := svc.PartialUninstall(
-		[]model.AgentID{model.AgentClaudeCode},
-		[]model.ComponentID{model.ComponentClaudeTheme},
-	); err != nil {
+	if _, err := svc.PartialUninstall([]model.AgentID{model.AgentClaudeCode}, []model.ComponentID{model.ComponentPersona}); err != nil {
 		t.Fatalf("PartialUninstall() error = %v", err)
 	}
 
-	for _, path := range managed {
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Fatalf("managed theme %q should be removed: %v", path, err)
-		}
+	if _, err := os.Stat(filepath.Join(themes, "gentleman.json")); !os.IsNotExist(err) {
+		t.Fatalf("managed theme should be removed: %v", err)
 	}
-	for path, want := range preserved {
-		if got, err := os.ReadFile(path); err != nil || string(got) != want {
-			t.Fatalf("preserved asset %q = %q, %v; want %q", path, got, err, want)
-		}
+	if got := string(mustReadServiceFile(t, filepath.Join(themes, "gentleman-cute.json"))); got != `{"name":"mine"}` {
+		t.Fatalf("modified theme must be kept, got %q", got)
+	}
+	if got := string(mustReadServiceFile(t, filepath.Join(homeDir, ".claude", "settings.json"))); got != "{\n  \"model\": \"opus\"\n}\n" {
+		t.Fatalf("settings = %q, want only the theme key removed", got)
+	}
+	if got := string(mustReadServiceFile(t, filepath.Join(homeDir, ".claude", "commands", "keep-me.md"))); got != "# keep\n" {
+		t.Fatalf("unrelated file changed: %q", got)
 	}
 }
 

@@ -17,7 +17,6 @@
 | Persona | `persona` | Managed Gentleman/neutral persona injection, or unmanaged custom persona mode |
 | Permissions | `permissions` | Security-first defaults and guardrails. Applied to Claude Code. Default sensitive-paths deny list: `~/.ssh/*`, `~/.ssh/**/*`, `**/*.pem`, `**/*.key`, `**/.env*`, `~/.credentials/*`, `~/.aws/credentials`, `~/.config/gh/hosts.yml`, `~/Library/Keychains/*`, `**/secrets/*`, `**/*.p12`, `**/*.pfx`. |
 | GGA | `gga` | Gentleman Guardian Angel — AI provider switcher |
-| Theme | `theme` | Gentleman Kanagawa theme overlay |
 
 ODD (Organic Driven Development) is shared routing guidance, not a separate component to install. It is the only implementation workflow for direct and delegated work. See [ODD and recovery](usage.md#organic-driven-development-odd).
 
@@ -52,7 +51,7 @@ modifier. Keep your other agents and flags unchanged; components are not added
 automatically.
 
 ```bash
-gentle-ai install --agent claude-code --component theme,persona --persona neutral --dry-run
+gentle-ai install --agent claude-code --component permissions,persona --persona neutral --dry-run
 gentle-ai install --agent claude-code --component skills --skill go-testing --dry-run
 ```
 

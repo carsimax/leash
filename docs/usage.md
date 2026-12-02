@@ -227,7 +227,7 @@ gentle-ai sync --agent claude-code
 
 Sync is safe and idempotent — running it twice produces no changes the second time. When files change, the summary reports the changed file count and lists the changed file paths.
 
-`sync` refreshes the managed component set for the selected agents. It does not support `--component`; use `--include-permissions` or `--include-theme` for the opt-in components that are excluded from the default sync scope.
+`sync` refreshes the managed component set for the selected agents. It does not support `--component`; use `--include-permissions` for the opt-in component that is excluded from the default sync scope.
 
 After upgrading the binary, `gentle-ai sync --dry-run` previews the selected targets; `gentle-ai sync` refreshes their primary remote-authorization guidance. To select the managed client explicitly, use `gentle-ai sync --agent claude-code`. This behavioral section is delivered with unconditional routing guidance, without requiring persona or `--include-permissions`. It requires explicit destination, operation, and credential/session authorization before remote work or ambient access discovery/reuse.
 
@@ -367,7 +367,6 @@ Engram's memory data (`~/.engram`) is not moved.
 | `--agent`, `--agents`    | Agents to sync (defaults to all installed agents)                                                    |
 | `--skill`, `--skills`    | Skills to sync (comma-separated; defaults to selected preset skills)                                  |
 | `--include-permissions`  | Include permissions sync (opt-in)                                                                    |
-| `--include-theme`        | Include theme sync (opt-in)                                                                          |
 | `--scope`                | `global` (default) or `workspace`; `workspace` refreshes only workspace-scoped files. Also settable via `GENTLE_AI_INSTALL_SCOPE`. |
 | `--dry-run`              | Preview the sync plan without applying changes                                                       |
 

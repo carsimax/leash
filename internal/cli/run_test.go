@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"bytes"
-	"os"
 	"path/filepath"
 	"testing"
 )
@@ -20,18 +18,6 @@ func stubEngramLookPath(t *testing.T, home string) {
 		return originalLookPath(name)
 	}
 	t.Cleanup(func() { cmdLookPath = originalLookPath })
-}
-
-func assertThemeSelectedOnly(t *testing.T, selected, decoy string) {
-	t.Helper()
-	data, err := os.ReadFile(selected)
-	if err != nil || !bytes.Contains(data, []byte(`"theme":"gentleman"`)) || !bytes.Contains(data, []byte(`"user":true`)) || !bytes.Contains(data, []byte("// project settings")) {
-		t.Fatalf("selected JSONC theme not installed: %s, %v", data, err)
-	}
-	data, err = os.ReadFile(decoy)
-	if err != nil || string(data) != `{"theme":"user-owned"}` {
-		t.Fatalf("decoy JSON changed: %s, %v", data, err)
-	}
 }
 
 func fmtRollbackCase(flow string, existing bool, edit string) string {

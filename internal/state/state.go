@@ -182,8 +182,7 @@ func Read(homeDir string) (InstallState, error) {
 func KnownComponentIDs() []model.ComponentID {
 	return []model.ComponentID{
 		model.ComponentEngram, model.ComponentSDD, model.ComponentSkills, model.ComponentContext7,
-		model.ComponentPersona, model.ComponentPermission, model.ComponentGGA, model.ComponentTheme,
-		model.ComponentClaudeTheme,
+		model.ComponentPersona, model.ComponentPermission, model.ComponentGGA,
 	}
 }
 

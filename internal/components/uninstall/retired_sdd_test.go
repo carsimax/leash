@@ -32,11 +32,11 @@ func TestPartialComponentUninstallLeavesRetiredSDDFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.snapshotter = stubSnapshotter{}
-	if _, err := svc.PartialUninstall([]model.AgentID{model.AgentClaudeCode}, []model.ComponentID{model.ComponentTheme}); err != nil {
+	if _, err := svc.PartialUninstall([]model.AgentID{model.AgentClaudeCode}, []model.ComponentID{model.ComponentPermission}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(skill); err != nil || string(got) != releasedSDDSkill(t) {
-		t.Fatalf("theme-only uninstall changed the retired SDD skill: %v", err)
+		t.Fatalf("permissions-only uninstall changed the retired SDD skill: %v", err)
 	}
 }
 

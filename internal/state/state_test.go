@@ -1164,3 +1164,22 @@ func TestReadDropsRetiredComponentIDs(t *testing.T) {
 		t.Fatalf("Components = %v, want %v", got.Components, want)
 	}
 }
+
+func TestReadDropsRetiredThemeComponentIDs(t *testing.T) {
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Dir(Path(home)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	raw := `{"installed_agents":["claude-code"],"components":["persona","theme","claude-theme","skills"]}`
+	if err := os.WriteFile(Path(home), []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Read(home)
+	if err != nil {
+		t.Fatalf("Read() error = %v", err)
+	}
+	want := []model.ComponentID{model.ComponentPersona, model.ComponentSkills}
+	if !reflect.DeepEqual(got.Components, want) {
+		t.Fatalf("Components = %v, want %v", got.Components, want)
+	}
+}

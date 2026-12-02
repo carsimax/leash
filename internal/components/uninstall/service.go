@@ -21,7 +21,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/theme"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/statecoord"
@@ -93,8 +92,6 @@ var (
 		model.ComponentContext7,
 		model.ComponentPermission,
 		model.ComponentSkills,
-		model.ComponentTheme,
-		model.ComponentClaudeTheme,
 		model.ComponentGGA,
 	}
 	fullAgentRemovalComponents = []model.ComponentID{
@@ -103,8 +100,6 @@ var (
 		model.ComponentContext7,
 		model.ComponentPermission,
 		model.ComponentSkills,
-		model.ComponentTheme,
-		model.ComponentClaudeTheme,
 	}
 )
 
@@ -240,7 +235,6 @@ func (s *Service) partialUninstall(agentIDs []model.AgentID, componentIDs []mode
 	if len(components) == 0 {
 		components = slices.Clone(allManagedComponents)
 	}
-	components = expandVisualPolishUninstallComponents(components)
 
 	components, sharedNote, err := s.reconcileSharedComponents(agentIDs, components, explicitGGA)
 	if err != nil {
@@ -351,27 +345,6 @@ func otherInstalledAgents(homeDir string, agentIDs []model.AgentID) ([]string, e
 	}
 	slices.Sort(remaining)
 	return remaining, nil
-}
-
-func expandVisualPolishUninstallComponents(components []model.ComponentID) []model.ComponentID {
-	shouldExpand := false
-	visualPolish := model.VisualPolishComponents()
-	for _, component := range components {
-		if component != model.ComponentClaudeTheme && slices.Contains(visualPolish, component) {
-			shouldExpand = true
-		}
-	}
-	if !shouldExpand {
-		return components
-	}
-
-	expanded := slices.Clone(components)
-	for _, component := range model.VisualPolishComponents() {
-		if !slices.Contains(expanded, component) {
-			expanded = append(expanded, component)
-		}
-	}
-	return expanded
 }
 
 func (s *Service) SetEngramUninstallScope(scope model.EngramUninstallScope) {
@@ -829,6 +802,12 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 				return updated, sectionsChanged || personaChanged
 			}))
 		}
+		if adapter.Agent() == model.AgentClaudeCode {
+			settings := adapter.SettingsPath(homeDir)
+			themesDir := filepath.Join(adapter.GlobalConfigDir(homeDir), "themes")
+			targets = append(targets, settings, filepath.Join(themesDir, "gentleman.json"), filepath.Join(themesDir, "gentleman-cute.json"))
+			ops = append(ops, removeLegacyClaudeTheme(settings, themesDir))
+		}
 		if adapter.SupportsOutputStyles() {
 			path := filepath.Join(adapter.OutputStyleDir(homeDir), "gentleman.md")
 			targets = append(targets, path)
@@ -881,19 +860,6 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 			if adapter.Agent() == model.AgentClaudeCode {
 				ops = append(ops, rewriteJSONFile(path, jsonPath{"permissions"}))
 			}
-		}
-	case model.ComponentTheme:
-		for _, path := range settingsTargets(homeDir, adapter) {
-			targets = append(targets, path)
-			ops = append(ops, rewriteJSONFile(path, jsonPath{"theme"}))
-		}
-	case model.ComponentClaudeTheme:
-		for _, path := range theme.VisualThemePaths(homeDir, adapter) {
-			targets = append(targets, path)
-			ops = append(ops, removeFile(path))
-		}
-		if paths := theme.VisualThemePaths(homeDir, adapter); len(paths) > 0 {
-			ops = append(ops, removeDirIfEmpty(filepath.Dir(paths[0])))
 		}
 	case model.ComponentSkills:
 		if !adapter.SupportsSkills() {
@@ -1351,6 +1317,19 @@ func isManagedContext7ServerJSON(content []byte) bool {
 		strings.HasPrefix(args[1], "--package=@upstash/context7-mcp@") &&
 		args[2] == "--" &&
 		args[3] == "context7-mcp"
+}
+
+// removeLegacyClaudeTheme removes the exact leftovers of the retired theme
+// components (see filemerge.RemoveLegacyClaudeTheme).
+func removeLegacyClaudeTheme(settingsPath, themesDir string) operation {
+	return operation{
+		typeID: opRewriteFile,
+		path:   settingsPath,
+		apply: func(string) (bool, bool, error) {
+			changed, err := filemerge.RemoveLegacyClaudeTheme(settingsPath, themesDir)
+			return len(changed) > 0, false, err
+		},
+	}
 }
 
 func removeFile(path string) operation {

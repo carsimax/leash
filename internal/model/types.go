@@ -20,15 +20,13 @@ const (
 type ComponentID string
 
 const (
-	ComponentEngram      ComponentID = "engram"
-	ComponentSDD         ComponentID = "sdd"
-	ComponentSkills      ComponentID = "skills"
-	ComponentContext7    ComponentID = "context7"
-	ComponentPersona     ComponentID = "persona"
-	ComponentPermission  ComponentID = "permissions"
-	ComponentGGA         ComponentID = "gga"
-	ComponentTheme       ComponentID = "theme"
-	ComponentClaudeTheme ComponentID = "claude-theme"
+	ComponentEngram     ComponentID = "engram"
+	ComponentSDD        ComponentID = "sdd"
+	ComponentSkills     ComponentID = "skills"
+	ComponentContext7   ComponentID = "context7"
+	ComponentPersona    ComponentID = "persona"
+	ComponentPermission ComponentID = "permissions"
+	ComponentGGA        ComponentID = "gga"
 )
 
 type UninstallMode string

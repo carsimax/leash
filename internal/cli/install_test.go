@@ -84,7 +84,6 @@ func TestNormalizeInstallFlagsDefaults(t *testing.T) {
 			model.ComponentContext7,
 			model.ComponentPermission,
 			model.ComponentGGA,
-			model.ComponentClaudeTheme,
 			model.ComponentPersona,
 		},
 	}
@@ -149,35 +148,19 @@ func TestNormalizeInstallFlagsFullPresetCustomPersonaKeepsPresetPolish(t *testin
 		if got == model.ComponentPersona {
 			t.Fatalf("components should not include persona for custom persona; got %#v", input.Selection.Components)
 		}
-		if got == model.ComponentTheme {
-			t.Fatalf("components should not include generic theme; got %#v", input.Selection.Components)
-		}
-	}
-
-	for _, want := range []model.ComponentID{model.ComponentClaudeTheme} {
-		found := false
-		for _, got := range input.Selection.Components {
-			if got == want {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Fatalf("components should include preset polish %q; got %#v", want, input.Selection.Components)
-		}
 	}
 }
 
-func TestNormalizeInstallFlagsCustomAcceptsOptionalGentlemanInstallables(t *testing.T) {
+func TestNormalizeInstallFlagsCustomAcceptsExplicitComponents(t *testing.T) {
 	input, err := NormalizeInstallFlags(InstallFlags{
 		Preset:     string(model.PresetCustom),
-		Components: []string{string(model.ComponentClaudeTheme)},
+		Components: []string{string(model.ComponentGGA)},
 	}, system.DetectionResult{})
 	if err != nil {
 		t.Fatalf("NormalizeInstallFlags() error = %v", err)
 	}
 
-	want := []model.ComponentID{model.ComponentClaudeTheme}
+	want := []model.ComponentID{model.ComponentGGA}
 	if !reflect.DeepEqual(input.Selection.Components, want) {
 		t.Fatalf("components = %#v, want %#v", input.Selection.Components, want)
 	}

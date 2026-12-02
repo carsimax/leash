@@ -42,7 +42,7 @@ func TestInstallerFailureRollbackReturnsControl(t *testing.T) {
 		"apply:rollback-restore", "opencode:background-activation",
 		"agent:claude-code", "agent:hermes", "agent:opencode",
 		"community-tool:codegraph", "opencode-plugin:sdd-engram-plugin",
-		"opencode-plugin:sub-agent-statusline", "component:claude-theme",
+		"opencode-plugin:sub-agent-statusline",
 		"component:context7", "component:persona", "component:engram",
 		"component:gga", "component:opencode-gentle-logo", "component:permissions",
 		"component:sdd", "component:skills", "agent-guidance:claude-code",

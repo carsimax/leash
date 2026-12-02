@@ -1,21 +1,7 @@
 package model
 
-// VisualPolishComponents returns the complete managed visual-polish inventory.
-// Cleanup flows use this inventory, which intentionally includes the generic theme
-// even though presets do not install it.
-func VisualPolishComponents() []ComponentID {
-	return []ComponentID{ComponentTheme, ComponentClaudeTheme}
-}
-
-// installSafePresetVisualComponents returns only the agent-specific visual
-// components that presets can install without overwriting a generic theme.
-func installSafePresetVisualComponents() []ComponentID {
-	return []ComponentID{ComponentClaudeTheme}
-}
-
 // ComponentsForPreset returns the managed components implied by a preset/persona
-// pair. PersonaCustom opts out of managed persona only; preset choice still
-// controls visual polish.
+// pair. PersonaCustom opts out of managed persona only.
 func ComponentsForPreset(preset PresetID, persona PersonaID) []ComponentID {
 	var components []ComponentID
 	switch preset {
@@ -33,7 +19,6 @@ func ComponentsForPreset(preset PresetID, persona PersonaID) []ComponentID {
 			ComponentPermission,
 			ComponentGGA,
 		}
-		components = append(components, installSafePresetVisualComponents()...)
 	}
 	if persona != PersonaCustom {
 		components = append(components, ComponentPersona)

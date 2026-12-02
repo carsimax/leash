@@ -27,7 +27,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/theme"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
@@ -43,7 +42,6 @@ type SyncFlags struct {
 	SDDMode            string
 	StrictTDD          bool
 	IncludePermissions bool
-	IncludeTheme       bool
 	Scope              string
 	DryRun             bool
 
@@ -51,7 +49,6 @@ type SyncFlags struct {
 	sddModeSet     bool
 	strictTDDSet   bool
 	permissionsSet bool
-	themeSet       bool
 }
 
 // SyncResult holds the outcome of a sync execution.
@@ -145,7 +142,6 @@ func ParseSyncFlags(args []string) (SyncFlags, error) {
 	registerListFlag(fs, "skills", &opts.Skills)
 	fs.BoolVar(&opts.StrictTDD, "strict-tdd", false, "retired: ODD uses applicable test-first development by default")
 	fs.BoolVar(&opts.IncludePermissions, "include-permissions", false, "include permissions component in sync")
-	fs.BoolVar(&opts.IncludeTheme, "include-theme", false, "include theme component in sync")
 	fs.StringVar(&opts.Scope, "scope", "", "sync scope: global (default) or workspace — env: GENTLE_AI_INSTALL_SCOPE")
 	fs.BoolVar(&opts.DryRun, "dry-run", false, "preview plan without executing")
 
@@ -171,8 +167,6 @@ func ParseSyncFlags(args []string) (SyncFlags, error) {
 			opts.strictTDDSet = true
 		case "include-permissions":
 			opts.permissionsSet = true
-		case "include-theme":
-			opts.themeSet = true
 		}
 	})
 
@@ -196,7 +190,6 @@ FLAGS
   --skill, --skills <list>           Skills to sync
   --strict-tdd                       Retired (rejected); applicable test-first ODD is default
   --include-permissions              Include permissions component
-  --include-theme                    Include theme component
   --scope global|workspace           Sync scope (env: GENTLE_AI_INSTALL_SCOPE)
                                      workspace refreshes only workspace-scoped files and never mutates global state, backups, plugins, or routing guidance; components managed only globally are skipped
   --dry-run                          Preview plan without executing
@@ -207,9 +200,9 @@ FLAGS
 // BuildSyncSelection builds a model.Selection for the sync command.
 //
 // Default sync scope: Engram, Context7, GGA, Skills, Persona.
-// Excluded by default: Permissions, Theme (no markers; managed via JSON
-// overlays where user customization cannot be safely diff-merged).
-// Permissions and Theme can be opted-in via flags.
+// Excluded by default: Permissions (no markers; managed via JSON overlays
+// where user customization cannot be safely diff-merged).
+// Permissions can be opted-in via a flag.
 //
 // Persona is included because its content lives between
 // <!-- gentle-ai:persona --> markers — that block is harness-managed and
@@ -234,9 +227,6 @@ func BuildSyncSelection(flags SyncFlags, agentIDs []model.AgentID) model.Selecti
 
 	if flags.IncludePermissions {
 		components = append(components, model.ComponentPermission)
-	}
-	if flags.IncludeTheme {
-		components = append(components, model.ComponentTheme)
 	}
 
 	sddMode := model.SDDModeID(flags.SDDMode)
@@ -304,7 +294,6 @@ func RestorePersistedSelection(selection *model.Selection, persisted state.Insta
 		setSelectionComponent(selection, model.ComponentSkills, true, true)
 	}
 	setSelectionComponent(selection, model.ComponentPermission, flags.permissionsSet, flags.IncludePermissions)
-	setSelectionComponent(selection, model.ComponentTheme, flags.themeSet, flags.IncludeTheme)
 }
 
 func setSelectionComponent(selection *model.Selection, component model.ComponentID, configured, included bool) {
@@ -728,7 +717,7 @@ func pathUnder(path, dir string) bool {
 // leaking writes into the user's home (issue #1074).
 func workspaceGlobalOnlyComponent(component model.ComponentID) bool {
 	switch component {
-	case model.ComponentGGA, model.ComponentClaudeTheme:
+	case model.ComponentGGA:
 		return true
 	}
 	return false
@@ -739,7 +728,7 @@ func workspaceGlobalOnlyComponent(component model.ComponentID) bool {
 // a workspace sync must skip that adapter instead of leaking (issue #1074).
 func workspaceAdapterManagedGlobally(component model.ComponentID, agent model.AgentID) bool {
 	switch component {
-	case model.ComponentPermission, model.ComponentTheme:
+	case model.ComponentPermission:
 		// Every agent writes its global settings file.
 		return true
 	}
@@ -1073,27 +1062,6 @@ func (s componentSyncStep) Run() error {
 			res, err := injectSyncPersona(targetDir, adapter, s.selection.Persona)
 			if err != nil {
 				return fmt.Errorf("sync persona for %q: %w", adapter.Agent(), err)
-			}
-			s.countChanged(boolToInt(res.Changed), res.Files...)
-		}
-		return nil
-
-	case model.ComponentTheme:
-		// Opt-in only — reached when --include-theme is set.
-		for _, adapter := range adapters {
-			res, err := theme.Inject(s.homeDir, adapter)
-			if err != nil {
-				return fmt.Errorf("sync theme for %q: %w", adapter.Agent(), err)
-			}
-			s.countChanged(boolToInt(res.Changed), res.Files...)
-		}
-		return nil
-
-	case model.ComponentClaudeTheme:
-		for _, adapter := range adapters {
-			res, err := theme.InjectVisualThemes(s.homeDir, adapter)
-			if err != nil {
-				return fmt.Errorf("sync visual themes for %q: %w", adapter.Agent(), err)
 			}
 			s.countChanged(boolToInt(res.Changed), res.Files...)
 		}

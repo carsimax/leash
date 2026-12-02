@@ -1,39 +1,16 @@
 package model
 
-import (
-	"slices"
-	"testing"
-)
+import "testing"
 
-func TestComponentsForPresetFullGentlemanUsesInstallSafeVisualInventory(t *testing.T) {
-	tests := []struct {
-		name    string
-		persona PersonaID
-	}{
-		{name: "gentleman persona", persona: PersonaGentleman},
-		{name: "custom persona", persona: PersonaCustom},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := ComponentsForPreset(PresetFullGentleman, tt.persona)
-
-			if slices.Contains(got, ComponentTheme) {
-				t.Fatalf("ComponentsForPreset() includes generic ComponentTheme: %v", got)
-			}
-			for _, want := range []ComponentID{ComponentClaudeTheme} {
-				if !slices.Contains(got, want) {
-					t.Errorf("ComponentsForPreset() missing safe visual component %q: %v", want, got)
+func TestComponentsForPresetHaveNoRetiredThemeComponents(t *testing.T) {
+	for _, preset := range []PresetID{PresetFullGentleman, PresetEcosystemOnly, PresetMinimal, PresetCustom} {
+		for _, persona := range []PersonaID{PersonaGentleman, PersonaCustom} {
+			for _, c := range ComponentsForPreset(preset, persona) {
+				if c == "theme" || c == "claude-theme" {
+					t.Fatalf("ComponentsForPreset(%q, %q) includes retired component %q", preset, persona, c)
 				}
 			}
-		})
-	}
-}
-
-func TestVisualPolishComponentsReturnsCompleteManagedCleanupInventory(t *testing.T) {
-	want := []ComponentID{ComponentTheme, ComponentClaudeTheme}
-	if got := VisualPolishComponents(); !slices.Equal(got, want) {
-		t.Fatalf("VisualPolishComponents() = %v, want complete cleanup inventory %v", got, want)
+		}
 	}
 }
 

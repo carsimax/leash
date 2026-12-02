@@ -184,7 +184,6 @@ Gentle-AI brings its shared workflow to Claude Code and uses its native capabili
 | **Config backups** | Snapshotted before every single write |
 | **Doctor** | `gentle-ai doctor` — read-only health report |
 | **Personas** | Optional personas; Gentleman is a caring but rigorous mentor who guides you toward your goal |
-| **Themes** | Gentleman and Gentleman-Cute |
 | **Model assignment** | Configure supported agent and review-role models where available |
 
 > **Every component, skill and preset: [Full breakdown →](docs/components.md)**

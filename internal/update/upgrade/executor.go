@@ -28,7 +28,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/legacyassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/theme"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
@@ -229,7 +228,9 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 	switch adapter.Agent() {
 	case model.AgentClaudeCode:
 		add(claude.UserConfigPath(homeDir))
-		add(theme.VisualThemePaths(homeDir, adapter)...)
+		// The upgraded binary's sync deletes these retired theme files when unmodified.
+		themes := filepath.Join(adapter.GlobalConfigDir(homeDir), "themes")
+		add(filepath.Join(themes, "gentleman.json"), filepath.Join(themes, "gentleman-cute.json"))
 		// The opt-in global module pilot rewrites the core and may write any
 		// known module name plus its ledger, which records only the modules it
 		// installed. Plan all of these paths, present or not, so a

@@ -19,7 +19,7 @@ func TestKnownComponentIDsMatchCatalogPlusLegacy(t *testing.T) {
 // The check must catch a known set missing a catalog ID or holding a stray one.
 func TestKnownComponentParityCheckDetectsDrift(t *testing.T) {
 	full := state.KnownComponentIDs()
-	missing := slices.DeleteFunc(slices.Clone(full), func(c model.ComponentID) bool { return c == model.ComponentClaudeTheme })
+	missing := slices.DeleteFunc(slices.Clone(full), func(c model.ComponentID) bool { return c == model.ComponentGGA })
 	if got := parityErrors(missing); len(got) == 0 {
 		t.Error("parity check accepted a set missing a catalog ID")
 	}

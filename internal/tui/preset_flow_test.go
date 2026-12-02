@@ -229,10 +229,6 @@ Toggle components with enter or space.
     Security-first defaults and guardrails
   [ ] gga
     Gentleman Guardian Angel — AI provider switcher
-  [ ] theme
-    Visual polish: Gentleman color theme
-  [ ] claude-theme
-    Visual polish: Gentleman and Gentleman Cute theme assets
 
   Continue
   Back
