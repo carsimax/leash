@@ -23,8 +23,14 @@ COMMANDS
   skill-registry list [--json] [--cwd <project>]
                List the same disk skill winners without writing
   guard pre-tool
-               Claude Code PreToolUse safety hook: reads the hook JSON on stdin, prints an
-               deny decision or nothing; installed by 'install' and 'sync'
+               Claude Code PreToolUse safety and ODD admission hook: reads the hook JSON
+               on stdin, prints a deny decision or nothing; installed by 'install' and 'sync'
+  guard post-tool
+               Claude Code PostToolUse hook: exploration budget, context backstop and
+               commit-slice notices as additional context (primary session only)
+  guard prompt
+               Claude Code UserPromptSubmit hook: resets the per-turn budget and adds the
+               receipt-driven development status line
   review start [--cwd <repo>] [--base-ref <ref>] [--focus <risk|resilience|readability|reliability>] [--locale <en|es>]
   review capture-result --lineage <id> --target <id> --lens <lens> --order <n> --input <review.json>
                Admit one reviewer result; the final capture closes and burns its review

@@ -166,6 +166,15 @@ func runReviewStopHookStop(ctx context.Context, payload reviewStopHookPayload, r
 	if payload.StopHookActive {
 		return nil
 	}
+	// The verifier runs before review, so its reminder comes first.
+	if reminder := verifierSettleReminder(payload.TranscriptPath); reminder != "" {
+		encoded, err := json.Marshal(map[string]string{"decision": "block", "reason": reminder})
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(stdout, string(encoded))
+		return err
+	}
 
 	root, targetIdentity, status, ok, err := reviewStopHookResolveTargetIdentity(ctx, repo, runtimeAgent)
 	if err != nil {

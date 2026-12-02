@@ -60,7 +60,7 @@ func InstallSkillRegistry(homeDir string, adapter agents.Adapter) (Result, error
 	if _, exists := hooks[event]; exists && !ok {
 		return Result{}, fmt.Errorf("hook settings %q has unsupported hooks.%s shape: want array", path, event)
 	}
-	if claudeHookListContains(entries, command) {
+	if claudeHookEntryWith(entries, command) != nil {
 		return Result{Files: []string{path}}, nil
 	} else {
 		hook := map[string]any{"type": "command", "command": command}
