@@ -13,7 +13,6 @@
 |-----------|-----|-------------|
 | Engram™ | `engram` | Persistent cross-session memory via MCP — auto-detection of project name, full-text search, git sync, project consolidation. See [engram repo](https://github.com/Gentleman-Programming/engram) |
 | Skills | `skills` | Curated coding skill library |
-| Context7 | `context7` | MCP server for live framework/library documentation |
 | Persona | `persona` | Managed neutral persona injection |
 | Permissions | `permissions` | Security-first defaults and guardrails. Applied to Claude Code. Default sensitive-paths deny list: `~/.ssh/*`, `~/.ssh/**/*`, `**/*.pem`, `**/*.key`, `**/.env*`, `~/.credentials/*`, `~/.aws/credentials`, `~/.config/gh/hosts.yml`, `~/Library/Keychains/*`, `**/secrets/*`, `**/*.p12`, `**/*.pfx`. |
 
@@ -59,9 +58,9 @@ and `--sdd-mode` are retired and not accepted by install.
 **Compatibility change:** commands that previously succeeded while silently
 ignoring an explicit modifier now fail with a diagnostic and a nonzero exit code.
 
-## Context7 sync behavior
+## Retired Context7
 
-Install and sync add the agent-specific Context7 default when its server entry is absent. Existing entries are migrated only if the complete parsed entry exactly matches a known default written by a released gentle-ai version, such as the legacy unpinned or pinned `2.2.5` npx launcher. Key order and whitespace do not matter; extra or changed fields do. Custom commands, arguments, environment, URLs, headers, and different version pins (including `4.2.0` or `@latest`) are preserved untouched. Remove a customized entry explicitly to install the current default again.
+The Context7 component (`context7`) is retired. `gentle-ai install --component context7` is rejected like any unknown component. A `~/.gentle-ai/state.json` written by an older release may still list `context7`; the next `gentle-ai sync` or `gentle-ai install` then removes `mcpServers.context7` from `~/.claude.json` once, only when the entry is exactly one leash shipped (the unpinned `npx -y @upstash/context7-mcp` launcher or the `2.2.5` pinned one; key order and whitespace do not matter), and drops `context7` from the state. Every other key in `~/.claude.json` is kept, and an entry you edited (other command, arguments, environment, URL or headers) stays untouched. The pre-change snapshot makes the removal restorable, and `sync --dry-run` / `install --dry-run` list it as the `cleanup:retired:context7` step. For library docs, Claude Code's own WebSearch and WebFetch replace it.
 
 ## Primary remote-authorization guidance
 
@@ -120,4 +119,4 @@ For framework-specific skills (React 19, Angular, TypeScript, Tailwind 4, Zod 4,
 
 ## Presets
 
-Every install uses one setup, recorded as preset `full-gentleman` (Dev Stack + Permissions): Engram, Skills, Context7, Permissions and the neutral Persona, all default skills, and the CodeGraph community tool. `--component` and `--skill` narrow it from the CLI. State files that recorded the retired `gentleman` or `custom` persona are read as neutral.
+Every install uses one setup, recorded as preset `full-gentleman` (Dev Stack + Permissions): Engram, Skills, Permissions and the neutral Persona, all default skills, and the CodeGraph community tool. `--component` and `--skill` narrow it from the CLI. State files that recorded the retired `gentleman` or `custom` persona are read as neutral.

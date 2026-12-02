@@ -117,12 +117,12 @@ func TestRunInstallExplicitSelectionThenSync(t *testing.T) {
 				}
 			}
 
-			flags := InstallFlags{Agents: []string{"claude-code"}, Components: []string{"persona", "skills", "context7"}}
+			flags := InstallFlags{Agents: []string{"claude-code"}, Components: []string{"persona", "skills", "permissions"}}
 			input, err := NormalizeInstallFlags(flags, system.DetectionResult{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			installed, err := RunInstall([]string{"--agent", "claude-code", "--component", "persona,skills,context7"}, system.DetectionResult{})
+			installed, err := RunInstall([]string{"--agent", "claude-code", "--component", "persona,skills,permissions"}, system.DetectionResult{})
 			if err != nil || !installed.Verify.Ready {
 				t.Fatalf("RunInstall() error = %v, ready = %v", err, installed.Verify.Ready)
 			}
@@ -130,7 +130,7 @@ func TestRunInstallExplicitSelectionThenSync(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			wantComponents := []model.ComponentID{model.ComponentPersona, model.ComponentSkills, model.ComponentContext7}
+			wantComponents := []model.ComponentID{model.ComponentPersona, model.ComponentSkills, model.ComponentPermission}
 			if !got.SelectionConfigured || !slices.Equal(got.Components, wantComponents) || !slices.Equal(got.Skills, input.Selection.Skills) || got.Preset != model.PresetFullGentleman || !slices.Equal(got.InstalledAgents, []string{"claude-code"}) {
 				t.Fatalf("persisted selection = %#v, want explicit components, skills and the full preset", got)
 			}
@@ -158,7 +158,7 @@ func TestRunInstallIncrementalSelectionPreservesUnspecifiedFields(t *testing.T) 
 	home := convergenceTestHome(t)
 	if err := state.Write(home, state.InstallState{
 		InstalledAgents: []string{"cursor"}, SelectionConfigured: true,
-		Components: []model.ComponentID{model.ComponentSkills, model.ComponentContext7},
+		Components: []model.ComponentID{model.ComponentSkills, model.ComponentPermission},
 		Skills:     []model.SkillID{model.SkillCognitiveDoc}, Preset: model.PresetID("custom"), Persona: "neutral",
 	}); err != nil {
 		t.Fatal(err)

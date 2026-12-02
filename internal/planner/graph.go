@@ -42,7 +42,6 @@ func MVPGraph() Graph {
 		// skills (sdd-*) are written by the SDD component itself — see
 		// internal/components/skills.IsSDDSkill and internal/components/sdd.
 		model.ComponentSkills:     nil,
-		model.ComponentContext7:   nil,
 		model.ComponentPersona:    nil,
 		model.ComponentPermission: nil,
 	})

@@ -23,12 +23,13 @@ const (
 	ComponentEngram     ComponentID = "engram"
 	ComponentSDD        ComponentID = "sdd"
 	ComponentSkills     ComponentID = "skills"
-	ComponentContext7   ComponentID = "context7"
 	ComponentPersona    ComponentID = "persona"
 	ComponentPermission ComponentID = "permissions"
-	// ComponentGGA is retired: it is no longer installable, and the ID only
-	// lets sync/install find state files that still list it and clean up.
-	ComponentGGA ComponentID = "gga"
+	// ComponentGGA and ComponentContext7 are retired: no longer installable, and
+	// the IDs only let sync/install find state files that still list them and
+	// clean up.
+	ComponentGGA      ComponentID = "gga"
+	ComponentContext7 ComponentID = "context7"
 )
 
 type UninstallMode string

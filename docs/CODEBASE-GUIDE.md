@@ -33,7 +33,7 @@ gentle-ai CLI / Bubbletea TUI
 Agent config roots (~/.claude)
   |
   v
-External tools and agents: Engram, Context7, Claude Code
+External tools and agents: Engram, CodeGraph, Claude Code
 ```
 
 Golden rule: **agent-specific paths belong in adapters; reusable behavior belongs in components or shared orchestration packages.**

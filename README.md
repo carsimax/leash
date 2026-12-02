@@ -178,7 +178,6 @@ Gentle-AI brings its shared workflow to Claude Code and uses its native capabili
 | Component | What it does |
 | :--- | :--- |
 | **Skills library** | Loaded automatically when the task matches |
-| **Context7 MCP** | Optional, selectable live framework and library documentation |
 | **CodeGraph** | Read-only symbol graph of your codebase |
 | **Security deny-list** | Blocks `~/.ssh`, `.env` and credential files |
 | **Config backups** | Snapshotted before every single write |

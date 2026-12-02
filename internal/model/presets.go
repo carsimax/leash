@@ -6,7 +6,6 @@ func DefaultComponents() []ComponentID {
 	return []ComponentID{
 		ComponentEngram,
 		ComponentSkills,
-		ComponentContext7,
 		ComponentPermission,
 		ComponentPersona,
 	}

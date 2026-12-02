@@ -21,7 +21,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agenthooks"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mcp"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/permissions"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/retired"
@@ -158,6 +157,9 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	if input.DryRun && input.Scope == ScopeGlobal && retiredGGAListed(preflightState) {
 		stagePlan.Apply = append(stagePlan.Apply, retiredGGACleanupStep{homeDir: homeDir})
 	}
+	if input.DryRun && input.Scope == ScopeGlobal && retiredContext7Listed(preflightState) {
+		stagePlan.Apply = append(stagePlan.Apply, retiredContext7CleanupStep{homeDir: homeDir})
+	}
 
 	result := InstallResult{
 		Selection:    input.Selection,
@@ -190,6 +192,7 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 	// taking the reconcile short-circuit.
 	runtime.forceCommunityTools = flags.ForceCommunityTools
 	runtime.cleanupRetiredGGA = input.Scope == ScopeGlobal && retiredGGAListed(preflightState)
+	runtime.cleanupRetiredContext7 = input.Scope == ScopeGlobal && retiredContext7Listed(preflightState)
 	defer runtime.state.cleanupCompatibilityTransaction()
 	defer runtime.state.cleanupRollbackSnapshot()
 
@@ -613,6 +616,8 @@ type installRuntime struct {
 	// cleanupRetiredGGA is set when the loaded state still lists the retired
 	// gga component, so the plan removes its files once.
 	cleanupRetiredGGA bool
+	// cleanupRetiredContext7 is the same for the retired context7 component.
+	cleanupRetiredContext7 bool
 }
 
 type runtimeState struct {
@@ -692,6 +697,9 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 	if r.cleanupRetiredGGA {
 		targets = append(targets, retired.GGAPaths(r.homeDir)...)
 	}
+	if r.cleanupRetiredContext7 {
+		targets = append(targets, retired.Context7ConfigPath(r.homeDir))
+	}
 	prepare := []pipeline.Step{
 		prepareBackupStep{
 			id:          "prepare:backup-snapshot",
@@ -715,6 +723,9 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 
 	if r.cleanupRetiredGGA {
 		apply = append(apply, retiredGGACleanupStep{homeDir: r.homeDir})
+	}
+	if r.cleanupRetiredContext7 {
+		apply = append(apply, retiredContext7CleanupStep{homeDir: r.homeDir})
 	}
 
 	// One progress step per selected agent; agent config is written by the
@@ -1336,14 +1347,6 @@ func (s componentApplyStep) Run() error {
 			}
 		}
 		return nil
-	case model.ComponentContext7:
-		for _, adapter := range adapters {
-			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
-			if _, err := mcp.Inject(s.homeDir, targetDir, adapter); err != nil {
-				return fmt.Errorf("inject context7 for %q: %w", adapter.Agent(), err)
-			}
-		}
-		return nil
 	case model.ComponentPersona:
 		for _, adapter := range adapters {
 			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
@@ -1394,6 +1397,7 @@ func ExecuteTUIInstall(homeDir string, selection model.Selection, resolved plann
 	defer runtime.state.cleanupCompatibilityTransaction()
 	if persisted, readErr := state.Read(homeDir); readErr == nil {
 		runtime.cleanupRetiredGGA = retiredGGAListed(persisted)
+		runtime.cleanupRetiredContext7 = retiredContext7Listed(persisted)
 	}
 	runtime.progress = onProgress
 	orchestrator := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy(), pipeline.WithFailurePolicy(pipeline.ContinueOnError), pipeline.WithProgressFunc(onProgress), pipeline.WithTerminalCleanup(runtime.state.cleanupRollbackSnapshot))
@@ -1711,23 +1715,6 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 					paths = append(paths, support...)
 				}
 			}
-		case model.ComponentContext7:
-			switch adapter.MCPStrategy() {
-			case model.StrategySeparateMCPFiles:
-				if adapter.Agent() == model.AgentClaudeCode {
-					if targetDir == homeDir {
-						// Context7 injection writes ~/.claude.json (issue #1868).
-						paths = append(paths, claude.UserConfigPath(homeDir))
-					} else {
-						// Workspace scope writes <workspace>/.mcp.json, the
-						// project-scoped file Claude Code loads MCP servers
-						// from (issue #2213).
-						paths = append(paths, filepath.Join(targetDir, ".mcp.json"))
-					}
-					break
-				}
-				paths = append(paths, adapter.MCPConfigPath(targetDir, "context7"))
-			}
 		case model.ComponentPersona:
 			if adapter.SupportsSystemPrompt() {
 				paths = append(paths, adapter.SystemPromptFile(targetDir))
@@ -1830,7 +1817,7 @@ func componentPathDir(homeDir, workspaceDir string, adapter agents.Adapter, comp
 
 func componentPathDirScoped(homeDir, workspaceDir string, scope InstallScope, adapter agents.Adapter, component model.ComponentID) string {
 	switch component {
-	case model.ComponentEngram, model.ComponentSDD, model.ComponentPersona, model.ComponentSkills, model.ComponentContext7:
+	case model.ComponentEngram, model.ComponentSDD, model.ComponentPersona, model.ComponentSkills:
 		return componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)
 	default:
 		return homeDir

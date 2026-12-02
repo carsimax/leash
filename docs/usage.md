@@ -121,7 +121,7 @@ Automatic update checks at TUI startup have a six-hour cooldown. A skipped or fa
 The uninstall flow is also available from the TUI menu. It lets you:
 
 - select one or more configured agents
-- select which managed components to remove (for example `persona` or `context7`)
+- select which managed components to remove (for example `persona` or `permissions`)
 - confirm the exact uninstall scope before applying changes
 
 Before any managed file is modified, `gentle-ai` creates a backup snapshot so the configuration can be restored later if needed.
@@ -157,7 +157,7 @@ gentle-ai install
 # Pick specific components and skills
 gentle-ai install \
   --agent claude-code \
-  --component engram,skills,context7,persona,permissions \
+  --component engram,skills,persona,permissions \
   --skill go-testing,skill-creator,work-unit-commits
 
 # Dry-run first (preview plan without applying changes)
@@ -190,7 +190,7 @@ See [Skill Registry](skill-registry.md) for the full index-first flow and diagra
 
 Refresh managed assets to the current version. Run it after replacing or upgrading the `gentle-ai` binary, including after `git pull && go build`. It does NOT reinstall binaries (engram) — only updates managed prompts, skills, MCP configs, and agent guidance.
 
-A state that still lists the retired `gga` component makes sync (and install) remove the GGA files leash managed once, then drop `gga` from the state; see [Retired GGA](components.md#retired-gga).
+A state that still lists the retired `gga` component makes sync (and install) remove the GGA files leash managed once, then drop `gga` from the state; see [Retired GGA](components.md#retired-gga). The retired `context7` component works the same way for its `~/.claude.json` entry; see [Retired Context7](components.md#retired-context7).
 
 When no managed files change but manual actions remain, sync reports `No managed files changed; review the manual actions below.` The listed actions explain what was preserved or skipped; this summary does not imply a native agent was preserved.
 
@@ -235,7 +235,7 @@ gentle-ai uninstall \
 # Partial uninstall for specific components only
 gentle-ai uninstall \
   --agent claude-code \
-  --component persona,context7
+  --component persona,permissions
 
 # Complete uninstall of managed config from all supported agents
 gentle-ai uninstall --all

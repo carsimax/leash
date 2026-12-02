@@ -10,7 +10,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mcp"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -21,7 +20,7 @@ var update = flag.Bool("update", false, "update golden files")
 func claudeAdapter() agents.Adapter { return claude.NewAdapter() }
 
 // ---------------------------------------------------------------------------
-// Existing golden tests (context7 and presets)
+// Existing golden tests (presets)
 // ---------------------------------------------------------------------------
 
 func TestGoldenConfigs(t *testing.T) {
@@ -44,8 +43,6 @@ func TestGoldenConfigs(t *testing.T) {
 		path    string
 		content []byte
 	}{
-		{name: "context7 server", path: "context7-server.json", content: mcp.DefaultContext7ServerJSON()},
-		{name: "context7 overlay", path: "context7-overlay.json", content: mcp.DefaultContext7OverlayJSON()},
 		{name: "skills presets", path: "skills-presets.json", content: presetsJSON},
 	}
 

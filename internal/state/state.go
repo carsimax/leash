@@ -177,14 +177,14 @@ func Read(homeDir string) (InstallState, error) {
 }
 
 // KnownComponentIDs returns the component IDs Read keeps: every catalog
-// component plus legacy "sdd" and the retired "gga", which stays readable so
+// component plus legacy "sdd" and the retired "gga" and "context7", which stays readable so
 // the one-shot cleanup of its files can see that the state still lists it
 // (see DropRetiredComponents). It is a literal (not catalog.MVPComponents)
 // because catalog's tests would form an import cycle; a parity test guards it.
 func KnownComponentIDs() []model.ComponentID {
 	return []model.ComponentID{
-		model.ComponentEngram, model.ComponentSDD, model.ComponentSkills, model.ComponentContext7,
-		model.ComponentPersona, model.ComponentPermission, model.ComponentGGA,
+		model.ComponentEngram, model.ComponentSDD, model.ComponentSkills,
+		model.ComponentPersona, model.ComponentPermission, model.ComponentGGA, model.ComponentContext7,
 	}
 }
 
@@ -241,7 +241,7 @@ func activeComponents(components []model.ComponentID) []model.ComponentID {
 // installs but whose managed files are removed once, when a state still lists
 // it.
 func IsRetiredComponent(id model.ComponentID) bool {
-	return id == model.ComponentGGA
+	return id == model.ComponentGGA || id == model.ComponentContext7
 }
 
 // ListsComponent reports whether the persisted selection still lists id.

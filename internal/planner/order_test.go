@@ -10,11 +10,10 @@ import (
 
 func TestTopologicalSortOrdersDependenciesFirst(t *testing.T) {
 	deps := map[model.ComponentID][]model.ComponentID{
-		model.ComponentSkills:   {model.ComponentSDD},
-		model.ComponentSDD:      {model.ComponentEngram},
-		model.ComponentEngram:   nil,
-		model.ComponentPersona:  nil,
-		model.ComponentContext7: nil,
+		model.ComponentSkills:  {model.ComponentSDD},
+		model.ComponentSDD:     {model.ComponentEngram},
+		model.ComponentEngram:  nil,
+		model.ComponentPersona: nil,
 	}
 
 	ordered, err := TopologicalSort(deps)
@@ -23,7 +22,6 @@ func TestTopologicalSortOrdersDependenciesFirst(t *testing.T) {
 	}
 
 	if !reflect.DeepEqual(ordered, []model.ComponentID{
-		model.ComponentContext7,
 		model.ComponentEngram,
 		model.ComponentPersona,
 		model.ComponentSDD,
@@ -35,7 +33,6 @@ func TestTopologicalSortOrdersDependenciesFirst(t *testing.T) {
 
 func TestApplySoftOrderingReordersWithoutAddingDependencies(t *testing.T) {
 	ordered := []model.ComponentID{
-		model.ComponentContext7,
 		model.ComponentEngram,
 		model.ComponentPersona,
 		model.ComponentSDD,
@@ -44,7 +41,6 @@ func TestApplySoftOrderingReordersWithoutAddingDependencies(t *testing.T) {
 	result := applySoftOrdering(ordered, [][2]model.ComponentID{{model.ComponentPersona, model.ComponentEngram}})
 
 	if !reflect.DeepEqual(result, []model.ComponentID{
-		model.ComponentContext7,
 		model.ComponentPersona,
 		model.ComponentEngram,
 		model.ComponentSDD,
@@ -90,10 +86,9 @@ func TestApplySoftOrderingEdgeCases(t *testing.T) {
 }
 
 func TestApplySoftOrderingBothMVPPairsWithFullSelection(t *testing.T) {
-	// Simulates the real scenario: topo gives [context7, engram, persona, sdd, skills]
+	// Simulates the real scenario: topo gives [engram, persona, sdd, skills]
 	// Both MVPGraph soft pairs should result in persona before engram AND sdd.
 	ordered := []model.ComponentID{
-		model.ComponentContext7,
 		model.ComponentEngram,
 		model.ComponentPersona,
 		model.ComponentSDD,

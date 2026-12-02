@@ -15,7 +15,7 @@ Gentle-AI integration code should stay thin: adapters describe where and how an 
 | Adapter strategies | `internal/agents/<agent>/` | Return path, MCP strategy, prompt strategy, and capabilities. |
 | ODD guidance and review assets | `internal/assets/<agent>/`, `internal/components/agentguidance/`, `internal/components/reviewassets/` | Deliver shared ODD guidance and managed reviewer contracts/agents through agent-specific adapters. |
 | Engram MCP | `internal/components/engram/` | Add external Engram MCP server entries. |
-| Context7 MCP | `internal/components/mcp/` | Add documentation MCP server entries. |
+| Retired components | `internal/components/retired/` | One-shot removal of what the retired GGA and Context7 components managed (gated by `internal/state`, wired in `internal/cli/retired_cleanup.go`). |
 | Skills | `internal/components/skills/`, `internal/assets/skills/` | Copy curated skill files. |
 | Skill registry | `internal/skillregistry/`, `internal/app/` | Refresh or list `.atl/skill-registry.md` entries. |
 | Community tools | `internal/components/communitytool/` | Orchestrate community tool installation plus managed guidance/config/MCP reconciliation; do not own external runtime implementation. |

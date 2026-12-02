@@ -84,14 +84,12 @@ var (
 	allManagedComponents = []model.ComponentID{
 		model.ComponentPersona,
 		model.ComponentEngram,
-		model.ComponentContext7,
 		model.ComponentPermission,
 		model.ComponentSkills,
 	}
 	fullAgentRemovalComponents = []model.ComponentID{
 		model.ComponentPersona,
 		model.ComponentEngram,
-		model.ComponentContext7,
 		model.ComponentPermission,
 		model.ComponentSkills,
 	}
@@ -675,17 +673,6 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 			jsonPaths := []jsonPath{{"outputStyle"}}
 			ops = append(ops, rewriteJSONFile(path, jsonPaths...))
 		}
-	case model.ComponentContext7:
-		targets = append(targets, context7Targets(adapter, homeDir)...)
-		ops = append(ops, context7Operations(adapter, homeDir)...)
-		// Workspace-scoped installs write <workspace>/.mcp.json (issue
-		// #2213). Clean the managed entry there, preserving unrelated
-		// servers and any user-authored context7 server.
-		if adapter.Agent() == model.AgentClaudeCode && strings.TrimSpace(s.workspaceDir) != "" && s.workspaceDir != s.homeDir {
-			workspaceMCPPath := filepath.Join(s.workspaceDir, ".mcp.json")
-			targets = append(targets, workspaceMCPPath)
-			ops = append(ops, guardManagedContext7Entry(rewriteJSONFile(workspaceMCPPath, jsonPath{"mcpServers", "context7"})))
-		}
 	case model.ComponentEngram:
 		if s.engramUninstallScope == model.EngramUninstallScopeProject {
 			projectDataPath := filepath.Join(s.workspaceDir, ".engram")
@@ -762,31 +749,6 @@ func skillDirOperations(skillDir string) ([]operation, []string, error) {
 	}
 	ops = append(ops, removeDirIfEmpty(filepath.Join(skillDir, "_shared")))
 	return ops, targets, nil
-}
-
-func context7Targets(adapter agents.Adapter, homeDir string) []string {
-	switch adapter.MCPStrategy() {
-	case model.StrategySeparateMCPFiles:
-		if adapter.Agent() == model.AgentClaudeCode {
-			return []string{claude.UserConfigPath(homeDir)}
-		}
-		return []string{adapter.MCPConfigPath(homeDir, "context7")}
-	default:
-		return nil
-	}
-}
-
-func context7Operations(adapter agents.Adapter, homeDir string) []operation {
-	switch adapter.MCPStrategy() {
-	case model.StrategySeparateMCPFiles:
-		if adapter.Agent() == model.AgentClaudeCode {
-			return []operation{rewriteClaudeUserConfig(homeDir, jsonPath{"mcpServers", "context7"})}
-		}
-		path := adapter.MCPConfigPath(homeDir, "context7")
-		return []operation{removeFile(path), removeDirIfEmpty(filepath.Dir(path))}
-	default:
-		return nil
-	}
 }
 
 func engramTargets(adapter agents.Adapter, homeDir string) []string {
@@ -1060,67 +1022,6 @@ func removeSkillRegistryHook(raw []byte) ([]byte, bool, error) {
 		return nil, false, err
 	}
 	return append(out, '\n'), true, nil
-}
-
-// guardManagedContext7Entry runs op only when the context7 entry under
-// mcpServers matches the managed shape, so a project file uninstall never
-// deletes a context7 server the user authored by hand. A missing, unparsable,
-// or unmanaged entry leaves the file untouched (issue #2213).
-func guardManagedContext7Entry(op operation) operation {
-	apply := op.apply
-	op.apply = func(path string) (bool, bool, error) {
-		raw, err := readManagedFile(path)
-		if err != nil {
-			if os.IsNotExist(err) {
-				return false, false, nil
-			}
-			return false, false, err
-		}
-		root, err := unmarshalJSONObject(raw)
-		if err != nil {
-			return false, false, nil
-		}
-		servers, ok := root["mcpServers"].(map[string]any)
-		if !ok {
-			return false, false, nil
-		}
-		entry, ok := servers["context7"]
-		if !ok {
-			return false, false, nil
-		}
-		encoded, err := json.Marshal(entry)
-		if err != nil || !isManagedContext7ServerJSON(encoded) {
-			return false, false, nil
-		}
-		return apply(path)
-	}
-	return op
-}
-
-func isManagedContext7ServerJSON(content []byte) bool {
-	var root map[string]any
-	if err := json.Unmarshal(content, &root); err != nil {
-		return false
-	}
-	if command, _ := root["command"].(string); command != "npx" {
-		return false
-	}
-	rawArgs, ok := root["args"].([]any)
-	if !ok || len(rawArgs) != 4 {
-		return false
-	}
-	args := make([]string, 0, len(rawArgs))
-	for _, raw := range rawArgs {
-		arg, ok := raw.(string)
-		if !ok {
-			return false
-		}
-		args = append(args, arg)
-	}
-	return args[0] == "-y" &&
-		strings.HasPrefix(args[1], "--package=@upstash/context7-mcp@") &&
-		args[2] == "--" &&
-		args[3] == "context7-mcp"
 }
 
 func removeFile(path string) operation {

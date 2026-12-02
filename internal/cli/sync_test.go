@@ -321,7 +321,6 @@ func TestBuildSyncSelectionDefaultScopeIncludesManagedComponents(t *testing.T) {
 	// is preserved by InjectMarkdownSection.
 	mandatoryComponents := []model.ComponentID{
 		model.ComponentEngram,
-		model.ComponentContext7,
 		model.ComponentSkills,
 		model.ComponentPersona,
 	}
@@ -683,23 +682,6 @@ func TestRunSyncRefreshesPersistedSelection(t *testing.T) {
 	}
 	if !second.NoOp || second.FilesChanged != 0 || len(second.ChangedFiles) != 0 {
 		t.Fatalf("second sync = NoOp %v, FilesChanged %d, ChangedFiles %#v; want idempotent no-op", second.NoOp, second.FilesChanged, second.ChangedFiles)
-	}
-}
-
-func TestSyncBackupTargetsIncludeClaudeContext7CleanupPath(t *testing.T) {
-	home := t.TempDir()
-	selection := model.Selection{
-		Agents:     []model.AgentID{model.AgentClaudeCode},
-		Components: []model.ComponentID{model.ComponentContext7},
-	}
-
-	targets, err := syncBackupTargetsScoped(home, "", ScopeGlobal, selection, resolveAdapters(selection.Agents))
-	if err != nil {
-		t.Fatalf("syncBackupTargets() error = %v", err)
-	}
-	want := filepath.Join(home, ".claude", "settings.json")
-	if !containsPath(targets, want) {
-		t.Fatalf("sync backup targets missing Claude Context7 cleanup path %q: %v", want, targets)
 	}
 }
 
@@ -1873,7 +1855,7 @@ func TestRunSyncWithSelection_FilesChangedOnFreshHome(t *testing.T) {
 
 	sel := model.Selection{
 		Agents:     []model.AgentID{model.AgentClaudeCode},
-		Components: []model.ComponentID{model.ComponentEngram, model.ComponentContext7, model.ComponentSkills},
+		Components: []model.ComponentID{model.ComponentEngram, model.ComponentSkills},
 	}
 
 	result, err := RunSyncWithSelection(home, sel)
@@ -1902,7 +1884,7 @@ func TestRunSyncWithSelection_SelectionAgentsForwarded(t *testing.T) {
 
 	sel := model.Selection{
 		Agents:     []model.AgentID{model.AgentClaudeCode},
-		Components: []model.ComponentID{model.ComponentEngram, model.ComponentContext7, model.ComponentSkills},
+		Components: []model.ComponentID{model.ComponentEngram, model.ComponentSkills},
 	}
 
 	result, err := RunSyncWithSelection(home, sel)
@@ -2041,7 +2023,7 @@ func TestRunSyncRollsBackOnFailure(t *testing.T) {
 	osUserHomeDir = func() (string, error) { return home, nil }
 	cmdLookPath = func(name string) (string, error) { return "/usr/local/bin/" + name, nil }
 
-	// Fail after context7 inject to trigger rollback.
+	// Fail after the engram step to trigger rollback.
 	runCommand = func(string, ...string) error { return nil }
 
 	// Inject a forced failure by injecting a bad step — we use a test

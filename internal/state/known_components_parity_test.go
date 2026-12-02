@@ -10,7 +10,7 @@ import (
 )
 
 // legacyComponentIDs are kept on read for historical restore but are not in the catalog.
-var legacyComponentIDs = []model.ComponentID{model.ComponentSDD, model.ComponentGGA}
+var legacyComponentIDs = []model.ComponentID{model.ComponentSDD, model.ComponentGGA, model.ComponentContext7}
 
 func TestKnownComponentIDsMatchCatalogPlusLegacy(t *testing.T) {
 	assertParity(t, state.KnownComponentIDs())

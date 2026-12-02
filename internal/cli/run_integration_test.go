@@ -167,10 +167,6 @@ func TestRunInstallRollsBackOnComponentFailure(t *testing.T) {
 	// The engram release download fails (TestMain stub), which must roll back.
 	runCommand = func(string, ...string) error { return nil }
 
-	// Use only engram (not context7) — context7 injects MCP config into
-	// the settings file and does not have a rollback step, so including it
-	// makes the before/after comparison fail even when the pipeline rollback
-	// works correctly. Context7 rollback is tracked separately.
 	_, err := RunInstall(
 		[]string{"--agent", "claude-code", "--component", "engram"},
 		system.DetectionResult{},
@@ -407,7 +403,6 @@ func TestRunInstallMacOSRollbackStillWorks(t *testing.T) {
 	runCommand = func(string, ...string) error { return nil }
 
 	detection := macOSDetectionResult()
-	// Exclude context7 — it has no rollback and taints the settings file.
 	_, err := RunInstall(
 		[]string{"--agent", "claude-code", "--component", "engram"},
 		detection,
@@ -1048,10 +1043,10 @@ func TestRunInstallExplicitComponentsResolveCorrectly(t *testing.T) {
 			len(result.Resolved.OrderedComponents), result.Resolved.OrderedComponents)
 	}
 
-	// Verify persona, skills, context7 are NOT in the plan.
+	// Verify persona and skills are NOT in the plan.
 	for _, c := range result.Resolved.OrderedComponents {
 		switch c {
-		case model.ComponentPersona, model.ComponentContext7:
+		case model.ComponentPersona:
 			t.Fatalf("unexpected component %q in explicit component plan", c)
 		}
 	}
@@ -1119,135 +1114,5 @@ func TestRunInstallWorkspaceScopeVerification(t *testing.T) {
 	unexpectedHomeSkillFile := filepath.Join(home, ".claude", "skills", "go-testing", "SKILL.md")
 	if _, err := os.Stat(unexpectedHomeSkillFile); err == nil {
 		t.Errorf("unexpected skill file found in home directory: %q", unexpectedHomeSkillFile)
-	}
-}
-
-// TestRunInstall_Context7WorkspaceScope_PersistsToWorkspace verifies that executing
-// a real workspace operation with --scope workspace and Context7 component:
-//  1. Returns a successful result with verification ready.
-//  2. Persists Context7 MCP configuration into <workspace>/.mcp.json, the
-//     project-scoped file Claude Code loads MCP servers from (issue #2213).
-//  3. Leaves the user's home directory settings untouched.
-func TestRunInstall_Context7WorkspaceScope_PersistsToWorkspace(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	originalCwd, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("failed to get current working directory: %v", err)
-	}
-
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-		if err := os.Chdir(originalCwd); err != nil {
-			t.Errorf("failed to restore working directory: %v", err)
-		}
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	runCommand = func(string, ...string) error { return nil }
-	cmdLookPath = func(name string) (string, error) {
-		return "/usr/local/bin/" + name, nil
-	}
-
-	if err := os.Chdir(workspace); err != nil {
-		t.Fatalf("failed to change working directory to temp workspace: %v", err)
-	}
-
-	args := []string{
-		"--scope", "workspace",
-		"--agent", "claude-code",
-		"--component", "context7",
-	}
-
-	result, err := RunInstall(args, system.DetectionResult{})
-	if err != nil {
-		t.Fatalf("RunInstall() error = %v", err)
-	}
-
-	if !result.Verify.Ready {
-		t.Fatalf("post-apply verification failed for Context7 workspace scope: %#v", result.Verify)
-	}
-
-	// Assert that Context7 MCP configuration was persisted to the workspace
-	// project-scoped .mcp.json file Claude Code actually loads.
-	workspaceMCPFile := filepath.Join(workspace, ".mcp.json")
-	assertFileContains(t, workspaceMCPFile, "context7")
-
-	// Assert that no inert managed mcpServers block was left in the
-	// workspace .claude/settings.json (Claude Code ignores it).
-	workspaceSettingsFile := filepath.Join(workspace, ".claude", "settings.json")
-	if _, err := os.Stat(workspaceSettingsFile); err == nil {
-		content, _ := os.ReadFile(workspaceSettingsFile)
-		if strings.Contains(string(content), "context7") {
-			t.Errorf("unexpected inert Context7 MCP config found in workspace settings file: %q", workspaceSettingsFile)
-		}
-	}
-
-	// Assert that no Context7 configuration was written to home directory settings.
-	homeSettingsFile := filepath.Join(home, ".claude", "settings.json")
-	if _, err := os.Stat(homeSettingsFile); err == nil {
-		content, _ := os.ReadFile(homeSettingsFile)
-		if strings.Contains(string(content), "context7") {
-			t.Errorf("unexpected Context7 MCP config found in home settings file: %q", homeSettingsFile)
-		}
-	}
-}
-
-// TestRunInstall_Context7WorkspaceScope_FailurePath verifies that executing
-// Context7 workspace installation when the workspace .mcp.json target is
-// unwriteable fails gracefully, returning an error and reporting verification
-// failure.
-func TestRunInstall_Context7WorkspaceScope_FailurePath(t *testing.T) {
-	home := t.TempDir()
-	workspace := t.TempDir()
-
-	restoreHome := osUserHomeDir
-	restoreCommand := runCommand
-	restoreLookPath := cmdLookPath
-	originalCwd, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("failed to get current working directory: %v", err)
-	}
-
-	t.Cleanup(func() {
-		osUserHomeDir = restoreHome
-		runCommand = restoreCommand
-		cmdLookPath = restoreLookPath
-		if err := os.Chdir(originalCwd); err != nil {
-			t.Errorf("failed to restore working directory: %v", err)
-		}
-	})
-
-	osUserHomeDir = func() (string, error) { return home, nil }
-	runCommand = func(string, ...string) error { return nil }
-	cmdLookPath = func(name string) (string, error) {
-		return "/usr/local/bin/" + name, nil
-	}
-
-	if err := os.Chdir(workspace); err != nil {
-		t.Fatalf("failed to change working directory to temp workspace: %v", err)
-	}
-
-	// Create .mcp.json as a directory so the Context7 merge cannot read it.
-	mcpPath := filepath.Join(workspace, ".mcp.json")
-	if err := os.MkdirAll(mcpPath, 0o755); err != nil {
-		t.Fatalf("failed to block workspace .mcp.json path: %v", err)
-	}
-
-	args := []string{
-		"--scope", "workspace",
-		"--agent", "claude-code",
-		"--component", "context7",
-	}
-
-	_, err = RunInstall(args, system.DetectionResult{})
-	if err == nil {
-		t.Fatalf("RunInstall() with unwriteable workspace target expected error, got nil")
 	}
 }

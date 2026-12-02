@@ -30,7 +30,7 @@ gentle-ai sync
 
 Important behavior from `internal/cli/sync.go`:
 
-- Default sync scope includes managed ODD guidance, Engram, Context7, skills, and persona. Managed review assets remain independent of ODD task tracking.
+- Default sync scope includes managed ODD guidance, Engram, skills, and persona. Managed review assets remain independent of ODD task tracking.
 - Persona sync resolves the persisted persona from `~/.gentle-ai/state.json` when the selection does not set one explicitly; the safe fallback is neutral.
 - Permissions are user-adjacent and not included by default.
 - Community tool guidance/config, such as CodeGraph guidance, belongs to the managed config sync path when the tool is configured or legacy guidance needs cleanup.

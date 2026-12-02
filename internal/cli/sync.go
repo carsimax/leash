@@ -20,7 +20,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mcp"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/permissions"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/retired"
@@ -198,7 +197,7 @@ FLAGS
 
 // BuildSyncSelection builds a model.Selection for the sync command.
 //
-// Default sync scope: Engram, Context7, Skills, Persona.
+// Default sync scope: Engram, Skills, Persona.
 // Excluded by default: Permissions (no markers; managed via JSON overlays
 // where user customization cannot be safely diff-merged).
 // Permissions can be opted-in via a flag.
@@ -216,7 +215,6 @@ func BuildSyncSelection(flags SyncFlags, agentIDs []model.AgentID) model.Selecti
 	components := []model.ComponentID{
 		model.ComponentPersona,
 		model.ComponentEngram,
-		model.ComponentContext7,
 		model.ComponentSkills,
 	}
 
@@ -248,8 +246,8 @@ func BuildSyncSelection(flags SyncFlags, agentIDs []model.AgentID) model.Selecti
 // installOrderedComponents returns the selected components in the order the
 // install planner applies them. Persisted state records components in
 // selection order (persona last for full-gentleman), and components write the
-// same files: persona replaces the whole prompt for FileReplace agents, and
-// Engram re-appends its MCP block after Context7. Applying them in a different
+// same files: persona replaces the whole prompt for FileReplace agents.
+// Applying them in a different
 // order than install makes the first sync rewrite what install just wrote.
 // Components the planner does not know keep their relative order at the end.
 func installOrderedComponents(components []model.ComponentID) []model.ComponentID {
@@ -345,19 +343,20 @@ func DiscoverAgents(homeDir string) []model.AgentID {
 // It reuses backup/rollback infrastructure but only calls inject functions —
 // no agentInstallStep, no engram setup, no persona.
 type syncRuntime struct {
-	homeDir              string
-	workspaceDir         string
-	scope                InstallScope
-	selection            model.Selection
-	agentIDs             []model.AgentID
-	backupRoot           string
-	workspaceSnapshotDir string
-	state                *runtimeState
-	managedPaths         []string
-	changedFiles         []string // accumulates candidate paths reported by component injectors
-	cleanupRetiredGGA    bool     // loaded state still lists gga: remove its files once
-	skippedActions       []string // workspace-scope skips of global-only operations, surfaced as manual actions
-	skippedParts         []SyncSkippedAgent
+	homeDir                string
+	workspaceDir           string
+	scope                  InstallScope
+	selection              model.Selection
+	agentIDs               []model.AgentID
+	backupRoot             string
+	workspaceSnapshotDir   string
+	state                  *runtimeState
+	managedPaths           []string
+	changedFiles           []string // accumulates candidate paths reported by component injectors
+	cleanupRetiredGGA      bool     // loaded state still lists gga: remove its files once
+	cleanupRetiredContext7 bool     // loaded state still lists context7: remove its MCP entry once
+	skippedActions         []string // workspace-scope skips of global-only operations, surfaced as manual actions
+	skippedParts           []SyncSkippedAgent
 }
 
 // newSyncRuntimeWithScope builds the sync runtime for the requested scope.
@@ -404,6 +403,10 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 		targets = append(targets, retired.GGAPaths(r.homeDir)...)
 		sort.Strings(targets)
 	}
+	if r.cleanupRetiredContext7 {
+		targets = append(targets, retired.Context7ConfigPath(r.homeDir))
+		sort.Strings(targets)
+	}
 	r.managedPaths = targets
 
 	snapshotDir := filepath.Join(r.backupRoot, time.Now().UTC().Format("20060102150405.000000000"))
@@ -432,6 +435,9 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 
 	if r.cleanupRetiredGGA {
 		apply = append(apply, retiredGGACleanupStep{homeDir: r.homeDir, changedFiles: &r.changedFiles})
+	}
+	if r.cleanupRetiredContext7 {
+		apply = append(apply, retiredContext7CleanupStep{homeDir: r.homeDir, changedFiles: &r.changedFiles})
 	}
 	for _, component := range installOrderedComponents(r.selection.Components) {
 		apply = append(apply, componentSyncStep{
@@ -903,17 +909,6 @@ func (s componentSyncStep) Run() error {
 		}
 		return nil
 
-	case model.ComponentContext7:
-		for _, adapter := range adapters {
-			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
-			res, err := mcp.Inject(s.homeDir, targetDir, adapter)
-			if err != nil {
-				return fmt.Errorf("sync context7 for %q: %w", adapter.Agent(), err)
-			}
-			s.countChanged(boolToInt(res.Changed), res.Files...)
-		}
-		return nil
-
 	case model.ComponentSDD:
 		// Preserve legacy state parsing without resurrecting retired SDD assets.
 		return nil
@@ -1303,6 +1298,7 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 	defer rt.state.cleanupRollbackSnapshot()
 	// The cleanup touches the global home only, never a workspace sync.
 	rt.cleanupRetiredGGA = scope == ScopeGlobal && retiredGGAListed(persistedState)
+	rt.cleanupRetiredContext7 = scope == ScopeGlobal && retiredContext7Listed(persistedState)
 
 	stagePlan := syncStagePlan(rt)
 	result.Plan = stagePlan
@@ -1323,7 +1319,7 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 
 	// Capture how many managed assets were actually changed.
 	// Deduplicate paths — multiple components may touch the same file
-	// (e.g. Engram and Context7 both merge into settings.json).
+	// (e.g. several components merge into settings.json).
 	result.ChangedFiles, err = compareChangedSyncFiles(rt.changedFiles, before)
 	if err != nil {
 		return result, rollbackPostApplyError(orchestrator, result.Execution, err)
@@ -1469,6 +1465,7 @@ func RunSync(args []string) (SyncResult, error) {
 		defer rt.state.cleanupCompatibilityTransaction()
 		defer rt.state.cleanupRollbackSnapshot()
 		rt.cleanupRetiredGGA = scope == ScopeGlobal && retiredGGAListed(persistedState)
+		rt.cleanupRetiredContext7 = scope == ScopeGlobal && retiredContext7Listed(persistedState)
 		result.Plan = rt.stagePlan()
 		for _, step := range result.Plan.Prepare {
 			if prepare, ok := step.(prepareBackupStep); ok && prepare.targetErr != nil {

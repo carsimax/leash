@@ -23,8 +23,8 @@ internal/
   backup/                  Config snapshot + restore
   assets/                  Embedded skill files + persona templates
   components/              Per-component install/inject logic
-    engram/  skills/  mcp/  persona/  permissions/
-    retired/               One-shot removal of files from components leash no longer installs
+    engram/  skills/  persona/  permissions/
+    retired/               One-shot removal of files and config entries of components leash no longer installs
     agentguidance/         Always-installed routing guidance projected into every agent
     agenthooks/            Runtime hook installation independent of optional components
     reviewassets/          Runtime review contract rendering for each agent
