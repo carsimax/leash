@@ -19,7 +19,7 @@ Branch: `feat/lsh-guard` (from main 0630f84a6). Delivery: local work-unit commit
 - T2 — S3, S4 — delegated writer (parallel unit) — done — `edc492a66`
 - T3 — S5 — delegated writer (parallel unit) — done — `edc492a66`
 - T4 — S6 — delegated writer (parallel unit) — done — `be4b96def`
-- T5 — seam check, independent verifier, native review — parent — in progress (seam check L6, verifier L7, correction L8; native review pending)
+- T5 — seam check, independent verifier, native review — parent — in progress (seam check L6, verifier L7, correction L8; native review refused for size, accepted with verifier L9)
 
 ## Log
 
@@ -31,3 +31,4 @@ Branch: `feat/lsh-guard` (from main 0630f84a6). Delivery: local work-unit commit
 - L6 (evidence, seam check): `scripts/test.sh -count=1` fails only in the 6 pre-existing `internal/cli` engram-download tests (same set as main, gentle-shell-parity-p0 L6); `go vet ./...` OK; deadcode ratchet: no new unreachable functions. Manual hook run with a built binary: `rm -rf ~` → deny, `cat .env` → deny, `rm -r ./build` and `git status` → no output.
 - L7 (independent verifier, opus, at 3e8f82245): S1 pass, S2 pass, S3 partial, S4 pass, S5 pass, S6 pass; no blocker. Should-fix: (1) a rule panic exits 2, which Claude Code treats as a blocking error, contradicting S6 fail-open; (2) Grep/Glob/LS unguarded while gentle-shell guards the path of grep/find/ls (`PATH_GUARDED_TOOL_NAMES`, `extensions/gentle-ai.ts:2381`). Notes (not fixed): payloads over 8 MiB fail open; a 6 MB command takes ~5.5 s (timeout fails open); behavior shared with gentle-shell (`.env.example` denied, `git commit -m "git reset --hard"` denied, `rm -rf /Users/<name>`, `dd`, `mkfs`, `source .env` allowed). 60 s fuzz of `Evaluate` (213k inputs): no panic. `lsh sync` twice not checked end to end.
 - L8 (correction batch): `runGuard` recovers a panic, writes one stderr line and fails open (RED `TestGuardPanicFailsOpen`: panic propagated); Grep, Glob and LS check their `path` input (RED `TestSensitivePathSearchTools`), and the hook matcher becomes `Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob|LS` (S3/S6 text, install test and docs updated). Recheck: guard, agenthooks, uninstall and `TestGuard*` pass; vet OK; deadcode OK.
+- L9 (native review): assess 96c0db24c..70a0bea20 → high, review_due. START with lenses risk, resilience, reliability refused `lens_context_budget_exceeded` (lineage review-3f074b06296059bf); no authority created. User decision: "Aceptar con verificador (Recommended)". Accepted without native review; evidence is L7 (independent verifier) and L8 (correction). Then merge to main, `go install ./cmd/lsh`, `lsh sync`.
