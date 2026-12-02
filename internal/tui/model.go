@@ -221,15 +221,7 @@ type ReviewModeUpdatedMsg struct {
 	Err    error
 }
 
-// InstallReviewModeLoadedMsg carries the read-only global mode status used by
-// the installer-only RDD choice. It is separate from ScreenReviewMode because
-// installation must not mutate state before the pipeline succeeds.
-type InstallReviewModeLoadedMsg struct {
-	Status reviewtransaction.RDDModeStatus
-	Err    error
-}
-
-// InstallReviewModePersistedMsg reports the deferred global-mode update after
+// InstallReviewModePersistedMsg reports the global RDD enable that runs after
 // a successful installation pipeline.
 type InstallReviewModePersistedMsg struct {
 	Status reviewtransaction.RDDModeStatus
@@ -288,7 +280,6 @@ const (
 	ScreenDetection
 	ScreenClaudeModelPicker
 	ScreenDependencyTree
-	ScreenInstallReviewMode
 	ScreenReview
 	ScreenInstalling
 	ScreenComplete
@@ -500,14 +491,8 @@ type Model struct {
 	ReviewModeStatus      reviewtransaction.RDDModeStatus
 	ReviewModeErr         error
 
-	// InstallReviewMode* carries the installer-only choice. It never reuses the
-	// standalone settings screen because that screen intentionally mutates
-	// immediately, while this choice is saved only after installation succeeds.
-	InstallReviewModeStatus     reviewtransaction.RDDModeStatus
-	InstallReviewModeLoadErr    error
-	InstallReviewModeLoading    bool
-	InstallReviewModeChoiceSet  bool
-	InstallReviewModeEnabled    bool
+	// InstallReviewMode* tracks the installer's global RDD enable, which is
+	// saved only after the installation pipeline succeeds.
 	InstallReviewModePersisting bool
 	InstallReviewModePersistErr error
 }
@@ -685,20 +670,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ReviewModeStatus = msg.Status
 		m.setScreen(ScreenWelcome)
 		return m, nil
-	case InstallReviewModeLoadedMsg:
-		if m.Screen != ScreenInstallReviewMode {
-			return m, nil
-		}
-		m.InstallReviewModeLoading = false
-		m.InstallReviewModeStatus = msg.Status
-		m.InstallReviewModeLoadErr = msg.Err
-		if msg.Err == nil {
-			m.Cursor = 0 // Unset defaults to ON; preserve an explicit global OFF choice.
-			if msg.Status.Global == reviewtransaction.RDDModeOff {
-				m.Cursor = 1
-			}
-		}
-		return m, nil
 	case InstallReviewModePersistedMsg:
 		if m.Screen != ScreenInstalling {
 			return m, nil
@@ -708,7 +679,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Err != nil {
 			m.Progress.AppendLog("FAILED: save global RDD mode — %s", msg.Err)
 			m.Execution.ManualActions = append(m.Execution.ManualActions,
-				"RDD mode was not saved. Retry with `gentle-ai review mode enable --scope global` or `gentle-ai review mode disable --scope global`.")
+				"RDD mode was not saved. Retry with `gentle-ai review mode enable --scope global`.")
 		}
 		return m, nil
 	case ReviewStoreResetDoneMsg:
@@ -922,13 +893,10 @@ func (m Model) handlePipelineDone(msg PipelineDoneMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.Progress.AppendLog("pipeline completed successfully")
-	if m.InstallReviewModeChoiceSet {
-		m.InstallReviewModePersisting = true
-		m.Progress.AppendLog("saving selected global RDD mode")
-		return m, m.persistInstallReviewMode()
-	}
-
-	return m, nil
+	m.InstallReviewModePersisting = true
+	m.InstallReviewModePersistErr = nil
+	m.Progress.AppendLog("enabling global RDD mode")
+	return m, m.persistInstallReviewMode()
 }
 
 func (m Model) handleBackupRestore(msg BackupRestoreMsg) (tea.Model, tea.Cmd) {
@@ -990,10 +958,8 @@ func (m Model) View() string {
 		return screens.RenderClaudeModelPicker(m.ClaudeModelPicker, m.Cursor, m.Height)
 	case ScreenDependencyTree:
 		return screens.RenderDependencyTree(m.DependencyPlan, m.Selection, m.Cursor)
-	case ScreenInstallReviewMode:
-		return screens.RenderInstallReviewMode(m.InstallReviewModeStatus, m.InstallReviewModeLoadErr, m.Cursor)
 	case ScreenReview:
-		out := screens.RenderReview(m.Review, m.Cursor, m.installReviewModeSummary())
+		out := screens.RenderReview(m.Review, m.Cursor, "RDD ON (global setting after successful installation)")
 		if m.Err != nil {
 			out += "\n\nError: " + m.Err.Error()
 		}
@@ -1465,35 +1431,19 @@ func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
 	case ScreenDependencyTree:
 		if m.Cursor == 0 {
 			m.Review = planner.BuildReviewPayload(m.Selection, m.DependencyPlan)
-			return m.startInstallReviewModeLoad()
+			m.setScreen(ScreenReview)
+			return m, nil
 		}
 		// Back mirrors goBack (Esc). INV-2: Enter-on-Back and Esc must match.
 		if prev, ok := m.pickerPreviousScreen(); ok {
 			m.applyPickerEntry(prev)
 		}
-	case ScreenInstallReviewMode:
-		options := screens.InstallReviewModeOptions(m.InstallReviewModeLoadErr)
-		if m.Cursor >= len(options) || m.Cursor == len(options)-1 {
-			m.setScreen(ScreenDependencyTree)
-			return m, nil
-		}
-		if m.InstallReviewModeLoading || m.InstallReviewModeLoadErr != nil {
-			return m, nil
-		}
-		m.InstallReviewModeChoiceSet = true
-		m.InstallReviewModeEnabled = m.Cursor == 0
-		m.InstallReviewModePersistErr = nil
-		m.setScreen(ScreenReview)
-		return m, nil
 	case ScreenReview:
 		if m.Cursor == 0 {
 			m.Err = nil
 			return m.startInstalling()
 		}
-		m.setScreen(ScreenInstallReviewMode)
-		if m.InstallReviewModeChoiceSet && !m.InstallReviewModeEnabled {
-			m.Cursor = 1
-		}
+		m.setScreen(ScreenDependencyTree)
 	case ScreenInstalling:
 		if m.Progress.Done() && !m.pipelineRunning && !m.InstallReviewModePersisting {
 			m.setScreen(ScreenComplete)
@@ -1795,36 +1745,9 @@ func (m Model) startSync(overrides *model.SyncOverrides) tea.Cmd {
 	}
 }
 
-// startReviewStoreResetSurvey moves to the confirmation screen and loads the
-// read-only survey behind a spinner. The screen is entered first on purpose: a
-// survey that fails has to be reportable, and a menu entry that silently does
-// nothing is worse than one that explains itself.
-func (m Model) startInstallReviewModeLoad() (tea.Model, tea.Cmd) {
-	m.InstallReviewModeStatus = reviewtransaction.RDDModeStatus{}
-	m.InstallReviewModeLoadErr = nil
-	m.InstallReviewModeLoading = true
-	m.InstallReviewModeChoiceSet = false
-	m.InstallReviewModePersistErr = nil
-	m.setScreen(ScreenInstallReviewMode)
-	cwd := m.ReviewModeCwdFn
-	load := m.ReviewModeStatusFn
-	return m, func() tea.Msg {
-		repo, err := cwd()
-		if err != nil {
-			return InstallReviewModeLoadedMsg{Err: err}
-		}
-		if load == nil {
-			return InstallReviewModeLoadedMsg{Err: errors.New("review mode status is not available in this build")}
-		}
-		status, err := load(context.Background(), repo)
-		return InstallReviewModeLoadedMsg{Status: status, Err: err}
-	}
-}
-
 func (m Model) persistInstallReviewMode() tea.Cmd {
 	cwd := m.ReviewModeCwdFn
 	update := m.ReviewModeSetGlobalFn
-	enabled := m.InstallReviewModeEnabled
 	return func() tea.Msg {
 		repo, err := cwd()
 		if err != nil {
@@ -1833,19 +1756,9 @@ func (m Model) persistInstallReviewMode() tea.Cmd {
 		if update == nil {
 			return InstallReviewModePersistedMsg{Err: errors.New("review mode update is not available in this build")}
 		}
-		status, err := update(context.Background(), repo, enabled)
+		status, err := update(context.Background(), repo, true)
 		return InstallReviewModePersistedMsg{Status: status, Err: err}
 	}
-}
-
-func (m Model) installReviewModeSummary() string {
-	if !m.InstallReviewModeChoiceSet {
-		return ""
-	}
-	if m.InstallReviewModeEnabled {
-		return "RDD ON (global setting after successful installation)"
-	}
-	return "RDD OFF (global setting after successful installation)"
 }
 
 func (m Model) startReviewModeLoad() (tea.Model, tea.Cmd) {
@@ -1884,6 +1797,10 @@ func (m Model) startReviewModeUpdate(enabled bool) tea.Cmd {
 	}
 }
 
+// startReviewStoreResetSurvey moves to the confirmation screen and loads the
+// read-only survey behind a spinner. The screen is entered first on purpose: a
+// survey that fails has to be reportable, and a menu entry that silently does
+// nothing is worse than one that explains itself.
 func (m Model) startReviewStoreResetSurvey() (tea.Model, tea.Cmd) {
 	m = m.withResetReviewStoreResetState()
 	m.OperationRunning = true
@@ -2158,13 +2075,8 @@ func (m Model) goBack(cmd *tea.Cmd) Model {
 		}
 	}
 
-	// The final confirmation always returns to the installer RDD choice so the
-	// user can revise it without walking back through the configuration flow.
 	if m.Screen == ScreenReview {
-		m.setScreen(ScreenInstallReviewMode)
-		if m.InstallReviewModeChoiceSet && !m.InstallReviewModeEnabled {
-			m.Cursor = 1
-		}
+		m.setScreen(ScreenDependencyTree)
 		return m
 	}
 
@@ -2297,8 +2209,6 @@ func (m Model) optionCount() int {
 		return screens.ClaudeModelPickerOptionCount(m.ClaudeModelPicker)
 	case ScreenDependencyTree:
 		return len(screens.DependencyTreeOptions())
-	case ScreenInstallReviewMode:
-		return len(screens.InstallReviewModeOptions(m.InstallReviewModeLoadErr))
 	case ScreenReview:
 		return len(screens.ReviewOptions())
 	case ScreenInstalling:

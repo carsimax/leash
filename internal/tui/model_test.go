@@ -54,36 +54,11 @@ func TestNavigationWelcomeToDetection(t *testing.T) {
 		t.Fatalf("screen = %v, want %v", state.Screen, ScreenDetection)
 	}
 }
-func TestInstallReviewModeSelectionPreservesExplicitOff(t *testing.T) {
-	for _, tt := range []struct {
-		name   string
-		global reviewtransaction.RDDMode
-		cursor int
-	}{
-		{"unset", reviewtransaction.RDDModeUnset, 0},
-		{"on", reviewtransaction.RDDModeOn, 0},
-		{"off", reviewtransaction.RDDModeOff, 1},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			m := NewModel(system.DetectionResult{}, "dev")
-			m.Screen = ScreenInstallReviewMode
-			updated, cmd := m.Update(InstallReviewModeLoadedMsg{Status: reviewtransaction.RDDModeStatus{Global: tt.global}})
-			state := updated.(Model)
-			if state.Cursor != tt.cursor || state.InstallReviewModeChoiceSet || cmd != nil {
-				t.Fatalf("loading must select %d without choosing or persisting: cursor=%d choice=%t command=%t", tt.cursor, state.Cursor, state.InstallReviewModeChoiceSet, cmd != nil)
-			}
-		})
-	}
-}
-
-func TestInstallReviewModeChoicePrecedesReviewAndPersistsOnlyAfterSuccess(t *testing.T) {
+func TestInstallPersistsGlobalRDDOnExactlyOnceAfterSuccess(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenDependencyTree
 	m.Cursor = 0
 	m.ReviewModeCwdFn = func() (string, error) { return "/repo", nil }
-	m.ReviewModeStatusFn = func(context.Context, string) (reviewtransaction.RDDModeStatus, error) {
-		return reviewtransaction.RDDModeStatus{Schema: reviewtransaction.RDDModeStatusSchema, Global: reviewtransaction.RDDModeUnset}, nil
-	}
 	setCalls := 0
 	m.ReviewModeSetGlobalFn = func(_ context.Context, repo string, enabled bool) (reviewtransaction.RDDModeStatus, error) {
 		setCalls++
@@ -93,40 +68,16 @@ func TestInstallReviewModeChoicePrecedesReviewAndPersistsOnlyAfterSuccess(t *tes
 		return reviewtransaction.RDDModeStatus{Schema: reviewtransaction.RDDModeStatusSchema, Global: reviewtransaction.RDDModeOn}, nil
 	}
 
-	updated, load := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	state := updated.(Model)
-	if state.Screen != ScreenInstallReviewMode || load == nil {
-		t.Fatalf("after dependency confirmation = screen %v, command %v; want install review mode with loader", state.Screen, load != nil)
-	}
-	updated, _ = state.Update(load())
-	state = updated.(Model)
-	if state.Cursor != 0 {
-		t.Fatalf("fresh global RDD cursor = %d, want RDD ON at 0", state.Cursor)
-	}
-	// Confirm the default selection explicitly before installation.
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state = updated.(Model)
-	if state.Screen != ScreenReview || !state.InstallReviewModeChoiceSet || !state.InstallReviewModeEnabled {
-		t.Fatalf("after RDD ON = screen %v, choice set/enabled %t/%t; want review/true/true", state.Screen, state.InstallReviewModeChoiceSet, state.InstallReviewModeEnabled)
+	if state.Screen != ScreenReview || cmd != nil {
+		t.Fatalf("after dependency confirmation = screen %v, command %t; want review and no command", state.Screen, cmd != nil)
 	}
 	if !strings.Contains(state.View(), "RDD ON") {
-		t.Fatalf("review summary does not show selected RDD ON:\n%s", state.View())
+		t.Fatalf("review summary does not show RDD ON:\n%s", state.View())
 	}
 	if setCalls != 0 {
 		t.Fatalf("global mode changed before installation succeeded: %d calls", setCalls)
-	}
-
-	state.Cursor = 1 // Back
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state = updated.(Model)
-	if state.Screen != ScreenInstallReviewMode {
-		t.Fatalf("review Back screen = %v, want ScreenInstallReviewMode", state.Screen)
-	}
-	state.Cursor = 0 // Keep the selected RDD ON choice after revisiting the screen.
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state = updated.(Model)
-	if state.Screen != ScreenReview || !state.InstallReviewModeEnabled {
-		t.Fatalf("revised confirmation = screen %v, enabled %t; want review/true", state.Screen, state.InstallReviewModeEnabled)
 	}
 
 	state.Screen = ScreenInstalling
@@ -159,34 +110,10 @@ func TestInstallReviewModePersistenceFailureReportsActionableRecovery(t *testing
 	}
 }
 
-func TestInstallReviewModeReadFailureDoesNotChooseOff(t *testing.T) {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen = ScreenDependencyTree
-	m.Cursor = 0
-	m.ReviewModeCwdFn = func() (string, error) { return "/repo", nil }
-	m.ReviewModeStatusFn = func(context.Context, string) (reviewtransaction.RDDModeStatus, error) {
-		return reviewtransaction.RDDModeStatus{}, errors.New("cannot read mode")
-	}
-
-	updated, load := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state := updated.(Model)
-	updated, _ = state.Update(load())
-	state = updated.(Model)
-	if state.InstallReviewModeChoiceSet || state.InstallReviewModeEnabled {
-		t.Fatalf("unreadable status chose a mode: set/enabled = %t/%t", state.InstallReviewModeChoiceSet, state.InstallReviewModeEnabled)
-	}
-	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if got := updated.(Model).Screen; got != ScreenDependencyTree {
-		t.Fatalf("status-error Enter screen = %v, want ScreenDependencyTree", got)
-	}
-}
-
 func TestInstallReviewModeDoesNotPersistAfterFailedInstallation(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
 	m.Screen = ScreenInstalling
 	m.pipelineRunning = true
-	m.InstallReviewModeChoiceSet = true
-	m.InstallReviewModeEnabled = false
 	m.ReviewModeSetGlobalFn = func(context.Context, string, bool) (reviewtransaction.RDDModeStatus, error) {
 		t.Fatal("failed installation must not persist RDD mode")
 		return reviewtransaction.RDDModeStatus{}, nil
@@ -462,6 +389,8 @@ func TestEnterAtFullProgressWaitsForPipelineDone(t *testing.T) {
 	if state.Screen != ScreenInstalling {
 		t.Fatalf("screen after PipelineDoneMsg = %v, want ScreenInstalling until Enter", state.Screen)
 	}
+	// A successful pipeline queues the global RDD enable; simulate its result.
+	state = updateModel(state, InstallReviewModePersistedMsg{})
 
 	state = updateModel(state, tea.KeyMsg{Type: tea.KeyEnter})
 	if state.Screen != ScreenComplete {
@@ -3420,7 +3349,7 @@ func TestPickerFlowSlice(t *testing.T) {
 
 func TestGoBackSkipsRetiredModelPicker(t *testing.T) {
 	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen, m.Selection.SDDMode = ScreenInstallReviewMode, model.SDDModeMulti
+	m.Screen, m.Selection.SDDMode = ScreenReview, model.SDDModeMulti
 	m.Selection.Agents = []model.AgentID{model.AgentClaudeCode}
 	m.Selection.Components = []model.ComponentID{model.ComponentEngram, model.ComponentSDD}
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
@@ -3567,25 +3496,14 @@ func TestFixedTUIInstallCarriesCodegraphToExecution(t *testing.T) {
 	}
 
 	state.ReviewModeCwdFn = func() (string, error) { return "/isolated-repo", nil }
-	state.ReviewModeStatusFn = func(context.Context, string) (reviewtransaction.RDDModeStatus, error) {
-		return reviewtransaction.RDDModeStatus{Schema: reviewtransaction.RDDModeStatusSchema, Global: reviewtransaction.RDDModeUnset}, nil
-	}
 	state.ReviewModeSetGlobalFn = func(context.Context, string, bool) (reviewtransaction.RDDModeStatus, error) {
-		return reviewtransaction.RDDModeStatus{Schema: reviewtransaction.RDDModeStatusSchema, Global: reviewtransaction.RDDModeOff}, nil
+		return reviewtransaction.RDDModeStatus{Schema: reviewtransaction.RDDModeStatusSchema, Global: reviewtransaction.RDDModeOn}, nil
 	}
 	state.Cursor = 0
-	updated, load := state.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	state = updated.(Model)
-	if state.Screen != ScreenInstallReviewMode || load == nil {
-		t.Fatalf("after dependency tree screen = %v, want loaded ScreenInstallReviewMode", state.Screen)
-	}
-	updated, _ = state.Update(load())
-	state = updated.(Model)
-	state.Cursor = 1 // RDD OFF
 	updated, _ = state.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	state = updated.(Model)
 	if state.Screen != ScreenReview {
-		t.Fatalf("after RDD choice screen = %v, want %v", state.Screen, ScreenReview)
+		t.Fatalf("after dependency tree screen = %v, want %v", state.Screen, ScreenReview)
 	}
 
 	var gotSelection model.Selection
