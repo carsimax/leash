@@ -29,7 +29,6 @@ internal/
     reviewassets/          Runtime review contract rendering for each agent
     communitytool/         Community tool install/guidance/config orchestration
     uninstall/             Managed uninstall cleanup service
-    legacyassets/          Retired managed paths for snapshots and rollback
     mutationjournal/       Before-images of mutated files for atomic rollback
     filemerge/             Marker-based file merging (inject without clobbering)
   skillregistry/           .atl skill registry refresh/list support

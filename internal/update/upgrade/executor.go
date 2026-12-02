@@ -26,7 +26,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/legacyassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
@@ -207,22 +206,14 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 		add(filepath.Join(adapter.OutputStyleDir(homeDir), "gentleman.md"))
 	}
 
-	if adapter.SupportsSlashCommands() {
-		add(presentPaths(legacyassets.SlashCommandPaths(adapter.Agent(), adapter.CommandsDir(homeDir)))...)
-	}
-
 	if adapter.SupportsSubAgents() {
 		for _, name := range embeddedFileNames(adapter.EmbeddedSubAgentsDir(), diagnostics) {
 			add(filepath.Join(adapter.SubAgentsDir(homeDir), name))
 		}
-		// The upgraded binary's sync retires native SDD agents (#5157).
-		add(presentPaths(legacyassets.RetiredSDDAgentPaths(adapter.Agent(), adapter.SubAgentsDir(homeDir)))...)
 	}
 
 	if adapter.SupportsSkills() {
 		add(managedSkillBackupPaths(homeDir, adapter, diagnostics)...)
-		// The upgraded binary's sync retires SDD skills (#5157).
-		add(legacyassets.PresentRetiredSDDAssetPaths(adapter.Agent(), legacyassets.SDDAssetDirs{Skills: adapter.SkillsDir(homeDir)})...)
 	}
 
 	switch adapter.Agent() {
@@ -247,19 +238,6 @@ func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics
 	}
 
 	return paths
-}
-
-// presentPaths keeps the retired inventory paths that exist. Sync only
-// removes what exists, and a restore deletes every path the snapshot recorded
-// as absent, which would remove a file the user later created there.
-func presentPaths(paths []string) []string {
-	var present []string
-	for _, path := range paths {
-		if _, err := os.Lstat(path); err == nil {
-			present = append(present, path)
-		}
-	}
-	return present
 }
 
 func managedGlobalBackupPaths(homeDir string) []string {

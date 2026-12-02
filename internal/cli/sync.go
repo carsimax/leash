@@ -461,8 +461,6 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 			apply = append(apply, nativeReviewAgentStep{id: "sync:agent:native-review:" + string(agent), agent: agent, homeDir: r.homeDir, workspaceDir: r.workspaceDir, scope: r.scope, selection: r.selection, changedFiles: &r.changedFiles, state: r.state})
 		}
 	}
-	apply = append(apply, retiredSDDAssetStepList(retiredSDDAssetSteps("sync:agent:retire-sdd-assets:", r.homeDir, r.workspaceDir, r.scope, r.agentIDs, &r.changedFiles, r.state))...)
-	apply = append(apply, retiredSDDAgentSteps("sync:agent:retire-sdd:", r.homeDir, r.scope, r.agentIDs, &r.changedFiles, r.state)...)
 
 	// Routing guidance is refreshed per agent and outside the component loop, for
 	// the same reason install schedules it there: a persisted selection without
@@ -569,12 +567,6 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 		}
 	}
 	for _, path := range routingGuidancePaths(homeDir, workspaceDir, scope, adapters) {
-		paths[path] = struct{}{}
-	}
-	for _, path := range retiredSDDAssetBackupPaths(homeDir, workspaceDir, scope, selection.Agents) {
-		paths[path] = struct{}{}
-	}
-	for _, path := range retiredSDDAgentBackupPaths(homeDir, scope, adapters) {
 		paths[path] = struct{}{}
 	}
 	for _, adapter := range adapters {
@@ -711,15 +703,6 @@ func workspaceAdapterManagedGlobally(component model.ComponentID, agent model.Ag
 		return true
 	}
 	return false
-}
-
-// workspaceRoutingGuidanceGlobalOnly reports whether an agent's routing
-// guidance step mutates home-level state regardless of scope: home-targeted hook
-// installation (Claude Code review hooks). The step couples those global writes with prompt guidance and
-// lives outside this file's scope, so a workspace sync skips the whole step
-// instead of leaking (issue #1074).
-func workspaceRoutingGuidanceGlobalOnly(agent model.AgentID) bool {
-	return agent == model.AgentClaudeCode
 }
 
 // workspaceScopedAdapters drops the adapters whose sync writes for the
@@ -1455,7 +1438,6 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 		return result, fmt.Errorf("execute sync pipeline: %w", result.Execution.Err)
 	}
 	result.ManualActions = append(result.ManualActions, rt.state.nativeReviewActions...)
-	result.ManualActions = append(result.ManualActions, rt.state.retiredSDDActions...)
 	result.ManualActions = append(result.ManualActions, rt.skippedActions...)
 	result.SkippedAgents = append(result.SkippedAgents, rt.skippedParts...)
 
@@ -1832,22 +1814,6 @@ func runPostSyncVerificationWithState(homeDir, workspaceDir string, scope Instal
 				continue
 			}
 			currentPath := path
-			if isRetiredManagedPath(currentPath) {
-				checks = append(checks, verify.Check{
-					ID:          "verify:sync:file:" + currentPath,
-					Description: "retired managed file removed",
-					Run: func(context.Context) error {
-						if _, err := os.Stat(currentPath); err != nil {
-							if os.IsNotExist(err) {
-								return nil
-							}
-							return err
-						}
-						return fmt.Errorf("retired managed file still exists; rerun `gentle-ai sync` to finish retiring it")
-					},
-				})
-				continue
-			}
 			checks = append(checks, verify.Check{
 				ID:          "verify:sync:file:" + currentPath,
 				Description: "synced file exists",

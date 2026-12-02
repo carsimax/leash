@@ -2,9 +2,6 @@ package agentguidance
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -188,94 +185,6 @@ func TestInjectRoutingOrchestratorIsIdempotentForEveryRuntime(t *testing.T) {
 				t.Fatalf("second injection rewrote the prompt:\n%s", got)
 			}
 		})
-	}
-}
-
-// A v3.7.0 prompt carried the orchestrator under the SDD-owned marker. The
-// upgrade must convert that block in place — never keep it beside a new one —
-// and leave every byte the user wrote outside managed markers untouched.
-func TestInjectRoutingReplacesLegacySDDOrchestratorBlockInPlace(t *testing.T) {
-	t.Parallel()
-
-	for _, agent := range markdownSectionAgents(t) {
-		t.Run(string(agent), func(t *testing.T) {
-			t.Parallel()
-
-			targetDir := t.TempDir()
-			adapter, err := agents.NewAdapter(agent)
-			if err != nil {
-				t.Fatal(err)
-			}
-			promptPath := adapter.SystemPromptFile(targetDir)
-			legacy := "USER PREAMBLE\n\n" +
-				legacyOrchestratorOpenMarker + "\n# SDD Workflow\nArtifact Store Mode\n<!-- /gentle-ai:sdd-orchestrator -->\n\n" +
-				"USER MIDDLE\n\n" +
-				routingOpenMarkerForTest + "\nstale routing\n<!-- /gentle-ai:" + RoutingSectionID + " -->\n\n" +
-				"USER EPILOGUE\n"
-			if err := os.MkdirAll(filepath.Dir(promptPath), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(promptPath, []byte(legacy), 0o600); err != nil {
-				t.Fatal(err)
-			}
-
-			if _, err := InjectRoutingWithOptions(targetDir, agent, RoutingOptions{}); err != nil {
-				t.Fatal(err)
-			}
-			got := readFile(t, promptPath)
-
-			if strings.Contains(got, legacyOrchestratorOpenMarker) || strings.Contains(got, "SDD Workflow") {
-				t.Fatalf("legacy SDD orchestrator block survived the upgrade:\n%s", got)
-			}
-			if count := strings.Count(got, orchestratorOpenMarker); count != 1 {
-				t.Fatalf("orchestrator block count = %d, want 1", count)
-			}
-			preamble := strings.Index(got, "USER PREAMBLE")
-			orchestrator := strings.Index(got, orchestratorOpenMarker)
-			middle := strings.Index(got, "USER MIDDLE")
-			routing := strings.Index(got, routingOpenMarkerForTest)
-			epilogue := strings.Index(got, "USER EPILOGUE")
-			if preamble != 0 || !(preamble < orchestrator && orchestrator < middle && middle < routing && routing < epilogue) {
-				t.Fatalf("upgrade did not keep the v3.7.0 layout and user text in place:\n%s", got)
-			}
-			if info, err := os.Stat(promptPath); err != nil {
-				t.Fatal(err)
-			} else if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
-				t.Fatalf("prompt mode = %v, want preserved 0600", info.Mode().Perm())
-			}
-		})
-	}
-}
-
-// A prompt that already carries the current block and a stale legacy copy (for
-// example, restored from an old backup) converges on exactly one block.
-func TestInjectRoutingDropsLegacyOrchestratorBesideCurrentBlock(t *testing.T) {
-	t.Parallel()
-
-	targetDir := t.TempDir()
-	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
-	if err != nil {
-		t.Fatal(err)
-	}
-	promptPath := adapter.SystemPromptFile(targetDir)
-	existing := "USER\n\n" + orchestratorOpenMarker + "\nold current\n" + orchestratorCloseMarker + "\n\n" +
-		legacyOrchestratorOpenMarker + "\nlegacy\n<!-- /gentle-ai:sdd-orchestrator -->\n"
-	if err := os.MkdirAll(filepath.Dir(promptPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(promptPath, []byte(existing), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := InjectRoutingWithOptions(targetDir, model.AgentClaudeCode, RoutingOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	got := readFile(t, promptPath)
-	if strings.Contains(got, legacyOrchestratorOpenMarker) || strings.Contains(got, "old current") {
-		t.Fatalf("stale orchestrator copies survived:\n%s", got)
-	}
-	if count := strings.Count(got, orchestratorOpenMarker); count != 1 || !strings.HasPrefix(got, "USER\n") {
-		t.Fatalf("want one orchestrator block after user text, got %d:\n%s", count, got)
 	}
 }
 
