@@ -7,7 +7,7 @@ import (
 
 const fullDelegationReason = "Full delegation mode is on: the coordinator does not edit repository files. " +
 	"Launch an lsh-work writer (Agent tool, subagent_type: lsh-work) with an `## Allowed edit surfaces` section naming this path. " +
-	"`lsh orchestrator mode organic` turns this mode off."
+	"Only the user can change the orchestrator mode."
 
 // editedPath returns the file an edit tool targets, or "" for any other tool.
 func editedPath(in Input) string {

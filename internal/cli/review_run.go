@@ -66,7 +66,28 @@ type ReviewRunResult struct {
 	LineageID      string          `json:"lineage_id,omitempty"`
 	TargetIdentity string          `json:"target_identity,omitempty"`
 	Result         json.RawMessage `json:"result,omitempty"`
-	Steps          []reviewRunStep `json:"steps"`
+	// Failures names why each failed capture failed (for example a reviewer
+	// transport that is not installed), so the caller can act on the cause.
+	Failures []reviewRunFailure `json:"failures,omitempty"`
+	Steps    []reviewRunStep    `json:"steps"`
+}
+
+type reviewRunFailure struct {
+	Operation string `json:"operation"`
+	Cause     string `json:"cause"`
+}
+
+const reviewRunCauseLimit = 500
+
+func reviewRunCause(output []byte, err error) string {
+	cause := strings.TrimSpace(string(output))
+	if err != nil {
+		cause = err.Error()
+	}
+	if len(cause) > reviewRunCauseLimit {
+		cause = cause[:reviewRunCauseLimit] + "..."
+	}
+	return cause
 }
 
 type reviewRunEnvelope struct {
@@ -113,12 +134,13 @@ type reviewRunner struct {
 	target    string
 	started   bool
 	steps     []reviewRunStep
+	failures  []reviewRunFailure
 	attempts  map[string]int // capture slot key -> 1 after a failure, 2 once exhausted
 	statusCmd []string
 }
 
 func (run *reviewRunner) finish(outcome string, raw []byte, mutate func(*ReviewRunResult)) *ReviewRunResult {
-	result := &ReviewRunResult{Schema: ReviewRunSchema, Outcome: outcome, LineageID: run.lineage, TargetIdentity: run.target, Steps: run.steps}
+	result := &ReviewRunResult{Schema: ReviewRunSchema, Outcome: outcome, LineageID: run.lineage, TargetIdentity: run.target, Failures: run.failures, Steps: run.steps}
 	if trimmed := bytes.TrimSpace(raw); len(trimmed) > 0 {
 		if json.Valid(trimmed) {
 			result.Result = json.RawMessage(trimmed)
@@ -256,7 +278,11 @@ func (run *reviewRunner) drive(lenses, lensesReason, escalateItem, escalateReaso
 			return run.blocked(details, err)
 		}
 		if envelope.Schema == ReviewIntegrationConsentSchemaV3 || envelope.Action == reviewConsentActionRequired {
-			return run.finish(reviewRunConsentRequired, details, nil)
+			// Consent persists nothing, so no lineage exists yet: the START invocation the human runs prints it.
+			run.target = envelope.TargetIdentity
+			return run.finish(reviewRunConsentRequired, details, func(result *ReviewRunResult) {
+				result.Message = "nothing was persisted and no lineage exists yet: run the human's chosen invocation, then resume with `lsh review run --lineage <lineage_id from its output>`"
+			})
 		}
 		if offered := envelope.lineage(); offered != "" {
 			if run.lineage != "" && run.lineage != offered {
@@ -292,8 +318,8 @@ func (run *reviewRunner) drive(lenses, lensesReason, escalateItem, escalateReaso
 			switch operation {
 			case "review.start":
 				if run.started || run.lineage != "" {
-					// refusal:by-design operator-knowledge: internal provider-contract invariant; the provider output is shown in the blocked result and no command can repair it
-					return run.blocked(details, errors.New("provider offered a second start"))
+					// A fresh START after --lineage means that lineage is consumed or released: the human decides.
+					return run.finish(reviewRunHandoff, details, nil)
 				}
 				run.started = true
 			case "review.status":
@@ -367,6 +393,9 @@ func (run *reviewRunner) drive(lenses, lensesReason, escalateItem, escalateReaso
 			for index, entry := range slots {
 				failed := errs[index] != nil || reviewRunIsFailure(outputs[index])
 				run.steps = append(run.steps, reviewRunStep{Operation: entry.args[0], ElapsedMS: stepEnd[index].Sub(stepStart[index]).Milliseconds(), Failed: failed})
+				if failed {
+					run.failures = append(run.failures, reviewRunFailure{Operation: entry.args[0], Cause: reviewRunCause(outputs[index], errs[index])})
+				}
 				if failed && run.attempts[entry.key] == 0 {
 					run.attempts[entry.key] = 1
 				} else {

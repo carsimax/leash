@@ -419,3 +419,112 @@ func TestReviewDispatchRoutesRun(t *testing.T) {
 		t.Fatalf("usage does not list run: %v %q", err, help.String())
 	}
 }
+
+func collectFlow(captureReply func(args []string) ([]byte, error), statusAfter func(statuses int) []byte, slots ...map[string]any) *fakeReviewProvider {
+	statuses := 0
+	return &fakeReviewProvider{reply: func(_ int, args []string) ([]byte, error) {
+		switch args[0] {
+		case "assess":
+			return dueAssessment(), nil
+		case "capture-result":
+			return captureReply(args)
+		case "acknowledge-approved":
+			return runJSON(t0, map[string]any{"schema": reviewAcknowledgedSchema, "lineage_id": "L1", "target_identity": "target-1", "authority": "pending"}), nil
+		}
+		statuses++
+		if statuses == 1 {
+			return statusEnvelope("L1", collectTransition(slots...)), nil
+		}
+		return statusAfter(statuses), nil
+	}}
+}
+
+func TestReviewRunCapturesOverlapInTime(t *testing.T) {
+	var barrier sync.WaitGroup
+	barrier.Add(2)
+	fake := collectFlow(func([]string) ([]byte, error) {
+		barrier.Done()
+		done := make(chan struct{})
+		go func() { barrier.Wait(); close(done) }()
+		select {
+		case <-done:
+			return []byte(`{"schema":"ok"}`), nil
+		case <-time.After(3 * time.Second):
+			return nil, errors.New("captures ran one after another")
+		}
+	}, func(int) []byte { return statusEnvelope("L1", map[string]any{"kind": "stop", "reason_code": "done"}) },
+		captureInput("review.capture-result", "--lens=risk"), captureInput("review.capture-result", "--lens=reliability"))
+	fake.install(t)
+	result, _, err := runReview(t)
+	if err != nil || result.Outcome != "stopped" || len(result.Failures) != 0 {
+		t.Fatalf("result = %+v err = %v", result, err)
+	}
+}
+
+func TestReviewRunUsesCaptureStatusContinuationVerbatim(t *testing.T) {
+	continued := []byte(`{"schema":"ok","status_continuation":{"operation":"review.status","arguments":[{"name":"a","value":"","token":"--cwd=/repo"},{"name":"b","value":"","token":"--continued=yes"}]}}`)
+	fake := collectFlow(func([]string) ([]byte, error) { return continued, nil },
+		func(int) []byte { return statusEnvelope("L1", map[string]any{"kind": "stop", "reason_code": "done"}) },
+		captureInput("review.capture-result", "--lens=risk"))
+	fake.install(t)
+	if result, _, err := runReview(t); err != nil || result.Outcome != "stopped" {
+		t.Fatalf("result = %+v err = %v", result, err)
+	}
+	if got := strings.Join(fake.calls[len(fake.calls)-1], " "); got != "status --cwd=/repo --continued=yes" {
+		t.Fatalf("status after capture = %q", got)
+	}
+}
+
+func TestReviewRunUnburnedAcknowledgementIsBlocked(t *testing.T) {
+	fake := collectFlow(func([]string) ([]byte, error) { return []byte(`{"schema":"ok"}`), nil },
+		func(int) []byte {
+			return statusEnvelope("L1", executeTransition("review.acknowledge-approved", "--lineage=L1", "--token=t"))
+		}, captureInput("review.capture-result", "--lens=risk"))
+	fake.install(t)
+	if result, _, err := runReview(t); err != nil || result.Outcome != "blocked" {
+		t.Fatalf("result = %+v err = %v", result, err)
+	}
+}
+
+func TestReviewRunFreshStartAfterLineageIsHandoff(t *testing.T) {
+	offer := statusEnvelope("", executeTransition("review.start", "--cwd=/repo", "--consent=relay"))
+	fake := &fakeReviewProvider{reply: func(int, []string) ([]byte, error) { return offer, nil }}
+	fake.install(t)
+	result, _, err := runReview(t, "--cwd=/repo", "--lineage=L1")
+	if err != nil || result.Outcome != "handoff" || !sameJSON(t, result.Result, offer) {
+		t.Fatalf("result = %+v err = %v", result, err)
+	}
+	if got := strings.Join(fake.verbs(), ","); got != "status" {
+		t.Fatalf("calls = %s", got)
+	}
+}
+
+func TestReviewRunConsentRequiredCarriesTargetAndResumeHint(t *testing.T) {
+	consent := runJSON(t, map[string]any{"schema": ReviewIntegrationConsentSchemaV3, "action": reviewConsentActionRequired, "target_identity": "target-9"})
+	fake := &fakeReviewProvider{reply: func(_ int, args []string) ([]byte, error) {
+		switch args[0] {
+		case "assess":
+			return dueAssessment(), nil
+		case "start":
+			return consent, nil
+		}
+		return statusEnvelope("", executeTransition("review.start", "--consent=relay")), nil
+	}}
+	fake.install(t)
+	result, _, err := runReview(t)
+	if err != nil || result.Outcome != "consent-required" || result.TargetIdentity != "target-9" || !strings.Contains(result.Message, "--lineage") {
+		t.Fatalf("result = %+v err = %v", result, err)
+	}
+}
+
+func TestReviewRunRepeatedCaptureCarriesFailureCause(t *testing.T) {
+	slot := captureInput("review.capture-result", "--lens=risk")
+	cause := `claude reviewer transport unavailable: exec: "claude": executable file not found in $PATH`
+	fake := collectFlow(func([]string) ([]byte, error) { return nil, errors.New(cause) },
+		func(int) []byte { return statusEnvelope("L1", collectTransition(slot)) }, slot)
+	fake.install(t)
+	result, _, err := runReview(t)
+	if err != nil || result.Outcome != "repeated-capture" || len(result.Failures) != 2 || result.Failures[0].Cause != cause || result.Failures[0].Operation != "capture-result" {
+		t.Fatalf("result = %+v err = %v", result, err)
+	}
+}

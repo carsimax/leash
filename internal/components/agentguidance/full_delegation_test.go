@@ -59,6 +59,12 @@ func TestFullDelegationReplacesTheInlineRules(t *testing.T) {
 	if got := strings.Count(orch, "you never implement"); got != 1 {
 		t.Fatalf("never-implement block count = %d, want 1", got)
 	}
+	if got := strings.Count(orch, "Never change the orchestrator mode yourself (`lsh orchestrator mode`); only the user does."); got != 1 {
+		t.Fatalf("mode rule count = %d, want 1", got)
+	}
+	if strings.Contains(routing, "small path") {
+		t.Fatal("routing still mentions a small path")
+	}
 	if strings.Contains(routing, "you never implement") {
 		t.Fatal("routing repeats the never-implement block")
 	}

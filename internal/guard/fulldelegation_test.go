@@ -19,10 +19,13 @@ func TestFullDelegationEdits(t *testing.T) {
 		fdInput("Write", "file_path", "lsh/tasks/../../x.md"),
 		fdInput("Write", "file_path", "/work/proj/lsh/tasks/sub/x.md"),
 		fdInput("Write", "file_path", "/work/proj/lsh/tasks/x.go"),
+		fdInput("Write", "file_path", "/home/u/.claude/projects/p/x.md"),
+		fdInput("Write", "file_path", "/home/u/.claude/projects/p/notmemory/x.md"),
+		fdInput("Write", "file_path", "/home/u/.claude/projects/p/memory"),
 	}
 	for _, in := range deny {
 		d := Evaluate(in)
-		if d.Action != Deny || !strings.Contains(d.Reason, "lsh-work") || !strings.Contains(d.Reason, "lsh orchestrator mode organic") {
+		if d.Action != Deny || !strings.Contains(d.Reason, "lsh-work") || strings.Contains(d.Reason, "lsh orchestrator mode") || !strings.Contains(d.Reason, "Only the user can change the orchestrator mode") {
 			t.Errorf("%v: got %+v", in.ToolInput, d)
 		}
 	}

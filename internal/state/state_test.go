@@ -1183,3 +1183,11 @@ func TestReadDropsRetiredThemeComponentIDs(t *testing.T) {
 		t.Fatalf("Components = %v, want %v", got.Components, want)
 	}
 }
+
+func TestEffectiveOrchestratorMode(t *testing.T) {
+	for stored, want := range map[string]string{"": "full-delegation", "organic": "organic", "full-delegation": "full-delegation", "bogus": "full-delegation", "Organic": "full-delegation"} {
+		if got := (InstallState{OrchestratorMode: stored}).EffectiveOrchestratorMode(); got != want {
+			t.Errorf("stored %q: got %q, want %q", stored, got, want)
+		}
+	}
+}

@@ -60,3 +60,21 @@ func TestOrchestratorModeTUIBackAndEsc(t *testing.T) {
 		t.Fatalf("esc screen = %v", got)
 	}
 }
+
+func TestOrchestratorModeTUIToggleFromOrganic(t *testing.T) {
+	sets := []string{}
+	m := NewModel(system.DetectionResult{}, "dev")
+	m.OrchestratorModeGetFn = func() (string, error) { return "organic", nil }
+	m.OrchestratorModeSetFn = func(mode string) (bool, error) { sets = append(sets, mode); return true, nil }
+	m.SyncFn = func(*model.SyncOverrides) ([]string, error) { return nil, nil }
+	m.Cursor = welcomeCursor(t, m, "Orchestrator mode")
+	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = settleReviewMode(t, updated.(Model), cmd)
+	updated, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = updated.(Model)
+	updated, _ = m.Update(cmd().(tea.BatchMsg)[0]())
+	m = updated.(Model)
+	if len(sets) != 1 || sets[0] != "full-delegation" || m.Screen != ScreenSync {
+		t.Fatalf("toggle: sets %v screen %v", sets, m.Screen)
+	}
+}

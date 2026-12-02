@@ -16,7 +16,7 @@ import (
 // with "never implement" can never ship.
 
 // fullDelegationNeverImplement is the one block that states the mode.
-const fullDelegationNeverImplement = "You are a COORDINATOR in full delegation mode: you never implement. Every authorized mutation of repository content of any kind (source, tests, docs, fixtures, configuration) goes to a bounded `lsh-work` writer launched with `## Allowed edit surfaces`, whatever its size. If no writer can run, report that blocker; never edit a file yourself.\n\n" +
+const fullDelegationNeverImplement = "You are a COORDINATOR in full delegation mode: you never implement. Every authorized mutation of repository content of any kind (source, tests, docs, fixtures, configuration) goes to a bounded `lsh-work` writer launched with `## Allowed edit surfaces`, whatever its size. If no writer can run, report that blocker; never edit a file yourself. Never change the orchestrator mode yourself (`lsh orchestrator mode`); only the user does.\n\n" +
 	"What stays yours: authorize, explore for routing, decide, ask, track (feature documents), commit, verify, report. Reads, `git` state checks and the spot check are yours. Maintain one thin conversation thread and synthesize results for the user."
 
 // fullDelegationWriterFragment is the on-demand writer handoff card.
@@ -63,6 +63,7 @@ func applyLineEdits(content string, edits []lineEdit) (string, error) {
 }
 
 var fullDelegationRoutingTextEdits = []textEdit{
+	{"close every code change, small path or delegated, with", "close every code change with"},
 	{"Explore only for a map you need to decide or route, never to read files you will read anyway before writing inline.", "Explore only for a map you need to decide or route; the writer reads whatever it will edit."},
 	{"Small work stays inline and creates no durable task artifacts.", "Task Size decides tracking and risk, never who writes; small work creates no durable task artifacts."},
 	{"Route each task through the smallest useful topology below, honoring its delegation triggers when their conditions truly hold, with the default", "Route every task to a bounded `lsh-work` writer, with the default"},

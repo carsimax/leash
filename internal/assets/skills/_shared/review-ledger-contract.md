@@ -10,7 +10,7 @@ Review is an extra outside view for high-risk work, never a per-candidate ritual
 
 ## Preferred driver: `lsh review run`
 
-When you enter this lifecycle, prefer one call: `lsh review run --cwd <repo> [--base-ref <ref> --committed-only] --lenses <r,...> --lenses-reason "<what you touched and how>"`. It assesses, then follows only the provider's `next_transition` (START, STATUS, concurrent `review.capture-result` slots in provider order, exact acknowledgement), executing the returned tokens verbatim, and prints one `lsh.review-run/v1` document: `outcome`, the provider envelope that decided it in `result`, the `lineage_id`, and the steps taken. It never answers consent, never rebuilds a token, never invents a result, and never retries a failed capture.
+When you enter this lifecycle, prefer one call: `lsh review run --cwd <repo> [--base-ref <ref> --committed-only] --lenses <r,...> --lenses-reason "<what you touched and how>"`. It assesses, then follows only the provider's `next_transition` (START, STATUS, concurrent `review.capture-result` slots in provider order, exact acknowledgement), executing the returned tokens verbatim, and prints one `lsh.review-run/v1` document: `outcome`, the provider envelope that decided it in `result`, the `lineage_id`, and the steps taken. It never answers consent, never rebuilds a token, never invents a result, and after a failed capture relaunches only a slot that bound STATUS identically reoffers, once.
 
 Route only from `outcome`:
 

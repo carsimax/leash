@@ -42,12 +42,12 @@ It prints one `lsh.review-run/v1` JSON document and exits 0 for every outcome (a
 | --- | --- | --- |
 | `closed` | Acknowledged; `result` is `lsh.review-acknowledged/v1`. | Report it; delivery follows ordinary repository policy. |
 | `not-due` | The assessment says no review is due (`reason_code` is `review_due_reason`). | Continue. |
-| `consent-required` | `result` is the provider's consent envelope, unchanged; nothing was granted or declined. | Relay it to the human, run the selected invocation, then `lsh review run --lineage <id>`. |
+| `consent-required` | `result` is the provider's consent envelope, unchanged; nothing was granted or declined. | Relay it to the human and run the selected invocation. Consent persists nothing, so the result has the `target_identity` but no `lineage_id`; the granted START prints it. Then `lsh review run --lineage <id>`. |
 | `stopped` | The provider stopped the transaction; `reason_code` and the stop object are the provider's. | Follow "Continue after a stop reason code". |
 | `input-required` | A correction plan or other model-authored input is needed. | Continue by hand from `result`. |
 | `selection-required` | An external selection (base ref, lineage, untracked paths) is needed. | Make the selection, then run again. |
-| `handoff` | The provider offered an operation the runner does not execute (for example `review.recover`). | Continue by hand from `result`. |
-| `repeated-capture`, `transition-limit`, `binding-drift`, `blocked` | The runner stopped rather than guess; `result` and `message` carry the evidence. | Continue by hand from `result`, or report the defect. |
+| `handoff` | The provider offered an operation the runner does not execute (for example `review.recover`), or a fresh `review.start` after `--lineage` (that lineage is consumed or released). | Continue by hand from `result`. |
+| `repeated-capture`, `transition-limit`, `binding-drift`, `blocked` | The runner stopped rather than guess; `result`, `message` and, for failed captures, `failures` (operation and cause) carry the evidence. | Continue by hand from `result`, or report the defect. |
 
 `review run` never answers consent: it refuses `--consent` with any value (the internal START uses the provider's own `--consent=relay` token), never rebuilds a provider token, never invents a result, and never touches delivery. `--lenses` and `--escalate-item` apply to a fresh review only; an existing lineage keeps its frozen choices.
 
