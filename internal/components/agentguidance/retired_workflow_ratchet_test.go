@@ -21,8 +21,8 @@ import (
 var retiredWorkflowReference = regexp.MustCompile(`(?i)sdd|openspec`)
 
 // TestRenderedGuidanceHasNoRetiredWorkflowReferences is a ratchet over what
-// Gentle AI writes into each runtime: guidance and orchestrator blocks, strict
-// TDD, personas and output styles, Engram protocol, CodeGraph guidance, and
+// Gentle AI writes into each runtime: guidance and orchestrator blocks,
+// personas and output styles, Engram protocol, CodeGraph guidance, and
 // native review/Judgment Day agents. Every scan starts from an empty home, so
 // any match was rendered by Gentle AI itself. There is no allowlist: retirement
 // inventories live in Go cleanup code and are never rendered.
@@ -44,12 +44,7 @@ func TestRenderedGuidanceHasNoRetiredWorkflowReferences(t *testing.T) {
 				if err != nil {
 					t.Fatalf("InjectRoutingWithOptions(capability=%q): %v", capability, err)
 				}
-				tdd, err := agentguidance.InjectStrictTDDWithOptions(home, agent.ID, true, options)
-				if err != nil {
-					t.Fatalf("InjectStrictTDDWithOptions(capability=%q): %v", capability, err)
-				}
-				files := append(routing.Files, tdd.Files...)
-				assertRenderedFilesClean(t, files)
+				assertRenderedFilesClean(t, routing.Files)
 				rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor)
 				if err != nil {
 					t.Fatalf("RenderOrchestratorWithSource(capability=%q): %v", capability, err)

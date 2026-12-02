@@ -3451,29 +3451,6 @@ func TestSyncRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 	}
 }
 
-func TestSyncStripsLegacyTriggerRulesSection(t *testing.T) {
-	home := t.TempDir()
-
-	promptPath := systemPromptFileFor(t, home, model.AgentClaudeCode)
-	if err := os.MkdirAll(filepath.Dir(promptPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll(%q) error = %v", filepath.Dir(promptPath), err)
-	}
-	seeded := filemerge.InjectMarkdownSection("# My own notes\n", "trigger-rules", "Retired WorkRun ceremony\n")
-	if err := os.WriteFile(promptPath, []byte(seeded), 0o644); err != nil {
-		t.Fatalf("WriteFile(%q) error = %v", promptPath, err)
-	}
-
-	runSyncInjectionSteps(t, home, model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}})
-
-	prompt := readTextFile(t, promptPath)
-	if strings.Contains(prompt, legacyTriggerRulesOpenMarker) {
-		t.Fatalf("legacy trigger-rules section survived the sync:\n%s", prompt)
-	}
-	if !strings.Contains(prompt, "# My own notes") {
-		t.Fatalf("stripping the legacy section destroyed unmanaged user content:\n%s", prompt)
-	}
-}
-
 func TestSyncRoutingGuidanceSecondRunReportsNoChange(t *testing.T) {
 	home := t.TempDir()
 	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}

@@ -22,7 +22,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agenthooks"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/gga"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mcp"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/permissions"
@@ -848,12 +847,6 @@ func nativeReviewPreservedAction(path string) string {
 	return fmt.Sprintf("Native review agent %s was preserved, not updated: ownership cannot be verified (missing ledger entry or differing recorded hash). This does not mean you customized the file. Keeping it unchanged is valid. To opt into management, back up this file and verify the backup, remove only this warned file, then rerun your existing gentle-ai install or gentle-ai sync command with the same runtime, scope, and model choices. See docs/rollback.md for per-file recovery. Gentle AI will not adopt or delete it automatically.", path)
 }
 
-// legacyTriggerRulesSection is the retired managed section that used to carry
-// prompt-owned WorkRun ceremony. Nothing authors it anymore, so any copy still
-// on disk is a stale instruction to invoke authority that no longer exists —
-// it has to be removed, not refreshed.
-const legacyTriggerRulesSection = "trigger-rules"
-
 // routingReviewContract renders the native review execution contract the
 // orchestrator guidance embeds. reviewassets already depends on agentguidance,
 // so the installer passes it through RoutingOptions.ReviewContract instead of
@@ -934,14 +927,6 @@ func (s agentRoutingGuidanceStep) applyGuidance(adapter agents.Adapter, options 
 
 	targetDir := routingGuidanceDir(s.homeDir, s.workspaceDir, s.scope, adapter)
 
-	// Strip first: an installation upgraded from an older release still carries
-	// the retired block, and leaving it beside fresh guidance would hand the
-	// agent two conflicting sets of instructions.
-	stripped, err := stripLegacyTriggerRules(targetDir, adapter)
-	if err != nil {
-		return err
-	}
-
 	if s.agent == model.AgentClaudeCode {
 		options.ClaudeModelAssignments = s.claudeModels
 		options.ClaudePhaseAssignments = s.claudePhases
@@ -951,13 +936,7 @@ func (s agentRoutingGuidanceStep) applyGuidance(adapter agents.Adapter, options 
 		return fmt.Errorf("inject routing guidance for %q: %w", s.agent, err)
 	}
 
-	s.recordChanged(stripped)
 	s.recordChanged(injected)
-	strict, err := agentguidance.InjectStrictTDDWithOptions(targetDir, s.agent, false, options)
-	if err != nil {
-		return fmt.Errorf("retire legacy strict TDD guidance for %q: %w", s.agent, err)
-	}
-	s.recordChanged(strict)
 	return nil
 }
 
@@ -966,41 +945,6 @@ func (s agentRoutingGuidanceStep) recordChanged(result agentguidance.Result) {
 		return
 	}
 	*s.changedFiles = append(*s.changedFiles, result.Files...)
-}
-
-// stripLegacyTriggerRules removes the retired section from the scope the agent
-// actually loads, mirroring the three delivery strategies routing guidance uses.
-//
-// Removal reuses filemerge.InjectMarkdownSection with empty content, which is
-// already the defined "delete this section" operation, so no second merge
-// implementation exists that could drift from the injector.
-func stripLegacyTriggerRules(targetDir string, adapter agents.Adapter) (agentguidance.Result, error) {
-	return stripLegacyTriggerRulesFromPrompt(adapter.SystemPromptFile(targetDir))
-}
-
-func stripLegacyTriggerRulesFromPrompt(promptPath string) (agentguidance.Result, error) {
-	if strings.TrimSpace(promptPath) == "" {
-		return agentguidance.Result{}, nil
-	}
-
-	existing, err := os.ReadFile(promptPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return agentguidance.Result{}, nil
-		}
-		return agentguidance.Result{}, fmt.Errorf("read system prompt %q: %w", promptPath, err)
-	}
-
-	updated := filemerge.InjectMarkdownSection(string(existing), legacyTriggerRulesSection, "")
-	if updated == string(existing) {
-		return agentguidance.Result{}, nil
-	}
-
-	writeResult, err := filemerge.WriteFileAtomic(promptPath, []byte(updated), 0o644)
-	if err != nil {
-		return agentguidance.Result{}, err
-	}
-	return agentguidance.Result{Changed: writeResult.Changed, Files: []string{promptPath}}, nil
 }
 
 // publishedGuidanceStep runs a publisher whose output file names depend on
@@ -1758,11 +1702,6 @@ func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, sele
 	// rewritten without ever having been snapshotted (issue #1794).
 	for _, path := range routingGuidancePathsWithClaudeModules(homeDir, workspaceDir, scope, adapters, claudeModules) {
 		paths[path] = struct{}{}
-	}
-	for _, adapter := range adapters {
-		if path := agentguidance.StrictTDDPath(routingGuidanceDir(homeDir, workspaceDir, scope, adapter), adapter.Agent()); path != "" {
-			paths[path] = struct{}{}
-		}
 	}
 	for _, adapter := range adapters {
 		// Retained Claude hooks are installed independently of optional

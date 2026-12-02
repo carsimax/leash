@@ -288,11 +288,11 @@ func TestClaudeRetainedHooksWithoutSDD(t *testing.T) {
 	}
 }
 
-func legacyTelemetryEntry() string {
-	return `{"matcher":"","hooks":[{"type":"command","command":"` + legacyTelemetryCommand + `","timeout":5,"async":true}]}`
+func userStopEntry() string {
+	return `{"matcher":"","hooks":[{"type":"command","command":"user-stop"}]}`
 }
 
-func installLegacyTest(t *testing.T, settings string) (string, string, Result) {
+func installHooksTest(t *testing.T, settings string) (string, string, Result) {
 	t.Helper()
 	home := t.TempDir()
 	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
@@ -317,56 +317,10 @@ func installLegacyTest(t *testing.T, settings string) (string, string, Result) {
 	return home, string(data), res
 }
 
-func TestClaudeRetainedHooksRemoveLegacyTelemetryStrictJSON(t *testing.T) {
-	settings := `{"hooks":{"Stop":[{"matcher":"","hooks":[{"type":"command","command":"user-stop"},{"type":"command","command":"` + legacyTelemetryCommand + `"}]},` + legacyTelemetryEntry() + `],"SubagentStop":[` + legacyTelemetryEntry() + `]}}`
-	_, out, res := installLegacyTest(t, settings)
-	if !res.Changed {
-		t.Fatal("want Changed")
-	}
-	if strings.Contains(out, "telemetry") || strings.Contains(out, "SubagentStop") {
-		t.Fatalf("legacy hooks or empty event left:\n%s", out)
-	}
-	for _, want := range []string{"user-stop", "gentle-ai review stop-hook --agent claude-code"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("missing %q:\n%s", want, out)
-		}
-	}
-}
-
-func TestClaudeRetainedHooksRemoveLegacyTelemetryJSONC(t *testing.T) {
-	settings := "{\n  // keep me\n  \"model\": \"opus\",\n  \"hooks\": {\"SubagentStop\": [" + legacyTelemetryEntry() + "]}\n}\n"
-	_, out, res := installLegacyTest(t, settings)
-	if !res.Changed || strings.Contains(out, "telemetry") || !strings.Contains(out, "// keep me") {
-		t.Fatalf("changed=%v:\n%s", res.Changed, out)
-	}
-}
-
-func TestClaudeRetainedHooksKeepNonExactTelemetryCommand(t *testing.T) {
-	cmd := "echo " + legacyTelemetryCommand
-	settings := `{"hooks":{"Stop":[{"matcher":"","hooks":[{"type":"command","command":"` + cmd + `"}]}]}}`
-	_, out, _ := installLegacyTest(t, settings)
-	if !strings.Contains(out, cmd) {
-		t.Fatalf("non-exact command removed:\n%s", out)
-	}
-}
-
-func TestClaudeRetainedHooksLegacyCleanupIsIdempotent(t *testing.T) {
-	home, first, _ := installLegacyTest(t, `{"hooks":{"Stop":[`+legacyTelemetryEntry()+`]}}`)
-	adapter, _ := agents.NewAdapter(model.AgentClaudeCode)
-	res, err := InstallRetainedClaudeHooks(home, adapter)
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, _ := os.ReadFile(adapter.SettingsPath(home))
-	if res.Changed || first != string(second) {
-		t.Fatalf("second run changed=%v, bytes equal=%v", res.Changed, first == string(second))
-	}
-}
-
-func TestClaudeRetainedHooksLegacyCleanupKeepsPreexistingEmpties(t *testing.T) {
-	settings := `{"hooks":{"Notification":[],"PostToolUse":[{"matcher":"x","hooks":[]},{"matcher":"nohooks"}],"Stop":[` + legacyTelemetryEntry() + `]}}`
+func TestClaudeRetainedHooksKeepPreexistingEmpties(t *testing.T) {
+	settings := `{"hooks":{"Notification":[],"PostToolUse":[{"matcher":"x","hooks":[]},{"matcher":"nohooks"}],"Stop":[` + userStopEntry() + `]}}`
 	for i := 0; i < 30; i++ {
-		_, out, _ := installLegacyTest(t, settings)
+		_, out, _ := installHooksTest(t, settings)
 		var root struct {
 			Hooks map[string][]map[string]any `json:"hooks"`
 		}
@@ -382,8 +336,8 @@ func TestClaudeRetainedHooksLegacyCleanupKeepsPreexistingEmpties(t *testing.T) {
 	}
 }
 
-func TestClaudeRetainedHooksLegacyCleanupRefusesJSONCCommentInHooks(t *testing.T) {
-	settings := "{\n  \"hooks\": {\n    // note\n    \"Stop\": [" + legacyTelemetryEntry() + "]\n  }\n}\n"
+func TestClaudeRetainedHooksRefuseJSONCCommentInHooks(t *testing.T) {
+	settings := "{\n  \"hooks\": {\n    // note\n    \"Stop\": [" + userStopEntry() + "]\n  }\n}\n"
 	home := t.TempDir()
 	adapter, _ := agents.NewAdapter(model.AgentClaudeCode)
 	path := adapter.SettingsPath(home)
@@ -399,19 +353,5 @@ func TestClaudeRetainedHooksLegacyCleanupRefusesJSONCCommentInHooks(t *testing.T
 	got, _ := os.ReadFile(path)
 	if string(got) != settings {
 		t.Fatalf("file changed:\n%s", got)
-	}
-}
-
-func TestClaudeRetainedHooksLegacyCleanupKeepsUserHooksAndNonExact(t *testing.T) {
-	spaced := " " + legacyTelemetryCommand
-	settings := `{"model":"opus","hooks":{"Stop":[{"matcher":"","hooks":[{"type":"command","command":"user-stop"},{"type":"command","command":"` + legacyTelemetryCommand + `"}]}],"SubagentStop":[{"matcher":"","hooks":[{"type":"command","command":"` + spaced + `"}]}]}}`
-	_, out, _ := installLegacyTest(t, settings)
-	for _, want := range []string{"user-stop", `"command": "` + spaced + `"`, `"model": "opus"`} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("missing %q:\n%s", want, out)
-		}
-	}
-	if strings.Contains(out, `"command": "`+legacyTelemetryCommand+`"`) {
-		t.Fatalf("legacy left:\n%s", out)
 	}
 }

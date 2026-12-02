@@ -12,7 +12,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
@@ -538,8 +537,6 @@ func containsPath(paths []string, want string) bool {
 const (
 	routingOpenMarker  = "<!-- gentle-ai:" + agentguidance.RoutingSectionID + " -->"
 	routingCloseMarker = "<!-- /gentle-ai:" + agentguidance.RoutingSectionID + " -->"
-
-	legacyTriggerRulesOpenMarker = "<!-- gentle-ai:trigger-rules -->"
 )
 
 // newTestInstallRuntime builds an install runtime whose resolved plan mirrors
@@ -683,37 +680,6 @@ func TestInstallRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 				t.Fatalf("retired SDD orchestration appeared in %s:\n%s", tc.name, prompt)
 			}
 		})
-	}
-}
-
-func TestInstallStripsLegacyTriggerRulesSection(t *testing.T) {
-	home := t.TempDir()
-
-	promptPath := systemPromptFileFor(t, home, model.AgentClaudeCode)
-	if err := os.MkdirAll(filepath.Dir(promptPath), 0o755); err != nil {
-		t.Fatalf("MkdirAll(%q) error = %v", filepath.Dir(promptPath), err)
-	}
-	seeded := filemerge.InjectMarkdownSection("# My own notes\n", "trigger-rules", "Retired WorkRun ceremony\n")
-	if err := os.WriteFile(promptPath, []byte(seeded), 0o644); err != nil {
-		t.Fatalf("WriteFile(%q) error = %v", promptPath, err)
-	}
-
-	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, model.Selection{
-		Agents: []model.AgentID{model.AgentClaudeCode},
-	}))
-
-	prompt := readTextFile(t, promptPath)
-	if strings.Contains(prompt, legacyTriggerRulesOpenMarker) {
-		t.Fatalf("legacy trigger-rules section survived the install:\n%s", prompt)
-	}
-	if strings.Contains(prompt, "Retired WorkRun ceremony") {
-		t.Fatalf("legacy trigger-rules content survived the install:\n%s", prompt)
-	}
-	if !strings.Contains(prompt, "# My own notes") {
-		t.Fatalf("stripping the legacy section destroyed unmanaged user content:\n%s", prompt)
-	}
-	if !strings.Contains(prompt, routingOpenMarker) {
-		t.Fatalf("routing guidance missing after the legacy strip:\n%s", prompt)
 	}
 }
 

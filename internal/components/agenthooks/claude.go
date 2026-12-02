@@ -52,7 +52,7 @@ func InstallRetainedClaudeHooks(homeDir string, adapter agents.Adapter) (Result,
 		{"Stop", "", command, 60, false},
 		{"SessionStart", "startup|resume|clear|compact", command, 30, false},
 	}
-	changed := pruneLegacyTelemetryHooks(hooks)
+	changed := false
 	for _, e := range entries {
 		raw, exists := hooks[e.key]
 		list, ok := raw.([]any)
@@ -101,54 +101,4 @@ func claudeHookListContains(entries []any, command string) bool {
 		}
 	}
 	return false
-}
-
-// legacyTelemetryCommand is the retired telemetry hook; only this exact
-// command is removed.
-const legacyTelemetryCommand = "gentle-ai telemetry runtime claude --json"
-
-// pruneLegacyTelemetryHooks drops the retired hook, then entries and events
-// left empty by it. Everything else is untouched.
-func pruneLegacyTelemetryHooks(hooks map[string]any) bool {
-	changed := false
-	for event, raw := range hooks {
-		entries, ok := raw.([]any)
-		if !ok {
-			continue
-		}
-		kept := make([]any, 0, len(entries))
-		eventChanged := false
-		for _, entry := range entries {
-			item, ok := entry.(map[string]any)
-			list, hasList := item["hooks"].([]any)
-			if !ok || !hasList {
-				kept = append(kept, entry)
-				continue
-			}
-			keptHooks := make([]any, 0, len(list))
-			for _, hook := range list {
-				if h, ok := hook.(map[string]any); ok && h["command"] == legacyTelemetryCommand {
-					eventChanged = true
-					continue
-				}
-				keptHooks = append(keptHooks, hook)
-			}
-			if len(keptHooks) == len(list) {
-				kept = append(kept, entry)
-			} else if len(keptHooks) > 0 {
-				item["hooks"] = keptHooks
-				kept = append(kept, item)
-			}
-		}
-		if !eventChanged {
-			continue
-		}
-		changed = true
-		if len(kept) == 0 {
-			delete(hooks, event)
-		} else {
-			hooks[event] = kept
-		}
-	}
-	return changed
 }
