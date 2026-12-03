@@ -426,6 +426,10 @@ func TestInjectClaudeCodeDefaultModeOwnership(t *testing.T) {
 		{"hand-set acceptEdits kept", `{"permissions":{"defaultMode":"acceptEdits"}}`, "acceptEdits"},
 		{"hand-set plan kept with deny", `{"permissions":{"defaultMode":"plan","deny":["Read(x)"]}}`, "plan"},
 		{"hand-set default kept", `{"permissions":{"defaultMode":"default"}}`, "default"},
+		{"hand-set dontAsk kept", `{"permissions":{"defaultMode":"dontAsk"}}`, "dontAsk"},
+		{"hand-set manual kept", `{"permissions":{"defaultMode":"manual"}}`, "manual"},
+		{"hand-set auto kept with stale deny", `{"permissions":{"defaultMode":"auto","deny":["Read(.ssh/*)"]}}`, "auto"},
+		{"comment inside permissions keeps hand-set mode", "{\n \"permissions\": {\n  // mine\n  \"defaultMode\": \"plan\"\n }\n}", "plan"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
