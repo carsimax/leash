@@ -169,3 +169,36 @@ func TestGuardPreToolFullDelegationFollowsState(t *testing.T) {
 		})
 	}
 }
+
+// Break: the shrink check unwired from the pre-tool command, or its Ask not
+// rendered as a permissionDecision.
+func TestGuardPreToolShrinkAsksWithRealEvaluator(t *testing.T) {
+	cwd := t.TempDir()
+	doc := filepath.Join(cwd, "lsh", "tasks", "feat.md")
+	if err := os.MkdirAll(filepath.Dir(doc), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "# f\n\n## Specs\n- a\n\n## Tasks\n- b\n\n## Log\n- c\n"
+	if err := os.WriteFile(doc, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"tool_name": "Write", "cwd": cwd,
+		"tool_input": map[string]any{"file_path": doc, "content": "x\n"},
+	})
+	stdout, stderr, err := runGuardTest(t, []string{"pre-tool"}, string(payload))
+	if err != nil || stderr != "" {
+		t.Fatalf("err=%v stderr=%q", err, stderr)
+	}
+	var out struct {
+		HookSpecificOutput map[string]string `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &out); err != nil {
+		t.Fatalf("stdout %q: %v", stdout, err)
+	}
+	h := out.HookSpecificOutput
+	if h["permissionDecision"] != "ask" || !strings.Contains(h["permissionDecisionReason"], "feat.md") ||
+		!strings.Contains(h["permissionDecisionReason"], "10 lines") {
+		t.Fatalf("unexpected output: %s", stdout)
+	}
+}
