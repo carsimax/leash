@@ -41,12 +41,9 @@ func runSession(args []string, stdin io.Reader, stdout, stderr io.Writer) (err e
 	return nil
 }
 
-// skillRegistryContext refreshes the project registry and renders it as a table; "" when there is nothing to say.
+// skillRegistryContext renders the project registry in memory (nothing is written to the project) as a table; "" when there is nothing to say.
 func skillRegistryContext(cwd, home string) string {
 	if cwd == "" || home == "" || skillregistry.RefreshSkip(cwd, home) != skillregistry.SkipNone {
-		return ""
-	}
-	if _, err := skillregistry.Regenerate(cwd, home, false); err != nil {
 		return ""
 	}
 	entries := skillregistry.List(cwd, home)
@@ -55,7 +52,7 @@ func skillRegistryContext(cwd, home string) string {
 	}
 	cell := func(s string) string { return strings.NewReplacer("|", `\|`, "\n", " ").Replace(s) }
 	var b strings.Builder
-	b.WriteString("Project skill registry (refreshed at session start). Match the task against Trigger and pass the exact SKILL.md paths to subagents under `## Skills to load before work`.\n\n")
+	b.WriteString("Project skill registry (resolved at session start). Match the task against Trigger and pass the exact SKILL.md paths to subagents under `## Skills to load before work`.\n\n")
 	b.WriteString("| Skill | Trigger | Path |\n| --- | --- | --- |\n")
 	for _, e := range entries {
 		fmt.Fprintf(&b, "| `%s` | %s | `%s` |\n", cell(e.Name), cell(e.Description), cell(e.Path))

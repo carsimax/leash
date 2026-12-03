@@ -18,8 +18,8 @@ The registry is an **index** of skill names, triggers, scopes, and exact `SKILL.
 
 Resolution order:
 
-1. Use the project skill registry delivered as session-start context (a Skill / Trigger / Path table). When that context is absent, read the current `.atl/skill-registry.md` disk index; do not substitute a stale Engram copy.
-2. No disk index found → proceed without project skills and warn the user to run `lsh skill-registry refresh`.
+1. Use the project skill registry delivered as session-start context (a Skill / Trigger / Path table). When that context is absent, run `lsh skill-registry list --cwd <project>` (it writes nothing); do not substitute a stale Engram copy.
+2. Nothing listed → proceed without project skills.
 
 ### Step 2: Match Relevant Skills
 
@@ -60,8 +60,8 @@ If a sub-agent reports anything other than `paths-injected`, the orchestrator MU
 
 ## Compaction Safety
 
-- The shared disk index persists in `.atl/skill-registry.md`.
-- After compaction, select paths again from the current disk index.
+- The registry is resolved in memory at session start; nothing is written to the project.
+- After compaction, select paths again from the session-start table or `lsh skill-registry list`.
 - Sub-agents receive exact files to read, so skill meaning is not degraded by generated summaries.
 
 ## Integration Points

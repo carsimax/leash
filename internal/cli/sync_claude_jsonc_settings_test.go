@@ -38,9 +38,10 @@ func TestRunSyncAddsClaudeHooksToJSONCSettings(t *testing.T) {
 	if !strings.HasPrefix(string(data), userText) {
 		t.Fatalf("sync did not preserve the JSONC settings text:\n%s", data)
 	}
-	for _, command := range []string{"lsh review stop-hook --agent claude-code", "lsh skill-registry refresh"} {
-		if !strings.Contains(string(data), command) {
-			t.Fatalf("sync did not install hook %q:\n%s", command, data)
-		}
+	if !strings.Contains(string(data), "lsh review stop-hook --agent claude-code") {
+		t.Fatalf("sync did not install the review hook:\n%s", data)
+	}
+	if strings.Contains(string(data), "lsh skill-registry refresh") {
+		t.Fatalf("sync installed the retired skill-registry refresh hook:\n%s", data)
 	}
 }

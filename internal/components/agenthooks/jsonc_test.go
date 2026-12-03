@@ -21,7 +21,6 @@ type hookWriter struct {
 func hookWriters() []hookWriter {
 	return []hookWriter{
 		{"claude retained hooks", model.AgentClaudeCode, "lsh review stop-hook --agent claude-code", InstallRetainedClaudeHooks},
-		{"claude skill registry", model.AgentClaudeCode, "lsh skill-registry refresh", InstallSkillRegistry},
 	}
 }
 
