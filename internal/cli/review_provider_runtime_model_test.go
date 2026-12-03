@@ -149,6 +149,45 @@ func TestClaudeReviewAdapterUnsavedRolesUseRoleDefaults(t *testing.T) {
 	}
 }
 
+// Non-default assignments written to the on-disk state file are read back
+// by every review role through the public adapter resolution path.
+func TestClaudeReviewRolesReadSavedState(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if err := os.MkdirAll(filepath.Join(home, ".lsh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	raw := `{"claude_phase_assignments":{"risk":{"model":"haiku","effort":"low"},"readability":{"model":"opus","effort":"high"},"reliability":{"model":"haiku","effort":"low"},"resilience":{"model":"opus","effort":"high"},"refuter":{"model":"sonnet","effort":"low"},"validator":{"model":"haiku","effort":"high"}}}`
+	if err := os.WriteFile(filepath.Join(home, ".lsh", "state.json"), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		role, lens string
+		want       model.ClaudePhaseAssignment
+	}{
+		{reviewProviderRoleLens, "review-risk", model.ClaudePhaseAssignment{Model: model.ClaudeModelHaiku, Effort: model.ClaudeEffortLow}},
+		{reviewProviderRoleLens, "review-readability", model.ClaudePhaseAssignment{Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}},
+		{reviewProviderRoleLens, "review-reliability", model.ClaudePhaseAssignment{Model: model.ClaudeModelHaiku, Effort: model.ClaudeEffortLow}},
+		{reviewProviderRoleLens, "review-resilience", model.ClaudePhaseAssignment{Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortHigh}},
+		{reviewProviderRoleRefuter, "", model.ClaudePhaseAssignment{Model: model.ClaudeModelSonnet, Effort: model.ClaudeEffortLow}},
+		{reviewProviderRoleTargetedValidator, "", model.ClaudePhaseAssignment{Model: model.ClaudeModelHaiku, Effort: model.ClaudeEffortHigh}},
+	} {
+		args := []string{}
+		if tc.lens != "" {
+			args = append(args, tc.lens)
+		}
+		adapter, err := reviewProviderAdapter(tc.role, model.AgentClaudeCode, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		claude := adapter.(*reviewerprovider.ClaudeAdapter)
+		if got := (model.ClaudePhaseAssignment{Model: claude.Model, Effort: claude.Effort}); got != tc.want {
+			t.Errorf("%s %s = %+v, want %+v", tc.role, tc.lens, got, tc.want)
+		}
+	}
+}
+
 // Review roles resolve from saved state and built-in defaults alone: no
 // ~/.claude/agents/review-*.md file exists or is read.
 func TestClaudeReviewRolesResolveWithoutReviewAgentFiles(t *testing.T) {
