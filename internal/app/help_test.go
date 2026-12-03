@@ -178,3 +178,14 @@ func TestHelpPreToolMentionsShrinkGuard(t *testing.T) {
 		}
 	}
 }
+
+// Break: dropping the tier and compaction-reset text from the help entries (rendered with literal percent signs).
+func TestHelpDescribesContextTiers(t *testing.T) {
+	var buf bytes.Buffer
+	printHelp(&buf, "v1.0.0-test")
+	for _, want := range []string{"context-tier warnings", "(35% and 25% remaining", "resets the context-tier warnings"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("help missing %q", want)
+		}
+	}
+}

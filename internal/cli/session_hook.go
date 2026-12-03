@@ -6,7 +6,9 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/oddsignal"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/session"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/skillregistry"
 )
@@ -25,6 +27,7 @@ func runSession(args []string, stdin io.Reader, stdout, stderr io.Writer) (err e
 	var in struct {
 		SessionID string `json:"session_id"`
 		Cwd       string `json:"cwd"`
+		Source    string `json:"source"`
 	}
 	if json.NewDecoder(io.LimitReader(stdin, maxGuardPayloadBytes)).Decode(&in) != nil {
 		return nil
@@ -35,6 +38,9 @@ func runSession(args []string, stdin io.Reader, stdout, stderr io.Writer) (err e
 		return nil
 	}
 	session.Start(env, in.SessionID)
+	if in.Source == "compact" {
+		resetContextTiers(in.SessionID)
+	}
 	var blocks []string
 	if ctx := skillRegistryContext(in.Cwd, env.Home); ctx != "" {
 		blocks = append(blocks, ctx)
@@ -43,6 +49,17 @@ func runSession(args []string, stdin io.Reader, stdout, stderr io.Writer) (err e
 		blocks = append(blocks, ctx)
 	}
 	return emitHookContext(stdout, "SessionStart", blocks)
+}
+
+// resetContextTiers clears the session's tier state after a compaction; silent on any failure.
+func resetContextTiers(sessionID string) {
+	store, err := oddsignal.DefaultStore()
+	if err != nil {
+		return
+	}
+	st := store.Load(sessionID)
+	st.Compacted(time.Now())
+	_ = store.Save(sessionID, st)
 }
 
 // skillRegistryContext renders the project registry in memory (nothing is written to the project) as a table; "" when there is nothing to say.

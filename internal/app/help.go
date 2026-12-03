@@ -27,7 +27,8 @@ COMMANDS
                on stdin, prints a deny or ask decision or nothing (asks before a Write/Edit/MultiEdit
                that guts a feature document in lsh/tasks or odd/tasks); installed by 'install' and 'sync'
   guard post-tool
-               Claude Code PostToolUse hook: exploration budget, context backstop and
+               Claude Code PostToolUse hook: exploration budget, context backstop, context-tier warnings
+               (35%% and 25%% remaining, from the statusline bridge) and
                commit-slice notices as additional context (primary session only), plus an advisory
                injection scan of Read, WebFetch and WebSearch content (all sessions, never blocks)
   guard prompt
@@ -42,7 +43,8 @@ COMMANDS
                Code's statusLine JSON on stdin; append it to your own statusline script
   session start
                Claude Code SessionStart hook: creates a private per-session TMPDIR, sweeps scratch of
-               ended sessions and adds the project skill registry and the open ODD features as context; installed by 'install' and 'sync'
+               ended sessions and adds the project skill registry and the open ODD features as context; after a compaction
+               it resets the context-tier warnings; installed by 'install' and 'sync'
   session end
                Claude Code SessionEnd hook: removes the session's scratch directory
   review start [--cwd <repo>] [--base-ref <ref>] [--focus <risk|resilience|readability|reliability>] [--locale <en|es>]

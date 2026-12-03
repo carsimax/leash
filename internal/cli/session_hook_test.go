@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/gentleman-programming/gentle-ai/v5/internal/oddsignal"
 )
 
 func sessionHookEnv(t *testing.T) (home, tmp string) {
@@ -148,5 +151,55 @@ func TestSessionStartSilentAndWritesNoAtlOutsideProjects(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, ".atl")); !os.IsNotExist(err) {
 			t.Fatalf(".atl created in %s: %v", dir, err)
 		}
+	}
+}
+
+func tierState(t *testing.T, home, id string) oddsignal.State {
+	t.Helper()
+	return oddsignal.Store{Dir: filepath.Join(home, ".lsh", "odd-signal")}.Load(id)
+}
+
+// Break: not resetting on source compact, or resetting on other sources, or breaking start output.
+func TestSessionStartCompactResetsTierState(t *testing.T) {
+	home, _ := sessionHookEnv(t)
+	store := oddsignal.Store{Dir: filepath.Join(home, ".lsh", "odd-signal")}
+	seed := func() {
+		if err := store.Save("c1", oddsignal.State{TierLevel: 2, TierCalls: 3, Lookups: 2}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(source string) string {
+		in, _ := json.Marshal(map[string]string{"session_id": "c1", "cwd": home, "source": source})
+		var out bytes.Buffer
+		if err := runSession([]string{"start"}, bytes.NewReader(in), &out, &bytes.Buffer{}); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	seed()
+	before := time.Now().Unix()
+	if out := run("compact"); out != "" {
+		t.Fatalf("start output changed: %q", out)
+	}
+	st := tierState(t, home, "c1")
+	if st.TierLevel != 0 || st.TierCalls != 0 || st.CompactedAt < before || st.Lookups != 2 {
+		t.Fatalf("after compact: %+v", st)
+	}
+	for _, src := range []string{"startup", "resume", ""} {
+		seed()
+		run(src)
+		if st := tierState(t, home, "c1"); st.TierLevel != 2 || st.TierCalls != 3 || st.CompactedAt != 0 {
+			t.Fatalf("source %q changed state: %+v", src, st)
+		}
+	}
+}
+
+// Break: a compact reset failure (invalid id) breaking the hook.
+func TestSessionStartCompactInvalidSessionIsSilent(t *testing.T) {
+	sessionHookEnv(t)
+	in, _ := json.Marshal(map[string]string{"session_id": "../x", "source": "compact"})
+	var out, errb bytes.Buffer
+	if err := runSession([]string{"start"}, bytes.NewReader(in), &out, &errb); err != nil || errb.Len() != 0 {
+		t.Fatalf("err=%v stderr=%q", err, errb.String())
 	}
 }
