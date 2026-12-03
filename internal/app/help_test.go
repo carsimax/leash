@@ -160,3 +160,21 @@ func TestHelpMentionsInjectionScan(t *testing.T) {
 		t.Error("help missing the advisory injection scan description")
 	}
 }
+
+// Break: dropping the shrink guard (or the ask decision) from the guard pre-tool help.
+func TestHelpPreToolMentionsShrinkGuard(t *testing.T) {
+	var buf bytes.Buffer
+	printHelp(&buf, "v1.0.0-test")
+	out := buf.String()
+	start := strings.Index(out, "guard pre-tool")
+	end := strings.Index(out, "guard post-tool")
+	if start < 0 || end < start {
+		t.Fatal("help lacks guard pre-tool / guard post-tool entries")
+	}
+	section := out[start:end]
+	for _, want := range []string{"feature document", "deny or ask decision"} {
+		if !strings.Contains(section, want) {
+			t.Errorf("guard pre-tool help missing %q in %q", want, section)
+		}
+	}
+}

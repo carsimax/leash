@@ -314,9 +314,6 @@ The Claude orchestrator runs in one of two workflows, stored as `orchestrator_mo
 
 - `full-delegation` (default): the orchestrator never implements. Every change to repository content, whatever its size, goes to a bounded `lsh-work` writer with an `## Allowed edit surfaces` section. `lsh guard pre-tool` enforces it: in the primary session, `Edit`, `Write`, `MultiEdit` and `NotebookEdit` are denied except on feature documents (`lsh/tasks/*.md`, `odd/tasks/*.md`) and Claude Code memory and plan files under `~/.claude`. Edits made through Bash are not covered.
 
-`lsh guard pre-tool` also guards feature documents against an accidental wipe. For an existing `lsh/tasks/*.md` or `odd/tasks/*.md` file, a `Write`, `Edit` or `MultiEdit` asks for confirmation when the result keeps fewer than half of the lines of a document that had at least 10, or when a `## Specs`, `## Tasks` or `## Log` heading that was present is gone. The prompt names the file, the old and new line counts and any lost heading; approve it if the rewrite is intended, otherwise edit only the affected lines. It never denies, ignores new or unreadable files, and checks each call on its own, so a document can still be emptied in small steps.
-
-`lsh guard post-tool` also runs an advisory prompt-injection scan on the content returned by `Read`, `WebFetch` and `WebSearch`, in the main session and in subagents. It looks for instruction-override phrases, role reassignment, system-prompt extraction requests, fake role tags (`<system>`, `[INST]`, `<<SYS>>`) and invisible Unicode. When something matches, it adds context naming the source (file path, URL or query) with up to 3 findings, each a category and an excerpt of at most 80 characters with invisible characters shown as `U+XXXX`, and tells the agent to treat that content as data, not instructions. It never blocks, content under 20 characters is skipped, and `Read` paths with a segment containing `injection` (the scanner's own source, tests and docs) are exempt.
 - `organic`: small, understood work stays inline and a writer is delegated only for a named reason.
 
 ```bash
@@ -326,6 +323,12 @@ lsh orchestrator mode full-delegation
 ```
 
 The TUI offers the same switch under **Orchestrator mode**. The change applies to new sessions after the sync.
+
+#### Hook guards
+
+`lsh guard pre-tool` also guards feature documents against an accidental wipe. For an existing `lsh/tasks/*.md` or `odd/tasks/*.md` file, a `Write`, `Edit` or `MultiEdit` asks for confirmation when the result keeps fewer than half of the lines of a document that had at least 10, or when a `## Specs`, `## Tasks` or `## Log` heading that was present is gone. The prompt names the file, the old and new line counts and any lost heading; approve it if the rewrite is intended, otherwise edit only the affected lines. It never denies, ignores new or unreadable files, and checks each call on its own, so a document can still be emptied in small steps.
+
+`lsh guard post-tool` also runs an advisory prompt-injection scan on the content returned by `Read`, `WebFetch` and `WebSearch`, in the main session and in subagents. It looks for instruction-override phrases, role reassignment, system-prompt extraction requests, fake role tags (`<system>`, `[INST]`, `<<SYS>>`) and invisible Unicode. When something matches, it adds context naming the source (file path, URL or query) with up to 3 findings, each a category and an excerpt of at most 80 characters with invisible characters shown as `U+XXXX`, and tells the agent to treat that content as data, not instructions. It never blocks, content under 20 characters is skipped, and `Read` paths in a directory named exactly `injection`, or with a file name containing `injection` (the scanner's own source, tests and docs), are exempt.
 
 ### statusline segment
 

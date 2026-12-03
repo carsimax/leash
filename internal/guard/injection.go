@@ -71,8 +71,15 @@ func injectionExempt(tool string, input map[string]any) bool {
 		return false
 	}
 	p, _ := input["file_path"].(string)
-	for _, seg := range strings.Split(filepath.ToSlash(p), "/") {
-		if strings.Contains(strings.ToLower(seg), "injection") {
+	segs := strings.Split(filepath.ToSlash(p), "/")
+	for i, seg := range segs {
+		seg = strings.ToLower(seg)
+		if i == len(segs)-1 {
+			// File name: any name containing "injection".
+			if strings.Contains(seg, "injection") {
+				return true
+			}
+		} else if seg == "injection" { // directory: exactly "injection"
 			return true
 		}
 	}

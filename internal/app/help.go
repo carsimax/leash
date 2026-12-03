@@ -24,7 +24,8 @@ COMMANDS
                List the same disk skill winners without writing
   guard pre-tool
                Claude Code PreToolUse safety and ODD admission hook: reads the hook JSON
-               on stdin, prints a deny decision or nothing; installed by 'install' and 'sync'
+               on stdin, prints a deny or ask decision or nothing (asks before a Write/Edit/MultiEdit
+               that guts a feature document in lsh/tasks or odd/tasks); installed by 'install' and 'sync'
   guard post-tool
                Claude Code PostToolUse hook: exploration budget, context backstop and
                commit-slice notices as additional context (primary session only), plus an advisory
