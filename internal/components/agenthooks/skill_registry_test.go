@@ -1,8 +1,10 @@
 package agenthooks
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -130,5 +132,75 @@ func TestRetireSkillRegistryHookKeepsJSONCComments(t *testing.T) {
 	}
 	if again, err := RetireSkillRegistryHook(home, adapter); err != nil || again.Changed {
 		t.Fatalf("repeat: %+v %v", again, err)
+	}
+}
+
+func writeRetireSeed(t *testing.T, seed string) (home, path string, adapter agents.Adapter) {
+	t.Helper()
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home = t.TempDir()
+	path = adapter.SettingsPath(home)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(seed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return home, path, adapter
+}
+
+func TestRetireSkillRegistryHookKeepsThirdPartyHookInSameGroup(t *testing.T) {
+	seed := `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo keep"}]}],"UserPromptSubmit":[` +
+		`{"matcher":"","hooks":[{"type":"command","command":` + mustJSON(t, retiredRefresh) + `},{"type":"command","command":"thirdparty-tool notify"}]},` +
+		`{"matcher":"","hooks":[{"type":"command","command":"echo mine"}]}]}}`
+	home, path, adapter := writeRetireSeed(t, seed)
+	if got, err := RetireSkillRegistryHook(home, adapter); err != nil || !got.Changed {
+		t.Fatalf("retire: %+v %v", got, err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo keep"}]}],"UserPromptSubmit":[` +
+		`{"matcher":"","hooks":[{"type":"command","command":"thirdparty-tool notify"}]},` +
+		`{"matcher":"","hooks":[{"type":"command","command":"echo mine"}]}]}}`
+	var gotDoc, wantDoc any
+	if err := json.Unmarshal(after, &gotDoc); err != nil {
+		t.Fatalf("result not JSON: %v: %s", err, after)
+	}
+	if err := json.Unmarshal([]byte(want), &wantDoc); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(gotDoc, wantDoc) {
+		t.Fatalf("settings mismatch:\n got %s\nwant %s", after, want)
+	}
+}
+
+func TestRetireSkillRegistryHookRemovesPWDVariant(t *testing.T) {
+	const older = `lsh skill-registry refresh --quiet --no-gitignore --cwd "$PWD" || true`
+	seed := `{"hooks":{"UserPromptSubmit":[{"matcher":"","hooks":[{"type":"command","command":` + mustJSON(t, older) + `},{"type":"command","command":"echo mine"}]}]}}`
+	home, path, adapter := writeRetireSeed(t, seed)
+	if got, err := RetireSkillRegistryHook(home, adapter); err != nil || !got.Changed {
+		t.Fatalf("retire: %+v %v", got, err)
+	}
+	after, _ := os.ReadFile(path)
+	if strings.Contains(string(after), "skill-registry") || !strings.Contains(string(after), "echo mine") {
+		t.Fatalf("older variant not retired cleanly: %s", after)
+	}
+}
+
+func TestRetireSkillRegistryHookLeavesHandEditedCommandUntouched(t *testing.T) {
+	const edited = `lsh skill-registry refresh --quiet --cwd "$PWD" || true`
+	seed := `{"hooks":{"UserPromptSubmit":[{"matcher":"","hooks":[{"type":"command","command":` + mustJSON(t, edited) + `}]}]}}`
+	home, path, adapter := writeRetireSeed(t, seed)
+	got, err := RetireSkillRegistryHook(home, adapter)
+	if err != nil || got.Changed {
+		t.Fatalf("retire: %+v %v", got, err)
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != seed {
+		t.Fatalf("hand-edited hook modified: %q %v", after, err)
 	}
 }
