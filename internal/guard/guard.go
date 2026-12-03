@@ -24,7 +24,7 @@ type Action string
 const (
 	Allow Action = "" // no opinion: Claude Code's own permission flow continues
 	// Ask hands the call to the human: Claude Code shows the reason and waits
-	// for a confirmation. Only the sensitive-path rule asks; every other rule denies.
+	// for a confirmation. Only the sensitive-path and feature-document shrink rules ask; every other rule denies.
 	Ask  Action = "ask"
 	Deny Action = "deny"
 )
@@ -38,11 +38,12 @@ type Decision struct {
 // check is one rule. Checks run in order; the first Deny wins over any Ask.
 type check func(Input) Decision
 
-// checks are defined in the rule files (destructive.go, sensitive.go,
+// checks are defined in the rule files (destructive.go, sensitive.go, shrink.go,
 // testlint.go, conflictmarkers.go).
 var checks = []check{
 	checkSensitivePaths,
 	checkFullDelegation,
+	checkDocShrink,
 	checkDeliveredTest,
 	checkDestructive,
 	checkConflictMarkers,
