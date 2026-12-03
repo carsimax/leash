@@ -78,19 +78,28 @@ func TestParseRejectsMalformedJSON(t *testing.T) {
 }
 
 func TestFinalAsksQuestion(t *testing.T) {
-	cases := map[string]bool{
-		"Hecho. Los tests pasan.":                  false,
-		"Hecho.\n\nCual prefieres?":                true,
-		"Cual prefieres?\nHecho.":                  false, // only the last line counts
-		"Una pregunta: ¿A o B?":                    true,
-		"Que es esto? Lo explico: es una suma.":    false,
-		"Primero.\n\nSegundo parrafo.\nTercero?\n": true,
-		"": false,
+	cases := []struct {
+		name string
+		text string
+		want bool
+	}{
+		{"ambiguous-1 ending with mid-line question and closing paren", "Propongo un cache simple.\n\n¿Vamos con eso? Si no, decime qué duración o qué comportamiento querés (por ejemplo TTL por entrada, o barrido en segundo plano para liberar memoria de claves que nunca se vuelven a leer).", true},
+		{"plain final question line", "Hecho.\n\nCual prefieres?", true},
+		{"statement only", "Hecho. Los tests pasan.", false},
+		{"question only inside backticks", "Usa `a ? b : c` para eso.", false},
+		{"question only in URL query", "Mira https://example.com/search?q=go y listo.", false},
+		{"question in earlier paragraph then final statement", "Cual prefieres?\n\nHecho. Los tests pasan.", false},
+		{"question only inside fenced block", "Ejemplo:\n\n```\nx := a ?\n```\n\nListo.", false},
+		{"question followed by closing quote", "Dijo: \"¿Seguimos?\"", true},
+		{"question mid-paragraph", "Que es esto? Lo explico: es una suma.", true},
+		{"empty", "", false},
 	}
-	for text, want := range cases {
-		if got := (Metrics{FinalText: text}).FinalAsksQuestion(); got != want {
-			t.Errorf("%q: got %v want %v", text, got, want)
-		}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := (Metrics{FinalText: tt.text}).FinalAsksQuestion(); got != tt.want {
+				t.Errorf("%q: got %v want %v", tt.text, got, tt.want)
+			}
+		})
 	}
 }
 
