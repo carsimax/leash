@@ -35,10 +35,14 @@ func runSession(args []string, stdin io.Reader, stdout, stderr io.Writer) (err e
 		return nil
 	}
 	session.Start(env, in.SessionID)
+	var blocks []string
 	if ctx := skillRegistryContext(in.Cwd, env.Home); ctx != "" {
-		return emitHookContext(stdout, "SessionStart", []string{ctx})
+		blocks = append(blocks, ctx)
 	}
-	return nil
+	if ctx := openFeaturesContext(in.Cwd); ctx != "" {
+		blocks = append(blocks, ctx)
+	}
+	return emitHookContext(stdout, "SessionStart", blocks)
 }
 
 // skillRegistryContext renders the project registry in memory (nothing is written to the project) as a table; "" when there is nothing to say.
