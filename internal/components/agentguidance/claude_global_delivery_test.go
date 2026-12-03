@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -461,9 +462,14 @@ func TestOneSkillPointerPerMode(t *testing.T) {
 			for _, match := range pointers {
 				counts[match[1]]++
 			}
-			for skill, got := range counts {
-				if got != 1 {
+			for _, skill := range globalClaudeSkillNames {
+				if got := counts[skill]; got != 1 {
 					t.Errorf("skill %s is pointed to %d times across lsh-orchestrator.md and lsh-odd.md, want exactly 1", skill, got)
+				}
+			}
+			for skill := range counts {
+				if !slices.Contains(globalClaudeSkillNames, skill) {
+					t.Errorf("rules point to unknown skill %s", skill)
 				}
 			}
 		})
