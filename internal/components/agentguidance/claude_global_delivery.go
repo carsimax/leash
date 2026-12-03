@@ -181,6 +181,8 @@ var oddBulletSkill = []struct{ prefix, skill string }{
 	{"- Read back both writes", skillODDFeatureTracking},
 	{"- On resume, use `mem_context`", skillODDFeatureTracking},
 	{"- Before implementation or resume", skillODDFeatureTracking},
+	{"- Edge probe:", skillODDFeatureTracking},
+	{"- Cold read, for large tracked features only", skillODDFeatureTracking},
 	{"- Apply one default test-first policy", skillODDReference},
 	{"- Preserve existing native risk selection", skillODDReference},
 	{"- Delivery follows work units", skillODDFeatureTracking},
