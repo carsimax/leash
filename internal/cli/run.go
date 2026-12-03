@@ -43,7 +43,9 @@ type InstallResult struct {
 	Verify        verify.Report
 	Dependencies  system.DependencyReport
 	ManualActions []string
-	DryRun        bool
+	// Warnings lists non-fatal notices from the injectors, each once.
+	Warnings []string
+	DryRun   bool
 }
 
 var (
@@ -216,6 +218,7 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 		return result, fmt.Errorf("execute install pipeline: %w", result.Execution.Err)
 	}
 	result.ManualActions = append(result.ManualActions, runtime.state.nativeReviewActions...)
+	result.Warnings = append(result.Warnings, runtime.state.warnings...)
 	result.Verify = runPostApplyVerification(postApplyVerificationInput{
 		HomeDir:      homeDir,
 		WorkspaceDir: runtime.workspaceDir,
@@ -623,9 +626,17 @@ type installRuntime struct {
 }
 
 type runtimeState struct {
-	manifest                 backup.Manifest
-	rollbackSnapshotDir      string
-	nativeReviewActions      []string
+	manifest backup.Manifest
+	// createdSnapshot is the persistent snapshot this run created under the
+	// backup root (nil when the run reused a backup or used a temp directory).
+	createdSnapshot *backup.Manifest
+	// pendingPruneRoot is set when retention pruning was deferred until the
+	// run outcome is known, so a no-op run cannot evict a real backup.
+	pendingPruneRoot    string
+	rollbackSnapshotDir string
+	nativeReviewActions []string
+	// warnings collects injector warnings, deduplicated, for the run report.
+	warnings                 []string
 	compatibilityTransaction compatibilityRefreshTransaction
 
 	// engramVersionResolved, engramVersion, and engramVersionErr cache the
@@ -638,6 +649,19 @@ type runtimeState struct {
 	engramVersionErr      error
 }
 
+// addWarnings records injector warnings once each; nil-safe.
+func (s *runtimeState) addWarnings(warnings ...string) {
+	if s == nil {
+		return
+	}
+	for _, w := range warnings {
+		if strings.TrimSpace(w) == "" || slices.Contains(s.warnings, w) {
+			continue
+		}
+		s.warnings = append(s.warnings, w)
+	}
+}
+
 func (s *runtimeState) cleanupRollbackSnapshot() {
 	if s == nil || s.rollbackSnapshotDir == "" {
 		return
@@ -647,6 +671,46 @@ func (s *runtimeState) cleanupRollbackSnapshot() {
 		return
 	}
 	s.rollbackSnapshotDir = ""
+}
+
+// finalizeSnapshot settles the persistent snapshot created by this run.
+// When discard is true (the run changed nothing) the fresh, unpinned snapshot
+// is deleted; otherwise deferred retention pruning runs. Failures are
+// non-fatal and logged.
+func (s *runtimeState) finalizeSnapshot(discard bool) {
+	if s == nil {
+		return
+	}
+	created, pruneRoot := s.createdSnapshot, s.pendingPruneRoot
+	s.createdSnapshot, s.pendingPruneRoot = nil, ""
+	if discard && created != nil && created.RootDir != "" && !snapshotPinnedOnDisk(*created) {
+		if err := backup.DeleteBackup(*created); err != nil {
+			log.Printf("backup: discard no-op snapshot: %v", err)
+		} else {
+			return
+		}
+	}
+	if pruneRoot != "" {
+		if _, err := backup.Prune(pruneRoot, backup.DefaultRetentionCount); err != nil {
+			log.Printf("backup: prune: %v", err)
+		}
+	}
+}
+
+// snapshotPinnedOnDisk reports whether the snapshot is pinned right now. The
+// pin is read from the stored manifest because it can be set after creation
+// (for example from the backups screen while this run is in progress). An
+// unreadable manifest counts as pinned so that nothing is deleted on doubt.
+func snapshotPinnedOnDisk(created backup.Manifest) bool {
+	if created.Pinned {
+		return true
+	}
+	current, err := backup.ReadManifest(filepath.Join(created.RootDir, backup.ManifestFilename))
+	if err != nil {
+		log.Printf("backup: read snapshot manifest, keeping it: %v", err)
+		return true
+	}
+	return current.Pinned
 }
 
 func (s *runtimeState) cleanupCompatibilityTransaction() {
@@ -978,6 +1042,9 @@ type prepareBackupStep struct {
 	// enabled. When empty, both are skipped (backward-compatible default).
 	backupRoot string
 
+	// deferPrune postpones retention pruning to runtimeState.finalizeSnapshot.
+	deferPrune bool
+
 	// source and description are optional metadata written into the manifest.
 	// When set, they help users identify what created the backup.
 	source      backup.BackupSource
@@ -1060,10 +1127,16 @@ func (s prepareBackupStep) Run() error {
 	}
 
 	s.state.manifest = manifest
+	if s.backupRoot != "" && manifest.RootDir != "" && filepath.Dir(filepath.Clean(manifest.RootDir)) == filepath.Clean(s.backupRoot) {
+		created := manifest
+		s.state.createdSnapshot = &created
+	}
 
 	// Retention pruning: remove oldest unpinned backups beyond the limit.
 	// Non-fatal: a prune failure must not prevent the install/sync from succeeding.
-	if s.backupRoot != "" {
+	if s.backupRoot != "" && s.deferPrune {
+		s.state.pendingPruneRoot = s.backupRoot
+	} else if s.backupRoot != "" {
 		if _, pruneErr := backup.Prune(s.backupRoot, backup.DefaultRetentionCount); pruneErr != nil {
 			log.Printf("backup: prune: %v", pruneErr)
 		}
@@ -1364,16 +1437,20 @@ func (s componentApplyStep) Run() error {
 			if s.scope == ScopeWorkspace {
 				inject = injectInstallPersonaWorkspace
 			}
-			if _, err := inject(targetDir, adapter, s.selection.Persona); err != nil {
+			res, err := inject(targetDir, adapter, s.selection.Persona)
+			if err != nil {
 				return fmt.Errorf("inject persona for %q: %w", adapter.Agent(), err)
 			}
+			s.state.addWarnings(res.Warnings...)
 		}
 		return nil
 	case model.ComponentPermission:
 		for _, adapter := range adapters {
-			if _, err := permissions.Inject(s.homeDir, adapter); err != nil {
+			res, err := permissions.Inject(s.homeDir, adapter)
+			if err != nil {
 				return fmt.Errorf("inject permissions for %q: %w", adapter.Agent(), err)
 			}
+			s.state.addWarnings(res.Warnings...)
 		}
 		return nil
 	case model.ComponentSDD:
@@ -1423,11 +1500,15 @@ func ExecuteTUIInstall(homeDir string, selection model.Selection, resolved plann
 // RenderInstallManualActions renders non-fatal completion actions after the
 // normal verification report so CLI users receive the same drift guidance.
 func RenderInstallManualActions(result InstallResult) string {
+	var out string
+	if len(result.Warnings) > 0 {
+		out += "\nWarnings:\n- " + strings.Join(result.Warnings, "\n- ") + "\n"
+	}
 	actions := append([]string(nil), result.ManualActions...)
 	if len(actions) == 0 {
-		return ""
+		return out
 	}
-	return "\nManual actions required:\n- " + strings.Join(actions, "\n- ") + "\n"
+	return out + "\nManual actions required:\n- " + strings.Join(actions, "\n- ") + "\n"
 }
 
 // ResolveInstallProfile returns the platform profile from detection, defaulting to darwin.

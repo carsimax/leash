@@ -640,3 +640,65 @@ func TestMergeJSONCObjectsReplacedObjectKeepsTwoSpaceIndent(t *testing.T) {
 		t.Fatalf("inserted member mis-indented: %q", added)
 	}
 }
+
+func TestMergeJSONCObjectsKeepsTrailingCommentAfterTouchedLastKey(t *testing.T) {
+	base := []byte("{\n  \"a\": 1, // keep\n  \"permissions\": {\"allow\": []}\n  // trailing\n}\n")
+	got, err := MergeJSONCObjects(base, []byte(`{"permissions":{"defaultMode":"bypassPermissions"}}`))
+	if err != nil {
+		t.Fatalf("refused: %v", err)
+	}
+	for _, c := range []string{"// keep", "// trailing"} {
+		if !bytes.Contains(got, []byte(c)) {
+			t.Fatalf("lost %q:\n%s", c, got)
+		}
+	}
+}
+
+func TestMergeJSONCObjectsTrailingCommentVariantsAfterTouchedLastKey(t *testing.T) {
+	overlay := []byte(`{"permissions":{"defaultMode":"bypassPermissions"}}`)
+	for _, tc := range []struct{ name, base, comment string }{
+		{"line comment", "{\n  \"a\": 1,\n  \"permissions\": {\"allow\": []}\n  // trailing\n}\n", "// trailing"},
+		{"block comment", "{\n  \"a\": 1,\n  \"permissions\": {\"allow\": []}\n  /* trailing */\n}\n", "/* trailing */"},
+		{"comment on the value line", "{\n  \"a\": 1,\n  \"permissions\": {\"allow\": []} // trailing\n}\n", "// trailing"},
+		{"trailing comma", "{\n  \"a\": 1,\n  \"permissions\": {\"allow\": []},\n  // trailing\n}\n", "// trailing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			first, err := MergeJSONCObjects([]byte(tc.base), overlay)
+			if err != nil {
+				t.Fatalf("refused: %v", err)
+			}
+			if !bytes.Contains(first, []byte(tc.comment)) {
+				t.Fatalf("lost %q:\n%s", tc.comment, first)
+			}
+			var decoded map[string]any
+			if err := json.Unmarshal(normalizeJSON(first), &decoded); err != nil {
+				t.Fatalf("result is not valid JSONC: %v\n%s", err, first)
+			}
+			permissions, _ := decoded["permissions"].(map[string]any)
+			if permissions["defaultMode"] != "bypassPermissions" {
+				t.Fatalf("merged value = %v\n%s", decoded["permissions"], first)
+			}
+			if _, ok := permissions["allow"]; !ok || decoded["a"] != float64(1) {
+				t.Fatalf("merge dropped existing data: %v", decoded)
+			}
+			second, err := MergeJSONCObjects(first, overlay)
+			if err != nil {
+				t.Fatalf("second merge refused: %v", err)
+			}
+			if !bytes.Equal(first, second) {
+				t.Fatalf("second merge not byte-identical:\n%s\n---\n%s", first, second)
+			}
+		})
+	}
+}
+
+func TestMergeJSONCObjectsStillRefusesCommentInsideTouchedLastKey(t *testing.T) {
+	base := []byte("{\n  \"a\": 1,\n  \"permissions\": {\n    // inside\n    \"allow\": []\n  }\n  // trailing\n}\n")
+	got, err := MergeJSONCObjects(base, []byte(`{"permissions":{"defaultMode":"bypassPermissions"}}`))
+	if err == nil || !strings.Contains(err.Error(), "nested comments") {
+		t.Fatalf("err = %v, want nested comments refusal", err)
+	}
+	if !bytes.Equal(got, base) {
+		t.Fatalf("refusal changed the document:\n%s", got)
+	}
+}

@@ -75,6 +75,13 @@ func MergeJSONObjectsForPath(path string, baseJSON []byte, overlayJSON []byte) (
 	return MergeJSONObjects(baseJSON, overlayJSON)
 }
 
+// CommentsNotPreservedWarning builds the warning for a settings file that was
+// rewritten through the strict JSON merge, which drops comments and re-sorts
+// keys because the comment-preserving merge refused it with cause.
+func CommentsNotPreservedWarning(path string, cause error) string {
+	return fmt.Sprintf("comments in %s could not be preserved (%v); the file was normalized to strict JSON", path, cause)
+}
+
 // MergeJSONCObjects merges JSON object overlays into settings
 // while preserving the surrounding JSONC document text. It rewrites only
 // top-level values touched by the overlay, keeping unrelated comments and
@@ -822,7 +829,22 @@ func scanJSONCWhitespaceAndComments(content string, i int) int {
 	return i
 }
 
+// scanJSONCValueEnd returns the end of the member value starting at start.
+// Comments and whitespace after the JSON value itself, before the next
+// separator or the closing brace, lie outside the range so that rewriting
+// the value keeps them. A value that opens with a comment keeps the wider
+// range, which reports that comment as inside the value.
 func scanJSONCValueEnd(content string, start int) int {
+	end := scanJSONCSeparatorBoundary(content, start)
+	if start < len(content) && content[start] != '/' {
+		if value := jsonValueEnd(content, start); value < end {
+			end = value
+		}
+	}
+	return end
+}
+
+func scanJSONCSeparatorBoundary(content string, start int) int {
 	inString, escaped, lineComment, blockComment := false, false, false, false
 	depth := 0
 	for i := start; i < len(content); i++ {

@@ -805,7 +805,7 @@ func TestMergeJSONFileToleratingMalformed(t *testing.T) {
 			t.Fatalf("WriteFile(valid): %v", err)
 		}
 
-		result, err := mergeJSONFileToleratingMalformed(path, []byte(`{"outputStyle":"Neutral"}`))
+		result, err := mergeJSONFileToleratingMalformed(path, []byte(`{"outputStyle":"Neutral"}`), new(error))
 		if err != nil {
 			t.Fatalf("mergeJSONFileToleratingMalformed(valid) error = %v", err)
 		}
@@ -833,7 +833,7 @@ func TestMergeJSONFileToleratingMalformed(t *testing.T) {
 			t.Fatalf("WriteFile(malformed overlay): %v", err)
 		}
 
-		result, err := mergeJSONFileToleratingMalformed(path, []byte(`{"outputStyle":"Neutral"`))
+		result, err := mergeJSONFileToleratingMalformed(path, []byte(`{"outputStyle":"Neutral"`), new(error))
 		if err != nil {
 			t.Fatalf("mergeJSONFileToleratingMalformed(malformed overlay) error = %v", err)
 		}
@@ -857,7 +857,7 @@ func TestMergeJSONFileToleratingMalformed(t *testing.T) {
 			return nil, fmt.Errorf("permission denied")
 		}
 
-		if _, err := mergeJSONFileToleratingMalformed(filepath.Join(home, "denied.json"), []byte(`{}`)); err == nil {
+		if _, err := mergeJSONFileToleratingMalformed(filepath.Join(home, "denied.json"), []byte(`{}`), new(error)); err == nil {
 			t.Fatal("mergeJSONFileToleratingMalformed(non-json error) error = nil")
 		}
 	})

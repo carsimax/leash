@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 )
 
@@ -143,16 +144,46 @@ func ParseTranscript(r io.Reader) (Metrics, error) {
 	return m, nil
 }
 
-// FinalAsksQuestion reports whether the last non-empty line of the final text
-// ends with a question mark.
-func (m Metrics) FinalAsksQuestion() bool {
-	last := ""
-	for _, l := range strings.Split(m.FinalText, "\n") {
-		if l = strings.TrimSpace(l); l != "" {
-			last = l
+var (
+	inlineCodeRe = regexp.MustCompile("`[^`]*`")
+	urlRe        = regexp.MustCompile(`https?://\S+`)
+	// questionEndRe matches a "?" that ends a sentence: followed only by
+	// closing punctuation, quotes or emphasis markers, then whitespace or end.
+	questionEndRe = regexp.MustCompile(`\?[*_)\]"'»”’]*(\s|$)`)
+)
+
+// finalParagraph returns the trailing block of text after the last blank
+// line, with fenced code blocks treated as blank separators.
+func finalParagraph(text string) string {
+	var para []string
+	inFence := false
+	for _, l := range strings.Split(text, "\n") {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "```") {
+			inFence = !inFence
+			para = nil
+			continue
 		}
+		if inFence {
+			continue
+		}
+		if l == "" {
+			para = nil
+			continue
+		}
+		para = append(para, l)
 	}
-	return strings.HasSuffix(strings.TrimRight(last, "*_)\"'` "), "?")
+	return strings.Join(para, "\n")
+}
+
+// FinalAsksQuestion reports whether the final paragraph of the final text
+// (the trailing block after the last blank line) has a sentence ending in a
+// question mark. A "?" inside inline code, a fenced code block or a URL does
+// not count.
+func (m Metrics) FinalAsksQuestion() bool {
+	p := inlineCodeRe.ReplaceAllString(finalParagraph(m.FinalText), " ")
+	p = urlRe.ReplaceAllString(p, " ")
+	return questionEndRe.MatchString(p)
 }
 
 // WorkdirChanges is what git reports as changed in the work dir after the

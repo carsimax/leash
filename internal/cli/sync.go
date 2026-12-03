@@ -71,6 +71,8 @@ type SyncResult struct {
 	// components touch the same file. It is nil when no files changed.
 	ChangedFiles  []string
 	ManualActions []string
+	// Warnings lists non-fatal injector notices, each once.
+	Warnings []string
 	// DryRunStops lists refusals a dry-run found that the real sync would stop
 	// on before writing anything.
 	DryRunStops []string
@@ -423,6 +425,7 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 			targetErr:   targetErr,
 			state:       r.state,
 			backupRoot:  r.backupRoot,
+			deferPrune:  true,
 			source:      backup.BackupSourceSync,
 			description: "pre-sync snapshot",
 			appVersion:  AppVersion,
@@ -998,6 +1001,7 @@ func (s componentSyncStep) Run() error {
 			if err != nil {
 				return fmt.Errorf("sync permissions for %q: %w", adapter.Agent(), err)
 			}
+			s.state.addWarnings(res.Warnings...)
 			s.countChanged(boolToInt(res.Changed), res.Files...)
 		}
 		return nil
@@ -1016,6 +1020,7 @@ func (s componentSyncStep) Run() error {
 			if err != nil {
 				return fmt.Errorf("sync persona for %q: %w", adapter.Agent(), err)
 			}
+			s.state.addWarnings(res.Warnings...)
 			s.countChanged(boolToInt(res.Changed), res.Files...)
 		}
 		return nil
@@ -1364,6 +1369,10 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 	}
 	defer rt.state.cleanupCompatibilityTransaction()
 	defer rt.state.cleanupRollbackSnapshot()
+	// A no-op sync discards the snapshot it created; otherwise deferred
+	// retention pruning runs. Runs on every exit path.
+	discardSnapshot := false
+	defer func() { rt.state.finalizeSnapshot(discardSnapshot) }()
 	// The cleanup touches the global home only, never a workspace sync.
 	rt.cleanupRetiredGGA = scope == ScopeGlobal && retiredGGAListed(persistedState)
 	rt.cleanupRetiredContext7 = scope == ScopeGlobal && retiredContext7Listed(persistedState)
@@ -1384,6 +1393,7 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 	result.ManualActions = append(result.ManualActions, rt.state.nativeReviewActions...)
 	result.ManualActions = append(result.ManualActions, rt.skippedActions...)
 	result.SkippedAgents = append(result.SkippedAgents, rt.skippedParts...)
+	result.Warnings = append(result.Warnings, rt.state.warnings...)
 
 	// Capture how many managed assets were actually changed.
 	// Deduplicate paths — multiple components may touch the same file
@@ -1431,6 +1441,7 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 		}
 	}
 
+	discardSnapshot = result.NoOp && verificationErr == nil
 	return result, verificationErr
 }
 
@@ -1604,6 +1615,9 @@ func restorePersistedCommunityTools(homeDir string, selection *model.Selection, 
 func RenderSyncReport(result SyncResult) string {
 	var b strings.Builder
 	warningsReport := func() {
+		for _, w := range result.Warnings {
+			fmt.Fprintf(&b, "WARNING: %s\n", w)
+		}
 		for _, check := range result.Verify.Checks {
 			if check.Status == verify.CheckStatusWarning {
 				fmt.Fprintf(&b, "WARNING: %s\n", check.Error)

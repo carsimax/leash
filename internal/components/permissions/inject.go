@@ -13,6 +13,25 @@ import (
 type InjectionResult struct {
 	Changed bool
 	Files   []string
+	// Warnings lists non-fatal conditions the caller should surface once, such
+	// as a settings file whose comments could not be preserved.
+	Warnings []string
+}
+
+// settingsMerge merges overlay into base for path. It sets *fallback to the
+// refusal of the comment-preserving merge when it had to use the strict one.
+type settingsMerge func(path string, base, overlay []byte, fallback *error) ([]byte, error)
+
+// mergeSettingsPreservingComments prefers the comment-preserving JSONC merge for
+// every path and falls back to the strict path merge when it refuses, recording
+// the refusal in *fallback.
+func mergeSettingsPreservingComments(path string, base, overlay []byte, fallback *error) ([]byte, error) {
+	merged, err := filemerge.MergeJSONCObjects(base, overlay)
+	if err == nil {
+		return merged, nil
+	}
+	*fallback = err
+	return filemerge.MergeJSONObjectsForPath(path, base, overlay)
 }
 
 // TargetPath returns the file path that permission injection creates or updates
@@ -86,16 +105,21 @@ func InjectAtPath(settingsPath string, adapter agents.Adapter) (InjectionResult,
 	if overlay == nil {
 		return InjectionResult{}, nil
 	}
-	merge := filemerge.MergeJSONObjectsForPath
+	merge := settingsMerge(mergeSettingsPreservingComments)
 	if adapter.Agent() == model.AgentClaudeCode {
 		merge = mergeClaudeCodePermissionsForPath
 	}
-	writeResult, err := mergeJSONFile(settingsPath, overlay, merge)
+	var fallback error
+	writeResult, err := mergeJSONFile(settingsPath, overlay, merge, &fallback)
 	if err != nil {
 		return InjectionResult{}, err
 	}
 
-	return InjectionResult{Changed: writeResult.Changed, Files: []string{settingsPath}}, nil
+	result := InjectionResult{Changed: writeResult.Changed, Files: []string{settingsPath}}
+	if fallback != nil {
+		result.Warnings = []string{filemerge.CommentsNotPreservedWarning(settingsPath, fallback)}
+	}
+	return result, nil
 }
 
 // staleClaudeCodeDenyRules maps the cwd-relative home rules earlier releases
@@ -117,14 +141,14 @@ var staleClaudeCodeDenyRules = map[string]string{
 // including an explicit empty list, belong to the user; reinjection must neither
 // replace them nor append defaults that undo a deliberately narrowed policy. It
 // only anchors stale package rules in place, dropping any duplicate.
-func mergeClaudeCodePermissionsForPath(path string, base, overlay []byte) ([]byte, error) {
+func mergeClaudeCodePermissionsForPath(path string, base, overlay []byte, fallback *error) ([]byte, error) {
 	existing, err := filemerge.UnmarshalJSONObject(base)
 	if err != nil {
-		return filemerge.MergeJSONObjectsForPath(path, base, overlay)
+		return mergeSettingsPreservingComments(path, base, overlay, fallback)
 	}
 	permissions, _ := existing["permissions"].(map[string]any)
 	if _, exists := permissions["deny"]; !exists {
-		return filemerge.MergeJSONObjectsForPath(path, base, overlay)
+		return mergeSettingsPreservingComments(path, base, overlay, fallback)
 	}
 	defaults, err := filemerge.UnmarshalJSONObject(overlay)
 	if err != nil {
@@ -140,7 +164,7 @@ func mergeClaudeCodePermissionsForPath(path string, base, overlay []byte) ([]byt
 	if err != nil {
 		return nil, err
 	}
-	return filemerge.MergeJSONObjectsForPath(path, base, overlay)
+	return mergeSettingsPreservingComments(path, base, overlay, fallback)
 }
 
 func anchorStaleClaudeCodeDenyRules(deny []any) []any {
@@ -165,13 +189,13 @@ func anchorStaleClaudeCodeDenyRules(deny []any) []any {
 	return anchored
 }
 
-func mergeJSONFile(path string, overlay []byte, merge func(string, []byte, []byte) ([]byte, error)) (filemerge.WriteResult, error) {
+func mergeJSONFile(path string, overlay []byte, merge settingsMerge, fallback *error) (filemerge.WriteResult, error) {
 	baseJSON, err := osReadFile(path)
 	if err != nil {
 		return filemerge.WriteResult{}, err
 	}
 
-	merged, err := merge(path, baseJSON, overlay)
+	merged, err := merge(path, baseJSON, overlay, fallback)
 	if err != nil {
 		return filemerge.WriteResult{}, err
 	}
