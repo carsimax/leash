@@ -55,3 +55,61 @@ func TestRunSyncKeepsEveryCommentInClaudeSettingsAndIsIdempotent(t *testing.T) {
 		t.Fatalf("second sync not byte-identical:\n%s\n---\n%s", first, second)
 	}
 }
+
+func syncWithSettings(t *testing.T, settingsBody string) SyncResult {
+	t.Helper()
+	home := installTestHome(t)
+	restoreBackupHome := backup.UserHomeDirFn
+	backup.UserHomeDirFn = func() (string, error) { return home, nil }
+	t.Cleanup(func() { backup.UserHomeDirFn = restoreBackupHome })
+	if err := state.Write(home, state.InstallState{
+		InstalledAgents:     []string{string(model.AgentClaudeCode)},
+		SelectionConfigured: true,
+		Persona:             "neutral",
+	}); err != nil {
+		t.Fatalf("state.Write() error = %v", err)
+	}
+	mustWriteFile(t, filepath.Join(home, ".claude", "settings.json"), []byte(settingsBody))
+	result, err := RunSync([]string{"--agents", "claude-code", "--include-permissions"})
+	if err != nil {
+		t.Fatalf("RunSync() error = %v", err)
+	}
+	return result
+}
+
+func TestRunSyncReportsCommentWarningExactlyOnce(t *testing.T) {
+	// A comment nested inside "permissions" forces the strict-JSON fallback.
+	result := syncWithSettings(t, "{\n  \"permissions\": {\n    // mine\n    \"allow\": [\"Bash(ls)\"]\n  }\n}\n")
+	report := RenderSyncReport(result)
+	if got := strings.Count(report, "could not be preserved"); got != 1 {
+		t.Fatalf("warning count = %d, want 1:\n%s", got, report)
+	}
+	if !strings.Contains(report, "WARNING: comments in ") || len(result.Warnings) != 1 {
+		t.Fatalf("report missing the warning (Warnings=%q):\n%s", result.Warnings, report)
+	}
+}
+
+func TestRunSyncPrintsNoCommentWarningForPreservableComments(t *testing.T) {
+	result := syncWithSettings(t, "{\n  // Personal settings.\n  \"model\": \"opus\"\n}\n")
+	if len(result.Warnings) != 0 || strings.Contains(RenderSyncReport(result), "could not be preserved") {
+		t.Fatalf("unexpected warning: %q\n%s", result.Warnings, RenderSyncReport(result))
+	}
+}
+
+func TestRuntimeStateAddWarningsDeduplicates(t *testing.T) {
+	var nilState *runtimeState
+	nilState.addWarnings("x") // must not panic
+	s := &runtimeState{}
+	s.addWarnings("a", "", "a")
+	s.addWarnings("a", "b")
+	if strings.Join(s.warnings, "|") != "a|b" {
+		t.Fatalf("warnings = %q, want [a b]", s.warnings)
+	}
+	out := RenderInstallManualActions(InstallResult{Warnings: s.warnings, ManualActions: []string{"do"}})
+	if out != "\nWarnings:\n- a\n- b\n\nManual actions required:\n- do\n" {
+		t.Fatalf("install render = %q", out)
+	}
+	if RenderInstallManualActions(InstallResult{}) != "" {
+		t.Fatal("empty result must render nothing")
+	}
+}

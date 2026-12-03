@@ -8,7 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
 func isolateSyncHome(t *testing.T, home string) {
@@ -103,6 +106,57 @@ func TestRunSyncNoOpDoesNotPruneOrDeletePinnedBackups(t *testing.T) {
 	}
 	if _, err := os.Stat(oldest); err != nil {
 		t.Fatalf("oldest backup was pruned by a no-op sync: %v", err)
+	}
+}
+
+// A snapshot pinned after it was created (for example from the backups screen
+// while the sync runs) must survive a no-op sync: the discard decision reads
+// the pin from disk, not from the manifest captured at creation time.
+func TestRunSyncNoOpKeepsSnapshotPinnedDuringTheRun(t *testing.T) {
+	home := t.TempDir()
+	isolateSyncHome(t, home)
+	args := []string{"--agents", "claude-code"}
+	if _, err := RunSync(args); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(home, ".lsh", "backups")
+	existing := map[string]bool{}
+	entries, _ := os.ReadDir(root)
+	for _, e := range entries {
+		existing[e.Name()] = true
+	}
+
+	restoreInject := injectSyncPersona
+	t.Cleanup(func() { injectSyncPersona = restoreInject })
+	pinned := ""
+	injectSyncPersona = func(dir string, adapter agents.Adapter, id model.PersonaID) (persona.InjectionResult, error) {
+		entries, _ := os.ReadDir(root)
+		for _, e := range entries {
+			if existing[e.Name()] {
+				continue
+			}
+			path := filepath.Join(root, e.Name(), backup.ManifestFilename)
+			m, err := backup.ReadManifest(path)
+			if err != nil {
+				t.Fatalf("read fresh manifest: %v", err)
+			}
+			if err := backup.TogglePin(m); err != nil {
+				t.Fatalf("pin fresh snapshot: %v", err)
+			}
+			pinned = e.Name()
+		}
+		return restoreInject(dir, adapter, id)
+	}
+
+	second, err := RunSync(args)
+	if err != nil || !second.NoOp {
+		t.Fatalf("second RunSync() noOp=%v err=%v, want no-op", second.NoOp, err)
+	}
+	if pinned == "" {
+		t.Fatal("test never saw the run's fresh snapshot")
+	}
+	if _, err := os.Stat(filepath.Join(root, pinned)); err != nil {
+		t.Fatalf("pinned snapshot was deleted by a no-op sync: %v", err)
 	}
 }
 
