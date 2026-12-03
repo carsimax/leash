@@ -19,10 +19,16 @@ import (
 
 // NativeAgentManifest is an explicit allowlist: never enumerate the embedded agents directory.
 //
-// Review agents (review-* lenses and the refuter) belong to receipt-driven
-// development and ship only to runtimes in model.SupportsReceiptDrivenDevelopment.
+// Review lenses and the refuter run as `claude -p` reviewers configured by the
+// saved review role assignments, so no review-* agent files ship.
 var NativeAgentManifest = map[model.AgentID][]string{
-	model.AgentClaudeCode: {"lsh-explore.md", "lsh-fix.md", "lsh-verify.md", "lsh-work.md", "lsh-judge-a.md", "lsh-judge-b.md", "review-readability.md", "review-refuter.md", "review-reliability.md", "review-resilience.md", "review-risk.md"},
+	model.AgentClaudeCode: {"lsh-explore.md", "lsh-fix.md", "lsh-verify.md", "lsh-work.md", "lsh-judge-a.md", "lsh-judge-b.md"},
+}
+
+// retiredNativeAgents lists agent files an older install wrote and the
+// installer now removes when the ownership ledger proves they are unmodified.
+var retiredNativeAgents = map[model.AgentID][]string{
+	model.AgentClaudeCode: {"review-readability.md", "review-refuter.md", "review-reliability.md", "review-resilience.md", "review-risk.md"},
 }
 
 // NativeAgentsSupported reports whether the native agent installer handles a
@@ -33,9 +39,10 @@ func NativeAgentsSupported(agent model.AgentID) bool {
 }
 
 // NativeAgentFileNames lists every agent file the installer may write or
-// remove for a runtime, so a caller can snapshot all of them before it runs.
+// remove for a runtime (retired agents included), so a caller can snapshot all
+// of them before it runs.
 func NativeAgentFileNames(agent model.AgentID) []string {
-	return append([]string(nil), NativeAgentManifest[agent]...)
+	return append(append([]string(nil), NativeAgentManifest[agent]...), retiredNativeAgents[agent]...)
 }
 
 type InstallOptions struct {
@@ -57,7 +64,8 @@ type claudeModelResolver interface {
 	ClaudeModelID(model.ClaudeModelAlias) string
 }
 
-// InstallNativeAgents installs the retained review and Judgment Day native agents.
+// InstallNativeAgents installs the ODD worker and Judgment Day native agents and
+// retires the review agents older installs wrote.
 // It never removes legacy SDD files or user-owned agents.
 func InstallNativeAgents(home string, adapter agents.Adapter, opts InstallOptions) (InstallResult, error) {
 	if !NativeAgentsSupported(adapter.Agent()) {
@@ -86,7 +94,8 @@ func InstallNativeAgents(home string, adapter agents.Adapter, opts InstallOption
 	if err := journal.Capture(ledgerFile); err != nil {
 		return InstallResult{}, fmt.Errorf("capture ownership ledger: %w", err)
 	}
-	ledger, ledgerExists, err := readOwnership(ledgerFile, names)
+	retired := retiredNativeAgents[adapter.Agent()]
+	ledger, ledgerExists, err := readOwnership(ledgerFile, append(append([]string(nil), names...), retired...))
 	if err != nil {
 		return InstallResult{}, err
 	}
@@ -148,6 +157,35 @@ func InstallNativeAgents(home string, adapter agents.Adapter, opts InstallOption
 			ledgerChanged = true
 		}
 	}
+	// Retire agents the installer no longer ships: remove a file only while it
+	// still matches the hash this installer recorded, keep user-edited copies,
+	// and stop tracking the name either way.
+	for _, name := range retired {
+		path := filepath.Join(dir, name)
+		expected, known := ledger.Files[name]
+		if !known {
+			continue
+		}
+		if err := journal.Validate(path); err != nil {
+			return rollback(err)
+		}
+		if err := journal.Capture(path); err != nil {
+			return rollback(fmt.Errorf("capture retired native agent %s: %w", name, err))
+		}
+		data, exists, err := nativeFile(path)
+		if err != nil {
+			return rollback(err)
+		}
+		if exists && installedHash(data) == expected {
+			if _, err := journal.Remove(path); err != nil {
+				return rollback(fmt.Errorf("remove retired native agent %s: %w", name, err))
+			}
+			result.Changed = true
+			result.Files = append(result.Files, path)
+		}
+		delete(ledger.Files, name)
+		ledgerChanged = true
+	}
 	if ledgerChanged && len(ledger.Files) == 0 && ledgerExists {
 		// Every entry belonged to a retired agent: an empty ledger owns nothing.
 		if _, err := journal.Remove(ledgerFile); err != nil {
@@ -188,14 +226,10 @@ func renderNativeAgent(adapter agents.Adapter, name string, opts InstallOptions)
 		return "", fmt.Errorf("read native agent %s: %w", path, err)
 	}
 	content := source
-	if prompt, reviewer := RenderReviewerAsset(path, content); reviewer {
-		content = prompt
-	}
 	if strings.HasPrefix(name, "lsh-judge-") {
 		content = replaceJudgmentSection(content, JudgmentDayReviewerContract())
 	}
-	// The picker stores review roles under short keys: review-risk.md reads "risk" (upstream #5358).
-	phase := strings.TrimPrefix(strings.TrimSuffix(name, ".md"), "review-")
+	phase := strings.TrimSuffix(name, ".md")
 	if cmr, ok := adapter.(claudeModelResolver); ok {
 		assignment := model.ResolveClaudeAssignment(opts.ClaudeModelAssignments, opts.ClaudePhaseAssignments, phase)
 		content = strings.ReplaceAll(content, "{{CLAUDE_MODEL}}", cmr.ClaudeModelID(assignment.Model))

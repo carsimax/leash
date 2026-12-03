@@ -7,28 +7,6 @@ import (
 	"testing"
 )
 
-// TestReviewerResultEnvelopeMatchesAdmission ties the published schema to the
-// code that actually admits. The envelope is what every prompt derives its
-// wording from, so a schema that drifts from AdmitArtifact would teach lens
-// agents a shape admission refuses.
-func TestReviewerResultEnvelopeMatchesAdmission(t *testing.T) {
-	envelope := NewReviewerResultEnvelope()
-	if envelope.CompletedInspectionStatus != string(ArtifactInspectionCompleted) {
-		t.Fatalf("CompletedInspectionStatus = %q, want %q", envelope.CompletedInspectionStatus, ArtifactInspectionCompleted)
-	}
-	if want := []string{"inspection", "findings", "evidence"}; !reflect.DeepEqual(envelope.RequiredTopLevelFields, want) {
-		t.Fatalf("required fields = %v, want %v", envelope.RequiredTopLevelFields, want)
-	}
-	for _, lens := range supportedLenses {
-		if !contains(envelope.LensAgentNames, lens) {
-			t.Fatalf("lens agent names %v omit the supported lens %q", envelope.LensAgentNames, lens)
-		}
-	}
-	if len(envelope.LensAgentNames) != len(supportedLenses) {
-		t.Fatalf("lens agent names %v do not match the supported lenses %v", envelope.LensAgentNames, supportedLenses)
-	}
-}
-
 func TestReviewerResultSchemaPublishesBothFindingLensForms(t *testing.T) {
 	var document map[string]any
 	if err := json.Unmarshal([]byte(ReviewerResultSchema), &document); err != nil {
@@ -155,13 +133,4 @@ func TestFindingIDPrefixForLensPublishesAdmissionMapping(t *testing.T) {
 			t.Fatalf("schema finding id description %q does not publish %s=%s", description, lens, prefix)
 		}
 	}
-}
-
-func contains(values []string, want string) bool {
-	for _, value := range values {
-		if value == want {
-			return true
-		}
-	}
-	return false
 }

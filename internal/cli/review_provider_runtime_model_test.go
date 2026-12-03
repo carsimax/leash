@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -145,5 +146,40 @@ func TestClaudeReviewAdapterUnsavedRolesUseRoleDefaults(t *testing.T) {
 		if got := (model.ClaudePhaseAssignment{Model: claude.Model, Effort: claude.Effort}); got != tc.want {
 			t.Errorf("%s %s = %+v, want %+v", tc.role, tc.lens, got, tc.want)
 		}
+	}
+}
+
+// Review roles resolve from saved state and built-in defaults alone: no
+// ~/.claude/agents/review-*.md file exists or is read.
+func TestClaudeReviewRolesResolveWithoutReviewAgentFiles(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	for _, tc := range []struct {
+		role, lens string
+		want       model.ClaudePhaseAssignment
+	}{
+		{reviewProviderRoleLens, "review-risk", model.ClaudePhaseAssignment{Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortMedium}},
+		{reviewProviderRoleLens, "review-readability", model.ClaudePhaseAssignment{Model: model.ClaudeModelSonnet, Effort: model.ClaudeEffortMedium}},
+		{reviewProviderRoleLens, "review-reliability", model.ClaudePhaseAssignment{Model: model.ClaudeModelSonnet, Effort: model.ClaudeEffortMedium}},
+		{reviewProviderRoleLens, "review-resilience", model.ClaudePhaseAssignment{Model: model.ClaudeModelSonnet, Effort: model.ClaudeEffortMedium}},
+		{reviewProviderRoleRefuter, "", model.ClaudePhaseAssignment{Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortMedium}},
+		{reviewProviderRoleTargetedValidator, "", model.ClaudePhaseAssignment{Model: model.ClaudeModelOpus, Effort: model.ClaudeEffortMedium}},
+	} {
+		args := []string{}
+		if tc.lens != "" {
+			args = append(args, tc.lens)
+		}
+		adapter, err := reviewProviderAdapter(tc.role, model.AgentClaudeCode, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		claude := adapter.(*reviewerprovider.ClaudeAdapter)
+		if got := (model.ClaudePhaseAssignment{Model: claude.Model, Effort: claude.Effort}); got != tc.want {
+			t.Errorf("%s %s = %+v, want %+v", tc.role, tc.lens, got, tc.want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "agents")); !os.IsNotExist(err) {
+		t.Fatalf("resolution touched the agents directory: %v", err)
 	}
 }

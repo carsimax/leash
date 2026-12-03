@@ -660,11 +660,6 @@ func TestRunSyncRefreshesPersistedSelection(t *testing.T) {
 		filepath.Join(home, ".claude", "agents", "lsh-work.md"),
 		filepath.Join(home, ".claude", "agents", "lsh-judge-a.md"),
 		filepath.Join(home, ".claude", "agents", "lsh-judge-b.md"),
-		filepath.Join(home, ".claude", "agents", "review-readability.md"),
-		filepath.Join(home, ".claude", "agents", "review-refuter.md"),
-		filepath.Join(home, ".claude", "agents", "review-reliability.md"),
-		filepath.Join(home, ".claude", "agents", "review-resilience.md"),
-		filepath.Join(home, ".claude", "agents", "review-risk.md"),
 		filepath.Join(home, ".claude", "agents", ".lsh-native-agent-ownership.json"),
 		filepath.Join(home, ".claude", "themes", "leash-dark.json"),
 		filepath.Join(home, ".claude", "themes", "leash-light.json"),
@@ -2244,7 +2239,7 @@ func TestRunSyncLegacySDDStateKeepsRetainedOwners(t *testing.T) {
 		t.Fatal("legacy SDD component entered active sync selection")
 	}
 	root := filepath.Join(home, ".claude")
-	for _, path := range []string{"agents/review-risk.md", "settings.json"} {
+	for _, path := range []string{"agents/lsh-work.md", "settings.json"} {
 		if _, err := os.Stat(filepath.Join(root, path)); err != nil {
 			t.Errorf("retained owner %s: %v", path, err)
 		}

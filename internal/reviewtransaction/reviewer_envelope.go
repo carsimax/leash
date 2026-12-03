@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"sort"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
@@ -20,23 +19,6 @@ import (
 // emit findings/evidence with no subject_hash and no inspection (community
 // report, PR #1801).
 const ReviewerResultSchema = reviewerprovider.LensResultSchema
-
-// ReviewerResultEnvelope is the machine-readable summary of what admission
-// demands of a reviewer result, parsed out of ReviewerResultSchema. Callers
-// that must describe the envelope in natural language build their wording from
-// these values so a field added to admission cannot leave a prompt behind.
-type ReviewerResultEnvelope struct {
-	// RequiredTopLevelFields is the schema's own `required` list, in schema
-	// order. A reviewer result that omits any of them is never admitted.
-	RequiredTopLevelFields []string
-	// CompletedInspectionStatus is the only inspection status admission
-	// accepts as proof that the bound candidate was actually read.
-	CompletedInspectionStatus string
-	// LensAgentNames are the `review-*` lens identities the schema recognizes,
-	// sorted. Each one names the lens agent whose prompt must state this
-	// envelope.
-	LensAgentNames []string
-}
 
 // ReviewerResult is the JSON result shape a reviewer submits before native
 // admission binds it to a frozen candidate.
@@ -199,31 +181,4 @@ func canonicalReviewerResult(result LensResult, expectedLens string) (LensResult
 		}
 	}
 	return canonical, nil
-}
-
-// NewReviewerResultEnvelope derives the envelope from the published schema.
-// It never fails: the schema is a compile-time constant in this package and is
-// covered by the package's own tests.
-func NewReviewerResultEnvelope() ReviewerResultEnvelope {
-	var document struct {
-		Required   []string `json:"required"`
-		Properties struct {
-			Lens struct {
-				Enum []string `json:"enum"`
-			} `json:"lens"`
-		} `json:"properties"`
-	}
-	_ = json.Unmarshal([]byte(ReviewerResultSchema), &document)
-	lenses := make([]string, 0, len(document.Properties.Lens.Enum))
-	for _, value := range document.Properties.Lens.Enum {
-		if strings.HasPrefix(value, "review-") {
-			lenses = append(lenses, value)
-		}
-	}
-	sort.Strings(lenses)
-	return ReviewerResultEnvelope{
-		RequiredTopLevelFields:    append([]string(nil), document.Required...),
-		CompletedInspectionStatus: string(ArtifactInspectionCompleted),
-		LensAgentNames:            lenses,
-	}
 }

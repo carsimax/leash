@@ -13,7 +13,7 @@ Load only when the user explicitly requests Judgment Day or equivalent dual/adve
 
 ## Transaction Rules
 
-- Start with exactly two blind judges (`lsh-judge-a`, `lsh-judge-b`, launched through the Agent tool) and zero refuters. Never launch `review-refuter`; two-judge agreement is the corroboration mechanism.
+- Start with exactly two blind judges (`lsh-judge-a`, `lsh-judge-b`, launched through the Agent tool) and zero refuters. Never launch refuters; two-judge agreement is the corroboration mechanism.
 - Only Judgment Day iterates discovery and scoped re-judgment, for at most two rounds. Findings surviving round two escalate; no third-round transition exists.
 - Initial discovery and scoped re-judgment are separate modes.
 - Initial discovery: run exactly once against the complete immutable target and return candidate rows only. Do not mutate state, launch actors, request fixes, validate fixes, or deliver anything.

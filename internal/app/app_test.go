@@ -780,15 +780,16 @@ func TestTuiSyncClaudeModelConfigWritesSelectedAssignments(t *testing.T) {
 		t.Fatal("tuiSync Claude model config changed 0 files, want Claude assets written")
 	}
 
-	for _, name := range []string{"review-risk.md", "lsh-judge-a.md"} {
-		path := filepath.Join(home, ".claude", "agents", name)
-		body, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("ReadFile(%s): %v", path, err)
-		}
-		if !strings.Contains(string(body), "model: haiku") {
-			t.Fatalf("%s did not receive selected model; got:\n%s", name, body)
-		}
+	judgePath := filepath.Join(home, ".claude", "agents", "lsh-judge-a.md")
+	judgeBody, err := os.ReadFile(judgePath)
+	if err != nil {
+		t.Fatalf("ReadFile(%s): %v", judgePath, err)
+	}
+	if !strings.Contains(string(judgeBody), "model: haiku") {
+		t.Fatalf("lsh-judge-a.md did not receive selected model; got:\n%s", judgeBody)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "agents", "review-risk.md")); !os.IsNotExist(err) {
+		t.Fatalf("review-risk.md agent was installed: %v", err)
 	}
 
 	persisted, err := state.Read(home)
@@ -891,19 +892,13 @@ func TestTuiSyncClaudePhaseAssignmentsPersistAndGenerateEffort(t *testing.T) {
 		t.Fatalf("legacy claude_model_assignments should be cleared when phase assignments are persisted; got %#v", persisted.ClaudeModelAssignments)
 	}
 
-	reviewAgent := filepath.Join(home, ".claude", "agents", "review-risk.md")
-	body, err := os.ReadFile(reviewAgent)
-	if err != nil {
-		t.Fatalf("ReadFile(%s): %v", reviewAgent, err)
-	}
-	for _, want := range []string{"model: sonnet", "effort: max"} {
-		if !strings.Contains(string(body), want) {
-			t.Fatalf("review-risk agent missing %q; got:\n%s", want, body)
-		}
+	// The risk assignment configures the claude -p reviewer, not an agent file.
+	if _, err := os.Stat(filepath.Join(home, ".claude", "agents", "review-risk.md")); !os.IsNotExist(err) {
+		t.Fatalf("review-risk.md agent was installed: %v", err)
 	}
 
 	judgeAgent := filepath.Join(home, ".claude", "agents", "lsh-judge-a.md")
-	body, err = os.ReadFile(judgeAgent)
+	body, err := os.ReadFile(judgeAgent)
 	if err != nil {
 		t.Fatalf("ReadFile(%s): %v", judgeAgent, err)
 	}
@@ -912,10 +907,6 @@ func TestTuiSyncClaudePhaseAssignmentsPersistAndGenerateEffort(t *testing.T) {
 	}
 
 	beforeState := persisted.ClaudePhaseAssignments
-	beforeReview, err := os.ReadFile(reviewAgent)
-	if err != nil {
-		t.Fatalf("ReadFile(%s): %v", reviewAgent, err)
-	}
 	beforeJudge, err := os.ReadFile(judgeAgent)
 	if err != nil {
 		t.Fatalf("ReadFile(%s): %v", judgeAgent, err)
@@ -943,13 +934,6 @@ func TestTuiSyncClaudePhaseAssignmentsPersistAndGenerateEffort(t *testing.T) {
 	}
 	if !reflect.DeepEqual(persisted.ClaudePhaseAssignments, beforeState) {
 		t.Fatalf("ClaudePhaseAssignments changed after second sync: got %#v want %#v", persisted.ClaudePhaseAssignments, beforeState)
-	}
-	afterReview, err := os.ReadFile(reviewAgent)
-	if err != nil {
-		t.Fatalf("ReadFile(%s) after second sync: %v", reviewAgent, err)
-	}
-	if !bytes.Equal(afterReview, beforeReview) {
-		t.Fatalf("review-risk agent changed after idempotent sync")
 	}
 	afterJudge, err := os.ReadFile(judgeAgent)
 	if err != nil {

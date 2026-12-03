@@ -400,7 +400,7 @@ func TestAllEmbeddedAssetsAreReadable(t *testing.T) {
 	for _, path := range append(allODDOrchestratorAssetPaths(t),
 		"skills/_shared/lsh-orchestrator-sections.md",
 		"skills/_shared/review-ledger-contract.md",
-		"claude/agents/review-risk.md",
+		"claude/agents/lsh-work.md",
 		"skills/go-testing/SKILL.md",
 	) {
 		if _, err := fs.Stat(FS, path); err != nil {
@@ -465,8 +465,13 @@ func TestClaudeEmbeddedAssetLayout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadDir(claude/agents) error = %v", err)
 	}
-	if len(agentEntries) != 11 {
-		t.Fatalf("claude agents count = %d, want 11 retained review, Judgment Day and ODD agents", len(agentEntries))
+	for _, entry := range agentEntries {
+		if strings.HasPrefix(entry.Name(), "review-") {
+			t.Fatalf("claude embedded agents still ship retired review agent %q", entry.Name())
+		}
+	}
+	if len(agentEntries) != 6 {
+		t.Fatalf("claude agents count = %d, want 6 retained Judgment Day and ODD agents", len(agentEntries))
 	}
 }
 
@@ -486,54 +491,6 @@ func TestEngramEmbeddedAssetLayout(t *testing.T) {
 	if !seen["protocol.md"] {
 		t.Fatal("engram embedded assets missing \"protocol.md\"")
 	}
-}
-
-func TestFourRReviewAgentAssets(t *testing.T) {
-	reviewAgents := []string{"review-risk", "review-readability", "review-reliability", "review-resilience"}
-	nativeDirs := []string{"claude/agents"}
-	agentRules := map[string][]string{
-		"review-risk": {
-			"Rule sources: ai-course-2 slides",
-			"Flag when secrets, tokens, API keys, JWT secrets, or DB URLs are hardcoded",
-			"Block when authz is enforced only in the frontend",
-			"Do not flag when React default escaping is used",
-		},
-		"review-readability": {
-			"Rule sources: ai-course-2 slides",
-			"Flag magic numbers that should be named constants",
-			"Flag long parameter lists that should be parameter objects",
-			"Do not flag a small helper or inline constant",
-		},
-		"review-reliability": {
-			"Rule sources: ai-course-2 slides",
-			"Block behavior changes without tests that assert externally visible contract",
-			"Block when CI can pass with `test.only`",
-			"Do not flag intentional reliance on built-in async waiting/trace visibility",
-		},
-		"review-resilience": {
-			"Rule sources: ai-course-2 slides",
-			"Flag failures with no fallback, retry, or graceful-degradation path",
-			"prod error rate > 1% investigate, > 2% emergency, > 5% all hands",
-			"Do not flag explicitly low-impact expected issues",
-		},
-	}
-
-	for _, dir := range nativeDirs {
-		for _, agent := range reviewAgents {
-			content := MustRead(dir + "/" + agent + ".md")
-			for _, want := range []string{"read-only reviewer", "severity: BLOCKER | CRITICAL | WARNING | SUGGESTION", "If clean, return an empty `findings` array and a non-empty `evidence` array."} {
-				if !strings.Contains(content, want) {
-					t.Fatalf("%s/%s.md missing %q", dir, agent, want)
-				}
-			}
-			for _, want := range agentRules[agent] {
-				if !strings.Contains(content, want) {
-					t.Fatalf("%s/%s.md missing concrete 4R rule %q", dir, agent, want)
-				}
-			}
-		}
-	}
-
 }
 
 func TestRetiredSDDLedgerGuidanceAbsentFromDistributedAssets(t *testing.T) {
