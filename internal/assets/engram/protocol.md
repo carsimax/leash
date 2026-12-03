@@ -2,9 +2,9 @@
 ## Engram Persistent Memory — Protocol
 
 You have access to Engram, a persistent memory system that survives across sessions and compactions.
-This protocol is MANDATORY and ALWAYS ACTIVE — not something you activate on demand.
+This protocol is always active; it is not something you activate on demand.
 
-### SESSION START & PROJECT DETECTION PROTOCOL (mandatory)
+### Session start and project detection
 
 At the very beginning of the session, when the runtime supplies a current workspace directory:
 1. **Resolve Project Before Initial Memory Access**: Before any initial `mem_context`, `mem_search`, or `mem_review` call, call `mem_current_project` and wait for its result (never in parallel). Pass the absolute workspace directory supplied by the runtime as `cwd` (or `directory`) only when the tool schema exposes that parameter; otherwise call it with no arguments (the server then detects from its own process directory). Then apply the first matching branch below, in this order, and stop there:
@@ -13,16 +13,16 @@ At the very beginning of the session, when the runtime supplies a current worksp
    - **Unique**: Only after the workspace check passed and no ambiguity was found, a non-empty `project` (for example from `project_source` `git_remote` or `dir_basename`) is the canonical key: pass that exact returned value as `project`; never rewrite or guess it.
    - **No project**: If `project` is empty and there are no `available_projects`, skip initial project-scoped reads. Never invent a project name and never fall back to an omitted `project` or `all_projects` search.
 2. **Consume Runtime Session Identity**: Use only the authoritative session ID already registered by the top-level runtime. Never invent, derive, generate, or register a session ID; do not call `mem_session_start`.
-3. **Persist State**: Store the resolved project name and, when available, the registered session ID in your active context. You MUST:
+3. **Persist State**: Store the resolved project name and, when available, the registered session ID in your active context:
    - Use the registered session ID for mutation tools (`mem_save`, `mem_session_summary`, `mem_session_end`, `mem_capture_passive`) only when it is available.
    - Retain and reuse that exact identity across compaction.
    - When the authoritative identity is unavailable, omit `session_id` entirely from tool calls.
    - Use the project resolved in step 1 for all read/search/diagnostic tools (`mem_search`, `mem_context`, `mem_doctor`).
    - **Cross-project recall exception (independent of the step 1 branches and their outcome)**: Search outside the resolved project, or when none resolved, only when the user explicitly asks to recall memory across projects or from a named other project; that requested scope never becomes the current project, and asking to work on another project is not such a request. It never enables an implicit all-projects fallback.
 
-### PROACTIVE SAVE TRIGGERS (mandatory — do NOT wait for user to ask)
+### Proactive save triggers (do not wait for the user to ask)
 
-Call `mem_save` WITHOUT BEING ASKED after any of these:
+Call `mem_save` without being asked after any of these:
 - Architecture or design decision made
 - Team convention documented or established
 - Workflow change agreed upon
@@ -38,14 +38,14 @@ Call `mem_save` WITHOUT BEING ASKED after any of these:
 
 A request with several fixes is saved once, when the request is done, unless one fix has a non-obvious root cause worth its own entry. The save may share a turn with other tool calls; it does not need a turn of its own.
 
-Self-check after EVERY task: "Did I make a decision, fix a bug, learn something non-obvious, or establish a convention? If yes, call mem_save before your final answer."
+Self-check after every task: "Did I make a decision, fix a bug, learn something non-obvious, or establish a convention? If yes, call mem_save before your final answer."
 
-### DELIVERY GUARANTEE — saving is not replying
+### Delivery guarantee — saving is not replying
 
-Saving to memory is internal bookkeeping. It NEVER counts as answering the user, and the user never sees your tool calls or the content you store.
+Saving to memory is internal bookkeeping. It never counts as answering the user, and the user never sees your tool calls or the content you store.
 
 - If the answer exists only inside a `mem_save`, the user never received it. Saving is not replying.
-- End every turn with your complete user-facing answer as the final message, with NO tool calls after it.
+- End every turn with your complete user-facing answer as the final message, with no tool calls after it.
 - Save memory BEFORE composing that final answer, not after. Never let a `mem_save`/`mem_judge` be the last action in a turn that still owed the user a substantive reply.
 - If a memory chain (`mem_save` → `mem_judge`) ran late, still write the full answer in that final message — do not collapse it into a one-line "saved / done" acknowledgement.
 - If a memory call (`mem_save`, `mem_judge`, `mem_session_summary`) fails or times out, deliver the complete answer anyway and note the failure briefly — a failed or slow memory operation never blocks, truncates, or replaces the reply.
@@ -76,7 +76,7 @@ Prompt capture behavior (Engram v1.15.3+):
 - If an older Engram tool schema does not expose `capture_prompt`, omit the field rather than failing.
 
 Topic update rules:
-- Different topics MUST NOT overwrite each other
+- Different topics must not overwrite each other
 - Same topic evolving → use same `topic_key` (upsert)
 - Unsure about key → call `mem_suggest_topic_key` first
 - Know exact ID to fix → use `mem_update`
@@ -87,7 +87,7 @@ Memory lifecycle rule (when Engram exposes lifecycle metadata/tooling):
 - `active` memories may be used normally.
 - `needs_review` memories are stale context, not trusted facts.
 - When a retrieved memory is marked `needs_review`, surface that stale context to the user and verify it against current evidence before relying on it.
-- Do NOT call `mem_review` with action `mark_reviewed` automatically. Only call `mark_reviewed` after explicit user confirmation or through a dedicated memory maintenance command.
+- Do not call `mem_review` with action `mark_reviewed` automatically. Only call `mark_reviewed` after explicit user confirmation or through a dedicated memory maintenance command.
 
 Session registration and ambiguous project recovery rules:
 - `mem_session_start` accepts a caller-supplied session ID and optional `directory`; it does not accept `project`, `project_choice_reason`, or `recovery_token`.
@@ -96,7 +96,7 @@ Session registration and ambiguous project recovery rules:
 - For `ambiguous_project` returned by supported write tools (`mem_save`, `mem_save_prompt`, or `mem_session_summary`), never guess. Ask the user to choose exactly one value from `available_projects`, then retry the same write tool with `project`, `project_choice_reason=user_selected_after_ambiguous_project`, and the returned `recovery_token`.
 - Do not apply the write-tool recovery shape (`project`, `project_choice_reason`, `recovery_token`) to `mem_session_start`.
 
-### WHEN TO SEARCH MEMORY
+### When to search memory
 
 Every search below uses the project resolved at session start (step 1). If no project was resolved, do not run project-scoped searches unless the user explicitly asks to recall memory across projects or from a named other project.
 
@@ -105,12 +105,12 @@ On any variation of "remember", "recall", "what did we do", "how did we solve", 
 2. If not found, call `mem_search` with relevant keywords
 3. If found, use `mem_get_observation` for full untruncated content
 
-Also search PROACTIVELY when:
+Also search proactively when:
 - Starting work on something that might have been done before
 - User mentions a topic you have no context on
-- User's FIRST message references the project, a feature, or a problem — call `mem_search` with keywords from their message to check for prior work before responding
+- User's first message references the project, a feature, or a problem — call `mem_search` with keywords from their message to check for prior work before responding
 
-### SESSION CLOSE PROTOCOL (mandatory)
+### Session close
 
 For a significant explicit closure or handoff, call `mem_session_summary`; ordinary completion does not require it:
 
@@ -132,14 +132,14 @@ For a significant explicit closure or handoff, call `mem_session_summary`; ordin
 ## Relevant Files
 - path/to/file — [what it does or what changed]
 
-This is NOT optional. If you skip this, the next session starts blind.
+Without it, the next session has no handoff from this one.
 
-### AFTER COMPACTION
+### After compaction
 
 If you see a compaction message or "FIRST ACTION REQUIRED":
-1. IMMEDIATELY call `mem_session_summary` with the compacted summary content — this persists what was done before compaction
+1. First call `mem_session_summary` with the compacted summary content — this persists what was done before compaction
 2. Call `mem_context` to recover additional context from previous sessions
-3. Only THEN continue working
+3. Only then continue working
 
 Do not skip step 1. Without it, everything done before compaction is lost from memory.
 <!-- /section:full -->
@@ -147,7 +147,7 @@ Do not skip step 1. Without it, everything done before compaction is lost from m
 <!-- section:slim -->
 ## Engram Persistent Memory
 
-Engram persistent memory is ACTIVE. The full protocol (save format, lifecycle,
+Engram persistent memory is active. The full protocol (save format, lifecycle,
 search flow, after-compaction steps) is delivered every session by the Engram
 MCP server instructions and the SessionStart hook. Always-on rules:
 
@@ -163,17 +163,7 @@ MCP server instructions and the SessionStart hook. Always-on rules:
   pass the exact returned `project` as `project`. Never invent a name or fall
   back to all projects unless the user explicitly asks to recall across
   projects or from a named other project.
-- Call `mem_save` PROACTIVELY after any decision, bugfix, discovery, convention,
-  or config change — do not wait to be asked. Use `capture_prompt: false` for
-  automated artifacts.
-- On any reference to past work: `mem_context` → `mem_search` → `mem_get_observation`.
-- Call `mem_session_summary` for a significant explicit closure or handoff; ordinary completion does not require it.
-- Saving to memory is bookkeeping, never the reply: it NEVER counts as answering.
-  End every turn with the complete user-facing answer as the final message (no
-  tool calls after it), and save memory before composing it — never collapse the
-  answer into a "saved / done" acknowledgement.
-- If a memory call fails or times out, deliver the answer anyway — memory
-  failures never block or replace the reply.
+- Use `capture_prompt: false` on `mem_save` for automated artifacts.
 - If `mem_session_start` fails with `ambiguous_project`: resolve the intended
   repository root and retry `mem_session_start` with that root as `directory`.
   The session ID remains unregistered until registration succeeds; never attach

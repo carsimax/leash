@@ -30,15 +30,8 @@ var installedFullFailureContract = []installedDeliveryGuaranteeInvariant{
 	{"failure-never-blocks-truncates-or-replaces", "failed or slow memory operation never blocks, truncates, or replaces the reply"},
 }
 
-var installedSlimFailureContract = []installedDeliveryGuaranteeInvariant{
-	{"failure-delivers-answer", "fails or times out, deliver the answer anyway"},
-	{"failure-never-blocks-or-replaces", "memory failures never block or replace the reply"},
-}
-
 const fullPositiveFailureContract = "If a memory call (`mem_save`, `mem_judge`, `mem_session_summary`) fails or times out, deliver the complete answer anyway and note the failure briefly — a failed or slow memory operation never blocks, truncates, or replaces the reply."
 const fullOppositeFailureContract = "If a memory call (`mem_save`, `mem_judge`, `mem_session_summary`) fails or times out, do not deliver the complete answer anyway; a failed or slow memory operation may block, truncate, or replace the reply."
-const slimPositiveFailureContract = "If a memory call fails or times out, deliver the answer anyway — memory failures never block or replace the reply."
-const slimOppositeFailureContract = "If a memory call fails or times out, do not deliver the answer anyway — memory failures may block or replace the reply."
 
 func normalizeInstalledDeliveryGuarantee(content string) string {
 	return strings.ToLower(strings.Join(strings.Fields(content), " "))
@@ -83,8 +76,8 @@ func assertRejectsOppositeFailureContract(t *testing.T, surface string, content 
 // TestDeliveryGuarantee_InstalledOutputs runs the real injection into a temp
 // home and asserts the delivery-guarantee semantics on representative
 // installed outputs, one per protocol variant:
-//   - Claude Code CLAUDE.md — slim section (engram version above the
-//     Decision 1 floor, the surface where the bug was reproduced)
+//   - Claude Code rule file — slim section (engram version above the
+//     Decision 1 floor): defers delivery guarantee to the MCP instructions
 //   - Claude Code CLAUDE.md with an engram below the floor — full section
 func TestDeliveryGuarantee_InstalledOutputs(t *testing.T) {
 	t.Run("claude-slim", func(t *testing.T) {
@@ -100,8 +93,25 @@ func TestDeliveryGuarantee_InstalledOutputs(t *testing.T) {
 		}
 
 		claudeMD := readTestFile(t, claude.RulePath(home, claude.RuleEngram))
-		assertDeliveryGuarantee(t, "claude CLAUDE.md (slim)", claudeMD, installedSlimFailureContract)
-		assertRejectsOppositeFailureContract(t, "claude CLAUDE.md (slim)", claudeMD, installedSlimFailureContract, slimPositiveFailureContract, slimOppositeFailureContract)
+		// The slim section leaves the delivery guarantee to the Engram MCP
+		// server instructions; it must not restate it, and must keep the
+		// project-resolution cascade and ambiguous_project handling.
+		normalized := normalizeInstalledDeliveryGuarantee(string(claudeMD))
+		for _, restated := range []string{"never counts as answering", "before composing", "memory failures never block"} {
+			if strings.Contains(normalized, restated) {
+				t.Errorf("installed slim rule restates MCP-injected rule %q", restated)
+			}
+		}
+		for _, kept := range []string{
+			"call `mem_current_project` and wait for it",
+			"(4) otherwise pass the exact returned `project` as `project`",
+			"project_choice_reason=user_selected_after_ambiguous_project",
+			"`recovery_token`",
+		} {
+			if !strings.Contains(normalized, kept) {
+				t.Errorf("installed slim rule lost %q", kept)
+			}
+		}
 	})
 
 	t.Run("claude-full", func(t *testing.T) {

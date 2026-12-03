@@ -12,7 +12,7 @@ func TestProtocolFullUsesPerRequestSaveCadence(t *testing.T) {
 	got := protocolFull()
 
 	for _, want := range []string{
-		"Call `mem_save` WITHOUT BEING ASKED after any of these:",
+		"Call `mem_save` without being asked after any of these:",
 		"A request with several fixes is saved once, when the request is done, unless one fix has a non-obvious root cause worth its own entry. The save may share a turn with other tool calls; it does not need a turn of its own.",
 		`If yes, call mem_save before your final answer."`,
 	} {
@@ -36,20 +36,31 @@ func TestProtocolFullKeepsRulesAroundSaveCadence(t *testing.T) {
 	got := protocolFull()
 
 	for _, want := range []string{
-		"### PROACTIVE SAVE TRIGGERS (mandatory — do NOT wait for user to ask)",
+		"### Proactive save triggers (do not wait for the user to ask)",
 		"- Bug fix completed (include root cause)",
-		"Self-check after EVERY task",
-		"### DELIVERY GUARANTEE — saving is not replying",
+		"Self-check after every task",
+		"### Delivery guarantee — saving is not replying",
 		"- **title**:",
 		"- **type**:",
 		"- **scope**:",
 		"- **topic_key**",
 		"- **content**",
-		"### SESSION CLOSE PROTOCOL (mandatory)",
-		"### AFTER COMPACTION",
+		"### Session close",
+		"### After compaction",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("protocolFull() lost kept rule %q", want)
+		}
+	}
+}
+
+// Emphasis markers are dropped from every Engram text leash installs.
+func TestProtocolSurfacesCarryNoEmphasisMarkers(t *testing.T) {
+	for name, got := range map[string]string{"full": protocolFull(), "slim": protocolSlim()} {
+		for _, banned := range []string{"(mandatory", "MANDATORY", "MUST", "NEVER", "ALWAYS", "ACTIVE", "IMMEDIATELY", "PROACTIVELY", "WITHOUT BEING ASKED", "NOT optional"} {
+			if strings.Contains(got, banned) {
+				t.Errorf("protocol %s still carries emphasis %q", name, banned)
+			}
 		}
 	}
 }
