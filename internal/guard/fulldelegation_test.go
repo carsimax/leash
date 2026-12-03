@@ -49,10 +49,10 @@ func TestFullDelegationEdits(t *testing.T) {
 	}
 }
 
-func TestFullDelegationKeepsSensitiveDeny(t *testing.T) {
+func TestFullDelegationKeepsSensitiveAsk(t *testing.T) {
 	in := fdInput("Write", "file_path", "/work/proj/lsh/tasks/.env")
 	in.AgentID = "a1"
-	if d := Evaluate(in); d.Action != Deny || !strings.Contains(d.Reason, "sensitive path") {
+	if d := Evaluate(in); d.Action != Ask || !strings.Contains(d.Reason, "sensitive path") {
 		t.Fatalf("got %+v", d)
 	}
 }

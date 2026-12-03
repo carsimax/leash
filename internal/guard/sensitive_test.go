@@ -1,11 +1,12 @@
 package guard
 
-import "testing"
-
-const sensitiveSuffix = ". Ask the user for an explicit safer plan."
+import (
+	"strings"
+	"testing"
+)
 
 func sensitiveReason(path string) string {
-	return "lsh safety policy blocked access to sensitive path: " + path + sensitiveSuffix
+	return "lsh safety policy requires confirmation to access sensitive path: " + path
 }
 
 func bash(cmd string) Input {
@@ -13,7 +14,7 @@ func bash(cmd string) Input {
 }
 
 func TestSensitiveFileTools(t *testing.T) {
-	deny := []struct{ tool, key, path string }{
+	ask := []struct{ tool, key, path string }{
 		{"Read", "file_path", ".env.local"},
 		{"Read", "file_path", "/app/.env.production"},
 		{"Read", "file_path", "~/.ssh/id_rsa"},
@@ -28,9 +29,9 @@ func TestSensitiveFileTools(t *testing.T) {
 		{"Read", "file_path", "/home/u/.config/gh/hosts.yml"},
 		{"Read", "file_path", "/Users/u/Library/Keychains/login.keychain"},
 	}
-	for _, c := range deny {
+	for _, c := range ask {
 		in := Input{ToolName: c.tool, ToolInput: map[string]any{c.key: c.path}, Cwd: "/work/proj"}
-		want := Decision{Action: Deny, Reason: sensitiveReason(c.path)}
+		want := Decision{Action: Ask, Reason: sensitiveReason(c.path)}
 		if got := checkSensitivePaths(in); got != want {
 			t.Errorf("%s %s: got %+v", c.tool, c.path, got)
 		}
@@ -50,12 +51,12 @@ func TestSensitiveFileTools(t *testing.T) {
 		t.Errorf("Grep is not a path tool here: %+v", got)
 	}
 	in := Input{ToolName: "Read", ToolInput: map[string]any{"file_path": "token.txt"}, Cwd: "/work/secrets"}
-	if got := checkSensitivePaths(in); got.Action != Deny {
+	if got := checkSensitivePaths(in); got.Action != Ask {
 		t.Errorf("relative path under sensitive cwd: %+v", got)
 	}
 }
 
-func TestSensitiveBashDeny(t *testing.T) {
+func TestSensitiveBashAsk(t *testing.T) {
 	cases := [][2]string{
 		{"cat .env", ".env"},
 		{"sudo cat ~/.ssh/id_rsa", "~/.ssh/id_rsa"},
@@ -128,12 +129,12 @@ func TestSensitiveBashDeny(t *testing.T) {
 		{`git commit -m "add ./.env.example"`, "add ./.env.example"},
 	}
 	for _, c := range cases {
-		want := Decision{Action: Deny, Reason: sensitiveReason(c[1])}
+		want := Decision{Action: Ask, Reason: sensitiveReason(c[1])}
 		if got := checkSensitivePaths(bash(c[0])); got != want {
 			t.Errorf("%q: got %+v want %q", c[0], got, c[1])
 		}
 	}
-	if got := Evaluate(bash("cat .env")); got.Action != Deny {
+	if got := Evaluate(bash("cat .env")); got.Action != Ask {
 		t.Errorf("Evaluate: %+v", got)
 	}
 }
@@ -186,7 +187,7 @@ func TestSensitiveBashAllow(t *testing.T) {
 func TestSensitiveEnvFileExample(t *testing.T) {
 	// gentle-shell's env pattern covers every `.env*` name, including `.env.example`.
 	in := Input{ToolName: "Read", ToolInput: map[string]any{"file_path": ".env.example"}}
-	if got := checkSensitivePaths(in); got.Action != Deny {
+	if got := checkSensitivePaths(in); got.Action != Ask {
 		t.Errorf(".env.example: %+v", got)
 	}
 }
@@ -195,13 +196,47 @@ func TestSensitiveEnvFileExample(t *testing.T) {
 // (PATH_GUARDED_TOOL_NAMES); in Claude Code those are Grep, Glob and LS.
 func TestSensitivePathSearchTools(t *testing.T) {
 	for _, tool := range []string{"Grep", "Glob", "LS"} {
-		deny := Input{ToolName: tool, ToolInput: map[string]any{"pattern": "KEY", "path": ".env"}, Cwd: "/p"}
-		if d := Evaluate(deny); d.Action != Deny {
-			t.Errorf("%s on .env: got %+v, want deny", tool, d)
+		ask := Input{ToolName: tool, ToolInput: map[string]any{"pattern": "KEY", "path": ".env"}, Cwd: "/p"}
+		if d := Evaluate(ask); d.Action != Ask {
+			t.Errorf("%s on .env: got %+v, want ask", tool, d)
 		}
 		allow := Input{ToolName: tool, ToolInput: map[string]any{"pattern": "KEY", "path": "internal"}, Cwd: "/p"}
 		if d := Evaluate(allow); d.Action != Allow {
 			t.Errorf("%s on internal: got %+v, want allow", tool, d)
 		}
+	}
+}
+
+func TestSensitiveAskIsNotADenyAndLosesToAnyDeny(t *testing.T) {
+	// A sensitive read alone asks; a non-sensitive call has no opinion.
+	if got := Evaluate(bash("cat .env")); got != (Decision{Action: Ask, Reason: sensitiveReason(".env")}) {
+		t.Fatalf("sensitive read: %+v", got)
+	}
+	if got := Evaluate(bash("ls src")); got != (Decision{}) {
+		t.Fatalf("non-sensitive: %+v", got)
+	}
+	// A command that is both sensitive and catastrophic must be denied, not asked.
+	both := bash("cat .env; git reset --hard")
+	if sens := checkSensitivePaths(both); sens.Action != Ask {
+		t.Fatalf("setup: sensitive check = %+v, want Ask", sens)
+	}
+	if got := Evaluate(both); got.Action != Deny || !strings.Contains(got.Reason, "catastrophic") {
+		t.Fatalf("sensitive plus destructive: %+v, want the destructive Deny", got)
+	}
+	// A child's recognized destructive command is denied even with a sensitive path.
+	child := bash("rm -rf ~/.ssh")
+	child.AgentID = "sub-1"
+	if got := Evaluate(child); got.Action != Deny {
+		t.Fatalf("child: %+v", got)
+	}
+}
+
+func TestSensitiveAskLosesToForcePushAndFullDelegation(t *testing.T) {
+	if got := Evaluate(bash("git push --force origin main && cat ~/.ssh/id_rsa")); got.Action != Deny {
+		t.Fatalf("force push plus sensitive read: %+v, want Deny", got)
+	}
+	in := Input{ToolName: "Edit", ToolInput: map[string]any{"file_path": "/repo/src/.env"}, Cwd: "/repo", Home: "/home/u", FullDelegation: true}
+	if got := Evaluate(in); got.Action != Deny {
+		t.Fatalf("full delegation edit of a sensitive path: %+v, want Deny", got)
 	}
 }

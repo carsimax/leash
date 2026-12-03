@@ -57,7 +57,9 @@ var claudeCodeOverlayJSON = []byte(`{
       "Bash(rm -rf /)",
       "Bash(sudo rm -rf /)",
       "Bash(rm -rf ~)",
-      "Bash(sudo rm -rf ~)",
+      "Bash(sudo rm -rf ~)"
+    ],
+    "ask": [
       "Read(.env)",
       "Read(.env.*)",
       "Edit(.env)",
@@ -145,10 +147,15 @@ var staleClaudeCodeDenyRules = map[string]string{
 	"Edit(.config/gh/hosts.yml)": "Edit(~/.config/gh/hosts.yml)",
 }
 
-// mergeClaudeCodePermissionsForPath seeds deny only when absent. Existing lists,
-// including an explicit empty list, belong to the user; reinjection must neither
-// replace them nor append defaults that undo a deliberately narrowed policy. It
-// only anchors stale package rules in place, dropping any duplicate.
+// mergeClaudeCodePermissionsForPath seeds deny and ask only when absent. Existing
+// lists, including an explicit empty list, belong to the user; reinjection must
+// neither replace them nor append defaults that undo a deliberately narrowed
+// policy. It anchors stale package rules in place, dropping any duplicate.
+//
+// Earlier releases denied the sensitive Read/Edit rules outright. When deny
+// holds that whole legacy default set, those rules are moved to ask (a human
+// confirms) and every other deny entry stays where it is; any other deny list is
+// left as the user wrote it.
 //
 // defaultMode follows the same rule: leash replaces only a missing key or the
 // "bypassPermissions" value earlier releases installed; any other mode the user
@@ -162,7 +169,8 @@ func mergeClaudeCodePermissionsForPath(path string, base, overlay []byte, fallba
 	mode, hasMode := permissions["defaultMode"]
 	keepMode := hasMode && mode != legacyClaudeCodeDefaultMode
 	_, hasDeny := permissions["deny"]
-	if !hasDeny && !keepMode {
+	_, hasAsk := permissions["ask"]
+	if !hasDeny && !hasAsk && !keepMode {
 		return mergeSettingsPreservingComments(path, base, overlay, fallback)
 	}
 	defaults, err := filemerge.UnmarshalJSONObject(overlay)
@@ -173,11 +181,23 @@ func mergeClaudeCodePermissionsForPath(path string, base, overlay []byte, fallba
 		if keepMode {
 			delete(defaultPermissions, "defaultMode")
 		}
+		defaultAsk, _ := defaultPermissions["ask"].([]any)
+		deny, denyIsList := permissions["deny"].([]any)
+		ask, askIsList := permissions["ask"].([]any)
 		if hasDeny {
 			delete(defaultPermissions, "deny")
-			if deny, ok := permissions["deny"].([]any); ok {
-				defaultPermissions["deny"] = anchorStaleClaudeCodeDenyRules(deny)
-			}
+		}
+		if hasAsk {
+			delete(defaultPermissions, "ask")
+		}
+		var moved []any
+		if denyIsList {
+			var kept []any
+			kept, moved = moveDefaultAskRulesOutOfDeny(anchorStaleClaudeCodeDenyRules(deny), defaultAsk)
+			defaultPermissions["deny"] = kept
+		}
+		if askIsList {
+			defaultPermissions["ask"] = appendMissingRules(ask, moved)
 		}
 	}
 	overlay, err = json.Marshal(defaults)
@@ -185,6 +205,60 @@ func mergeClaudeCodePermissionsForPath(path string, base, overlay []byte, fallba
 		return nil, err
 	}
 	return mergeSettingsPreservingComments(path, base, overlay, fallback)
+}
+
+// moveDefaultAskRulesOutOfDeny is the one-time migration of the legacy leash
+// default, which denied every default ask rule. It splits deny into the entries
+// to keep and the entries that exactly equal one of the default ask rules, but
+// only when deny holds ALL of them. A deny list missing any default rule was
+// written or narrowed by the user, so it is returned untouched; this keeps a
+// rule the user deliberately put back in deny from being moved on every sync.
+func moveDefaultAskRulesOutOfDeny(deny, defaultAsk []any) (kept, moved []any) {
+	isDefault := map[string]bool{}
+	for _, rule := range defaultAsk {
+		if name, ok := rule.(string); ok {
+			isDefault[name] = true
+		}
+	}
+	inDeny := map[string]bool{}
+	for _, rule := range deny {
+		if name, ok := rule.(string); ok {
+			inDeny[name] = true
+		}
+	}
+	for name := range isDefault {
+		if !inDeny[name] {
+			return deny, nil
+		}
+	}
+	kept = make([]any, 0, len(deny))
+	for _, rule := range deny {
+		if name, ok := rule.(string); ok && isDefault[name] {
+			moved = append(moved, rule)
+			continue
+		}
+		kept = append(kept, rule)
+	}
+	return kept, moved
+}
+
+// appendMissingRules returns list followed by each extra rule it does not
+// already hold, keeping list's own entries and order.
+func appendMissingRules(list, extra []any) []any {
+	present := map[string]bool{}
+	for _, rule := range list {
+		if name, ok := rule.(string); ok {
+			present[name] = true
+		}
+	}
+	out := append(make([]any, 0, len(list)+len(extra)), list...)
+	for _, rule := range extra {
+		if name, ok := rule.(string); ok && present[name] {
+			continue
+		}
+		out = append(out, rule)
+	}
+	return out
 }
 
 func anchorStaleClaudeCodeDenyRules(deny []any) []any {

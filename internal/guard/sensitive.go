@@ -70,10 +70,10 @@ func sensitivePathBlock(path string) Decision {
 		}
 		return r
 	}, path)
-	return Decision{Action: Deny, Reason: "lsh safety policy blocked access to sensitive path: " + clean + ". Ask the user for an explicit safer plan."}
+	return Decision{Action: Ask, Reason: "lsh safety policy requires confirmation to access sensitive path: " + clean}
 }
 
-// checkSensitivePaths denies file tools and Bash commands that touch a sensitive path.
+// checkSensitivePaths asks for confirmation on file tools and Bash commands that touch a sensitive path.
 func checkSensitivePaths(in Input) Decision {
 	key := ""
 	switch in.ToolName {

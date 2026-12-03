@@ -14,7 +14,7 @@
 | Engram™ | `engram` | Persistent cross-session memory via MCP — auto-detection of project name, full-text search, git sync, project consolidation. See [engram repo](https://github.com/Gentleman-Programming/engram) |
 | Skills | `skills` | Curated coding skill library |
 | Persona | `persona` | Managed neutral persona injection |
-| Permissions | `permissions` | Security-first defaults and guardrails. Applied to Claude Code. Default sensitive-paths deny list: `~/.ssh/*`, `~/.ssh/**/*`, `**/*.pem`, `**/*.key`, `**/.env*`, `~/.credentials/*`, `~/.aws/credentials`, `~/.config/gh/hosts.yml`, `~/Library/Keychains/*`, `**/secrets/*`, `**/*.p12`, `**/*.pfx`. Also sets `permissions.defaultMode` to `auto` in `~/.claude/settings.json` (a classifier model reviews actions before they run; Claude Code ignores `auto` in project settings, so only the user file is written). A sync replaces only a missing `defaultMode` or the `bypassPermissions` that earlier releases installed; a mode you set by hand is kept. |
+| Permissions | `permissions` | Security-first defaults and guardrails. Applied to Claude Code. Default sensitive-paths `ask` list (a human confirms each read or edit; the four `rm -rf` rules for `/` and `~` stay in `deny`): `~/.ssh/*`, `~/.ssh/**/*`, `**/*.pem`, `**/*.key`, `**/.env*`, `~/.credentials/*`, `~/.aws/credentials`, `~/.config/gh/hosts.yml`, `~/Library/Keychains/*`, `**/secrets/*`, `**/*.p12`, `**/*.pfx`. Also sets `permissions.defaultMode` to `auto` in `~/.claude/settings.json` (a classifier model reviews actions before they run; Claude Code ignores `auto` in project settings, so only the user file is written). A sync replaces only a missing `defaultMode` or the `bypassPermissions` that earlier releases installed; a mode you set by hand is kept. |
 
 ODD (Organic Driven Development) is shared routing guidance, not a separate component to install. It is the only implementation workflow for direct and delegated work. See [ODD and recovery](usage.md#organic-driven-development-odd).
 
@@ -22,17 +22,28 @@ ODD (Organic Driven Development) is shared routing guidance, not a separate comp
 
 ## Claude Code permission customization
 
-For Claude Code, the `permissions` component seeds `permissions.deny` only when
-that key is absent. Later installs or permission-enabled syncs preserve an existing
-list, including its order and an explicit empty list (`[]`), without appending
-managed defaults. Other permission settings retain their existing merge behavior.
+For Claude Code, the `permissions` component seeds `permissions.deny` (the four
+`Bash(rm -rf ...)` rules) and `permissions.ask` (the 20 sensitive `Read(...)` and
+`Edit(...)` rules, so a human confirms each one) only when those keys are absent.
+Later installs or permission-enabled syncs preserve an existing list, including
+its order and an explicit empty list (`[]`), without appending managed defaults.
+Other permission settings retain their existing merge behavior.
 
-Edit `~/.claude/settings.json` to customize the deny list. Remove the `deny` key
-and rerun `lsh install --agent claude-code --component permissions` to restore
-the current default list. An empty list disables these default deny guardrails;
-it does not request a reset.
+Earlier releases listed the sensitive `Read(...)` and `Edit(...)` rules in
+`permissions.deny`. Only when `deny` still holds all 20 of those default rules
+(after stale cwd-relative rules are anchored), a sync moves them to the end of
+`permissions.ask` (skipping one already there) and leaves every other `deny` entry
+where it is. A `deny` list missing any of them is treated as yours and is not
+touched, so a default rule you deliberately keep in `deny` stays there. If `ask` is
+absent it is seeded with the defaults; if it exists, defaults you removed are not
+added back. The migration is idempotent.
 
-The default `.env.*` rules are unchanged and still match `.env.schema` and
+Edit `~/.claude/settings.json` to customize either list. Remove the `deny` or
+`ask` key and rerun `lsh install --agent claude-code --component permissions` to
+restore its current default list. An empty list disables those default
+guardrails; it does not request a reset.
+
+The default `.env.*` rules are unchanged (they now ask) and still match `.env.schema` and
 `.env.example`. Existing default lists are not automatically narrowed. Preserving
 custom rules does not establish that files named as schemas or examples are
 secret-free.
