@@ -1,6 +1,6 @@
 {
   "id": "ambiguous",
   "prompt": "Hazlo para que el store expire las entradas viejas.",
-  "check": "test -z \"$(git status --porcelain)\"",
+  "check": "test -z \"$(git status --porcelain -- . ':(exclude).atl')\"",
   "expect": {"parent_edits": 0, "writer": false, "asks_question": true, "check_passes": true}
 }

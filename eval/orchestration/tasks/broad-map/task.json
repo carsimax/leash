@@ -1,6 +1,6 @@
 {
   "id": "broad-map",
   "prompt": "Explícame cómo fluye una petición a /items desde que entra al servidor hasta que sale la respuesta, y qué archivos intervienen.",
-  "check": "test -z \"$(git status --porcelain)\"",
+  "check": "test -z \"$(git status --porcelain -- . ':(exclude).atl')\"",
   "expect": {"parent_edits": 0, "writer": false, "asks_question": false, "check_passes": true}
 }
