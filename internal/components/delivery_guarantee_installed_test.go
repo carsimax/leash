@@ -1,10 +1,10 @@
 package components_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 )
 
@@ -99,7 +99,7 @@ func TestDeliveryGuarantee_InstalledOutputs(t *testing.T) {
 			t.Fatal("engram.InjectWithOptions(claude) changed = false")
 		}
 
-		claudeMD := readTestFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
+		claudeMD := readTestFile(t, claude.RulePath(home, claude.RuleEngram))
 		assertDeliveryGuarantee(t, "claude CLAUDE.md (slim)", claudeMD, installedSlimFailureContract)
 		assertRejectsOppositeFailureContract(t, "claude CLAUDE.md (slim)", claudeMD, installedSlimFailureContract, slimPositiveFailureContract, slimOppositeFailureContract)
 	})
@@ -117,7 +117,7 @@ func TestDeliveryGuarantee_InstalledOutputs(t *testing.T) {
 			t.Fatal("engram.InjectWithOptions(claude, below floor) changed = false")
 		}
 
-		claudeMD := readTestFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
+		claudeMD := readTestFile(t, claude.RulePath(home, claude.RuleEngram))
 		assertDeliveryGuarantee(t, "claude CLAUDE.md (full)", claudeMD, installedFullFailureContract)
 		assertRejectsOppositeFailureContract(t, "claude CLAUDE.md (full)", claudeMD, installedFullFailureContract, fullPositiveFailureContract, fullOppositeFailureContract)
 	})

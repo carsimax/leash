@@ -115,7 +115,15 @@ func TestVerifierReviewDueCarriers(t *testing.T) {
 					}
 					snapshots["installed/"+string(a.ID)+"/"+variant+"/"+rel] = strings.ReplaceAll(body, root, "<ROOT>")
 				}
-				if !strings.Contains(carrier, route) {
+				if modules {
+					// The rules and skills delivery splits the routing block across
+					// files, so it carries every public routing line, not one run.
+					for _, line := range strings.Split(route, "\n") {
+						if strings.TrimSpace(line) != "" && !strings.Contains(carrier, line+"\n") {
+							t.Fatalf("actual carrier lost a public routing line: %.100q", line)
+						}
+					}
+				} else if !strings.Contains(carrier, route) {
 					t.Fatal("actual carrier does not contain exact public routing output")
 				}
 				again, err := agentguidance.InjectRoutingWithOptions(root, a.ID, options)

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agenthooks"
 )
@@ -106,18 +107,26 @@ func doctorManagedHookCounts(settingsPath string) (map[string]int, error) {
 }
 
 func doctorModulesLine(homeDir string) string {
-	paths, err := agentguidance.ClaudeGlobalModulePaths(homeDir)
-	if err != nil {
-		return fmt.Sprintf("orchestrator modules: unreadable (%v)", err)
-	}
-	if len(paths) < 3 { // core, modules..., ledger; nil when no ledger exists
-		return "orchestrator modules: layout missing (no ledger)"
-	}
-	count := 0
-	for _, p := range paths[1 : len(paths)-1] {
-		if _, err := os.Stat(p); err == nil {
-			count++
+	ruleNames := agentguidance.ClaudeGlobalRuleNames()
+	skillNames := agentguidance.ClaudeGlobalSkillNames()
+	rules, skills := 0, 0
+	for _, name := range ruleNames {
+		if _, err := os.Stat(claude.RulePath(homeDir, name)); err == nil {
+			rules++
 		}
 	}
-	return fmt.Sprintf("orchestrator modules: layout present, %d module(s) installed", count)
+	skillsDir := (&claude.Adapter{}).SkillsDir(homeDir)
+	for _, name := range skillNames {
+		if _, err := os.Stat(filepath.Join(skillsDir, name, "SKILL.md")); err == nil {
+			skills++
+		}
+	}
+	if rules == 0 && skills == 0 {
+		return "orchestrator layout: missing (no lsh rules or skills)"
+	}
+	state := "present"
+	if rules < len(ruleNames) || skills < len(skillNames) {
+		state = "incomplete"
+	}
+	return fmt.Sprintf("orchestrator layout: %s, %d/%d rule(s), %d/%d skill(s) installed", state, rules, len(ruleNames), skills, len(skillNames))
 }

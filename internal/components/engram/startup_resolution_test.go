@@ -96,8 +96,8 @@ func TestStartupProjectResolution_RenderedAndInjectedSurfaces(t *testing.T) {
 	}{
 		{"full", protocolFull(), fullStartupResolutionContract},
 		{"slim", protocolSlim(), slimStartupResolutionContract},
-		{"injected claude slim", injectedPrompt(t, ".claude/CLAUDE.md", injectClaude("1.18.0")), slimStartupResolutionContract},
-		{"injected claude below floor", injectedPrompt(t, ".claude/CLAUDE.md", injectClaude("")), fullStartupResolutionContract},
+		{"injected claude slim", injectedPrompt(t, ".claude/rules/lsh-engram.md", injectClaude("1.18.0")), slimStartupResolutionContract},
+		{"injected claude below floor", injectedPrompt(t, ".claude/rules/lsh-engram.md", injectClaude("")), fullStartupResolutionContract},
 	}
 
 	for _, s := range surfaces {

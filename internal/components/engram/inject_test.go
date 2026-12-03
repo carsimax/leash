@@ -103,25 +103,24 @@ func TestInjectClaudeWritesProtocolSection(t *testing.T) {
 		t.Fatalf("Inject() error = %v", err)
 	}
 
-	claudeMDPath := filepath.Join(home, ".claude", "CLAUDE.md")
-	content, err := os.ReadFile(claudeMDPath)
+	content, err := os.ReadFile(claude.RulePath(home, claude.RuleEngram))
 	if err != nil {
-		t.Fatalf("ReadFile(CLAUDE.md) error = %v", err)
+		t.Fatalf("ReadFile(lsh-engram.md) error = %v", err)
 	}
 
 	text := string(content)
-	if !strings.Contains(text, "<!-- lsh:engram-protocol -->") {
-		t.Fatal("CLAUDE.md missing open marker for engram-protocol")
-	}
-	if !strings.Contains(text, "<!-- /lsh:engram-protocol -->") {
-		t.Fatal("CLAUDE.md missing close marker for engram-protocol")
+	if strings.Contains(text, "<!-- lsh:engram-protocol -->") {
+		t.Fatal("rule file must not carry the legacy marker")
 	}
 	// Real content check.
 	if !strings.Contains(text, "mem_save") {
-		t.Fatal("CLAUDE.md missing real engram protocol content (expected 'mem_save')")
+		t.Fatal("lsh-engram.md missing real engram protocol content (expected 'mem_save')")
 	}
 	if !strings.Contains(text, "needs_review") {
-		t.Fatal("CLAUDE.md missing memory lifecycle stale-context rule (expected 'needs_review')")
+		t.Fatal("lsh-engram.md missing memory lifecycle stale-context rule (expected 'needs_review')")
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "CLAUDE.md")); !os.IsNotExist(err) {
+		t.Fatalf("CLAUDE.md must not be created by the engram protocol delivery, stat err = %v", err)
 	}
 }
 
@@ -550,7 +549,7 @@ func TestInjectWithOptionsThreadsVersionIntoClaudeSlimSelection(t *testing.T) {
 	if _, err := InjectWithOptions(belowFloorHome, claudeAdapter(), InjectOptions{Version: "1.3.9"}); err != nil {
 		t.Fatalf("InjectWithOptions(claude, below floor) error = %v", err)
 	}
-	belowContent, err := os.ReadFile(filepath.Join(belowFloorHome, ".claude", "CLAUDE.md"))
+	belowContent, err := os.ReadFile(claude.RulePath(belowFloorHome, claude.RuleEngram))
 	if err != nil {
 		t.Fatalf("ReadFile(CLAUDE.md) error = %v", err)
 	}
@@ -562,7 +561,7 @@ func TestInjectWithOptionsThreadsVersionIntoClaudeSlimSelection(t *testing.T) {
 	if _, err := InjectWithOptions(aboveFloorHome, claudeAdapter(), InjectOptions{Version: aboveFloorVersion}); err != nil {
 		t.Fatalf("InjectWithOptions(claude, above floor) error = %v", err)
 	}
-	aboveContent, err := os.ReadFile(filepath.Join(aboveFloorHome, ".claude", "CLAUDE.md"))
+	aboveContent, err := os.ReadFile(claude.RulePath(aboveFloorHome, claude.RuleEngram))
 	if err != nil {
 		t.Fatalf("ReadFile(CLAUDE.md) error = %v", err)
 	}
@@ -582,7 +581,7 @@ func TestInjectWithOptionsThreadsVersionIntoClaudeSlimSelection(t *testing.T) {
 // duplicating or corrupting markers.
 func TestInjectWithOptionsReInjectConvergesFullToSlimAndBack(t *testing.T) {
 	home := t.TempDir()
-	claudeMDPath := filepath.Join(home, ".claude", "CLAUDE.md")
+	claudeMDPath := claude.RulePath(home, claude.RuleEngram)
 
 	// 1. Full (below-floor / unknown version — safe default).
 	if _, err := InjectWithOptions(home, claudeAdapter(), InjectOptions{}); err != nil {
@@ -595,8 +594,8 @@ func TestInjectWithOptionsReInjectConvergesFullToSlimAndBack(t *testing.T) {
 	if !strings.Contains(string(afterFull), "needs_review") {
 		t.Fatalf("expected FULL section after first inject; got:\n%s", afterFull)
 	}
-	if n := strings.Count(string(afterFull), "<!-- lsh:engram-protocol -->"); n != 1 {
-		t.Fatalf("expected exactly 1 open marker after first inject, got %d", n)
+	if n := strings.Count(string(afterFull), "<!-- lsh:engram-protocol -->"); n != 0 {
+		t.Fatalf("rule file must not carry markers, got %d", n)
 	}
 
 	// 2. Re-inject with an above-floor version — MUST converge to slim, in
@@ -614,11 +613,11 @@ func TestInjectWithOptionsReInjectConvergesFullToSlimAndBack(t *testing.T) {
 	if !strings.Contains(string(afterSlim), "SessionStart hook") {
 		t.Fatalf("expected SLIM pointer content after re-inject; got:\n%s", afterSlim)
 	}
-	if n := strings.Count(string(afterSlim), "<!-- lsh:engram-protocol -->"); n != 1 {
-		t.Fatalf("expected exactly 1 open marker after re-inject to slim (no duplication), got %d", n)
+	if n := strings.Count(string(afterSlim), "<!-- lsh:engram-protocol -->"); n != 0 {
+		t.Fatalf("rule file must not carry markers, got %d", n)
 	}
-	if n := strings.Count(string(afterSlim), "<!-- /lsh:engram-protocol -->"); n != 1 {
-		t.Fatalf("expected exactly 1 close marker after re-inject to slim (no duplication), got %d", n)
+	if n := strings.Count(string(afterSlim), "<!-- lsh:engram-protocol -->"); n != 0 {
+		t.Fatalf("rule file must not carry markers, got %d", n)
 	}
 
 	// 3. Re-inject back to full — MUST converge back, still no duplication.
@@ -632,7 +631,7 @@ func TestInjectWithOptionsReInjectConvergesFullToSlimAndBack(t *testing.T) {
 	if !strings.Contains(string(afterBackToFull), "needs_review") {
 		t.Fatalf("expected FULL section after re-inject back to full; got:\n%s", afterBackToFull)
 	}
-	if n := strings.Count(string(afterBackToFull), "<!-- lsh:engram-protocol -->"); n != 1 {
-		t.Fatalf("expected exactly 1 open marker after re-inject back to full (no duplication), got %d", n)
+	if n := strings.Count(string(afterBackToFull), "<!-- lsh:engram-protocol -->"); n != 0 {
+		t.Fatalf("rule file must not carry markers, got %d", n)
 	}
 }

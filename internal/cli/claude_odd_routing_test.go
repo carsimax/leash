@@ -31,7 +31,7 @@ func TestClaudeODDRoutingCarriesSavedAssignments(t *testing.T) {
 			} else {
 				runSyncInjectionSteps(t, home, selection)
 			}
-			body := readTextFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
+			body := claudeGlobalGuidance(t, home)
 			for _, row := range []string{"| `lsh-explore` | `haiku` | `medium` |", "| `lsh-work` | `opus` | `max` |", "| `lsh-verify` | `haiku` | `default` |"} {
 				if !strings.Contains(body, row) {
 					t.Errorf("routing missing %q", row)

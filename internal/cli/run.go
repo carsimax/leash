@@ -62,6 +62,8 @@ var (
 	installCommunityToolWithOptions = communitytool.InstallWithOptions
 	injectInstallPersona            = persona.Inject
 	injectSyncPersona               = persona.InjectForSync
+	injectInstallPersonaWorkspace   = persona.InjectWorkspace
+	injectSyncPersonaWorkspace      = persona.InjectForSyncWorkspace
 	addUserPath                     = system.AddToUserPath
 
 	// engramDownloadFn is the function used to download the engram binary on every platform.
@@ -1358,7 +1360,11 @@ func (s componentApplyStep) Run() error {
 	case model.ComponentPersona:
 		for _, adapter := range adapters {
 			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
-			if _, err := injectInstallPersona(targetDir, adapter, s.selection.Persona); err != nil {
+			inject := injectInstallPersona
+			if s.scope == ScopeWorkspace {
+				inject = injectInstallPersonaWorkspace
+			}
+			if _, err := inject(targetDir, adapter, s.selection.Persona); err != nil {
 				return fmt.Errorf("inject persona for %q: %w", adapter.Agent(), err)
 			}
 		}
@@ -1536,6 +1542,9 @@ func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, sele
 		for _, path := range componentPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, adapters, component) {
 			paths[path] = struct{}{}
 		}
+		for _, path := range claudePromptMigrationBackupTargets(homeDir, scope, adapters, component) {
+			paths[path] = struct{}{}
+		}
 		// Persona backup captures every managed output-style file, not just the
 		// selected one, so a failed persona switch can restore the file its
 		// cleanup removed. Backup-only: verification stays on the selected file.
@@ -1620,6 +1629,29 @@ func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, sele
 	}
 	sort.Strings(targets)
 	return targets, nil
+}
+
+// claudeRulesDelivery reports whether the adapter's always-on guidance for
+// engram and persona is delivered as lsh-owned files under ~/.claude/rules
+// (Claude Code, global scope) instead of marker blocks in the prompt file.
+func claudeRulesDelivery(adapter agents.Adapter, scope InstallScope) bool {
+	return scope == ScopeGlobal && adapter.Agent() == model.AgentClaudeCode
+}
+
+// claudePromptMigrationBackupTargets lists CLAUDE.md for the Claude global
+// scope so the migration that strips moved marker blocks out of it is covered
+// by the same snapshot and rollback as every other managed write.
+func claudePromptMigrationBackupTargets(homeDir string, scope InstallScope, adapters []agents.Adapter, component model.ComponentID) []string {
+	if component != model.ComponentEngram && component != model.ComponentPersona {
+		return nil
+	}
+	var paths []string
+	for _, adapter := range adapters {
+		if claudeRulesDelivery(adapter, scope) && adapter.SupportsSystemPrompt() {
+			paths = append(paths, adapter.SystemPromptFile(homeDir))
+		}
+	}
+	return paths
 }
 
 func adapterSkillBackupTargets(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, adapters []agents.Adapter) ([]string, error) {
@@ -1714,7 +1746,9 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 					paths = append(paths, adapter.MCPConfigPath(targetDir, "engram"))
 				}
 			}
-			if adapter.SystemPromptStrategy() == model.StrategyMarkdownSections {
+			if claudeRulesDelivery(adapter, scope) {
+				paths = append(paths, claude.RulePath(targetDir, claude.RuleEngram))
+			} else if adapter.SystemPromptStrategy() == model.StrategyMarkdownSections {
 				paths = append(paths, adapter.SystemPromptFile(targetDir))
 			}
 		case model.ComponentSkills:
@@ -1735,7 +1769,9 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 				}
 			}
 		case model.ComponentPersona:
-			if adapter.SupportsSystemPrompt() {
+			if claudeRulesDelivery(adapter, scope) {
+				paths = append(paths, claude.RulePath(targetDir, claude.RuleCommits))
+			} else if adapter.SupportsSystemPrompt() {
 				paths = append(paths, adapter.SystemPromptFile(targetDir))
 			}
 			if adapter.SupportsOutputStyles() {

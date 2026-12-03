@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
@@ -506,11 +507,11 @@ func TestComponentSyncStepPreservesSlimEngramProtocol(t *testing.T) {
 	if _, err := engram.InjectWithOptions(home, adapter, engram.InjectOptions{Version: installedEngramVersion}); err != nil {
 		t.Fatalf("install-path InjectWithOptions error = %v", err)
 	}
-	claudeMD := filepath.Join(home, ".claude", "CLAUDE.md")
+	claudeMD := claude.RulePath(home, claude.RuleEngram)
 	registryPath := filepath.Join(home, ".claude.json")
 	installed, err := os.ReadFile(claudeMD)
 	if err != nil {
-		t.Fatalf("ReadFile(CLAUDE.md) after install error = %v", err)
+		t.Fatalf("ReadFile(lsh-engram.md) after install error = %v", err)
 	}
 	if strings.Contains(string(installed), "needs_review") || !strings.Contains(string(installed), "SessionStart hook") {
 		t.Fatalf("precondition failed: install did not write the SLIM section:\n%s", installed)
@@ -534,13 +535,13 @@ func TestComponentSyncStepPreservesSlimEngramProtocol(t *testing.T) {
 	}
 	afterSync, err := os.ReadFile(claudeMD)
 	if err != nil {
-		t.Fatalf("ReadFile(CLAUDE.md) after sync error = %v", err)
+		t.Fatalf("ReadFile(lsh-engram.md) after sync error = %v", err)
 	}
 	if strings.Contains(string(afterSync), "needs_review") {
 		t.Fatalf("sync re-inflated the SLIM engram-protocol section back to FULL (bug #1824):\n%s", afterSync)
 	}
 	if !bytes.Equal(installed, afterSync) {
-		t.Fatalf("sync must leave the installed CLAUDE.md byte-identical\ninstalled:\n%s\nafter sync:\n%s", installed, afterSync)
+		t.Fatalf("sync must leave the installed lsh-engram.md byte-identical\ninstalled:\n%s\nafter sync:\n%s", installed, afterSync)
 	}
 	afterSyncRegistry, err := os.ReadFile(registryPath)
 	if err != nil {
@@ -569,7 +570,7 @@ func TestComponentSyncStepPreservesSlimEngramProtocol(t *testing.T) {
 	}
 	afterSecond, err := os.ReadFile(claudeMD)
 	if err != nil {
-		t.Fatalf("ReadFile(CLAUDE.md) after second sync error = %v", err)
+		t.Fatalf("ReadFile(lsh-engram.md) after second sync error = %v", err)
 	}
 	if !bytes.Equal(installed, afterSecond) {
 		t.Fatalf("second sync must remain byte-identical to the installed CLAUDE.md")
@@ -597,14 +598,17 @@ func TestComponentSyncStepRunsPersonaInjectForSync(t *testing.T) {
 		t.Fatalf("componentSyncStep.Run() with ComponentPersona = %v, want nil", err)
 	}
 
-	// Persona block in AGENTS.md must exist after the sync step.
-	agentsMD := filepath.Join(home, ".claude", "CLAUDE.md")
-	body, err := os.ReadFile(agentsMD)
+	// Claude global scope retires the CLAUDE.md persona block: the commit
+	// attribution rule lands in the lsh-owned rule file instead.
+	body, err := os.ReadFile(claude.RulePath(home, claude.RuleCommits))
 	if err != nil {
-		t.Fatalf("ReadFile AGENTS.md: %v", err)
+		t.Fatalf("ReadFile lsh-commits.md: %v", err)
 	}
-	if !strings.Contains(string(body), "<!-- lsh:persona -->") {
-		t.Errorf("AGENTS.md missing persona open marker after sync; got:\n%s", string(body))
+	if !strings.Contains(string(body), "Co-Authored-By") {
+		t.Errorf("lsh-commits.md missing the commit attribution rule; got:\n%s", string(body))
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "CLAUDE.md")); !os.IsNotExist(err) {
+		t.Errorf("CLAUDE.md must not be created by the persona sync step, stat err = %v", err)
 	}
 
 	// opencode.json must NOT have been touched by the sync persona step
@@ -666,14 +670,14 @@ func TestRunSyncRefreshesPersistedSelection(t *testing.T) {
 		filepath.Join(home, ".claude", "themes", "leash-light.json"),
 		filepath.Join(home, ".claude", "lsh-statusline.sh"),
 		filepath.Join(home, ".claude", "settings.json"),
-		filepath.Join(home, ".claude", "CLAUDE.md"),
-		// The global Claude orchestrator is a core plus on-demand modules.
-		filepath.Join(home, ".claude", "lsh", "orchestrator", "orchestrator-delegation.md"),
-		filepath.Join(home, ".claude", "lsh", "orchestrator", "orchestrator-verification.md"),
-		filepath.Join(home, ".claude", "lsh", "orchestrator", "orchestrator-maintenance.md"),
-		filepath.Join(home, ".claude", "lsh", "orchestrator", "orchestrator-writer.md"),
-		filepath.Join(home, ".claude", "lsh", "orchestrator", "orchestrator-skills.md"),
-		filepath.Join(home, ".claude", "lsh", "orchestrator", ".lsh-orchestrator-module-ownership.json"),
+		// The global Claude orchestrator and routing guidance are always-on rules
+		// and on-demand skills; CLAUDE.md is not created.
+	}
+	for _, name := range agentguidance.ClaudeGlobalRuleNames() {
+		wantFiles = append(wantFiles, filepath.Join(home, ".claude", "rules", name))
+	}
+	for _, name := range agentguidance.ClaudeGlobalSkillNames() {
+		wantFiles = append(wantFiles, filepath.Join(home, ".claude", "skills", name, "SKILL.md"))
 	}
 
 	first, err := RunSync([]string{"--agents", "claude-code"})
@@ -848,9 +852,10 @@ func TestCodeGraphGuidanceSyncStepRefreshesOldMarkerWhenConfigured(t *testing.T)
 	if strings.Contains(text, "stale CodeGraph lifecycle guidance") {
 		t.Fatalf("stale guidance was not refreshed:\n%s", text)
 	}
-	if !strings.Contains(text, "immediately run `lsh codegraph init --cwd <project-root>`") || !strings.Contains(text, "custom notes") {
-		t.Fatalf("latest guidance/user content missing after sync refresh:\n%s", text)
+	if strings.Contains(text, "lsh:codegraph-guidance") || !strings.Contains(text, "custom notes") {
+		t.Fatalf("marker block must migrate out of CLAUDE.md and user content stay:\n%s", text)
 	}
+	assertCodeGraphRuleHoldsLatestGuidance(t, home)
 	if !reflect.DeepEqual(changed, []string{agentsPath}) {
 		t.Fatalf("changed files = %#v, want %#v", changed, []string{agentsPath})
 	}
@@ -1005,9 +1010,10 @@ func TestCodeGraphGuidanceSyncStepRemovesLegacySkipBlockWhenConfigured(t *testin
 			t.Fatalf("legacy CodeGraph guidance %q was not removed during sync:\n%s", stale, text)
 		}
 	}
-	if !strings.Contains(text, "immediately run `lsh codegraph init --cwd <project-root>`") || !strings.Contains(text, "custom notes") {
-		t.Fatalf("latest guidance/user content missing after sync cleanup:\n%s", text)
+	if strings.Contains(text, "lsh:codegraph-guidance") || !strings.Contains(text, "custom notes") {
+		t.Fatalf("marker block must migrate out of CLAUDE.md and user content stay:\n%s", text)
 	}
+	assertCodeGraphRuleHoldsLatestGuidance(t, home)
 	if !reflect.DeepEqual(changed, []string{agentsPath}) {
 		t.Fatalf("changed files = %#v, want %#v", changed, []string{agentsPath})
 	}
@@ -1400,10 +1406,8 @@ func TestRunSyncIsIdempotent(t *testing.T) {
 	}
 
 	claudeMDPath := filepath.Join(home, ".claude", "CLAUDE.md")
-	contentAfterRun1, err := os.ReadFile(claudeMDPath)
-	if err != nil {
-		t.Fatalf("ReadFile() run 1 error = %v", err)
-	}
+	// Guidance lives in rules and skills, so they are part of the comparison.
+	contentAfterRun1 := []byte(readOptionalFile(t, claudeMDPath) + claudeGlobalGuidance(t, home))
 
 	// Run 2
 	result2, err := RunSync(args)
@@ -1414,10 +1418,7 @@ func TestRunSyncIsIdempotent(t *testing.T) {
 		t.Fatalf("run 2: Verify.Ready = false")
 	}
 
-	contentAfterRun2, err := os.ReadFile(claudeMDPath)
-	if err != nil {
-		t.Fatalf("ReadFile() run 2 error = %v", err)
-	}
+	contentAfterRun2 := []byte(readOptionalFile(t, claudeMDPath) + claudeGlobalGuidance(t, home))
 
 	if string(contentAfterRun1) != string(contentAfterRun2) {
 		t.Errorf("CLAUDE.md changed between sync run 1 and run 2 (idempotency violation):\n--- run1 ---\n%s\n--- run2 ---\n%s",
@@ -2243,7 +2244,7 @@ func TestRunSyncLegacySDDStateKeepsRetainedOwners(t *testing.T) {
 		t.Fatal("legacy SDD component entered active sync selection")
 	}
 	root := filepath.Join(home, ".claude")
-	for _, path := range []string{"agents/review-risk.md", "settings.json", "CLAUDE.md"} {
+	for _, path := range []string{"agents/review-risk.md", "settings.json"} {
 		if _, err := os.Stat(filepath.Join(root, path)); err != nil {
 			t.Errorf("retained owner %s: %v", path, err)
 		}
@@ -2525,8 +2526,23 @@ func TestRunSyncRegeneratesPersonaBlockBetweenMarkers(t *testing.T) {
 	if strings.Contains(got, "Skills (Auto-load based on context)") {
 		t.Errorf("CLAUDE.md still contains the stale Auto-load table; got:\n%s", got)
 	}
-	if !strings.Contains(got, "Contextual Skill Loading (MANDATORY)") {
-		t.Errorf("CLAUDE.md missing the new Contextual Skill Loading directive; got:\n%s", got)
+	if strings.Contains(got, "lsh:persona") || strings.Contains(got, "Contextual Skill Loading (MANDATORY)") {
+		t.Errorf("CLAUDE.md must no longer carry the persona block (L8); got:\n%s", got)
+	}
+	rule, err := os.ReadFile(claude.RulePath(home, claude.RuleCommits))
+	if err != nil || !strings.Contains(string(rule), "Co-Authored-By") {
+		t.Errorf("lsh-commits.md missing the commit attribution rule: %q, %v", rule, err)
+	}
+}
+
+func assertCodeGraphRuleHoldsLatestGuidance(t *testing.T, home string) {
+	t.Helper()
+	rule, err := os.ReadFile(claude.RulePath(home, claude.RuleCodeGraph))
+	if err != nil {
+		t.Fatalf("ReadFile(lsh-codegraph.md) error = %v", err)
+	}
+	if string(rule) != communitytool.CodeGraphGuidanceMarkdown()+"\n" {
+		t.Fatalf("lsh-codegraph.md is not the latest guidance:\n%s", rule)
 	}
 }
 
@@ -3338,12 +3354,17 @@ func TestSyncRemoteAuthorizationUpdatesExistingInstallation(t *testing.T) {
 	}
 	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}
 	runSyncInjectionSteps(t, home, selection)
-	first := readTextFile(t, path)
+	// The remote authorization boundary is the lsh-safety rule; CLAUDE.md keeps
+	// only the personal text.
+	first := readTextFile(t, path) + readTextFile(t, claude.RulePath(home, claude.RuleSafety))
 	if !strings.Contains(first, personal) || !strings.Contains(first, "<!-- lsh:remote-authorization -->") {
 		t.Fatal("component-independent sync lost personal text or omitted remote authorization")
 	}
+	if got := readTextFile(t, path); got != personal {
+		t.Fatalf("sync changed the personal CLAUDE.md text: %q", got)
+	}
 	runSyncInjectionSteps(t, home, selection)
-	if got := readTextFile(t, path); got != first {
+	if got := readTextFile(t, path) + readTextFile(t, claude.RulePath(home, claude.RuleSafety)); got != first {
 		t.Fatal("repeat sync changed the primary instruction carrier")
 	}
 }
@@ -3357,8 +3378,7 @@ func TestSyncDeliversRoutingGuidanceWithoutSDDComponent(t *testing.T) {
 		Persona:    model.PersonaNeutral,
 	})
 
-	prompt := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode))
-	if !strings.Contains(prompt, routingOpenMarker) || !strings.Contains(prompt, routingCloseMarker) {
+	if prompt := claudeRulesGuidance(t, home); !strings.Contains(prompt, "## Implementation Routing") {
 		t.Fatalf("sync without the SDD component left the agent unrouted:\n%s", prompt)
 	}
 }
@@ -3374,8 +3394,8 @@ func TestSyncRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
 			runSyncInjectionSteps(t, home, tc.selection)
-			prompt := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode))
-			if !strings.Contains(prompt, routingOpenMarker) || !strings.Contains(prompt, routingCloseMarker) || !strings.Contains(prompt, "Implementation Routing") {
+			prompt := claudeRulesGuidance(t, home)
+			if !strings.Contains(prompt, "Implementation Routing") {
 				t.Fatalf("sync lost routing guidance for %s:\n%s", tc.name, prompt)
 			}
 			if strings.Contains(prompt, "<!-- lsh:sdd-orchestrator -->") {
@@ -3389,18 +3409,13 @@ func TestSyncRoutingGuidanceSecondRunReportsNoChange(t *testing.T) {
 	home := t.TempDir()
 	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}
 	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
-	before := map[string]string{
-		"Claude prompt": readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode)),
-	}
+	before := claudeGlobalGuidance(t, home)
 	runSyncInjectionSteps(t, home, selection)
 	if changed := runSyncInjectionSteps(t, home, selection); len(changed) != 0 {
 		t.Fatalf("second identical sync rewrote %v; routing delivery is not idempotent", changed)
 	}
-	for name, want := range before {
-		path := systemPromptFileFor(t, home, model.AgentClaudeCode)
-		if got := readTextFile(t, path); got != want {
-			t.Fatalf("sync changed %s bytes", name)
-		}
+	if got := claudeGlobalGuidance(t, home); got != before {
+		t.Fatal("sync changed the Claude guidance bytes")
 	}
 }
 
@@ -3546,7 +3561,7 @@ func TestRunSyncIgnoresPersistedSkillsRemovedFromCatalog(t *testing.T) {
 	}
 }
 
-func TestRunSyncConvertsClaudeMonolithToModulesAndIsIdempotent(t *testing.T) {
+func TestRunSyncMigratesClaudeMonolithToRulesAndSkillsAndIsIdempotent(t *testing.T) {
 	t.Chdir(t.TempDir())
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -3571,8 +3586,14 @@ func TestRunSyncConvertsClaudeMonolithToModulesAndIsIdempotent(t *testing.T) {
 	if _, err := RunSync([]string{"--agents", "claude-code"}); err != nil {
 		t.Fatalf("RunSync() first error = %v", err)
 	}
-	if paths, err := agentguidance.ClaudeGlobalModulePaths(home); err != nil || len(paths) == 0 {
-		t.Fatalf("sync did not convert the monolith to modules: %v, %v", paths, err)
+	if claudeMD := readTextFile(t, filepath.Join(home, ".claude", "CLAUDE.md")); strings.Contains(claudeMD, "<!-- lsh:") {
+		t.Fatalf("sync left lsh blocks in CLAUDE.md:\n%s", claudeMD)
+	}
+	if guidance := claudeRulesGuidance(t, home); !strings.Contains(guidance, "## Implementation Routing") || !strings.Contains(guidance, "### Core Role") {
+		t.Fatal("sync did not deliver the orchestrator and routing rules")
+	}
+	if paths, err := agentguidance.ClaudeGlobalModulePaths(home); err != nil || len(paths) != 0 {
+		t.Fatalf("sync left a module ledger behind: %v, %v", paths, err)
 	}
 	second, err := RunSync([]string{"--agents", "claude-code"})
 	if err != nil {

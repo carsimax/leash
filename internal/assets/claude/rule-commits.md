@@ -1,0 +1,1 @@
+- Never add "Co-Authored-By" or AI attribution to commits. Use conventional commits only.

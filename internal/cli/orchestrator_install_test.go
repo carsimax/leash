@@ -49,7 +49,8 @@ func installedGuidance(t *testing.T, home string, agent model.AgentID) (string, 
 	if err != nil || len(paths) == 0 {
 		t.Fatalf("RoutingPathsWithOptions(%q) = %v, %v", agent, paths, err)
 	}
-	raw := readTextFile(t, paths[0])
+	// The user-global Claude install leaves no CLAUDE.md of its own.
+	raw := readOptionalFile(t, paths[0])
 	if !strings.HasSuffix(paths[0], ".json") {
 		return paths[0], raw
 	}
@@ -76,7 +77,20 @@ func TestInstallAndSyncDeliverOrchestratorOnceForEveryRuntime(t *testing.T) {
 
 			runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
 			path, prompt := installedGuidance(t, home, agent)
-			installed := readTextFile(t, path)
+			var installed string
+			current := func() string { return readTextFile(t, path) }
+			if agent == model.AgentClaudeCode {
+				// The user-global Claude install delivers rules and skills and
+				// leaves CLAUDE.md out; read what Claude Code loads from them.
+				prompt = claudeGlobalGuidance(t, home)
+				installed = prompt
+				current = func() string { return claudeGlobalGuidance(t, home) }
+				if claudeMD := readOptionalFile(t, path); strings.Contains(claudeMD, "<!-- lsh:") {
+					t.Fatalf("CLAUDE.md still carries lsh blocks:\n%s", claudeMD)
+				}
+			} else {
+				installed = readTextFile(t, path)
+			}
 
 			rendered, err := agentguidance.RenderOrchestratorWithSource(agent, reviewassets.ReviewExecutionContractFor)
 			if err != nil {
@@ -91,14 +105,16 @@ func TestInstallAndSyncDeliverOrchestratorOnceForEveryRuntime(t *testing.T) {
 			} else if got := strings.Count(prompt, strings.TrimSpace(rendered)); got != 1 {
 				t.Fatalf("installed prompt carries the orchestrator %d times, want 1:\n%s", got, prompt)
 			}
-			if got := strings.Count(prompt, orchestratorOpenMarker); got != 1 {
-				t.Fatalf("orchestrator marker count = %d, want 1", got)
+			if agent != model.AgentClaudeCode {
+				if got := strings.Count(prompt, orchestratorOpenMarker); got != 1 {
+					t.Fatalf("orchestrator marker count = %d, want 1", got)
+				}
+				if strings.Index(prompt, orchestratorOpenMarker) > strings.Index(prompt, routingOpenMarker) {
+					t.Fatal("orchestrator block must precede the routing block")
+				}
 			}
 			if strings.Count("\n"+prompt, "\n### ODD protocol") != 1 {
 				t.Fatal("installed prompt must carry the ODD protocol exactly once")
-			}
-			if strings.Index(prompt, orchestratorOpenMarker) > strings.Index(prompt, routingOpenMarker) {
-				t.Fatal("orchestrator block must precede the routing block")
 			}
 			if strings.Contains(prompt, legacyOrchestratorOpenMarker) {
 				t.Fatal("install wrote the retired sdd-orchestrator marker")
@@ -128,15 +144,15 @@ func TestInstallAndSyncDeliverOrchestratorOnceForEveryRuntime(t *testing.T) {
 			}
 
 			runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
-			if got := readTextFile(t, path); got != installed {
+			if got := current(); got != installed {
 				t.Fatalf("second install changed %s:\n%s", path, got)
 			}
 			runSyncInjectionSteps(t, home, selection)
-			if got := readTextFile(t, path); got != installed {
+			if got := current(); got != installed {
 				t.Fatalf("sync after install changed %s:\n%s", path, got)
 			}
 			runSyncInjectionSteps(t, home, selection)
-			if got := readTextFile(t, path); got != installed {
+			if got := current(); got != installed {
 				t.Fatalf("second sync changed %s:\n%s", path, got)
 			}
 		})
@@ -188,8 +204,7 @@ func TestSyncReRendersWhenTheOrchestratorModeChanges(t *testing.T) {
 	}
 	guidance := func() string {
 		t.Helper()
-		path, _ := installedGuidance(t, home, model.AgentClaudeCode)
-		return readTextFile(t, path)
+		return claudeGlobalGuidance(t, home)
 	}
 
 	setMode(state.OrchestratorModeOrganic)
@@ -207,9 +222,6 @@ func TestSyncReRendersWhenTheOrchestratorModeChanges(t *testing.T) {
 	}
 	if strings.Contains(full, "Small path: work inline") || strings.Contains(full, "**Direct inline:**") {
 		t.Fatal("full delegation sync left the organic inline rules in place")
-	}
-	if got := strings.Count(full, orchestratorOpenMarker); got != 1 {
-		t.Fatalf("orchestrator marker count = %d, want 1", got)
 	}
 
 	if changed := runSyncInjectionSteps(t, home, selection); guidance() != full {

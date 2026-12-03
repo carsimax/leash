@@ -438,7 +438,7 @@ func hasCodeGraphWiring(homeDir string, adapter agents.Adapter) (bool, string, s
 	guidancePath := codeGraphGuidancePath(homeDir, adapter)
 	toolPath, hasToolWiring := hasCodeGraphToolWiring(homeDir, adapter)
 	if adapter.SupportsSystemPrompt() {
-		if !hasCodeGraphGuidance(guidancePath) {
+		if !hasCodeGraphGuidanceFor(homeDir, adapter, guidancePath) {
 			return false, guidancePath, "detected agent but no CodeGraph guidance marker was found in the system prompt file"
 		}
 		if !hasToolWiring {

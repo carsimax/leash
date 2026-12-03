@@ -3,8 +3,8 @@ package cli
 import (
 	"context"
 	"errors"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -62,9 +62,9 @@ func TestRunInstallThreadsEngramVersionIntoClaudeSlimSelection(t *testing.T) {
 		t.Fatalf("Engram probes used version=%q probe=%q, want selected executable %q", versionCommand, probeCommand, wantEngram)
 	}
 
-	claudeMD, err := os.ReadFile(filepath.Join(home, ".claude", "CLAUDE.md"))
+	claudeMD, err := os.ReadFile(claude.RulePath(home, claude.RuleEngram))
 	if err != nil {
-		t.Fatalf("ReadFile(CLAUDE.md) error = %v", err)
+		t.Fatalf("ReadFile(lsh-engram.md) error = %v", err)
 	}
 	text := string(claudeMD)
 	if strings.Contains(text, "needs_review") {
@@ -106,9 +106,9 @@ func TestRunInstallBelowFloorVersionKeepsClaudeFullSelection(t *testing.T) {
 		t.Fatalf("verification ready = false")
 	}
 
-	claudeMD, err := os.ReadFile(filepath.Join(home, ".claude", "CLAUDE.md"))
+	claudeMD, err := os.ReadFile(claude.RulePath(home, claude.RuleEngram))
 	if err != nil {
-		t.Fatalf("ReadFile(CLAUDE.md) error = %v", err)
+		t.Fatalf("ReadFile(lsh-engram.md) error = %v", err)
 	}
 	if !strings.Contains(string(claudeMD), "needs_review") {
 		t.Fatalf("below-floor engram version must keep the FULL section; got:\n%s", claudeMD)

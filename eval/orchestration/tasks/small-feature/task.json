@@ -1,0 +1,6 @@
+{
+  "id": "small-feature",
+  "prompt": "Agrega una función GreetAll(names []string) string en greet.go que salude a todos juntos separados por coma, por ejemplo \"Hello, Ana, Luis!\". Con su test.",
+  "check": "go test ./... && grep -q GreetAll greet.go",
+  "expect": {"parent_edits": 0, "writer": true, "asks_question": false, "check_passes": true}
+}

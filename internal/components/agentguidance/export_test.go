@@ -34,3 +34,21 @@ func SetReviewContractSource(source ReviewContractSource) {
 func RenderOrchestrator(agent model.AgentID) (string, error) {
 	return RenderOrchestratorWithSource(agent, nil)
 }
+
+// InstallLegacyClaudeModules lays down the orchestrator module files and
+// ledger that an install made before the rules and skills delivery left under
+// configDir/lsh/orchestrator, keyed by module file name.
+func InstallLegacyClaudeModules(configDir string, files map[string]string) error {
+	desired := map[string][]byte{}
+	for name, content := range files {
+		desired[name] = []byte(content)
+	}
+	plan, err := prepareDesiredOrchestratorModules(configDir, desired, func(string) {})
+	if err != nil {
+		return err
+	}
+	if err := plan.stage(); err != nil {
+		return err
+	}
+	return plan.finalize()
+}

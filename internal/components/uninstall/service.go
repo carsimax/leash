@@ -359,6 +359,39 @@ func (s *Service) buildPlan(agentIDs []model.AgentID, componentIDs []model.Compo
 		dirOp := removeDirIfEmpty(themesDir)
 		dirOp.agents = []model.AgentID{model.AgentClaudeCode}
 		operationsByKey[operationKey(dirOp)] = dirOp
+		// The CodeGraph guidance rule (and any marker block an older release left
+		// in CLAUDE.md) belongs to the same complete removal.
+		ruleOps, ruleTargets := claudeRuleOperations(s.homeDir, claude.RuleCodeGraph)
+		promptPath := adapter.SystemPromptFile(s.homeDir)
+		ruleOps = append(ruleOps, rewriteMarkdownFile(promptPath, func(content string) (string, bool) {
+			return removeMarkdownSections(content, "codegraph-guidance")
+		}))
+		ruleTargets = append(ruleTargets, promptPath)
+		// The orchestrator and routing rules and the lsh skills that replaced
+		// their blocks in CLAUDE.md belong to the same complete removal.
+		for _, name := range agentguidance.ClaudeGlobalRuleNames() {
+			moreOps, moreTargets := claudeRuleOperations(s.homeDir, name)
+			ruleOps = append(ruleOps, moreOps...)
+			ruleTargets = append(ruleTargets, moreTargets...)
+		}
+		skillsDir := adapter.SkillsDir(s.homeDir)
+		for _, name := range agentguidance.ClaudeGlobalSkillNames() {
+			skillDir := filepath.Join(skillsDir, name)
+			ruleOps = append(ruleOps, removeTree(skillDir))
+			ruleTargets = append(ruleTargets, filepath.Join(skillDir, "SKILL.md"))
+		}
+		ruleOps = append(ruleOps, removeDirIfEmpty(skillsDir))
+		for _, target := range ruleTargets {
+			backupTargets[target] = struct{}{}
+		}
+		for _, op := range ruleOps {
+			op.agents = []model.AgentID{model.AgentClaudeCode}
+			key := operationKey(op)
+			if existing, ok := operationsByKey[key]; ok && op.typeID == opRewriteFile {
+				op = mergeRewriteOps(existing, op)
+			}
+			operationsByKey[key] = op
+		}
 		// The managed status line script and its statusLine setting go too; a
 		// statusLine the user pointed elsewhere is kept.
 		scriptPath := reviewassets.StatusLineScriptPath(adapter, s.homeDir)
@@ -697,6 +730,11 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 		if adapter.SupportsOutputStyles() {
 			ops = append(ops, removeDirIfEmpty(adapter.OutputStyleDir(homeDir)))
 		}
+		if adapter.Agent() == model.AgentClaudeCode {
+			ruleOps, ruleTargets := claudeRuleOperations(homeDir, claude.RuleCommits)
+			ops = append(ops, ruleOps...)
+			targets = append(targets, ruleTargets...)
+		}
 		for _, path := range settingsTargets(homeDir, adapter) {
 			targets = append(targets, path)
 			jsonPaths := []jsonPath{{"outputStyle"}}
@@ -720,6 +758,11 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 			ops = append(ops, rewriteMarkdownFile(path, func(content string) (string, bool) {
 				return removeMarkdownSections(content, "engram-protocol")
 			}))
+		}
+		if adapter.Agent() == model.AgentClaudeCode {
+			ruleOps, ruleTargets := claudeRuleOperations(homeDir, claude.RuleEngram)
+			ops = append(ops, ruleOps...)
+			targets = append(targets, ruleTargets...)
 		}
 	case model.ComponentPermission:
 		for _, path := range settingsTargets(homeDir, adapter) {
@@ -747,6 +790,14 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 	}
 
 	return ops, targets, nil
+}
+
+// claudeRuleOperations removes one lsh-owned rule file under ~/.claude/rules
+// and then the rules directory when that leaves it empty. User-authored rule
+// files are never touched: only the exact lsh-* name is removed.
+func claudeRuleOperations(homeDir, name string) ([]operation, []string) {
+	rulePath := claude.RulePath(homeDir, name)
+	return []operation{removeFile(rulePath), removeDirIfEmpty(claude.RulesDir(homeDir))}, []string{rulePath}
 }
 
 // skillDirOperations removes the embedded skills and shared references the

@@ -849,10 +849,9 @@ func TestRunInstallUpgradeIdempotency(t *testing.T) {
 	claudeMDPath := filepath.Join(home, ".claude", "CLAUDE.md")
 	engramMCPPath := filepath.Join(home, ".claude.json")
 
-	claudeMDAfterRun1, err := os.ReadFile(claudeMDPath)
-	if err != nil {
-		t.Fatalf("run 1: ReadFile(%q) error = %v", claudeMDPath, err)
-	}
+	// The global Claude install keeps its orchestrator and routing guidance in
+	// rules and skills, so idempotency is checked on those and on CLAUDE.md.
+	claudeMDAfterRun1 := []byte(readOptionalFile(t, claudeMDPath) + claudeGlobalGuidance(t, home))
 	engramMCPAfterRun1, err := os.ReadFile(engramMCPPath)
 	if err != nil {
 		t.Fatalf("run 1: ReadFile(%q) error = %v", engramMCPPath, err)
@@ -868,10 +867,7 @@ func TestRunInstallUpgradeIdempotency(t *testing.T) {
 	}
 
 	// Capture output files after the second run.
-	claudeMDAfterRun2, err := os.ReadFile(claudeMDPath)
-	if err != nil {
-		t.Fatalf("run 2: ReadFile(%q) error = %v", claudeMDPath, err)
-	}
+	claudeMDAfterRun2 := []byte(readOptionalFile(t, claudeMDPath) + claudeGlobalGuidance(t, home))
 	engramMCPAfterRun2, err := os.ReadFile(engramMCPPath)
 	if err != nil {
 		t.Fatalf("run 2: ReadFile(%q) error = %v", engramMCPPath, err)
@@ -899,11 +895,13 @@ func TestRunInstallUpgradeIdempotency(t *testing.T) {
 
 	// 3. No duplicate lsh marker blocks — each section's open marker
 	// must appear exactly once.
+	// The engram protocol moved out of CLAUDE.md into the lsh-owned rule file,
+	// so its marker must not be present at all.
 	for _, sectionID := range []string{"engram-protocol"} {
 		openMarker := "<!-- lsh:" + sectionID + " -->"
 		count := strings.Count(content, openMarker)
-		if count != 1 {
-			t.Errorf("CLAUDE.md contains %d occurrences of marker %q, want exactly 1:\n%s",
+		if count != 0 {
+			t.Errorf("CLAUDE.md contains %d occurrences of marker %q, want 0 (moved to rules/lsh-engram.md):\n%s",
 				count, openMarker, content)
 		}
 	}
@@ -983,6 +981,9 @@ func TestRunInstallExplicitSkillsFlagPopulatesSelection(t *testing.T) {
 			continue
 		}
 		skillMD := filepath.Join(skillsDir, entry.Name(), "SKILL.md")
+		if isClaudeOrchestratorSkill(entry.Name()) {
+			continue
+		}
 		if _, statErr := os.Stat(skillMD); statErr == nil {
 			skillCount++
 		}
@@ -1013,6 +1014,9 @@ func TestRunInstallRepeatedOrdinarySkillsNoDuplicateSkillFiles(t *testing.T) {
 	}
 	var count int
 	for _, entry := range entries {
+		if isClaudeOrchestratorSkill(entry.Name()) {
+			continue
+		}
 		if _, err := os.Stat(filepath.Join(home, ".claude", "skills", entry.Name(), "SKILL.md")); err == nil {
 			count++
 		}

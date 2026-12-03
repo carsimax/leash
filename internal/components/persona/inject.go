@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -25,16 +26,28 @@ func outputStyleOverlayJSON(name string) []byte {
 // Inject writes the marker-bound persona block in the agent's prompt file and
 // the Claude Code output-style file plus its settings overlay.
 func Inject(homeDir string, adapter agents.Adapter, persona model.PersonaID) (InjectionResult, error) {
-	return injectInternal(homeDir, adapter, persona)
+	return injectInternal(homeDir, adapter, persona, true)
+}
+
+// InjectWorkspace is Inject for workspace scope: the persona block stays in
+// the workspace prompt file for every agent, because the Claude global
+// always-on rules live under the user's home, not the workspace.
+func InjectWorkspace(workspaceDir string, adapter agents.Adapter, persona model.PersonaID) (InjectionResult, error) {
+	return injectInternal(workspaceDir, adapter, persona, false)
 }
 
 // InjectForSync regenerates the persona assets that `lsh sync` manages;
 // it is the same write as Inject.
 func InjectForSync(homeDir string, adapter agents.Adapter, persona model.PersonaID) (InjectionResult, error) {
-	return injectInternal(homeDir, adapter, persona)
+	return injectInternal(homeDir, adapter, persona, true)
 }
 
-func injectInternal(homeDir string, adapter agents.Adapter, persona model.PersonaID) (InjectionResult, error) {
+// InjectForSyncWorkspace is InjectForSync for workspace scope (see InjectWorkspace).
+func InjectForSyncWorkspace(workspaceDir string, adapter agents.Adapter, persona model.PersonaID) (InjectionResult, error) {
+	return injectInternal(workspaceDir, adapter, persona, false)
+}
+
+func injectInternal(homeDir string, adapter agents.Adapter, persona model.PersonaID, userScope bool) (InjectionResult, error) {
 	if !adapter.SupportsSystemPrompt() {
 		return InjectionResult{}, nil
 	}
@@ -44,8 +57,30 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 	content := personaContent(adapter.Agent(), residualChannel(adapter))
 
 	// 1. Inject persona content based on system prompt strategy.
-	switch adapter.SystemPromptStrategy() {
-	case model.StrategyMarkdownSections:
+	//
+	// Claude Code user scope covers tone, length and verification discipline
+	// through the managed output style, so the CLAUDE.md persona block is
+	// retired: the legacy block is migrated out and the only directive the
+	// style does not carry (the commit attribution rule) lands in the
+	// lsh-owned rule file ~/.claude/rules/lsh-commits.md.
+	switch {
+	case userScope && adapter.Agent() == model.AgentClaudeCode && adapter.SupportsOutputStyles():
+		ruleWrite, rulePath, err := claude.WriteRule(homeDir, claude.RuleCommits, assets.MustRead("claude/rule-commits.md"))
+		if err != nil {
+			return InjectionResult{}, err
+		}
+		changed = changed || ruleWrite.Changed
+		files = append(files, rulePath)
+
+		stripped, promptPath, err := claude.RemovePromptSections(homeDir, "persona")
+		if err != nil {
+			return InjectionResult{}, err
+		}
+		if stripped {
+			changed = true
+			files = append(files, promptPath)
+		}
+	case adapter.SystemPromptStrategy() == model.StrategyMarkdownSections:
 		promptPath := adapter.SystemPromptFile(homeDir)
 		existing, err := readFileOrEmpty(promptPath)
 		if err != nil {

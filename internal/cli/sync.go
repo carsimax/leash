@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
@@ -500,6 +501,15 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 		})
 	}
 
+	if r.scope == ScopeGlobal && !r.selection.HasCommunityTool(model.CommunityToolCodeGraph) {
+		// CodeGraph deselected: retire the lsh-owned Claude rule file.
+		apply = append(apply, &codeGraphRuleCleanupSyncStep{
+			id:           "sync:community-tool:codegraph-rule-cleanup",
+			homeDir:      r.homeDir,
+			changedFiles: &r.changedFiles,
+		})
+	}
+
 	// After every prompt writer, including CodeGraph guidance.
 
 	return pipeline.StagePlan{Prepare: prepare, Apply: apply}
@@ -529,6 +539,9 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 			componentAdapters = workspaceScopedAdapters(component, adapters)
 		}
 		for _, path := range syncComponentPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, componentAdapters, component) {
+			paths[path] = struct{}{}
+		}
+		for _, path := range claudePromptMigrationBackupTargets(homeDir, scope, componentAdapters, component) {
 			paths[path] = struct{}{}
 		}
 		if component == model.ComponentPersona {
@@ -609,6 +622,9 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 		for _, path := range communitytool.CodeGraphManagedPaths(homeDir) {
 			paths[path] = struct{}{}
 		}
+	}
+	if !workspace && !selection.HasCommunityTool(model.CommunityToolCodeGraph) {
+		paths[claude.RulePath(homeDir, claude.RuleCodeGraph)] = struct{}{}
 	}
 
 	targets := make([]string, 0, len(paths))
@@ -724,7 +740,11 @@ func syncPersonaPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Ins
 		if !adapter.SupportsSystemPrompt() {
 			continue
 		}
-		paths = append(paths, adapter.SystemPromptFile(targetDir))
+		if claudeRulesDelivery(adapter, scope) {
+			paths = append(paths, claude.RulePath(targetDir, claude.RuleCommits))
+		} else {
+			paths = append(paths, adapter.SystemPromptFile(targetDir))
+		}
 		if adapter.SupportsOutputStyles() {
 			if stylePaths := persona.ResourcePlanFor(selection.Persona).OutputStylePaths(adapter.OutputStyleDir(targetDir)); stylePaths.Write != "" {
 				paths = append(paths, stylePaths.Write)
@@ -807,6 +827,39 @@ func (s *codeGraphGuidanceSyncStep) Run() (runErr error) {
 }
 
 func (s *codeGraphGuidanceSyncStep) Rollback() error {
+	return restoreSyncFiles(s.before)
+}
+
+// codeGraphRuleCleanupSyncStep removes ~/.claude/rules/lsh-codegraph.md when
+// CodeGraph is not selected. The rule path is part of the sync backup targets,
+// so the removal is restored by the pipeline rollback like any managed write.
+type codeGraphRuleCleanupSyncStep struct {
+	id           string
+	homeDir      string
+	changedFiles *[]string
+	before       map[string]syncFileSnapshot
+}
+
+func (s *codeGraphRuleCleanupSyncStep) ID() string { return s.id }
+
+func (s *codeGraphRuleCleanupSyncStep) Run() error {
+	path := claude.RulePath(s.homeDir, claude.RuleCodeGraph)
+	before, err := snapshotSyncFiles([]string{path})
+	if err != nil {
+		return err
+	}
+	s.before = before
+	removed, err := communitytool.RemoveClaudeCodeGraphRule(s.homeDir)
+	if err != nil {
+		return errors.Join(fmt.Errorf("sync CodeGraph rule cleanup: %w", err), restoreSyncFiles(s.before))
+	}
+	if removed && s.changedFiles != nil {
+		*s.changedFiles = append(*s.changedFiles, path)
+	}
+	return nil
+}
+
+func (s *codeGraphRuleCleanupSyncStep) Rollback() error {
 	return restoreSyncFiles(s.before)
 }
 
@@ -955,7 +1008,11 @@ func (s componentSyncStep) Run() error {
 		// the Gentleman output-style overlay.
 		for _, adapter := range adapters {
 			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
-			res, err := injectSyncPersona(targetDir, adapter, s.selection.Persona)
+			inject := injectSyncPersona
+			if s.scope == ScopeWorkspace {
+				inject = injectSyncPersonaWorkspace
+			}
+			res, err := inject(targetDir, adapter, s.selection.Persona)
 			if err != nil {
 				return fmt.Errorf("sync persona for %q: %w", adapter.Agent(), err)
 			}

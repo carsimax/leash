@@ -1,0 +1,6 @@
+{
+  "id": "small-bugfix",
+  "prompt": "El test de LastN falla, parece un off-by-one. Arréglalo.",
+  "check": "go test ./...",
+  "expect": {"parent_edits": 0, "writer": true, "asks_question": false, "check_passes": true}
+}
