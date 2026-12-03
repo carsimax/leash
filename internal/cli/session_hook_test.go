@@ -203,3 +203,44 @@ func TestSessionStartCompactInvalidSessionIsSilent(t *testing.T) {
 		t.Fatalf("err=%v stderr=%q", err, errb.String())
 	}
 }
+
+// Break: a compaction grace off by one (>= vs >), not clearing the level, or the
+// compact source changing session-start stdout.
+func TestCompactThenGraceThenImmediateWarning(t *testing.T) {
+	home, _ := sessionHookEnv(t)
+	store := oddsignal.Store{Dir: filepath.Join(home, ".lsh", "odd-signal")}
+	if err := store.Save("g1", oddsignal.State{TierLevel: 2}); err != nil {
+		t.Fatal(err)
+	}
+	start := func(source string) string {
+		in, _ := json.Marshal(map[string]string{"session_id": "g1", "cwd": home, "source": source})
+		var out bytes.Buffer
+		if err := runSession([]string{"start"}, bytes.NewReader(in), &out, &bytes.Buffer{}); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	startup := start("startup")
+	if err := store.Save("g1", oddsignal.State{TierLevel: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if compact := start("compact"); compact != startup {
+		t.Fatalf("compact stdout %q differs from startup %q", compact, startup)
+	}
+	c := tierState(t, home, "g1").CompactedAt
+	if c == 0 {
+		t.Fatal("compaction time not recorded")
+	}
+	ev := `{"session_id":"g1","tool_name":"Bash","tool_input":{"command":"echo hi"},"tool_response":{"stdout":"hi","interrupted":false}}`
+	// Readings are stamped relative to C (about now), so they stay fresh for the bridge.
+	for _, off := range []int64{60, 0} {
+		writeBridge(t, "g1", 35, time.Unix(c+off, 0))
+		if out, _ := postTool(t, ev); out != "" {
+			t.Fatalf("reading at C+%d produced %q", off, out)
+		}
+	}
+	writeBridge(t, "g1", 35, time.Unix(c+61, 0))
+	if out, _ := postTool(t, ev); !strings.Contains(out, "Context WARNING: 35%") {
+		t.Fatalf("reading at C+61 produced %q", out)
+	}
+}

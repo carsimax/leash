@@ -203,3 +203,50 @@ func TestStatusLineScriptFeedsBridgeInBackgroundWithoutChangingOutput(t *testing
 	}
 	t.Fatal("lsh was not called as `statusline --segment`")
 }
+
+// Breaks if the script waits for `lsh`, lets its stdout/stderr reach the
+// statusline, or renders differently when lsh is on PATH.
+func TestStatusLineScriptDoesNotWaitForLsh(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("jq not installed")
+	}
+	tmp := t.TempDir()
+	script := filepath.Join(tmp, "lsh-statusline.sh")
+	content, _ := assets.Read("claude/statusline/lsh-statusline.sh")
+	if err := os.WriteFile(script, []byte(content), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(tmp, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fake := "#!/bin/bash\nsleep 3\necho LEAK\necho LEAKERR >&2\n"
+	if err := os.WriteFile(filepath.Join(bin, "lsh"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	input := `{"session_id":"s1","model":{"display_name":"Opus"},"workspace":{"current_dir":"/tmp"},"context_window":{"used_percentage":67,"remaining_percentage":33,"context_window_size":200000}}`
+	home := t.TempDir()
+	run := func(path string) (string, time.Duration) {
+		cmd := exec.Command("bash", script)
+		cmd.Stdin = strings.NewReader(input)
+		cmd.Env = append(os.Environ(), "HOME="+home, "COLUMNS=120", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=", "PATH="+path)
+		start := time.Now()
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("script failed: %v %s", err, out)
+		}
+		return string(out), time.Since(start)
+	}
+	system := os.Getenv("PATH")
+	without, _ := run(system)
+	with, elapsed := run(bin + string(os.PathListSeparator) + system)
+	if elapsed >= 2*time.Second {
+		t.Fatalf("script waited for lsh: %v", elapsed)
+	}
+	if strings.Contains(with, "LEAK") {
+		t.Fatalf("lsh output leaked: %q", with)
+	}
+	if with != without {
+		t.Fatalf("output changed:\n%q\n%q", with, without)
+	}
+}

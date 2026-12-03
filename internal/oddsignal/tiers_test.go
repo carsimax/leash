@@ -183,3 +183,17 @@ func TestCompactedClearsTierState(t *testing.T) {
 	r.stamp = tierT0.Add(120 * time.Second)
 	r.expect(t, "re-notified after compaction", "WARNING")
 }
+
+// Break: rounding the shown remaining to nearest instead of up shows "25%" under
+// WARNING (25.4) or "35%" for 34.6, so the number disagrees with the tier.
+func TestTierShownRemainingRoundsUp(t *testing.T) {
+	r := newTierRig()
+	r.remaining = 25.4
+	r.expect(t, "25.4", "Context WARNING: 26% of the context window remains")
+	r2 := newTierRig()
+	r2.remaining = 25
+	r2.expect(t, "25.0", "Context CRITICAL: 25% of the context window remains")
+	r3 := newTierRig()
+	r3.remaining = 24.2
+	r3.expect(t, "24.2", "Context CRITICAL: 25% of the context window remains")
+}
