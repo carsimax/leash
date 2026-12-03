@@ -119,9 +119,10 @@ Skill files organized by category, embedded in the binary and injected into your
 | Cognitive Doc Design | `cognitive-doc-design` | Write docs that reduce review and onboarding cognitive load |
 | TUI Design | `tui-design` | Design and critique terminal UIs with a visual verification loop |
 | Work Unit Commits | `work-unit-commits` | Split implementation into reviewable work units |
+| Debugging | `lsh-debugging` | Find the root cause before fixing, one hypothesis at a time, with a debug log that survives `/clear` |
 | Review Defect Workflow | `lsh-review-defect-workflow` | Guide receipt-driven defect work with truthful evidence and authority boundaries |
 
-Of these, `go-testing`, `skill-creator`, `skill-improver`, `skill-registry`, `chained-pr`, `cognitive-doc-design`, `tui-design` and `work-unit-commits` are installed by default. `lsh-review-defect-workflow` is an opt-in workflow skill: it remains selectable with an explicit `--skills <id>`, but the default selection does not install it.
+Of these, `go-testing`, `skill-creator`, `skill-improver`, `skill-registry`, `chained-pr`, `cognitive-doc-design`, `tui-design`, `work-unit-commits` and `lsh-debugging` are installed by default. `lsh-review-defect-workflow` is an opt-in workflow skill: it remains selectable with an explicit `--skills <id>`, but the default selection does not install it.
 
 ### Coding Skills (separate repository)
 
