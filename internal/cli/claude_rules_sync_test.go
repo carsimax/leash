@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +13,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
 )
@@ -178,5 +182,114 @@ func TestRunSyncDeselectedCodeGraphRemovesRule(t *testing.T) {
 	}
 	if _, err := os.Stat(rulePath); !os.IsNotExist(err) {
 		t.Fatalf("deselected CodeGraph rule must be removed, stat err = %v", err)
+	}
+}
+
+func runRulesSyncTransaction(t *testing.T, home string, tools []model.CommunityToolID) pipeline.ExecutionResult {
+	t.Helper()
+	selection := model.Selection{
+		Agents:         []model.AgentID{model.AgentClaudeCode},
+		Components:     []model.ComponentID{model.ComponentEngram, model.ComponentPersona},
+		CommunityTools: tools,
+	}
+	rt, err := newSyncRuntimeWithScope(home, selection, ScopeGlobal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy()).Execute(rt.stagePlan())
+}
+
+func snapshotHomeTree(t *testing.T, home string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(home, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(home, path)
+		if d.IsDir() {
+			// Directories are not compared: rollback may leave empty parents.
+			// The pre-sync backup under .lsh/backups is expected new state.
+			if rel == filepath.Join(".lsh", "backups") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(data)
+		out[rel] = hex.EncodeToString(sum[:])
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestRunSyncCodeGraphRuleLifecycleSelectDeselectReselect(t *testing.T) {
+	home := t.TempDir()
+	isolateRulesSyncHome(t, home)
+	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte(`{"mcpServers":{"codegraph":{"command":"codegraph"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cg := claude.RulePath(home, claude.RuleCodeGraph)
+	want := communitytool.CodeGraphGuidanceMarkdown() + "\n"
+	selected := []model.CommunityToolID{model.CommunityToolCodeGraph}
+
+	if res := runRulesSyncTransaction(t, home, selected); res.Err != nil {
+		t.Fatalf("sync 1: %v", res.Err)
+	}
+	if got, err := os.ReadFile(cg); err != nil || string(got) != want {
+		t.Fatalf("after select: rule err=%v identical=%v", err, string(got) == want)
+	}
+
+	if res := runRulesSyncTransaction(t, home, []model.CommunityToolID{}); res.Err != nil {
+		t.Fatalf("sync 2: %v", res.Err)
+	}
+	if _, err := os.Stat(cg); !os.IsNotExist(err) {
+		t.Fatalf("deselected: codegraph rule must be gone, err=%v", err)
+	}
+	for _, name := range []string{claude.RuleEngram, claude.RuleCommits} {
+		if _, err := os.Stat(claude.RulePath(home, name)); err != nil {
+			t.Fatalf("%s must remain after deselect: %v", name, err)
+		}
+	}
+
+	if res := runRulesSyncTransaction(t, home, selected); res.Err != nil {
+		t.Fatalf("sync 3: %v", res.Err)
+	}
+	if got, err := os.ReadFile(cg); err != nil || string(got) != want {
+		t.Fatalf("after reselect: rule err=%v identical=%v", err, string(got) == want)
+	}
+}
+
+func TestRunSyncRuleWriteFailureLeavesHomeUnchanged(t *testing.T) {
+	home := t.TempDir()
+	isolateRulesSyncHome(t, home)
+	promptPath := filepath.Join(home, ".claude", "CLAUDE.md")
+	if err := os.MkdirAll(filepath.Join(claude.RulesDir(home), claude.RuleCodeGraph), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(promptPath, []byte(rulesMigrationSeed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte(`{"mcpServers":{"codegraph":{"command":"codegraph"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshotHomeTree(t, home)
+
+	res := runRulesSyncTransaction(t, home, []model.CommunityToolID{model.CommunityToolCodeGraph})
+	if res.Err == nil {
+		t.Fatal("sync must fail when the codegraph rule path is a directory")
+	}
+	after := snapshotHomeTree(t, home)
+	if !maps.Equal(before, after) {
+		t.Fatalf("home changed after failed sync:\nbefore=%v\nafter=%v", before, after)
 	}
 }

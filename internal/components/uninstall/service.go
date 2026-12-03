@@ -778,8 +778,6 @@ func (s *Service) componentOperations(adapter agents.Adapter, componentID model.
 	return ops, targets, nil
 }
 
-// skillDirOperations removes the embedded skills and shared references the
-// skills component writes into skillDir, leaving user-authored skills alone.
 // claudeRuleOperations removes one lsh-owned rule file under ~/.claude/rules
 // and then the rules directory when that leaves it empty. User-authored rule
 // files are never touched: only the exact lsh-* name is removed.
@@ -788,6 +786,8 @@ func claudeRuleOperations(homeDir, name string) ([]operation, []string) {
 	return []operation{removeFile(rulePath), removeDirIfEmpty(claude.RulesDir(homeDir))}, []string{rulePath}
 }
 
+// skillDirOperations removes the embedded skills and shared references the
+// skills component writes into skillDir, leaving user-authored skills alone.
 func skillDirOperations(skillDir string) ([]operation, []string, error) {
 	var ops []operation
 	var targets []string

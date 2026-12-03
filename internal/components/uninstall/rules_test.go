@@ -89,3 +89,25 @@ func TestPartialUninstallRemovesOnlyTheComponentRule(t *testing.T) {
 		t.Fatalf("codegraph rule must survive a partial uninstall: %v", err)
 	}
 }
+
+func TestCompleteUninstallLeavesUserRuleByteIdentical(t *testing.T) {
+	home := t.TempDir()
+	seedRules(t, home, claude.RuleEngram, claude.RuleCommits, claude.RuleCodeGraph)
+	user := filepath.Join(claude.RulesDir(home), "my-rule.md")
+	writeBatchFile(t, user, "my rule\nline two\n")
+
+	if _, err := newRulesService(t, home).CompleteUninstall(); err != nil {
+		t.Fatalf("CompleteUninstall: %v", err)
+	}
+	if got, err := os.ReadFile(user); err != nil || string(got) != "my rule\nline two\n" {
+		t.Fatalf("user rule changed: %q, %v", got, err)
+	}
+	for _, name := range []string{claude.RuleEngram, claude.RuleCommits, claude.RuleCodeGraph} {
+		if _, err := os.Stat(claude.RulePath(home, name)); !os.IsNotExist(err) {
+			t.Fatalf("%s not removed: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(claude.RulesDir(home)); err != nil {
+		t.Fatalf("rules dir must remain: %v", err)
+	}
+}
