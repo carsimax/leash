@@ -40,7 +40,7 @@ func TestRunSyncKeepsEveryCommentInClaudeSettingsAndIsIdempotent(t *testing.T) {
 			t.Fatalf("sync dropped comment %q:\n%s", comment, first)
 		}
 	}
-	if !strings.Contains(string(first), "bypassPermissions") {
+	if !strings.Contains(string(first), `"defaultMode": "auto"`) {
 		t.Fatalf("sync did not apply permissions:\n%s", first)
 	}
 	if strings.Index(string(first), `"zeta"`) > strings.Index(string(first), `"model"`) || strings.Index(string(first), `"model"`) > strings.Index(string(first), `"alpha"`) {
@@ -115,7 +115,7 @@ func TestRunSyncKeepsTrailingCommentAfterLastPermissionsKey(t *testing.T) {
 			t.Fatalf("sync dropped comment %q:\n%s", comment, got)
 		}
 	}
-	if !strings.Contains(string(got), "bypassPermissions") || !strings.Contains(string(got), "Bash(ls)") {
+	if !strings.Contains(string(got), `"defaultMode": "auto"`) || !strings.Contains(string(got), "Bash(ls)") {
 		t.Fatalf("sync did not merge permissions:\n%s", got)
 	}
 }

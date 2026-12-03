@@ -95,7 +95,7 @@ func TestInjectClaudeCodePreservesExistingDeny(t *testing.T) {
 			want := map[string]any{
 				"permissions": map[string]any{
 					"deny": wantDeny, "allow": []any{"Read(public.txt)"},
-					"ask": []any{"Bash(git push *)"}, "defaultMode": "bypassPermissions",
+					"ask": []any{"Bash(git push *)"}, "defaultMode": "auto",
 				},
 				"unrelated": "keep",
 			}
@@ -224,7 +224,7 @@ func TestInjectAddsEnvToDenyList(t *testing.T) {
 	t.Fatalf("deny list missing explicit .env rule: %#v", denyList)
 }
 
-func TestInjectClaudeCodeUsesBypassPermissions(t *testing.T) {
+func TestInjectClaudeCodeUsesAutoMode(t *testing.T) {
 	home := t.TempDir()
 
 	if _, err := Inject(home, claudeAdapter()); err != nil {
@@ -248,8 +248,8 @@ func TestInjectClaudeCodeUsesBypassPermissions(t *testing.T) {
 	}
 
 	mode, ok := perms["defaultMode"].(string)
-	if !ok || mode != "bypassPermissions" {
-		t.Fatalf("expected defaultMode=bypassPermissions, got %q", mode)
+	if !ok || mode != "auto" {
+		t.Fatalf("expected defaultMode=auto, got %q", mode)
 	}
 }
 
@@ -330,7 +330,7 @@ func TestInjectClaudeCodeDefaultDenyRulesApplied(t *testing.T) {
 	// Pre-existing settings with a sibling key under permissions (not deny).
 	existing := `{
   "permissions": {
-    "defaultMode": "default"
+    "defaultMode": "bypassPermissions"
   }
 }`
 	if err := os.WriteFile(settingsPath, []byte(existing), 0o644); err != nil {
@@ -375,10 +375,10 @@ func TestInjectClaudeCodeDefaultDenyRulesApplied(t *testing.T) {
 		}
 	}
 
-	// The overlay wins for defaultMode because arrays replace but maps deep-merge.
+	// The previously installed bypassPermissions is upgraded to leash's default.
 	mode, _ := perms["defaultMode"].(string)
-	if mode != "bypassPermissions" {
-		t.Errorf("expected defaultMode=bypassPermissions after overlay, got %q", mode)
+	if mode != "auto" {
+		t.Errorf("expected defaultMode=auto after overlay, got %q", mode)
 	}
 }
 
@@ -410,5 +410,55 @@ func TestClaudeSymlinkedPermissionsKeepBaseWriterBehavior(t *testing.T) {
 	}
 	if got, err := os.ReadFile(target); err != nil || string(got) != string(original) {
 		t.Fatalf("settings target changed: %q, %v", got, err)
+	}
+}
+
+func TestInjectClaudeCodeDefaultModeOwnership(t *testing.T) {
+	tests := []struct {
+		name     string
+		seed     string
+		wantMode string
+	}{
+		{"missing key gets auto", `{"permissions":{"allow":["Read(a)"]}}`, "auto"},
+		{"missing key with deny gets auto", `{"permissions":{"deny":[]}}`, "auto"},
+		{"legacy bypassPermissions upgraded", `{"permissions":{"defaultMode":"bypassPermissions"}}`, "auto"},
+		{"legacy bypassPermissions upgraded with deny", `{"permissions":{"defaultMode":"bypassPermissions","deny":[]}}`, "auto"},
+		{"hand-set acceptEdits kept", `{"permissions":{"defaultMode":"acceptEdits"}}`, "acceptEdits"},
+		{"hand-set plan kept with deny", `{"permissions":{"defaultMode":"plan","deny":["Read(x)"]}}`, "plan"},
+		{"hand-set default kept", `{"permissions":{"defaultMode":"default"}}`, "default"},
+		{"hand-set dontAsk kept", `{"permissions":{"defaultMode":"dontAsk"}}`, "dontAsk"},
+		{"hand-set manual kept", `{"permissions":{"defaultMode":"manual"}}`, "manual"},
+		{"hand-set auto kept with stale deny", `{"permissions":{"defaultMode":"auto","deny":["Read(.ssh/*)"]}}`, "auto"},
+		{"comment inside permissions keeps hand-set mode", "{\n \"permissions\": {\n  // mine\n  \"defaultMode\": \"plan\"\n }\n}", "plan"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home := t.TempDir()
+			path := filepath.Join(home, ".claude", "settings.json")
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(tt.seed), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for i := 0; i < 2; i++ {
+				result, err := Inject(home, claudeAdapter())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if i == 1 && result.Changed {
+					t.Fatalf("second injection changed the file")
+				}
+			}
+			content, _ := os.ReadFile(path)
+			var settings map[string]any
+			if err := json.Unmarshal(content, &settings); err != nil {
+				t.Fatal(err)
+			}
+			perms, _ := settings["permissions"].(map[string]any)
+			if perms["defaultMode"] != tt.wantMode {
+				t.Fatalf("defaultMode = %v, want %q:\n%s", perms["defaultMode"], tt.wantMode, content)
+			}
+		})
 	}
 }
