@@ -48,7 +48,7 @@ Core principle: **does this inflate the parent context without need?** If yes, u
 
 Use Claude Code's native Agent/Task mechanism for delegated-direct work. Summarize any needed handoff explicitly.
 
-The orchestrator launches explorers, writers and verifiers with Agent `subagent_type` `lsh-explore`, `lsh-work` and `lsh-verify`, and Judgment Day fixes with `lsh-fix`; these are installed named agents. Follow the Claude ODD worker assignments table for Agent tool `model` and `effort`, including when to omit `effort`.
+The orchestrator launches explorers, writers and verifiers with Agent `subagent_type` `lsh-explore`, `lsh-work` and `lsh-verify`, and Judgment Day fixes with `lsh-fix`; these are installed named agents. Launch these agents without `model` or `effort` parameters: a per-invocation value overrides the agent's frontmatter, and the frontmatter pins them (see the Claude ODD worker assignments table).
 
 Pass the authorized edit surfaces, acceptance criteria, the applicable test-first policy and runner from `## Implementation Routing`, applicable verification commands, and relevant prior context explicitly to bounded implementation workers. Workers preserve unrelated working-tree changes and return observed outcomes and checks.
 

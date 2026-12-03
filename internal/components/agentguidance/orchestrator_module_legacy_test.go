@@ -75,7 +75,7 @@ func injectLegacyClaudePilot(home string, options RoutingOptions) (Result, error
 	if err != nil {
 		return Result{}, err
 	}
-	rendered += "\n\n### Claude ODD worker assignments\n\nUse the selected role’s values as native Agent `model` and `effort` for ODD, not review. Omit `effort` for `default` or when Agent lacks it (requires Claude Code 2.1.292+). The installed `lsh-explore`, `lsh-work` and `lsh-verify` agents set their own `model` and `effort` in frontmatter, so this table documents the installed defaults.\n\n" +
+	rendered += "\n\n### Claude ODD worker assignments\n\nLaunch `lsh-explore`, `lsh-work`, `lsh-verify` and `lsh-fix` without Agent `model` or `effort` parameters: a per-invocation value overrides the agent's frontmatter. Each agent's frontmatter pins its `model` and `effort` from the `lsh` model assignments; this table is informational and shows those installed values.\n\n" +
 		model.RenderClaudeODDAssignments(options.ClaudeModelAssignments, options.ClaudePhaseAssignments)
 	rendered = InjectRemoteAuthorization(rendered)
 

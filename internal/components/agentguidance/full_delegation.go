@@ -134,7 +134,7 @@ const fullDelegationRules = "### Delegation Rules\n\n" +
 	"| Bash for state (`git`, `gh`) | ✅ | — |\n" +
 	"| Focused test and suite of the change being made | spot check of one reported command | ✅ the writer runs them |\n" +
 	"| High-risk change, or long suites, builds, installs, or native review actions of a large task | — | ✅ independent verifier or fresh per-action worker |\n\n" +
-	"Use Claude Code's native Agent/Task mechanism. The orchestrator launches explorers, writers and verifiers with Agent `subagent_type` `lsh-explore`, `lsh-work` and `lsh-verify`, and Judgment Day fixes with `lsh-fix`; these are installed named agents. Follow the Claude ODD worker assignments table for Agent tool `model` and `effort`, including when to omit `effort`.\n\n" +
+	"Use Claude Code's native Agent/Task mechanism. The orchestrator launches explorers, writers and verifiers with Agent `subagent_type` `lsh-explore`, `lsh-work` and `lsh-verify`, and Judgment Day fixes with `lsh-fix`; these are installed named agents. Launch these agents without `model` or `effort` parameters: a per-invocation value overrides the agent's frontmatter, and the frontmatter pins them (see the Claude ODD worker assignments table).\n\n" +
 	"Pass the authorized edit surfaces, acceptance criteria, the applicable test-first policy and runner from `## Implementation Routing`, applicable verification commands, and relevant prior context explicitly to bounded implementation workers. Workers preserve unrelated working-tree changes and return observed outcomes and checks.\n\n" +
 	"{{CARD}}\n\n" +
 	"#### Delegation Triggers\n\n" +

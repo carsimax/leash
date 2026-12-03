@@ -113,7 +113,7 @@ func TestClaudeODDOnlyOrchestrator(t *testing.T) {
 		"Lossless Blocking Prompts", "lsh Provider Defect Handoff",
 		"Native Checking Contract", "Review Execution Contract", "#### Delegation Triggers", // S9 C4 renamed the heading
 		"Agent `subagent_type`", "installed named agents", "Claude ODD worker assignments",
-		"Agent tool `model` and `effort`", "including when to omit `effort`",
+		"without `model` or `effort` parameters", "frontmatter pins them",
 	} {
 		if !strings.Contains(content, required) {
 			t.Errorf("Claude orchestrator missing %q", required)

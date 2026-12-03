@@ -124,7 +124,8 @@ func ResolveClaudeAssignment(legacy map[string]ClaudeModelAlias, phases map[stri
 	return merged["default"]
 }
 
-// RenderClaudeODDAssignments provides native Agent arguments for ODD workers.
+// RenderClaudeODDAssignments renders the informational table of the model and
+// effort each ODD worker agent pins in its frontmatter.
 func RenderClaudeODDAssignments(legacy map[string]ClaudeModelAlias, phases map[string]ClaudePhaseAssignment) string {
 	var b strings.Builder
 	b.WriteString("| ODD worker class | Model | Effort |\n|---|---|---|\n")

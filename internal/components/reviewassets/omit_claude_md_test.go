@@ -107,3 +107,38 @@ func TestOmitClaudeMdIsFrontmatterOnlyChange(t *testing.T) {
 		}
 	}
 }
+
+// Worker agents carry a tools allowlist that excludes Agent and Task, so they
+// cannot delegate; a disallowedTools denylist would be redundant.
+func TestWorkerAgentsCannotDelegate(t *testing.T) {
+	t.Parallel()
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"lsh-work.md", "lsh-verify.md", "lsh-explore.md"} {
+		content, err := renderNativeAgent(adapter, name, InstallOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		front, _ := frontmatterOf(t, content)
+		tools := ""
+		for _, l := range front {
+			if strings.HasPrefix(l, "disallowedTools:") {
+				t.Errorf("%s: redundant %q next to a tools allowlist", name, l)
+			}
+			if rest, ok := strings.CutPrefix(l, "tools:"); ok {
+				tools = rest
+			}
+		}
+		if tools == "" {
+			t.Fatalf("%s: no tools allowlist", name)
+		}
+		for _, tool := range strings.Split(tools, ",") {
+			switch strings.TrimSpace(tool) {
+			case "Agent", "Task":
+				t.Errorf("%s: tools allowlist grants %q", name, tool)
+			}
+		}
+	}
+}

@@ -23,7 +23,7 @@ func TestClaudeODDRoutingNamesInstalledAgents(t *testing.T) {
 	body := readFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
 	for _, want := range []string{
 		"`subagent_type` `lsh-explore`", "`lsh-work`", "`lsh-verify`", "`lsh-fix`",
-		"installed named agents", "documents the installed defaults",
+		"installed named agents", "shows those installed values",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Claude routing missing %q", want)
@@ -41,14 +41,14 @@ func TestClaudeODDRoutingRendersRoleModelTable(t *testing.T) {
 	}
 	body := readFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
 	for _, want := range []string{
-		"### Claude ODD worker assignments", "native Agent `model` and `effort`", "ODD, not review",
-		"Omit `effort` for `default`", "when Agent lacks it", "Claude Code 2.1.292+",
+		"### Claude ODD worker assignments", "without Agent `model` or `effort` parameters",
+		"frontmatter", "`lsh` model assignments", "informational",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Claude routing missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{"reasoning_effort", "an unassigned `lsh-verify`", "General delegation"} {
+	for _, unwanted := range []string{"Use the selected role’s values as native Agent", "Claude Code 2.1.292+", "reasoning_effort", "an unassigned `lsh-verify`", "General delegation"} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("Claude routing unexpectedly contains %q", unwanted)
 		}
