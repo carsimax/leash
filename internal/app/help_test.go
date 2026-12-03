@@ -136,3 +136,18 @@ func TestHelpDoesNotAdvertiseRetiredVerifyValidator(t *testing.T) {
 		t.Fatal("help advertises retired report admission")
 	}
 }
+
+// Break: dropping the floor entry or the session-start ODD features mention from help.
+func TestHelpAdvertisesFloorGuardAndSessionFeatures(t *testing.T) {
+	var buf bytes.Buffer
+	printHelp(&buf, "v1.0.0-test")
+	for _, want := range []string{
+		"guard floor [--cwd <repo>] [--base-ref <ref>] [--json]",
+		"exit 0 clean, 1 findings, 2 could not run",
+		"adds the project skill registry and the open ODD features as context",
+	} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("help missing %q", want)
+		}
+	}
+}

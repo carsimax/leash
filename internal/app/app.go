@@ -47,7 +47,16 @@ var (
 )
 
 func Run() error {
-	return RunArgs(os.Args[1:], os.Stdout)
+	err := RunArgs(os.Args[1:], os.Stdout)
+	var exit *cli.ExitError
+	if errors.As(err, &exit) {
+		// The command already printed its report; only its exit code remains.
+		if exit.Message != "" {
+			fmt.Fprintln(os.Stderr, exit.Message)
+		}
+		os.Exit(exit.Code)
+	}
+	return err
 }
 
 const nonInteractiveTUIError = "lsh requires both stdin and stdout to be terminals (TTYs); use --version, lsh update, or --help for non-interactive use"

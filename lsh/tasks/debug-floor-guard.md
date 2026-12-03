@@ -13,7 +13,7 @@ Branch: `feat/debug-floor-guard`. Delivery: `ask-on-risk`. Test runner: `scripts
 ## Tasks
 
 - T1 [S1] `lsh-debugging` skill + maintenance-workflows pointer — route: lsh-work (writer trigger) — status: done — RED (compile, undefined model.SkillDebugging) / GREEN catalog + skills tests; default-installed (foundation preset). docs/components.md listing moved to T3. Risk: none (new skill, additive)
-- T2 [S2, S4] `lsh guard floor` command + session start help text — route: lsh-work (writer trigger) — status: pending
+- T2 [S2, S4] `lsh guard floor` command + session start help text — route: lsh-work (writer trigger) — status: done — RED (compile, undefined ExitError) / GREEN guard + cli Floor tests; parent built the binary: exit 0/1/2 observed. One correction batch: assertion-removed made net-per-file (main~12: 303 → 11), refusal-ratchet messages name a continuation. Risk: none (additive command; app.Run maps only the new ExitError to os.Exit)
 - T3 [S3] wire the detector into verify-method, lsh-verify and lsh-work — route: lsh-work (writer trigger; after T2) — status: pending
 
 ## Log
