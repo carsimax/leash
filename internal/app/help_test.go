@@ -151,3 +151,12 @@ func TestHelpAdvertisesFloorGuardAndSessionFeatures(t *testing.T) {
 		}
 	}
 }
+
+// Break: dropping the injection scan mention from the guard post-tool help.
+func TestHelpMentionsInjectionScan(t *testing.T) {
+	var buf bytes.Buffer
+	printHelp(&buf, "v1.0.0-test")
+	if !strings.Contains(buf.String(), "advisory\n               injection scan of Read, WebFetch and WebSearch content") {
+		t.Error("help missing the advisory injection scan description")
+	}
+}

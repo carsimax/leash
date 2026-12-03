@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/guard"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/oddsignal"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
@@ -62,20 +64,52 @@ func runGuardPostTool(stdin io.Reader, stdout, stderr io.Writer) (err error) {
 		}
 		return nil
 	}
-	if in.AgentID != "" {
-		return nil
+	var notices []string
+	if adv := guard.InjectionAdvisory(in.ToolName, in.ToolInput, responseText(in.ToolResponse)); adv != "" {
+		notices = append(notices, adv) // advisory scan applies to subagent calls too
 	}
-	store, e := oddsignal.DefaultStore()
-	if e != nil {
-		return nil
+	if in.AgentID == "" {
+		if store, e := oddsignal.DefaultStore(); e == nil {
+			st := store.Load(in.SessionID)
+			sig := oddsignal.PostTool(in, &st, oddsignal.Deps{})
+			if store.Save(in.SessionID, st) == nil { // no session id or unwritable: the budget cannot persist, stay silent
+				store.Prune(time.Now())
+				notices = append(notices, sig...)
+			}
+		}
 	}
-	st := store.Load(in.SessionID)
-	notices := oddsignal.PostTool(in, &st, oddsignal.Deps{})
-	if store.Save(in.SessionID, st) != nil { // no session id or unwritable: the budget cannot persist, stay silent
-		return nil
-	}
-	store.Prune(time.Now())
 	return emitHookContext(stdout, "PostToolUse", notices)
+}
+
+// responseText flattens a tool_response (a string or any JSON value) into its string leaves.
+func responseText(raw json.RawMessage) string {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return ""
+	}
+	var parts []string
+	var walk func(any)
+	walk = func(x any) {
+		switch t := x.(type) {
+		case string:
+			parts = append(parts, t)
+		case []any:
+			for _, e := range t {
+				walk(e)
+			}
+		case map[string]any:
+			keys := make([]string, 0, len(t))
+			for k := range t {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				walk(t[k])
+			}
+		}
+	}
+	walk(v)
+	return strings.Join(parts, "\n")
 }
 
 // runGuardPrompt is the UserPromptSubmit hook: it starts a new turn budget and adds the RDD status line.

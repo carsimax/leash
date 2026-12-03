@@ -27,7 +27,8 @@ COMMANDS
                on stdin, prints a deny decision or nothing; installed by 'install' and 'sync'
   guard post-tool
                Claude Code PostToolUse hook: exploration budget, context backstop and
-               commit-slice notices as additional context (primary session only)
+               commit-slice notices as additional context (primary session only), plus an advisory
+               injection scan of Read, WebFetch and WebSearch content (all sessions, never blocks)
   guard prompt
                Claude Code UserPromptSubmit hook: resets the per-turn budget and adds the
                receipt-driven development status line
