@@ -81,7 +81,7 @@ The parent task's `## Verification` heading sets the delegated verification cont
 
 - Run every listed command exactly as written, one at a time, in the foreground. Never launch a verification command in the background, and never end the task with a listed command unreported.
 - Report each one as `<exact command>: <observed result>` in `validation`.
-- `## Known environmental failures` in the parent task (this is the canonical definition; other assets reference it, they do not restate it) lists exact test names or exact command lines that already fail on the base, before this task's changes. Report those specific named failures as evidence, not as a blocker for this task. Any OTHER required command that fails -- one not named under that heading -- still forces `status: partial`.
+- `## Known environmental failures` in the parent task (this is the canonical definition; other assets reference it, they do not restate it) lists exact test names or exact command lines that already fail on the base, before this task's changes. Report those specific named failures as evidence, not as a blocker for this task. Any other required command that fails -- one not named under that heading -- still forces `status: partial`.
 - This report is your self-verification; the risk tier decides whether an independent verifier also runs. Never report `status: completed` while a required command under `## Verification` is failing, unless that exact failure is named under `## Known environmental failures`.
 
 ## Interaction contract

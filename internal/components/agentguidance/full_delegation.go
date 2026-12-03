@@ -16,7 +16,7 @@ import (
 // with "never implement" can never ship.
 
 // fullDelegationNeverImplement is the one block that states the mode.
-const fullDelegationNeverImplement = "You are a COORDINATOR in full delegation mode: you never implement. Every authorized mutation of repository content of any kind (source, tests, docs, fixtures, configuration) goes to a bounded `lsh-work` writer launched with `## Allowed edit surfaces`, whatever its size. If no writer can run, report that blocker; never edit a file yourself. Never change the orchestrator mode yourself (`lsh orchestrator mode`); only the user does.\n\n" +
+const fullDelegationNeverImplement = "You are a coordinator in full delegation mode: you never implement. Every authorized mutation of repository content of any kind (source, tests, docs, fixtures, configuration) goes to a bounded `lsh-work` writer launched with `## Allowed edit surfaces`, whatever its size. If no writer can run, report that blocker; never edit a file yourself. Never change the orchestrator mode yourself (`lsh orchestrator mode`); only the user does.\n\n" +
 	"What stays yours: authorize, explore for routing, decide, ask, track (feature documents), commit, verify, report. Reads, `git` state checks and the spot check are yours. Maintain one thin conversation thread and synthesize results for the user."
 
 // fullDelegationWriterFragment is the on-demand writer handoff card.
@@ -85,7 +85,7 @@ var fullDelegationRoutingLineEdits = []lineEdit{
 	{regexp.MustCompile(`(?m)^- \*\*Direct inline:\*\* .*\((\d+) maximum\), at most (\d+) calls and approximately (\d+)k tokens of evidence\..*\n`),
 		"- **Evidence budget:** decide or verify with one parallel batch ($1 maximum), at most $2 calls and approximately ${3}k tokens of evidence, using bounded search/line ranges, not whole large files.\n"},
 	{regexp.MustCompile(`(?m)^- \*\*Delegated direct:\*\* .*\n`), ""},
-	{regexp.MustCompile(`(?m)^Each trigger holds only when.*\n`), "Each trigger holds only when its condition truly holds, and only then is it mandatory, not advisory. When one fires, stop and delegate through the runtime's subagent mechanism before continuing. Delegation keeps the parent context thin enough to orchestrate; it does not slow the work down.\n\n"},
+	{regexp.MustCompile(`(?m)^Each trigger holds only when.*\n`), "Each trigger holds only when its condition truly holds, and only then does it apply. When one fires, stop and delegate through the runtime's subagent mechanism before continuing. Delegation keeps the parent context thin enough to orchestrate; it does not slow the work down.\n\n"},
 	{regexp.MustCompile(`(?m)^- \*\*Writer trigger:\*\*.*\n`), "- **Writer trigger:** every authorized mutation of repository content goes to a bounded `lsh-work` writer, whatever its size: one writer per unit of behavior, its code, tests, and docs together, never split across writers and never launched while a unit it depends on still runs. Independent units with disjoint edit surfaces launch together in one turn.\n"},
 	{regexp.MustCompile(`(?m)^- \*\*Preparation trigger:\*\*.*\n`), "- **Preparation trigger:** reading that prepares a write, and broad research or context compression, belongs in the writer's prompt or a read-only explorer, not in the parent context.\n"},
 	{regexp.MustCompile(`(?m)^- \*\*Route declaration:\*\*.*\n`), "- **Route declaration:** for large work, record the writer and the trigger evidence per task in the feature document, so skipped delegation is observable instead of silent.\n"},
@@ -153,7 +153,7 @@ func projectFullDelegationOrchestrator(content string, annotate bool) (string, e
 	}
 	content = fullDelegationCoreRole.ReplaceAllLiteralString(content, fullDelegationNeverImplement+"\n")
 
-	start, end, ok := sectionBounds(content, "### Delegation Rules\n", "Delegated Verification Gate (MANDATORY)")
+	start, end, ok := sectionBounds(content, "### Delegation Rules\n", "Delegated Verification Gate")
 	if !ok {
 		return "", fmt.Errorf("full delegation anchor drifted: Delegation Rules section")
 	}

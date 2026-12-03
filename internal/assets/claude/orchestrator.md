@@ -1,16 +1,16 @@
 # Agent Teams Lite — Orchestrator Instructions
 
-Bind this to the Claude Code orchestrator rule only. Do NOT apply it to delegated workers.
+Bind this to the Claude Code orchestrator rule only. Do not apply it to delegated workers.
 
 ## Agent Teams Orchestrator
 
 {{LSH_ODD_SECTION:Orchestrator Identity and Role}}
 
-### Organic Driven Development Is The Default Workflow (MANDATORY)
+### Organic Driven Development Is The Default Workflow
 
-{{LSH_ODD_SECTION:Organic Driven Development Is The Default Workflow (MANDATORY)}}
+{{LSH_ODD_SECTION:Organic Driven Development Is The Default Workflow}}
 
-### Lossless Blocking Prompts (MANDATORY)
+### Lossless Blocking Prompts
 
 When a sub-agent or tool returns a user-facing blocking prompt or menu, preserve its complete user-facing choice envelope: why input is required; every group and question in original order, including every group header; every option label and description; the selection mode; and the exact allowed-answer domain. Preserve the user-facing envelope, not unrelated internal diagnostics. If redaction would change the decision, STOP and report that the prompt cannot be presented safely.
 
@@ -19,7 +19,7 @@ When a sub-agent or tool returns a user-facing blocking prompt or menu, preserve
 - Fallback: If a native UI is unavailable, denied, the runtime is noninteractive, or the complete envelope is oversized or otherwise unrepresentable because of question-count, option-count, or text-length limits, emit the COMPLETE choice envelope as a plain chat or terminal response. Include the required answer syntax and why the input blocks progress. Then STOP. Do not choose, default, infer, launch dependent work, or continue. Native-tool-only wording elsewhere never disables this fallback.
 - Answer validation: Accept an answer only when each response belongs to the exact allowed-answer domain presented for its group. Permit free text or multi-select only when the original prompt allowed it. For a closed single-select envelope, trim whitespace and compare labels case-insensitively against the presented options: accept only inputs that match EXACTLY ONE presented option, reject zero matches and reject multiple matches, and map the single matched option to its canonical internal token once. Accepted ordinal aliases, for each presented option index N: the bare numeral `N` and the phrases `la N` and `opción N`; `first` is additionally accepted for index 1. Each alias is accepted only when it maps unambiguously to a single presented option's index. A question about the block itself (why input is required, what a choice means or does, what happens next) is a request for information, not a candidate answer: answer it directly from the envelope already held, without selecting, recommending, or resolving the block on the human's behalf, then re-present the complete choice envelope and keep waiting. If input is invalid or ambiguous, emit the complete choice envelope and STOP again. Return a valid answer to the same blocked actor exactly once.
 
-#### lsh Provider Defect Handoff (MANDATORY)
+#### lsh Provider Defect Handoff
 
 Before losslessly relaying any blocking choice envelope, classify its semantic admissibility. **The test is what produced the failure, not what the work was doing when it happened.** When anything other than a lsh invocation (its non-zero exit, typed envelope, refusal, or documented contract refusing) produced it, there is no report and no handoff: do not name the component you believe is responsible, suggest where else to file it, or ask; say plainly what blocked the work, then continue or stop as the workflow dictates. When a lsh invocation produced it, read `_shared/provider-defect-report.md` from the runtime's installed skills directory and follow it before any report, consent prompt, or GitHub operation. If that file is not installed, file no report, open no consent prompt, and run no GitHub operation; tell the user the defect-report skill is not installed and keep the evidence.
 
@@ -56,9 +56,9 @@ Keep each delegated writer bounded, with a short synthesized handoff.
 
 The delegation triggers (evidence budget, mapping, write, verification), Task Size, the output budget and the context backstop are owned by `## Implementation Routing`. They are parent-orchestrator routing boundaries: never pass them to child agents as permission to orchestrate. Tests, builds, installs, and native review actors may use fresh workers (per-action rule).
 
-#### Delegated Verification Gate (MANDATORY)
+#### Delegated Verification Gate
 
-{{LSH_ODD_SECTION:Delegated Verification Gate (MANDATORY)}}
+{{LSH_ODD_SECTION:Delegated Verification Gate}}
 
 #### Native Checking Contract
 

@@ -437,7 +437,7 @@ func providerDefectHandoffLine(t *testing.T, contract, prefix string) string {
 
 func providerDefectHandoffSection(t *testing.T, path string) string {
 	t.Helper()
-	const heading = "#### lsh Provider Defect Handoff (MANDATORY)"
+	const heading = "#### lsh Provider Defect Handoff"
 	content := MustRead(path)
 	if path == providerDefectHandoffCanonicalPath {
 		// The shared reference is the whole workflow, its output contract included.
@@ -463,7 +463,7 @@ func providerDefectHandoffSection(t *testing.T, path string) string {
 // heading up to the next heading.
 func providerDefectStubSection(t *testing.T, path string) string {
 	t.Helper()
-	const heading = "#### lsh Provider Defect Handoff (MANDATORY)"
+	const heading = "#### lsh Provider Defect Handoff"
 	content := MustRead(path)
 	start := strings.Index(content, heading)
 	if start == -1 {
@@ -478,7 +478,7 @@ func providerDefectStubSection(t *testing.T, path string) string {
 
 func blockingPromptContractSection(t *testing.T, path string) string {
 	t.Helper()
-	const heading = "### Lossless Blocking Prompts (MANDATORY)"
+	const heading = "### Lossless Blocking Prompts"
 	content := MustRead(path)
 	start := strings.Index(content, heading)
 	if start == -1 {

@@ -22,7 +22,7 @@ var orchestratorSectionDriftRatchet = []struct {
 	{"State and Conventions", 10},
 	{"Skill Resolution Feedback", 8},
 	{"Agent Teams Orchestrator", 6},
-	{"Lossless Blocking Prompts (MANDATORY)", 6},
+	{"Lossless Blocking Prompts", 6},
 	{"Language Domain Contract", 2},
 }
 
@@ -43,7 +43,7 @@ func orchestratorSectionVariants(t *testing.T) map[string]map[string]struct{} {
 		}
 		seen[path.Dir(assetPath)] = true
 		content := MustRead(assetPath)
-		for _, anchor := range []string{"Lossless Blocking Prompts (MANDATORY)", "lsh Provider Defect Handoff", "Never summarize, abbreviate, reorder, relabel, merge, or omit choices."} {
+		for _, anchor := range []string{"Lossless Blocking Prompts", "lsh Provider Defect Handoff", "Never summarize, abbreviate, reorder, relabel, merge, or omit choices."} {
 			if !strings.Contains(content, anchor) {
 				t.Errorf("%s lost lossless prompt safety anchor %q", assetPath, anchor)
 			}

@@ -57,7 +57,7 @@ const (
 // about wording elsewhere in the prompt.
 func allowedEditSurfacesSection(t *testing.T, rendered string) string {
 	t.Helper()
-	const heading = "### Allowed edit surfaces (MANDATORY)"
+	const heading = "### Allowed edit surfaces"
 	start := strings.Index(rendered, heading)
 	if start < 0 {
 		return ""

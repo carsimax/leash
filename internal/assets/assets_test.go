@@ -107,9 +107,9 @@ func TestSharedReferenceNegativeControls(t *testing.T) {
 func TestClaudeODDOnlyOrchestrator(t *testing.T) {
 	content := MustRead("claude/orchestrator.md")
 	for _, required := range []string{
-		"{{LSH_ODD_SECTION:Organic Driven Development Is The Default Workflow (MANDATORY)}}",
+		"{{LSH_ODD_SECTION:Organic Driven Development Is The Default Workflow}}",
 		"{{LSH_ODD_SECTION:Language Domain Contract}}",
-		"{{LSH_ODD_SECTION:Delegated Verification Gate (MANDATORY)}}",
+		"{{LSH_ODD_SECTION:Delegated Verification Gate}}",
 		"Lossless Blocking Prompts", "lsh Provider Defect Handoff",
 		"Native Checking Contract", "Review Execution Contract", "are owned by `## Implementation Routing`", // S2 (rules-rewrite): the Delegation Triggers have one owner, the routing block
 		"Agent `subagent_type`", "installed named agents", "Claude ODD worker assignments",
@@ -286,7 +286,7 @@ func TestOrchestratorsProjectOrganicRouting(t *testing.T) {
 
 		delegationHeading := "### Delegation Rules"
 		start := strings.Index(content, delegationHeading)
-		end := strings.Index(content, "#### Delegated Verification Gate (MANDATORY)")
+		end := strings.Index(content, "#### Delegated Verification Gate")
 		if start < 0 || end <= start {
 			t.Fatalf("%s missing bounded general delegation section", path)
 		}
@@ -750,7 +750,7 @@ func TestODDOrchestratorAssetsScopedToParent(t *testing.T) {
 	for _, assetPath := range allODDOrchestratorAssetPaths(t) {
 		t.Run(assetPath, func(t *testing.T) {
 			content := MustRead(assetPath)
-			if !strings.Contains(content, "Bind this to") || !strings.Contains(content, "Do NOT apply it to") {
+			if !strings.Contains(content, "Bind this to") || !strings.Contains(content, "Do not apply it to") {
 				t.Fatalf("%s must scope its orchestrator instructions away from workers", assetPath)
 			}
 		})
@@ -816,7 +816,7 @@ func TestVerifierChecksByChangeKind(t *testing.T) {
 
 	shared := MustRead("skills/_shared/lsh-orchestrator-sections.md")
 	gates := map[string]string{}
-	for _, name := range []string{"Delegated Verification Gate (MANDATORY)", "Delegated Verification Gate (MANDATORY) (ODD only)"} {
+	for _, name := range []string{"Delegated Verification Gate", "Delegated Verification Gate (ODD only)"} {
 		start := "<!-- lsh-orchestrator-section:" + name + ":start -->"
 		end := "<!-- lsh-orchestrator-section:" + name + ":end -->"
 		_, rest, ok := strings.Cut(shared, start)
@@ -836,7 +836,7 @@ func TestVerifierChecksByChangeKind(t *testing.T) {
 			t.Errorf("shared section %q keeps the unconditional probe-commit sentence", name)
 		}
 	}
-	if high := "a fresh read-only worker that re-runs the verification commands and inspects the diff without the writer's context."; !strings.Contains(gates["Delegated Verification Gate (MANDATORY) (ODD only)"], high) {
+	if high := "a fresh read-only worker that re-runs the verification commands and inspects the diff without the writer's context."; !strings.Contains(gates["Delegated Verification Gate (ODD only)"], high) {
 		t.Errorf("ODD-only gate lost the main High bullet text %q", high)
 	}
 

@@ -119,16 +119,32 @@ const verificationKeeper = "verification.native"
 // from the core because an earlier pointer already names their skill. The value
 // is the heading stub that precedes the pointer.
 var foldedFragments = map[string]string{
-	"writer.edit-surfaces":  "### Allowed edit surfaces (MANDATORY)",
+	"writer.edit-surfaces":  "### Allowed edit surfaces",
 	"verification.recovery": "### Verifier recovery and proportionality",
 	"verification.parallel": "### Parallel review protocol",
 	"skills.registry":       "### Skill Registry Protocol",
 }
 
+// mergedTriggers is the single trigger sentence of a pointer that absorbed
+// folded triggers, keyed by the pointer's own first trigger. Every folded
+// trigger stays, written as one list.
+var mergedTriggers = map[string]string{
+	"you hand a unit to a bounded writer or launch one":                                                            "you prepare or hand a unit to a bounded writer, launch one, or adjudicate its edit-surface request (relay only human-owned scope)",
+	"you pick the smallest safe harness for a task and need the Inline Direct criteria and inline evidence budget": "you pick the smallest safe harness for a task and need the Inline Direct criteria and inline evidence budget, prepare a bounded writer, or adjudicate its edit-surface request (relay only human-owned scope)",
+	"review or functional verification applies to a change":                                                        "review or functional verification applies to a change, a verifier setup fails, proof cannot be obtained, a verifier hits a temporary quota failure, an auxiliary gate looks disproportionate, several delegated units finish together, or you hand a unit to an independent verifier",
+	"a request is skill-shaped or names a known workflow":                                                          "a request is skill-shaped or names a known workflow, you resolve skills before a first delegation, or a subagent reports skill_resolution",
+}
+
 // joinTriggers states every trigger of one pointer: the first, then each
-// folded one.
+// folded one. Folded triggers use the mergedTriggers sentence.
 func joinTriggers(first string, folded []string) string {
-	return strings.Join(append([]string{first}, folded...), ", or ")
+	if len(folded) == 0 {
+		return first
+	}
+	if merged, ok := mergedTriggers[first]; ok {
+		return merged
+	}
+	return strings.Join(append([]string{first}, folded...), "; ")
 }
 
 // removeFoldedStub drops the heading stub of a folded pointer, with the blank
@@ -272,7 +288,7 @@ func buildClaudeGlobalFiles(bundle orchestratorModuleBundle, routing string, ful
 	// 2. Whole sections that leave the always-on core.
 	var err error
 	var blocking, checking, contract string
-	if core, blocking, err = blockByHeading(core, "### Lossless Blocking Prompts (MANDATORY)",
+	if core, blocking, err = blockByHeading(core, "### Lossless Blocking Prompts",
 		skillPointer("a tool or sub-agent returns a blocking prompt or menu, or an lsh invocation fails with a defect", skillBlockingPrompts)); err != nil {
 		return claudeGlobalFiles{}, err
 	}

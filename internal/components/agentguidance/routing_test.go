@@ -745,7 +745,7 @@ func TestRenderRoutingOpensWithTheODDProtocol(t *testing.T) {
 
 			orderedSubstrings := []string{
 				"Organic Driven Development (ODD) is the predefined workflow of this orchestrator",
-				"### ODD protocol (MANDATORY, in this order, on every request)",
+				"### ODD protocol (in this order, on every request)",
 				"1. **Authorize.** First establish whether the requested outcome explicitly authorizes a change.",
 				"2. **Explore.**",
 				"3. **Resolve uncertainty.**",
@@ -811,7 +811,7 @@ func TestRenderRoutingMakesDelegationMandatory(t *testing.T) {
 				// pain-point-iteration S9 C4: a trigger is mandatory only once its
 				// condition truly holds; none holds by default, inline when in doubt.
 				"### Delegation Triggers",
-				"Each trigger holds only when its condition truly holds, and only then is it mandatory, not advisory; no trigger holds by default, and when in doubt work inline.",
+				"Each trigger holds only when its condition truly holds, and only then does it apply; no trigger holds by default, and when in doubt work inline.",
 				"stop and delegate through the runtime's subagent mechanism",
 				"executing past a fired trigger inline is a routing defect",
 				"**Mapping trigger:** when understanding exceeds the inline batch budget",

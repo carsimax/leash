@@ -116,7 +116,7 @@ var movedDetailRewrites = []struct{ old, new string }{
 // foldedHeadingLines are the headings the split drops on purpose: their
 // pointer folds into the one pointer that names the same skill.
 var foldedHeadingLines = map[string]bool{
-	"### Allowed edit surfaces (MANDATORY)":     true,
+	"### Allowed edit surfaces":                 true,
 	"### Verifier recovery and proportionality": true,
 	"### Parallel review protocol":              true,
 	"### Skill Registry Protocol":               true,
@@ -251,7 +251,7 @@ func TestClaudeGlobalDeliveryRulesKeepOnlyAlwaysOnText(t *testing.T) {
 	odd := readFileString(t, filepath.Join(home, ".claude", "rules", "lsh-odd.md"))
 	safety := readFileString(t, filepath.Join(home, ".claude", "rules", "lsh-safety.md"))
 
-	for _, want := range []string{"#### Delegated Verification Gate (MANDATORY)", "### Core Role", "### Language Domain Contract", "### Safety"} {
+	for _, want := range []string{"#### Delegated Verification Gate", "### Core Role", "### Language Domain Contract", "### Safety"} {
 		if !strings.Contains(orchestrator, want) {
 			t.Errorf("lsh-orchestrator.md lacks %q", want)
 		}
@@ -270,7 +270,7 @@ func TestClaudeGlobalDeliveryRulesKeepOnlyAlwaysOnText(t *testing.T) {
 	if !strings.Contains(lifecycle, "invoke skill `lsh-review-stop-codes`") || strings.Contains(lifecycle, "| Reason codes |") {
 		t.Errorf("lsh-review-lifecycle must point at the stop reason code skill instead of carrying its table")
 	}
-	for _, want := range []string{"### ODD protocol (MANDATORY, in this order, on every request)", "### Task Size", "### Delegation Triggers", "### Receipt-driven development is user-owned"} {
+	for _, want := range []string{"### ODD protocol (in this order, on every request)", "### Task Size", "### Delegation Triggers", "### Receipt-driven development is user-owned"} {
 		if !strings.Contains(odd, want) {
 			t.Errorf("lsh-odd.md lacks %q", want)
 		}
@@ -436,7 +436,7 @@ func TestClaudeGlobalDeliveryDeduplicatesOrchestratorAndODD(t *testing.T) {
 				{"mapping handoff budget", "Do not reread the entire mapped evidence", "lsh-odd.md"},
 				{"evidence budget numbers", "at most 3 calls and approximately 10k tokens", "lsh-odd.md"},
 				{"context backstop", "Context backstop", "lsh-odd.md"},
-				{"delegated verification gate", "#### Delegated Verification Gate (MANDATORY)", "lsh-orchestrator.md"},
+				{"delegated verification gate", "#### Delegated Verification Gate", "lsh-orchestrator.md"},
 				{"parallel writers", "**Parallel writers:**", "lsh-odd.md"},
 				{"preparation reads", "reading that prepares", "lsh-odd.md"},
 			}
