@@ -12,7 +12,7 @@ Branch: `feat/verify-spec-hardening`. Delivery: `ask-on-risk` (forecast ~350-500
 
 ## Tasks
 
-- T1 [S1] verifier three-level/stub/scope-reduction/Extra checks + writer self-report — route: lsh-work (writer trigger) — status: pending
+- T1 [S1] verifier three-level/stub/scope-reduction/Extra checks + writer self-report — route: lsh-work (writer trigger) — status: done (verify-method item 4 + new item 7, mirrored in lsh-verify.md; lsh-work return contract; reviewassets pins updated). Risk: none (requested guidance text, additive)
 - T2 [S2] test-quality rules in lsh-work and go-testing — route: lsh-work (writer trigger; after T1, shares lsh-work.md) — status: pending
 - T3 [S3] edge-probe batched clarification + cold read of the feature document — route: lsh-work (writer trigger) — status: done — RED/GREEN: TestClaudeGlobalDeliveryPlacesSpecCompletenessInFeatureTracking. Risk: none (requested guidance text, additive)
 - T4 [S4] open features in the SessionStart context — route: lsh-work (writer trigger) — status: pending

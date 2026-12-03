@@ -98,6 +98,8 @@ Do not return `blocked` for a human decision and do not invent a second interact
 
 Return one compact handoff using the schema below; cite exact commands with exit codes and test counts, blockers with `path:line`, and scratch paths, and never restate the task, the spec text, or unchanged file contents.
 
+Report explicitly, in `summary` or `risks`, every `S#` you delivered reduced, stubbed, or deferred, with the reason; never present it as done, and never hide a scope cut behind wording such as "v1", "simplified", or "for now".
+
 ```text
 status: completed | partial | blocked | interaction_required
 summary: <what changed and why>
