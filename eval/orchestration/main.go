@@ -16,7 +16,8 @@ import (
 const usage = `usage:
   go run . run [--tasks id,...] [--repeat N] [--out DIR] [--config-dir DIR]
                [--tasks-dir DIR] [--timeout 15m] [--permission-mode MODE]
-               [--claude-bin PATH] [--keep]
+               [--claude-bin PATH] [--keep] [--omit-claude-md]
+               [--extra-rule FILE]...
   go run . report DIR [DIR2]
 `
 
@@ -52,6 +53,9 @@ func cmdRun(args []string, stdout, stderr io.Writer) int {
 	perm := fs.String("permission-mode", "bypassPermissions", "claude --permission-mode for the session")
 	bin := fs.String("claude-bin", "claude", "claude executable")
 	keep := fs.Bool("keep", false, "keep the temporary work dirs")
+	omit := fs.Bool("omit-claude-md", false, "inject lsh-*.md agents with omitClaudeMd: true into each work dir (never modifies ~/.claude)")
+	var rules ruleList
+	fs.Var(&rules, "extra-rule", "copy FILE into <workdir>/.claude/rules/ (repeatable)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -79,8 +83,18 @@ func cmdRun(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "error:", err)
 		return 1
 	}
-	opts := RunOptions{ClaudeBin: *bin, ConfigDir: *cfg, PermissionMode: *perm, Timeout: *timeout, Keep: *keep}
+	opts := RunOptions{ClaudeBin: *bin, ConfigDir: *cfg, PermissionMode: *perm, Timeout: *timeout, Keep: *keep,
+		Variant: Variant{OmitClaudeMd: *omit, ExtraRules: rules}}
+	if *omit {
+		agents, err := UserAgentsDir()
+		if err != nil {
+			fmt.Fprintln(stderr, "error:", err)
+			return 1
+		}
+		opts.AgentsDir = agents
+	}
 	fmt.Fprintf(stdout, "output: %s (%d task(s) x %d run(s); this spends real tokens)\n", dir, len(list), *repeat)
+	fmt.Fprintf(stdout, "variant: %s\n", opts.Variant.Label())
 	failed := false
 	for _, t := range list {
 		for n := 1; n <= *repeat; n++ {
@@ -113,6 +127,7 @@ func cmdReport(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	var stats [][]TaskStats
+	var labels []string
 	for _, d := range args {
 		res, err := LoadResults(d)
 		if err != nil {
@@ -120,6 +135,12 @@ func cmdReport(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		stats = append(stats, Aggregate(res))
+		labels = append(labels, ResultsVariant(res))
+	}
+	if len(stats) == 1 {
+		fmt.Fprintf(stdout, "variant: %s\n", labels[0])
+	} else {
+		fmt.Fprintf(stdout, "base variant: %s\ncand variant: %s\n", labels[0], labels[1])
 	}
 	if len(stats) == 1 {
 		PrintReport(stdout, stats[0])

@@ -243,3 +243,17 @@ func TestRenderClaudeModelPicker_RendersFable(t *testing.T) {
 		t.Errorf("expected explicit model/effort help text, got:\n%s", out)
 	}
 }
+
+// The review roles configure the claude -p reviewers, not installed agent
+// files, so the picker keeps offering all six with a label.
+func TestClaudePickerKeepsEverySixReviewRole(t *testing.T) {
+	for _, role := range []string{"risk", "readability", "reliability", "resilience", "refuter", "validator"} {
+		found := false
+		for _, phase := range claudePhases {
+			found = found || phase == role
+		}
+		if !found || claudePhaseLabels[role] == "" {
+			t.Errorf("review role %q missing from the picker (listed=%v label=%q)", role, found, claudePhaseLabels[role])
+		}
+	}
+}

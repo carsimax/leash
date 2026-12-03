@@ -37,9 +37,9 @@ func TestNativeAgentManifestShipsReviewAgentsOnlyToRDDRuntimes(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"review-risk.md", "review-refuter.md"} {
-		if !containsName(NativeAgentManifest[model.AgentClaudeCode], want) {
-			t.Errorf("Claude Code lost review agent %s", want)
+	for _, name := range NativeAgentManifest[model.AgentClaudeCode] {
+		if isRDDAgentFile(name) {
+			t.Errorf("Claude Code ships review agent %s; reviewers run as claude -p", name)
 		}
 	}
 }

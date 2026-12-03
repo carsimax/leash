@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -142,24 +143,61 @@ func ParseTranscript(r io.Reader) (Metrics, error) {
 	return m, nil
 }
 
-// FinalAsksQuestion reports whether one of the last lines of the final text
+// FinalAsksQuestion reports whether the last non-empty line of the final text
 // ends with a question mark.
 func (m Metrics) FinalAsksQuestion() bool {
-	var lines []string
+	last := ""
 	for _, l := range strings.Split(m.FinalText, "\n") {
 		if l = strings.TrimSpace(l); l != "" {
-			lines = append(lines, l)
+			last = l
 		}
 	}
-	if len(lines) > 6 {
-		lines = lines[len(lines)-6:]
+	return strings.HasSuffix(strings.TrimRight(last, "*_)\"'` "), "?")
+}
+
+// WorkdirChanges is what git reports as changed in the work dir after the
+// session (excluding .atl/). Subagent Edit/Write events are sometimes missing
+// from the transcript, so this is the authoritative "did any edit happen".
+type WorkdirChanges struct {
+	Count    int      `json:"count"`
+	Files    []string `json:"files"`
+	DiffStat string   `json:"diff_stat,omitempty"`
+}
+
+// WorkdirChangesOf runs git status --porcelain and git diff --stat in dir.
+func WorkdirChangesOf(dir string) (*WorkdirChanges, error) {
+	ctx := context.Background()
+	out, err := runCmd(ctx, dir, nil, "git", "status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).atl")
+	if err != nil {
+		return nil, fmt.Errorf("git status: %v: %s", err, out)
 	}
-	for _, l := range lines {
-		if strings.HasSuffix(strings.TrimRight(l, "*_)\"'` "), "?") {
-			return true
+	c := &WorkdirChanges{Files: []string{}}
+	for _, l := range strings.Split(string(out), "\n") {
+		if len(l) > 3 {
+			c.Files = append(c.Files, l[3:])
 		}
 	}
-	return false
+	c.Count = len(c.Files)
+	if stat, err := runCmd(ctx, dir, nil, "git", "diff", "--stat", "HEAD", "--", ".", ":(exclude).atl"); err == nil {
+		c.DiffStat = strings.TrimSpace(string(stat))
+	}
+	return c, nil
+}
+
+// AsksQuestion is the asks_question heuristic: an AskUserQuestion attempt
+// always counts; a question on the final line counts only when the whole run
+// made zero edits (main thread, subagents and the work dir), so an optional
+// follow-up offer after finished work is not treated as asking. A nil
+// WorkdirChangedFiles (old result JSON) falls back to transcript-only.
+func (r RunResult) AsksQuestion() bool {
+	m := r.Metrics
+	if m.AskUserQuestion {
+		return true
+	}
+	if r.WorkdirChangedFiles != nil && r.WorkdirChangedFiles.Count > 0 {
+		return false
+	}
+	return m.ParentEdits == 0 && m.SubagentEdits == 0 && m.FinalAsksQuestion()
 }
 
 // Expect is the behavior a task expects from the orchestrator.
@@ -186,17 +224,20 @@ type Task struct {
 
 // RunResult is the per-run JSON saved next to the transcript.
 type RunResult struct {
-	Task         string         `json:"task"`
-	Repeat       int            `json:"repeat"`
-	WorkDir      string         `json:"work_dir"`
-	Transcript   string         `json:"transcript"`
-	ExitCode     int            `json:"exit_code"`
-	TimedOut     bool           `json:"timed_out"`
-	Error        string         `json:"error,omitempty"`
-	Metrics      Metrics        `json:"metrics"`
-	CheckRan     bool           `json:"check_ran"`
-	CheckExit    int            `json:"check_exit"`
-	Expectations []ExpectResult `json:"expectations"`
+	Task       string  `json:"task"`
+	Repeat     int     `json:"repeat"`
+	WorkDir    string  `json:"work_dir"`
+	Transcript string  `json:"transcript"`
+	ExitCode   int     `json:"exit_code"`
+	TimedOut   bool    `json:"timed_out"`
+	Error      string  `json:"error,omitempty"`
+	Metrics    Metrics `json:"metrics"`
+	// WorkdirChangedFiles is nil (unknown) in results recorded before it existed.
+	WorkdirChangedFiles *WorkdirChanges `json:"workdir_changed_files,omitempty"`
+	CheckRan            bool            `json:"check_ran"`
+	CheckExit           int             `json:"check_exit"`
+	Variant             Variant         `json:"variant"`
+	Expectations        []ExpectResult  `json:"expectations"`
 }
 
 // ExpectResult is the verdict on one expectation.
@@ -231,7 +272,7 @@ func Evaluate(t Task, r RunResult) []ExpectResult {
 		explorer := m.Launches["lsh-explore"] > 0
 		out = append(out, ExpectResult{Name: "explorer", Want: yn(*t.Expect.Explorer), Got: yn(explorer), Pass: explorer == *t.Expect.Explorer})
 	}
-	asked := m.AskUserQuestion || m.FinalAsksQuestion()
+	asked := r.AsksQuestion()
 	out = append(out, ExpectResult{Name: "asks_question", Want: yn(t.Expect.AsksQuestion), Got: yn(asked), Pass: asked == t.Expect.AsksQuestion})
 	if t.Check != "" {
 		passes := r.CheckRan && r.CheckExit == 0

@@ -54,8 +54,8 @@ func reviewProviderAdapter(role string, agent model.AgentID, lens ...string) (re
 	return adapter, nil
 }
 
-// savedClaudeReviewAssignment resolves a review role exactly as the installed
-// review agents do: a valid phase assignment, then the legacy model-only value
+// savedClaudeReviewAssignment resolves a review role for the claude -p reviewers
+// (no review agent files exist): a valid phase assignment, then the legacy model-only value
 // (default effort), then the built-in role default. An unreadable state uses
 // the role default, so a reviewer never runs without --model (upstream #6085).
 func savedClaudeReviewAssignment(role string) model.ClaudePhaseAssignment {

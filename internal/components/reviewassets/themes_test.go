@@ -85,8 +85,7 @@ func TestInstalledAgentsCarrySubagentColor(t *testing.T) {
 	}
 	want := map[string]string{
 		"lsh-work": "orange", "lsh-explore": "cyan", "lsh-verify": "green", "lsh-fix": "yellow",
-		"lsh-judge-a": "purple", "lsh-judge-b": "pink", "review-risk": "red", "review-resilience": "yellow",
-		"review-readability": "blue", "review-reliability": "green", "review-refuter": "purple",
+		"lsh-judge-a": "purple", "lsh-judge-b": "pink",
 	}
 	for name, color := range want {
 		data, err := os.ReadFile(filepath.Join(home, ".claude", "agents", name+".md"))

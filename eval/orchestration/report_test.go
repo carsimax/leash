@@ -100,3 +100,29 @@ func TestPrepareWorkDirCopiesFixtureAndCommits(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestReportShowsVariant(t *testing.T) {
+	base, cand := t.TempDir(), t.TempDir()
+	a := run("a", 2.0, 200, true)
+	writeRun(t, base, "a-1.json", a)
+	b := run("a", 1.0, 100, true)
+	b.Variant = Variant{OmitClaudeMd: true, ExtraRules: []string{"variants/forward-conventions.md"}}
+	writeRun(t, cand, "a-1.json", b)
+
+	var out, errb bytes.Buffer
+	if code := realMain([]string{"report", cand}, &out, &errb); code != 0 {
+		t.Fatalf("code %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "variant: --omit-claude-md --extra-rule variants/forward-conventions.md") {
+		t.Errorf("single report lacks variant:\n%s", out.String())
+	}
+	out.Reset()
+	if code := realMain([]string{"report", base, cand}, &out, &errb); code != 0 {
+		t.Fatalf("code %d: %s", code, errb.String())
+	}
+	for _, want := range []string{"base variant: default (no variant flags)", "cand variant: --omit-claude-md"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("diff report lacks %q:\n%s", want, out.String())
+		}
+	}
+}

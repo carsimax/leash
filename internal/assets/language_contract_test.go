@@ -240,11 +240,6 @@ func allReviewLifecycleAssetPaths(t *testing.T) []string {
 	t.Helper()
 	var paths []string
 	for _, runtime := range []string{"claude"} {
-		for _, role := range []string{"readability", "refuter", "reliability", "resilience", "risk"} {
-			paths = append(paths, runtime+"/agents/review-"+role+".md")
-		}
-	}
-	for _, runtime := range []string{"claude"} {
 		for _, role := range []string{"fix", "judge-a", "judge-b"} {
 			paths = append(paths, runtime+"/agents/lsh-"+role+".md")
 		}

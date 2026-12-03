@@ -332,7 +332,9 @@ func TestComponentPathsClaudeRetainsReviewAndRouting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, relative := range []string{".claude/CLAUDE.md", ".claude/agents/review-risk.md", ".claude/agents/lsh-judge-a.md"} {
+	// review-risk.md is a retired agent: it stays in the snapshot because the
+	// installer may remove it.
+	for _, relative := range []string{".claude/CLAUDE.md", ".claude/agents/lsh-work.md", ".claude/agents/lsh-judge-a.md", ".claude/agents/review-risk.md"} {
 		if !containsPath(targets, filepath.Join(home, relative)) {
 			t.Errorf("retained Claude path missing: %s", relative)
 		}
@@ -596,9 +598,6 @@ func TestInstallRetainedAgentsWithoutSDD(t *testing.T) {
 			for _, name := range reviewassets.NativeAgentManifest[agent] {
 				path := filepath.Join(adapter.SubAgentsDir(home), name)
 				body := readTextFile(t, path)
-				if strings.HasPrefix(name, "review-") && name != "review-refuter.md" && strings.HasSuffix(name, ".md") && !strings.Contains(body, "LSH_") {
-					t.Fatalf("%s missing lens envelope markers", path)
-				}
 				first[path] = body
 			}
 			run()

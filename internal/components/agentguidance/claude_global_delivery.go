@@ -267,7 +267,7 @@ func buildClaudeGlobalFiles(bundle orchestratorModuleBundle, routing string, ful
 	const assignHeading = "### Claude ODD worker assignments"
 	var assignments string
 	if routing, assignments, err = blockByHeading(routing, assignHeading,
-		skillPointer("you choose the Agent `model` and `effort` of an ODD worker", skillWriterHandoff)); err != nil {
+		skillPointer("you check which `model` and `effort` an ODD worker launch uses", skillWriterHandoff)); err != nil {
 		return claudeGlobalFiles{}, err
 	}
 

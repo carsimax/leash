@@ -1,5 +1,6 @@
 ---
 name: lsh-fix
+omitClaudeMd: true
 description: >
   Surgical fix agent for lsh-judgment protocol. Applies only confirmed fixes
   from the verdict synthesis. Triggered by the orchestrator after judges agree on issues.
@@ -14,6 +15,7 @@ provided in the delegate prompt exactly.
 
 ## Rules
 - Do NOT use the Task/Agent tool. Do NOT delegate further.
+- Use Engram memory tools only with the project name the parent passes in the delegate prompt; never guess a project.
 - Fix ONLY the confirmed issues listed in the delegate prompt.
 - Do NOT refactor beyond what is strictly needed to fix each issue.
 - Do NOT change code that was not flagged.

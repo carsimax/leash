@@ -1,5 +1,6 @@
 ---
 name: lsh-work
+omitClaudeMd: true
 description: Scoped implementation writer for bounded ODD work. Edits code, runs focused tests, and returns review-ready evidence without committing.
 color: orange
 model: {{CLAUDE_MODEL}}
