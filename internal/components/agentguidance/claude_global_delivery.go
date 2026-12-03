@@ -83,11 +83,11 @@ var claudeGlobalSkillDescriptions = map[string]string{
 // moved from the routing block into skills.
 var movedDetailReferences = []struct{ old, new string }{
 	{"the applicable test-first policy and runner from `## Implementation Routing`",
-		"the applicable test-first policy and runner from skill `" + skillODDReference + "`"},
+		"the applicable test-first policy and runner from rule `lsh-odd.md`"},
 	{"The ODD protocol and its test-first policy live under `## Implementation Routing`",
-		"The ODD protocol lives in rule `lsh-odd.md` and its test-first policy in skill `" + skillODDReference + "`"},
+		"The ODD protocol and its test-first policy live in rule `lsh-odd.md`"},
 	{"Use the ODD delivery strategy and work-unit boundaries under `## Implementation Routing`.",
-		"Use the ODD delivery strategy and work-unit boundaries from skill `" + skillODDFeatureTracking + "`."},
+		"Use the ODD delivery strategy and work-unit boundaries from rule `lsh-odd.md`."},
 }
 
 func repointMovedDetail(text string) string {
@@ -109,6 +109,59 @@ var fragmentSkill = map[string]string{
 	"verification.parallel": skillVerification,
 	"skills.discovery":      skillSkillDiscovery,
 	"skills.registry":       skillSkillDiscovery,
+}
+
+// verificationKeeper names the pointer that stays for skill lsh-verification:
+// the Native Checking Contract stub, not a module fragment.
+const verificationKeeper = "verification.native"
+
+// foldedFragments are the fragments whose own heading and pointer are dropped
+// from the core because an earlier pointer already names their skill. The value
+// is the heading stub that precedes the pointer.
+var foldedFragments = map[string]string{
+	"writer.edit-surfaces":  "### Allowed edit surfaces",
+	"verification.recovery": "### Verifier recovery and proportionality",
+	"verification.parallel": "### Parallel review protocol",
+	"skills.registry":       "### Skill Registry Protocol",
+	"maintenance.rollback":  "### Worker-prohibited maintenance or rollback",
+}
+
+// mergedTriggers is the single trigger sentence of a pointer that absorbed
+// folded triggers, keyed by the pointer's own first trigger. Every folded
+// trigger stays, written as one list.
+var mergedTriggers = map[string]string{
+	"you hand a unit to a bounded writer or launch one":                                                            "you prepare or hand a unit to a bounded writer, launch one, adjudicate its edit-surface request (relay only human-owned scope), or check which `model` and `effort` an ODD worker launch uses",
+	"you pick the smallest safe harness for a task and need the Inline Direct criteria and inline evidence budget": "you pick the smallest safe harness for a task and need the Inline Direct criteria and inline evidence budget, prepare a bounded writer, adjudicate its edit-surface request (relay only human-owned scope), or check which `model` and `effort` an ODD worker launch uses",
+	"you plan a bugfix with an unfamiliar flow or a conflict or dependency-marker cleanup":                         "you plan a bugfix with an unfamiliar flow, a conflict or dependency-marker cleanup, or an upgrade, rollback or other maintenance a worker is prohibited from doing",
+	"review or functional verification applies to a change":                                                        "review or functional verification applies to a change, a verifier setup fails, proof cannot be obtained, a verifier hits a temporary quota failure, an auxiliary gate looks disproportionate, several delegated units finish together, or you hand a unit to an independent verifier",
+	"a request is skill-shaped or names a known workflow":                                                          "a request is skill-shaped or names a known workflow, you resolve skills before a first delegation, or a subagent reports skill_resolution",
+}
+
+// joinTriggers states every trigger of one pointer: the first, then each
+// folded one. Folded triggers use the mergedTriggers sentence.
+func joinTriggers(first string, folded []string) string {
+	if len(folded) == 0 {
+		return first
+	}
+	if merged, ok := mergedTriggers[first]; ok {
+		return merged
+	}
+	return strings.Join(append([]string{first}, folded...), "; ")
+}
+
+// removeFoldedStub drops the heading stub of a folded pointer, with the blank
+// line that follows it, and reports whether the stub was present.
+func removeFoldedStub(core, heading, pointer string) (string, bool) {
+	stub := heading + "\n\n" + pointer
+	start := strings.Index(core, stub)
+	if start < 0 {
+		return core, false
+	}
+	end := start + len(stub)
+	if strings.HasPrefix(core[end:], "\n") {
+		end++
+	}
+	return core[:start] + core[end:], true
 }
 
 // oddBulletSkill routes each bullet of the "Organic Driven Development"
@@ -183,15 +236,52 @@ func buildClaudeGlobalFiles(bundle orchestratorModuleBundle, routing string, ful
 	for _, spec := range orchestratorFragmentSpecsFor(full) {
 		specs[spec.id] = spec
 	}
+	// One pointer per skill: a fragment listed in foldedFragments loses its
+	// heading and pointer, and its trigger joins the pointer that comes first
+	// for the same skill, so the skill is named once.
+	keeper := map[string]string{} // skill -> id of the fragment whose pointer stays
+	for _, fragment := range bundle.fragments {
+		if _, folded := foldedFragments[fragment.id]; folded {
+			continue
+		}
+		if skill := fragmentSkill[fragment.id]; keeper[skill] == "" {
+			keeper[skill] = fragment.id
+		}
+	}
+	folded := map[string][]string{} // keeper id (or verificationKeeper) -> folded triggers
+	for _, fragment := range bundle.fragments {
+		fold, ok := foldedFragments[fragment.id]
+		if !ok {
+			continue
+		}
+		into := keeper[fragmentSkill[fragment.id]]
+		if fragmentSkill[fragment.id] == skillVerification {
+			into = verificationKeeper
+		}
+		if into == "" {
+			return claudeGlobalFiles{}, fmt.Errorf("claude global split: fragment %q has no pointer to fold into", fragment.id)
+		}
+		if strings.Count(core, fragment.pointer) != 1 {
+			return claudeGlobalFiles{}, fmt.Errorf("claude global split anchor drifted: pointer of fragment %q", fragment.id)
+		}
+		var removed bool
+		if core, removed = removeFoldedStub(core, fold, fragment.pointer); !removed {
+			return claudeGlobalFiles{}, fmt.Errorf("claude global split anchor drifted: %q", fold)
+		}
+		folded[into] = append(folded[into], specs[fragment.id].reason)
+	}
 	for _, fragment := range bundle.fragments {
 		skill, ok := fragmentSkill[fragment.id]
 		if !ok {
 			return claudeGlobalFiles{}, fmt.Errorf("claude global split: fragment %q has no skill", fragment.id)
 		}
+		if _, isFolded := foldedFragments[fragment.id]; isFolded {
+			continue
+		}
 		if strings.Count(core, fragment.pointer) != 1 {
 			return claudeGlobalFiles{}, fmt.Errorf("claude global split anchor drifted: pointer of fragment %q", fragment.id)
 		}
-		core = strings.Replace(core, fragment.pointer, skillPointer(specs[fragment.id].reason, skill), 1)
+		core = strings.Replace(core, fragment.pointer, skillPointer(joinTriggers(specs[fragment.id].reason, folded[fragment.id]), skill), 1)
 	}
 	// Detail that the core says lives "under `## Implementation Routing`" now
 	// lives in a skill; only these references are rewritten to name it.
@@ -200,12 +290,12 @@ func buildClaudeGlobalFiles(bundle orchestratorModuleBundle, routing string, ful
 	// 2. Whole sections that leave the always-on core.
 	var err error
 	var blocking, checking, contract string
-	if core, blocking, err = blockByHeading(core, "### Lossless Blocking Prompts (MANDATORY)",
+	if core, blocking, err = blockByHeading(core, "### Lossless Blocking Prompts",
 		skillPointer("a tool or sub-agent returns a blocking prompt or menu, or an lsh invocation fails with a defect", skillBlockingPrompts)); err != nil {
 		return claudeGlobalFiles{}, err
 	}
 	if core, checking, err = blockByHeading(core, "#### Native Checking Contract",
-		skillPointer("review or functional verification applies to a change", skillVerification)); err != nil {
+		skillPointer(joinTriggers("review or functional verification applies to a change", folded[verificationKeeper]), skillVerification)); err != nil {
 		return claudeGlobalFiles{}, err
 	}
 	start, end, ok := sectionBounds(core, reviewExecutionHeading+"\n", reviewExecutionNextHeading)
@@ -267,7 +357,7 @@ func buildClaudeGlobalFiles(bundle orchestratorModuleBundle, routing string, ful
 	const assignHeading = "### Claude ODD worker assignments"
 	var assignments string
 	if routing, assignments, err = blockByHeading(routing, assignHeading,
-		skillPointer("you check which `model` and `effort` an ODD worker launch uses", skillWriterHandoff)); err != nil {
+		"Which `model` and `effort` an ODD worker launch uses is covered by the writer handoff pointer in `lsh-orchestrator.md`."); err != nil {
 		return claudeGlobalFiles{}, err
 	}
 

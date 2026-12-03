@@ -27,7 +27,7 @@ const (
 	runtimeAgentIDPlaceholder       = "{{LSH_RUNTIME_AGENT_ID}}"
 	reviewExecutionHeading          = "#### Review Execution Contract"
 	reviewExecutionNextHeading      = "Cost and Context Balance"
-	providerDefectHandoffHeading    = "#### lsh Provider Defect Handoff (MANDATORY)"
+	providerDefectHandoffHeading    = "#### lsh Provider Defect Handoff"
 	nativeCheckingHeading           = "#### Native Checking Contract"
 	nativeCheckingSection           = "Native Checking Contract"
 	// oddOnlySectionSuffix names the shared-section variant a runtime without

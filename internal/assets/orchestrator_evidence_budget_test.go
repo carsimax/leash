@@ -5,23 +5,25 @@ import (
 	"testing"
 )
 
-// This proves shipped policy text, not live model compliance or context telemetry.
-func TestOrchestratorsCarryEvidenceBudget(t *testing.T) {
+// S2 (rules-rewrite): the evidence budget, the mapping handoff limits, the
+// output budget and the context backstop have one owner, the routing block
+// rendered by the agentguidance package (its TestInstalledEvidenceBudgetGuidance
+// pins every clause in the installed guidance). The orchestrator assets must
+// point at that owner and never state the numbers a second time. This proves
+// shipped policy text, not live model compliance or context telemetry.
+func TestOrchestratorsCarryEvidenceBudgetOnlyAsAPointer(t *testing.T) {
 	paths := append(allODDOrchestratorAssetPaths(t), "skills/_shared/lsh-orchestrator-sections.md")
 	for _, path := range paths {
 		t.Run(path, func(t *testing.T) {
 			content := MustRead(path)
-			for _, want := range []string{
-				"one parallel batch", "at most 3 calls", "approximately 10k tokens",
-				"bounded search/line ranges", "whole large files",
-				"more than approximately 3 sequential lookups", "re-evaluate task size",
-				"one read-only explorer", "approximately 2k tokens", "path:line",
-				"one parent spot check", "Do not reread the entire mapped evidence",
-				"counts, --stat, tail, or summaries", "delegate long suites and builds",
-				"approximately 150k", "advisory", "not mechanically observed or enforced",
+			for _, restated := range []string{
+				"at most 3 calls", "approximately 10k tokens", "more than approximately 3 sequential lookups",
+				"approximately 2k tokens", "Do not reread the entire mapped evidence",
+				"counts, --stat, tail, or summaries", "approximately 150k", "Context backstop",
+				"delegate the next bounded multi-step unit",
 			} {
-				if !strings.Contains(content, want) {
-					t.Errorf("missing evidence-budget clause %q", want)
+				if strings.Contains(content, restated) {
+					t.Errorf("restates %q, which the routing block owns", restated)
 				}
 			}
 			for _, stale := range []string{
@@ -33,5 +35,9 @@ func TestOrchestratorsCarryEvidenceBudget(t *testing.T) {
 				}
 			}
 		})
+	}
+	orchestrator := MustRead("claude/orchestrator.md")
+	if !strings.Contains(orchestrator, "the output budget and the context backstop are owned by `## Implementation Routing`") {
+		t.Error("claude/orchestrator.md must point at the routing block that owns the evidence budget, output budget and context backstop")
 	}
 }

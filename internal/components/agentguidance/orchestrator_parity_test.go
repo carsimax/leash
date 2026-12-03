@@ -191,9 +191,9 @@ func TestInstalledEvidenceBudgetGuidance(t *testing.T) {
 				"one read-only explorer", "at most approximately 2k tokens", "path:line",
 				"one parent spot check", "Do not reread the entire mapped evidence",
 				"counts, --stat, tail, or summaries", "delegate long suites and builds",
-				"approximately 150k", "not mechanically observed or enforced",
-				"delegate a writer only for a named reason", "reading that prepares a write", "broad research",
-				"a small task's writes stay inline", "File count never fires this rule",
+				"approximately 150k", "Context backstop", "delegate the next bounded multi-step unit",
+				"a writer is delegated only for a named reason", "reading that prepares it", "broad research",
+				"Small path: work inline", "Never delegate a writer for size, a large task alone, file count, or a price ratio",
 			} {
 				if !strings.Contains(prompt, want) {
 					t.Errorf("installed guidance missing %q", want)
@@ -274,17 +274,15 @@ func TestInstalledOrchestratorDelegatesForReason(t *testing.T) {
 
 			required := []string{
 				// S1 writer by reason.
-				"**Write rule**: a small task's writes stay inline, even across files; delegate a writer only for a named reason",
-				"Never for size, a large task alone, file count, or a price ratio; without a reason the parent writes inline, following its logbook.",
-				"Write a large (tracked) task with no Write rule reason",
-				"Write a unit with a Write rule reason",
+				"**Writer trigger:** a writer is delegated only for a named reason, one bounded writer per unit",
+				"Never delegate a writer for size, a large task alone, file count, or a price ratio. Without a reason, the parent works inline, following its logbook",
+				"Write a large (tracked) task with no Writer trigger reason",
+				"Write a unit with a Writer trigger reason",
 				"one bounded writer per unit",
-				"implementing a unit with a writer reason (writer)",
 				// S2 parallel writers.
-				"parallel writers follow the **Parallel writers** rule under `## Implementation Routing`",
-				"Parallel writers follow the **Parallel writers** rule under `## Implementation Routing`: another repository's work goes in a fresh worktree based on its main",
+				"- **Parallel writers:** work in another repository goes in a fresh worktree based on that repository's main",
 				// S5 explore only to decide or route.
-				"never explore files you will read anyway before writing inline",
+				"never to read files you will read anyway before writing inline",
 				// S8 verification timing and bounds. pain-point-iteration S9 C1
 				// retired the smaller-model clause: per-unit verification follows
 				// a named high-risk item, never the writer's model.

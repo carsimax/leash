@@ -745,7 +745,7 @@ func TestRenderRoutingOpensWithTheODDProtocol(t *testing.T) {
 
 			orderedSubstrings := []string{
 				"Organic Driven Development (ODD) is the predefined workflow of this orchestrator",
-				"### ODD protocol (MANDATORY, in this order, on every request)",
+				"### ODD protocol (in this order, on every request)",
 				"1. **Authorize.** First establish whether the requested outcome explicitly authorizes a change.",
 				"2. **Explore.**",
 				"3. **Resolve uncertainty.**",
@@ -811,15 +811,15 @@ func TestRenderRoutingMakesDelegationMandatory(t *testing.T) {
 				// pain-point-iteration S9 C4: a trigger is mandatory only once its
 				// condition truly holds; none holds by default, inline when in doubt.
 				"### Delegation Triggers",
-				"Each trigger holds only when its condition truly holds, and only then is it mandatory, not advisory; no trigger holds by default, and when in doubt work inline.",
+				"Each trigger holds only when its condition truly holds, and only then is it required; no trigger holds by default, and when in doubt work inline.",
 				"stop and delegate through the runtime's subagent mechanism",
 				"executing past a fired trigger inline is a routing defect",
 				"**Mapping trigger:** when understanding exceeds the inline batch budget",
 				"**Writer trigger:** a writer is delegated only for a named reason",
-				"file count never fires this trigger",
+				"Never delegate a writer for size, a large task alone, file count, or a price ratio",
 				"**Preparation trigger:**",
 				"**Long-session backstop:**",
-				"pause and delegate the next bounded unit",
+				"delegate the next bounded multi-step unit",
 				"**Route declaration:**",
 				"record the chosen route per task",
 				"so skipped delegation is observable instead of silent",
@@ -929,7 +929,7 @@ func TestRenderRoutingSizesTasksByUnderstandingRiskAndResumability(t *testing.T)
 				"**Ask trigger:**",
 				"**Verification trigger:**",
 				"**Tracking trigger:**",
-				"file count never fires this trigger",
+				"Never delegate a writer for size, a large task alone, file count, or a price ratio",
 				"re-evaluate task size",
 			} {
 				if !strings.Contains(rendered, want) {
@@ -1078,14 +1078,25 @@ func TestRenderRoutingDelegatesForReason(t *testing.T) {
 			if err != nil {
 				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
+			// S2 (rules-rewrite): the continue rule is owned by the orchestrator
+			// rule, so the S4 no-self-pause clauses read the routing block and
+			// that owner together; the Close points at it.
+			orchestrator, err := RenderOrchestratorWithSource(agent.ID, fakeModuleContract)
+			if err != nil {
+				t.Fatalf("RenderOrchestratorWithSource(%q) error = %v", agent.ID, err)
+			}
+			if !strings.Contains(rendered, continuityPointer) {
+				t.Errorf("RenderRoutingMode(%q, false) lost the Close pointer %q", agent.ID, continuityPointer)
+			}
+			owned := rendered + "\n" + orchestrator
 			for _, spec := range specs {
 				for _, want := range spec.required {
-					if !strings.Contains(rendered, want) {
+					if !strings.Contains(owned, want) {
 						t.Errorf("%s: RenderRoutingMode(%q, false) is missing %q", spec.name, agent.ID, want)
 					}
 				}
 				for _, retired := range spec.retired {
-					if strings.Contains(rendered, retired) {
+					if strings.Contains(owned, retired) {
 						t.Errorf("%s: RenderRoutingMode(%q, false) keeps retired %q", spec.name, agent.ID, retired)
 					}
 				}

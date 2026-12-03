@@ -58,7 +58,7 @@ func assertNoRDDContent(t *testing.T, content string) {
 
 // oddContractClauses are ODD instructions every runtime keeps, review or not.
 var oddContractClauses = []string{
-	"### ODD protocol (MANDATORY, in this order, on every request)",
+	"### ODD protocol (in this order, on every request)",
 	"Use at most one scoped independent read-only assumption challenge for a high-consequence unproven premise",
 	"Deterministic failures need fixes, not model debate.",
 	"Organic Driven Development Is The Default Workflow",
@@ -66,7 +66,7 @@ var oddContractClauses = []string{
 	"Native Checking Contract",
 	"Lossless Blocking Prompts",
 	"Delegation Rules",
-	"#### Delegation Triggers", // pain-point-iteration S9 C4 dropped "Mandatory" from the heading
+	"### Delegation Triggers", // pain-point-iteration S9 C4 dropped "Mandatory" from the heading; S2 (rules-rewrite) moved the one owner to the routing block
 	"Language Domain Contract",
 	"Cost and Context Balance",
 	"Delivery follows work units",
@@ -139,7 +139,7 @@ func TestRenderRoutingGatesRDDByRuntime(t *testing.T) {
 				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
 			for _, want := range []string{
-				"### ODD protocol (MANDATORY, in this order, on every request)",
+				"### ODD protocol (in this order, on every request)",
 				"Use at most one scoped independent read-only assumption challenge for a high-consequence unproven premise, even in a small security-critical change. Name the premise, evidence, and consequence; do not start a debate loop. Deterministic failures need fixes, not model debate.",
 				"Run applicable functional checks per task",
 				"Never skip an existing delivery gate.",

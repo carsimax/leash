@@ -320,10 +320,7 @@ func TestRenderRoutingKeepsDecisionLimitsAndContinuity(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
-			if err != nil {
-				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
-			}
+			rendered := routingWithContinuityOwner(t, agent.ID)
 			for _, want := range []string{
 				s4NamedUncertaintyRule,
 				s4ChallengeRule,

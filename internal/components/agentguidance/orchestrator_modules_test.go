@@ -169,17 +169,22 @@ func TestWriterModuleCarriesEditSurfacesOnEveryLaunch(t *testing.T) {
 func TestOrchestratorModuleCoreKeepsAuthorityAndSafety(t *testing.T) {
 	core := buildClaudeTestModules(t).core
 	for _, required := range []string{
-		"### Identity Contract", "### Lossless Blocking Prompts (MANDATORY)",
-		"#### lsh Provider Defect Handoff (MANDATORY)", "When delegating, forward this contract",
-		"#### Delegation Triggers", "#### Delegated Verification Gate (MANDATORY)", // S9 C4 renamed the heading
+		"### Identity Contract", "### Lossless Blocking Prompts",
+		"#### lsh Provider Defect Handoff", "When delegating, forward this contract",
+		"#### Delegated Verification Gate", // S9 C4 renamed the heading
 		"#### Native Checking Contract", "#### Review Execution Contract\n\n" + testModuleContract,
 		"#### 2. Simple Delegation", "After tooling/worktree incident:",
-		"### Allowed edit surfaces (MANDATORY)", "### Delivery strategy",
+		"### Allowed edit surfaces", "### Delivery strategy",
 		"### Safety", "Ask before destructive git operations", "### Skill Registry Protocol",
 	} {
 		if strings.Count(core, required) != 1 {
 			t.Errorf("core carries %q %d times, want 1", required, strings.Count(core, required))
 		}
+	}
+	// S2 (rules-rewrite): the delegation triggers have one owner, the routing
+	// block; the core only points at it.
+	if strings.Contains(core, "#### Delegation Triggers") || !strings.Contains(core, "are owned by `## Implementation Routing`") {
+		t.Error("core must point at the routing block's Delegation Triggers instead of restating them")
 	}
 	for _, moved := range []string{
 		"Before launching a bounded writer through", "Discovery order:",
@@ -215,12 +220,12 @@ func TestOrchestratorModuleCoreKeepsCriticalPolicy(t *testing.T) {
 		// pain-point-iteration S9 C1: the gate follows the same rule with review on
 		// or off, but no longer the native tier alone (only a named item adds a
 		// verifier), so its opening clause changed.
-		{"Delegated Verification Gate", sharedOrchestratorSection(shared, "Delegated Verification Gate (MANDATORY)"), []string{
+		{"Delegated Verification Gate", sharedOrchestratorSection(shared, "Delegated Verification Gate"), []string{
 			"follows the same rule whether receipt-driven review is on or off", "**Risk tier**",
 			"**Review on**", "never replaces or skips the tier's verification", "**Verify handoff**", "The writer receives `## Verification`",
 		}},
 		{"Simple Delegation", strings.TrimSpace(routing[start:end]), []string{
-			"The delegation trigger stays mandatory", "requires one read-only explorer", "parent-context backstop",
+			"The delegation trigger still applies", "stop and explain the blocker",
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -386,7 +391,7 @@ func TestOrchestratorODDGateKeepsItemOneRebuildCondition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gate := sharedOrchestratorSection(shared, "Delegated Verification Gate (MANDATORY)"+oddOnlySectionSuffix)
+	gate := sharedOrchestratorSection(shared, "Delegated Verification Gate"+oddOnlySectionSuffix)
 	if gate == "" {
 		t.Fatal("ODD-only Delegated Verification Gate section is missing")
 	}

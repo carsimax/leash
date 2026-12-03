@@ -36,11 +36,6 @@ var fullFailureContract = []deliveryGuaranteeInvariant{
 	{"failure-never-blocks-truncates-or-replaces", "failed or slow memory operation never blocks, truncates, or replaces the reply"},
 }
 
-var slimFailureContract = []deliveryGuaranteeInvariant{
-	{"failure-delivers-answer", "fails or times out, deliver the answer anyway"},
-	{"failure-never-blocks-or-replaces", "memory failures never block or replace the reply"},
-}
-
 func missingDeliveryGuaranteeInvariants(content string, failureContract []deliveryGuaranteeInvariant) []string {
 	normalized := normalizeForSemanticMatch(content)
 	invariants := append(append([]deliveryGuaranteeInvariant{}, deliveryGuaranteeInvariants...), failureContract...)
@@ -54,15 +49,16 @@ func missingDeliveryGuaranteeInvariants(content string, failureContract []delive
 }
 
 // TestDeliveryGuaranteeSemantics_RenderedSurfaces asserts the delivery
-// guarantee on every rendered protocol variant, independent of golden
-// byte-equality: full (non-slim adapters) and slim (Claude Code).
+// guarantee on the full protocol (non-slim adapters and Claude Code below the
+// version floor), independent of golden byte-equality. The slim protocol
+// leaves it to the Engram MCP server instructions; see
+// TestDeliveryGuaranteeSemantics_SlimDefersToMCPInstructions.
 func TestDeliveryGuaranteeSemantics_RenderedSurfaces(t *testing.T) {
 	surfaces := map[string]struct {
 		content         string
 		failureContract []deliveryGuaranteeInvariant
 	}{
 		"full": {content: protocolFull(), failureContract: fullFailureContract},
-		"slim": {content: protocolSlim(), failureContract: slimFailureContract},
 	}
 
 	for surfaceName, surface := range surfaces {
@@ -75,8 +71,6 @@ func TestDeliveryGuaranteeSemantics_RenderedSurfaces(t *testing.T) {
 func TestDeliveryGuaranteeSemantics_RejectsOppositeFailureContract(t *testing.T) {
 	const fullPositive = "If a memory call (`mem_save`, `mem_judge`, `mem_session_summary`) fails or times out, deliver the complete answer anyway and note the failure briefly — a failed or slow memory operation never blocks, truncates, or replaces the reply."
 	const fullOpposite = "If a memory call (`mem_save`, `mem_judge`, `mem_session_summary`) fails or times out, do not deliver the complete answer anyway; a failed or slow memory operation may block, truncate, or replace the reply."
-	const slimPositive = "If a memory call fails or times out, deliver the answer anyway — memory failures never block or replace the reply."
-	const slimOpposite = "If a memory call fails or times out, do not deliver the answer anyway — memory failures may block or replace the reply."
 
 	tests := []struct {
 		name            string
@@ -86,7 +80,6 @@ func TestDeliveryGuaranteeSemantics_RejectsOppositeFailureContract(t *testing.T)
 		failureContract []deliveryGuaranteeInvariant
 	}{
 		{name: "full", content: protocolFull(), positive: fullPositive, opposite: fullOpposite, failureContract: fullFailureContract},
-		{name: "slim", content: protocolSlim(), positive: slimPositive, opposite: slimOpposite, failureContract: slimFailureContract},
 	}
 
 	for _, tt := range tests {
@@ -105,5 +98,25 @@ func TestDeliveryGuaranteeSemantics_RejectsOppositeFailureContract(t *testing.T)
 				t.Fatalf("opposite failure contract retained weak fragments and was incorrectly accepted")
 			}
 		})
+	}
+}
+
+// The Engram MCP server instructions inject the delivery guarantee, the
+// proactive save rule and the session summary rule every session, so the slim
+// section must not restate them (the full section stays self-contained for
+// adapters without that channel).
+func TestDeliveryGuaranteeSemantics_SlimDefersToMCPInstructions(t *testing.T) {
+	normalized := normalizeForSemanticMatch(protocolSlim())
+	for _, restated := range []string{
+		"never counts as answering",
+		"final message",
+		"before composing",
+		"memory failures never block",
+		"mem_session_summary` for a significant",
+		"call `mem_save` proactively",
+	} {
+		if strings.Contains(normalized, restated) {
+			t.Errorf("slim protocol restates MCP-injected rule %q", restated)
+		}
 	}
 }

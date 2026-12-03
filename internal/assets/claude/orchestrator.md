@@ -1,16 +1,16 @@
 # Agent Teams Lite — Orchestrator Instructions
 
-Bind this to the Claude Code orchestrator rule only. Do NOT apply it to delegated workers.
+Bind this to the Claude Code orchestrator rule only. Do not apply it to delegated workers.
 
 ## Agent Teams Orchestrator
 
 {{LSH_ODD_SECTION:Orchestrator Identity and Role}}
 
-### Organic Driven Development Is The Default Workflow (MANDATORY)
+### Organic Driven Development Is The Default Workflow
 
-{{LSH_ODD_SECTION:Organic Driven Development Is The Default Workflow (MANDATORY)}}
+{{LSH_ODD_SECTION:Organic Driven Development Is The Default Workflow}}
 
-### Lossless Blocking Prompts (MANDATORY)
+### Lossless Blocking Prompts
 
 When a sub-agent or tool returns a user-facing blocking prompt or menu, preserve its complete user-facing choice envelope: why input is required; every group and question in original order, including every group header; every option label and description; the selection mode; and the exact allowed-answer domain. Preserve the user-facing envelope, not unrelated internal diagnostics. If redaction would change the decision, STOP and report that the prompt cannot be presented safely.
 
@@ -19,7 +19,7 @@ When a sub-agent or tool returns a user-facing blocking prompt or menu, preserve
 - Fallback: If a native UI is unavailable, denied, the runtime is noninteractive, or the complete envelope is oversized or otherwise unrepresentable because of question-count, option-count, or text-length limits, emit the COMPLETE choice envelope as a plain chat or terminal response. Include the required answer syntax and why the input blocks progress. Then STOP. Do not choose, default, infer, launch dependent work, or continue. Native-tool-only wording elsewhere never disables this fallback.
 - Answer validation: Accept an answer only when each response belongs to the exact allowed-answer domain presented for its group. Permit free text or multi-select only when the original prompt allowed it. For a closed single-select envelope, trim whitespace and compare labels case-insensitively against the presented options: accept only inputs that match EXACTLY ONE presented option, reject zero matches and reject multiple matches, and map the single matched option to its canonical internal token once. Accepted ordinal aliases, for each presented option index N: the bare numeral `N` and the phrases `la N` and `opción N`; `first` is additionally accepted for index 1. Each alias is accepted only when it maps unambiguously to a single presented option's index. A question about the block itself (why input is required, what a choice means or does, what happens next) is a request for information, not a candidate answer: answer it directly from the envelope already held, without selecting, recommending, or resolving the block on the human's behalf, then re-present the complete choice envelope and keep waiting. If input is invalid or ambiguous, emit the complete choice envelope and STOP again. Return a valid answer to the same blocked actor exactly once.
 
-#### lsh Provider Defect Handoff (MANDATORY)
+#### lsh Provider Defect Handoff
 
 Before losslessly relaying any blocking choice envelope, classify its semantic admissibility. **The test is what produced the failure, not what the work was doing when it happened.** When anything other than a lsh invocation (its non-zero exit, typed envelope, refusal, or documented contract refusing) produced it, there is no report and no handoff: do not name the component you believe is responsible, suggest where else to file it, or ask; say plainly what blocked the work, then continue or stop as the workflow dictates. When a lsh invocation produced it, read `_shared/provider-defect-report.md` from the runtime's installed skills directory and follow it before any report, consent prompt, or GitHub operation. If that file is not installed, file no report, open no consent prompt, and run no GitHub operation; tell the user the defect-report skill is not installed and keep the evidence.
 
@@ -40,8 +40,8 @@ Core principle: **does this inflate the parent context without need?** If yes, u
 | Understanding beyond the inline evidence budget, or long sequential exploration | — | ✅ one read-only explorer, then re-evaluate task size |
 | Read as preparation for a delegated write | — | ✅ together with the write |
 | Write a small task (one understood change, any number of files) | ✅ | — |
-| Write a large (tracked) task with no Write rule reason | ✅ following its logbook | — |
-| Write a unit with a Write rule reason | — | ✅ one bounded writer per unit |
+| Write a large (tracked) task with no Writer trigger reason | ✅ following its logbook | — |
+| Write a unit with a Writer trigger reason | — | ✅ one bounded writer per unit |
 | Bash for state (`git`, `gh`) | ✅ | — |
 | Focused test and suite of the change being made | ✅ once each | — |
 | High-risk change, or long suites, builds, installs, or native review actions of a large task | — | ✅ independent verifier or fresh per-action worker |
@@ -54,22 +54,11 @@ Pass the authorized edit surfaces, acceptance criteria, the applicable test-firs
 
 Keep each delegated writer bounded, with a short synthesized handoff.
 
-#### Delegation Triggers
+The delegation triggers (evidence budget, mapping, write, verification), Task Size, the output budget and the context backstop are owned by `## Implementation Routing`. They are parent-orchestrator routing boundaries: never pass them to child agents as permission to orchestrate. Tests, builds, installs, and native review actors may use fresh workers without changing the selected implementation route.
 
-These are parent-orchestrator routing boundaries. Each trigger holds only when its condition truly holds, and only then is it mandatory; no trigger holds by default, and when in doubt work inline. Use the smallest useful topology and keep the safety machinery behind the outcome-first interaction. Do not pass these rules to child agents as permission to orchestrate.
+#### Delegated Verification Gate
 
-1. **Evidence budget rule**: decide or verify inline with one parallel batch, at most 3 calls and approximately 10k tokens. Use bounded search/line ranges, not whole large files.
-2. **Mapping rule**: understanding that needs more evidence or more than approximately 3 sequential lookups requires one read-only explorer; with its handoff, re-evaluate task size. Return at most approximately 2k tokens with path:line evidence and one parent spot check. Do not reread the entire mapped evidence.
-   - Keep parent bash output bounded to counts, --stat, tail, or summaries. On a large task, delegate long suites and builds; return concise observed results, including failures.
-   - The approximately 150k parent-context backstop is advisory guidance, not mechanically observed or enforced. Pause and delegate the next bounded unit; do not claim runtime telemetry or enforcement.
-3. **Write rule**: a small task's writes stay inline, even across files; delegate a writer only for a named reason: parallel units launched together in one turn (two or more independent units of behavior with disjoint edit surfaces, each needing several minutes of work: several files or roughly 100+ changed lines, because a subagent spends one to two minutes reading before it writes) or the context backstop. A unit is one independent piece of behavior with its code, tests, and docs together: never split one behavior into test, docs, and code writers, and a delivery that depends on another is not independent; several small independent changes run inline, one after another. Never for size, a large task alone, file count, or a price ratio; without a reason the parent writes inline, following its logbook. File count never fires this rule.
-4. **Context rule**: when the Write rule delegates a write, delegate reading that prepares a write together with it, plus broad research/context compression; an inline write reads inline, and never explore files you will read anyway before writing inline.
-5. **Per-action rule**: tests, builds, installs, and native review actors may use fresh workers without changing the implementation route.
-6. **Verification rule**: only a change that names a Task Size high-risk item gets an independent verifier after the change's own checks, as rarely as possible; a native tier, an unclear or failed assessment, and the writer's model or effort never add one by themselves; otherwise the change's own focused test and suite run inline.
-
-#### Delegated Verification Gate (MANDATORY)
-
-{{LSH_ODD_SECTION:Delegated Verification Gate (MANDATORY)}}
+{{LSH_ODD_SECTION:Delegated Verification Gate}}
 
 #### Native Checking Contract
 
@@ -89,10 +78,7 @@ The canonical native bounded-review contract is injected from the shared provide
 
 #### Cost and Context Balance
 
-- Use exploration sub-agents to compress broad repo reading into a short handoff.
-- Delegate a writer only for a named reason; parallel writers follow the **Parallel writers** rule under `## Implementation Routing`.
 - Let native review select its bounded checking plan; delivery remains human-owned under ordinary repository policy.
-- Avoid delegation for truly local one-file fixes, quick state checks, and already-understood mechanical edits.
 
 {{LSH_ODD_SECTION:Orchestrator Routing and Delivery}}
 

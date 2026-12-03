@@ -24,7 +24,7 @@ import (
 // the shared reference the skills component installs. Shipped-policy and
 // install checks, not model-compliance proof.
 const (
-	providerDefectHeading  = "#### lsh Provider Defect Handoff (MANDATORY)"
+	providerDefectHeading  = "#### lsh Provider Defect Handoff"
 	providerDefectAsset    = "skills/_shared/provider-defect-report.md"
 	providerDefectFallback = "If that file is not installed, file no report, open no consent prompt, and run no GitHub operation; tell the user the defect-report skill is not installed and keep the evidence."
 	providerDefectPointer  = "When a lsh invocation produced it, read `_shared/provider-defect-report.md` from the runtime's installed skills directory and follow it before any report, consent prompt, or GitHub operation."

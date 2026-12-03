@@ -183,53 +183,29 @@ func TestInstallUsesPnpmWhenNpmIsUnavailable(t *testing.T) {
 	}
 }
 
-// TestCodeGraphGuidanceContainsLazyInitAndUsageRules verifies that the CodeGraph
-// guidance block contains mandatory ordering, initialization, and worktree placement rules.
+// TestCodeGraphGuidanceContainsLazyInitAndUsageRules pins the leash-specific
+// obligations the CodeGraph MCP instructions do not state: ordering, lazy init,
+// worktree placement, the CLI fallback and the lifecycle prohibitions.
 func TestCodeGraphGuidanceContainsLazyInitAndUsageRules(t *testing.T) {
 	guidance := CodeGraphGuidanceMarkdown()
 	for _, want := range []string{
-		"use CodeGraph before broad filesystem searches",
-		"hard ordering rule",
-		"Create Git worktrees that may need CodeGraph under the user's home directory",
-		"<repo-parent>/<repo-name>-worktrees/<worktree-name>",
-		"immediate parent directory of the repository root",
-		"repo `~/Projects/Rust/foo` → `~/Projects/Rust/foo-worktrees/<worktree-name>`",
-		"Never place a CodeGraph-dependent worktree under `/tmp`, `/var/tmp`, or `/tmp/opencode`",
-		"generic temporary-work guidance does not override this rule",
-		"Every worktree needs its own `.codegraph/` index",
-		"Never copy, symlink, or reuse another checkout's index",
-		"git rev-parse --show-toplevel || pwd",
-		"Do not ask the user before initializing CodeGraph in a real project.",
-		"Do not initialize CodeGraph in `$HOME`, temporary directories, or non-project folders",
-		"<project-root>/.codegraph/",
-		"before any broad Read/Glob/Grep filesystem exploration",
-		"immediately run `lsh codegraph init --cwd <project-root>`",
-		"lsh codegraph init --cwd <project-root>",
-		"codegraph_explore",
-		"call paths, and blast-radius context",
-		"invoke the upstream CLI directly",
-		"`codegraph status`",
-		"`codegraph query`",
-		"`codegraph explore`",
-		"`codegraph node`",
-		"`codegraph files`",
-		"`codegraph callers`",
-		"`codegraph callees`",
-		"`codegraph impact`",
-		"`codegraph affected`",
-		"Do not use `lsh codegraph` as a general proxy",
-		"Never run or recommend destructive or administrative lifecycle commands",
-		"`codegraph uninit`",
-		"`codegraph install`",
-		"`codegraph uninstall`",
-		"`codegraph upgrade`",
-		"Reserve `codegraph index` for explicit index-corruption recovery, never routine use",
-		"Missing .codegraph/ is the trigger to initialize, not a reason to skip CodeGraph.",
-		"Do not fall back just because `.codegraph/` is missing",
-		"missing index is the trigger to lazy-initialize",
-		"read-only upstream CLI commands when MCP tools are absent",
-		"Only fall back to normal filesystem tools after CodeGraph initialization or use fails",
-		"Broad Read/Glob/Grep exploration before this CodeGraph check is explicitly discouraged",
+		"use CodeGraph before broad Read/Grep",
+		"`codegraph_explore` with `projectPath`",
+		"read-only `codegraph` CLI",
+		"`status`, `query`, `explore`, `node`, `files`, `callers`, `callees`, `impact`, `affected`",
+		"<project-root>/.codegraph/` is missing in a real git project root",
+		"run `lsh codegraph init --cwd <project-root>` once, without asking",
+		"Never in `$HOME`, temp or non-project directories, and never `git init` just for this",
+		"`lsh codegraph` is only for `init`",
+		"under the home directory at `<repo-parent>/<repo-name>-worktrees/<worktree-name>`",
+		"never under `/tmp`",
+		"each has its own `.codegraph/` index (never copy or symlink one)",
+		"Never run `codegraph uninit`, `install`, `uninstall` or `upgrade`",
+		"use `codegraph index` only to recover a corrupted index",
+		"Fall back to Read/Grep/Glob only after init or use fails",
+		"and again after edits",
+		"if `codegraph sync` fails, do not treat the index as current",
+		"Never replace an init target with an enclosing repository or retry against the parent",
 	} {
 		if !strings.Contains(guidance, want) {
 			t.Fatalf("CodeGraphGuidanceMarkdown() missing %q:\n%s", want, guidance)
@@ -239,16 +215,13 @@ func TestCodeGraphGuidanceContainsLazyInitAndUsageRules(t *testing.T) {
 
 func TestCodeGraphGuidanceRequiresFreshIndexForCLIReads(t *testing.T) {
 	guidance := CodeGraphGuidanceMarkdown()
-	for _, want := range []string{
-		"MCP auto-sync requires a running daemon with an active file watcher",
-		"CLI intelligence commands read the existing index as-is and do not auto-sync",
-		"Before CLI intelligence reads, run `codegraph sync -q <project-root>`",
-		"If sync fails, do not treat the existing index as current",
-		"The presence of `.codegraph/` alone does not guarantee freshness",
-	} {
-		if !strings.Contains(guidance, want) {
-			t.Errorf("CodeGraphGuidanceMarkdown() missing %q", want)
-		}
+	sync := strings.Index(guidance, "run `codegraph sync -q <project-root>` first")
+	cli := strings.Index(guidance, "read-only `codegraph` CLI")
+	if sync < 0 || cli < 0 {
+		t.Fatalf("guidance must name the CLI fallback and the sync prerequisite:\n%s", guidance)
+	}
+	if !strings.Contains(guidance, "CLI reads do not auto-sync") {
+		t.Error("guidance must say CLI reads do not auto-sync")
 	}
 	for _, stale := range []string{
 		"rely on watcher auto-sync by default",
@@ -260,42 +233,39 @@ func TestCodeGraphGuidanceRequiresFreshIndexForCLIReads(t *testing.T) {
 	}
 }
 
-func TestCodeGraphGuidanceSyncPrecedesCLIReads(t *testing.T) {
-	guidance := CodeGraphGuidanceMarkdown()
-	read := strings.Index(guidance, "Use `codegraph_explore` after initialization, or the read-only upstream CLI commands when MCP tools are absent")
-	if read < 0 {
-		t.Fatal("missing intelligence read instruction")
-	}
-	for _, prerequisite := range []string{
-		"Before CLI intelligence reads, run `codegraph sync -q <project-root>`",
-		"If sync fails, do not treat the existing index as current; explain the failure and fall back to normal filesystem tools",
-	} {
-		position := strings.Index(guidance, prerequisite)
-		if position < 0 || position >= read {
-			t.Errorf("prerequisite %q must precede the intelligence read instruction", prerequisite)
-		}
-	}
-}
-
 func TestCodeGraphGuidancePreservesExplicitInitializationWorkspace(t *testing.T) {
 	guidance := CodeGraphGuidanceMarkdown()
 	for _, want := range []string{
-		"For project initialization, the explicit agent working directory is authoritative",
-		"Check `<cwd>/.git` (directory or worktree file) and `<cwd>/.codegraph/` before ancestor discovery",
-		"Never replace an initialization target with an enclosing repository",
-		"Only for an already-selected existing repository",
-		"git rev-parse --show-toplevel || pwd",
-		"If the explicit initialization target is not a Git root",
-		"git -C <cwd> init",
-		"never retry initialization against the parent",
+		"in a real git project root (the working directory; check its `.git`)",
+		"never `git init` just for this",
 	} {
 		if !strings.Contains(guidance, want) {
 			t.Errorf("initialization workspace contract missing %q", want)
 		}
 	}
-	if strings.Contains(guidance, "1. Resolve the project root with `git rev-parse --show-toplevel || pwd`.") {
-		t.Error("guidance still unconditionally replaces the workspace with its ancestor Git root")
+	if strings.Contains(guidance, "git rev-parse --show-toplevel") {
+		t.Error("guidance must not replace the working directory with its ancestor Git root")
 	}
+}
+
+// TestCodeGraphGuidanceIsShortPointer keeps the always-on block small: the
+// MCP server already injects its own usage instructions.
+func TestCodeGraphGuidanceIsShortPointer(t *testing.T) {
+	guidance := CodeGraphGuidanceMarkdown()
+	if lines := strings.Count(guidance, "\n") + 1; lines > 12 {
+		t.Errorf("guidance has %d lines, want at most 12", lines)
+	}
+	if len(guidance) > 1600 {
+		t.Errorf("guidance is %d bytes, want at most 1600", len(guidance))
+	}
+	if !hasCodeGraphGuidanceText(guidance) {
+		t.Error("guidance must keep the literal the installed-guidance detector looks for")
+	}
+}
+
+func hasCodeGraphGuidanceText(content string) bool {
+	content = strings.ToLower(content)
+	return strings.Contains(content, "codegraph") && strings.Contains(content, "lsh codegraph init --cwd <project-root>")
 }
 
 // TestCodeGraphGuidanceInjectsForRepresentativeAgents verifies that CodeGraph guidance

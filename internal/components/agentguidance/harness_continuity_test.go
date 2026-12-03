@@ -31,6 +31,23 @@ const (
 	genericDecisionLicense    = "**Needs your decision**"
 )
 
+// routingWithContinuityOwner renders the organic routing block together with the
+// orchestrator rule beside it. S2 (rules-rewrite): the continue rule is owned by
+// the orchestrator's Authorized work continuity and ODD step 7 points at it, so
+// the S3 continuity canon is read across both, never twice in one.
+func routingWithContinuityOwner(t *testing.T, agent model.AgentID) string {
+	t.Helper()
+	routing, err := agentguidance.RenderRoutingMode(agent, false)
+	if err != nil {
+		t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent, err)
+	}
+	orchestrator, err := agentguidance.RenderOrchestratorWithSource(agent, reviewassets.ReviewExecutionContractFor)
+	if err != nil {
+		t.Fatalf("RenderOrchestratorWithSource(%q) error = %v", agent, err)
+	}
+	return routing + "\n" + orchestrator
+}
+
 // continuitySpec is one S3 rule the routing block must state, with the clauses
 // that pin the exact boundary it draws.
 type continuitySpec struct {
@@ -176,10 +193,7 @@ func TestRenderRoutingContinuesAuthorizedWork(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
-			if err != nil {
-				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
-			}
+			rendered := routingWithContinuityOwner(t, agent.ID)
 			for _, spec := range continuitySpecs {
 				for _, want := range spec.required {
 					if !strings.Contains(rendered, want) {
@@ -231,10 +245,7 @@ func TestInstalledNativeCheckingContinuesAuthorizedWork(t *testing.T) {
 			if !strings.Contains(section, nativeCheckingClosePointer) {
 				t.Errorf("installed %q Native Checking Contract does not point at the ODD Close", agent.ID)
 			}
-			routing, err := agentguidance.RenderRoutingMode(agent.ID, false)
-			if err != nil {
-				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
-			}
+			routing := routingWithContinuityOwner(t, agent.ID)
 			for _, want := range []string{
 				continueAuthorizedWorkRule,
 				trackedTaskRule,
