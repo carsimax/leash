@@ -20,6 +20,9 @@ Load this skill when writing or reviewing Go tests, adding coverage, testing Bub
 - For Bubbletea, test `Model.Update()` directly for state changes; use `teatest` only for interactive flows.
 - Golden files must be deterministic; update only through the repo's `-update` path and rerun tests without `-update`.
 - Use small mocks/interfaces around system or command execution boundaries.
+- Before writing each test, name the break (the production change that would make it fail) in a short comment or the report.
+- No assertion whose expected value is computed by the code under test; use a literal or an independently derived value. Do not test the standard library or the language itself. Text and golden assertions stay allowed when the text is the contract.
+- Never wait with a fixed `time.Sleep`; poll for the actual condition with a deadline (a small loop with a ticker and `time.After`, failing with `t.Fatal` on timeout). Use `require.Eventually`/`assert.Eventually` only when the project already depends on testify; never add the dependency just for this. For Bubbletea use `teatest.WaitFor` when applicable.
 
 ## Decision Gates
 
@@ -41,6 +44,7 @@ Load this skill when writing or reviewing Go tests, adding coverage, testing Bub
 4. Assert outputs, errors, state, and side effects explicitly.
 5. Run the narrow package test first, then the relevant broader suite.
 6. For golden updates: run with `-update`, inspect diff, then rerun without `-update`.
+7. Closing mutation check: for each realistic mutation of the changed code (flipped condition, dropped branch, off-by-one, removed call), at least one test should fail.
 
 ## Output Contract
 
