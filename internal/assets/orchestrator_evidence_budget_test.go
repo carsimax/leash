@@ -18,7 +18,7 @@ func TestOrchestratorsCarryEvidenceBudget(t *testing.T) {
 				"one read-only explorer", "approximately 2k tokens", "path:line",
 				"one parent spot check", "Do not reread the entire mapped evidence",
 				"counts, --stat, tail, or summaries", "delegate long suites and builds",
-				"approximately 150k", "advisory", "not mechanically observed or enforced",
+				"approximately 150k", "Context backstop", "delegate the next bounded multi-step unit",
 			} {
 				if !strings.Contains(content, want) {
 					t.Errorf("missing evidence-budget clause %q", want)

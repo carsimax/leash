@@ -191,7 +191,7 @@ func TestInstalledEvidenceBudgetGuidance(t *testing.T) {
 				"one read-only explorer", "at most approximately 2k tokens", "path:line",
 				"one parent spot check", "Do not reread the entire mapped evidence",
 				"counts, --stat, tail, or summaries", "delegate long suites and builds",
-				"approximately 150k", "not mechanically observed or enforced",
+				"approximately 150k", "Context backstop", "delegate the next bounded multi-step unit",
 				"delegate a writer only for a named reason", "reading that prepares a write", "broad research",
 				"a small task's writes stay inline", "File count never fires this rule",
 			} {

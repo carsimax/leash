@@ -20,7 +20,7 @@ MCP server instructions and the SessionStart hook. Always-on rules:
   or config change — do not wait to be asked. Use `capture_prompt: false` for
   automated artifacts.
 - On any reference to past work: `mem_context` → `mem_search` → `mem_get_observation`.
-- Before saying "done", call `mem_session_summary`.
+- Call `mem_session_summary` for a significant explicit closure or handoff; ordinary completion does not require it.
 - Saving to memory is bookkeeping, never the reply: it NEVER counts as answering.
   End every turn with the complete user-facing answer as the final message (no
   tool calls after it), and save memory before composing it — never collapse the

@@ -480,7 +480,7 @@ func TestInjectedRoutingTokenGuardSelectiveExceptions(t *testing.T) {
 	}{
 		{"inline budget", "approximately 10k tokens of evidence", false},
 		{"handoff budget", "at most approximately 2k tokens with path:line evidence", false},
-		{"context budget", "approximately 150k parent-context tokens, advisory", false},
+		{"context budget", "approximately 150k parent-context tokens, notice", false},
 		{"combined budgets", "10k tokens; 2k tokens; 150k parent-context tokens", false},
 		{"repeated budget", "10k tokens and 10k tokens", false},
 		{"punctuated budgets", "(10k tokens), `2k tokens`; [150k parent-context tokens].", false},

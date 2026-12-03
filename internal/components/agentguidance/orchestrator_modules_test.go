@@ -220,7 +220,7 @@ func TestOrchestratorModuleCoreKeepsCriticalPolicy(t *testing.T) {
 			"**Review on**", "never replaces or skips the tier's verification", "**Verify handoff**", "The writer receives `## Verification`",
 		}},
 		{"Simple Delegation", strings.TrimSpace(routing[start:end]), []string{
-			"The delegation trigger stays mandatory", "requires one read-only explorer", "parent-context backstop",
+			"The delegation trigger stays mandatory", "requires one read-only explorer", "Context backstop",
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -111,7 +111,7 @@ Also search PROACTIVELY when:
 
 ### SESSION CLOSE PROTOCOL (mandatory)
 
-Before ending a session or saying "done" / "that's it" (or the equivalent in the user's language), call `mem_session_summary`:
+For a significant explicit closure or handoff, call `mem_session_summary`; ordinary completion does not require it:
 
 ## Goal
 [What we were working on this session]

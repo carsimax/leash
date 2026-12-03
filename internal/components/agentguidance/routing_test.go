@@ -819,7 +819,7 @@ func TestRenderRoutingMakesDelegationMandatory(t *testing.T) {
 				"file count never fires this trigger",
 				"**Preparation trigger:**",
 				"**Long-session backstop:**",
-				"pause and delegate the next bounded unit",
+				"delegate the next bounded multi-step unit",
 				"**Route declaration:**",
 				"record the chosen route per task",
 				"so skipped delegation is observable instead of silent",

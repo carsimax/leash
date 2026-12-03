@@ -146,7 +146,7 @@ func renderOrganicRouting(agent model.AgentID) (string, error) {
 	)
 	lookupLimit := fmt.Sprintf("approximately %d sequential lookups", routing.DelegatedDirect.ApproxSequentialLookupLimit)
 	mappingLookups := lookupLimit
-	backstop := fmt.Sprintf("at approximately %dk parent-context tokens, pause and delegate the next bounded unit. This is advisory context guidance, not mechanically observed or enforced; do not claim runtime telemetry or enforcement.", routing.DelegatedDirect.ApproxParentContextTokens/1000)
+	backstop := fmt.Sprintf("a hook measures the parent transcript usage and emits a \"Context backstop\" notice when it crosses approximately %dk parent-context tokens; when you see that notice, delegate the next bounded multi-step unit (its reads, edits, and checks) to a bounded writer with a short handoff, while single small edits and state checks stay inline.", routing.DelegatedDirect.ApproxParentContextTokens/1000)
 	output.WriteString("- **Delegated direct:** understanding that needs more evidence or more than " + lookupLimit + " takes one read-only explorer, then task size is re-evaluated; a writer is delegated only by the Writer trigger.\n")
 	output.WriteString("- File count, changed lines, size, or perceived risk alone never forces a heavier route.\n")
 	if rdd {

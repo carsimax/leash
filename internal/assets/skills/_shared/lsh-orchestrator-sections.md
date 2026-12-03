@@ -115,7 +115,7 @@ Route exploration to a read-only exploration worker, each unit with a writer rea
 
 Understanding that needs more evidence or more than approximately 3 sequential lookups requires one read-only explorer; with its handoff, re-evaluate task size. Return at most approximately 2k tokens with path:line evidence and one parent spot check. Do not reread the entire mapped evidence.
 
-Keep parent bash output bounded to counts, --stat, tail, or summaries. On a large task, delegate long suites and builds; return concise observed results, including failures. The approximately 150k parent-context backstop is advisory guidance, not mechanically observed or enforced; pause and delegate the next bounded unit without claiming runtime telemetry or enforcement.
+Keep parent bash output bounded to counts, --stat, tail, or summaries. On a large task, delegate long suites and builds; return concise observed results, including failures. The context backstop is mechanical: a hook measures the parent transcript usage and emits a "Context backstop" notice when it crosses approximately 150k parent-context tokens; when you see that notice, delegate the next bounded multi-step unit (its reads, edits, and checks) to `lsh-work` with a short handoff, while single small edits and state checks stay inline.
 
 Default pattern for authorized implementation:
 
