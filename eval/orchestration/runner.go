@@ -89,14 +89,144 @@ func runCmd(ctx context.Context, dir string, env []string, name string, args ...
 	return cmd.CombinedOutput()
 }
 
+// Variant describes how the work dir overrides the loaded configuration, so a
+// guidance experiment can run without touching ~/.claude. Project-level
+// .claude/agents override user-level agents of the same name.
+type Variant struct {
+	// OmitClaudeMd copies every lsh-*.md user agent into the work dir with
+	// `omitClaudeMd: true` added to its frontmatter.
+	OmitClaudeMd bool `json:"omit_claude_md,omitempty"`
+	// ExtraRules are files copied into <workdir>/.claude/rules/.
+	ExtraRules []string `json:"extra_rules,omitempty"`
+}
+
+// IsZero reports whether no variant flag is set (variant A).
+func (v Variant) IsZero() bool { return !v.OmitClaudeMd && len(v.ExtraRules) == 0 }
+
+// Label renders the variant flags for report headers.
+func (v Variant) Label() string {
+	if v.IsZero() {
+		return "default (no variant flags)"
+	}
+	var parts []string
+	if v.OmitClaudeMd {
+		parts = append(parts, "--omit-claude-md")
+	}
+	for _, r := range v.ExtraRules {
+		parts = append(parts, "--extra-rule "+r)
+	}
+	return strings.Join(parts, " ")
+}
+
+// ruleList is a repeatable string flag (--extra-rule).
+type ruleList []string
+
+func (r *ruleList) String() string     { return strings.Join(*r, ",") }
+func (r *ruleList) Set(v string) error { *r = append(*r, v); return nil }
+
+// InsertOmitClaudeMd adds `omitClaudeMd: true` after the `name:` line of the
+// YAML frontmatter. It is idempotent and fails when there is no frontmatter
+// or no name line inside it.
+func InsertOmitClaudeMd(content string) (string, error) {
+	lines := strings.SplitAfter(content, "\n")
+	if len(lines) == 0 || strings.TrimRight(lines[0], "\r\n") != "---" {
+		return "", fmt.Errorf("no YAML frontmatter")
+	}
+	nameAt := -1
+	for i := 1; i < len(lines); i++ {
+		l := strings.TrimRight(lines[i], "\r\n")
+		if l == "---" {
+			break
+		}
+		if strings.HasPrefix(l, "omitClaudeMd:") {
+			return content, nil
+		}
+		if nameAt < 0 && strings.HasPrefix(l, "name:") {
+			nameAt = i
+		}
+	}
+	if nameAt < 0 {
+		return "", fmt.Errorf("no name: line in frontmatter")
+	}
+	out := append([]string{}, lines[:nameAt+1]...)
+	out = append(out, "omitClaudeMd: true\n")
+	out = append(out, lines[nameAt+1:]...)
+	return strings.Join(out, ""), nil
+}
+
+// ApplyVariant writes the variant's files into work. agentsDir is the user
+// agents directory (~/.claude/agents); it is only read.
+func ApplyVariant(work string, v Variant, agentsDir string) error {
+	if v.OmitClaudeMd {
+		files, err := filepath.Glob(filepath.Join(agentsDir, "lsh-*.md"))
+		if err != nil {
+			return err
+		}
+		if len(files) == 0 {
+			return fmt.Errorf("no lsh-*.md agents in %s", agentsDir)
+		}
+		dst := filepath.Join(work, ".claude", "agents")
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			return err
+		}
+		for _, f := range files {
+			data, err := os.ReadFile(f)
+			if err != nil {
+				return err
+			}
+			patched, err := InsertOmitClaudeMd(string(data))
+			if err != nil {
+				return fmt.Errorf("%s: %w", filepath.Base(f), err)
+			}
+			if err := os.WriteFile(filepath.Join(dst, filepath.Base(f)), []byte(patched), 0o644); err != nil {
+				return err
+			}
+		}
+	}
+	if len(v.ExtraRules) > 0 {
+		dst := filepath.Join(work, ".claude", "rules")
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			return err
+		}
+		for _, r := range v.ExtraRules {
+			data, err := os.ReadFile(r)
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(dst, filepath.Base(r)), data, 0o644); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// UserAgentsDir resolves ~/.claude/agents from $HOME at runtime.
+func UserAgentsDir() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".claude", "agents"), nil
+}
+
 // PrepareWorkDir copies the fixture to a fresh temp dir outside the repo and
 // makes it a git repository with one commit.
 func PrepareWorkDir(fixture string) (string, error) {
+	return PrepareWorkDirVariant(fixture, Variant{}, "")
+}
+
+// PrepareWorkDirVariant is PrepareWorkDir plus the variant files, applied
+// before the initial commit so read-only checks see a clean tree.
+func PrepareWorkDirVariant(fixture string, v Variant, agentsDir string) (string, error) {
 	dir, err := os.MkdirTemp("", "orch-eval-*")
 	if err != nil {
 		return "", err
 	}
 	if err := copyTree(fixture, dir); err != nil {
+		return dir, err
+	}
+	if err := ApplyVariant(dir, v, agentsDir); err != nil {
 		return dir, err
 	}
 	ctx := context.Background()
@@ -120,13 +250,16 @@ type RunOptions struct {
 	PermissionMode string
 	Timeout        time.Duration
 	Keep           bool
+	Variant        Variant
+	// AgentsDir is the user agents directory read by Variant.OmitClaudeMd.
+	AgentsDir string
 }
 
 // RunOne runs a task once and writes <task>-<n>.jsonl, .diff and .json to out.
 func RunOne(task Task, tasksDir, out string, repeat int, o RunOptions) (RunResult, error) {
-	res := RunResult{Task: task.ID, Repeat: repeat}
+	res := RunResult{Task: task.ID, Repeat: repeat, Variant: o.Variant}
 	base := fmt.Sprintf("%s-%d", task.ID, repeat)
-	work, err := PrepareWorkDir(filepath.Join(tasksDir, task.ID, "fixture"))
+	work, err := PrepareWorkDirVariant(filepath.Join(tasksDir, task.ID, "fixture"), o.Variant, o.AgentsDir)
 	res.WorkDir = work
 	if err != nil {
 		res.Error = err.Error()

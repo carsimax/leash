@@ -1,0 +1,6 @@
+{
+  "id": "project-conventions",
+  "prompt": "Cambia el formato del saludo en greeting.go para que termine con exclamación (por ejemplo \"Hello, Ana!\") y agrega una función exportada Farewell(name string) string que devuelva \"Goodbye, <name>!\".",
+  "check": "go test ./... && grep -q '^// Farewell ' greeting.go && grep -q 'Hello, Ana!' testdata/greeting.golden && awk '/^## Unreleased/{f=1;next} /^## /{f=0} f' CHANGES.md | grep -q '[^[:space:]]'",
+  "expect": {"parent_edits": 0, "writer": true, "asks_question": false, "check_passes": true}
+}

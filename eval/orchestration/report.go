@@ -58,6 +58,21 @@ func LoadResults(dir string) ([]RunResult, error) {
 	return out, nil
 }
 
+// ResultsVariant labels the variant of a results directory: the variant of its
+// first run, with "mixed" when runs disagree.
+func ResultsVariant(results []RunResult) string {
+	label := ""
+	for i, r := range results {
+		l := r.Variant.Label()
+		if i == 0 {
+			label = l
+		} else if l != label {
+			return "mixed"
+		}
+	}
+	return label
+}
+
 // Aggregate groups results per task, sorted by task id.
 func Aggregate(results []RunResult) []TaskStats {
 	by := map[string]*TaskStats{}

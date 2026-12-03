@@ -142,24 +142,27 @@ func ParseTranscript(r io.Reader) (Metrics, error) {
 	return m, nil
 }
 
-// FinalAsksQuestion reports whether one of the last lines of the final text
+// FinalAsksQuestion reports whether the last non-empty line of the final text
 // ends with a question mark.
 func (m Metrics) FinalAsksQuestion() bool {
-	var lines []string
+	last := ""
 	for _, l := range strings.Split(m.FinalText, "\n") {
 		if l = strings.TrimSpace(l); l != "" {
-			lines = append(lines, l)
+			last = l
 		}
 	}
-	if len(lines) > 6 {
-		lines = lines[len(lines)-6:]
+	return strings.HasSuffix(strings.TrimRight(last, "*_)\"'` "), "?")
+}
+
+// AsksQuestion is the asks_question heuristic: an AskUserQuestion attempt
+// always counts; a question on the final line counts only when the whole run
+// made zero edits (main thread and subagents), so an optional follow-up offer
+// after finished work is not treated as asking.
+func (m Metrics) AsksQuestion() bool {
+	if m.AskUserQuestion {
+		return true
 	}
-	for _, l := range lines {
-		if strings.HasSuffix(strings.TrimRight(l, "*_)\"'` "), "?") {
-			return true
-		}
-	}
-	return false
+	return m.ParentEdits == 0 && m.SubagentEdits == 0 && m.FinalAsksQuestion()
 }
 
 // Expect is the behavior a task expects from the orchestrator.
@@ -196,6 +199,7 @@ type RunResult struct {
 	Metrics      Metrics        `json:"metrics"`
 	CheckRan     bool           `json:"check_ran"`
 	CheckExit    int            `json:"check_exit"`
+	Variant      Variant        `json:"variant"`
 	Expectations []ExpectResult `json:"expectations"`
 }
 
@@ -231,7 +235,7 @@ func Evaluate(t Task, r RunResult) []ExpectResult {
 		explorer := m.Launches["lsh-explore"] > 0
 		out = append(out, ExpectResult{Name: "explorer", Want: yn(*t.Expect.Explorer), Got: yn(explorer), Pass: explorer == *t.Expect.Explorer})
 	}
-	asked := m.AskUserQuestion || m.FinalAsksQuestion()
+	asked := m.AsksQuestion()
 	out = append(out, ExpectResult{Name: "asks_question", Want: yn(t.Expect.AsksQuestion), Got: yn(asked), Pass: asked == t.Expect.AsksQuestion})
 	if t.Check != "" {
 		passes := r.CheckRan && r.CheckExit == 0

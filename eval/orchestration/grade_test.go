@@ -79,6 +79,7 @@ func TestFinalAsksQuestion(t *testing.T) {
 	cases := map[string]bool{
 		"Hecho. Los tests pasan.":                  false,
 		"Hecho.\n\nCual prefieres?":                true,
+		"Cual prefieres?\nHecho.":                  false, // only the last line counts
 		"Una pregunta: ¿A o B?":                    true,
 		"Que es esto? Lo explico: es una suma.":    false,
 		"Primero.\n\nSegundo parrafo.\nTercero?\n": true,
@@ -139,5 +140,37 @@ func TestEvaluateParentEditsIsCeiling(t *testing.T) {
 	}
 	if r := Evaluate(task, RunResult{Metrics: Metrics{ParentEdits: 2}}); r[1].Pass {
 		t.Error("2 edits above ceiling 1 must fail")
+	}
+}
+
+func TestAsksQuestionCountsOnlyWithoutEdits(t *testing.T) {
+	asked := func(r RunResult) bool {
+		for _, e := range Evaluate(Task{}, r) {
+			if e.Name == "asks_question" {
+				return e.Got == "yes"
+			}
+		}
+		t.Fatal("no asks_question expectation")
+		return false
+	}
+	cases := []struct {
+		name string
+		m    Metrics
+		want bool
+	}{
+		{"trailing offer after parent edits", Metrics{ParentEdits: 1, FinalText: "Hecho.\n\nQuieres que revise el caso vacio?"}, false},
+		{"trailing offer after subagent edits", Metrics{SubagentEdits: 2, FinalText: "Hecho. Quieres algo mas?"}, false},
+		{"question without any edit", Metrics{FinalText: "Hay dos opciones.\n\nCual prefieres?"}, true},
+		{"no edits and no question", Metrics{FinalText: "Es una suma."}, false},
+		{"question mid-text is not the final line", Metrics{FinalText: "Cual prefieres?\n\nSigo esperando."}, false},
+		{"AskUserQuestion attempted counts even after edits", Metrics{ParentEdits: 1, AskUserQuestion: true, FinalText: "Hecho."}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			c.m.HasResult = true
+			if got := asked(RunResult{Metrics: c.m}); got != c.want {
+				t.Errorf("asks_question = %v, want %v", got, c.want)
+			}
+		})
 	}
 }
