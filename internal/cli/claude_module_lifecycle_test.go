@@ -269,3 +269,146 @@ func TestClaudeInstalledModulePilotFailsClosedBeforeAnyWrite(t *testing.T) {
 		}
 	})
 }
+
+// An old install whose CLAUDE.md holds user paragraphs before, between and
+// after the lsh blocks keeps every user line, in order, once sync migrates it.
+func TestClaudeInstalledModulePilotKeepsUserParagraphsInOrder(t *testing.T) {
+	home := t.TempDir()
+	seedClaudeModulePilot(t, home)
+	claudeMD := systemPromptFileFor(t, home, model.AgentClaudeCode)
+
+	var out []string
+	userLines := []string{"user before the blocks"}
+	out = append(out, userLines[0], "")
+	depth, between := 0, 0
+	for _, line := range strings.Split(strings.TrimRight(readTextFile(t, claudeMD), "\n"), "\n") {
+		out = append(out, line)
+		switch {
+		case strings.HasPrefix(line, "<!-- lsh:"):
+			depth++
+		case strings.HasPrefix(line, "<!-- /lsh:"):
+			depth--
+			if depth == 0 {
+				between++
+				user := "user paragraph " + string(rune('A'+between-1))
+				userLines = append(userLines, user)
+				out = append(out, "", user, "")
+			}
+		}
+	}
+	if between < 2 {
+		t.Fatalf("seeded CLAUDE.md has %d top-level blocks; the test needs at least two", between)
+	}
+	mustWriteFile(t, claudeMD, []byte(strings.Join(out, "\n")+"\n"))
+
+	var changed []string
+	if err := claudeRoutingStep(home, "", ScopeGlobal, &changed).Run(); err != nil {
+		t.Fatalf("migration: Run() error = %v", err)
+	}
+	got := readTextFile(t, claudeMD)
+	if strings.Contains(got, "<!-- lsh:") || strings.Contains(got, "<!-- /lsh:") {
+		t.Fatalf("migration left lsh markers in CLAUDE.md:\n%s", got)
+	}
+	at := 0
+	for _, user := range userLines {
+		next := strings.Index(got[at:], user)
+		if next < 0 {
+			t.Fatalf("user line %q missing or out of order in CLAUDE.md:\n%s", user, got)
+		}
+		at += next + len(user)
+	}
+
+	after := snapshotTree(t, home)
+	changed = nil
+	if err := claudeRoutingStep(home, "", ScopeGlobal, &changed).Run(); err != nil {
+		t.Fatalf("second run error = %v", err)
+	}
+	if len(changed) != 0 || !maps.Equal(snapshotTree(t, home), after) {
+		t.Fatalf("second run changed the home tree: %v", changed)
+	}
+}
+
+func TestClaudeInstalledModulePilotMalformedLedgerRefusesBeforeAnyWrite(t *testing.T) {
+	home := t.TempDir()
+	paths := seedClaudeModulePilot(t, home)
+	ledger := paths[len(paths)-1]
+	mustWriteFile(t, ledger, []byte("{bad"))
+	before := snapshotTree(t, home)
+
+	err := claudeRoutingStep(home, "", ScopeGlobal, nil).Run()
+	if err == nil || !strings.Contains(err.Error(), "decode ownership ledger") {
+		t.Fatalf("Run() with a malformed ledger error = %v, want decode ownership ledger", err)
+	}
+	// The routing step merges its hooks into settings.json before it delivers
+	// guidance; the pipeline rollback undoes that write. Everything the
+	// delivery owns stays untouched.
+	after := snapshotTree(t, home)
+	for path, want := range before {
+		if path != filepath.Join(".claude", "settings.json") && after[path] != want {
+			t.Errorf("refused migration changed %s", path)
+		}
+	}
+	for path := range after {
+		if _, existed := before[path]; !existed && path != filepath.Join(".claude", "settings.json") {
+			t.Errorf("refused migration created %s", path)
+		}
+	}
+}
+
+func TestClaudeInstalledModulePilotKeepsEditedModuleAndRetiresTheRest(t *testing.T) {
+	home := t.TempDir()
+	paths := seedClaudeModulePilot(t, home)
+	var edited string
+	for _, path := range paths {
+		if filepath.Base(path) == "orchestrator-writer.md" {
+			edited = path
+		}
+	}
+	if edited == "" {
+		t.Fatalf("seeded pilot has no orchestrator-writer.md: %v", paths)
+	}
+	content := readTextFile(t, edited) + "my own notes\n"
+	mustWriteFile(t, edited, []byte(content))
+
+	if err := claudeRoutingStep(home, "", ScopeGlobal, nil).Run(); err != nil {
+		t.Fatalf("migration: Run() error = %v", err)
+	}
+	if got := readTextFile(t, edited); got != content {
+		t.Fatalf("edited module changed: %q", got)
+	}
+	for _, path := range paths[1:] {
+		if path == edited {
+			continue
+		}
+		if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s survived the retirement (stat err = %v)", path, err)
+		}
+	}
+
+	after := snapshotTree(t, home)
+	var changed []string
+	if err := claudeRoutingStep(home, "", ScopeGlobal, &changed).Run(); err != nil {
+		t.Fatalf("second run error = %v", err)
+	}
+	if len(changed) != 0 || !maps.Equal(snapshotTree(t, home), after) {
+		t.Fatalf("second run changed the home tree: %v", changed)
+	}
+}
+
+// Retiring every module leaves no empty lsh/orchestrator or lsh directory.
+func TestClaudeInstalledModulePilotRetirementLeavesNoEmptyModuleDirs(t *testing.T) {
+	home := t.TempDir()
+	seedClaudeModulePilot(t, home)
+
+	if err := claudeRoutingStep(home, "", ScopeGlobal, nil).Run(); err != nil {
+		t.Fatalf("migration: Run() error = %v", err)
+	}
+	for _, dir := range []string{
+		filepath.Join(home, ".claude", "lsh", "orchestrator"),
+		filepath.Join(home, ".claude", "lsh"),
+	} {
+		if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("empty legacy directory %s remains (stat err = %v)", dir, err)
+		}
+	}
+}

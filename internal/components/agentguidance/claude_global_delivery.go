@@ -3,6 +3,7 @@ package agentguidance
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -76,6 +77,24 @@ var claudeGlobalSkillDescriptions = map[string]string{
 	skillBlockingPrompts:    "Trigger: a tool or sub-agent returned a blocking prompt, menu or consent envelope to relay to the user, or an lsh invocation failed with a defect. Lossless relay rules and the lsh provider defect handoff.",
 	skillODDReference:       "Trigger: ODD reference detail while researching with external evidence, challenging an assumption, applying the test-first policy (RED, GREEN, differential check) or assessing review for a work-unit commit.",
 	skillODDFeatureTracking: "Trigger: a large authorized implementation needs its feature document (lsh/tasks/<feature>.md) and Engram mirror, an interrupted feature is resumed, an accepted change updates intent, or work-unit commits and the delivery strategy (chained PRs) are planned.",
+}
+
+// movedDetailReferences repoint the core's references to routing detail that
+// moved from the routing block into skills.
+var movedDetailReferences = []struct{ old, new string }{
+	{"the applicable test-first policy and runner from `## Implementation Routing`",
+		"the applicable test-first policy and runner from skill `" + skillODDReference + "`"},
+	{"The ODD protocol and its test-first policy live under `## Implementation Routing`",
+		"The ODD protocol lives in rule `lsh-odd.md` and its test-first policy in skill `" + skillODDReference + "`"},
+	{"Use the ODD delivery strategy and work-unit boundaries under `## Implementation Routing`.",
+		"Use the ODD delivery strategy and work-unit boundaries from skill `" + skillODDFeatureTracking + "`."},
+}
+
+func repointMovedDetail(text string) string {
+	for _, rewrite := range movedDetailReferences {
+		text = strings.ReplaceAll(text, rewrite.old, rewrite.new)
+	}
+	return text
 }
 
 // fragmentSkill maps each orchestrator module fragment to the skill that now
@@ -174,6 +193,9 @@ func buildClaudeGlobalFiles(bundle orchestratorModuleBundle, routing string, ful
 		}
 		core = strings.Replace(core, fragment.pointer, skillPointer(specs[fragment.id].reason, skill), 1)
 	}
+	// Detail that the core says lives "under `## Implementation Routing`" now
+	// lives in a skill; only these references are rewritten to name it.
+	core = repointMovedDetail(core)
 
 	// 2. Whole sections that leave the always-on core.
 	var err error
@@ -191,7 +213,8 @@ func buildClaudeGlobalFiles(bundle orchestratorModuleBundle, routing string, ful
 		return claudeGlobalFiles{}, fmt.Errorf("claude global split anchor drifted: %q", reviewExecutionHeading)
 	}
 	core, contract = cutBlock(core, start, end, stubSection(reviewExecutionHeading,
-		skillPointer("you assess a change for review, enter a native review, relay review consent, capture a review result or correct a finding", skillReviewLifecycle))+"\n")
+		skillPointer("you assess a change for review, enter a native review, relay review consent, capture a review result or correct a finding", skillReviewLifecycle)+
+			skillPointer("a review transition returns a `stop`", skillReviewStopCodes))+"\n")
 
 	const stopHeading = "### Continue after a stop reason code"
 	stopStart, stopEnd, ok := headingBlockBounds(contract, stopHeading)
@@ -254,7 +277,7 @@ func buildClaudeGlobalFiles(bundle orchestratorModuleBundle, routing string, ful
 	add(skillReviewStopCodes, stopCodes)
 	add(skillVerification, checking)
 	for _, fragment := range bundle.fragments {
-		add(fragmentSkill[fragment.id], "## "+fragment.title+"\n\n"+strings.TrimRight(fragment.body, "\n"))
+		add(fragmentSkill[fragment.id], "## "+fragment.title+"\n\n"+repointMovedDetail(strings.TrimRight(fragment.body, "\n")))
 	}
 	add(skillWriterHandoff, assignments)
 
@@ -385,6 +408,11 @@ func planLegacyClaudeModuleRetirement(homeDir string) (func() ([]string, error),
 		if err := plan.finalize(); err != nil {
 			return nil, errors.Join(fmt.Errorf("retire legacy orchestrator modules: %w", err), plan.restore())
 		}
+		// The directories the modules lived in go away only when empty; an
+		// edited module the retirement kept leaves them in place.
+		moduleDir := filepath.Dir(plan.ledgerPath)
+		_ = os.Remove(moduleDir)
+		_ = os.Remove(filepath.Dir(moduleDir))
 		return append(append([]string(nil), plan.retire...), plan.ledgerPath), nil
 	}, nil
 }

@@ -6,7 +6,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
@@ -220,5 +222,41 @@ func TestClaudeModulePipelineRollbackRestoresPilotAndUserSettingsAfterLaterFailu
 				t.Fatal("rollback did not restore the pre-run pilot bytes")
 			}
 		})
+	}
+}
+
+// A retirement that fails after the rules and skills were written rolls the
+// whole run back: CLAUDE.md is byte-identical and no rule or skill remains.
+func TestClaudeModulePipelineRollbackUndoesDeliveryWhenRetirementFails(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs POSIX permissions enforced for the current user")
+	}
+	home := t.TempDir()
+	seedClaudeModulePilot(t, home)
+	claudeMD := filepath.Join(home, ".claude", "CLAUDE.md")
+	before := readTextFile(t, claudeMD)
+	legacyDir := filepath.Join(home, ".claude", "lsh", "orchestrator")
+	if err := os.Chmod(legacyDir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(legacyDir, 0o755) })
+
+	selection := model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}}
+	targets, err := syncBackupTargetsScoped(home, "", ScopeGlobal, selection, resolveAdapters(selection.Agents))
+	if err != nil {
+		t.Fatalf("backup targets error = %v", err)
+	}
+	result := executeClaudeModulePipeline(t, home, targets, nil)
+
+	if result.Err == nil || !strings.Contains(result.Err.Error(), "retire legacy orchestrator modules") {
+		t.Fatalf("pipeline error = %v, want a retire legacy orchestrator modules failure", result.Err)
+	}
+	if got := readTextFile(t, claudeMD); got != before {
+		t.Fatalf("CLAUDE.md changed after the failed run:\n%s", got)
+	}
+	for _, path := range claudeRuleAndSkillPaths(home) {
+		if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s remains after the rolled back run (stat err = %v)", path, err)
+		}
 	}
 }

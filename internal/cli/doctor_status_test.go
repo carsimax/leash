@@ -119,3 +119,21 @@ func TestDoctorStatus_PartialLayoutReportsIncomplete(t *testing.T) {
 		t.Errorf("missing %q in:\n%s", want, got)
 	}
 }
+
+// A skill directory without its SKILL.md is not an installed skill.
+func TestDoctorStatus_EmptySkillDirDoesNotCountAsInstalled(t *testing.T) {
+	home := t.TempDir()
+	skills := agentguidance.ClaudeGlobalSkillNames()
+	if err := os.MkdirAll(filepath.Join(home, ".claude", "skills", skills[0]), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := doctorStatusOutput(t, home); !strings.Contains(got, "orchestrator layout: missing (no lsh rules or skills)") {
+		t.Errorf("empty skill dir counted as installed:\n%s", got)
+	}
+
+	writeDoctorStatusFile(t, filepath.Join(home, ".claude", "skills", skills[1], "SKILL.md"), "x")
+	want := "0/" + strconv.Itoa(len(agentguidance.ClaudeGlobalRuleNames())) + " rule(s), 1/" + strconv.Itoa(len(skills)) + " skill(s) installed"
+	if got := doctorStatusOutput(t, home); !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+}
