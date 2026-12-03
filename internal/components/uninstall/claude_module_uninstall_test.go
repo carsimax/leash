@@ -9,6 +9,7 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance/legacypilot"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
@@ -45,8 +46,13 @@ func claudeModuleUninstallFixture(t *testing.T, modules bool) (*Service, *record
 			t.Fatalf("write %s", path)
 		}
 	}
-	options := agentguidance.RoutingOptions{ClaudeGlobalModules: modules, ReviewContract: reviewassets.ReviewExecutionContractFor}
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
+	// The module layout is what releases before the rules and skills delivery
+	// installed; uninstall still has to retire it.
+	if modules {
+		if err := legacypilot.Install(home); err != nil {
+			t.Fatal(err)
+		}
+	} else if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewExecutionContractFor}); err != nil {
 		t.Fatal(err)
 	}
 	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentClaudeCode)}}); err != nil {

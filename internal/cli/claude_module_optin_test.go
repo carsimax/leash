@@ -8,15 +8,18 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance/legacypilot"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-// #5256 T2c B: --claude-orchestrator-modules is the explicit first-install
-// opt-in for the user-global Claude module pilot. It is install-only, off by
-// default, and accepted only for a global install that selects Claude.
+// #5256 T2c B: --claude-orchestrator-modules was the explicit opt-in for the
+// user-global Claude module pilot. The global install now always delivers rules
+// and skills, so the flag is redundant; it is still install-only and accepted
+// only for a global install that selects Claude.
 
 const claudeModulesFlag = "--claude-orchestrator-modules"
 
@@ -26,17 +29,18 @@ func claudeInstallArgs(extra ...string) []string {
 	return append([]string{"--agent", "claude-code", "--components", "persona"}, extra...)
 }
 
-// plannedClaudeModulePaths returns the ten paths a pilot-enabled global
-// Claude install plans: the core, the seven known module names and the ledger.
+// plannedClaudeModulePaths returns the ten legacy pilot paths (core, the known
+// module names and the ledger) a global Claude install still plans, so that
+// retiring an old pilot is covered by the run's snapshot.
 func plannedClaudeModulePaths(t *testing.T, home string) []string {
 	t.Helper()
 
 	options := agentguidance.RoutingOptions{ClaudeGlobalModules: true, ReviewContract: routingReviewContract}
 	paths, err := agentguidance.RoutingPathsWithOptions(home, model.AgentClaudeCode, options)
-	if err != nil || len(paths) != 10 {
-		t.Fatalf("RoutingPathsWithOptions(pilot) = %v, %v; want ten paths", paths, err)
+	if err != nil || len(paths) != 10+3+9 {
+		t.Fatalf("RoutingPathsWithOptions(global) = %v, %v; want the ten pilot paths, three rules and nine skills", paths, err)
 	}
-	return paths
+	return paths[:10]
 }
 
 // pilotFileBytes reads every path, recording a missing file as absent.
@@ -127,20 +131,21 @@ func TestClaudeModuleDefaultsToPilotForGlobalAndDryRunWritesNothing(t *testing.T
 		if _, err := RunInstall(claudeInstallArgs(), system.DetectionResult{}); err != nil {
 			t.Fatalf("RunInstall() error = %v", err)
 		}
-		paths := plannedClaudeModulePaths(t, home)
-		files := pilotFileBytes(t, paths)
-		core, ledger := paths[0], paths[len(paths)-1]
-		if files[core] == absentPilotFile || files[ledger] == absentPilotFile {
-			t.Fatalf("default global install wrote no core or ledger: %v", files)
-		}
-		modules := 0
-		for _, path := range paths[1 : len(paths)-1] {
-			if files[path] != absentPilotFile {
-				modules++
+		for _, name := range agentguidance.ClaudeGlobalRuleNames() {
+			if _, err := os.Stat(claude.RulePath(home, name)); err != nil {
+				t.Errorf("default global install wrote no rule %s: %v", name, err)
 			}
 		}
-		if modules == 0 {
-			t.Fatal("default global install wrote no module")
+		for _, name := range agentguidance.ClaudeGlobalSkillNames() {
+			if _, err := os.Stat(filepath.Join(home, ".claude", "skills", name, "SKILL.md")); err != nil {
+				t.Errorf("default global install wrote no skill %s: %v", name, err)
+			}
+		}
+		if installed, err := agentguidance.ClaudeGlobalModulePaths(home); err != nil || len(installed) != 0 {
+			t.Fatalf("default global install wrote a module ledger: %v, %v", installed, err)
+		}
+		if _, err := os.Stat(filepath.Join(home, ".claude", "lsh", "orchestrator")); !os.IsNotExist(err) {
+			t.Fatalf("default global install wrote module storage: %v", err)
 		}
 	})
 
@@ -166,36 +171,43 @@ func TestClaudeModuleDefaultsToPilotForGlobalAndDryRunWritesNothing(t *testing.T
 	})
 }
 
-func TestClaudeModuleOptInCreatesPilotAndKeepsItOnRerun(t *testing.T) {
+func TestClaudeModuleOptInMigratesPilotAndKeepsRulesOnRerun(t *testing.T) {
 	home := installTestHome(t)
 	paths := plannedClaudeModulePaths(t, home)
+	if err := legacypilot.Install(home); err != nil {
+		t.Fatal(err)
+	}
+	existedBefore := map[string]bool{}
+	for _, path := range paths {
+		_, err := os.Stat(path)
+		existedBefore[path] = err == nil
+	}
+	rules := slices.Clone(agentguidance.ClaudeGlobalRuleNames())
+	var ruleSkillPaths []string
+	for _, name := range rules {
+		ruleSkillPaths = append(ruleSkillPaths, claude.RulePath(home, name))
+	}
+	for _, name := range agentguidance.ClaudeGlobalSkillNames() {
+		ruleSkillPaths = append(ruleSkillPaths, filepath.Join(home, ".claude", "skills", name, "SKILL.md"))
+	}
 
 	if _, err := RunInstall(claudeInstallArgs(claudeModulesFlag), system.DetectionResult{}); err != nil {
 		t.Fatalf("opt-in RunInstall() error = %v", err)
 	}
-	if installed, err := agentguidance.ClaudeGlobalModulePaths(home); err != nil || !slices.Equal(installed, paths) {
-		t.Fatalf("ClaudeGlobalModulePaths() = %v, %v; want the installed pilot %v", installed, err, paths)
+	if installed, err := agentguidance.ClaudeGlobalModulePaths(home); err != nil || len(installed) != 0 {
+		t.Fatalf("install left the legacy pilot ledger: %v, %v", installed, err)
 	}
-	pilot := pilotFileBytes(t, paths)
-	core, ledger := paths[0], paths[len(paths)-1]
-	if pilot[core] == absentPilotFile || pilot[ledger] == absentPilotFile {
-		t.Fatalf("opt-in install wrote no core or ledger: %v", pilot)
-	}
-	modules := 0
-	for _, path := range paths[1 : len(paths)-1] {
-		if pilot[path] != absentPilotFile {
-			modules++
-			if !strings.Contains(pilot[core], filepath.Base(path)) {
-				t.Errorf("core does not point at installed module %s", path)
-			}
+	for _, path := range paths[1:] {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("legacy pilot file %s survived the install: %v", path, err)
 		}
 	}
-	if modules == 0 {
-		t.Fatal("opt-in install wrote no module")
+	if claudeMD := readTextFile(t, paths[0]); strings.Contains(claudeMD, "<!-- lsh:") {
+		t.Fatalf("install left lsh blocks in CLAUDE.md:\n%s", claudeMD)
 	}
 
-	// The pre-install snapshot planned all ten paths, recording the absent
-	// ones, so restoring it removes the pilot again.
+	// The pre-install snapshot planned every migration path, recording the
+	// pilot files as they were, so restoring it brings the old layout back.
 	manifests, err := filepath.Glob(filepath.Join(home, ".lsh", "backups", "*", backup.ManifestFilename))
 	if err != nil || len(manifests) != 1 {
 		t.Fatalf("install snapshots = %v, %v; want exactly one", manifests, err)
@@ -206,20 +218,21 @@ func TestClaudeModuleOptInCreatesPilotAndKeepsItOnRerun(t *testing.T) {
 	}
 	for _, path := range paths {
 		if !slices.ContainsFunc(manifest.Entries, func(entry backup.ManifestEntry) bool {
-			return entry.OriginalPath == path && (path == core || !entry.Existed)
+			return entry.OriginalPath == path && entry.Existed == existedBefore[path]
 		}) {
 			t.Errorf("pre-install snapshot does not record %s as it was before the install", path)
 		}
 	}
 
-	// A rerun with the flag and a later install without it keep the pilot
-	// files byte for byte; backups and state may still change.
+	// A rerun with the flag and a later install without it keep the rules and
+	// skills byte for byte; backups and state may still change.
+	installed := pilotFileBytes(t, ruleSkillPaths)
 	for _, args := range [][]string{claudeInstallArgs(claudeModulesFlag), claudeInstallArgs()} {
 		if _, err := RunInstall(args, system.DetectionResult{}); err != nil {
 			t.Fatalf("RunInstall(%q) error = %v", args, err)
 		}
-		if got := pilotFileBytes(t, paths); !maps.Equal(got, pilot) {
-			t.Fatalf("RunInstall(%q) changed the installed pilot files", args)
+		if got := pilotFileBytes(t, ruleSkillPaths); !maps.Equal(got, installed) {
+			t.Fatalf("RunInstall(%q) changed the installed rules or skills", args)
 		}
 	}
 }
@@ -228,7 +241,7 @@ func TestClaudeModuleOptInCreatesPilotAndKeepsItOnRerun(t *testing.T) {
 // pilot; module preparation then rejects it before any pilot file is written.
 // Earlier steps of the same run (hooks, persona) may write and are restored by
 // the ordinary install rollback; this test asserts only the ten pilot paths.
-func TestClaudeModuleOptInMalformedLedgerFailsWithoutPilotWrites(t *testing.T) {
+func TestClaudeModuleOptInMalformedLedgerFailsWithoutWrites(t *testing.T) {
 	home := installTestHome(t)
 	paths := plannedClaudeModulePaths(t, home)
 	mustWriteFile(t, paths[0], []byte("# My own rules\n"))

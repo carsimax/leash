@@ -5,15 +5,18 @@ import (
 	"context"
 	"errors"
 	"log"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance/legacypilot"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
@@ -1280,20 +1283,25 @@ func TestClaudePilotSnapshotRestoreRemovesModulePilot(t *testing.T) {
 		t.Fatalf("snapshot: %v", err)
 	}
 
+	// The old module pilot appears after the snapshot, as an earlier release
+	// would have installed it; the snapshot must still restore its absence.
+	if err := legacypilot.Install(home); err != nil {
+		t.Fatalf("install legacy pilot: %v", err)
+	}
 	options.ClaudeGlobalModules = true
-	installed, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options)
-	if err != nil {
-		t.Fatalf("install pilot: %v", err)
+	planned, err := agentguidance.RoutingPathsWithOptions(home, model.AgentClaudeCode, options)
+	if err != nil || len(planned) < 10 || planned[0] != corePath {
+		t.Fatalf("planned paths = %v, %v; want the core, the module paths and the ledger first", planned, err)
 	}
-	known, err := agentguidance.RoutingPathsWithOptions(home, model.AgentClaudeCode, options)
-	if err != nil || len(known) != 10 || known[0] != corePath {
-		t.Fatalf("pilot paths = %v, %v; want the core and eight module paths", known, err)
-	}
+	known := planned[:10]
 	moduleDir := filepath.Dir(known[1])
-	written := make(map[string]bool, len(installed.Files))
-	for _, path := range installed.Files {
-		written[path] = true
+	written := map[string]bool{}
+	for _, path := range known {
+		if _, err := os.Lstat(path); err == nil {
+			written[path] = true
+		}
 	}
+	installed := struct{ Files []string }{Files: slices.Collect(maps.Keys(written))}
 	var userModified, userCreated string
 	for _, path := range known[1 : len(known)-1] {
 		switch {

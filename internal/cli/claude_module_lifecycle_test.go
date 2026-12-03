@@ -8,24 +8,28 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance/legacypilot"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
 )
 
-// #5256 U2b-1: install and sync continue an installed user-global Claude
-// module pilot instead of folding it back into the monolithic orchestrator.
-// They never create one; only the global Claude scope looks for its ledger.
+// #5256 U2b-1 made install and sync continue an installed user-global Claude
+// module pilot. The pilot is gone: the global Claude install delivers rules and
+// skills, and install and sync migrate an old pilot (CLAUDE.md blocks out, module
+// files and ledger retired). Only the global Claude scope looks for its ledger.
 
-// seedClaudeModulePilot installs the pilot the way a pilot-enabled global
-// install leaves it and returns the ten paths it plans: core, modules, ledger.
+// seedClaudeModulePilot lays down the layout an install made before the rules
+// and skills delivery left, and returns the ten paths it plans: core, modules,
+// ledger.
 func seedClaudeModulePilot(t *testing.T, home string) []string {
 	t.Helper()
 
-	options := agentguidance.RoutingOptions{ClaudeGlobalModules: true, ReviewContract: routingReviewContract, FullDelegation: true}
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
+	if err := legacypilot.Install(home); err != nil {
 		t.Fatalf("seed Claude module pilot: %v", err)
 	}
 	paths, err := agentguidance.ClaudeGlobalModulePaths(home)
@@ -63,15 +67,22 @@ func claudeRoutingStep(home, workspace string, scope InstallScope, changed *[]st
 	}
 }
 
-func TestClaudeInstalledModulePilotPlansNinePathsWithoutWriting(t *testing.T) {
+func TestClaudeInstalledModulePilotPlansEveryMigrationPathWithoutWriting(t *testing.T) {
 	home := t.TempDir()
-	want := seedClaudeModulePilot(t, home)
+	pilot := seedClaudeModulePilot(t, home)
+	want := slices.Clone(pilot)
+	for _, name := range agentguidance.ClaudeGlobalRuleNames() {
+		want = append(want, claude.RulePath(home, name))
+	}
+	for _, name := range agentguidance.ClaudeGlobalSkillNames() {
+		want = append(want, filepath.Join(home, ".claude", "skills", name, "SKILL.md"))
+	}
 	before := snapshotTree(t, home)
 
 	paths := routingGuidancePaths(home, "", ScopeGlobal, resolveAdapters([]model.AgentID{model.AgentClaudeCode}))
 
 	if !slices.Equal(paths, want) {
-		t.Fatalf("routingGuidancePaths(global Claude pilot) = %v, want the ten pilot paths %v", paths, want)
+		t.Fatalf("routingGuidancePaths(global Claude) = %v, want the pilot paths, rules and skills %v", paths, want)
 	}
 
 	// Install and sync both snapshot through this planner before any write.
@@ -86,11 +97,11 @@ func TestClaudeInstalledModulePilotPlansNinePathsWithoutWriting(t *testing.T) {
 	}
 	for _, path := range want {
 		if !containsPath(install, path) || !containsPath(sync, path) {
-			t.Fatalf("pilot path %q missing from backup targets\ninstall = %v\nsync = %v", path, install, sync)
+			t.Fatalf("migration path %q missing from backup targets\ninstall = %v\nsync = %v", path, install, sync)
 		}
 	}
 	if after := snapshotTree(t, home); !maps.Equal(after, before) {
-		t.Fatalf("planning the pilot paths changed the home tree")
+		t.Fatalf("planning the migration paths changed the home tree")
 	}
 }
 
@@ -154,31 +165,39 @@ func TestClaudeInstalledModulePilotLeavesOtherRoutingUnchanged(t *testing.T) {
 	}
 }
 
-func TestClaudeInstalledModulePilotSurvivesGlobalRoutingStep(t *testing.T) {
+func TestClaudeInstalledModulePilotIsMigratedByGlobalRoutingStep(t *testing.T) {
 	home := t.TempDir()
 	seedClaudeModulePilot(t, home)
-	pilot := snapshotTree(t, filepath.Join(home, ".claude", "lsh"))
-	core := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode))
 
-	for _, run := range []string{"reinjection", "identical second run"} {
-		var changed []string
-		if err := claudeRoutingStep(home, "", ScopeGlobal, &changed).Run(); err != nil {
-			t.Fatalf("%s: Run() error = %v", run, err)
-		}
-		if got := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode)); got != core {
-			t.Fatalf("%s rewrote the pilot core CLAUDE.md:\n%s", run, got)
-		}
-		if got := snapshotTree(t, filepath.Join(home, ".claude", "lsh")); !maps.Equal(got, pilot) {
-			t.Fatalf("%s changed the pilot modules or ledger", run)
-		}
-		if run == "identical second run" && len(changed) != 0 {
-			t.Fatalf("identical second run reported changes: %v", changed)
-		}
+	var changed []string
+	if err := claudeRoutingStep(home, "", ScopeGlobal, &changed).Run(); err != nil {
+		t.Fatalf("migration: Run() error = %v", err)
+	}
+	if len(changed) == 0 {
+		t.Fatal("migration reported no changed files")
+	}
+	if claudeMD := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode)); strings.Contains(claudeMD, "<!-- lsh:") {
+		t.Fatalf("migration left lsh blocks in CLAUDE.md:\n%s", claudeMD)
+	}
+	if paths, err := agentguidance.ClaudeGlobalModulePaths(home); err != nil || len(paths) != 0 {
+		t.Fatalf("migration left the module ledger: %v, %v", paths, err)
+	}
+	if guidance := claudeRulesGuidance(t, home); !strings.Contains(guidance, "## Implementation Routing") {
+		t.Fatal("migration did not deliver the routing rule")
+	}
+
+	after := snapshotTree(t, home)
+	changed = nil
+	if err := claudeRoutingStep(home, "", ScopeGlobal, &changed).Run(); err != nil {
+		t.Fatalf("identical second run: Run() error = %v", err)
+	}
+	if len(changed) != 0 || !maps.Equal(snapshotTree(t, home), after) {
+		t.Fatalf("identical second run changed the home tree: %v", changed)
 	}
 }
 
 func TestClaudeInstalledModulePilotFailsClosedBeforeAnyWrite(t *testing.T) {
-	t.Run("modified referenced module", func(t *testing.T) {
+	t.Run("modified module is kept", func(t *testing.T) {
 		home := t.TempDir()
 		paths := seedClaudeModulePilot(t, home)
 		var module string
@@ -191,14 +210,16 @@ func TestClaudeInstalledModulePilotFailsClosedBeforeAnyWrite(t *testing.T) {
 		if module == "" {
 			t.Fatal("seeded pilot wrote no module; the test proves nothing")
 		}
-		mustWriteFile(t, module, []byte(readTextFile(t, module)+"user edit\n"))
-		before := snapshotTree(t, home)
+		edited := readTextFile(t, module) + "user edit\n"
+		mustWriteFile(t, module, []byte(edited))
 
-		if err := claudeRoutingStep(home, "", ScopeGlobal, nil).Run(); err == nil {
-			t.Fatal("Run() over a modified pilot module error = nil, want fail closed")
+		// The module is no longer referenced by anything, so an edited one is
+		// user content: it is kept and the rest of the pilot is retired.
+		if err := claudeRoutingStep(home, "", ScopeGlobal, nil).Run(); err != nil {
+			t.Fatalf("Run() over a modified pilot module error = %v", err)
 		}
-		if changed := changedPilotFile(t, home, paths, before, snapshotTree(t, home)); changed != "" {
-			t.Fatalf("failed routing step changed pilot file %q", changed)
+		if got := readTextFile(t, module); got != edited {
+			t.Fatalf("modified module changed: %q", got)
 		}
 	})
 

@@ -39,8 +39,9 @@ type RoutingOptions struct {
 	ReviewContract         ReviewContractSource
 	ClaudeModelAssignments map[string]model.ClaudeModelAlias
 	ClaudePhaseAssignments map[string]model.ClaudePhaseAssignment
-	// ClaudeGlobalModules opts the user-global Claude install into a core
-	// CLAUDE.md plus on-demand modules under its config directory. Only a
+	// ClaudeGlobalModules opts the user-global Claude install into the split
+	// delivery: always-on rules under ~/.claude/rules and on-demand skills
+	// under ~/.claude/skills instead of marker blocks in CLAUDE.md. Only a
 	// caller installing the global scope may set it; every other agent and
 	// the default keep the monolithic delivery.
 	ClaudeGlobalModules bool
@@ -83,31 +84,29 @@ func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options Rou
 		return Result{}, err
 	}
 
+	// The user-global Claude delivery splits the guidance into rules and
+	// skills; the remote authorization boundary becomes its own rule.
+	if delivery.kind == deliveryClaudeGlobal {
+		full := fullDelegationApplies(agent, options.FullDelegation)
+		bundle, err := buildOrchestratorModulesMode(agent, options.ReviewContract, legacyModuleDirRef, full)
+		if err != nil {
+			return Result{}, err
+		}
+		files, err := buildClaudeGlobalFiles(bundle, rendered, full)
+		if err != nil {
+			return Result{}, err
+		}
+		return commitClaudeGlobalFiles(targetDir, files)
+	}
+
 	// Keep the boundary in the unconditional guidance carrier, independent of
 	// persona and SDD selection. Nesting inside the owned routing section also
 	// preserves it when other component writers retain that section.
 	rendered = InjectRemoteAuthorization(rendered)
 
-	// The orchestrator travels with routing into the same always-loaded scope
-	// and the same write, so the two can never land in different files or be
-	// half-applied.
-	// With Claude global modules that scope receives the core, which keeps
-	// every critical policy, and the modules it points at.
-	var orchestrator string
-	var modules []orchestratorModule
-	switch {
-	case delivery.kind == deliveryOrchestratorModules:
-		// Pointers name the absolute directory of the planned module paths.
-		bundle, err := buildOrchestratorModulesMode(agent, options.ReviewContract, filepath.Dir(delivery.paths[1]), options.FullDelegation)
-		if err != nil {
-			return Result{}, err
-		}
-		orchestrator, modules = bundle.core, bundle.modules
-	default:
-		orchestrator, err = RenderOrchestratorMode(agent, options.ReviewContract, options.FullDelegation)
-		if err != nil {
-			return Result{}, err
-		}
+	orchestrator, err := RenderOrchestratorMode(agent, options.ReviewContract, options.FullDelegation)
+	if err != nil {
+		return Result{}, err
 	}
 	merge := func(existing string) string {
 		if orchestrator != "" {
@@ -115,13 +114,7 @@ func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options Rou
 		}
 		return filemerge.InjectMarkdownSection(existing, RoutingSectionID, rendered)
 	}
-
-	switch delivery.kind {
-	case deliveryOrchestratorModules:
-		return commitOrchestratorCoreAt(filepath.Dir(delivery.paths[0]), delivery.paths[0], merge, modules)
-	default:
-		return injectPromptSection(delivery, merge)
-	}
+	return injectPromptSection(delivery, merge)
 }
 
 // RoutingPathsWithOptions reports the exact filesystem paths
@@ -151,9 +144,10 @@ type routingDeliveryKind int
 
 const (
 	deliveryPromptSection routingDeliveryKind = iota
-	// deliveryOrchestratorModules is a user-global core plus modules; its paths
-	// are the core, every known module name and the ledger.
-	deliveryOrchestratorModules
+	// deliveryClaudeGlobal is the user-global rules plus skills delivery; its
+	// paths are CLAUDE.md (migrated), the rules, the skills, and the legacy
+	// module files and ledger it retires.
+	deliveryClaudeGlobal
 )
 
 // routingDelivery is the single resolution of how and where guidance reaches
@@ -191,7 +185,8 @@ func resolveRoutingDelivery(targetDir string, agent model.AgentID, options Routi
 		if !filepath.IsAbs(corePath) || filepath.Dir(corePath) != configDir {
 			return routingDelivery{}, fmt.Errorf("%w: %s global module core %q is outside config dir %q", ErrInvalidTarget, agent, corePath, configDir)
 		}
-		return routingDelivery{kind: deliveryOrchestratorModules, adapter: adapter, paths: orchestratorCorePathsFor(configDir, filepath.Base(corePath))}, nil
+		paths := append(orchestratorCorePathsFor(configDir, filepath.Base(corePath)), claudeGlobalPaths(targetDir)...)
+		return routingDelivery{kind: deliveryClaudeGlobal, adapter: adapter, paths: paths}, nil
 
 	default:
 		promptPath := adapter.SystemPromptFile(targetDir)

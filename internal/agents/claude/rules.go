@@ -15,6 +15,11 @@ const (
 	RuleEngram    = "lsh-engram.md"
 	RuleCodeGraph = "lsh-codegraph.md"
 	RuleCommits   = "lsh-commits.md"
+	// The orchestrator and routing guidance: coordinator role, ODD protocol
+	// and the remote authorization boundary.
+	RuleOrchestrator = "lsh-orchestrator.md"
+	RuleODD          = "lsh-odd.md"
+	RuleSafety       = "lsh-safety.md"
 )
 
 // RulesDir returns ~/.claude/rules.

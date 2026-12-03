@@ -6,7 +6,10 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 )
 
 func seedRules(t *testing.T, home string, names ...string) {
@@ -109,5 +112,51 @@ func TestCompleteUninstallLeavesUserRuleByteIdentical(t *testing.T) {
 	}
 	if _, err := os.Stat(claude.RulesDir(home)); err != nil {
 		t.Fatalf("rules dir must remain: %v", err)
+	}
+}
+
+// A complete Claude removal removes the orchestrator and routing rules and
+// the lsh skills that replaced their CLAUDE.md blocks, and keeps user files in
+// the same directories.
+func TestCompleteClaudeUninstallRemovesOrchestratorRulesAndSkills(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{
+		ClaudeGlobalModules: true, ReviewContract: reviewassets.ReviewExecutionContractFor,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	userRule := filepath.Join(home, ".claude", "rules", "mine.md")
+	userSkill := filepath.Join(home, ".claude", "skills", "my-skill", "SKILL.md")
+	for _, path := range []string{userRule, userSkill} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil || os.WriteFile(path, []byte("user\n"), 0o644) != nil {
+			t.Fatalf("write %s", path)
+		}
+	}
+	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentClaudeCode)}}); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := NewService(home, t.TempDir(), "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.snapshotter = &recordingSnapshotter{}
+	if _, err := svc.PartialUninstall([]model.AgentID{model.AgentClaudeCode}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range agentguidance.ClaudeGlobalRuleNames() {
+		if _, err := os.Lstat(filepath.Join(home, ".claude", "rules", name)); !os.IsNotExist(err) {
+			t.Errorf("rule %s survived: %v", name, err)
+		}
+	}
+	for _, name := range agentguidance.ClaudeGlobalSkillNames() {
+		if _, err := os.Lstat(filepath.Join(home, ".claude", "skills", name)); !os.IsNotExist(err) {
+			t.Errorf("skill %s survived: %v", name, err)
+		}
+	}
+	for _, path := range []string{userRule, userSkill} {
+		if readTestFile(t, path) != "user\n" {
+			t.Errorf("user file %s changed", path)
+		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -36,6 +37,19 @@ var claudeModulePlanners = []struct {
 	{"sync", func(home string, selection model.Selection) ([]string, error) {
 		return syncBackupTargetsScoped(home, "", ScopeGlobal, selection, resolveAdapters(selection.Agents))
 	}},
+}
+
+// claudeRuleAndSkillPaths lists the rule and skill files a global Claude
+// routing step writes.
+func claudeRuleAndSkillPaths(home string) []string {
+	var paths []string
+	for _, name := range agentguidance.ClaudeGlobalRuleNames() {
+		paths = append(paths, claude.RulePath(home, name))
+	}
+	for _, name := range agentguidance.ClaudeGlobalSkillNames() {
+		paths = append(paths, filepath.Join(home, ".claude", "skills", name, "SKILL.md"))
+	}
+	return paths
 }
 
 func claudeHomeSettingsPath(home string) string {
@@ -135,18 +149,11 @@ func TestClaudeModulePipelineRollbackRemovesNewHookSettingsAfterModuleRefusal(t 
 			if _, err := os.Lstat(settings); !errors.Is(err, fs.ErrNotExist) {
 				t.Fatalf("seeded pilot left %q (stat err = %v); the test proves nothing", settings, err)
 			}
-			var module string
-			for _, path := range paths[1 : len(paths)-1] {
-				if _, err := os.Stat(path); err == nil {
-					module = path
-					break
-				}
-			}
-			if module == "" {
-				t.Fatal("seeded pilot wrote no module; the test proves nothing")
-			}
-			// The user edit predates the snapshot, so rollback must keep it.
-			mustWriteFile(t, module, []byte(readTextFile(t, module)+"user edit\n"))
+			// A malformed ledger predates the snapshot, so rollback must keep it;
+			// the migration refuses it before it writes any rule or skill.
+			ledger := paths[len(paths)-1]
+			mustWriteFile(t, ledger, []byte("{not json"))
+			paths = append(paths, claudeRuleAndSkillPaths(home)...)
 			before := pilotFileStates(t, paths)
 
 			targets, err := planned.targets(home, model.Selection{Agents: []model.AgentID{model.AgentClaudeCode}})
@@ -157,7 +164,7 @@ func TestClaudeModulePipelineRollbackRemovesNewHookSettingsAfterModuleRefusal(t 
 			result := executeClaudeModulePipeline(t, home, targets, &changed)
 
 			if result.Err == nil || !result.Rollback.Success {
-				t.Fatalf("pipeline over a modified pilot module: err = %v, rollback = %#v; want refusal and a successful rollback", result.Err, result.Rollback)
+				t.Fatalf("pipeline over a malformed pilot ledger: err = %v, rollback = %#v; want refusal and a successful rollback", result.Err, result.Rollback)
 			}
 			// The hooks really wrote before the module refusal stopped the step.
 			if !slices.Contains(changed, settings) {
@@ -177,20 +184,10 @@ func TestClaudeModulePipelineRollbackRestoresPilotAndUserSettingsAfterLaterFailu
 	for _, planned := range claudeModulePlanners {
 		t.Run(planned.name, func(t *testing.T) {
 			home := t.TempDir()
-			// Seed the pilot with an earlier contract revision so the routing
-			// step genuinely republishes the core with the current contract.
-			prior := func(agent model.AgentID) (string, error) {
-				contract, err := routingReviewContract(agent)
-				return contract + "\nPrior contract revision.\n", err
-			}
-			options := agentguidance.RoutingOptions{ClaudeGlobalModules: true, ReviewContract: prior}
-			if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
-				t.Fatalf("seed Claude module pilot: %v", err)
-			}
-			paths, err := agentguidance.ClaudeGlobalModulePaths(home)
-			if err != nil || len(paths) != 10 {
-				t.Fatalf("ClaudeGlobalModulePaths() = %v, %v; want the ten pilot paths", paths, err)
-			}
+			// Seed the old pilot so the routing step genuinely migrates it: it
+			// writes the rules and skills, strips CLAUDE.md and retires the modules.
+			paths := seedClaudeModulePilot(t, home)
+			paths = append(paths, claudeRuleAndSkillPaths(home)...)
 			settings := claudeHomeSettingsPath(home)
 			userSettings := "{\n  \"permissions\": {\"allow\": [\"Bash(ls:*)\"]},\n  \"hooks\": {\"Stop\": [{\"matcher\": \"\", \"hooks\": [{\"type\": \"command\", \"command\": \"echo user\"}]}]}\n}\n"
 			mustWriteFile(t, settings, []byte(userSettings))
@@ -210,7 +207,7 @@ func TestClaudeModulePipelineRollbackRestoresPilotAndUserSettingsAfterLaterFailu
 				t.Fatalf("routing step must succeed before the later failure: %#v", result.Apply.Steps)
 			}
 			// Both writers really ran: the hooks merged into the user settings
-			// and the core was republished with the current contract.
+			// and CLAUDE.md was migrated.
 			for _, path := range []string{settings, paths[0]} {
 				if !slices.Contains(changed, path) {
 					t.Fatalf("routing step reported %v; want a write to %q before the later failure", changed, path)

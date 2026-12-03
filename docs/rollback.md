@@ -98,25 +98,30 @@ not as pending steps. They count toward completed progress, so a finished pipeli
 with a completed rollback reaches 100%. The original installation error remains
 visible; press **Enter** to continue to the result screen.
 
-## Claude Code orchestrator modules (pilot)
+## Claude Code orchestrator rules and skills
 
-The user-global Claude Code install can split the orchestrator into an always-loaded core in `~/.claude/CLAUDE.md` and on-demand modules in `~/.claude/lsh/orchestrator/`, tracked by the ownership ledger `.lsh-orchestrator-module-ownership.json` in that directory. This is the default for the global Claude Code install; `lsh sync` converts an existing monolith in place. The `--claude-orchestrator-modules` flag is redundant and is rejected with `--scope workspace` or a selection without Claude Code before anything is written.
+The user-global Claude Code install keeps no lsh guidance in `~/.claude/CLAUDE.md`. The orchestrator and the routing guidance (ODD protocol, task size, delegation triggers, remote operation authorization) are delivered as lsh-owned files:
+
+- Always-on rules, loaded at launch like `CLAUDE.md`: `~/.claude/rules/lsh-orchestrator.md`, `~/.claude/rules/lsh-odd.md` and `~/.claude/rules/lsh-safety.md`.
+- On-demand skills, invoked by Claude Code when their description matches: `~/.claude/skills/lsh-review-lifecycle`, `lsh-review-stop-codes`, `lsh-verification`, `lsh-writer-handoff`, `lsh-skill-discovery`, `lsh-maintenance-workflows`, `lsh-blocking-prompts`, `lsh-odd-reference` and `lsh-odd-feature-tracking`. Each rule keeps a one-line pointer to the skill that holds what moved out of it.
+
+The text is moved, not rewritten: every line of the rendered orchestrator and routing guidance lives in exactly one rule or skill. Earlier releases split the orchestrator into a core in `CLAUDE.md` plus modules in `~/.claude/lsh/orchestrator/`, tracked by the ownership ledger `.lsh-orchestrator-module-ownership.json`; `lsh sync` migrates that layout. Workspace scope and other agents keep the managed blocks in their own prompt file.
 
 | Operation | What happens |
 |-----------|--------------|
-| Install / sync, global scope | Install and sync create the modular layout and refresh the core, its modules and the ledger. A modified module the core references, or a malformed ledger, stops the run before any pilot file changes; earlier steps of the same run may already have written other files, which automatic rollback restores. Workspace scope and other agents keep the monolith. |
-| Uninstall, complete Claude Code removal | `CLAUDE.md` returns to the monolithic orchestrator first. Then only modules whose bytes match the ledger, and the ledger itself, are removed. Modified or unowned known files stay and are listed as manual actions. Unknown files stay without being enumerated. A component-only uninstall does not touch the pilot. |
-| Failed uninstall | Uninstall has no automatic rollback. If retirement fails after changing files, the CLI and TUI reports ask you to inspect `CLAUDE.md` and the module directory before rerunning, and Claude Code stays recorded as installed. |
+| Install / sync, global scope | Install and sync write the rules and skills first. Then the `orchestrator` and `agent-routing` blocks (with the nested `remote-authorization` block) are removed from `CLAUDE.md`, leaving any text you wrote around them. Finally the old module files whose bytes match the ledger, and the ledger itself, are removed; a modified module stays. A second sync changes nothing. `CLAUDE.md` is never created when it does not exist. |
+| Uninstall, complete Claude Code removal | The managed rules and skills are removed with the rest of the Claude Code assets. |
+| Failed install or sync | The run restores every path it planned from its snapshot, including `CLAUDE.md`, the rules, the skills, the old module files and the ledger. |
 
 ### Snapshots and manual restore
 
-Pre-upgrade Claude Code snapshots, and install, sync and complete-uninstall snapshots while the pilot is in use, record nine fixed paths: `CLAUDE.md`, all seven known module filenames (delegation, verification, tracking, memory, writer, prompts, skills) and the ledger, including the ones that do not exist yet. This is the snapshot scope, not a list of installed or owned files: the pilot installs only the modules it needs, and the ledger owns only what it installed. The delegation module is no longer installed; an owned copy from an earlier release is retired on the next install or sync, and a modified one stays.
+Pre-upgrade Claude Code snapshots, and install, sync and complete-uninstall snapshots, record these paths whether or not they exist yet: `CLAUDE.md`, the old module files and ledger, the three rule files and the nine skill files. This is the snapshot scope, not a list of installed or owned files.
 
-Restoring one of these snapshots with `lsh restore` or the **Backups** screen puts each of the nine paths back as it was:
+Restoring one of these snapshots with `lsh restore` or the **Backups** screen puts each path back as it was:
 
 - **A path recorded as absent is deleted, even if you created or modified that file later and lsh never owned it.**
-- Other files in the module directory are kept.
-- Snapshots taken before this layout existed do not record module or ledger paths. Of the nine paths, restoring them changes only `CLAUDE.md` (other files they recorded, such as settings, are restored as usual); module files and the ledger stay, and a remaining ledger keeps the pilot on the next global sync.
+- Other files in the rules, skills and module directories are kept.
+- Snapshots taken before this layout existed record `CLAUDE.md` and the old module paths only, so restoring one brings back the old core in `CLAUDE.md` but leaves the rules and skills; the next global sync migrates `CLAUDE.md` again.
 
 ## If verification fails
 

@@ -43,7 +43,7 @@ func globalModulePaths(homeDir string, agent model.AgentID) ([]string, error) {
 //
 // It runs the install transaction with nothing referenced, so the monolith is
 // published before any module is removed and a failure restores the core
-// before any module; the same limits apply (see commitOrchestratorCoreAt).
+// before any module; the same limits apply (see commitPreparedOrchestratorCoreAt).
 func RetireClaudeGlobalModules(homeDir string, contract ReviewContractSource) (Result, error) {
 	return retireGlobalModules(homeDir, model.AgentClaudeCode, contract)
 }

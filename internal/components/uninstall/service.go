@@ -367,6 +367,20 @@ func (s *Service) buildPlan(agentIDs []model.AgentID, componentIDs []model.Compo
 			return removeMarkdownSections(content, "codegraph-guidance")
 		}))
 		ruleTargets = append(ruleTargets, promptPath)
+		// The orchestrator and routing rules and the lsh skills that replaced
+		// their blocks in CLAUDE.md belong to the same complete removal.
+		for _, name := range agentguidance.ClaudeGlobalRuleNames() {
+			moreOps, moreTargets := claudeRuleOperations(s.homeDir, name)
+			ruleOps = append(ruleOps, moreOps...)
+			ruleTargets = append(ruleTargets, moreTargets...)
+		}
+		skillsDir := adapter.SkillsDir(s.homeDir)
+		for _, name := range agentguidance.ClaudeGlobalSkillNames() {
+			skillDir := filepath.Join(skillsDir, name)
+			ruleOps = append(ruleOps, removeTree(skillDir))
+			ruleTargets = append(ruleTargets, filepath.Join(skillDir, "SKILL.md"))
+		}
+		ruleOps = append(ruleOps, removeDirIfEmpty(skillsDir))
 		for _, target := range ruleTargets {
 			backupTargets[target] = struct{}{}
 		}

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
@@ -559,7 +560,7 @@ func TestInstallRemoteAuthorizationIndependentOfComponents(t *testing.T) {
 				selection.Components = []model.ComponentID{model.ComponentPersona}
 			}
 			runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
-			prompt := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode))
+			prompt := readTextFile(t, claude.RulePath(home, claude.RuleSafety))
 			if !strings.Contains(prompt, "<!-- lsh:remote-authorization -->") {
 				t.Fatal("install omitted remote authorization without SDD/default persona")
 			}
@@ -577,10 +578,7 @@ func TestInstallDeliversRoutingGuidanceWithoutSDDComponent(t *testing.T) {
 	})
 	runInstallInjectionSteps(t, rt)
 
-	prompt := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode))
-	if !strings.Contains(prompt, routingOpenMarker) || !strings.Contains(prompt, routingCloseMarker) {
-		t.Fatalf("install without the SDD component left the agent unrouted:\n%s", prompt)
-	}
+	prompt := claudeRulesGuidance(t, home)
 	if !strings.Contains(prompt, "Implementation Routing") {
 		t.Fatalf("routing section is present but carries no routing guidance:\n%s", prompt)
 	}
@@ -623,8 +621,8 @@ func TestInstallRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
 			runInstallInjectionSteps(t, newTestInstallRuntime(t, home, tc.selection))
-			prompt := readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode))
-			if !strings.Contains(prompt, routingOpenMarker) || !strings.Contains(prompt, routingCloseMarker) || !strings.Contains(prompt, "Implementation Routing") {
+			prompt := claudeRulesGuidance(t, home)
+			if !strings.Contains(prompt, "Implementation Routing") {
 				t.Fatalf("routing guidance missing from %s:\n%s", tc.name, prompt)
 			}
 			if strings.Contains(prompt, "<!-- lsh:sdd-orchestrator -->") {
@@ -640,12 +638,12 @@ func TestInstallRoutingGuidanceSecondRunIsByteIdentical(t *testing.T) {
 
 	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
 	first := map[string]string{
-		"claude prompt": readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode)),
+		"claude guidance": claudeGlobalGuidance(t, home),
 	}
 
 	runInstallInjectionSteps(t, newTestInstallRuntime(t, home, selection))
 	second := map[string]string{
-		"claude prompt": readTextFile(t, systemPromptFileFor(t, home, model.AgentClaudeCode)),
+		"claude guidance": claudeGlobalGuidance(t, home),
 	}
 
 	for label, before := range first {

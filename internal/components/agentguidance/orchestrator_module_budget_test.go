@@ -1,12 +1,8 @@
 package agentguidance_test
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
-	"slices"
-	"strings"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
@@ -14,147 +10,62 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// claudeModuleOverheadCeiling bounds, in bytes, what the user-global Claude
-// pilot adds when every installed module is read on top of its core: pointers,
-// module titles and intros. It is an engineering ratchet, not a token, cost or
-// latency claim; raise it only as a reviewed decision, never to make a
-// failing run pass.
-const claudeModuleOverheadCeiling = 4096
+// claudeDeliveryOverheadCeiling bounds, in bytes, what the rules and skills
+// delivery adds when every skill is loaded on top of the rules: frontmatter,
+// pointers and section headings. It is an engineering ratchet, not a token,
+// cost or latency claim; raise it only as a reviewed decision, never to make a
+// failing run pass. The ceiling covers the nine skill descriptions (about 3 KB
+// of frontmatter, which say when to invoke each skill) on top of the pointers.
+const claudeDeliveryOverheadCeiling = 6144
 
-// claudeModuleFiles pins, by file name, the exact bytes of every module the
-// user-global Claude pilot installs; none embeds the home path. A change to
-// the shared Markdown, the fragment specs or the module layout fails here, so
-// module drift is a reviewed edit of this table. Keep it hand-written: there
-// is no update flag.
-var claudeModuleFiles = map[string]struct {
-	bytes  int
-	sha256 string
-}{
-	"orchestrator-delegation.md":   {1648, "7b1fbb1970b88c8e49f6c2e1c4fe782103599573d5e0772ee7f1f10ab5da56ad"},
-	"orchestrator-verification.md": {4486, "1a248eb89c982935c2a1076b1edbb993c676f07efad6f1eb054b63cf6a9cf3cd"},
-	"orchestrator-maintenance.md":  {927, "9567c9eab0c4343db15572773493109d78d5a44d154371fd58052a80ac45874b"},
-	"orchestrator-writer.md":       {3372, "bbd945fcc90f4e766c38cec50011e77991a21ad9794500e274ba70a8f4f6993e"},
-	"orchestrator-skills.md":       {3371, "e9e7a0b559e034eda1dca04b3784718b23047f81f59a958dd04151da0aec1bf5"},
-}
-
-// TestOrchestratorModuleBudgetClaudeGlobal measures the real user-global
-// Claude pilot against the monolith a default install writes into the same
-// home, with the production review contract. The startup core must be smaller
-// than the monolith, each installed module no larger than it, and core plus
-// every installed module (the ledger is metadata, not prompt) may exceed it by
-// at most claudeModuleOverheadCeiling. The installed modules must match
-// claudeModuleFiles exactly. It reads the default baseline without
-// updating it, measures bytes only, and proves nothing about whether or when
-// Claude actually reads a module.
-func TestOrchestratorModuleBudgetClaudeGlobal(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skipf("%s pins Linux install bytes; %s is not measured", moduleBaselineFile, runtime.GOOS)
+// TestClaudeGlobalDeliveryBudget measures the user-global Claude delivery
+// against the monolith a default install writes into another home, with the
+// production review contract. What loads at launch (the rules) must be smaller
+// than the monolith, every skill must stay within its body budget, and the rules
+// plus every skill may exceed the monolith by at most
+// claudeDeliveryOverheadCeiling. It measures bytes only and proves nothing
+// about whether or when Claude invokes a skill.
+func TestClaudeGlobalDeliveryBudget(t *testing.T) {
+	monolithHome := t.TempDir()
+	monolith, err := agentguidance.InjectRoutingWithOptions(monolithHome, model.AgentClaudeCode, agentguidance.RoutingOptions{
+		ReviewContract: reviewassets.ReviewExecutionContractFor,
+	})
+	if err != nil || len(monolith.Files) != 1 {
+		t.Fatalf("default install = %+v, %v; want only CLAUDE.md", monolith, err)
 	}
+	monolithBytes := len(readFileString(t, monolith.Files[0]))
+
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-
-	raw, err := os.ReadFile(moduleBaselineFile)
-	if err != nil {
-		t.Fatal(err)
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(false)); err != nil {
+		t.Fatalf("global install error = %v", err)
 	}
-	var variants []moduleVariant
-	if err := json.Unmarshal(raw, &variants); err != nil {
-		t.Fatalf("decode %s: %v", moduleBaselineFile, err)
-	}
-	index := slices.IndexFunc(variants, func(v moduleVariant) bool { return v.ID == "claude-code" })
-	if index < 0 || len(variants[index].Installed) != 1 {
-		t.Fatalf("%s has no single-file claude-code variant", moduleBaselineFile)
-	}
-	want := variants[index]
-
-	contract, err := reviewassets.ReviewExecutionContractFor(model.AgentClaudeCode)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contract = strings.TrimSpace(contract)
-	if len(contract) != want.ContractBytes || sha256Hex(contract) != want.ContractSHA256 {
-		t.Fatalf("Claude review contract is %d bytes, baseline %d; the budget would not measure the baselined contract", len(contract), want.ContractBytes)
-	}
-
-	read := func(path string) string {
+	size := func(path string) int {
 		t.Helper()
-		content, err := os.ReadFile(path)
+		info, err := os.Stat(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return string(content)
+		return int(info.Size())
 	}
 
-	// The monolith first, exactly as the default install writes it; the
-	// baseline replaces the temporary home with "~" the same way.
-	monoResult, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{
-		ReviewContract: reviewassets.ReviewExecutionContractFor,
-	})
-	if err != nil {
-		t.Fatalf("default InjectRoutingWithOptions error = %v", err)
+	alwaysOn := 0
+	for _, name := range agentguidance.ClaudeGlobalRuleNames() {
+		alwaysOn += size(filepath.Join(home, ".claude", "rules", name))
 	}
-	if len(monoResult.Files) != 1 {
-		t.Fatalf("default install wrote %v, want only CLAUDE.md", monoResult.Files)
-	}
-	mono := read(monoResult.Files[0])
-	if normalized := strings.ReplaceAll(mono, home, "~"); len(normalized) != want.Installed[0].Bytes || sha256Hex(normalized) != want.Installed[0].SHA256 {
-		t.Fatalf("default Claude monolith is %d bytes, baseline %d; the baseline must stay unchanged", len(normalized), want.Installed[0].Bytes)
-	}
-
-	// Then the pilot into the same home, converting that monolith in place.
-	options := agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewExecutionContractFor, ClaudeGlobalModules: true}
-	planned, err := agentguidance.RoutingPathsWithOptions(home, model.AgentClaudeCode, options)
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options)
-	if err != nil {
-		t.Fatalf("pilot InjectRoutingWithOptions error = %v", err)
-	}
-	// Planned: the core, all eight known module names and the ledger. Written:
-	// the core, only the modules the split produces, and the ledger.
-	files := result.Files
-	if len(planned) != 10 || len(files) < 3 || files[0] != planned[0] || files[len(files)-1] != planned[9] {
-		t.Fatalf("pilot wrote %v, planned %v", files, planned)
-	}
-
-	core := read(files[0])
-	if got := strings.Count(core, contract); got != 1 {
-		t.Fatalf("pilot core carries the review contract %d times, want 1", got)
-	}
-	allLoaded := len(core)
-	installed := map[string]bool{}
-	for _, module := range files[1 : len(files)-1] {
-		if !slices.Contains(planned[1:len(planned)-1], module) {
-			t.Fatalf("pilot wrote unplanned module %s", module)
+	onDemand := 0
+	for _, name := range agentguidance.ClaudeGlobalSkillNames() {
+		bytes := size(filepath.Join(home, ".claude", "skills", name, "SKILL.md"))
+		if bytes > 20000+1536+200 {
+			t.Errorf("skill %s is %d bytes, over its body budget plus frontmatter", name, bytes)
 		}
-		content := read(module)
-		size, name := len(content), filepath.Base(module)
-		t.Logf("module %s: %d bytes, sha256 %s", strings.TrimPrefix(module, home), size, sha256Hex(content))
-		installed[name] = true
-		if want, ok := claudeModuleFiles[name]; !ok || size != want.bytes || sha256Hex(content) != want.sha256 {
-			t.Errorf("module %s drifted from claudeModuleFiles; update the table only as a reviewed change", name)
-		}
-		if size > len(mono) {
-			t.Errorf("module %s is %d bytes, larger than the %d-byte monolith", module, size, len(mono))
-		}
-		allLoaded += size
+		onDemand += bytes
 	}
-	if len(installed) != len(files)-2 || len(installed) != len(claudeModuleFiles) {
-		t.Errorf("pilot installed modules %v, want exactly the %d in claudeModuleFiles", files[1:len(files)-1], len(claudeModuleFiles))
+	overhead := alwaysOn + onDemand - monolithBytes
+	t.Logf("monolith %d, always-on rules %d, skills %d, overhead %d bytes", monolithBytes, alwaysOn, onDemand, overhead)
+	if alwaysOn >= monolithBytes {
+		t.Errorf("always-on rules are %d bytes, not smaller than the %d-byte monolith", alwaysOn, monolithBytes)
 	}
-	ledger, err := os.Stat(files[len(files)-1])
-	if err != nil {
-		t.Fatal(err)
-	}
-	overhead := allLoaded - len(mono)
-	t.Logf("contract %d, monolith %d, core %d, %d modules, all loaded %d, overhead %d bytes; ledger %d bytes not counted",
-		len(contract), len(mono), len(core), len(files)-2, allLoaded, overhead, ledger.Size())
-	if len(core) >= len(mono) {
-		t.Errorf("pilot core is %d bytes, not smaller than the %d-byte monolith", len(core), len(mono))
-	}
-	if overhead > claudeModuleOverheadCeiling {
-		t.Errorf("core plus modules exceed the monolith by %d bytes, ceiling %d", overhead, claudeModuleOverheadCeiling)
+	if overhead > claudeDeliveryOverheadCeiling {
+		t.Errorf("rules plus skills exceed the monolith by %d bytes, ceiling %d", overhead, claudeDeliveryOverheadCeiling)
 	}
 }

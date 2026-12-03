@@ -26,7 +26,7 @@ func installClaudeModulePilot(t *testing.T) (home, configDir, moduleDir string) 
 	moduleDir = filepath.Join(configDir, "lsh", "orchestrator")
 	writeModuleTestFile(t, filepath.Join(configDir, "CLAUDE.md"), coreTransactionUserCore, 0o600)
 	writeModuleTestFile(t, filepath.Join(configDir, "agents", "review-risk.md"), claudeNativeAgentSentinel, 0o600)
-	if _, err := InjectRoutingWithOptions(home, model.AgentClaudeCode, claudeModuleOptions); err != nil {
+	if _, err := injectLegacyClaudePilot(home, claudeModuleOptions); err != nil {
 		t.Fatalf("install pilot: %v", err)
 	}
 	return home, configDir, moduleDir

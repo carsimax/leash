@@ -35,7 +35,7 @@ flowchart LR
     G -- no --> I[Verify readiness]
 ```
 
-Managed content lives between `<!-- lsh:ID -->` markers, so your own text in `CLAUDE.md` and `settings.json` is never overwritten. `lsh sync` is idempotent: when everything is current, it changes nothing.
+For Claude Code, lsh guidance installs as `~/.claude/rules/lsh-*.md` (always loaded) plus `~/.claude/skills/lsh-*/` (loaded on demand); `CLAUDE.md` is left to you. Other managed content lives between `<!-- lsh:ID -->` markers, so your own text in `settings.json` and other prompt files is never overwritten. `lsh sync` is idempotent: when everything is current, it changes nothing.
 
 ## How Claude works with the installed guidance (ODD)
 

@@ -745,7 +745,7 @@ func TestTuiSyncPreservesClaudeAssignments(t *testing.T) {
 				if picker.Assignments["risk"].Model != model.ClaudeModelHaiku {
 					t.Fatalf("sync %d reopened risk = %v, want haiku", syncRun, picker.Assignments["risk"])
 				}
-				body, err := os.ReadFile(filepath.Join(home, ".claude", "CLAUDE.md"))
+				body, err := os.ReadFile(filepath.Join(home, ".claude", "skills", "lsh-writer-handoff", "SKILL.md"))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -800,7 +800,7 @@ func TestTuiSyncClaudeModelConfigWritesSelectedAssignments(t *testing.T) {
 			t.Fatalf("ClaudeModelAssignments[%s] = %q, want %q", key, got, want)
 		}
 	}
-	promptPath := filepath.Join(home, ".claude", "CLAUDE.md")
+	promptPath := filepath.Join(home, ".claude", "skills", "lsh-writer-handoff", "SKILL.md")
 	body, err := os.ReadFile(promptPath)
 	if err != nil {
 		t.Fatalf("ReadFile(%s): %v", promptPath, err)
