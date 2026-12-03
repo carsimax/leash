@@ -1,5 +1,6 @@
 ---
 name: lsh-explore
+omitClaudeMd: true
 description: Read-only local and web exploration for ODD work. Maps files, symbols and relationships and returns a compact handoff.
 color: cyan
 model: {{CLAUDE_MODEL}}

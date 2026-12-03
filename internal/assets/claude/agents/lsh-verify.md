@@ -1,5 +1,6 @@
 ---
 name: lsh-verify
+omitClaudeMd: true
 description: Read-only technical verification for ODD work. Runs authorized checks and spec-derived probes in a scratch copy and returns a verdict per spec item.
 color: green
 model: {{CLAUDE_MODEL}}
