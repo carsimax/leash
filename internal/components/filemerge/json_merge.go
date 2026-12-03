@@ -75,6 +75,13 @@ func MergeJSONObjectsForPath(path string, baseJSON []byte, overlayJSON []byte) (
 	return MergeJSONObjects(baseJSON, overlayJSON)
 }
 
+// CommentsNotPreservedWarning builds the warning for a settings file that was
+// rewritten through the strict JSON merge, which drops comments and re-sorts
+// keys because the comment-preserving merge refused it with cause.
+func CommentsNotPreservedWarning(path string, cause error) string {
+	return fmt.Sprintf("comments in %s could not be preserved (%v); the file was normalized to strict JSON", path, cause)
+}
+
 // MergeJSONCObjects merges JSON object overlays into settings
 // while preserving the surrounding JSONC document text. It rewrites only
 // top-level values touched by the overlay, keeping unrelated comments and

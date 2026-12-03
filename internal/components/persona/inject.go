@@ -15,6 +15,9 @@ import (
 type InjectionResult struct {
 	Changed bool
 	Files   []string
+	// Warnings lists non-fatal conditions the caller should surface once, such
+	// as a settings file whose comments could not be preserved.
+	Warnings []string
 }
 
 // outputStyleOverlayJSON is the settings.json overlay to enable the selected
@@ -53,6 +56,7 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 	}
 	files := make([]string, 0, 3)
 	changed := false
+	var warnings []string
 
 	content := personaContent(adapter.Agent(), residualChannel(adapter))
 
@@ -114,9 +118,13 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 
 		settingsPath := adapter.SettingsPath(homeDir)
 		if selectedStyle && settingsPath != "" {
-			settingsResult, err := mergeJSONFileToleratingMalformed(settingsPath, outputStyleOverlayJSON(style.Name))
+			var fallback error
+			settingsResult, err := mergeJSONFileToleratingMalformed(settingsPath, outputStyleOverlayJSON(style.Name), &fallback)
 			if err != nil {
 				return InjectionResult{}, err
+			}
+			if fallback != nil {
+				warnings = append(warnings, filemerge.CommentsNotPreservedWarning(settingsPath, fallback))
 			}
 			changed = changed || settingsResult.Changed
 			files = append(files, settingsPath)
@@ -124,7 +132,7 @@ func injectInternal(homeDir string, adapter agents.Adapter, persona model.Person
 
 	}
 
-	return InjectionResult{Changed: changed, Files: files}, nil
+	return InjectionResult{Changed: changed, Files: files, Warnings: warnings}, nil
 }
 
 // residualChannel reports whether the adapter already delivers tone/language/
@@ -144,7 +152,7 @@ func personaContent(agent model.AgentID, residualContentAvailable bool) string {
 
 // mergeJSONFile merges overlay into the settings at path, normalizing the
 // document to strict JSON.
-func mergeJSONFile(path string, overlay []byte) (filemerge.WriteResult, error) {
+func mergeJSONFile(path string, overlay []byte, fallback *error) (filemerge.WriteResult, error) {
 	baseJSON, err := osReadFile(path)
 	if err != nil {
 		return filemerge.WriteResult{}, err
@@ -153,6 +161,7 @@ func mergeJSONFile(path string, overlay []byte) (filemerge.WriteResult, error) {
 	// other members byte-for-byte; documents it refuses fall back to the strict merge.
 	merged, err := filemerge.MergeJSONCObjects(baseJSON, overlay)
 	if err != nil {
+		*fallback = err
 		merged, err = filemerge.MergeJSONObjectsForPath(path, baseJSON, overlay)
 	}
 	if err != nil {
@@ -161,8 +170,8 @@ func mergeJSONFile(path string, overlay []byte) (filemerge.WriteResult, error) {
 	return filemerge.WriteFileAtomic(path, merged, filemerge.ExistingFileMode(path, 0o644))
 }
 
-func mergeJSONFileToleratingMalformed(path string, overlay []byte) (filemerge.WriteResult, error) {
-	result, err := mergeJSONFile(path, overlay)
+func mergeJSONFileToleratingMalformed(path string, overlay []byte, fallback *error) (filemerge.WriteResult, error) {
+	result, err := mergeJSONFile(path, overlay, fallback)
 	if err == nil {
 		return result, nil
 	}
