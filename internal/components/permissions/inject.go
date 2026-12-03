@@ -44,11 +44,15 @@ func TargetPath(homeDir string, adapter agents.Adapter) string {
 	return adapter.SettingsPath(homeDir)
 }
 
-// claudeCodeOverlayJSON sets Claude Code to bypassPermissions mode (auto-accept all).
-// Valid modes: "acceptEdits", "bypassPermissions", "default", "dontAsk", "plan".
+// claudeCodeOverlayJSON sets Claude Code to auto mode, where a classifier model
+// reviews actions before they run. Auto mode only works in user or managed
+// settings (Claude Code ignores it in project settings); the permissions
+// component only ever writes the user settings file, never a project one.
+// Valid modes: "default" (alias "manual"), "acceptEdits", "plan", "auto",
+// "dontAsk", "bypassPermissions".
 var claudeCodeOverlayJSON = []byte(`{
   "permissions": {
-    "defaultMode": "bypassPermissions",
+    "defaultMode": "auto",
     "deny": [
       "Bash(rm -rf /)",
       "Bash(sudo rm -rf /)",
@@ -122,6 +126,10 @@ func InjectAtPath(settingsPath string, adapter agents.Adapter) (InjectionResult,
 	return result, nil
 }
 
+// legacyClaudeCodeDefaultMode is the defaultMode earlier releases installed; it
+// is the only existing value a sync may replace.
+const legacyClaudeCodeDefaultMode = "bypassPermissions"
+
 // staleClaudeCodeDenyRules maps the cwd-relative home rules earlier releases
 // wrote to their home-anchored replacements (#5280).
 var staleClaudeCodeDenyRules = map[string]string{
@@ -141,13 +149,20 @@ var staleClaudeCodeDenyRules = map[string]string{
 // including an explicit empty list, belong to the user; reinjection must neither
 // replace them nor append defaults that undo a deliberately narrowed policy. It
 // only anchors stale package rules in place, dropping any duplicate.
+//
+// defaultMode follows the same rule: leash replaces only a missing key or the
+// "bypassPermissions" value earlier releases installed; any other mode the user
+// chose by hand is kept.
 func mergeClaudeCodePermissionsForPath(path string, base, overlay []byte, fallback *error) ([]byte, error) {
 	existing, err := filemerge.UnmarshalJSONObject(base)
 	if err != nil {
 		return mergeSettingsPreservingComments(path, base, overlay, fallback)
 	}
 	permissions, _ := existing["permissions"].(map[string]any)
-	if _, exists := permissions["deny"]; !exists {
+	mode, hasMode := permissions["defaultMode"]
+	keepMode := hasMode && mode != legacyClaudeCodeDefaultMode
+	_, hasDeny := permissions["deny"]
+	if !hasDeny && !keepMode {
 		return mergeSettingsPreservingComments(path, base, overlay, fallback)
 	}
 	defaults, err := filemerge.UnmarshalJSONObject(overlay)
@@ -155,9 +170,14 @@ func mergeClaudeCodePermissionsForPath(path string, base, overlay []byte, fallba
 		return nil, err
 	}
 	if defaultPermissions, ok := defaults["permissions"].(map[string]any); ok {
-		delete(defaultPermissions, "deny")
-		if deny, ok := permissions["deny"].([]any); ok {
-			defaultPermissions["deny"] = anchorStaleClaudeCodeDenyRules(deny)
+		if keepMode {
+			delete(defaultPermissions, "defaultMode")
+		}
+		if hasDeny {
+			delete(defaultPermissions, "deny")
+			if deny, ok := permissions["deny"].([]any); ok {
+				defaultPermissions["deny"] = anchorStaleClaudeCodeDenyRules(deny)
+			}
 		}
 	}
 	overlay, err = json.Marshal(defaults)

@@ -14,7 +14,7 @@
 | Engram™ | `engram` | Persistent cross-session memory via MCP — auto-detection of project name, full-text search, git sync, project consolidation. See [engram repo](https://github.com/Gentleman-Programming/engram) |
 | Skills | `skills` | Curated coding skill library |
 | Persona | `persona` | Managed neutral persona injection |
-| Permissions | `permissions` | Security-first defaults and guardrails. Applied to Claude Code. Default sensitive-paths deny list: `~/.ssh/*`, `~/.ssh/**/*`, `**/*.pem`, `**/*.key`, `**/.env*`, `~/.credentials/*`, `~/.aws/credentials`, `~/.config/gh/hosts.yml`, `~/Library/Keychains/*`, `**/secrets/*`, `**/*.p12`, `**/*.pfx`. |
+| Permissions | `permissions` | Security-first defaults and guardrails. Applied to Claude Code. Default sensitive-paths deny list: `~/.ssh/*`, `~/.ssh/**/*`, `**/*.pem`, `**/*.key`, `**/.env*`, `~/.credentials/*`, `~/.aws/credentials`, `~/.config/gh/hosts.yml`, `~/Library/Keychains/*`, `**/secrets/*`, `**/*.p12`, `**/*.pfx`. Also sets `permissions.defaultMode` to `auto` in `~/.claude/settings.json` (a classifier model reviews actions before they run; Claude Code ignores `auto` in project settings, so only the user file is written). A sync replaces only a missing `defaultMode` or the `bypassPermissions` that earlier releases installed; a mode you set by hand is kept. |
 
 ODD (Organic Driven Development) is shared routing guidance, not a separate component to install. It is the only implementation workflow for direct and delegated work. See [ODD and recovery](usage.md#organic-driven-development-odd).
 
