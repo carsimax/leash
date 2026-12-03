@@ -32,7 +32,7 @@ func runGuardTest(t *testing.T, args []string, stdin string) (string, string, er
 const guardTestPayload = `{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo hi"},"cwd":"/repo","agent_id":"sub-1","permission_mode":"bypassPermissions"}`
 
 func TestGuardPreToolPrintsDecisionJSON(t *testing.T) {
-	for _, action := range []guard.Action{guard.Deny} {
+	for _, action := range []guard.Action{guard.Deny, guard.Ask} {
 		t.Run(string(action), func(t *testing.T) {
 			got := stubGuardEvaluate(t, guard.Decision{Action: action, Reason: "lsh safety policy blocked x. Ask the user for an explicit safer plan."})
 			stdout, stderr, err := runGuardTest(t, []string{"pre-tool"}, guardTestPayload)
@@ -62,6 +62,32 @@ func TestGuardPreToolPrintsDecisionJSON(t *testing.T) {
 				t.Fatalf("input not decoded: %+v", *got)
 			}
 		})
+	}
+}
+
+func TestGuardPreToolSensitiveReadAsksWithRealEvaluator(t *testing.T) {
+	stdout, stderr, err := runGuardTest(t, []string{"pre-tool"}, `{"tool_name":"Read","tool_input":{"file_path":"/repo/.env"},"cwd":"/repo"}`)
+	if err != nil || stderr != "" {
+		t.Fatalf("err=%v stderr=%q", err, stderr)
+	}
+	var out struct {
+		HookSpecificOutput map[string]string `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &out); err != nil {
+		t.Fatalf("stdout %q: %v", stdout, err)
+	}
+	want := map[string]string{
+		"hookEventName":            "PreToolUse",
+		"permissionDecision":       "ask",
+		"permissionDecisionReason": "lsh safety policy requires confirmation to access sensitive path: /repo/.env",
+	}
+	if len(out.HookSpecificOutput) != len(want) {
+		t.Fatalf("unexpected fields: %s", stdout)
+	}
+	for k, v := range want {
+		if out.HookSpecificOutput[k] != v {
+			t.Fatalf("%s = %q, want %q", k, out.HookSpecificOutput[k], v)
+		}
 	}
 }
 

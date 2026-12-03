@@ -11,6 +11,7 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 )
 
 // permissionAction resolves one OpenCode permission request the way OpenCode
@@ -118,7 +119,8 @@ func TestInjectClaudeCodePreservesExistingDeny(t *testing.T) {
 }
 
 // TestInjectClaudeCodeAnchorsStaleHomeDenyRules upgrades the cwd-relative home
-// rules earlier releases wrote, which only matched inside the project (#5280).
+// rules earlier releases wrote, which only matched inside the project (#5280),
+// then moves the anchored default rules from deny to ask.
 func TestInjectClaudeCodeAnchorsStaleHomeDenyRules(t *testing.T) {
 	home := t.TempDir()
 	settingsPath := filepath.Join(home, ".claude", "settings.json")
@@ -141,16 +143,22 @@ func TestInjectClaudeCodeAnchorsStaleHomeDenyRules(t *testing.T) {
 	var got struct {
 		Permissions struct {
 			Deny []string `json:"deny"`
+			Ask  []string `json:"ask"`
 		} `json:"permissions"`
 	}
 	if err := json.Unmarshal(content, &got); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"Read(.env)", "Read(~/.ssh/**)", "Edit(~/.ssh/**)", "Read(~/.credentials/**)", "Edit(~/.credentials/**)",
-		"Read(~/Library/Keychains/**)", "Edit(~/Library/Keychains/**)", "Read(~/.aws/credentials)", "Edit(~/.aws/credentials)",
-		"Read(~/.config/gh/hosts.yml)", "Edit(~/.config/gh/hosts.yml)", "Read(custom/**)"}
-	if !reflect.DeepEqual(got.Permissions.Deny, want) {
+	_, defaultAsk := defaultOverlayLists(t)
+	wantAsk := make([]string, len(defaultAsk))
+	for i, rule := range defaultAsk {
+		wantAsk[i] = rule.(string)
+	}
+	if want := []string{"Read(custom/**)"}; !reflect.DeepEqual(got.Permissions.Deny, want) {
 		t.Fatalf("deny = %q; want %q", got.Permissions.Deny, want)
+	}
+	if !reflect.DeepEqual(got.Permissions.Ask, wantAsk) {
+		t.Fatalf("ask = %q; want %q", got.Permissions.Ask, wantAsk)
 	}
 	second, err := Inject(home, claudeAdapter())
 	if err != nil || second.Changed {
@@ -187,7 +195,7 @@ func TestInjectClaudeCodeSeedsMissingDeny(t *testing.T) {
 	}
 }
 
-func TestInjectAddsEnvToDenyList(t *testing.T) {
+func TestInjectAddsEnvToAskList(t *testing.T) {
 	home := t.TempDir()
 
 	if _, err := Inject(home, claudeAdapter()); err != nil {
@@ -210,18 +218,18 @@ func TestInjectAddsEnvToDenyList(t *testing.T) {
 		t.Fatalf("permissions node missing or invalid: %#v", settings["permissions"])
 	}
 
-	denyList, ok := permissionsNode["deny"].([]any)
+	askList, ok := permissionsNode["ask"].([]any)
 	if !ok {
-		t.Fatalf("deny list missing or invalid: %#v", permissionsNode["deny"])
+		t.Fatalf("ask list missing or invalid: %#v", permissionsNode["ask"])
 	}
 
-	for _, entry := range denyList {
+	for _, entry := range askList {
 		if value, ok := entry.(string); ok && value == "Read(.env)" {
 			return
 		}
 	}
 
-	t.Fatalf("deny list missing explicit .env rule: %#v", denyList)
+	t.Fatalf("ask list missing explicit .env rule: %#v", askList)
 }
 
 func TestInjectClaudeCodeUsesAutoMode(t *testing.T) {
@@ -253,9 +261,9 @@ func TestInjectClaudeCodeUsesAutoMode(t *testing.T) {
 	}
 }
 
-// TestInjectClaudeCodeSensitivePathsDenied verifies that the default sensitive-path
-// deny list is present in the Claude Code permissions block.
-func TestInjectClaudeCodeSensitivePathsDenied(t *testing.T) {
+// TestInjectClaudeCodeSensitivePathsAsk verifies that the default sensitive-path
+// rules are in the ask list and that only the Bash rules stay in deny.
+func TestInjectClaudeCodeSensitivePathsAsk(t *testing.T) {
 	sensitivePatterns := []string{
 		"Read(~/.ssh/**)",
 		"Edit(~/.ssh/**)",
@@ -296,31 +304,33 @@ func TestInjectClaudeCodeSensitivePathsDenied(t *testing.T) {
 		t.Fatalf("permissions node missing or invalid: %#v", settings["permissions"])
 	}
 
-	denyList, ok := permissionsNode["deny"].([]any)
-	if !ok {
-		t.Fatalf("deny list missing or invalid: %#v", permissionsNode["deny"])
-	}
-
-	denySet := make(map[string]bool, len(denyList))
-	for _, entry := range denyList {
+	askList, _ := permissionsNode["ask"].([]any)
+	askSet := make(map[string]bool, len(askList))
+	for _, entry := range askList {
 		if v, ok := entry.(string); ok {
-			denySet[v] = true
+			askSet[v] = true
 		}
 	}
-
 	for _, pattern := range sensitivePatterns {
 		t.Run(pattern, func(t *testing.T) {
-			if !denySet[pattern] {
-				t.Errorf("deny list missing pattern %q; got: %v", pattern, denyList)
+			if !askSet[pattern] {
+				t.Errorf("ask list missing pattern %q; got: %v", pattern, askList)
 			}
 		})
 	}
+	if len(askList) != 20 {
+		t.Errorf("ask list has %d rules, want 20: %v", len(askList), askList)
+	}
+	wantDeny := []any{"Bash(rm -rf /)", "Bash(sudo rm -rf /)", "Bash(rm -rf ~)", "Bash(sudo rm -rf ~)"}
+	if !reflect.DeepEqual(permissionsNode["deny"], wantDeny) {
+		t.Errorf("deny = %#v; want only the Bash rules %#v", permissionsNode["deny"], wantDeny)
+	}
 }
 
-// TestInjectClaudeCodeDefaultDenyRulesApplied ensures that the default deny
+// TestInjectClaudeCodeDefaultRulesApplied ensures that the default deny
 // rules (including sensitive paths) are written into settings.json even when
 // a pre-existing permissions block is already present with other top-level keys.
-func TestInjectClaudeCodeDefaultDenyRulesApplied(t *testing.T) {
+func TestInjectClaudeCodeDefaultRulesApplied(t *testing.T) {
 	home := t.TempDir()
 	settingsPath := filepath.Join(home, ".claude", "settings.json")
 	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
@@ -356,23 +366,26 @@ func TestInjectClaudeCodeDefaultDenyRulesApplied(t *testing.T) {
 		t.Fatalf("permissions node missing")
 	}
 
-	denyList, ok := perms["deny"].([]any)
+	askList, ok := perms["ask"].([]any)
 	if !ok {
-		t.Fatalf("deny list missing")
+		t.Fatalf("ask list missing")
 	}
 
-	denySet := make(map[string]bool, len(denyList))
-	for _, entry := range denyList {
+	askSet := make(map[string]bool, len(askList))
+	for _, entry := range askList {
 		if v, ok := entry.(string); ok {
-			denySet[v] = true
+			askSet[v] = true
 		}
 	}
 
 	// Sensitive-path rules must be present after overlay application.
 	for _, rule := range []string{"Read(~/.ssh/**)", "Read(**/*.pem)", "Read(**/*.key)"} {
-		if !denySet[rule] {
-			t.Errorf("default deny rule %q was not present; got: %v", rule, denyList)
+		if !askSet[rule] {
+			t.Errorf("default ask rule %q was not present; got: %v", rule, askList)
 		}
+	}
+	if denyList, _ := perms["deny"].([]any); len(denyList) != 4 {
+		t.Errorf("deny = %v; want the four Bash rules", denyList)
 	}
 
 	// The previously installed bypassPermissions is upgraded to leash's default.
@@ -460,5 +473,146 @@ func TestInjectClaudeCodeDefaultModeOwnership(t *testing.T) {
 				t.Fatalf("defaultMode = %v, want %q:\n%s", perms["defaultMode"], tt.wantMode, content)
 			}
 		})
+	}
+}
+
+// legacyDenyList is the 24-rule deny list earlier releases installed.
+const legacyDenyList = `["Bash(rm -rf /)","Bash(sudo rm -rf /)","Bash(rm -rf ~)","Bash(sudo rm -rf ~)",` +
+	`"Read(.env)","Read(.env.*)","Edit(.env)","Edit(.env.*)","Read(~/.ssh/**)","Edit(~/.ssh/**)",` +
+	`"Read(~/.credentials/**)","Edit(~/.credentials/**)","Read(~/Library/Keychains/**)","Edit(~/Library/Keychains/**)",` +
+	`"Read(~/.aws/credentials)","Edit(~/.aws/credentials)","Read(~/.config/gh/hosts.yml)","Edit(~/.config/gh/hosts.yml)",` +
+	`"Read(**/*.pem)","Edit(**/*.pem)","Read(**/*.key)","Edit(**/*.key)","Read(**/secrets/*)","Edit(**/secrets/*)"]`
+
+func defaultOverlayLists(t *testing.T) (deny, ask []any) {
+	t.Helper()
+	var defaults struct {
+		Permissions struct {
+			Deny []any `json:"deny"`
+			Ask  []any `json:"ask"`
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal(claudeCodeOverlayJSON, &defaults); err != nil {
+		t.Fatal(err)
+	}
+	return defaults.Permissions.Deny, defaults.Permissions.Ask
+}
+
+// injectSeedTwice injects into a settings file holding seed, asserts the second
+// run is a byte-identical no-op, and returns the resulting permissions object.
+func injectSeedTwice(t *testing.T, seed string) (permissions map[string]any, content []byte) {
+	t.Helper()
+	home := t.TempDir()
+	path := filepath.Join(home, ".claude", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if seed != "" {
+		if err := os.WriteFile(path, []byte(seed), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Inject(home, claudeAdapter()); err != nil {
+		t.Fatal(err)
+	}
+	content, _ = os.ReadFile(path)
+	second, err := Inject(home, claudeAdapter())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := os.ReadFile(path); second.Changed || string(again) != string(content) {
+		t.Fatalf("second injection not a byte-identical no-op:\n%s\n---\n%s", content, again)
+	}
+	settings, err := filemerge.UnmarshalJSONObject(content)
+	if err != nil {
+		t.Fatalf("invalid settings: %v\n%s", err, content)
+	}
+	permissions, _ = settings["permissions"].(map[string]any)
+	return permissions, content
+}
+
+func TestInjectClaudeCodeFreshInstallSplitsDenyAndAsk(t *testing.T) {
+	perms, _ := injectSeedTwice(t, "")
+	wantDeny, wantAsk := defaultOverlayLists(t)
+	if len(wantDeny) != 4 || len(wantAsk) != 20 {
+		t.Fatalf("overlay has %d deny and %d ask rules, want 4 and 20", len(wantDeny), len(wantAsk))
+	}
+	if !reflect.DeepEqual(perms["deny"], wantDeny) || !reflect.DeepEqual(perms["ask"], wantAsk) {
+		t.Fatalf("permissions = %#v", perms)
+	}
+}
+
+func TestInjectClaudeCodeMigratesLegacyDenyToAsk(t *testing.T) {
+	seed := `{"permissions":{"defaultMode":"bypassPermissions","deny":` + legacyDenyList[:len(legacyDenyList)-1] + `,"Read(~/private/**)"]}}`
+	perms, _ := injectSeedTwice(t, seed)
+	wantDeny, wantAsk := defaultOverlayLists(t)
+	wantDeny = append(wantDeny, "Read(~/private/**)")
+	if !reflect.DeepEqual(perms["deny"], wantDeny) {
+		t.Errorf("deny = %#v; want %#v", perms["deny"], wantDeny)
+	}
+	if !reflect.DeepEqual(perms["ask"], wantAsk) {
+		t.Errorf("ask = %#v; want %#v", perms["ask"], wantAsk)
+	}
+	if perms["defaultMode"] != "auto" {
+		t.Errorf("defaultMode = %v, want auto", perms["defaultMode"])
+	}
+}
+
+func TestInjectClaudeCodeMigrationKeepsExistingAskAndAddsOnlyMoved(t *testing.T) {
+	seed := `{"permissions":{"deny":["Read(.env)","Edit(~/.ssh/**)","Read(custom/**)"],` +
+		`"ask":["Bash(git push *)","Edit(~/.ssh/**)"]}}`
+	perms, _ := injectSeedTwice(t, seed)
+	if want := []any{"Read(custom/**)"}; !reflect.DeepEqual(perms["deny"], want) {
+		t.Errorf("deny = %#v; want %#v", perms["deny"], want)
+	}
+	// The user's entries keep their place, an already-present rule is not
+	// duplicated, and defaults the user never had are not appended.
+	if want := []any{"Bash(git push *)", "Edit(~/.ssh/**)", "Read(.env)"}; !reflect.DeepEqual(perms["ask"], want) {
+		t.Errorf("ask = %#v; want %#v", perms["ask"], want)
+	}
+}
+
+func TestInjectClaudeCodeExistingEmptyListsAreUntouched(t *testing.T) {
+	perms, _ := injectSeedTwice(t, `{"permissions":{"deny":[],"ask":[]}}`)
+	if !reflect.DeepEqual(perms["deny"], []any{}) || !reflect.DeepEqual(perms["ask"], []any{}) {
+		t.Fatalf("user lists changed: %#v", perms)
+	}
+}
+
+func TestInjectClaudeCodeSeedsMissingAskNextToExistingDeny(t *testing.T) {
+	perms, _ := injectSeedTwice(t, `{"permissions":{"deny":["Bash(rm -rf /)","Read(.env)"]}}`)
+	_, wantAsk := defaultOverlayLists(t)
+	if want := []any{"Bash(rm -rf /)"}; !reflect.DeepEqual(perms["deny"], want) {
+		t.Errorf("deny = %#v; want %#v", perms["deny"], want)
+	}
+	if !reflect.DeepEqual(perms["ask"], wantAsk) {
+		t.Errorf("ask = %#v; want defaults %#v", perms["ask"], wantAsk)
+	}
+}
+
+func TestInjectClaudeCodeSeedsMissingDenyNextToExistingAsk(t *testing.T) {
+	perms, _ := injectSeedTwice(t, `{"permissions":{"ask":["Bash(git push *)"]}}`)
+	wantDeny, _ := defaultOverlayLists(t)
+	if !reflect.DeepEqual(perms["deny"], wantDeny) {
+		t.Errorf("deny = %#v; want %#v", perms["deny"], wantDeny)
+	}
+	if want := []any{"Bash(git push *)"}; !reflect.DeepEqual(perms["ask"], want) {
+		t.Errorf("ask = %#v; want the user's list untouched %#v", perms["ask"], want)
+	}
+}
+
+func TestInjectClaudeCodeMigrationPreservesJSONCComments(t *testing.T) {
+	seed := "// mine\n{\n  \"zeta\": 1, // keep\n  \"permissions\": {\"deny\": [\"Read(.env)\", \"Read(custom/**)\"]}\n}\n"
+	perms, content := injectSeedTwice(t, seed)
+	text := string(content)
+	for _, want := range []string{"// mine", "// keep", `"zeta": 1`} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("settings lost %q:\n%s", want, text)
+		}
+	}
+	if want := []any{"Read(custom/**)"}; !reflect.DeepEqual(perms["deny"], want) {
+		t.Errorf("deny = %#v; want %#v", perms["deny"], want)
+	}
+	if _, wantAsk := defaultOverlayLists(t); !reflect.DeepEqual(perms["ask"], wantAsk) {
+		t.Errorf("ask = %#v; want %#v", perms["ask"], wantAsk)
 	}
 }

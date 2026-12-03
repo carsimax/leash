@@ -86,7 +86,7 @@ Open your agent in the project and describe an outcome, for example: "Add CSV ex
 
 ## Hardening recommendations for users
 
-lsh pins versions and disables postinstall scripts on every npm install it generates. When you install the `permissions` component, a sensitive-paths deny list is applied to Claude Code blocking access to `~/.ssh/*`, `**/*.pem`, `**/*.key`, `**/.env*`, `~/.aws/credentials`, and other credential paths. See [Components](../docs/components.md) for the full list.
+lsh pins versions and disables postinstall scripts on every npm install it generates. When you install the `permissions` component, a sensitive-paths `ask` list is applied to Claude Code, and the `lsh guard` hook asks too, so a human must confirm any read or edit of `~/.ssh/*`, `**/*.pem`, `**/*.key`, `**/.env*`, `~/.aws/credentials`, and other credential paths. The `rm -rf` rules for `/` and `~` stay in `deny`. See [Components](../docs/components.md) for the full list.
 
 For broader protection across npm packages you install yourself, set these once on your machine:
 

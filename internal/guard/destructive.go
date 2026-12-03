@@ -753,6 +753,6 @@ func checkDestructive(in Input) Decision {
 		return Decision{Deny, dgReasonPrefix + "a catastrophic command (root or home removal, hard reset, force push or recursive permission change)." + dgReasonSuffix}
 	}
 	// Super-YOLO (leash's only mode): the primary session runs every other
-	// destructive command without confirmation.
+	// destructive command without confirmation; only the sensitive-path rule asks.
 	return Decision{}
 }

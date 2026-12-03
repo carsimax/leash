@@ -23,7 +23,10 @@ type Action string
 
 const (
 	Allow Action = "" // no opinion: Claude Code's own permission flow continues
-	Deny  Action = "deny"
+	// Ask hands the call to the human: Claude Code shows the reason and waits
+	// for a confirmation. Only the sensitive-path rule asks; every other rule denies.
+	Ask  Action = "ask"
+	Deny Action = "deny"
 )
 
 // Decision is one check's verdict. A zero Decision means no opinion.
@@ -32,7 +35,7 @@ type Decision struct {
 	Reason string
 }
 
-// check is one rule. Checks run in order; the first Deny wins.
+// check is one rule. Checks run in order; the first Deny wins over any Ask.
 type check func(Input) Decision
 
 // checks are defined in the rule files (destructive.go, sensitive.go,
@@ -47,15 +50,23 @@ var checks = []check{
 	checkVerifierAdmission,
 }
 
-// Evaluate runs the checks in order and returns the first Deny. leash runs in
-// gentle-shell's Super-YOLO mode, so no rule asks for confirmation.
+// Evaluate runs every check in order and returns the first Deny. When no check
+// denies, it returns the first Ask so a human confirms; an Ask never
+// short-circuits a later Deny. leash runs in gentle-shell's Super-YOLO mode, so
+// the sensitive-path rule is the only one that asks for confirmation.
 func Evaluate(in Input) Decision {
+	var ask Decision
 	for _, c := range checks {
-		if d := c(in); d.Action == Deny {
+		switch d := c(in); d.Action {
+		case Deny:
 			return d
+		case Ask:
+			if ask.Action != Ask {
+				ask = d
+			}
 		}
 	}
-	return Decision{}
+	return ask
 }
 
 // shellCommand returns the command of a Bash tool call, or "" for any other tool.
