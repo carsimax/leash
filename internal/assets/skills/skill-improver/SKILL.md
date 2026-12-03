@@ -39,6 +39,21 @@ Use this skill when asked to audit, refactor, normalize, or improve existing `SK
 4. Return an audit report grouped by skill with severity and exact proposed changes.
 5. In apply mode, edit only safe issues, preserve content, create supporting files when needed, then rerun `lsh skill-registry list`.
 
+## Form and Wording Test
+
+Match the form to the failure before writing rule text:
+
+| Failure | Form |
+| --- | --- |
+| Output has the wrong shape, and the model has its own reason to produce the unwanted part | Positive recipe: list what the output contains, in order |
+| Rare mistake with no competing incentive | Short prohibition |
+| Required element is omitted | Required slot in the template the model fills |
+| Behavior depends on a condition | Conditional on an observable predicate |
+
+- Do not add "unless…" exception clauses to a recipe; they reintroduce variance.
+- Test the wording: reproduce the failure with no guidance (control) first, then run each candidate wording 5+ times with fresh subagents, and compare outcomes and variance. Keep the wording that binds; on a tie keep the shorter one.
+- A new or renamed installed skill adds its cases to the skill routing test cases.
+
 ## Output Contract
 
 Return:

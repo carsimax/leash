@@ -1,0 +1,17 @@
+{
+  "skill": "skill-improver",
+  "positive": [
+    "Audit our existing skills and upgrade the ones with weak wording",
+    "Improve the quality of this skill and refactor it to be LLM-first"
+  ],
+  "negative": [
+    {
+      "prompt": "Create a brand new skill from scratch with valid frontmatter",
+      "owner": "skill-creator"
+    },
+    {
+      "prompt": "Rebuild the registry index of skills by trigger",
+      "owner": "skill-registry"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "skill": "skill-registry",
+  "positive": [
+    "I changed some skills, update the skill registry",
+    "Index all available skills by trigger and path after the skill changes"
+  ],
+  "negative": [
+    {
+      "prompt": "Write a new skill for agent instructions",
+      "owner": "skill-creator"
+    },
+    {
+      "prompt": "Find the right skill for this request before delegating",
+      "owner": "lsh-skill-discovery"
+    }
+  ]
+}

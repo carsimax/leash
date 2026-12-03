@@ -1,0 +1,17 @@
+{
+  "skill": "lsh-review-defect-workflow",
+  "positive": [
+    "I am fixing a review defect in the receipts and lineage code, how should I proceed?",
+    "Fix a bug in review authority and the delivery gate correction and recovery path"
+  ],
+  "negative": [
+    {
+      "prompt": "Run the native review on my change and ask for consent",
+      "owner": "lsh-review-lifecycle"
+    },
+    {
+      "prompt": "A native review returned stop with a reason code, what now?",
+      "owner": "lsh-review-stop-codes"
+    }
+  ]
+}

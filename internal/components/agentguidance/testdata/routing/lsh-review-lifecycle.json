@@ -1,0 +1,17 @@
+{
+  "skill": "lsh-review-lifecycle",
+  "positive": [
+    "lsh review assess says review_due, how do I run the native review of my change?",
+    "Ask for review consent and choose the lenses, then capture and apply the correction"
+  ],
+  "negative": [
+    {
+      "prompt": "The review transition returned stop with a reason code",
+      "owner": "lsh-review-stop-codes"
+    },
+    {
+      "prompt": "Fix a defect in the review receipts and lineage code",
+      "owner": "lsh-review-defect-workflow"
+    }
+  ]
+}

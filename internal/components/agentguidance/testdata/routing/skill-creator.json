@@ -1,0 +1,17 @@
+{
+  "skill": "skill-creator",
+  "positive": [
+    "Create a new skill for our agent with valid frontmatter",
+    "I want to write agent instructions as an LLM-first skill, where do I start?"
+  ],
+  "negative": [
+    {
+      "prompt": "Audit and improve the quality of our existing skills",
+      "owner": "skill-improver"
+    },
+    {
+      "prompt": "Update the skill registry after I added a skill",
+      "owner": "skill-registry"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "skill": "lsh-judgment",
+  "positive": [
+    "Run a judgment day on this module with two blind reviewers",
+    "I want an adversarial dual review of this design before we ship"
+  ],
+  "negative": [
+    {
+      "prompt": "Find the root cause of this regression",
+      "owner": "lsh-debugging"
+    },
+    {
+      "prompt": "Review my change with the native review lifecycle and lens selection",
+      "owner": "lsh-review-lifecycle"
+    }
+  ]
+}

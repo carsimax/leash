@@ -1,0 +1,17 @@
+{
+  "skill": "cognitive-doc-design",
+  "positive": [
+    "Help me write an onboarding guide for new engineers so it is easy to read",
+    "Draft an RFC for the new architecture that reviewers can follow without getting overloaded"
+  ],
+  "negative": [
+    {
+      "prompt": "Create a new skill with valid frontmatter for our agent",
+      "owner": "skill-creator"
+    },
+    {
+      "prompt": "Redesign the sidebar of the terminal interface",
+      "owner": "tui-design"
+    }
+  ]
+}

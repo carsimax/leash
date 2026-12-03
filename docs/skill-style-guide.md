@@ -51,6 +51,19 @@ Every `SKILL.md` MUST use this order unless a section is truly irrelevant:
 - Use external URLs as primary references.
 - Hide critical rules below examples.
 
+## Form and Wording Test
+
+Pick the form that fits the failure. A prohibition can perform worse than no guidance when the model has its own reason to produce the unwanted part.
+
+| Failure kind | Form that fits | Example |
+| --- | --- | --- |
+| Wrong output shape; the model has its own incentive | Positive recipe of what the output contains | "The dispatch contains: goal, files, acceptance checks" |
+| Rare mistake, no competing incentive | Short prohibition | "Do not ask the reviewer to re-run tests" |
+| Required element omitted | Required slot in the template | `Verification:` field in the report template |
+| Behavior depends on a condition | Conditional on an observable predicate | "If the brief exists, reference it" |
+
+Avoid "unless…" clauses on a recipe; each reintroduces variance. Test method: reproduce the failure with no guidance (control), run each candidate wording 5+ times with fresh subagents, compare outcomes and variance, and keep the wording that binds (shorter on a tie). A new or renamed installed skill adds its cases to the skill routing test cases.
+
 ## Supporting Files
 
 - Use `assets/` for templates, schemas, fixtures, or generated examples.

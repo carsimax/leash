@@ -1,0 +1,17 @@
+{
+  "skill": "lsh-debugging",
+  "positive": [
+    "This test started failing after my last change and I do not know why, find the root cause",
+    "There is a flaky bug that shows up only in CI, debug it without guessing a fix"
+  ],
+  "negative": [
+    {
+      "prompt": "Add test coverage for this Go package with table-driven cases",
+      "owner": "go-testing"
+    },
+    {
+      "prompt": "Run an adversarial dual review of this change",
+      "owner": "lsh-judgment"
+    }
+  ]
+}

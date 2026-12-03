@@ -1,0 +1,17 @@
+{
+  "skill": "lsh-verification",
+  "positive": [
+    "How should I check a delegated change before the candidate freeze?",
+    "The verifier setup failed and proof cannot be obtained, what do I do?"
+  ],
+  "negative": [
+    {
+      "prompt": "Hand this unit to a bounded writer with allowed edit surfaces",
+      "owner": "lsh-writer-handoff"
+    },
+    {
+      "prompt": "Add table-driven Go tests for my parser",
+      "owner": "go-testing"
+    }
+  ]
+}
