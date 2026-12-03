@@ -68,10 +68,12 @@ var fullDelegationRoutingTextEdits = []textEdit{
 	{"Small work stays inline and creates no durable task artifacts.", "Task Size decides tracking and risk, never who writes; small work creates no durable task artifacts."},
 	{"Route each task through the smallest useful topology below, honoring its delegation triggers when their conditions truly hold, with the default", "Route every task to a bounded `lsh-work` writer, with the default"},
 	{"A large task gets tracking; it gets a writer only by the Writer trigger, otherwise the parent works inline.", "A large task gets tracking; neither size nor tracking decides who writes."},
-	{"route work for the requested outcome with the smallest useful topology. Every authorized change takes exactly one implementation route: direct inline or delegated direct.", "every authorized change of repository content takes one route: a bounded `lsh-work` writer, whatever its size."},
+	{"route work for the requested outcome with the smallest useful topology. Every authorized change takes exactly one implementation route: direct inline or delegated direct.", "the Delegation Triggers below decide who acts."},
 	{"- File count, changed lines, size, or perceived risk alone never forces a heavier route.", "- File count, changed lines, size, or perceived risk never decide who writes."},
+	{closeOpening + unavailableVerifierRule + " Hedged wording is not a stop: a user saying they may stop you or resume later asks for notes and separate commits. " + continueAuthorizedWorkRule + " ", closeOpening + unavailableVerifierRule + " Hedged wording is not a stop: a user saying they may stop you or resume later asks for notes and separate commits. Continuing and stopping follow the orchestrator rule's Authorized work continuity. "},
 	{" Never explore to read files you will read anyway before writing inline.", " Reading that prepares a write belongs in the writer's prompt."},
 	{"exceeds the inline batch budget", "exceeds one bounded read batch"},
+	{"delegate one read-only explorer before deciding or writing anything.", "delegate one read-only explorer before deciding or writing anything, then re-evaluate task size."},
 	{"Otherwise whoever made the change runs its focused test and suite inline, small tasks included.", "Otherwise the writer runs the focused test and suite and you re-run one reported command as the spot check."},
 	{"a shared file has one owner or the parent edits it at the end;", "a shared file has one owner writer;"},
 	{"Whoever writes, inline or delegated, reuses the existing function", "The writer reuses the existing function"},
@@ -84,12 +86,11 @@ var fullDelegationRoutingTextEdits = []textEdit{
 var fullDelegationRoutingLineEdits = []lineEdit{
 	{regexp.MustCompile(`(?m)^Small path: work inline\..*\n`), "Small work gets no feature document, mirror, or commits unless the user asks; a todo list is optional; a bounded writer still makes the change and runs its focused test and suite.\n"},
 	{regexp.MustCompile(`(?m)^- \*\*Direct inline:\*\* .*\((\d+) maximum\), at most (\d+) calls and approximately (\d+)k tokens of evidence\..*\n`),
-		"- **Coordinator work:** you authorize, explore for routing, decide, ask, track, commit, verify and report; decide or verify with one parallel batch ($1 maximum), at most $2 calls and approximately ${3}k tokens of evidence, using bounded search/line ranges, not whole large files. Every authorized change of repository content goes to a bounded `lsh-work` writer, whatever its size.\n"},
-	{regexp.MustCompile(`(?m)^- \*\*Delegated direct:\*\* .*more than (approximately \d+ sequential lookups) takes.*\n`),
-		"- **Writer and explorer:** understanding that needs more evidence or more than $1 takes one read-only explorer, then task size is re-evaluated; each unit of behavior goes to one bounded writer.\n"},
+		"- **Evidence budget:** decide or verify with one parallel batch ($1 maximum), at most $2 calls and approximately ${3}k tokens of evidence, using bounded search/line ranges, not whole large files.\n"},
+	{regexp.MustCompile(`(?m)^- \*\*Delegated direct:\*\* .*\n`), ""},
 	{regexp.MustCompile(`(?m)^- These are implementation routes.*\n`), ""},
 	{regexp.MustCompile(`(?m)^Each trigger holds only when.*\n`), "Each trigger holds only when its condition truly holds, and only then is it mandatory, not advisory. When one fires, stop and delegate through the runtime's subagent mechanism before continuing. Delegation keeps the parent context thin enough to orchestrate; it does not slow the work down.\n\n"},
-	{regexp.MustCompile(`(?m)^- \*\*Writer trigger:\*\*.*\n`), "- **Writer trigger:** every authorized mutation of repository content goes to a bounded `lsh-work` writer, whatever its size: one writer per unit of behavior, its code, tests, and docs together, never split across writers and never launched while a unit it depends on still runs. Independent units with disjoint edit surfaces launch together in one turn. If no writer can run, report that blocker; never edit a file yourself.\n"},
+	{regexp.MustCompile(`(?m)^- \*\*Writer trigger:\*\*.*\n`), "- **Writer trigger:** every authorized mutation of repository content goes to a bounded `lsh-work` writer, whatever its size: one writer per unit of behavior, its code, tests, and docs together, never split across writers and never launched while a unit it depends on still runs. Independent units with disjoint edit surfaces launch together in one turn.\n"},
 	{regexp.MustCompile(`(?m)^- \*\*Preparation trigger:\*\*.*\n`), "- **Preparation trigger:** reading that prepares a write, and broad research or context compression, belongs in the writer's prompt or a read-only explorer, not in the parent context.\n"},
 	{regexp.MustCompile(`(?m)^- \*\*Route declaration:\*\*.*\n`), "- **Route declaration:** for large work, record the writer and the trigger evidence per task in the feature document, so skipped delegation is observable instead of silent.\n"},
 }
@@ -106,11 +107,13 @@ func projectFullDelegationRouting(organic string) (string, error) {
 
 var fullDelegationOrchestratorTextEdits = []textEdit{
 	{"- Small request: do it directly.", "- Small request: one bounded writer does it; you keep the thread thin."},
-	{"Delegation follows named reasons, never size or complexity alone.", "Task Size decides tracking and risk, never who writes."},
+	{"\n\nDelegation follows named reasons, never size or complexity alone.", ""},
 	{"were written inline, run one independent verifier", "were written by writers, run one independent verifier"},
-	{", and the parent never explores files it will read anyway before writing inline.", ", and the parent never reads a file only to write it itself."},
-	{"- Delegate a writer only for a named reason; parallel writers follow the **Parallel writers** rule under `## Implementation Routing`.", "- Every writer is a bounded `lsh-work` launch; parallel writers follow the **Parallel writers** rule under `## Implementation Routing`."},
-	{"- Avoid delegation for truly local one-file fixes, quick state checks, and already-understood mechanical edits.", "- Quick state checks (`git`, `gh`) and the spot check stay with you; every file edit, however small, goes to a writer."},
+	{"\n- Exploration stays a separate delegation only when the parent needs the map to decide or route; reading that prepares a write belongs to whoever makes that write, and the parent never explores files it will read anyway before writing inline.", ""},
+	{"- Use exploration sub-agents to compress broad repo reading into a short handoff.\n", ""},
+	{"- Delegate a writer only for a named reason; parallel writers follow the **Parallel writers** rule under `## Implementation Routing`.\n", ""},
+	{"- Avoid delegation for truly local one-file fixes, quick state checks, and already-understood mechanical edits.\n", ""},
+	{"- Parallel writers follow the **Parallel writers** rule under `## Implementation Routing`: another repository's work goes in a fresh worktree based on its main; parallel units in the same local repository share the tree only with declared disjoint edit surfaces, the parent owning git; units that need the same file use isolated worktrees.\n", ""},
 	{"fix inline only if small and clear; else launch a bounded writer with", "launch a bounded writer with"},
 	{"parent implements authorized fixes + tests inline (a writer only for a named reason)", "a bounded writer implements authorized fixes + tests"},
 	{"parent or writer resolves inside the active scope", "a bounded writer resolves inside the active scope"},
@@ -120,12 +123,12 @@ var fullDelegationOrchestratorTextEdits = []textEdit{
 var fullDelegationCoreRole = regexp.MustCompile(`(?m)^You orchestrate and work inline by default.*\n`)
 
 const fullDelegationLadder = "### Work Routing Ladder\n\n" +
-	"In full delegation there is one route: a bounded `lsh-work` writer per unit of behavior. Exploration goes to a read-only `lsh-explore` only when you need the map to decide or route, and a named high-risk item adds an independent `lsh-verify`. The ODD protocol and its test-first policy live under `## Implementation Routing`.\n\n" +
+	"The ODD protocol and its test-first policy live under `## Implementation Routing`.\n\n" +
 	"Default pattern for authorized implementation:\n\n```text\nparent clarifies and checks git → read-only explorer maps what the parent needs → bounded writer implements + tests → parent spot-checks and reports\n```\n\n" +
 	"With independent units, their writers launch together, followed by one seam check.\n\n"
 
 const fullDelegationRules = "### Delegation Rules\n\n" +
-	"These rules select who acts, not the implementation method. In full delegation every authorized change goes to a bounded writer; the Task Size section in the routing block decides tracking and risk, never who writes.\n\n" +
+	"These rules select who acts, not the implementation method. In full delegation every authorized change goes to a bounded writer.\n\n" +
 	"Core principle: **you coordinate and keep the context thin; writers change the repository.**\n\n" +
 	"| Action | You | Delegated worker |\n|--------|-----|------------------|\n" +
 	"| Decide/verify within one bounded read batch | ✅ | — |\n" +
@@ -137,15 +140,7 @@ const fullDelegationRules = "### Delegation Rules\n\n" +
 	"Use Claude Code's native Agent/Task mechanism. The orchestrator launches explorers, writers and verifiers with Agent `subagent_type` `lsh-explore`, `lsh-work` and `lsh-verify`, and Judgment Day fixes with `lsh-fix`; these are installed named agents. Launch these agents without `model` or `effort` parameters: a per-invocation value overrides the agent's frontmatter, and the frontmatter pins them (see the Claude ODD worker assignments table).\n\n" +
 	"Pass the authorized edit surfaces, acceptance criteria, the applicable test-first policy and runner from `## Implementation Routing`, applicable verification commands, and relevant prior context explicitly to bounded implementation workers. Workers preserve unrelated working-tree changes and return observed outcomes and checks.\n\n" +
 	"{{CARD}}\n\n" +
-	"#### Delegation Triggers\n\n" +
-	"These are parent-orchestrator routing boundaries. Do not pass these rules to child agents as permission to orchestrate.\n\n" +
-	"1. **Evidence budget rule**: decide or verify with one parallel batch, at most 3 calls and approximately 10k tokens. Use bounded search/line ranges, not whole large files.\n" +
-	"2. **Mapping rule**: understanding that needs more evidence or more than approximately 3 sequential lookups requires one read-only explorer; with its handoff, re-evaluate task size. Return at most approximately 2k tokens with path:line evidence and one parent spot check. Do not reread the entire mapped evidence.\n" +
-	"   - Keep parent bash output bounded to counts, --stat, tail, or summaries. On a large task, delegate long suites and builds; return concise observed results, including failures.\n" +
-	"   - The context backstop is mechanical: a hook measures the parent transcript usage and emits a \"Context backstop\" notice when it crosses approximately 150k parent-context tokens; when you see that notice, delegate the next bounded multi-step unit (its reads, edits, and checks) to `lsh-work` with a short handoff, while single small edits and state checks stay inline.\n" +
-	"3. **Write rule**: every authorized mutation of repository content goes to a bounded `lsh-work` writer, whatever its size: one writer per unit of behavior, its code, tests, and docs together, never split across writers and never launched while a unit it depends on still runs. Independent units with disjoint edit surfaces launch together in one turn. Reading that prepares a write belongs in the writer's prompt. If no writer can run, report that blocker; never edit a file yourself.\n" +
-	"4. **Per-action rule**: tests, builds, installs, and native review actors may use fresh workers.\n" +
-	"5. **Verification rule**: the writer runs the authorized checks and reports `<command>: <observed result>`; you re-run one reported command as the spot check. Only a change that names a Task Size high-risk item gets an independent verifier; a native tier, an unclear or failed assessment, and the writer's model or effort never add one by themselves.\n\n"
+	"The delegation triggers (evidence budget, mapping, write, verification), Task Size, the output budget and the context backstop are owned by `## Implementation Routing`. They are parent-orchestrator routing boundaries: never pass them to child agents as permission to orchestrate. Tests, builds, installs, and native review actors may use fresh workers (per-action rule).\n\n"
 
 // fragmentBlock wraps body in module fragment markers when annotating, so the
 // card can move into an on-demand module; the public render carries it inline.

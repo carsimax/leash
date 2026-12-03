@@ -113,6 +113,15 @@ var movedDetailRewrites = []struct{ old, new string }{
 		"Use the ODD delivery strategy and work-unit boundaries from skill `lsh-odd-feature-tracking`."},
 }
 
+// foldedHeadingLines are the headings the split drops on purpose: their
+// pointer folds into the one pointer that names the same skill.
+var foldedHeadingLines = map[string]bool{
+	"### Allowed edit surfaces (MANDATORY)":     true,
+	"### Verifier recovery and proportionality": true,
+	"### Parallel review protocol":              true,
+	"### Skill Registry Protocol":               true,
+}
+
 func applyMovedDetailRewrites(line string) string {
 	for _, rewrite := range movedDetailRewrites {
 		line = strings.ReplaceAll(line, rewrite.old, rewrite.new)
@@ -146,7 +155,7 @@ func TestClaudeGlobalDeliveryKeepsEveryRenderedLine(t *testing.T) {
 		for _, source := range []string{orchestrator, routing, agentguidance.InjectRemoteAuthorization("")} {
 			for _, line := range strings.Split(source, "\n") {
 				line = applyMovedDetailRewrites(line)
-				if strings.TrimSpace(line) != "" && !strings.Contains(all, line+"\n") {
+				if strings.TrimSpace(line) != "" && !foldedHeadingLines[line] && !strings.Contains(all, line+"\n") {
 					t.Errorf("full=%v rendered line was lost by the split: %.100q", full, line)
 				}
 			}
@@ -201,7 +210,7 @@ func TestClaudeGlobalDeliveryMechanicalMoveFromOldMonolith(t *testing.T) {
 		}
 		for _, line := range monolithLines {
 			line = applyMovedDetailRewrites(line)
-			if isMoveExemptLine(line) || line == "# My rules" || line == "keep this user text" {
+			if isMoveExemptLine(line) || foldedHeadingLines[line] || line == "# My rules" || line == "keep this user text" {
 				continue
 			}
 			if !strings.Contains(all.String(), line+"\n") {
@@ -400,5 +409,57 @@ func TestClaudeGlobalDeliveryRetirementLeavesNoEmptyModuleDirs(t *testing.T) {
 	// No ledger: nothing is retired, so nothing is removed either.
 	if _, err := os.Stat(filepath.Join(claudeDir, "lsh", "orchestrator")); err != nil {
 		t.Fatalf("directory without a ledger must stay: %v", err)
+	}
+}
+
+// S2 (rules-rewrite): one owner per topic across the two always-on rules, and
+// one pointer per skill. Every obligation below stays stated, exactly once.
+func TestClaudeGlobalDeliveryDeduplicatesOrchestratorAndODD(t *testing.T) {
+	home := t.TempDir()
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(true)); err != nil {
+		t.Fatal(err)
+	}
+	rules := filepath.Join(home, ".claude", "rules")
+	orchestrator := readFileString(t, filepath.Join(rules, "lsh-orchestrator.md"))
+	odd := readFileString(t, filepath.Join(rules, "lsh-odd.md"))
+	both := orchestrator + "\n" + odd
+
+	once := []struct{ name, text, owner string }{
+		{"continuity sentence", "Run authorized in-scope steps. Work through failures with a permitted route.", "lsh-orchestrator.md"},
+		{"never edit a file yourself", "never edit a file yourself", "lsh-orchestrator.md"},
+		{"output budget", "keep parent bash output bounded to counts, --stat, tail, or summaries", "lsh-odd.md"},
+		{"mapping handoff budget", "Do not reread the entire mapped evidence", "lsh-odd.md"},
+		{"context backstop", "Context backstop", "lsh-odd.md"},
+		{"delegated verification gate", "#### Delegated Verification Gate (MANDATORY)", "lsh-orchestrator.md"},
+		{"delegation rules table", "| Action | You | Delegated worker |", "lsh-orchestrator.md"},
+		{"parallel writers", "**Parallel writers:**", "lsh-odd.md"},
+	}
+	for _, c := range once {
+		if got := strings.Count(both, c.text); got != 1 {
+			t.Errorf("%s: %q appears %d times across the two rules, want exactly 1", c.name, c.text, got)
+			continue
+		}
+		owner := odd
+		if c.owner == "lsh-orchestrator.md" {
+			owner = orchestrator
+		}
+		if !strings.Contains(owner, c.text) {
+			t.Errorf("%s: %q must live in %s", c.name, c.text, c.owner)
+		}
+	}
+	if strings.Contains(orchestrator, "at most 3 calls") || !strings.Contains(odd, "**Evidence budget:** decide or verify with one parallel batch") {
+		t.Error("the evidence budget must be stated in lsh-odd.md only")
+	}
+	if strings.Contains(orchestrator, "#### Delegation Triggers") || !strings.Contains(odd, "### Delegation Triggers") {
+		t.Error("Delegation Triggers must be owned by lsh-odd.md only")
+	}
+	if !strings.Contains(odd, "follow the orchestrator rule's Authorized work continuity") {
+		t.Error("ODD Close must point at the orchestrator's Authorized work continuity")
+	}
+
+	for _, skill := range []string{"lsh-verification", "lsh-writer-handoff", "lsh-skill-discovery"} {
+		if got := strings.Count(orchestrator, "invoke skill `"+skill+"`"); got != 1 {
+			t.Errorf("orchestrator points at skill %s %d times, want 1", skill, got)
+		}
 	}
 }
