@@ -418,5 +418,6 @@ func requiredBundledSkillIDs() []model.SkillID {
 		model.SkillImprover,
 		model.SkillRDDDefectWorkflow,
 		model.SkillLshBench,
+		model.SkillDebugging,
 	}
 }

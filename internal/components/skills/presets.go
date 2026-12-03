@@ -17,6 +17,7 @@ var contributorSkills = []model.SkillID{
 // general skills. Contributor skills keep their historical positions.
 var selectableFoundationSkills = []model.SkillID{
 	model.SkillGoTesting,
+	model.SkillDebugging,
 	model.SkillLshBench,
 	model.SkillCreator,
 	model.SkillImprover,

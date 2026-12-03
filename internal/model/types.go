@@ -73,6 +73,7 @@ const (
 	SkillRDDDefectWorkflow SkillID = "lsh-review-defect-workflow"
 	SkillLshBench          SkillID = "lsh-bench"
 	SkillTUIDesign         SkillID = "tui-design"
+	SkillDebugging         SkillID = "lsh-debugging"
 )
 
 // PersonaID names the managed persona. Neutral is the only one installed;

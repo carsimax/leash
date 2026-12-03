@@ -121,7 +121,7 @@ With a writer reason, one bounded worker per unit writes instead, followed by on
 Bugfix with unfamiliar flow:
 
 ```text
-parent git/status + clarify → exploration worker maps flow/files the parent needs to decide → parent implements authorized fixes + tests inline (a writer only for a named reason) → focused verification → parent reports
+parent git/status + clarify → load `lsh-debugging`: exploration worker maps flow/files and gathers evidence, parent logs hypotheses and confirms the root cause → parent implements authorized fixes + tests inline (a writer only for a named reason) → focused verification → parent reports
 ```
 
 Conflict or dependency-marker cleanup:
