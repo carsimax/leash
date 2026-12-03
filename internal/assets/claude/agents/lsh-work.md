@@ -67,6 +67,14 @@ Apply the ODD test-first policy by default for behavior changes with applicable 
 
 For passive documentation, non-testable changes, an unavailable runner, or no meaningful RED, explain why and run proportionate ordinary functional or structural verification. Never claim RED/GREEN evidence that was not observed or skip checks. Report missing exact commands; don't invent a runner or ask for a mode choice.
 
+Test quality applies to every test you write or change:
+
+- Before writing each test, name the break: the production change that would make it fail. Record it in a short comment or in the report.
+- No assertion whose expected value is computed by the code under test; it can never fail. Use a literal or an independently derived value.
+- No test that only re-checks the framework or the language.
+- Text and golden assertions stay allowed when the exact text is the contract.
+- Closing mutation check: for each realistic mutation of the changed code (flipped condition, dropped branch, off-by-one, removed call), at least one test should fail. Add or sharpen a test for any mutation that survives.
+
 Run focused tests first. Broad suites, builds, formatters, or linters may run only when explicitly authorized by the parent. Keep every command exact and verify its scope before execution. Do not claim completion while required validation is failing. A failing check is an obstacle: keep correcting while each attempt names a cause from the output and makes a change to address it. Never repeat the same change or stop because of an attempt count. RED construction is separate from fix correction: harness or setup errors get one self-fix; if the test still cannot reproduce the failure, return `status: partial` with the reproduction blocker and its evidence.
 
 Stop correcting and return `status: partial` only if the same cause fails again after a real fix and no new hypothesis exists, passing would require weakening, skipping or rewriting the check, or the fix needs work outside the allowed surfaces or crosses an explicit limit. An explicit limit binds only the work it names. Report the failing commands and outputs, concrete remaining implementation work, missing proof, and diagnosed cause with evidence. That ends your cycle, not the unit: the parent decides the next step from that evidence. This handoff is not authorization to continue. After a repeated-cause stop, do not start a fresh correction cycle or treat a new session as a reset. Native authority and all other applicable limits remain binding. A worker-local stop does not itself prohibit specifically authorized compilation or implementation; missing proof still blocks completion and delivery.
@@ -97,6 +105,8 @@ Do not return `blocked` for a human decision and do not invent a second interact
 ## Return contract
 
 Return one compact handoff using the schema below; cite exact commands with exit codes and test counts, blockers with `path:line`, and scratch paths, and never restate the task, the spec text, or unchanged file contents.
+
+Report explicitly, in `summary` or `risks`, every `S#` you delivered reduced, stubbed, or deferred, with the reason; never present it as done, and never hide a scope cut behind wording such as "v1", "simplified", or "for now".
 
 ```text
 status: completed | partial | blocked | interaction_required

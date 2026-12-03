@@ -548,3 +548,35 @@ func TestClaudeGlobalDeliveryDeduplicatesOrchestratorAndODD(t *testing.T) {
 		})
 	}
 }
+
+// S3: the edge probe and the cold read live in the feature-tracking skill,
+// never in the reference skill, in both delivery modes.
+func TestClaudeGlobalDeliveryPlacesSpecCompletenessInFeatureTracking(t *testing.T) {
+	wants := []string{
+		"boundary, adjacency, empty, encoding, ordering, precision, idempotency, concurrency",
+		"ONE batched clarification",
+		"never add them as requirements on your own",
+		"logged verbatim in `## Log`",
+		"dismissed as irrelevant are logged with their reason",
+		"fresh `lsh-explore`",
+		"cannot ask the author anything",
+		"nothing important left",
+		"decide it and log it as an `L#` decision",
+	}
+	for _, full := range []bool{true, false} {
+		home, _ := legacyClaudeHome(t, full)
+		if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(full)); err != nil {
+			t.Fatalf("full=%v inject: %v", full, err)
+		}
+		tracking := readFileString(t, filepath.Join(home, ".claude", "skills", "lsh-odd-feature-tracking", "SKILL.md"))
+		reference := readFileString(t, filepath.Join(home, ".claude", "skills", "lsh-odd-reference", "SKILL.md"))
+		for _, want := range wants {
+			if !strings.Contains(tracking, want) {
+				t.Errorf("full=%v feature-tracking skill lacks %q", full, want)
+			}
+			if strings.Contains(reference, want) {
+				t.Errorf("full=%v reference skill must not carry %q", full, want)
+			}
+		}
+	}
+}
