@@ -1,0 +1,17 @@
+{
+  "skill": "chained-pr",
+  "positive": [
+    "My pull request is over 400 lines and reviewers will drown, how do I split it into stacked PRs?",
+    "Break this huge change into a chain of smaller PRs so each one is easy to review"
+  ],
+  "negative": [
+    {
+      "prompt": "Plan how to group my edits into commits with their tests and docs",
+      "owner": "work-unit-commits"
+    },
+    {
+      "prompt": "Write unit tests for the parser",
+      "owner": "go-testing"
+    }
+  ]
+}

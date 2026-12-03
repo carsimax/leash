@@ -1,0 +1,17 @@
+{
+  "skill": "lsh-review-stop-codes",
+  "positive": [
+    "The native review transition returned stop with a reason code, what does it allow next?",
+    "Which continuation is allowed for this stop reason code from the review?"
+  ],
+  "negative": [
+    {
+      "prompt": "Run the whole native review of my change",
+      "owner": "lsh-review-lifecycle"
+    },
+    {
+      "prompt": "Fix a bug in review authority code",
+      "owner": "lsh-review-defect-workflow"
+    }
+  ]
+}

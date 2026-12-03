@@ -1,0 +1,17 @@
+{
+  "skill": "lsh-odd-feature-tracking",
+  "positive": [
+    "A large implementation needs a feature document lsh/tasks and its Engram mirror",
+    "Resume an interrupted feature and update intent after an accepted change"
+  ],
+  "negative": [
+    {
+      "prompt": "Apply the test-first policy RED and GREEN",
+      "owner": "lsh-odd-reference"
+    },
+    {
+      "prompt": "Plan commits for reviewable work units",
+      "owner": "work-unit-commits"
+    }
+  ]
+}

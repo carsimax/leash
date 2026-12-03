@@ -1,0 +1,17 @@
+{
+  "skill": "lsh-writer-handoff",
+  "positive": [
+    "I need to hand this unit to a bounded writer and prepare the allowed edit surfaces",
+    "Which Agent model and effort should an ODD worker launch use?"
+  ],
+  "negative": [
+    {
+      "prompt": "Decide how to verify the delegated change with a verifier",
+      "owner": "lsh-verification"
+    },
+    {
+      "prompt": "Plan commits for my work units",
+      "owner": "work-unit-commits"
+    }
+  ]
+}

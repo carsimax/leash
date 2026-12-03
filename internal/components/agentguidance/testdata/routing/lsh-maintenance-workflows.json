@@ -1,0 +1,17 @@
+{
+  "skill": "lsh-maintenance-workflows",
+  "positive": [
+    "Plan a bugfix in an unfamiliar flow and a dependency-marker cleanup",
+    "I need an upgrade or rollback that a worker is not allowed to do"
+  ],
+  "negative": [
+    {
+      "prompt": "Find the root cause of this failing test",
+      "owner": "lsh-debugging"
+    },
+    {
+      "prompt": "Hand this unit to a bounded writer",
+      "owner": "lsh-writer-handoff"
+    }
+  ]
+}

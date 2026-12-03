@@ -1,0 +1,17 @@
+{
+  "skill": "work-unit-commits",
+  "positive": [
+    "How should I split my work into commits that keep tests and docs with the code?",
+    "Plan commit splitting so every commit is a reviewable work unit"
+  ],
+  "negative": [
+    {
+      "prompt": "My PR is too large, split it into a chain of stacked PRs",
+      "owner": "chained-pr"
+    },
+    {
+      "prompt": "Why does this test fail? Find the root cause",
+      "owner": "lsh-debugging"
+    }
+  ]
+}

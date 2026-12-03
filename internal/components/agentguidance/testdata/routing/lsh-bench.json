@@ -1,0 +1,17 @@
+{
+  "skill": "lsh-bench",
+  "positive": [
+    "Author a new bench journey and verify it in driven mode",
+    "Which j-number does this journey corpus entry use on the bench axis?"
+  ],
+  "negative": [
+    {
+      "prompt": "Write Go tests for my parser with golden files",
+      "owner": "go-testing"
+    },
+    {
+      "prompt": "Find the root cause of this flaky failure",
+      "owner": "lsh-debugging"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "skill": "go-testing",
+  "positive": [
+    "Add table-driven tests for this Go function and cover the error cases",
+    "How do I test a Bubbletea model Update with teatest and a golden file?"
+  ],
+  "negative": [
+    {
+      "prompt": "The test is failing and I need to find the root cause of the regression",
+      "owner": "lsh-debugging"
+    },
+    {
+      "prompt": "Split my pull request into smaller reviewable slices",
+      "owner": "chained-pr"
+    }
+  ]
+}

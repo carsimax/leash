@@ -1,0 +1,17 @@
+{
+  "skill": "lsh-blocking-prompts",
+  "positive": [
+    "A sub-agent returned a blocking prompt with a consent envelope, relay it to the user",
+    "An lsh invocation failed with a defect, how do I hand off the provider defect?"
+  ],
+  "negative": [
+    {
+      "prompt": "Handle a native review stop reason code",
+      "owner": "lsh-review-stop-codes"
+    },
+    {
+      "prompt": "Fix a defect in review receipts code",
+      "owner": "lsh-review-defect-workflow"
+    }
+  ]
+}

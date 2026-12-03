@@ -1,0 +1,17 @@
+{
+  "skill": "lsh-skill-discovery",
+  "positive": [
+    "This request is skill-shaped, resolve which skills apply before the first delegation",
+    "A subagent reported skill_resolution, how does the skill registry protocol work?"
+  ],
+  "negative": [
+    {
+      "prompt": "Update the skill registry index after I changed skills",
+      "owner": "skill-registry"
+    },
+    {
+      "prompt": "Create a new skill",
+      "owner": "skill-creator"
+    }
+  ]
+}

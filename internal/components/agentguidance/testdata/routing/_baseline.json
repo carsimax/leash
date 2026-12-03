@@ -1,0 +1,30 @@
+{
+  "positive_accuracy": 1,
+  "negative_accuracy": 1,
+  "accepted_similar_pairs": [
+    [
+      "lsh-skill-discovery",
+      "skill-creator"
+    ],
+    [
+      "lsh-skill-discovery",
+      "skill-improver"
+    ],
+    [
+      "lsh-skill-discovery",
+      "skill-registry"
+    ],
+    [
+      "skill-creator",
+      "skill-improver"
+    ],
+    [
+      "skill-creator",
+      "skill-registry"
+    ],
+    [
+      "skill-improver",
+      "skill-registry"
+    ]
+  ]
+}

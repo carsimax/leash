@@ -1,0 +1,17 @@
+{
+  "skill": "tui-design",
+  "positive": [
+    "Redesign my terminal UI, the sidebar and status bar look rough",
+    "Critique this TUI layout and polish it with a screenshot as proof"
+  ],
+  "negative": [
+    {
+      "prompt": "Write teatest tests for the Bubbletea model",
+      "owner": "go-testing"
+    },
+    {
+      "prompt": "Write an onboarding README for the project",
+      "owner": "cognitive-doc-design"
+    }
+  ]
+}

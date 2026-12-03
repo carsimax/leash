@@ -1,0 +1,17 @@
+{
+  "skill": "lsh-odd-reference",
+  "positive": [
+    "Apply the test-first policy RED and GREEN with a differential check",
+    "Challenge an assumption and research with external evidence before the work-unit commit"
+  ],
+  "negative": [
+    {
+      "prompt": "Write Go tests with golden files",
+      "owner": "go-testing"
+    },
+    {
+      "prompt": "Track the large feature in a feature document",
+      "owner": "lsh-odd-feature-tracking"
+    }
+  ]
+}

@@ -10,7 +10,7 @@ Branch: `feat/skill-quality`. Delivery: `ask-on-risk`. Test runner: `scripts/tes
 
 ## Tasks
 
-- T1 [S1] deterministic skill routing test with cases and ratchet baseline — route: lsh-work (writer trigger) — status: pending
+- T1 [S1] deterministic skill routing test with cases and ratchet baseline — route: lsh-work (writer trigger) — status: done — internal/components/agentguidance/routing_eval_test.go + testdata/routing (21 skills, BM25, cosine ≥0.30 pairs). RED: 21 missing case files; GREEN; mutation: removing an accepted pair fails. Baseline 42/42 positive, 42/42 negative, 6 accepted pairs (skill-* cluster). Advisory: several prompts reuse trigger words, so accuracy may be overstated; regenerate with `-run '^TestSkillRouting' -update`. Risk: none (test-only)
 - T2 [S2] form-and-wording method in skill-creator, skill-improver and the style guide — route: lsh-work (writer trigger) — status: done (skill-creator golden regenerated; floor guard clean). Risk: none (requested guidance text, additive)
 
 ## Log
