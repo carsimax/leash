@@ -623,7 +623,13 @@ type installRuntime struct {
 }
 
 type runtimeState struct {
-	manifest                 backup.Manifest
+	manifest backup.Manifest
+	// createdSnapshot is the persistent snapshot this run created under the
+	// backup root (nil when the run reused a backup or used a temp directory).
+	createdSnapshot *backup.Manifest
+	// pendingPruneRoot is set when retention pruning was deferred until the
+	// run outcome is known, so a no-op run cannot evict a real backup.
+	pendingPruneRoot         string
 	rollbackSnapshotDir      string
 	nativeReviewActions      []string
 	compatibilityTransaction compatibilityRefreshTransaction
@@ -647,6 +653,30 @@ func (s *runtimeState) cleanupRollbackSnapshot() {
 		return
 	}
 	s.rollbackSnapshotDir = ""
+}
+
+// finalizeSnapshot settles the persistent snapshot created by this run.
+// When discard is true (the run changed nothing) the fresh, unpinned snapshot
+// is deleted; otherwise deferred retention pruning runs. Failures are
+// non-fatal and logged.
+func (s *runtimeState) finalizeSnapshot(discard bool) {
+	if s == nil {
+		return
+	}
+	created, pruneRoot := s.createdSnapshot, s.pendingPruneRoot
+	s.createdSnapshot, s.pendingPruneRoot = nil, ""
+	if discard && created != nil && !created.Pinned && created.RootDir != "" {
+		if err := backup.DeleteBackup(*created); err != nil {
+			log.Printf("backup: discard no-op snapshot: %v", err)
+		} else {
+			return
+		}
+	}
+	if pruneRoot != "" {
+		if _, err := backup.Prune(pruneRoot, backup.DefaultRetentionCount); err != nil {
+			log.Printf("backup: prune: %v", err)
+		}
+	}
 }
 
 func (s *runtimeState) cleanupCompatibilityTransaction() {
@@ -978,6 +1008,9 @@ type prepareBackupStep struct {
 	// enabled. When empty, both are skipped (backward-compatible default).
 	backupRoot string
 
+	// deferPrune postpones retention pruning to runtimeState.finalizeSnapshot.
+	deferPrune bool
+
 	// source and description are optional metadata written into the manifest.
 	// When set, they help users identify what created the backup.
 	source      backup.BackupSource
@@ -1060,10 +1093,16 @@ func (s prepareBackupStep) Run() error {
 	}
 
 	s.state.manifest = manifest
+	if s.backupRoot != "" && manifest.RootDir != "" && filepath.Dir(filepath.Clean(manifest.RootDir)) == filepath.Clean(s.backupRoot) {
+		created := manifest
+		s.state.createdSnapshot = &created
+	}
 
 	// Retention pruning: remove oldest unpinned backups beyond the limit.
 	// Non-fatal: a prune failure must not prevent the install/sync from succeeding.
-	if s.backupRoot != "" {
+	if s.backupRoot != "" && s.deferPrune {
+		s.state.pendingPruneRoot = s.backupRoot
+	} else if s.backupRoot != "" {
 		if _, pruneErr := backup.Prune(s.backupRoot, backup.DefaultRetentionCount); pruneErr != nil {
 			log.Printf("backup: prune: %v", pruneErr)
 		}

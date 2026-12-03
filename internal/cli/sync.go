@@ -423,6 +423,7 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 			targetErr:   targetErr,
 			state:       r.state,
 			backupRoot:  r.backupRoot,
+			deferPrune:  true,
 			source:      backup.BackupSourceSync,
 			description: "pre-sync snapshot",
 			appVersion:  AppVersion,
@@ -1364,6 +1365,10 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 	}
 	defer rt.state.cleanupCompatibilityTransaction()
 	defer rt.state.cleanupRollbackSnapshot()
+	// A no-op sync discards the snapshot it created; otherwise deferred
+	// retention pruning runs. Runs on every exit path.
+	discardSnapshot := false
+	defer func() { rt.state.finalizeSnapshot(discardSnapshot) }()
 	// The cleanup touches the global home only, never a workspace sync.
 	rt.cleanupRetiredGGA = scope == ScopeGlobal && retiredGGAListed(persistedState)
 	rt.cleanupRetiredContext7 = scope == ScopeGlobal && retiredContext7Listed(persistedState)
@@ -1431,6 +1436,7 @@ func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope 
 		}
 	}
 
+	discardSnapshot = result.NoOp && verificationErr == nil
 	return result, verificationErr
 }
 
