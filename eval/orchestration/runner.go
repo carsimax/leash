@@ -312,6 +312,9 @@ func RunOne(task Task, tasksDir, out string, repeat int, o RunOptions) (RunResul
 	}
 
 	bg := context.Background()
+	if wc, err := WorkdirChangesOf(work); err == nil {
+		res.WorkdirChangedFiles = wc
+	}
 	if _, err := runCmd(bg, work, nil, "git", "add", "-A"); err == nil {
 		if diff, err := runCmd(bg, work, nil, "git", "diff", "--cached"); err == nil {
 			_ = os.WriteFile(filepath.Join(out, base+".diff"), diff, 0o644)

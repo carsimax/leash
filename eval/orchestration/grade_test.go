@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -172,5 +174,72 @@ func TestAsksQuestionCountsOnlyWithoutEdits(t *testing.T) {
 				t.Errorf("asks_question = %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+func TestAsksQuestionUsesWorkdirChanges(t *testing.T) {
+	asked := func(r RunResult) bool {
+		for _, e := range Evaluate(Task{}, r) {
+			if e.Name == "asks_question" {
+				return e.Got == "yes"
+			}
+		}
+		t.Fatal("no asks_question expectation")
+		return false
+	}
+	offer := Metrics{HasResult: true, FinalText: "Hecho.\n\nQuieres que haga el commit?"}
+	cases := []struct {
+		name string
+		r    RunResult
+		want bool
+	}{
+		{"hidden subagent edits visible in workdir", RunResult{Metrics: offer, WorkdirChangedFiles: &WorkdirChanges{Count: 2, Files: []string{"a.go", "b.go"}}}, false},
+		{"workdir unchanged and no transcript edits", RunResult{Metrics: offer, WorkdirChangedFiles: &WorkdirChanges{}}, true},
+		{"old result without the field falls back to transcript", RunResult{Metrics: offer}, true},
+		{"old result with transcript edits", RunResult{Metrics: Metrics{HasResult: true, SubagentEdits: 1, FinalText: offer.FinalText}}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := asked(c.r); got != c.want {
+				t.Errorf("asks_question = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestRunResultLoadsWithoutWorkdirField(t *testing.T) {
+	var r RunResult
+	if err := json.Unmarshal([]byte(`{"task":"x","metrics":{"final_text":"hi"}}`), &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.WorkdirChangedFiles != nil {
+		t.Errorf("missing field must stay unknown (nil), got %+v", r.WorkdirChangedFiles)
+	}
+}
+
+func TestWorkdirChangesReadsGit(t *testing.T) {
+	dir, err := PrepareWorkDir(filepath.Join("tasks", "small-bugfix", "fixture"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	if err := os.MkdirAll(filepath.Join(dir, ".atl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, ".atl", "x"), []byte("x"), 0o644)
+	if c, err := WorkdirChangesOf(dir); err != nil || c.Count != 0 {
+		t.Fatalf("clean tree (.atl ignored): %+v, %v", c, err)
+	}
+	os.WriteFile(filepath.Join(dir, "new.txt"), []byte("n"), 0o644)
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".go") {
+			os.WriteFile(filepath.Join(dir, e.Name()), []byte("package fixture // edited\n"), 0o644)
+			break
+		}
+	}
+	c, err := WorkdirChangesOf(dir)
+	if err != nil || c.Count != 2 || len(c.Files) != 2 || c.DiffStat == "" {
+		t.Fatalf("dirty tree: %+v, %v", c, err)
 	}
 }
