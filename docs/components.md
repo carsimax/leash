@@ -30,11 +30,13 @@ its order and an explicit empty list (`[]`), without appending managed defaults.
 Other permission settings retain their existing merge behavior.
 
 Earlier releases listed the sensitive `Read(...)` and `Edit(...)` rules in
-`permissions.deny`. A sync moves any `deny` entry that exactly equals one of those
-default rules to the end of `permissions.ask` (skipping one already there) and
-leaves every other `deny` entry where it is. If `ask` is absent it is seeded with
-the defaults; if it exists, defaults you removed are not added back. The move is
-idempotent.
+`permissions.deny`. Only when `deny` still holds all 20 of those default rules
+(after stale cwd-relative rules are anchored), a sync moves them to the end of
+`permissions.ask` (skipping one already there) and leaves every other `deny` entry
+where it is. A `deny` list missing any of them is treated as yours and is not
+touched, so a default rule you deliberately keep in `deny` stays there. If `ask` is
+absent it is seeded with the defaults; if it exists, defaults you removed are not
+added back. The migration is idempotent.
 
 Edit `~/.claude/settings.json` to customize either list. Remove the `deny` or
 `ask` key and rerun `lsh install --agent claude-code --component permissions` to

@@ -230,3 +230,13 @@ func TestSensitiveAskIsNotADenyAndLosesToAnyDeny(t *testing.T) {
 		t.Fatalf("child: %+v", got)
 	}
 }
+
+func TestSensitiveAskLosesToForcePushAndFullDelegation(t *testing.T) {
+	if got := Evaluate(bash("git push --force origin main && cat ~/.ssh/id_rsa")); got.Action != Deny {
+		t.Fatalf("force push plus sensitive read: %+v, want Deny", got)
+	}
+	in := Input{ToolName: "Edit", ToolInput: map[string]any{"file_path": "/repo/src/.env"}, Cwd: "/repo", Home: "/home/u", FullDelegation: true}
+	if got := Evaluate(in); got.Action != Deny {
+		t.Fatalf("full delegation edit of a sensitive path: %+v, want Deny", got)
+	}
+}

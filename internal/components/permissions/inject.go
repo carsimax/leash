@@ -152,9 +152,10 @@ var staleClaudeCodeDenyRules = map[string]string{
 // neither replace them nor append defaults that undo a deliberately narrowed
 // policy. It anchors stale package rules in place, dropping any duplicate.
 //
-// Earlier releases denied the sensitive Read/Edit rules outright. Those exact
-// default rules found in deny are moved to ask (a human confirms) and every
-// other deny entry stays where it is.
+// Earlier releases denied the sensitive Read/Edit rules outright. When deny
+// holds that whole legacy default set, those rules are moved to ask (a human
+// confirms) and every other deny entry stays where it is; any other deny list is
+// left as the user wrote it.
 //
 // defaultMode follows the same rule: leash replaces only a missing key or the
 // "bypassPermissions" value earlier releases installed; any other mode the user
@@ -206,13 +207,28 @@ func mergeClaudeCodePermissionsForPath(path string, base, overlay []byte, fallba
 	return mergeSettingsPreservingComments(path, base, overlay, fallback)
 }
 
-// moveDefaultAskRulesOutOfDeny splits deny into the entries to keep and the
-// entries that exactly equal one of leash's default ask rules.
+// moveDefaultAskRulesOutOfDeny is the one-time migration of the legacy leash
+// default, which denied every default ask rule. It splits deny into the entries
+// to keep and the entries that exactly equal one of the default ask rules, but
+// only when deny holds ALL of them. A deny list missing any default rule was
+// written or narrowed by the user, so it is returned untouched; this keeps a
+// rule the user deliberately put back in deny from being moved on every sync.
 func moveDefaultAskRulesOutOfDeny(deny, defaultAsk []any) (kept, moved []any) {
 	isDefault := map[string]bool{}
 	for _, rule := range defaultAsk {
 		if name, ok := rule.(string); ok {
 			isDefault[name] = true
+		}
+	}
+	inDeny := map[string]bool{}
+	for _, rule := range deny {
+		if name, ok := rule.(string); ok {
+			inDeny[name] = true
+		}
+	}
+	for name := range isDefault {
+		if !inDeny[name] {
+			return deny, nil
 		}
 	}
 	kept = make([]any, 0, len(deny))

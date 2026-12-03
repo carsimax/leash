@@ -119,50 +119,101 @@ func TestInjectClaudeCodePreservesExistingDeny(t *testing.T) {
 }
 
 // TestInjectClaudeCodeAnchorsStaleHomeDenyRules upgrades the cwd-relative home
-// rules earlier releases wrote, which only matched inside the project (#5280),
-// then moves the anchored default rules from deny to ask.
+// rules earlier releases wrote, which only matched inside the project (#5280).
+// The legacy default set is complete only once they are anchored, so anchoring
+// must come first and the anchored rules then move from deny to ask.
 func TestInjectClaudeCodeAnchorsStaleHomeDenyRules(t *testing.T) {
-	home := t.TempDir()
-	settingsPath := filepath.Join(home, ".claude", "settings.json")
-	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-		t.Fatal(err)
+	stale := strings.NewReplacer(
+		`"Read(~/.ssh/**)"`, `"Read(.ssh/*)"`, `"Edit(~/.ssh/**)"`, `"Edit(.ssh/*)"`,
+		`"Read(~/.credentials/**)"`, `"Read(.credentials/*)"`, `"Edit(~/.credentials/**)"`, `"Edit(.credentials/*)"`,
+		`"Read(~/Library/Keychains/**)"`, `"Read(Library/Keychains/*)"`, `"Edit(~/Library/Keychains/**)"`, `"Edit(Library/Keychains/*)"`,
+		`"Read(~/.aws/credentials)"`, `"Read(.aws/credentials)"`, `"Edit(~/.aws/credentials)"`, `"Edit(.aws/credentials)"`,
+		`"Read(~/.config/gh/hosts.yml)"`, `"Read(.config/gh/hosts.yml)"`, `"Edit(~/.config/gh/hosts.yml)"`, `"Edit(.config/gh/hosts.yml)"`,
+	).Replace(legacyDenyList)
+	seed := `{"permissions":{"deny":` + stale[:len(stale)-1] + `,"Read(custom/**)"]}}`
+	perms, _ := injectSeedTwice(t, seed)
+	wantDeny, wantAsk := defaultOverlayLists(t)
+	wantDeny = append(wantDeny, "Read(custom/**)")
+	if !reflect.DeepEqual(perms["deny"], wantDeny) {
+		t.Errorf("deny = %#v; want %#v", perms["deny"], wantDeny)
 	}
-	seed := `{"permissions":{"deny":["Read(.env)","Read(.ssh/*)","Edit(.ssh/*)","Read(.credentials/*)","Edit(.credentials/*)",` +
-		`"Read(Library/Keychains/*)","Edit(Library/Keychains/*)","Read(.aws/credentials)","Edit(.aws/credentials)",` +
-		`"Read(.config/gh/hosts.yml)","Edit(~/.config/gh/hosts.yml)","Edit(.config/gh/hosts.yml)","Read(custom/**)"]}}`
-	if err := os.WriteFile(settingsPath, []byte(seed), 0o600); err != nil {
-		t.Fatal(err)
+	if !reflect.DeepEqual(perms["ask"], wantAsk) {
+		t.Errorf("ask = %#v; want %#v", perms["ask"], wantAsk)
 	}
-	if _, err := Inject(home, claudeAdapter()); err != nil {
-		t.Fatal(err)
+}
+
+// A stale rule and its anchored twin collapse to one entry. The deny list is not
+// the whole legacy default set, so it stays in deny.
+func TestInjectClaudeCodeStaleAndAnchoredTwinCollapse(t *testing.T) {
+	perms, _ := injectSeedTwice(t, `{"permissions":{"deny":["Read(.ssh/*)","Read(~/.ssh/**)"],"ask":[]}}`)
+	if want := []any{"Read(~/.ssh/**)"}; !reflect.DeepEqual(perms["deny"], want) {
+		t.Errorf("deny = %#v; want %#v", perms["deny"], want)
 	}
-	content, err := os.ReadFile(settingsPath)
-	if err != nil {
-		t.Fatal(err)
+	if !reflect.DeepEqual(perms["ask"], []any{}) {
+		t.Errorf("ask = %#v; want the user's empty list", perms["ask"])
 	}
-	var got struct {
-		Permissions struct {
-			Deny []string `json:"deny"`
-			Ask  []string `json:"ask"`
-		} `json:"permissions"`
+}
+
+// A default rule the user deliberately keeps in deny is not part of the legacy
+// full set, so it is never moved.
+func TestInjectClaudeCodeKeepsDeliberateDefaultRuleInDeny(t *testing.T) {
+	seed := `{"permissions":{"defaultMode":"auto","deny":["Bash(rm -rf /)","Read(.env)"],"ask":["Bash(git push *)"]}}`
+	perms, _ := injectSeedTwice(t, seed)
+	if want := []any{"Bash(rm -rf /)", "Read(.env)"}; !reflect.DeepEqual(perms["deny"], want) {
+		t.Errorf("deny = %#v; want %#v", perms["deny"], want)
 	}
-	if err := json.Unmarshal(content, &got); err != nil {
-		t.Fatal(err)
+	if want := []any{"Bash(git push *)"}; !reflect.DeepEqual(perms["ask"], want) {
+		t.Errorf("ask = %#v; want %#v", perms["ask"], want)
 	}
-	_, defaultAsk := defaultOverlayLists(t)
-	wantAsk := make([]string, len(defaultAsk))
-	for i, rule := range defaultAsk {
-		wantAsk[i] = rule.(string)
+}
+
+func TestInjectClaudeCodeMigrationKeepsExistingAskAndAddsOnlyMoved(t *testing.T) {
+	seed := `{"permissions":{"deny":` + legacyDenyList + `,"ask":["Bash(git push *)","Edit(~/.ssh/**)"]}}`
+	perms, _ := injectSeedTwice(t, seed)
+	wantDeny, defaultAsk := defaultOverlayLists(t)
+	if !reflect.DeepEqual(perms["deny"], wantDeny) {
+		t.Errorf("deny = %#v; want %#v", perms["deny"], wantDeny)
 	}
-	if want := []string{"Read(custom/**)"}; !reflect.DeepEqual(got.Permissions.Deny, want) {
-		t.Fatalf("deny = %q; want %q", got.Permissions.Deny, want)
+	// The user's entries keep their place; the rule already in ask is not
+	// duplicated; the other 19 moved rules follow in deny order.
+	want := []any{"Bash(git push *)", "Edit(~/.ssh/**)"}
+	for _, rule := range defaultAsk {
+		if rule != "Edit(~/.ssh/**)" {
+			want = append(want, rule)
+		}
 	}
-	if !reflect.DeepEqual(got.Permissions.Ask, wantAsk) {
-		t.Fatalf("ask = %q; want %q", got.Permissions.Ask, wantAsk)
+	if !reflect.DeepEqual(perms["ask"], want) {
+		t.Errorf("ask = %#v; want %#v", perms["ask"], want)
 	}
-	second, err := Inject(home, claudeAdapter())
-	if err != nil || second.Changed {
-		t.Errorf("reinjection = %#v, %v; want unchanged", second, err)
+}
+
+func TestInjectClaudeCodeSeedsMissingAskNextToExistingDeny(t *testing.T) {
+	perms, _ := injectSeedTwice(t, `{"permissions":{"deny":["Bash(rm -rf /)","Read(.env)"]}}`)
+	_, wantAsk := defaultOverlayLists(t)
+	if want := []any{"Bash(rm -rf /)", "Read(.env)"}; !reflect.DeepEqual(perms["deny"], want) {
+		t.Errorf("deny = %#v; want the user's list untouched %#v", perms["deny"], want)
+	}
+	if !reflect.DeepEqual(perms["ask"], wantAsk) {
+		t.Errorf("ask = %#v; want defaults %#v", perms["ask"], wantAsk)
+	}
+}
+
+func TestInjectClaudeCodeMigrationPreservesJSONCComments(t *testing.T) {
+	seed := "// mine\n{\n  \"zeta\": 1, // keep\n  \"permissions\": {\"deny\": " + legacyDenyList[:len(legacyDenyList)-1] + ", \"Read(custom/**)\"]}\n}\n"
+	perms, content := injectSeedTwice(t, seed)
+	text := string(content)
+	for _, want := range []string{"// mine", "// keep", `"zeta": 1`} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("settings lost %q:\n%s", want, text)
+		}
+	}
+	wantDeny, wantAsk := defaultOverlayLists(t)
+	wantDeny = append(wantDeny, "Read(custom/**)")
+	if !reflect.DeepEqual(perms["deny"], wantDeny) {
+		t.Errorf("deny = %#v; want %#v", perms["deny"], wantDeny)
+	}
+	if !reflect.DeepEqual(perms["ask"], wantAsk) {
+		t.Errorf("ask = %#v; want %#v", perms["ask"], wantAsk)
 	}
 }
 
@@ -557,35 +608,10 @@ func TestInjectClaudeCodeMigratesLegacyDenyToAsk(t *testing.T) {
 	}
 }
 
-func TestInjectClaudeCodeMigrationKeepsExistingAskAndAddsOnlyMoved(t *testing.T) {
-	seed := `{"permissions":{"deny":["Read(.env)","Edit(~/.ssh/**)","Read(custom/**)"],` +
-		`"ask":["Bash(git push *)","Edit(~/.ssh/**)"]}}`
-	perms, _ := injectSeedTwice(t, seed)
-	if want := []any{"Read(custom/**)"}; !reflect.DeepEqual(perms["deny"], want) {
-		t.Errorf("deny = %#v; want %#v", perms["deny"], want)
-	}
-	// The user's entries keep their place, an already-present rule is not
-	// duplicated, and defaults the user never had are not appended.
-	if want := []any{"Bash(git push *)", "Edit(~/.ssh/**)", "Read(.env)"}; !reflect.DeepEqual(perms["ask"], want) {
-		t.Errorf("ask = %#v; want %#v", perms["ask"], want)
-	}
-}
-
 func TestInjectClaudeCodeExistingEmptyListsAreUntouched(t *testing.T) {
 	perms, _ := injectSeedTwice(t, `{"permissions":{"deny":[],"ask":[]}}`)
 	if !reflect.DeepEqual(perms["deny"], []any{}) || !reflect.DeepEqual(perms["ask"], []any{}) {
 		t.Fatalf("user lists changed: %#v", perms)
-	}
-}
-
-func TestInjectClaudeCodeSeedsMissingAskNextToExistingDeny(t *testing.T) {
-	perms, _ := injectSeedTwice(t, `{"permissions":{"deny":["Bash(rm -rf /)","Read(.env)"]}}`)
-	_, wantAsk := defaultOverlayLists(t)
-	if want := []any{"Bash(rm -rf /)"}; !reflect.DeepEqual(perms["deny"], want) {
-		t.Errorf("deny = %#v; want %#v", perms["deny"], want)
-	}
-	if !reflect.DeepEqual(perms["ask"], wantAsk) {
-		t.Errorf("ask = %#v; want defaults %#v", perms["ask"], wantAsk)
 	}
 }
 
@@ -597,22 +623,5 @@ func TestInjectClaudeCodeSeedsMissingDenyNextToExistingAsk(t *testing.T) {
 	}
 	if want := []any{"Bash(git push *)"}; !reflect.DeepEqual(perms["ask"], want) {
 		t.Errorf("ask = %#v; want the user's list untouched %#v", perms["ask"], want)
-	}
-}
-
-func TestInjectClaudeCodeMigrationPreservesJSONCComments(t *testing.T) {
-	seed := "// mine\n{\n  \"zeta\": 1, // keep\n  \"permissions\": {\"deny\": [\"Read(.env)\", \"Read(custom/**)\"]}\n}\n"
-	perms, content := injectSeedTwice(t, seed)
-	text := string(content)
-	for _, want := range []string{"// mine", "// keep", `"zeta": 1`} {
-		if !strings.Contains(text, want) {
-			t.Fatalf("settings lost %q:\n%s", want, text)
-		}
-	}
-	if want := []any{"Read(custom/**)"}; !reflect.DeepEqual(perms["deny"], want) {
-		t.Errorf("deny = %#v; want %#v", perms["deny"], want)
-	}
-	if _, wantAsk := defaultOverlayLists(t); !reflect.DeepEqual(perms["ask"], wantAsk) {
-		t.Errorf("ask = %#v; want %#v", perms["ask"], wantAsk)
 	}
 }
