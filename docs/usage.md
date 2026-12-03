@@ -352,6 +352,7 @@ lsh -v
 | `codegraph init --cwd <project-root>` | Validate a project root, initialize its CodeGraph index (used by generated agent guidance), and add `.codegraph/` to the worktree's local Git exclude file | [Components](components.md) |
 | `codegraph [--help\|-h]`, `codegraph init [--help\|-h]` | Show local CodeGraph initialization help and exit successfully without initializing an index; other CodeGraph commands are not forwarded | |
 | `skill-registry list [--json]` | List the resolved, deduplicated skill set | [Skill Registry](skill-registry.md) |
+| `guard floor [--cwd <repo>] [--base-ref <ref>] [--json]` | Read-only detector of weakened checks: diffs the working tree (tracked and untracked files) against `--base-ref` (default `HEAD`) and flags added `t.Skip(`, `.skip(`, `xit(`, `pytest.mark.skip`, silencers (`//nolint`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, `istanbul ignore`, `# type: ignore`, `# noqa`), removed `t.Error`/`t.Fatal` assertions, deleted test files, and `TODO`/`FIXME`/`panic("not implemented")` added to non-test code. One line per finding (`path:line rule: text`) plus a summary; `--json` prints `{"schema":"lsh.floor-guard/v1","status","findings"}`. Exit 0 clean, 1 findings, 2 could not run (not a git repository, bad ref, git failure) | [Review Integration](review-integration.md) |
 
 ---
 

@@ -31,12 +31,16 @@ COMMANDS
   guard prompt
                Claude Code UserPromptSubmit hook: resets the per-turn budget and adds the
                receipt-driven development status line
+  guard floor [--cwd <repo>] [--base-ref <ref>] [--json]
+               Read-only detector of weakened checks in the working-tree diff against the base ref
+               (skipped or deleted tests, removed assertions, silenced linters, unfinished stand-ins);
+               exit 0 clean, 1 findings, 2 could not run
   statusline --segment
                Prints one statusline segment (ODD phase, receipt-driven mode, session cost) from Claude
                Code's statusLine JSON on stdin; append it to your own statusline script
   session start
                Claude Code SessionStart hook: creates a private per-session TMPDIR, sweeps scratch of
-               ended sessions and adds the project skill registry as context; installed by 'install' and 'sync'
+               ended sessions and adds the project skill registry and the open ODD features as context; installed by 'install' and 'sync'
   session end
                Claude Code SessionEnd hook: removes the session's scratch directory
   review start [--cwd <repo>] [--base-ref <ref>] [--focus <risk|resilience|readability|reliability>] [--locale <en|es>]

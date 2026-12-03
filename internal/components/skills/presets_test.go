@@ -67,6 +67,7 @@ func TestDefaultSkillsExcludeContributorSkills(t *testing.T) {
 		model.SkillCreator,
 		model.SkillJudgmentDay,
 		model.SkillImprover,
+		model.SkillDebugging,
 	} {
 		if !present[skill] {
 			t.Errorf("DefaultSkills() missing product skill %q", skill)

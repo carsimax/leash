@@ -17,7 +17,7 @@ const maxGuardPayloadBytes = 8 << 20
 // guardEvaluate is the rule engine; tests replace it to pin the output shape.
 var guardEvaluate = guard.Evaluate
 
-// RunGuard runs `lsh guard <subcommand>`; only `pre-tool` exists.
+// RunGuard runs `lsh guard <subcommand>`; `pre-tool`, `post-tool`, `prompt` and `floor`.
 func RunGuard(args []string, stdout io.Writer) error {
 	return runGuard(args, os.Stdin, stdout, os.Stderr)
 }
@@ -31,8 +31,11 @@ func runGuard(args []string, stdin io.Reader, stdout, stderr io.Writer) (err err
 			return runGuardPrompt(stdin, stdout, stderr)
 		}
 	}
+	if len(args) >= 1 && args[0] == "floor" {
+		return runGuardFloor(args[1:], stdout, stderr)
+	}
 	if len(args) != 1 || args[0] != "pre-tool" {
-		return fmt.Errorf("usage: lsh guard pre-tool|post-tool|prompt")
+		return fmt.Errorf("usage: lsh guard pre-tool|post-tool|prompt|floor")
 	}
 	// A panic would exit 2, which Claude Code treats as a blocking error; fail open instead.
 	defer func() {
