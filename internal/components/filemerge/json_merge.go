@@ -829,7 +829,22 @@ func scanJSONCWhitespaceAndComments(content string, i int) int {
 	return i
 }
 
+// scanJSONCValueEnd returns the end of the member value starting at start.
+// Comments and whitespace after the JSON value itself, before the next
+// separator or the closing brace, lie outside the range so that rewriting
+// the value keeps them. A value that opens with a comment keeps the wider
+// range, which reports that comment as inside the value.
 func scanJSONCValueEnd(content string, start int) int {
+	end := scanJSONCSeparatorBoundary(content, start)
+	if start < len(content) && content[start] != '/' {
+		if value := jsonValueEnd(content, start); value < end {
+			end = value
+		}
+	}
+	return end
+}
+
+func scanJSONCSeparatorBoundary(content string, start int) int {
 	inString, escaped, lineComment, blockComment := false, false, false, false
 	depth := 0
 	for i := start; i < len(content); i++ {

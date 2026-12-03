@@ -187,3 +187,23 @@ func TestRemoveJSONCMembersLastMemberAfterCommentedMembersStaysValid(t *testing.
 		t.Fatalf("remaining = %v", agent)
 	}
 }
+
+func TestRemoveJSONCMembersLastMemberKeepsTrailingComment(t *testing.T) {
+	for _, tc := range []struct{ name, raw, want string }{
+		{"line comment", "{\n  \"keep\": 1,\n  \"agents\": {\n    \"mine\": {},\n    \"gone\": {\"x\": 1}\n  }\n  // trailing\n}\n", "{\n  \"keep\": 1,\n  \"agents\": {\n    \"mine\": {}\n  }\n  // trailing\n}\n"},
+		{"block comment", "{\n  \"keep\": 1,\n  \"agents\": {\n    \"mine\": {},\n    \"gone\": {\"x\": 1}\n  }\n  /* trailing */\n}\n", "{\n  \"keep\": 1,\n  \"agents\": {\n    \"mine\": {}\n  }\n  /* trailing */\n}\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, kept, err := RemoveJSONCMembers([]byte(tc.raw), []string{"agents"}, []string{"gone"}, true)
+			if err != nil || len(kept) != 0 {
+				t.Fatalf("kept = %v, err = %v", kept, err)
+			}
+			if string(got) != tc.want {
+				t.Fatalf("removal = %q, want %q", got, tc.want)
+			}
+			if JSONCTopLevelValueHasComments(got, "agents") {
+				t.Fatal("the trailing comment became nested in agents")
+			}
+		})
+	}
+}

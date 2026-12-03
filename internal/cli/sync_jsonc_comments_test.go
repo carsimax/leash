@@ -96,6 +96,30 @@ func TestRunSyncPrintsNoCommentWarningForPreservableComments(t *testing.T) {
 	}
 }
 
+func TestRunSyncKeepsTrailingCommentAfterLastPermissionsKey(t *testing.T) {
+	result := syncWithSettings(t, "{\n  \"model\": \"opus\", // keep model\n  \"permissions\": {\"allow\": [\"Bash(ls)\"]}\n  // keep trailing\n}\n")
+	report := RenderSyncReport(result)
+	if len(result.Warnings) != 0 || strings.Contains(report, "could not be preserved") || strings.Contains(report, "WARNING") {
+		t.Fatalf("unexpected warning: %q\n%s", result.Warnings, report)
+	}
+	home, err := osUserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(home, ".claude", "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, comment := range []string{"// keep model", "// keep trailing"} {
+		if !strings.Contains(string(got), comment) {
+			t.Fatalf("sync dropped comment %q:\n%s", comment, got)
+		}
+	}
+	if !strings.Contains(string(got), "bypassPermissions") || !strings.Contains(string(got), "Bash(ls)") {
+		t.Fatalf("sync did not merge permissions:\n%s", got)
+	}
+}
+
 func TestRuntimeStateAddWarningsDeduplicates(t *testing.T) {
 	var nilState *runtimeState
 	nilState.addWarnings("x") // must not panic
