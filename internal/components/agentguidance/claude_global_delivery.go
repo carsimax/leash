@@ -183,6 +183,8 @@ var oddBulletSkill = []struct{ prefix, skill string }{
 	{"- Before implementation or resume", skillODDFeatureTracking},
 	{"- Edge probe:", skillODDFeatureTracking},
 	{"- Cold read, for large tracked features only", skillODDFeatureTracking},
+	{"- Plan check, for large tracked features only", skillODDFeatureTracking},
+	{"- Pause handoff:", skillODDFeatureTracking},
 	{"- Apply one default test-first policy", skillODDReference},
 	{"- Preserve existing native risk selection", skillODDReference},
 	{"- Delivery follows work units", skillODDFeatureTracking},

@@ -2,7 +2,9 @@
   "skill": "lsh-odd-feature-tracking",
   "positive": [
     "A large implementation needs a feature document lsh/tasks and its Engram mirror",
-    "Resume an interrupted feature and update intent after an accepted change"
+    "Resume an interrupted feature and update intent after an accepted change",
+    "Before the first writer of a large feature document in lsh/tasks, check every spec has a task with a runnable check",
+    "An interrupted feature stops mid-way: leave a Handoff in the feature document Log so it can be resumed"
   ],
   "negative": [
     {
