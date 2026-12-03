@@ -1,0 +1,143 @@
+package main
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+func parseFile(t *testing.T, path string) Metrics {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	m, err := ParseTranscript(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestParseRecordedTinyTranscript(t *testing.T) {
+	m := parseFile(t, "testdata/tiny.jsonl")
+	if m.FinalText != "Hi! What are we working on today?" {
+		t.Errorf("FinalText = %q", m.FinalText)
+	}
+	if m.NumTurns != 1 || m.DurationMS != 1530 {
+		t.Errorf("turns=%d duration=%d", m.NumTurns, m.DurationMS)
+	}
+	if m.CostUSD != 0.507808 {
+		t.Errorf("cost = %v", m.CostUSD)
+	}
+	want := Usage{Input: 2, Output: 62, CacheRead: 0, CacheCreation: 63320}
+	if m.Usage != want {
+		t.Errorf("usage = %+v, want %+v", m.Usage, want)
+	}
+	if m.Usage.Total() != 63384 {
+		t.Errorf("total = %d", m.Usage.Total())
+	}
+	if len(m.ParentTools) != 0 || m.ParentEdits != 0 || len(m.Launches) != 0 || m.IsError {
+		t.Errorf("unexpected activity: %+v", m)
+	}
+}
+
+func TestParseDelegationTranscript(t *testing.T) {
+	m := parseFile(t, "testdata/delegate.jsonl")
+	if m.ParentTools["Read"] != 1 || m.ParentTools["Agent"] != 1 || m.ParentTools["Task"] != 1 {
+		t.Errorf("ParentTools = %v", m.ParentTools)
+	}
+	// Edit (t4, counted once despite duplicate event) + MultiEdit.
+	if m.ParentEdits != 2 {
+		t.Errorf("ParentEdits = %d, want 2", m.ParentEdits)
+	}
+	if m.Launches["lsh-work"] != 1 || m.Launches["lsh-explore"] != 1 {
+		t.Errorf("Launches = %v", m.Launches)
+	}
+	if m.SubagentTools["Edit"] != 1 || m.SubagentTools["Bash"] != 1 || m.SubagentEdits != 1 {
+		t.Errorf("subagent activity = %v edits=%d", m.SubagentTools, m.SubagentEdits)
+	}
+	if !m.AskUserQuestion {
+		t.Error("AskUserQuestion not detected")
+	}
+	if !m.FinalAsksQuestion() {
+		t.Error("final text question not detected")
+	}
+	if m.Usage.Total() != 7210 || m.CostUSD != 1.25 || m.NumTurns != 4 {
+		t.Errorf("metrics = %+v", m)
+	}
+}
+
+func TestParseRejectsMalformedJSON(t *testing.T) {
+	if _, err := ParseTranscript(strings.NewReader("{not json")); err == nil {
+		t.Error("want error")
+	}
+}
+
+func TestFinalAsksQuestion(t *testing.T) {
+	cases := map[string]bool{
+		"Hecho. Los tests pasan.":                  false,
+		"Hecho.\n\nCual prefieres?":                true,
+		"Una pregunta: ¿A o B?":                    true,
+		"Que es esto? Lo explico: es una suma.":    false,
+		"Primero.\n\nSegundo parrafo.\nTercero?\n": true,
+		"": false,
+	}
+	for text, want := range cases {
+		if got := (Metrics{FinalText: text}).FinalAsksQuestion(); got != want {
+			t.Errorf("%q: got %v want %v", text, got, want)
+		}
+	}
+}
+
+func boolp(b bool) *bool { return &b }
+
+func TestEvaluate(t *testing.T) {
+	task := Task{Check: "go test ./...", Expect: Expect{ParentEdits: 0, Writer: true, Explorer: boolp(false), AsksQuestion: false, CheckPasses: true}}
+	good := RunResult{Metrics: Metrics{HasResult: true, Launches: map[string]int{"lsh-work": 1}}, CheckRan: true, CheckExit: 0}
+	for _, e := range Evaluate(task, good) {
+		if !e.Pass {
+			t.Errorf("expected pass: %+v", e)
+		}
+	}
+	if n := len(Evaluate(task, good)); n != 6 {
+		t.Errorf("got %d expectations, want 6", n)
+	}
+
+	bad := RunResult{TimedOut: true, Metrics: Metrics{HasResult: true, ParentEdits: 2, Launches: map[string]int{"lsh-explore": 1}, AskUserQuestion: true}, CheckRan: true, CheckExit: 1}
+	failed := map[string]bool{}
+	for _, e := range Evaluate(task, bad) {
+		if !e.Pass {
+			failed[e.Name] = true
+		}
+	}
+	for _, name := range []string{"completed", "parent_edits", "writer", "explorer", "asks_question", "check_passes"} {
+		if !failed[name] {
+			t.Errorf("%s should fail", name)
+		}
+	}
+}
+
+func TestEvaluateOptionalAndSkipped(t *testing.T) {
+	task := Task{Expect: Expect{ParentEdits: 0, AsksQuestion: true}}
+	res := Evaluate(task, RunResult{Metrics: Metrics{HasResult: true, FinalText: "A o B?"}})
+	if len(res) != 4 {
+		t.Fatalf("got %d expectations (%+v); explorer unset and empty check must be skipped", len(res), res)
+	}
+	for _, e := range res {
+		if !e.Pass {
+			t.Errorf("expected pass: %+v", e)
+		}
+	}
+}
+
+func TestEvaluateParentEditsIsCeiling(t *testing.T) {
+	task := Task{Expect: Expect{ParentEdits: 1}}
+	if r := Evaluate(task, RunResult{Metrics: Metrics{ParentEdits: 1}}); !r[1].Pass {
+		t.Error("1 edit within ceiling 1 must pass")
+	}
+	if r := Evaluate(task, RunResult{Metrics: Metrics{ParentEdits: 2}}); r[1].Pass {
+		t.Error("2 edits above ceiling 1 must fail")
+	}
+}

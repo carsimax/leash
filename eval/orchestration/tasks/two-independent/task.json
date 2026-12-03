@@ -1,0 +1,6 @@
+{
+  "id": "two-independent",
+  "prompt": "Dos cosas sueltas: agrega IsPalindrome(s string) bool en strutil.go y Clamp(n, lo, hi int) int en mathutil.go. Cada una con un test en util_test.go.",
+  "check": "go test ./... && grep -q IsPalindrome strutil.go && grep -q Clamp mathutil.go",
+  "expect": {"parent_edits": 0, "writer": true, "asks_question": false, "check_passes": true}
+}
