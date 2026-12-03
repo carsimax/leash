@@ -171,7 +171,7 @@ func TestOrchestratorModuleCoreKeepsAuthorityAndSafety(t *testing.T) {
 	for _, required := range []string{
 		"### Identity Contract", "### Lossless Blocking Prompts (MANDATORY)",
 		"#### lsh Provider Defect Handoff (MANDATORY)", "When delegating, forward this contract",
-		"#### Delegation Triggers", "#### Delegated Verification Gate (MANDATORY)", // S9 C4 renamed the heading
+		"#### Delegated Verification Gate (MANDATORY)", // S9 C4 renamed the heading
 		"#### Native Checking Contract", "#### Review Execution Contract\n\n" + testModuleContract,
 		"#### 2. Simple Delegation", "After tooling/worktree incident:",
 		"### Allowed edit surfaces (MANDATORY)", "### Delivery strategy",
@@ -180,6 +180,11 @@ func TestOrchestratorModuleCoreKeepsAuthorityAndSafety(t *testing.T) {
 		if strings.Count(core, required) != 1 {
 			t.Errorf("core carries %q %d times, want 1", required, strings.Count(core, required))
 		}
+	}
+	// S2 (rules-rewrite): the delegation triggers have one owner, the routing
+	// block; the core only points at it.
+	if strings.Contains(core, "#### Delegation Triggers") || !strings.Contains(core, "are owned by `## Implementation Routing`") {
+		t.Error("core must point at the routing block's Delegation Triggers instead of restating them")
 	}
 	for _, moved := range []string{
 		"Before launching a bounded writer through", "Discovery order:",
@@ -220,7 +225,7 @@ func TestOrchestratorModuleCoreKeepsCriticalPolicy(t *testing.T) {
 			"**Review on**", "never replaces or skips the tier's verification", "**Verify handoff**", "The writer receives `## Verification`",
 		}},
 		{"Simple Delegation", strings.TrimSpace(routing[start:end]), []string{
-			"The delegation trigger stays mandatory", "requires one read-only explorer", "Context backstop",
+			"The delegation trigger stays mandatory", "stop and explain the blocker",
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -111,7 +111,7 @@ func TestClaudeODDOnlyOrchestrator(t *testing.T) {
 		"{{LSH_ODD_SECTION:Language Domain Contract}}",
 		"{{LSH_ODD_SECTION:Delegated Verification Gate (MANDATORY)}}",
 		"Lossless Blocking Prompts", "lsh Provider Defect Handoff",
-		"Native Checking Contract", "Review Execution Contract", "#### Delegation Triggers", // S9 C4 renamed the heading
+		"Native Checking Contract", "Review Execution Contract", "are owned by `## Implementation Routing`", // S2 (rules-rewrite): the Delegation Triggers have one owner, the routing block
 		"Agent `subagent_type`", "installed named agents", "Claude ODD worker assignments",
 		"without `model` or `effort` parameters", "frontmatter pins them",
 	} {
@@ -178,13 +178,21 @@ func TestOrchestratorsDelegateOnlyWhenATriggerTrulyHolds(t *testing.T) {
 	for _, path := range allODDOrchestratorAssetPaths(t) {
 		content := MustRead(path)
 		for _, required := range []string{
-			"#### Delegation Triggers",
-			"Each trigger holds only when its condition truly holds, and only then is it mandatory; no trigger holds by default, and when in doubt work inline.",
-			"parallel units launched together in one turn (two or more independent units of behavior with disjoint edit surfaces, each needing several minutes of work: several files or roughly 100+ changed lines, because a subagent spends one to two minutes reading before it writes) or the context backstop",
-			"A unit is one independent piece of behavior with its code, tests, and docs together: never split one behavior into test, docs, and code writers, and a delivery that depends on another is not independent; several small independent changes run inline, one after another.",
+			"The delegation triggers (evidence budget, mapping, write, verification), Task Size, the output budget and the context backstop are owned by `## Implementation Routing`.",
+			"never pass them to child agents as permission to orchestrate",
 		} {
 			if !strings.Contains(content, required) {
-				t.Errorf("%s missing delegation-trigger clause %q", path, required)
+				t.Errorf("%s missing delegation-trigger pointer %q", path, required)
+			}
+		}
+		// S2 (rules-rewrite): the triggers are stated once, in the routing block
+		// the guidance package renders (pinned in its routing tests), never again
+		// in the orchestrator asset.
+		for _, restated := range []string{
+			"#### Delegation Triggers", "**Evidence budget rule**", "**Mapping rule**", "**Write rule**", "**Context rule**", "**Verification rule**",
+		} {
+			if strings.Contains(content, restated) {
+				t.Errorf("%s restates delegation trigger %q, which the routing block owns", path, restated)
 			}
 		}
 		for _, retired := range []string{"Mandatory Delegation Trigger", "each clearly heavier than starting a subagent"} {
@@ -196,12 +204,9 @@ func TestOrchestratorsDelegateOnlyWhenATriggerTrulyHolds(t *testing.T) {
 	shared := MustRead("skills/_shared/lsh-orchestrator-sections.md")
 	for _, required := range []string{
 		"only when a Delegation Trigger's condition truly holds and names a reason",
-		// The trigger-holds rule (only when its condition truly holds, then
-		// mandatory, none by default, inline when in doubt) is pinned once per
-		// asset under #### Delegation Triggers above; the shared section keeps
-		// only the clause no asset restates.
-		"Delegation follows named reasons, never size or complexity alone.",
-		"A writer reason is parallel units launched together in one turn (independent units of behavior, each with its code, tests, and docs and several minutes of work) or the context backstop",
+		// The trigger-holds rule and the writer reason are owned by the routing
+		// block; the shared section keeps the one-line summary of the writer reason.
+		"a writer reason (parallel units launched together in one turn, or the context backstop)",
 	} {
 		if !strings.Contains(shared, required) {
 			t.Errorf("shared orchestrator sections missing %q", required)
@@ -252,12 +257,7 @@ func TestOrchestratorsProjectOrganicRouting(t *testing.T) {
 		for _, required := range []string{
 			// pain-point-iteration S9 C4 renamed the heading: triggers hold only
 			// when their condition truly holds, so they are no longer "Mandatory".
-			"#### Delegation Triggers",
-			"Evidence budget rule", "one parallel batch",
-			"Mapping rule", "one read-only explorer",
-			"Write rule", "delegate a writer only for a named reason",
-			"parallel writers follow the **Parallel writers** rule under `## Implementation Routing`",
-			"Context rule", "reading that prepares a write", "broad research",
+			"are owned by `## Implementation Routing`",
 			"delegated direct",
 		} {
 			if !strings.Contains(strings.ToLower(content), strings.ToLower(required)) {
@@ -286,7 +286,7 @@ func TestOrchestratorsProjectOrganicRouting(t *testing.T) {
 
 		delegationHeading := "### Delegation Rules"
 		start := strings.Index(content, delegationHeading)
-		end := strings.Index(content, "#### Delegation Triggers")
+		end := strings.Index(content, "#### Delegated Verification Gate (MANDATORY)")
 		if start < 0 || end <= start {
 			t.Fatalf("%s missing bounded general delegation section", path)
 		}

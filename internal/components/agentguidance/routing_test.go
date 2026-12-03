@@ -816,7 +816,7 @@ func TestRenderRoutingMakesDelegationMandatory(t *testing.T) {
 				"executing past a fired trigger inline is a routing defect",
 				"**Mapping trigger:** when understanding exceeds the inline batch budget",
 				"**Writer trigger:** a writer is delegated only for a named reason",
-				"file count never fires this trigger",
+				"Never delegate a writer for size, a large task alone, file count, or a price ratio",
 				"**Preparation trigger:**",
 				"**Long-session backstop:**",
 				"delegate the next bounded multi-step unit",
@@ -929,7 +929,7 @@ func TestRenderRoutingSizesTasksByUnderstandingRiskAndResumability(t *testing.T)
 				"**Ask trigger:**",
 				"**Verification trigger:**",
 				"**Tracking trigger:**",
-				"file count never fires this trigger",
+				"Never delegate a writer for size, a large task alone, file count, or a price ratio",
 				"re-evaluate task size",
 			} {
 				if !strings.Contains(rendered, want) {
@@ -1078,14 +1078,25 @@ func TestRenderRoutingDelegatesForReason(t *testing.T) {
 			if err != nil {
 				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
 			}
+			// S2 (rules-rewrite): the continue rule is owned by the orchestrator
+			// rule, so the S4 no-self-pause clauses read the routing block and
+			// that owner together; the Close points at it.
+			orchestrator, err := RenderOrchestratorWithSource(agent.ID, fakeModuleContract)
+			if err != nil {
+				t.Fatalf("RenderOrchestratorWithSource(%q) error = %v", agent.ID, err)
+			}
+			if !strings.Contains(rendered, continuityPointer) {
+				t.Errorf("RenderRoutingMode(%q, false) lost the Close pointer %q", agent.ID, continuityPointer)
+			}
+			owned := rendered + "\n" + orchestrator
 			for _, spec := range specs {
 				for _, want := range spec.required {
-					if !strings.Contains(rendered, want) {
+					if !strings.Contains(owned, want) {
 						t.Errorf("%s: RenderRoutingMode(%q, false) is missing %q", spec.name, agent.ID, want)
 					}
 				}
 				for _, retired := range spec.retired {
-					if strings.Contains(rendered, retired) {
+					if strings.Contains(owned, retired) {
 						t.Errorf("%s: RenderRoutingMode(%q, false) keeps retired %q", spec.name, agent.ID, retired)
 					}
 				}

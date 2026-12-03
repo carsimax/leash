@@ -66,7 +66,7 @@ var oddContractClauses = []string{
 	"Native Checking Contract",
 	"Lossless Blocking Prompts",
 	"Delegation Rules",
-	"#### Delegation Triggers", // pain-point-iteration S9 C4 dropped "Mandatory" from the heading
+	"### Delegation Triggers", // pain-point-iteration S9 C4 dropped "Mandatory" from the heading; S2 (rules-rewrite) moved the one owner to the routing block
 	"Language Domain Contract",
 	"Cost and Context Balance",
 	"Delivery follows work units",

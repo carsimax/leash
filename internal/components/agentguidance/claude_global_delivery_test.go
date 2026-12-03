@@ -413,53 +413,77 @@ func TestClaudeGlobalDeliveryRetirementLeavesNoEmptyModuleDirs(t *testing.T) {
 }
 
 // S2 (rules-rewrite): one owner per topic across the two always-on rules, and
-// one pointer per skill. Every obligation below stays stated, exactly once.
+// one pointer per skill, in both orchestrator modes. Every obligation below
+// stays stated, exactly once.
 func TestClaudeGlobalDeliveryDeduplicatesOrchestratorAndODD(t *testing.T) {
-	home := t.TempDir()
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(true)); err != nil {
-		t.Fatal(err)
-	}
-	rules := filepath.Join(home, ".claude", "rules")
-	orchestrator := readFileString(t, filepath.Join(rules, "lsh-orchestrator.md"))
-	odd := readFileString(t, filepath.Join(rules, "lsh-odd.md"))
-	both := orchestrator + "\n" + odd
+	for _, mode := range []struct {
+		name string
+		full bool
+	}{{"full-delegation", true}, {"organic", false}} {
+		t.Run(mode.name, func(t *testing.T) {
+			home := t.TempDir()
+			if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(mode.full)); err != nil {
+				t.Fatal(err)
+			}
+			rules := filepath.Join(home, ".claude", "rules")
+			orchestrator := readFileString(t, filepath.Join(rules, "lsh-orchestrator.md"))
+			odd := readFileString(t, filepath.Join(rules, "lsh-odd.md"))
+			both := orchestrator + "\n" + odd
 
-	once := []struct{ name, text, owner string }{
-		{"continuity sentence", "Run authorized in-scope steps. Work through failures with a permitted route.", "lsh-orchestrator.md"},
-		{"never edit a file yourself", "never edit a file yourself", "lsh-orchestrator.md"},
-		{"output budget", "keep parent bash output bounded to counts, --stat, tail, or summaries", "lsh-odd.md"},
-		{"mapping handoff budget", "Do not reread the entire mapped evidence", "lsh-odd.md"},
-		{"context backstop", "Context backstop", "lsh-odd.md"},
-		{"delegated verification gate", "#### Delegated Verification Gate (MANDATORY)", "lsh-orchestrator.md"},
-		{"delegation rules table", "| Action | You | Delegated worker |", "lsh-orchestrator.md"},
-		{"parallel writers", "**Parallel writers:**", "lsh-odd.md"},
-	}
-	for _, c := range once {
-		if got := strings.Count(both, c.text); got != 1 {
-			t.Errorf("%s: %q appears %d times across the two rules, want exactly 1", c.name, c.text, got)
-			continue
-		}
-		owner := odd
-		if c.owner == "lsh-orchestrator.md" {
-			owner = orchestrator
-		}
-		if !strings.Contains(owner, c.text) {
-			t.Errorf("%s: %q must live in %s", c.name, c.text, c.owner)
-		}
-	}
-	if strings.Contains(orchestrator, "at most 3 calls") || !strings.Contains(odd, "**Evidence budget:** decide or verify with one parallel batch") {
-		t.Error("the evidence budget must be stated in lsh-odd.md only")
-	}
-	if strings.Contains(orchestrator, "#### Delegation Triggers") || !strings.Contains(odd, "### Delegation Triggers") {
-		t.Error("Delegation Triggers must be owned by lsh-odd.md only")
-	}
-	if !strings.Contains(odd, "follow the orchestrator rule's Authorized work continuity") {
-		t.Error("ODD Close must point at the orchestrator's Authorized work continuity")
-	}
+			once := []struct{ name, text, owner string }{
+				{"continuity sentence", "Run authorized in-scope steps. Work through failures with a permitted route.", "lsh-orchestrator.md"},
+				{"output budget", "keep parent bash output bounded to counts, --stat, tail, or summaries", "lsh-odd.md"},
+				{"mapping handoff budget", "Do not reread the entire mapped evidence", "lsh-odd.md"},
+				{"evidence budget numbers", "at most 3 calls and approximately 10k tokens", "lsh-odd.md"},
+				{"context backstop", "Context backstop", "lsh-odd.md"},
+				{"delegated verification gate", "#### Delegated Verification Gate (MANDATORY)", "lsh-orchestrator.md"},
+				{"parallel writers", "**Parallel writers:**", "lsh-odd.md"},
+				{"preparation reads", "reading that prepares", "lsh-odd.md"},
+			}
+			if mode.full {
+				once = append(once,
+					struct{ name, text, owner string }{"never edit a file yourself", "never edit a file yourself", "lsh-orchestrator.md"},
+					struct{ name, text, owner string }{"delegation rules table", "| Action | You | Delegated worker |", "lsh-orchestrator.md"})
+			} else {
+				once = append(once,
+					struct{ name, text, owner string }{"delegation rules table", "| Action | Direct inline | Delegated direct worker |", "lsh-orchestrator.md"},
+					struct{ name, text, owner string }{"never explore files read anyway", "read files you will read anyway", "lsh-odd.md"})
+			}
+			for _, c := range once {
+				if got := strings.Count(both, c.text); got != 1 {
+					t.Errorf("%s: %q appears %d times across the two rules, want exactly 1", c.name, c.text, got)
+					continue
+				}
+				owner := odd
+				if c.owner == "lsh-orchestrator.md" {
+					owner = orchestrator
+				}
+				if !strings.Contains(owner, c.text) {
+					t.Errorf("%s: %q must live in %s", c.name, c.text, c.owner)
+				}
+			}
+			if strings.Contains(orchestrator, "at most 3 calls") || !strings.Contains(strings.ToLower(odd), "decide or verify with one parallel batch") {
+				t.Error("the evidence budget must be stated in lsh-odd.md only")
+			}
+			if strings.Contains(orchestrator, "#### Delegation Triggers") || !strings.Contains(odd, "### Delegation Triggers") {
+				t.Error("Delegation Triggers must be owned by lsh-odd.md only")
+			}
+			const summary = "The delegation triggers (evidence budget, mapping, write, verification), Task Size, the output budget and the context backstop are owned by `## Implementation Routing`."
+			if !strings.Contains(orchestrator, summary) {
+				t.Errorf("the orchestrator must carry the one-paragraph summary pointing at the routing block: %q", summary)
+			}
+			if !strings.Contains(orchestrator, "Tests, builds, installs, and native review actors may use fresh workers (per-action rule).") || strings.Contains(odd, "not a ban on per-action delegation") {
+				t.Error("the per-action rule must be stated in lsh-orchestrator.md only")
+			}
+			if !strings.Contains(odd, "follow the orchestrator rule's Authorized work continuity") {
+				t.Error("ODD Close must point at the orchestrator's Authorized work continuity")
+			}
 
-	for _, skill := range []string{"lsh-verification", "lsh-writer-handoff", "lsh-skill-discovery"} {
-		if got := strings.Count(orchestrator, "invoke skill `"+skill+"`"); got != 1 {
-			t.Errorf("orchestrator points at skill %s %d times, want 1", skill, got)
-		}
+			for _, skill := range []string{"lsh-verification", "lsh-writer-handoff", "lsh-skill-discovery"} {
+				if got := strings.Count(orchestrator, "invoke skill `"+skill+"`"); got != 1 {
+					t.Errorf("orchestrator points at skill %s %d times, want 1", skill, got)
+				}
+			}
+		})
 	}
 }

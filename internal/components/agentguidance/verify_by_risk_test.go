@@ -67,7 +67,6 @@ func TestVerifierRunsOnlyForANamedHighRiskItem(t *testing.T) {
 			prompt := deliveredGuidance(t, result.Files[0])
 			for _, want := range []string{
 				"The independent verifier is for concrete occasions only",
-				"6. **Verification rule**: only a change that names a Task Size high-risk item gets an independent verifier after the change's own checks, as rarely as possible; a native tier, an unclear or failed assessment, and the writer's model or effort never add one by themselves",
 				"**Verification trigger:** only a change whose Risk line names a high-risk item gets an independent verifier after the change's own checks, as rarely as possible",
 				"verify per unit only when that unit names a high-risk item (its Risk line or the escalation over its actual diff), never because of the model or effort that wrote the code",
 				"separate verifier, whatever model wrote the change",

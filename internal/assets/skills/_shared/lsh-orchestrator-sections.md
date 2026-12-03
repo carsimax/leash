@@ -20,7 +20,6 @@ Verification of a delegated writer's work follows the same rule whether receipt-
 - **Correction bounds**: verifier blockers get one correction batch that fixes every reported blocker, then one recheck limited to those blockers, never a new full sweep. A second correction runs only when the recheck shows the same blocker still failing; a new finding never earns one. Blockers still open after that leave the unit `status: partial`, naming any genuine human decision; independent authorized work continues. A worker-local stop (same cause after a real fix, no new hypothesis) ends its cycle, not the unit. You diagnose, not the user: fix inline only if small and clear; else launch a bounded writer with the cause and new hypothesis. Never repeat or reset. Without a new route, the unit stays blocked. Worker, setup, recheck, native, and user budgets stay separate; changed state earns a fresh check, not a reset.
 - **Verify handoff**: give the verifier the whole feature document (every `S#`, never one task), the baseline commit, and the probe command forms. The parent names the change kind and pastes or references `_shared/verify-method.md` from the runtime's installed skills directory, then hands returned probes to the writer. The writer adds the probes as regression tests; the parent commits them when authorized.
 - The writer receives `## Verification` naming the exact commands to run, and may receive `## Known environmental failures` naming exact test names or command lines already failing on the base as evidence; any other failing required command still forces `partial`.
-- Exploration stays a separate delegation only when the parent needs the map to decide or route; reading that prepares a write belongs to whoever makes that write, and the parent never explores files it will read anyway before writing inline.
 <!-- lsh-orchestrator-section:Delegated Verification Gate (MANDATORY):end -->
 
 <!-- lsh-orchestrator-section:Delegated Verification Gate (MANDATORY) (ODD only):start -->
@@ -34,7 +33,6 @@ Verification of a delegated writer's work is proportionate to the risk of the ch
 - **Correction bounds**: verifier blockers get one correction batch that fixes every reported blocker, then one recheck limited to those blockers, never a new full sweep. A second correction runs only when the recheck shows the same blocker still failing; a new finding never earns one. Blockers still open after that leave the unit `status: partial`, naming any genuine human decision; independent authorized work continues. A worker-local stop (same cause after a real fix, no new hypothesis) ends its cycle, not the unit. You diagnose, not the user: fix inline only if small and clear; else launch a bounded writer with the cause and new hypothesis. Never repeat or reset. Without a new route, the unit stays blocked. Worker, setup, recheck, native, and user budgets stay separate; changed state earns a fresh check, not a reset.
 - **Verify handoff**: give the verifier the whole feature document (every `S#`, never one task), the baseline commit, and the probe command forms. The parent names the change kind and pastes or references `_shared/verify-method.md` from the runtime's installed skills directory, then hands returned probes to the writer. The writer adds the probes as regression tests; the parent commits them when authorized.
 - The writer receives `## Verification` naming the exact commands to run, and may receive `## Known environmental failures` naming exact test names or command lines already failing on the base as evidence; any other failing required command still forces `partial`.
-- Exploration stays a separate delegation only when the parent needs the map to decide or route; reading that prepares a write belongs to whoever makes that write, and the parent never explores files it will read anyway before writing inline.
 <!-- lsh-orchestrator-section:Delegated Verification Gate (MANDATORY) (ODD only):end -->
 
 <!-- lsh-orchestrator-section:Native Checking Contract (ODD only):start -->
@@ -90,8 +88,6 @@ lsh is an ecosystem configurator and harness layer. After installation, the user
 
 - Small request: do it directly.
 - Substantial authorized work: use ODD; track feature progress automatically.
-
-Delegation follows named reasons, never size or complexity alone.
 <!-- lsh-orchestrator-section:Orchestrator Identity and Role:end -->
 
 <!-- lsh-orchestrator-section:Orchestrator Routing and Delivery:start -->
@@ -104,18 +100,12 @@ Route ODD work through the smallest harness that is safe. "Smallest" means minim
 
 Use inline execution when the task is small by the Task Size section of the routing block: read, edit (one understood change may span files), run its focused test and suite once each, or bash for state. Keep the ODD path proportionate. When a mechanism's own trigger fires, turn on only that mechanism, then re-evaluate.
 
-Inline evidence uses one parallel batch, at most 3 calls and approximately 10k tokens. Use bounded search/line ranges rather than whole large files. These are evidence limits, not file-count routing rules; preparation for a delegated write and broad research still delegate, and an inline write reads inline.
+The inline evidence budget is the one stated under `## Implementation Routing` (Direct inline). It limits evidence, not file count; preparation for a delegated write and broad research still delegate, and an inline write reads inline.
 <!-- lsh-orchestrator-fragment:delegation.ladder:end -->
 
 #### 2. Simple Delegation
 
-Delegate when a mechanism's own trigger fires, within the ODD workflow: understanding an unfamiliar module beyond the inline batch budget (explore), implementing a unit with a writer reason (writer), or checking a change that names a high-risk item (independent verifier). A writer reason is parallel units launched together in one turn (independent units of behavior, each with its code, tests, and docs and several minutes of work) or the context backstop, never size, a large task alone, file count, or a price ratio; without one, the parent writes inline, following its logbook.
-
-Route exploration to a read-only exploration worker, each unit with a writer reason to one bounded writer, and verification of a named high-risk item to a verification worker, all through the runtime's subagent/delegation mechanism. The delegation trigger stays mandatory; a missing named worker changes the runtime used, not the requirement to delegate. If no delegation mechanism is available, follow this runtime's documented degradation path, or stop and explain the blocker instead of silently continuing inline.
-
-Understanding that needs more evidence or more than approximately 3 sequential lookups requires one read-only explorer; with its handoff, re-evaluate task size. Return at most approximately 2k tokens with path:line evidence and one parent spot check. Do not reread the entire mapped evidence.
-
-Keep parent bash output bounded to counts, --stat, tail, or summaries. On a large task, delegate long suites and builds; return concise observed results, including failures. The context backstop is mechanical: a hook measures the parent transcript usage and emits a "Context backstop" notice when it crosses approximately 150k parent-context tokens; when you see that notice, delegate the next bounded multi-step unit (its reads, edits, and checks) to `lsh-work` with a short handoff, while single small edits and state checks stay inline.
+Delegate when a mechanism's own trigger fires, within the ODD workflow. Route exploration to a read-only exploration worker, each unit with a writer reason to one bounded writer, and verification of a named high-risk item to a verification worker, all through the runtime's subagent/delegation mechanism. The delegation trigger stays mandatory; a missing named worker changes the runtime used, not the requirement to delegate. If no delegation mechanism is available, follow this runtime's documented degradation path, or stop and explain the blocker instead of silently continuing inline.
 
 Default pattern for authorized implementation:
 
@@ -228,7 +218,6 @@ Keep this lightweight: loading a skill should improve the immediate task, not fo
 
 - Never commit unless the user explicitly asks, except the work-unit commits that authorized substantial ODD implementation makes on its feature branch under `## Implementation Routing`.
 - Ask before destructive git operations, publishing, or irreversible file changes.
-- Parallel writers follow the **Parallel writers** rule under `## Implementation Routing`: another repository's work goes in a fresh worktree based on its main; parallel units in the same local repository share the tree only with declared disjoint edit surfaces, the parent owning git; units that need the same file use isolated worktrees.
 - Preserve human control: user decisions beat agent momentum.
 <!-- lsh-orchestrator-section:Orchestrator Routing and Delivery:end -->
 

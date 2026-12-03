@@ -19,7 +19,6 @@ func TestRenderRoutingKeepsApproximateExplorationGate(t *testing.T) {
 	t.Parallel()
 
 	want := []string{
-		"more than approximately 3 sequential lookups takes one read-only explorer",
 		"needs more than approximately 3 sequential lookups, delegate one read-only explorer",
 		"emits a \"Context backstop\" notice when it crosses approximately 150k parent-context tokens; when you see that notice, delegate the next bounded multi-step unit",
 	}
