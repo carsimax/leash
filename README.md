@@ -86,7 +86,7 @@ Turn reviews off or on with `lsh review mode disable|enable`. Turning them off n
 | `lsh doctor` | Read-only health check |
 | `lsh review …` | Review lifecycle (`assess`, `status`, `start`, `mode`) |
 | `lsh codegraph init --cwd <repo>` | Index a project for CodeGraph |
-| `lsh skill-registry refresh` | Re-index the installed skills |
+| `lsh skill-registry refresh` | Write the skill index to `.atl/` on demand (hooks no longer do) |
 | `lsh update` / `lsh upgrade` | Check or upgrade Engram |
 | `lsh restore` | Restore a config backup |
 | `lsh uninstall` | Remove the managed files |

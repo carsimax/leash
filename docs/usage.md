@@ -166,7 +166,7 @@ lsh install --dry-run
 
 ### skill-registry refresh
 
-Refresh the project-local skill registry used by orchestrators before they delegate work:
+Write the project-local skill registry to disk on demand. Orchestrators do not need it: `lsh session start` injects the same table in memory at session start, and `lsh skill-registry list` prints it.
 
 ```bash
 lsh skill-registry refresh
@@ -178,7 +178,7 @@ The command scans project skills first (`skills/`, `.claude/skills/`, and other 
 
 Every refresh rescans disk and compares the rendered bytes with `.atl/skill-registry.md`; even `--force` leaves identical bytes untouched. The adjacent `.atl/.skill-registry.cache.json` is a repairable SHA-256 hint, not authority to skip the scan. `--quiet` suppresses output, `--no-gitignore` leaves `.gitignore` alone, and the project-root guard still applies.
 
-Claude Code installs wire this command into its startup hooks.
+No hook runs this command. `lsh sync` removes the per-prompt refresh hook older versions installed, so projects no longer gain an untracked `.atl/` directory; existing `.atl/` directories are left alone.
 
 See [Skill Registry](skill-registry.md) for the full index-first flow and diagrams.
 

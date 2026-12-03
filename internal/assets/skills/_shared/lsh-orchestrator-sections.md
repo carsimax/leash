@@ -208,7 +208,7 @@ For skill-shaped requests, do not treat the injected skill list as complete. Use
 
 Discovery order:
 
-1. The project skill registry (a Skill / Trigger / Path table) arrives as session-start context; use it. Read `.atl/skill-registry.md` only when that context is absent.
+1. The project skill registry (a Skill / Trigger / Path table) arrives as session-start context; use it. Run `lsh skill-registry list --cwd <project>` only when that context is absent.
 2. If the registry suggests a specific skill, load the indexed `SKILL.md` path before acting.
 3. If the expected skill is absent from the registry but the request clearly names a known workflow, search common project/user skill directories such as `./skills`, `.agents/skills`, `~/.claude/skills`, and other configured skill roots.
 4. Prefer the most specific project skill over a global skill with the same intent.
@@ -236,7 +236,7 @@ Keep this lightweight: loading a skill should improve the immediate task, not fo
 <!-- lsh-orchestrator-fragment:skills.registry:start -->
 The parent resolves skills once per session or before first delegation:
 
-1. Use the project skill registry from the session-start context (a Skill / Trigger / Path table); read `.atl/skill-registry.md` only when that context is absent.
+1. Use the project skill registry from the session-start context (a Skill / Trigger / Path table); run `lsh skill-registry list --cwd <project>` only when that context is absent.
 2. Match task context and target files against the `Trigger / description` column.
 3. Pass only matching `Path` values to subagents under `## Skills to load before work`, matching the delegated task's own files and actions, never a fixed set: a child that will not commit gets no commit skill, and one that writes no docs gets no docs skill.
 4. Tell subagents to read those exact `SKILL.md` files before reading, writing, reviewing, testing, or creating artifacts.

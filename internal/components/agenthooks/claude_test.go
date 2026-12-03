@@ -2,16 +2,11 @@ package agenthooks
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -24,139 +19,6 @@ func mustJSON(t *testing.T, value string) string {
 		t.Fatal(err)
 	}
 	return string(data)
-}
-
-// TestClaudeUserPromptSubmitHookExecutesPowerShellCommandWithSpecialChars
-// exercises the generated hook command, not a reconstructed approximation.
-func TestClaudeUserPromptSubmitHookExecutesPowerShellCommandWithSpecialChars(t *testing.T) {
-	root := t.TempDir()
-	bin := filepath.Join(root, "bin")
-	if err := os.MkdirAll(bin, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	fakeName := "lsh"
-	testBinary, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A copy, not a symlink, works on Windows too.
-	if err := copyFakeExecutable(testBinary, filepath.Join(bin, fakeName)); err != nil {
-		t.Fatal(err)
-	}
-	projectDir := filepath.Join(root, "Weird Path", "John's project", "$dollar (paren) & and")
-	if err := os.MkdirAll(projectDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, err := InstallSkillRegistry(root, adapter)
-	if err != nil || !result.Changed {
-		t.Fatalf("install skill-registry hook: %+v %v", result, err)
-	}
-	settingsPath := adapter.SettingsPath(root)
-	data, err := os.ReadFile(settingsPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var settings struct {
-		Hooks struct {
-			UserPromptSubmit []struct {
-				Matcher string `json:"matcher"`
-				Hooks   []struct {
-					Type    string `json:"type"`
-					Command string `json:"command"`
-				} `json:"hooks"`
-			} `json:"UserPromptSubmit"`
-		} `json:"hooks"`
-	}
-	if err := json.Unmarshal(data, &settings); err != nil {
-		t.Fatalf("parse generated settings %q: %v\n%s", settingsPath, err, data)
-	}
-	if len(settings.Hooks.UserPromptSubmit) != 1 || len(settings.Hooks.UserPromptSubmit[0].Hooks) != 1 {
-		t.Fatalf("unexpected generated hook shape:\n%s", data)
-	}
-	settingsCommand := settings.Hooks.UserPromptSubmit[0].Hooks[0].Command
-
-	// PowerShell strips outer quotes from -Command; pass the body directly.
-	var execName string
-	var execArgs []string
-	execName = "/bin/sh"
-	execArgs = []string{"-c", settingsCommand}
-	if _, err := exec.LookPath(execName); err != nil {
-		t.Skipf("%s is not on PATH; cannot execute the hook command on this host", execName)
-	}
-
-	fakeLogPath := filepath.Join(root, "fake-lsh.log")
-	childEnv := make([]string, 0, len(os.Environ())+4)
-	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "PATH=") ||
-			strings.HasPrefix(kv, "LSH_FAKE_LOG=") ||
-			strings.HasPrefix(kv, "LSH_FAKE_EXIT=") {
-			continue
-		}
-		childEnv = append(childEnv, kv)
-	}
-	childEnv = append(childEnv,
-		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"LSH_FAKE_LOG="+fakeLogPath,
-		"LSH_FAKE_EXIT=7",
-		"CLAUDE_PROJECT_DIR="+projectDir,
-	)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, execName, execArgs...)
-	cmd.Dir = projectDir
-	cmd.Env = childEnv
-	stdinPayload := "hook stdin probe from TestClaudeUserPromptSubmitHook\n"
-	cmd.Stdin = strings.NewReader(stdinPayload)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("hook command exited non-zero (a failing child must not break the hook):\ncommand: %s\nerr: %v\noutput:\n%s", settingsCommand, err, output)
-	}
-	logBytes, err := os.ReadFile(fakeLogPath)
-	if err != nil {
-		t.Fatalf("fake lsh log %q not written: %v\ncommand output:\n%s", fakeLogPath, err, output)
-	}
-	logText := string(logBytes)
-	lines := strings.Split(logText, "\n")
-	wantArgv := []string{"skill-registry", "refresh", "--quiet", "--no-gitignore", "--cwd", projectDir}
-	gotArgv := make([]string, 0, len(wantArgv))
-	for _, line := range lines {
-		if !strings.HasPrefix(line, "argv[") {
-			continue
-		}
-		eq := strings.Index(line, "=")
-		if eq < 0 {
-			t.Fatalf("malformed argv log line %q:\n%s", line, logText)
-		}
-		gotArgv = append(gotArgv, line[eq+1:])
-	}
-	if !reflect.DeepEqual(gotArgv, wantArgv) {
-		t.Fatalf("fake lsh argv mismatch (special-character CLAUDE_PROJECT_DIR did not survive argument reconstruction):\n got: %#v\nwant: %#v\nlog:\n%s\ncommand output:\n%s", gotArgv, wantArgv, logText, output)
-	}
-	if !strings.Contains(logText, fmt.Sprintf("stdin-bytes=%d", len(stdinPayload))) || !strings.Contains(logText, stdinPayload) {
-		t.Fatalf("fake lsh did not record the stdin payload:\nlog:\n%s\ncommand output:\n%s", logText, output)
-	}
-	if !strings.Contains(logText, "exit=7\n") {
-		t.Fatalf("fake lsh did not record exit code 7:\nlog:\n%s\ncommand output:\n%s", logText, output)
-	}
-	if !strings.Contains(logText, "env-CLAUDE_PROJECT_DIR="+projectDir+"\n") {
-		t.Fatalf("CLAUDE_PROJECT_DIR not propagated into the fake:\nlog:\n%s\ncommand output:\n%s", logText, output)
-	}
-}
-
-func copyFakeExecutable(src, dst string) error {
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", src, err)
-	}
-	if err := os.WriteFile(dst, data, 0o755); err != nil {
-		return fmt.Errorf("write %s: %w", dst, err)
-	}
-	return nil
 }
 
 func TestClaudeRetainedHooksPreserveExistingEvents(t *testing.T) {

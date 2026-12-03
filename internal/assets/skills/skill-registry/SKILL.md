@@ -16,8 +16,8 @@ Use this skill after installing, removing, creating, moving, or renaming skills,
 - The registry is an index, not a compiler or summary. `SKILL.md` remains the source of truth.
 - Do not generate or inject compact rules by default; preserve author intent by passing exact skill paths to subagents.
 - Refresh the shared disk index with `lsh skill-registry refresh --cwd <project>`; it owns discovery, ordering, deduplication, and publication. Scan by hand only when that command is unavailable; use results for inspection, never publish a hand-rendered index.
-- Delegators read the current disk index.
-- Never substitute a stored Engram or session copy for the current disk index.
+- Delegators use the session-start table or the current `lsh skill-registry list` output; hooks never write the disk index.
+- Never substitute a stored Engram copy for the current registry.
 - Add `.atl/` to `.gitignore` when possible unless explicitly disabled.
 
 ## Decision Gates

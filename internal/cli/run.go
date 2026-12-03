@@ -912,9 +912,9 @@ func (s agentRoutingGuidanceStep) Run() error {
 	if s.changedFiles != nil && retainedHooks.Changed {
 		*s.changedFiles = append(*s.changedFiles, retainedHooks.Files...)
 	}
-	hooks, err := agenthooks.InstallSkillRegistry(hookRoot, adapter)
+	hooks, err := agenthooks.RetireSkillRegistryHook(hookRoot, adapter)
 	if err != nil {
-		return fmt.Errorf("install skill-registry hook for %q: %w", s.agent, err)
+		return fmt.Errorf("retire skill-registry hook for %q: %w", s.agent, err)
 	}
 	if s.changedFiles != nil && hooks.Changed {
 		*s.changedFiles = append(*s.changedFiles, hooks.Files...)

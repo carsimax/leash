@@ -59,6 +59,9 @@ func TestSessionStartEmitsSkillRegistryContext(t *testing.T) {
 		!strings.Contains(got.H.Ctx, "| `demo` |") || !strings.Contains(got.H.Ctx, filepath.Join(skill, "SKILL.md")) {
 		t.Fatalf("context = %q", got.H.Ctx)
 	}
+	if _, err := os.Stat(filepath.Join(project, ".atl")); !os.IsNotExist(err) {
+		t.Fatalf("session start wrote .atl into the project: %v", err)
+	}
 	if b, _ := os.ReadFile(envFile); !strings.HasPrefix(string(b), "export TMPDIR='") {
 		t.Fatalf("env file = %q", b)
 	}
