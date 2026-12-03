@@ -203,6 +203,9 @@ func TestCodeGraphGuidanceContainsLazyInitAndUsageRules(t *testing.T) {
 		"Never run `codegraph uninit`, `install`, `uninstall` or `upgrade`",
 		"use `codegraph index` only to recover a corrupted index",
 		"Fall back to Read/Grep/Glob only after init or use fails",
+		"and again after edits",
+		"if `codegraph sync` fails, do not treat the index as current",
+		"Never replace an init target with an enclosing repository or retry against the parent",
 	} {
 		if !strings.Contains(guidance, want) {
 			t.Fatalf("CodeGraphGuidanceMarkdown() missing %q:\n%s", want, guidance)
@@ -249,8 +252,8 @@ func TestCodeGraphGuidancePreservesExplicitInitializationWorkspace(t *testing.T)
 // MCP server already injects its own usage instructions.
 func TestCodeGraphGuidanceIsShortPointer(t *testing.T) {
 	guidance := CodeGraphGuidanceMarkdown()
-	if lines := strings.Count(guidance, "\n") + 1; lines > 10 {
-		t.Errorf("guidance has %d lines, want at most 10", lines)
+	if lines := strings.Count(guidance, "\n") + 1; lines > 12 {
+		t.Errorf("guidance has %d lines, want at most 12", lines)
 	}
 	if len(guidance) > 1600 {
 		t.Errorf("guidance is %d bytes, want at most 1600", len(guidance))

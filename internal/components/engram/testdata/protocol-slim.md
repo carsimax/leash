@@ -16,6 +16,7 @@ MCP server instructions and the SessionStart hook. Always-on rules:
   pass the exact returned `project` as `project`. Never invent a name or fall
   back to all projects unless the user explicitly asks to recall across
   projects or from a named other project.
+- On a reference to past work: `mem_context` → `mem_search` → `mem_get_observation`.
 - Use `capture_prompt: false` on `mem_save` for automated artifacts.
 - If `mem_session_start` fails with `ambiguous_project`: resolve the intended
   repository root and retry `mem_session_start` with that root as `directory`.

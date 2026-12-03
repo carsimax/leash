@@ -54,7 +54,7 @@ Pass the authorized edit surfaces, acceptance criteria, the applicable test-firs
 
 Keep each delegated writer bounded, with a short synthesized handoff.
 
-The delegation triggers (evidence budget, mapping, write, verification), Task Size, the output budget and the context backstop are owned by `## Implementation Routing`. They are parent-orchestrator routing boundaries: never pass them to child agents as permission to orchestrate. Tests, builds, installs, and native review actors may use fresh workers (per-action rule).
+The delegation triggers (evidence budget, mapping, write, verification), Task Size, the output budget and the context backstop are owned by `## Implementation Routing`. They are parent-orchestrator routing boundaries: never pass them to child agents as permission to orchestrate. Tests, builds, installs, and native review actors may use fresh workers without changing the selected implementation route.
 
 #### Delegated Verification Gate
 

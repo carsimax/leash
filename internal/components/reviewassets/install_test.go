@@ -16,7 +16,7 @@ import (
 // Captured by actual sdd.Inject in the disposable af4ce122 worktree, TestParityCapture.
 var installedHashes = map[model.AgentID]map[string]string{
 	model.AgentClaudeCode: {
-		"lsh-explore.md": "d876f26194773cb1597cc231aa1b836005b971f4f33e4b3d9076297f6d658888", "lsh-verify.md": "0bd8f31c4d2965a1f1192c7165499ec6fd7348712e9f2f45ede7d5798ed52f0a", "lsh-work.md": "8307932d8dbdb34615e698653f56312cd45405f3bb15ce36d574ffa575eca1d7", "lsh-fix.md": "40b81a2ee837f6481d8656d0583d146856190b1a62c8371dd86dbf77ce5d6734", "lsh-judge-a.md": "ff5e625abfa5ca4df13112e354f10513d4f517e88ee99a382d470f2312c8eae1", "lsh-judge-b.md": "bd480e8d0c1d2911eb60608c1afbfd670c41272f64d3b61924d2a041fbba4531",
+		"lsh-explore.md": "d876f26194773cb1597cc231aa1b836005b971f4f33e4b3d9076297f6d658888", "lsh-verify.md": "0bd8f31c4d2965a1f1192c7165499ec6fd7348712e9f2f45ede7d5798ed52f0a", "lsh-work.md": "8307932d8dbdb34615e698653f56312cd45405f3bb15ce36d574ffa575eca1d7", "lsh-fix.md": "40b81a2ee837f6481d8656d0583d146856190b1a62c8371dd86dbf77ce5d6734", "lsh-judge-a.md": "3e40ccb972e9c1fb26ec084816d33d3306187c1438057f11ed8e84ca2ed983c8", "lsh-judge-b.md": "2b90be640b3026757e0012748e493076c1510a1a909dc755c0ecbe601941f07f",
 	},
 }
 

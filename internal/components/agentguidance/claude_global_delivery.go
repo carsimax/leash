@@ -83,11 +83,11 @@ var claudeGlobalSkillDescriptions = map[string]string{
 // moved from the routing block into skills.
 var movedDetailReferences = []struct{ old, new string }{
 	{"the applicable test-first policy and runner from `## Implementation Routing`",
-		"the applicable test-first policy and runner from skill `" + skillODDReference + "`"},
+		"the applicable test-first policy and runner from rule `lsh-odd.md`"},
 	{"The ODD protocol and its test-first policy live under `## Implementation Routing`",
-		"The ODD protocol lives in rule `lsh-odd.md` and its test-first policy in skill `" + skillODDReference + "`"},
+		"The ODD protocol and its test-first policy live in rule `lsh-odd.md`"},
 	{"Use the ODD delivery strategy and work-unit boundaries under `## Implementation Routing`.",
-		"Use the ODD delivery strategy and work-unit boundaries from skill `" + skillODDFeatureTracking + "`."},
+		"Use the ODD delivery strategy and work-unit boundaries from rule `lsh-odd.md`."},
 }
 
 func repointMovedDetail(text string) string {
@@ -123,14 +123,16 @@ var foldedFragments = map[string]string{
 	"verification.recovery": "### Verifier recovery and proportionality",
 	"verification.parallel": "### Parallel review protocol",
 	"skills.registry":       "### Skill Registry Protocol",
+	"maintenance.rollback":  "### Worker-prohibited maintenance or rollback",
 }
 
 // mergedTriggers is the single trigger sentence of a pointer that absorbed
 // folded triggers, keyed by the pointer's own first trigger. Every folded
 // trigger stays, written as one list.
 var mergedTriggers = map[string]string{
-	"you hand a unit to a bounded writer or launch one":                                                            "you prepare or hand a unit to a bounded writer, launch one, or adjudicate its edit-surface request (relay only human-owned scope)",
-	"you pick the smallest safe harness for a task and need the Inline Direct criteria and inline evidence budget": "you pick the smallest safe harness for a task and need the Inline Direct criteria and inline evidence budget, prepare a bounded writer, or adjudicate its edit-surface request (relay only human-owned scope)",
+	"you hand a unit to a bounded writer or launch one":                                                            "you prepare or hand a unit to a bounded writer, launch one, adjudicate its edit-surface request (relay only human-owned scope), or check which `model` and `effort` an ODD worker launch uses",
+	"you pick the smallest safe harness for a task and need the Inline Direct criteria and inline evidence budget": "you pick the smallest safe harness for a task and need the Inline Direct criteria and inline evidence budget, prepare a bounded writer, adjudicate its edit-surface request (relay only human-owned scope), or check which `model` and `effort` an ODD worker launch uses",
+	"you plan a bugfix with an unfamiliar flow or a conflict or dependency-marker cleanup":                         "you plan a bugfix with an unfamiliar flow, a conflict or dependency-marker cleanup, or an upgrade, rollback or other maintenance a worker is prohibited from doing",
 	"review or functional verification applies to a change":                                                        "review or functional verification applies to a change, a verifier setup fails, proof cannot be obtained, a verifier hits a temporary quota failure, an auxiliary gate looks disproportionate, several delegated units finish together, or you hand a unit to an independent verifier",
 	"a request is skill-shaped or names a known workflow":                                                          "a request is skill-shaped or names a known workflow, you resolve skills before a first delegation, or a subagent reports skill_resolution",
 }
@@ -355,7 +357,7 @@ func buildClaudeGlobalFiles(bundle orchestratorModuleBundle, routing string, ful
 	const assignHeading = "### Claude ODD worker assignments"
 	var assignments string
 	if routing, assignments, err = blockByHeading(routing, assignHeading,
-		skillPointer("you check which `model` and `effort` an ODD worker launch uses", skillWriterHandoff)); err != nil {
+		"Which `model` and `effort` an ODD worker launch uses is covered by the writer handoff pointer in `lsh-orchestrator.md`."); err != nil {
 		return claudeGlobalFiles{}, err
 	}
 

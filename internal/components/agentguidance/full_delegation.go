@@ -63,6 +63,7 @@ func applyLineEdits(content string, edits []lineEdit) (string, error) {
 }
 
 var fullDelegationRoutingTextEdits = []textEdit{
+	{"(the Direct inline bullet below)", "(the Evidence budget bullet below)"},
 	{"close every code change, small path or delegated, with", "close every code change with"},
 	{"Explore only for a map you need to decide or route, never to read files you will read anyway before writing inline.", "Explore only for a map you need to decide or route; the writer reads whatever it will edit."},
 	{"Small work stays inline and creates no durable task artifacts.", "Task Size decides tracking and risk, never who writes; small work creates no durable task artifacts."},
@@ -74,6 +75,7 @@ var fullDelegationRoutingTextEdits = []textEdit{
 	{"Otherwise whoever made the change runs its focused test and suite inline, small tasks included.", "Otherwise the writer runs the focused test and suite and you re-run one reported command as the spot check."},
 	{"a shared file has one owner or the parent edits it at the end;", "a shared file has one owner writer;"},
 	{"Whoever writes, inline or delegated, reuses the existing function", "The writer reuses the existing function"},
+	{", while single small edits and state checks stay inline.", ", while state checks stay with you."},
 	{"- These triggers only choose between direct inline and delegated direct inside the organic flow.", "- These triggers apply inside the organic flow."},
 	{"Use this flow for direct and delegated work.", "Use this flow for every change."},
 	{"route (inline or delegated), status", "writer, status"},
@@ -85,7 +87,7 @@ var fullDelegationRoutingLineEdits = []lineEdit{
 	{regexp.MustCompile(`(?m)^- \*\*Direct inline:\*\* .*\((\d+) maximum\), at most (\d+) calls and approximately (\d+)k tokens of evidence\..*\n`),
 		"- **Evidence budget:** decide or verify with one parallel batch ($1 maximum), at most $2 calls and approximately ${3}k tokens of evidence, using bounded search/line ranges, not whole large files.\n"},
 	{regexp.MustCompile(`(?m)^- \*\*Delegated direct:\*\* .*\n`), ""},
-	{regexp.MustCompile(`(?m)^Each trigger holds only when.*\n`), "Each trigger holds only when its condition truly holds, and only then does it apply. When one fires, stop and delegate through the runtime's subagent mechanism before continuing. Delegation keeps the parent context thin enough to orchestrate; it does not slow the work down.\n\n"},
+	{regexp.MustCompile(`(?m)^Each trigger holds only when.*\n`), "Each trigger holds only when its condition truly holds, and only then is it required. When one fires, stop and delegate through the runtime's subagent mechanism before continuing. Delegation keeps the parent context thin enough to orchestrate; it does not slow the work down.\n\n"},
 	{regexp.MustCompile(`(?m)^- \*\*Writer trigger:\*\*.*\n`), "- **Writer trigger:** every authorized mutation of repository content goes to a bounded `lsh-work` writer, whatever its size: one writer per unit of behavior, its code, tests, and docs together, never split across writers and never launched while a unit it depends on still runs. Independent units with disjoint edit surfaces launch together in one turn.\n"},
 	{regexp.MustCompile(`(?m)^- \*\*Preparation trigger:\*\*.*\n`), "- **Preparation trigger:** reading that prepares a write, and broad research or context compression, belongs in the writer's prompt or a read-only explorer, not in the parent context.\n"},
 	{regexp.MustCompile(`(?m)^- \*\*Route declaration:\*\*.*\n`), "- **Route declaration:** for large work, record the writer and the trigger evidence per task in the feature document, so skipped delegation is observable instead of silent.\n"},
@@ -130,7 +132,7 @@ const fullDelegationRules = "### Delegation Rules\n\n" +
 	"Use Claude Code's native Agent/Task mechanism. The orchestrator launches explorers, writers and verifiers with Agent `subagent_type` `lsh-explore`, `lsh-work` and `lsh-verify`, and Judgment Day fixes with `lsh-fix`; these are installed named agents. Launch these agents without `model` or `effort` parameters: a per-invocation value overrides the agent's frontmatter, and the frontmatter pins them (see the Claude ODD worker assignments table).\n\n" +
 	"Pass the authorized edit surfaces, acceptance criteria, the applicable test-first policy and runner from `## Implementation Routing`, applicable verification commands, and relevant prior context explicitly to bounded implementation workers. Workers preserve unrelated working-tree changes and return observed outcomes and checks.\n\n" +
 	"{{CARD}}\n\n" +
-	"The delegation triggers (evidence budget, mapping, write, verification), Task Size, the output budget and the context backstop are owned by `## Implementation Routing`. They are parent-orchestrator routing boundaries: never pass them to child agents as permission to orchestrate. Tests, builds, installs, and native review actors may use fresh workers (per-action rule).\n\n"
+	"The delegation triggers (evidence budget, mapping, write, verification), Task Size, the output budget and the context backstop are owned by `## Implementation Routing`. They are parent-orchestrator routing boundaries: never pass them to child agents as permission to orchestrate. Tests, builds, installs, and native review actors may use fresh workers without changing the selected implementation route.\n\n"
 
 // fragmentBlock wraps body in module fragment markers when annotating, so the
 // card can move into an on-demand module; the public render carries it inline.

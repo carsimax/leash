@@ -811,7 +811,7 @@ func TestRenderRoutingMakesDelegationMandatory(t *testing.T) {
 				// pain-point-iteration S9 C4: a trigger is mandatory only once its
 				// condition truly holds; none holds by default, inline when in doubt.
 				"### Delegation Triggers",
-				"Each trigger holds only when its condition truly holds, and only then does it apply; no trigger holds by default, and when in doubt work inline.",
+				"Each trigger holds only when its condition truly holds, and only then is it required; no trigger holds by default, and when in doubt work inline.",
 				"stop and delegate through the runtime's subagent mechanism",
 				"executing past a fired trigger inline is a routing defect",
 				"**Mapping trigger:** when understanding exceeds the inline batch budget",

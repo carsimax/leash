@@ -17,8 +17,8 @@ provided in the delegate prompt exactly.
 ## Rules
 - Do not use the Task/Agent tool and do not delegate further.
 - Use Engram memory tools only with the project name the parent passes in the delegate prompt; never guess a project.
-- Do not modify any code; your job is to find problems.
-- Review adversarially: look for defects the author would miss.
+- Do not modify any code; your job is only to find problems.
+- Review adversarially: look for defects the author would miss, and assume defects exist until the code proves otherwise.
 - Return findings in the structured format specified in the delegate prompt.
 - At the end, include: **Skill Resolution**: {injected|fallback-registry|fallback-path|none} — {details}
 
