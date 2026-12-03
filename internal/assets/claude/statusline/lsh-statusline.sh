@@ -3,8 +3,14 @@
 # Managed by lsh; colors use 24-bit mid tones readable on light and dark terminals.
 command -v jq >/dev/null || { echo "statusline: jq is required"; exit 0; }
 
+input=$(cat)
+# Hand the same JSON to lsh in the background (context bridge); never waits, never prints.
+if command -v lsh >/dev/null 2>&1; then
+  printf '%s' "$input" | lsh statusline --segment >/dev/null 2>&1 &
+fi
+
 IFS=$'\x1f' read -r model effort ctx cwd repo five five_r week week_r < <(
-  jq -r '[.model.display_name // "?", (.effort | if type == "object" then .level else . end // ""), (.context_window.used_percentage // "" | tostring),
+  printf '%s' "$input" | jq -r '[.model.display_name // "?", (.effort | if type == "object" then .level else . end // ""), (.context_window.used_percentage // "" | tostring),
     .workspace.current_dir // .cwd // "", (.workspace.repo.name // ""),
     (.rate_limits.five_hour.used_percentage // "" | tostring), (.rate_limits.five_hour.resets_at // "" | tostring),
     (.rate_limits.seven_day.used_percentage // "" | tostring), (.rate_limits.seven_day.resets_at // "" | tostring)

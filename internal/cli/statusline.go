@@ -7,7 +7,9 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/contextbridge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/oddsignal"
 )
 
@@ -29,9 +31,18 @@ func runStatusline(args []string, stdin io.Reader, stdout io.Writer) error {
 		Cost      struct {
 			USD *float64 `json:"total_cost_usd"`
 		} `json:"cost"`
+		ContextWindow *struct {
+			Used    *float64 `json:"used_percentage"`
+			Left    *float64 `json:"remaining_percentage"`
+			WinSize int64    `json:"context_window_size"`
+		} `json:"context_window"`
 	}
 	if json.NewDecoder(io.LimitReader(stdin, maxGuardPayloadBytes)).Decode(&in) != nil {
 		return nil
+	}
+	if cw := in.ContextWindow; cw != nil {
+		// Bridge for the post-tool hook tiers; failures are silent.
+		_ = contextbridge.Write(in.SessionID, cw.Used, cw.Left, cw.WinSize, time.Now())
 	}
 	var parts []string
 	if store, err := oddsignal.DefaultStore(); err == nil {

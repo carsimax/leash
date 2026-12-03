@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/gentleman-programming/gentle-ai/v5/internal/contextbridge"
 )
 
 type signalOut struct {
@@ -208,5 +211,79 @@ func TestGuardPostToolCleanReadUnchanged(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	if out, _ := postTool(t, readInjectionEvent("", `"perfectly ordinary file content here"`)); out != "" {
 		t.Fatalf("clean read printed %q", out)
+	}
+}
+
+func writeBridge(t *testing.T, session string, remaining float64, at time.Time) {
+	t.Helper()
+	used := 100 - remaining
+	if err := contextbridge.Write(session, &used, &remaining, 1_000_000, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Break: PostTool not wired to the real bridge file under HOME, or the notice not surfaced.
+func TestGuardPostToolContextTierFromBridge(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if out, _ := postTool(t, readEvent("t1", "")); out != "" {
+		t.Fatalf("no bridge printed %q", out)
+	}
+	writeBridge(t, "t1", 30, time.Now())
+	out, _ := postTool(t, readEvent("t1", ""))
+	var got signalOut
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not JSON: %q", out)
+	}
+	if got.HookSpecificOutput.HookEventName != "PostToolUse" || !strings.Contains(got.HookSpecificOutput.AdditionalContext, "Context WARNING: 30% of the context window remains") {
+		t.Fatalf("%+v", got)
+	}
+	if out, _ := postTool(t, readEvent("t1", "")); out != "" {
+		t.Fatalf("debounce failed through the CLI: %q", out)
+	}
+	writeBridge(t, "t1", 20, time.Now())
+	if out, _ := postTool(t, readEvent("t1", "")); !strings.Contains(out, "Context CRITICAL: 20%") {
+		t.Fatalf("escalation: %q", out)
+	}
+}
+
+// Break: a stale bridge file (older than 60 s) producing a notice.
+func TestGuardPostToolStaleBridgeIsSilent(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	writeBridge(t, "t2", 10, time.Now().Add(-2*time.Minute))
+	if out, _ := postTool(t, readEvent("t2", "")); out != "" {
+		t.Fatalf("stale bridge printed %q", out)
+	}
+}
+
+// Break: any of the thresholds, the 5-call debounce, immediate escalation, the
+// 60 s staleness or the subagent skip failing through the real CLI path.
+func TestPostToolContextTiersEndToEnd(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	payload := func(extra string) string {
+		return `{"session_id":"t1","tool_name":"Bash","tool_input":{"command":"echo hi"},"tool_response":{"stdout":"hi","interrupted":false}` + extra + `}`
+	}
+	writeBridge(t, "t1", 40, time.Now())
+	if out, _ := postTool(t, payload("")); out != "" {
+		t.Fatalf("remaining 40 printed %q", out)
+	}
+	writeBridge(t, "t1", 35, time.Now())
+	for i := 1; i <= 7; i++ {
+		out, _ := postTool(t, payload(""))
+		want := i == 1 || i == 6
+		if want != strings.Contains(out, "Context WARNING: 35%") || (!want && out != "") {
+			t.Fatalf("call %d at 35: %q", i, out)
+		}
+	}
+	writeBridge(t, "t1", 25, time.Now())
+	if out, _ := postTool(t, payload("")); !strings.Contains(out, "Context CRITICAL: 25%") {
+		t.Fatalf("escalation not immediate: %q", out)
+	}
+	writeBridge(t, "t1", 10, time.Now().Add(-61*time.Second))
+	if out, _ := postTool(t, payload("")); out != "" {
+		t.Fatalf("stale bridge printed %q", out)
+	}
+	writeBridge(t, "t1", 10, time.Now())
+	if out, _ := postTool(t, payload(`,"agent_id":"a1"`)); out != "" {
+		t.Fatalf("subagent printed %q", out)
 	}
 }

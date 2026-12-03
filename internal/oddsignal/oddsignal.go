@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
+
+	"github.com/gentleman-programming/gentle-ai/v5/internal/contextbridge"
 )
 
 // Input is the part of a PostToolUse payload the signals read.
@@ -29,6 +32,12 @@ type State struct {
 	BackstopNotified bool `json:"backstop_notified"`
 	// Phase is the latest ODD phase inferred from a primary-session tool call.
 	Phase string `json:"phase,omitempty"`
+	// TierLevel is the last context-tier level notified (0 none, 1 warning,
+	// 2 critical); TierCalls counts tool calls since that notice. Both survive
+	// ResetTurn. CompactedAt is the Unix time of the last compaction.
+	TierLevel   int   `json:"tier_level,omitempty"`
+	TierCalls   int   `json:"tier_calls,omitempty"`
+	CompactedAt int64 `json:"compacted_at,omitempty"`
 }
 
 // ResetTurn starts a new user turn: the exploration budget is per turn, the
@@ -39,6 +48,9 @@ func (s *State) ResetTurn() { s.Lookups, s.Bytes, s.ExploreNotified = 0, 0, fals
 type Deps struct {
 	Git    GitFunc
 	Tokens func(transcriptPath string) (int, bool)
+	// Now and Bridge default to the wall clock and contextbridge.Read.
+	Now    func() time.Time
+	Bridge func(sessionID string, now time.Time) (contextbridge.Reading, bool)
 }
 
 const (
@@ -116,6 +128,9 @@ func PostTool(in Input, st *State, d Deps) []string {
 		}
 	}
 	if n := backstop(in, st, d); n != "" {
+		notices = append(notices, n)
+	}
+	if n := tier(in, st, d); n != "" {
 		notices = append(notices, n)
 	}
 	if in.ToolName == "Bash" && bashSucceeded(in.ToolResponse) {

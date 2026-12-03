@@ -2,9 +2,13 @@ package cli
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/contextbridge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/oddsignal"
 )
 
@@ -61,5 +65,33 @@ func TestStatuslineRequiresSegmentFlag(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "usage: lsh statusline --segment") || out.Len() != 0 {
 			t.Fatalf("args %v err %v out %q", args, err, out.String())
 		}
+	}
+}
+
+func TestStatuslineWritesContextBridgeWithoutChangingOutput(t *testing.T) {
+	// Breaks if the bridge write alters stdout, or is skipped when context_window is present,
+	// or writes when context_window is absent or the session id is unsafe.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	old := guardRDDStatus
+	defer func() { guardRDDStatus = old }()
+	guardRDDStatus = func(string) (string, string) { return "on", "default" }
+	base := `"session_id":"s1","cost":{"total_cost_usd":1.2345}`
+	without := segment(t, `{`+base+`}`)
+	bridge := filepath.Join(home, ".lsh", "context", "s1.json")
+	if _, err := os.Stat(bridge); err == nil {
+		t.Fatal("no context_window: nothing may be written")
+	}
+	with := segment(t, `{`+base+`,"context_window":{"used_percentage":64.5,"context_window_size":1000000}}`)
+	if with != without || with != "RDD on · $1.23\n" {
+		t.Fatalf("stdout changed: %q vs %q", with, without)
+	}
+	got, ok := contextbridge.Read("s1", time.Now())
+	if !ok || got.UsedPercentage != 64.5 || got.RemainingPercentage != 35.5 || got.ContextWindowSize != 1000000 {
+		t.Fatalf("bridge reading: %+v ok=%v", got, ok)
+	}
+	segment(t, `{"session_id":"../x","context_window":{"used_percentage":1}}`)
+	if _, err := os.Stat(filepath.Join(home, ".lsh", "x.json")); err == nil {
+		t.Fatal("unsafe id wrote a file")
 	}
 }
