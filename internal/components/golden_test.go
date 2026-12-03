@@ -60,12 +60,14 @@ func TestGoldenConfigs(t *testing.T) {
 func TestGoldenPersona_Claude_Neutral(t *testing.T) {
 	home := t.TempDir()
 
-	result, err := persona.Inject(home, claudeAdapter(), model.PersonaNeutral)
+	// The residual CLAUDE.md block is the workspace-scope delivery; the global
+	// scope retires it (see TestGoldenPersona_Claude_GlobalCommitsRule).
+	result, err := persona.InjectWorkspace(home, claudeAdapter(), model.PersonaNeutral)
 	if err != nil {
-		t.Fatalf("persona.Inject(claude, neutral) error = %v", err)
+		t.Fatalf("persona.InjectWorkspace(claude, neutral) error = %v", err)
 	}
 	if !result.Changed {
-		t.Fatalf("persona.Inject(claude, neutral) changed = false")
+		t.Fatalf("persona.InjectWorkspace(claude, neutral) changed = false")
 	}
 
 	claudeMD := readTestFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
@@ -103,9 +105,24 @@ func TestGoldenEngram_Claude(t *testing.T) {
 	mcpJSON := readTestFile(t, claude.UserConfigPath(home))
 	assertGolden(t, "engram-claude-mcp.golden", mcpJSON)
 
-	// CLAUDE.md with engram-protocol section (slim, per Decision 1).
-	claudeMD := readTestFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
-	assertGolden(t, "engram-claude-claudemd.golden", claudeMD)
+	// The protocol now lives in the lsh-owned rule file. Wrapped in its former
+	// marker pair it must equal the pre-move CLAUDE.md golden byte for byte:
+	// that pins the moved content as unchanged (S8a).
+	rule := readTestFile(t, claude.RulePath(home, claude.RuleEngram))
+	wrapped := "<!-- lsh:engram-protocol -->\n" + string(rule) + "<!-- /lsh:engram-protocol -->\n"
+	assertGolden(t, "engram-claude-claudemd.golden", []byte(wrapped))
+}
+
+func TestGoldenPersona_Claude_GlobalCommitsRule(t *testing.T) {
+	home := t.TempDir()
+	if _, err := persona.Inject(home, claudeAdapter(), model.PersonaNeutral); err != nil {
+		t.Fatalf("persona.Inject(claude, neutral) error = %v", err)
+	}
+	rule := readTestFile(t, claude.RulePath(home, claude.RuleCommits))
+	want := "- Never add \"Co-Authored-By\" or AI attribution to commits. Use conventional commits only.\n"
+	if string(rule) != want {
+		t.Fatalf("lsh-commits.md = %q, want %q", rule, want)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -141,14 +158,15 @@ func TestGoldenCombined_Claude(t *testing.T) {
 	engram.SetLookPathForTest(t, "/opt/homebrew/bin/engram", "")
 
 	// Combine retained persona and Engram sections in CLAUDE.md.
-	if _, err := persona.Inject(home, claudeAdapter(), model.PersonaNeutral); err != nil {
-		t.Fatalf("persona.Inject error = %v", err)
+	// Workspace-scope delivery keeps both blocks in one prompt file.
+	if _, err := persona.InjectWorkspace(home, claudeAdapter(), model.PersonaNeutral); err != nil {
+		t.Fatalf("persona.InjectWorkspace error = %v", err)
 	}
 	// Pin the engram version above the Decision 1 floor so the combined
 	// CLAUDE.md reflects the slim engram-protocol section, matching
 	// TestGoldenEngram_Claude above.
-	if _, err := engram.InjectWithOptions(home, claudeAdapter(), engram.InjectOptions{Version: "1.18.0"}); err != nil {
-		t.Fatalf("engram.InjectWithOptions error = %v", err)
+	if _, err := engram.InjectWorkspaceWithOptions(home, claudeAdapter(), engram.InjectOptions{Version: "1.18.0"}); err != nil {
+		t.Fatalf("engram.InjectWorkspaceWithOptions error = %v", err)
 	}
 
 	claudeMD := readTestFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))

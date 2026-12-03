@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
@@ -124,6 +125,9 @@ func HasAnyCodeGraphGuidance(homeDir string) bool {
 }
 
 func HasManagedCodeGraphGuidance(homeDir string) bool {
+	if hasClaudeCodeGraphRule(homeDir) {
+		return true
+	}
 	for _, path := range CodeGraphGuidancePaths(homeDir) {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -245,6 +249,9 @@ func CodeGraphManagedPaths(homeDir string) []string {
 			continue
 		}
 		paths = append(paths, codeGraphToolWiringPaths(homeDir, adapter)...)
+		if installedAgent.ID == model.AgentClaudeCode {
+			paths = append(paths, claude.RulePath(homeDir, claude.RuleCodeGraph))
+		}
 	}
 
 	seen := make(map[string]struct{}, len(paths))
@@ -274,6 +281,9 @@ func injectCodeGraphGuidanceForAgent(homeDir string, adapter agents.Adapter) (st
 		return "", false, err
 	}
 	cleaned := stripLegacyCodeGraphGuidance(existing)
+	if adapter.Agent() == model.AgentClaudeCode {
+		return injectClaudeCodeGraphRule(homeDir, promptPath, existing, cleaned)
+	}
 	updated := filemerge.InjectMarkdownSection(cleaned, codeGraphGuidanceSectionID, CodeGraphGuidanceMarkdown())
 
 	writeResult, err := filemerge.WriteFileAtomic(promptPath, []byte(updated), 0o644)
@@ -281,6 +291,39 @@ func injectCodeGraphGuidanceForAgent(homeDir string, adapter agents.Adapter) (st
 		return "", false, err
 	}
 	return promptPath, writeResult.Changed, nil
+}
+
+// injectClaudeCodeGraphRule delivers the guidance to Claude Code as the
+// lsh-owned rule file ~/.claude/rules/lsh-codegraph.md and migrates the managed
+// block (and legacy upstream blocks) out of CLAUDE.md. A missing CLAUDE.md is
+// never created.
+func injectClaudeCodeGraphRule(homeDir, promptPath, existing, cleaned string) (string, bool, error) {
+	changed := false
+	updated := filemerge.InjectMarkdownSection(cleaned, codeGraphGuidanceSectionID, "")
+	if updated != existing {
+		res, err := filemerge.WriteFileAtomic(promptPath, []byte(updated), 0o644)
+		if err != nil {
+			return "", false, err
+		}
+		changed = res.Changed
+	}
+	ruleRes, _, err := claude.WriteRule(homeDir, claude.RuleCodeGraph, CodeGraphGuidanceMarkdown())
+	if err != nil {
+		return "", false, err
+	}
+	return promptPath, changed || ruleRes.Changed, nil
+}
+
+// RemoveClaudeCodeGraphRule deletes the lsh-owned CodeGraph rule file (and the
+// rules directory when that leaves it empty). It reports whether a file was
+// removed.
+func RemoveClaudeCodeGraphRule(homeDir string) (bool, error) {
+	return claude.RemoveRule(homeDir, claude.RuleCodeGraph)
+}
+
+func hasClaudeCodeGraphRule(homeDir string) bool {
+	_, err := os.Stat(claude.RulePath(homeDir, claude.RuleCodeGraph))
+	return err == nil
 }
 
 func readTextFileOrEmpty(path string) (string, error) {
@@ -498,6 +541,15 @@ func collapseBlankLines(content string) string {
 		content = strings.ReplaceAll(content, "\n\n\n", "\n\n")
 	}
 	return content
+}
+
+// hasCodeGraphGuidanceFor reports guidance for the agent: the system prompt
+// file, plus the lsh-owned rule file for Claude Code.
+func hasCodeGraphGuidanceFor(homeDir string, adapter agents.Adapter, path string) bool {
+	if adapter.Agent() == model.AgentClaudeCode && hasClaudeCodeGraphRule(homeDir) {
+		return true
+	}
+	return hasCodeGraphGuidance(path)
 }
 
 func hasCodeGraphGuidance(path string) bool {

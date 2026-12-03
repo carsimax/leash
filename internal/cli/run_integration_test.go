@@ -899,11 +899,13 @@ func TestRunInstallUpgradeIdempotency(t *testing.T) {
 
 	// 3. No duplicate lsh marker blocks — each section's open marker
 	// must appear exactly once.
+	// The engram protocol moved out of CLAUDE.md into the lsh-owned rule file,
+	// so its marker must not be present at all.
 	for _, sectionID := range []string{"engram-protocol"} {
 		openMarker := "<!-- lsh:" + sectionID + " -->"
 		count := strings.Count(content, openMarker)
-		if count != 1 {
-			t.Errorf("CLAUDE.md contains %d occurrences of marker %q, want exactly 1:\n%s",
+		if count != 0 {
+			t.Errorf("CLAUDE.md contains %d occurrences of marker %q, want 0 (moved to rules/lsh-engram.md):\n%s",
 				count, openMarker, content)
 		}
 	}

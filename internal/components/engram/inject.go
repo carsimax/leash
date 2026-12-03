@@ -136,6 +136,29 @@ func injectWithOptions(configHomeDir, promptDir string, adapter agents.Adapter, 
 	}
 
 	// 2. Inject Engram memory protocol into system prompt (if supported).
+	//
+	// Claude Code user scope delivers the protocol as the lsh-owned rule file
+	// ~/.claude/rules/lsh-engram.md (always loaded, like CLAUDE.md) and migrates
+	// the legacy engram-protocol block out of CLAUDE.md. Workspace scope and
+	// every other agent keep the marker block.
+	if adapter.Agent() == model.AgentClaudeCode && userScope && adapter.SupportsSystemPrompt() {
+		ruleWrite, rulePath, err := claude.WriteRule(promptDir, claude.RuleEngram, protocolFor(adapter.Agent(), opts))
+		if err != nil {
+			return InjectionResult{}, err
+		}
+		changed = changed || ruleWrite.Changed
+		files = append(files, rulePath)
+
+		stripped, promptPath, err := claude.RemovePromptSections(promptDir, "engram-protocol")
+		if err != nil {
+			return InjectionResult{}, err
+		}
+		if stripped {
+			changed = true
+			files = append(files, promptPath)
+		}
+		return InjectionResult{Changed: changed, Files: files}, nil
+	}
 	if adapter.SupportsSystemPrompt() {
 		switch adapter.SystemPromptStrategy() {
 		case model.StrategyMarkdownSections:

@@ -50,12 +50,12 @@ func assertLanguageGuardrails(t *testing.T, text string, required []string, bann
 func TestInjectClaudeWritesSectionWithRealContent(t *testing.T) {
 	home := t.TempDir()
 
-	result, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
+	result, err := InjectWorkspace(home, claudeAdapter(), model.PersonaNeutral)
 	if err != nil {
-		t.Fatalf("Inject() error = %v", err)
+		t.Fatalf("InjectWorkspace() error = %v", err)
 	}
 	if !result.Changed {
-		t.Fatalf("Inject() changed = false")
+		t.Fatalf("InjectWorkspace() changed = false")
 	}
 
 	path := filepath.Join(home, ".claude", "CLAUDE.md")
@@ -142,14 +142,14 @@ func TestInjectClaudeMergesOutputStyleIntoSettings(t *testing.T) {
 func TestInjectClaudeReturnsAllFiles(t *testing.T) {
 	home := t.TempDir()
 
-	result, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
+	result, err := InjectWorkspace(home, claudeAdapter(), model.PersonaNeutral)
 	if err != nil {
-		t.Fatalf("Inject() error = %v", err)
+		t.Fatalf("InjectWorkspace() error = %v", err)
 	}
 
 	// Should return 3 files: CLAUDE.md, output-style, settings.json.
 	if len(result.Files) != 3 {
-		t.Fatalf("Inject() returned %d files, want 3: %v", len(result.Files), result.Files)
+		t.Fatalf("InjectWorkspace() returned %d files, want 3: %v", len(result.Files), result.Files)
 	}
 
 	wantSuffixes := []string{"CLAUDE.md", "neutral.md", "settings.json"}
@@ -162,7 +162,7 @@ func TestInjectClaudeReturnsAllFiles(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Errorf("Inject() missing file with suffix %q in %v", suffix, result.Files)
+			t.Errorf("InjectWorkspace() missing file with suffix %q in %v", suffix, result.Files)
 		}
 	}
 }
@@ -170,12 +170,12 @@ func TestInjectClaudeReturnsAllFiles(t *testing.T) {
 func TestInjectClaudeNeutralWritesResidualPersonaWithoutRegionalLanguage(t *testing.T) {
 	home := t.TempDir()
 
-	result, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
+	result, err := InjectWorkspace(home, claudeAdapter(), model.PersonaNeutral)
 	if err != nil {
-		t.Fatalf("Inject() error = %v", err)
+		t.Fatalf("InjectWorkspace() error = %v", err)
 	}
 	if !result.Changed {
-		t.Fatalf("Inject() changed = false")
+		t.Fatalf("InjectWorkspace() changed = false")
 	}
 
 	path := filepath.Join(home, ".claude", "CLAUDE.md")
@@ -210,9 +210,9 @@ func TestInjectClaudeNeutralWritesNeutralOutputStyleAndSettings(t *testing.T) {
 		t.Fatalf("WriteFile(settings) error = %v", err)
 	}
 
-	result, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
+	result, err := InjectWorkspace(home, claudeAdapter(), model.PersonaNeutral)
 	if err != nil {
-		t.Fatalf("Inject() error = %v", err)
+		t.Fatalf("InjectWorkspace() error = %v", err)
 	}
 
 	for _, suffix := range []string{"CLAUDE.md", "neutral.md", "settings.json"} {
@@ -259,9 +259,9 @@ func TestInjectClaudeNeutralWritesNeutralOutputStyleAndSettings(t *testing.T) {
 		t.Fatal("settings lost existing permissions key")
 	}
 
-	second, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
+	second, err := InjectWorkspace(home, claudeAdapter(), model.PersonaNeutral)
 	if err != nil {
-		t.Fatalf("Inject() second error = %v", err)
+		t.Fatalf("InjectWorkspace() second error = %v", err)
 	}
 	if second.Changed {
 		t.Fatalf("second neutral Claude inject changed = true, want idempotent false")
@@ -287,9 +287,9 @@ func TestInjectNeutralPreservesWhenMarkerAtByteZero(t *testing.T) {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 
-	_, err = Inject(home, promptAdapter, model.PersonaNeutral)
+	_, err = InjectWorkspace(home, promptAdapter, model.PersonaNeutral)
 	if err != nil {
-		t.Fatalf("Inject(neutral) error = %v", err)
+		t.Fatalf("InjectWorkspace(neutral) error = %v", err)
 	}
 
 	content, err := os.ReadFile(promptPath)
@@ -326,15 +326,15 @@ func TestInjectNeutralIdempotentWithManagedSections(t *testing.T) {
 	}
 
 	// First neutral inject
-	result1, err := Inject(home, promptAdapter, model.PersonaNeutral)
+	result1, err := InjectWorkspace(home, promptAdapter, model.PersonaNeutral)
 	if err != nil {
-		t.Fatalf("Inject(neutral) first error = %v", err)
+		t.Fatalf("InjectWorkspace(neutral) first error = %v", err)
 	}
 
 	// Second neutral inject — should be idempotent
-	result2, err := Inject(home, promptAdapter, model.PersonaNeutral)
+	result2, err := InjectWorkspace(home, promptAdapter, model.PersonaNeutral)
 	if err != nil {
-		t.Fatalf("Inject(neutral) second error = %v", err)
+		t.Fatalf("InjectWorkspace(neutral) second error = %v", err)
 	}
 
 	if result2.Changed && !result1.Changed {
@@ -414,12 +414,12 @@ func TestInjectClaudeHealDoesNotTouchNonPersonaContent(t *testing.T) {
 		t.Fatalf("WriteFile error = %v", err)
 	}
 
-	result, err := Inject(home, claudeAdapter(), model.PersonaNeutral)
+	result, err := InjectWorkspace(home, claudeAdapter(), model.PersonaNeutral)
 	if err != nil {
-		t.Fatalf("Inject() error = %v", err)
+		t.Fatalf("InjectWorkspace() error = %v", err)
 	}
 	if !result.Changed {
-		t.Fatal("Inject() should write persona section")
+		t.Fatal("InjectWorkspace() should write persona section")
 	}
 
 	content, err := os.ReadFile(claudeMD)

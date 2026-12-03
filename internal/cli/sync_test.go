@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
@@ -506,11 +507,11 @@ func TestComponentSyncStepPreservesSlimEngramProtocol(t *testing.T) {
 	if _, err := engram.InjectWithOptions(home, adapter, engram.InjectOptions{Version: installedEngramVersion}); err != nil {
 		t.Fatalf("install-path InjectWithOptions error = %v", err)
 	}
-	claudeMD := filepath.Join(home, ".claude", "CLAUDE.md")
+	claudeMD := claude.RulePath(home, claude.RuleEngram)
 	registryPath := filepath.Join(home, ".claude.json")
 	installed, err := os.ReadFile(claudeMD)
 	if err != nil {
-		t.Fatalf("ReadFile(CLAUDE.md) after install error = %v", err)
+		t.Fatalf("ReadFile(lsh-engram.md) after install error = %v", err)
 	}
 	if strings.Contains(string(installed), "needs_review") || !strings.Contains(string(installed), "SessionStart hook") {
 		t.Fatalf("precondition failed: install did not write the SLIM section:\n%s", installed)
@@ -534,13 +535,13 @@ func TestComponentSyncStepPreservesSlimEngramProtocol(t *testing.T) {
 	}
 	afterSync, err := os.ReadFile(claudeMD)
 	if err != nil {
-		t.Fatalf("ReadFile(CLAUDE.md) after sync error = %v", err)
+		t.Fatalf("ReadFile(lsh-engram.md) after sync error = %v", err)
 	}
 	if strings.Contains(string(afterSync), "needs_review") {
 		t.Fatalf("sync re-inflated the SLIM engram-protocol section back to FULL (bug #1824):\n%s", afterSync)
 	}
 	if !bytes.Equal(installed, afterSync) {
-		t.Fatalf("sync must leave the installed CLAUDE.md byte-identical\ninstalled:\n%s\nafter sync:\n%s", installed, afterSync)
+		t.Fatalf("sync must leave the installed lsh-engram.md byte-identical\ninstalled:\n%s\nafter sync:\n%s", installed, afterSync)
 	}
 	afterSyncRegistry, err := os.ReadFile(registryPath)
 	if err != nil {
@@ -569,7 +570,7 @@ func TestComponentSyncStepPreservesSlimEngramProtocol(t *testing.T) {
 	}
 	afterSecond, err := os.ReadFile(claudeMD)
 	if err != nil {
-		t.Fatalf("ReadFile(CLAUDE.md) after second sync error = %v", err)
+		t.Fatalf("ReadFile(lsh-engram.md) after second sync error = %v", err)
 	}
 	if !bytes.Equal(installed, afterSecond) {
 		t.Fatalf("second sync must remain byte-identical to the installed CLAUDE.md")
@@ -597,14 +598,17 @@ func TestComponentSyncStepRunsPersonaInjectForSync(t *testing.T) {
 		t.Fatalf("componentSyncStep.Run() with ComponentPersona = %v, want nil", err)
 	}
 
-	// Persona block in AGENTS.md must exist after the sync step.
-	agentsMD := filepath.Join(home, ".claude", "CLAUDE.md")
-	body, err := os.ReadFile(agentsMD)
+	// Claude global scope retires the CLAUDE.md persona block: the commit
+	// attribution rule lands in the lsh-owned rule file instead.
+	body, err := os.ReadFile(claude.RulePath(home, claude.RuleCommits))
 	if err != nil {
-		t.Fatalf("ReadFile AGENTS.md: %v", err)
+		t.Fatalf("ReadFile lsh-commits.md: %v", err)
 	}
-	if !strings.Contains(string(body), "<!-- lsh:persona -->") {
-		t.Errorf("AGENTS.md missing persona open marker after sync; got:\n%s", string(body))
+	if !strings.Contains(string(body), "Co-Authored-By") {
+		t.Errorf("lsh-commits.md missing the commit attribution rule; got:\n%s", string(body))
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "CLAUDE.md")); !os.IsNotExist(err) {
+		t.Errorf("CLAUDE.md must not be created by the persona sync step, stat err = %v", err)
 	}
 
 	// opencode.json must NOT have been touched by the sync persona step
@@ -848,9 +852,10 @@ func TestCodeGraphGuidanceSyncStepRefreshesOldMarkerWhenConfigured(t *testing.T)
 	if strings.Contains(text, "stale CodeGraph lifecycle guidance") {
 		t.Fatalf("stale guidance was not refreshed:\n%s", text)
 	}
-	if !strings.Contains(text, "immediately run `lsh codegraph init --cwd <project-root>`") || !strings.Contains(text, "custom notes") {
-		t.Fatalf("latest guidance/user content missing after sync refresh:\n%s", text)
+	if strings.Contains(text, "lsh:codegraph-guidance") || !strings.Contains(text, "custom notes") {
+		t.Fatalf("marker block must migrate out of CLAUDE.md and user content stay:\n%s", text)
 	}
+	assertCodeGraphRuleHoldsLatestGuidance(t, home)
 	if !reflect.DeepEqual(changed, []string{agentsPath}) {
 		t.Fatalf("changed files = %#v, want %#v", changed, []string{agentsPath})
 	}
@@ -1005,9 +1010,10 @@ func TestCodeGraphGuidanceSyncStepRemovesLegacySkipBlockWhenConfigured(t *testin
 			t.Fatalf("legacy CodeGraph guidance %q was not removed during sync:\n%s", stale, text)
 		}
 	}
-	if !strings.Contains(text, "immediately run `lsh codegraph init --cwd <project-root>`") || !strings.Contains(text, "custom notes") {
-		t.Fatalf("latest guidance/user content missing after sync cleanup:\n%s", text)
+	if strings.Contains(text, "lsh:codegraph-guidance") || !strings.Contains(text, "custom notes") {
+		t.Fatalf("marker block must migrate out of CLAUDE.md and user content stay:\n%s", text)
 	}
+	assertCodeGraphRuleHoldsLatestGuidance(t, home)
 	if !reflect.DeepEqual(changed, []string{agentsPath}) {
 		t.Fatalf("changed files = %#v, want %#v", changed, []string{agentsPath})
 	}
@@ -2525,8 +2531,23 @@ func TestRunSyncRegeneratesPersonaBlockBetweenMarkers(t *testing.T) {
 	if strings.Contains(got, "Skills (Auto-load based on context)") {
 		t.Errorf("CLAUDE.md still contains the stale Auto-load table; got:\n%s", got)
 	}
-	if !strings.Contains(got, "Contextual Skill Loading (MANDATORY)") {
-		t.Errorf("CLAUDE.md missing the new Contextual Skill Loading directive; got:\n%s", got)
+	if strings.Contains(got, "lsh:persona") || strings.Contains(got, "Contextual Skill Loading (MANDATORY)") {
+		t.Errorf("CLAUDE.md must no longer carry the persona block (L8); got:\n%s", got)
+	}
+	rule, err := os.ReadFile(claude.RulePath(home, claude.RuleCommits))
+	if err != nil || !strings.Contains(string(rule), "Co-Authored-By") {
+		t.Errorf("lsh-commits.md missing the commit attribution rule: %q, %v", rule, err)
+	}
+}
+
+func assertCodeGraphRuleHoldsLatestGuidance(t *testing.T, home string) {
+	t.Helper()
+	rule, err := os.ReadFile(claude.RulePath(home, claude.RuleCodeGraph))
+	if err != nil {
+		t.Fatalf("ReadFile(lsh-codegraph.md) error = %v", err)
+	}
+	if string(rule) != communitytool.CodeGraphGuidanceMarkdown()+"\n" {
+		t.Fatalf("lsh-codegraph.md is not the latest guidance:\n%s", rule)
 	}
 }
 

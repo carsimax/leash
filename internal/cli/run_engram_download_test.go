@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"os"
 	"path/filepath"
 	"strings"
@@ -287,7 +288,8 @@ func TestRunInstallClaudeGuidanceDoesNotAutoInstallEngram(t *testing.T) {
 	if err != nil || !result.Verify.Ready {
 		t.Fatalf("install: %v, report: %#v", err, result.Verify)
 	}
-	path := filepath.Join(home, ".claude", "CLAUDE.md")
+	// Claude global persona guidance is the lsh-owned commits rule file.
+	path := claude.RulePath(home, claude.RuleCommits)
 	if !verifyReportRequiresFile(result.Verify, path) {
 		t.Fatalf("guidance not verified at %q: %#v", path, result.Verify)
 	}

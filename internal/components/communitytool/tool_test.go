@@ -327,14 +327,17 @@ func TestCodeGraphGuidanceInjectsForRepresentativeAgents(t *testing.T) {
 		filepath.Join(home, ".claude", "CLAUDE.md"),
 	} {
 		content, err := os.ReadFile(path)
+		if os.IsNotExist(err) {
+			continue // never created by the rule delivery
+		}
 		if err != nil {
 			t.Fatalf("ReadFile(%q) error = %v", path, err)
 		}
-		text := string(content)
-		if !strings.Contains(text, "<!-- lsh:codegraph-guidance -->") || !strings.Contains(text, "lsh codegraph init --cwd <project-root>") {
-			t.Fatalf("%q missing CodeGraph guidance:\n%s", path, text)
+		if strings.Contains(string(content), "lsh:codegraph-guidance") {
+			t.Fatalf("%q must not carry the CodeGraph marker block:\n%s", path, content)
 		}
 	}
+	assertClaudeCodeGraphRule(t, home)
 	for _, path := range CodeGraphGuidancePaths(home) {
 		if strings.Contains(path, "node_modules") || strings.Contains(path, string(filepath.Separator)+"agents"+string(filepath.Separator)) || strings.Contains(path, string(filepath.Separator)+"chains"+string(filepath.Separator)) {
 			t.Fatalf("guidance mutated forbidden package path %q", path)
@@ -373,7 +376,8 @@ func TestCodeGraphGuidanceInjectRemovesLegacySkipBlock(t *testing.T) {
 			t.Fatalf("legacy CodeGraph guidance %q was not removed:\n%s", stale, text)
 		}
 	}
-	for _, want := range []string{"custom notes", "more notes", "<!-- lsh:codegraph-guidance -->", "lsh codegraph init --cwd <project-root>"} {
+	assertClaudeCodeGraphRule(t, home)
+	for _, want := range []string{"custom notes", "more notes"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("updated guidance missing %q:\n%s", want, text)
 		}
@@ -420,7 +424,8 @@ func TestCodeGraphGuidanceInjectRemovesUnmarkedUpstreamDuplicateBlock(t *testing
 			t.Fatalf("unmarked upstream CodeGraph guidance %q was not removed:\n%s", stale, text)
 		}
 	}
-	for _, want := range []string{"custom notes", "## CodeGraph manual notes", "This manual section is unrelated and must stay.", "more notes", "<!-- lsh:codegraph-guidance -->", "lsh codegraph init --cwd <project-root>"} {
+	assertClaudeCodeGraphRule(t, home)
+	for _, want := range []string{"custom notes", "## CodeGraph manual notes", "This manual section is unrelated and must stay.", "more notes"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("updated guidance missing %q:\n%s", want, text)
 		}
@@ -467,7 +472,8 @@ func TestCodeGraphGuidanceInjectPreservesManualNotesInsideUnmarkedCodeGraphSecti
 			t.Fatalf("unmarked upstream CodeGraph guidance %q was not removed:\n%s", stale, text)
 		}
 	}
-	for _, want := range []string{"custom notes", "Manual note: keep CodeGraph indexes outside throwaway directories.", "Manual note: rerun `codegraph sync` after large refactors.", "more notes", "<!-- lsh:codegraph-guidance -->", "lsh codegraph init --cwd <project-root>"} {
+	assertClaudeCodeGraphRule(t, home)
+	for _, want := range []string{"custom notes", "Manual note: keep CodeGraph indexes outside throwaway directories.", "Manual note: rerun `codegraph sync` after large refactors.", "more notes"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("updated guidance missing %q:\n%s", want, text)
 		}
@@ -521,7 +527,8 @@ func TestCodeGraphGuidanceInjectPreservesManualNoteBoundaryBeforeNextHeading(t *
 			t.Fatalf("manual note boundary contains invalid separator %q:\n%s", broken, text)
 		}
 	}
-	for _, want := range []string{"custom notes", "This section must remain separate.", "<!-- lsh:codegraph-guidance -->", "lsh codegraph init --cwd <project-root>"} {
+	assertClaudeCodeGraphRule(t, home)
+	for _, want := range []string{"custom notes", "This section must remain separate."} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("updated guidance missing %q:\n%s", want, text)
 		}
@@ -568,7 +575,8 @@ func TestCodeGraphGuidanceInjectPreservesManualNotesBeforeUnmarkedUpstreamDuplic
 			t.Fatalf("unmarked upstream CodeGraph guidance %q was not removed:\n%s", stale, text)
 		}
 	}
-	for _, want := range []string{"custom notes", "Manual note: always inspect the project root before using generated indexes.", "Manual note: never initialize CodeGraph in scratch directories.", "more notes", "<!-- lsh:codegraph-guidance -->", "lsh codegraph init --cwd <project-root>"} {
+	assertClaudeCodeGraphRule(t, home)
+	for _, want := range []string{"custom notes", "Manual note: always inspect the project root before using generated indexes.", "Manual note: never initialize CodeGraph in scratch directories.", "more notes"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("updated guidance missing %q:\n%s", want, text)
 		}
@@ -614,7 +622,8 @@ func TestCodeGraphGuidanceInjectPreservesManualNotesInterleavedWithUnmarkedUpstr
 			t.Fatalf("unmarked upstream CodeGraph guidance %q was not removed:\n%s", stale, text)
 		}
 	}
-	for _, want := range []string{"custom notes", "Manual note: prefer the MCP tool when it returns exact source.", "Manual note: shell fallback is okay after CodeGraph initialization fails.", "more notes", "<!-- lsh:codegraph-guidance -->", "lsh codegraph init --cwd <project-root>"} {
+	assertClaudeCodeGraphRule(t, home)
+	for _, want := range []string{"custom notes", "Manual note: prefer the MCP tool when it returns exact source.", "Manual note: shell fallback is okay after CodeGraph initialization fails.", "more notes"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("updated guidance missing %q:\n%s", want, text)
 		}
@@ -839,9 +848,10 @@ func TestInstallRefreshesOldCodeGraphGuidanceMarker(t *testing.T) {
 	if strings.Contains(text, "old CodeGraph prompt") {
 		t.Fatalf("old guidance was not replaced:\n%s", text)
 	}
-	if !strings.Contains(text, "immediately run `lsh codegraph init --cwd <project-root>`") || !strings.Contains(text, "user content") {
-		t.Fatalf("latest guidance/user content missing after refresh:\n%s", text)
+	if strings.Contains(text, "lsh:codegraph-guidance") || !strings.Contains(text, "user content") {
+		t.Fatalf("marker block must migrate out of CLAUDE.md and user content stay:\n%s", text)
 	}
+	assertClaudeCodeGraphRule(t, home)
 }
 
 func TestInstallRepairsMissingCLIWhenAgentMarkerExists(t *testing.T) {
@@ -1229,5 +1239,18 @@ func TestInstallOptionsWithoutForceKeepsTheReconcileShortCircuit(t *testing.T) {
 	}
 	if result.StatusAfter == nil || !result.StatusAfter.CodeGraphReconcileSatisfied() {
 		t.Fatalf("StatusAfter = %#v, want reconciled", result.StatusAfter)
+	}
+}
+
+// assertClaudeCodeGraphRule pins that the guidance lives in the lsh-owned rule
+// file, byte-identical to the former marker block body.
+func assertClaudeCodeGraphRule(t *testing.T, home string) {
+	t.Helper()
+	got, err := os.ReadFile(claude.RulePath(home, claude.RuleCodeGraph))
+	if err != nil {
+		t.Fatalf("ReadFile(lsh-codegraph.md) error = %v", err)
+	}
+	if want := CodeGraphGuidanceMarkdown() + "\n"; string(got) != want {
+		t.Fatalf("lsh-codegraph.md differs from CodeGraphGuidanceMarkdown():\n%s", got)
 	}
 }
