@@ -92,11 +92,11 @@ Follow these six steps in order for any review that ends in an acknowledgement o
 | Step | Operation | Guarantee |
 |---|---|---|
 | 01 | Run STATUS without selectors and route only from the returned `next_transition`. | Nothing is created; the tooling binds the runtime and names the next step. |
-| 02 | Run the START operation unchanged; freeze the lineage, revision and target. | One lineage per target; an exact replay changes nothing. |
+| 02 | Run the START operation unchanged; freeze the lineage, revision and target. | START derives one lineage per worktree and target, so an exact replay resumes it; history can leave several matching lineages, and then STATUS collects a lineage selection. |
 | 03 | Run the exact-lineage STATUS, or satisfy the `collect` inputs and run it again. | Only the frozen binding is consulted, so no other lineage can answer. |
 | 04 | Run the final capture exactly as returned. | The capture that completes the set reduces and decides; completion order carries no authority. |
 | 05 | Restart through STATUS from the capture's `status_continuation`; run the approved acknowledgement it offers. | Only that exact acknowledgement burns authority; any other creates nothing. |
-| 06 | On a `stop`, run nothing: find the code in the stop-code table, report it, and stop. | A stop carries no executable transition. |
+| 06 | On a `stop`, run nothing from the stop itself: find its code in the stop-code table, report it, and follow only the continuation that row names. | A stop carries no executable transition of its own; only its table row or its `continuation` permits a next step, and a Terminal row permits none. |
 <!-- authority-first-terminal-procedure:end -->
 
 ### Continue after a stop reason code

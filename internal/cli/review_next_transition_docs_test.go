@@ -344,3 +344,35 @@ func reviewStopReasonDocsSection(t *testing.T, docs string) string {
 	}
 	return rest
 }
+
+// TestAuthorityFirstProcedureRowsMatchLineageAndStopBehavior guards rows 02
+// and 06 of the Authority-First Terminal Procedure against the Go behavior:
+// a target can have several lineages (lineage_selection_required) and a stop
+// has continuations looked up from the stop-code table. It fails if row 02
+// claims one lineage per target or row 06 claims a stop has no continuation.
+func TestAuthorityFirstProcedureRowsMatchLineageAndStopBehavior(t *testing.T) {
+	content := assets.MustRead(reviewLedgerContractAsset)
+	start := strings.Index(content, "<!-- authority-first-terminal-procedure:start -->")
+	end := strings.Index(content, "<!-- authority-first-terminal-procedure:end -->")
+	if start < 0 || end < start {
+		t.Fatal("authority-first-terminal-procedure markers moved")
+	}
+	rows := map[string]string{}
+	for _, line := range strings.Split(content[start:end], "\n") {
+		if strings.HasPrefix(line, "| 02 |") {
+			rows["02"] = line
+		}
+		if strings.HasPrefix(line, "| 06 |") {
+			rows["06"] = line
+		}
+	}
+	if rows["02"] == "" || rows["06"] == "" {
+		t.Fatalf("rows 02 and 06 not found: %v", rows)
+	}
+	if strings.Contains(rows["02"], "One lineage per target") || !strings.Contains(rows["02"], "lineage selection") {
+		t.Fatalf("row 02 must not claim one lineage per target and must name the lineage selection: %s", rows["02"])
+	}
+	if strings.Contains(rows["06"], "no executable transition.") || !strings.Contains(rows["06"], "continuation") {
+		t.Fatalf("row 06 must not claim a stop has no continuation: %s", rows["06"])
+	}
+}
