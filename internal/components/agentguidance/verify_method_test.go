@@ -63,7 +63,7 @@ func TestInstalledVerifierMethodHandoff(t *testing.T) {
 					}
 				}
 			}
-			for _, want := range []string{"## Spec-derived probes", "## Evidence by change kind", "## Severity", "stored data stays byte-identical", "baseline copy the parent named", "EVERY spec item", "ready-to-commit regression tests", "every removed or rewritten sentence", "user's exact failing command", "mktemp -d", "No network, no installs", "never delete it yourself"} {
+			for _, want := range []string{"## Spec-derived probes", "## Evidence by change kind", "## Severity", "stored data stays byte-identical", "baseline copy the parent named", "every spec item", "ready-to-commit regression tests", "every removed or rewritten sentence", "user's exact failing command", "mktemp -d", "No network, no installs", "never delete it yourself"} {
 				if !strings.Contains(method, want) {
 					t.Errorf("installed method lacks %q", want)
 				}
