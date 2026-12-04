@@ -75,7 +75,7 @@ func TestResolveVersion(t *testing.T) {
 }
 
 // Breaks if DefaultVersion drifts from the leash release version, or if the
-// default stops winning over BuildInfo (a plain go install must report 1.0.1).
+// default stops winning over BuildInfo (a plain go install must report 1.0.2).
 func TestDefaultVersionResolvesToLeashRelease(t *testing.T) {
 	orig := buildInfoReader
 	t.Cleanup(func() { buildInfoReader = orig })
@@ -83,7 +83,7 @@ func TestDefaultVersionResolvesToLeashRelease(t *testing.T) {
 		return &debug.BuildInfo{Main: debug.Module{Version: "v9.9.9"}}, true
 	}
 
-	if got := ResolveVersion(DefaultVersion); got != "1.0.1" {
-		t.Errorf("ResolveVersion(DefaultVersion) = %q, want %q", got, "1.0.1")
+	if got := ResolveVersion(DefaultVersion); got != "1.0.2" {
+		t.Errorf("ResolveVersion(DefaultVersion) = %q, want %q", got, "1.0.2")
 	}
 }
