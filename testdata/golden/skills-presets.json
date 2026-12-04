@@ -5,6 +5,7 @@
       "lsh-judgment",
       "go-testing",
       "lsh-debugging",
+      "lsh-diagnose",
       "skill-creator",
       "skill-improver",
       "skill-registry",

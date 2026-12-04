@@ -49,6 +49,7 @@ func TestMVPSkillsIncludeRequestedBundledSkillsWithCanonicalNames(t *testing.T) 
 		model.SkillLshBench:          "lsh-bench",
 		model.SkillTUIDesign:         "tui-design",
 		model.SkillDebugging:         "lsh-debugging",
+		model.SkillDiagnose:          "lsh-diagnose",
 	}
 
 	found := make(map[model.SkillID]string)

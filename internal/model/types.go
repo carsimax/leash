@@ -74,6 +74,7 @@ const (
 	SkillLshBench          SkillID = "lsh-bench"
 	SkillTUIDesign         SkillID = "tui-design"
 	SkillDebugging         SkillID = "lsh-debugging"
+	SkillDiagnose          SkillID = "lsh-diagnose"
 )
 
 // PersonaID names the managed persona. Neutral is the only one installed;

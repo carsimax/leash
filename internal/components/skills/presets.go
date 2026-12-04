@@ -18,6 +18,7 @@ var contributorSkills = []model.SkillID{
 var selectableFoundationSkills = []model.SkillID{
 	model.SkillGoTesting,
 	model.SkillDebugging,
+	model.SkillDiagnose,
 	model.SkillLshBench,
 	model.SkillCreator,
 	model.SkillImprover,
