@@ -52,7 +52,7 @@ const reviewStartConsentRequiresContractReason = "review start --consent require
 
 // reviewStartConsentValueReason names the exact allowed-answer domain for the
 // consent declaration, mirroring the choice tokens the typed question emits.
-const reviewStartConsentValueReason = "review start --consent accepts exactly relay, granted, or declined; rerun lsh review start with one of those values"
+const reviewStartConsentValueReason = "review start --consent accepts exactly relay, granted, or declined (or granted-session when a Claude Code session is resolved); rerun lsh review start with one of those values"
 
 // reviewCompactFacadeLineageAbsentError distinguishes an ordinary compact
 // absence from malformed compact authority. Ordinary lifecycle commands never
@@ -598,7 +598,7 @@ func (err *reviewStartContextError) Unwrap() error { return err.Cause }
 
 func RunReview(args []string, stdout io.Writer) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
-		_, _ = fmt.Fprintln(stdout, "Usage: lsh review <acknowledge-approved|capture-result|capture-correction-plan|capture-refuter|capture-unachievable|capture-validation|lens-context|capabilities|assess|start|validate|status|run|repair|invalidate|abandon|recover|reclaim|store-reset|inspect-authority|inspect-candidate|reopen-results|schema> [flags]\n\nOrdinary review facade; repository scope, authority, canonical artifacts, and lifecycle transitions are derived by Go. Provider transports relay opaque bytes only; Go materializes, admits, captures, and closes review on its final causal event. Generic review recover remains unchanged. Use review repair --preflight to inspect damaged authority and its leaf disposition plan.")
+		_, _ = fmt.Fprintln(stdout, "Usage: lsh review <acknowledge-approved|capture-result|capture-correction-plan|capture-refuter|capture-unachievable|capture-validation|lens-context|capabilities|assess|start|validate|status|run|repair|invalidate|abandon|recover|reclaim|store-reset|inspect-authority|inspect-candidate|reopen-results|schema> [flags]\n\nOrdinary review facade; repository scope, authority, canonical artifacts, and lifecycle transitions are derived by Go. Provider transports relay opaque bytes only; Go materializes, admits, captures, and closes review on its final causal event. Generic review recover remains unchanged. Use review repair --preflight to inspect damaged authority and its leaf disposition plan. Manage the remembered 'Review and allow this session' consent answer with review consent <status|revoke>.")
 		return nil
 	}
 	operation, negotiated, preflightFailure := reviewIntegrationFailureRoute(args)
@@ -2322,7 +2322,7 @@ func runReviewFacadeStart(ctx context.Context, args []string, stdout io.Writer) 
 	committedOnly := flags.Bool("committed-only", false, "acknowledge that --base-ref excludes dirty tracked changes")
 	workspaceOverlay := flags.Bool("workspace-overlay", false, "include branch commits and the live workspace over --base-ref")
 	tracePath := flags.String("trace", "", "optional diagnostic operation metadata trace path")
-	consent := flags.String("consent", "", "negotiated consent declaration: relay to receive the typed blocking consent question, granted or declined to answer it for the exact frozen candidate")
+	consent := flags.String("consent", "", "negotiated consent declaration: relay to receive the typed blocking consent question, granted, granted-session (review and allow this Claude Code session) or declined to answer it for the exact frozen candidate")
 	locale := flags.String("locale", "", "optional consent-envelope locale: en or es")
 	untrackedScope := reviewSingleValueFlag{}
 	intendedUntracked := reviewRepeatedPathFlag{}
@@ -2691,7 +2691,7 @@ func validateReviewStartBinding(args []string, negotiated bool, target, projecti
 		return errors.New("review start repeats --lenses-reason") // refusal:by-design operator-knowledge: only the caller knows why it chose its lenses
 	}
 	switch reviewStartConsentMode(strings.TrimSpace(consent)) {
-	case reviewConsentModeNone, reviewConsentModeRelay, reviewConsentModeGranted, reviewConsentModeDeclined:
+	case reviewConsentModeNone, reviewConsentModeRelay, reviewConsentModeGranted, reviewConsentModeGrantedSession, reviewConsentModeDeclined:
 	default:
 		return errors.New(reviewStartConsentValueReason)
 	}

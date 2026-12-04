@@ -240,7 +240,7 @@ func reviewNegotiatedStaleTargetRefusal(targetIdentity, evidenceToken string, sn
 	reason.Context = &ReviewIntegrationFailureContext{TargetDrift: &ReviewIntegrationTargetDrift{
 		Expected: negotiatedEvidenceComponents(token), Actual: negotiatedEvidenceComponents(live), DifferingComponents: diffs,
 	}}
-	if consentMode == reviewConsentModeGranted || consentMode == reviewConsentModeDeclined {
+	if consentMode == reviewConsentModeGranted || consentMode == reviewConsentModeGrantedSession || consentMode == reviewConsentModeDeclined {
 		_ = recordReviewConsentStaleRefusal(repo, targetIdentity)
 	}
 	return reviewPreflightRefusal(reason, fmt.Errorf("the negotiated candidate moved between negotiation and answer: %s changed; wait for concurrent writes to settle, then re-derive the next transition with review.status before spending another consent answer", strings.Join(diffs, ", ")))

@@ -29,10 +29,11 @@
     "choices": {
       "type": "array",
       "minItems": 2,
-      "maxItems": 2,
+      "maxItems": 3,
       "prefixItems": [
         {"$ref": "#/$defs/choice_granted"},
-        {"$ref": "#/$defs/choice_declined"}
+        {"$ref": "#/$defs/choice_declined"},
+        {"$ref": "#/$defs/choice_granted_session"}
       ],
       "items": false
     },
@@ -53,10 +54,10 @@
       "additionalProperties": false,
       "required": ["answer", "label", "effect", "invocation"],
       "properties": {
-        "answer": {"enum": ["granted", "declined"]},
+        "answer": {"enum": ["granted", "declined", "granted-session"]},
         "label": {"type": "string", "minLength": 1},
         "effect": {"type": "string", "minLength": 1},
-        "invocation": {"type": "string", "pattern": "^lsh review start --contract lsh\\.review-integration/v2 .+ --consent (granted|declined)$"}
+        "invocation": {"type": "string", "pattern": "^lsh review start --contract lsh\\.review-integration/v2 .+ --consent (granted|granted-session|declined)$"}
       }
     },
     "choice_granted": {
@@ -66,6 +67,10 @@
     "choice_declined": {
       "allOf": [{"$ref": "#/$defs/choice"}],
       "properties": {"answer": {"const": "declined"}}
+    },
+    "choice_granted_session": {
+      "allOf": [{"$ref": "#/$defs/choice"}],
+      "properties": {"answer": {"const": "granted-session"}}
     }
   }
 }

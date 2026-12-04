@@ -23,6 +23,10 @@ func TestReviewConsentEnvelopeSerializedBytesUnchanged(t *testing.T) {
 	}{
 		{name: "v2 consent", path: filepath.Join("..", "..", "contracts", "review-integration", "v2", "fixtures", "consent.fixture.json")},
 		{name: "v2.1 consent-v3", path: filepath.Join("..", "..", "contracts", "review-integration", "v2", "fixtures", "consent-v3.fixture.json")},
+		// Session variant (review-session-permission S1): the same envelope with
+		// the optional third "Review and allow this session" choice. The shipped
+		// two-choice fixtures above stay byte-identical on purpose.
+		{name: "v2.1 consent-v3 with session choice", path: filepath.Join("testdata", "consent-v3-session.fixture.json")},
 	}
 	for _, fixture := range fixtures {
 		t.Run(fixture.name, func(t *testing.T) {

@@ -76,6 +76,7 @@ type reviewConsentEnvelopeText struct {
 	evidence                                   []string
 	grantedLabel, grantedEffect                string
 	declinedLabel, declinedEffect, offPathNote string
+	sessionLabel, sessionEffect                string
 }
 
 func reviewConsentEnvelopeTextFor(locale reviewConsentLocale, assessment reviewtransaction.RiskAssessment) reviewConsentEnvelopeText {
@@ -85,6 +86,7 @@ func reviewConsentEnvelopeTextFor(locale reviewConsentLocale, assessment reviewt
 			evidence: reviewConsentRiskEvidence(assessment), grantedLabel: reviewConsentAnswerRunLabel,
 			grantedEffect: reviewConsentGrantedEffect, declinedLabel: reviewConsentAnswerNotNowLabel,
 			declinedEffect: reviewConsentDeclinedEffect, offPathNote: reviewConsentOffPathNote,
+			sessionLabel: reviewConsentAnswerRunSessionLabel, sessionEffect: reviewConsentSessionGrantedEffect,
 		}
 	}
 	return reviewConsentEnvelopeText{
@@ -97,6 +99,8 @@ func reviewConsentEnvelopeTextFor(locale reviewConsentLocale, assessment reviewt
 		declinedLabel:  "Omitir esta vez",
 		declinedEffect: "Omite solo este cambio; no crea un registro de revisión y las revisiones futuras siguen activas.",
 		offPathNote:    "Para desactivar las revisiones de forma permanente, ejecuta '" + reviewConsentOffPathCommand + "'.",
+		sessionLabel:   "Revisar y permitir esta sesión",
+		sessionEffect:  "Revisa este cambio y no vuelve a preguntar durante el resto de esta sesión de Claude Code en este repositorio; el resto de las comprobaciones de revisión siguen aplicando. Se revoca con 'lsh review consent revoke'.",
 	}
 }
 
@@ -216,6 +220,19 @@ func newReviewIntegrationConsentResult(
 	runtimeAgent string,
 	locale reviewConsentLocale,
 ) (ReviewIntegrationConsentResult, error) {
+	// The third answer is offered only when the current Claude Code session can
+	// be resolved; otherwise the question stays exactly the two-answer question.
+	return newReviewIntegrationConsentResultOffering(snapshot, assessment, followUpBase, runtimeAgent, locale, resolveReviewSessionID() != "")
+}
+
+func newReviewIntegrationConsentResultOffering(
+	snapshot reviewtransaction.Snapshot,
+	assessment reviewtransaction.RiskAssessment,
+	followUpBase string,
+	runtimeAgent string,
+	locale reviewConsentLocale,
+	offerSession bool,
+) (ReviewIntegrationConsentResult, error) {
 	// The evidence phrases may legitimately be empty (a large change with no
 	// sensitive path still escalates); the reason sentence always explains the
 	// tier, and an empty list must encode as [] rather than null.
@@ -256,6 +273,14 @@ func newReviewIntegrationConsentResult(
 			Note:    copy.offPathNote,
 			Command: reviewConsentOffPathCommand,
 		},
+	}
+	if offerSession {
+		result.Choices = append(result.Choices, ReviewIntegrationConsentChoice{
+			Answer:     string(reviewConsentModeGrantedSession),
+			Label:      copy.sessionLabel,
+			Effect:     copy.sessionEffect,
+			Invocation: followUpBase + " --consent " + string(reviewConsentModeGrantedSession),
+		})
 	}
 	// Issue #2676: this literal used to be unconditional, so a negotiated
 	// START explicitly bound to another runtime still
@@ -328,6 +353,17 @@ func (result ReviewIntegrationConsentResult) Validate() error {
 	core := consentenvelope.Core{
 		Headline: result.Headline, Reason: result.Reason, Value: result.Value,
 		Evidence: result.RiskEvidence, Choices: result.Choices, OffPath: result.OffPath,
+	}
+	// The shared core owns exactly the granted/declined pair. The optional
+	// third choice is review identity (its token is a review answer), so it is
+	// validated here and only on the current schema.
+	if len(result.Choices) == 3 {
+		third := result.Choices[2]
+		if result.Schema != ReviewIntegrationConsentSchemaV3 || third.Answer != string(reviewConsentModeGrantedSession) ||
+			third.Label == "" || third.Effect == "" || third.Invocation == "" {
+			return errors.New("consent question allows only a complete granted-session third choice on the current schema") // refusal:by-design world-action: this envelope is built and validated by the same file; the exit is a code fix, not a command
+		}
+		core.Choices = core.Choices[:2]
 	}
 	if err := core.ValidateCompleteness(string(reviewConsentModeGranted), string(reviewConsentModeDeclined)); err != nil {
 		return err

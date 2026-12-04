@@ -102,7 +102,7 @@ func TestHelpDocumentsUserControlledReviewModeKillSwitch(t *testing.T) {
 		"off wins",
 		"status never mutates",
 		"asks per candidate",
-		"nothing is granted for later candidates",
+		"Review and allow this session",
 		"'not now' applies to that candidate only",
 		"lsh review mode disable",
 		"[--locale <en|es>]",
@@ -187,5 +187,25 @@ func TestHelpDescribesContextTiers(t *testing.T) {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("help missing %q", want)
 		}
+	}
+}
+
+// Break: dropping the consent command line from help, or keeping the old claim
+// that an accepted review grants nothing for later candidates, fails here.
+func TestHelpDocumentsReviewConsentCommandAndSessionAnswer(t *testing.T) {
+	var buf bytes.Buffer
+	printHelp(&buf, "v1.0.0-test")
+	output := buf.String()
+	for _, want := range []string{
+		"review consent <status|revoke>",
+		"remembered 'Review and allow this session' answer",
+		"for the current Claude Code session and repository",
+	} {
+		if !strings.Contains(output, want) {
+			t.Fatalf("help output missing %q:\n%s", want, output)
+		}
+	}
+	if strings.Contains(output, "nothing is granted for later candidates") {
+		t.Fatalf("help still claims nothing is granted for later candidates:\n%s", output)
 	}
 }

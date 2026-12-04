@@ -87,9 +87,12 @@ func TestReviewProviderArtifactV21ContractsArePinned(t *testing.T) {
 		// agent token when the caller declared no runtime (the pinned fixture
 		// itself carries no --agent), and #2676 binds the declared runtime
 		// (claude-code) when there is one. The schema now follows the emitter.
+		// review-session-permission S1: the choices array also admits an optional
+		// third `granted-session` choice (minItems 2, maxItems 3), emitted only
+		// when a Claude Code session is resolved. Deliberate, not drift.
 		// The agent enum is narrowed to claude-code, the only supported agent.
 		// Deliberate, not drift.
-		"schemas/consent-v3.schema.json": "fa156394a2f82ab3a6a4bc79d61861c13cba215986a4167d377ac991c2484402",
+		"schemas/consent-v3.schema.json": "d3e23f0a7813dffcf568567af13cf99732fac3590a103d80b9a64b2694f36390",
 		"schemas/status.schema.json":     "c3536bd0e9cf680c7f558b79d4c2f8568777877375949f2ca486393576cad3e9",
 	}
 	for name, expected := range want {

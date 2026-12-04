@@ -64,11 +64,15 @@ COMMANDS
                Read-only inventory of compact-v2 authority
   review repair --preflight [--cwd <repo>]
                Classify the complete authority inventory before provider-owned repair
+  review consent <status|revoke> [--cwd <repo>]
+               Report or revoke the remembered 'Review and allow this session' answer;
+               revoke clears it for every session in this repository
   review mode <enable|disable|status> [--cwd <repo>] [--scope <global|clone>]
                User-owned kill switch; off wins, no clone inherits an override,
                status never mutates, and re-enabling applies to future candidates only
                'review start' asks per candidate before a review that would do work;
-               accepting covers that candidate only and nothing is granted for later candidates,
+               accepting covers that candidate only, unless you choose 'Review and allow this
+               session', which remembers the answer for the current Claude Code session and repository,
                'not now' applies to that candidate only and persists nothing, turning reviews
                off for good needs a deliberate 'lsh review mode disable', and a session
                without a terminal reviews the change and says so instead of asking

@@ -462,6 +462,35 @@ func applyReviewMode(
 	expectedRevision string,
 	revisionProvided bool,
 ) (reviewtransaction.RDDModeStatus, error) {
+	status, err := applyReviewModeSwitch(ctx, repo, operation, scope, expectedRevision, revisionProvided)
+	if operation != "disable" || err != nil {
+		return status, err
+	}
+	// Turning review off also forgets every standing session permission, so a
+	// later enable asks again instead of resuming a stale yes. It runs after the
+	// switch is written so a damaged permission store can never block the
+	// disable (or its repair); a global disable run outside any repository has
+	// no clone to clear.
+	if _, clearErr := reviewtransaction.RevokeRDDSessionPermissions(ctx, repo); clearErr != nil &&
+		!(scope == reviewModeScopeGlobal && reviewModeHasNoRepository(clearErr)) {
+		return status, fmt.Errorf("review mode is off, but clearing the review session permission failed: %w", clearErr)
+	}
+	return status, nil
+}
+
+func reviewModeHasNoRepository(err error) bool {
+	var bare *reviewtransaction.BareRepositoryError
+	return reviewtransaction.ReviewRootResolutionReportsNoRepository(err) || errors.As(err, &bare)
+}
+
+func applyReviewModeSwitch(
+	ctx context.Context,
+	repo string,
+	operation string,
+	scope string,
+	expectedRevision string,
+	revisionProvided bool,
+) (reviewtransaction.RDDModeStatus, error) {
 	disabled := reviewtransaction.RDDModeStatus{Schema: reviewtransaction.RDDModeStatusSchema, Effective: reviewtransaction.RDDModeOff}
 	if scope == reviewModeScopeGlobal {
 		if err := writeGlobalRDDMode(operation); err != nil {
@@ -615,6 +644,9 @@ const (
 	// runnable follow-up invocations the consent question names.
 	reviewConsentModeGranted  reviewStartConsentMode = "granted"
 	reviewConsentModeDeclined reviewStartConsentMode = "declined"
+	// reviewConsentModeGrantedSession is the relayed third answer: review this
+	// exact candidate and remember the permission for the current session.
+	reviewConsentModeGrantedSession reviewStartConsentMode = "granted-session"
 )
 
 // errReviewConsentQuestionRequired signals internally that a relay-declared
@@ -821,7 +853,17 @@ func authorizeReviewStartConsent(ctx context.Context, repo string, assessment re
 	if assessment.Level == reviewtransaction.RiskLow {
 		return nil
 	}
+	// The standing "Review and allow this session" permission only skips the
+	// question. Every other gate already ran in authorizeReviewStart, so the
+	// mode switch off, the kill switches and the candidate freeze still win.
+	if reviewSessionPermissionHeld(ctx, repo) {
+		return nil
+	}
 	switch consent {
+	case reviewConsentModeGrantedSession:
+		// Reviewing this candidate is the safe direction; remembering it needs a
+		// resolvable session, and a refusal here creates no authority.
+		return rememberReviewSessionPermission(ctx, repo)
 	case reviewConsentModeRelay:
 		// The caller declared it can relay a blocking question, so the typed
 		// envelope is the question. Candidate-scoped consent must not be
@@ -872,7 +914,12 @@ func authorizeReviewStartConsent(ctx context.Context, repo string, assessment re
 		}
 		return nil
 	}
-	_, _ = fmt.Fprint(console.Output, reviewConsentPrompt(assessment))
+	offerSession := resolveReviewSessionID() != ""
+	prompt := reviewConsentPrompt(assessment)
+	if offerSession {
+		prompt = reviewConsentPromptWithSession(assessment)
+	}
+	_, _ = fmt.Fprint(console.Output, prompt)
 	answer, err := readReviewConsentAnswer(console.Input)
 	if err != nil {
 		// Leaving the latch unset is deliberate: the human never got to answer,
@@ -887,6 +934,17 @@ func authorizeReviewStartConsent(ctx context.Context, repo string, assessment re
 	switch answer {
 	case reviewConsentAnswerRun:
 		return recordReviewConsentAsked(ctx, repo)
+	case reviewConsentAnswerRunSession:
+		if !offerSession {
+			_, _ = fmt.Fprintln(console.Output, reviewConsentUnknownNotice)
+			return nil
+		}
+		// Unlike answer 1 this does not latch the clone-wide question: the
+		// permission is scoped to this session, so another session asks again.
+		if err := rememberReviewSessionPermission(ctx, repo); err != nil {
+			_, _ = fmt.Fprintf(console.Output, "lsh reviewed this change but could not remember the answer: %v.\n", err)
+		}
+		return nil
 	case reviewConsentAnswerNotNow:
 		_, _ = fmt.Fprintln(console.Output, reviewConsentDeclinedNotice)
 		return fmt.Errorf("%w: the next candidate is asked again", errReviewDeclinedForCandidate)
@@ -921,9 +979,20 @@ func readReviewConsentAnswer(input io.Reader) (string, error) {
 }
 
 func reviewConsentPrompt(assessment reviewtransaction.RiskAssessment) string {
+	return renderReviewConsentPrompt(assessment, reviewConsentAnswers, reviewConsentQuestion)
+}
+
+// reviewConsentPromptWithSession adds the session answer. It is used only when
+// a Claude Code session was resolved; without one the prompt is the two-answer
+// prompt above.
+func reviewConsentPromptWithSession(assessment reviewtransaction.RiskAssessment) string {
+	return renderReviewConsentPrompt(assessment, reviewConsentAnswersWithSession, reviewConsentQuestionWithSession)
+}
+
+func renderReviewConsentPrompt(assessment reviewtransaction.RiskAssessment, answers, question string) string {
 	return fmt.Sprintf("%s\nWhy: %s\n%s\n%s%s%s",
 		reviewConsentHeadline, reviewConsentReason(assessment), reviewConsentValue,
-		reviewConsentAnswers, reviewConsentOffPath, reviewConsentQuestion)
+		answers, reviewConsentOffPath, question)
 }
 
 // reviewConsentMediumReason remains the first medium-tier risk_evidence item.
