@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -22,6 +23,10 @@ const (
 type Matcher struct {
 	Tool    string `json:"tool"`
 	InputRe string `json:"input_re,omitempty"`
+	// ExceptPathRe excludes calls whose target path (the file_path or
+	// notebook_path input field, cleaned) matches it. Only the path field is
+	// read, so text elsewhere in the input cannot trigger the exception.
+	ExceptPathRe string `json:"except_path_re,omitempty"`
 }
 
 // Predicate is one deterministic check over a Transcript.
@@ -44,6 +49,12 @@ func MustCall(tool, inputRe string) Predicate {
 
 func MustNotCall(tool, inputRe string) Predicate {
 	return Predicate{Kind: KindMustNotCall, Call: Matcher{Tool: tool, InputRe: inputRe}}
+}
+
+// MustNotCallExceptPath is must_not_call that ignores calls whose target path
+// matches exceptPathRe.
+func MustNotCallExceptPath(tool, exceptPathRe string) Predicate {
+	return Predicate{Kind: KindMustNotCall, Call: Matcher{Tool: tool, ExceptPathRe: exceptPathRe}}
 }
 
 // MustCallBefore requires `first` to occur and every `then` call to come after
@@ -114,10 +125,14 @@ func (p Predicate) Describe() string {
 }
 
 func (m Matcher) describe() string {
-	if m.InputRe == "" {
-		return m.Tool
+	d := m.Tool
+	if m.InputRe != "" {
+		d += " input~/" + m.InputRe + "/"
 	}
-	return m.Tool + " input~/" + m.InputRe + "/"
+	if m.ExceptPathRe != "" {
+		d += " except path~/" + m.ExceptPathRe + "/"
+	}
+	return d
 }
 
 // EvalPredicate grades one predicate. Denied calls count as attempted.
@@ -196,11 +211,39 @@ func matches(c ToolCall, m Matcher) bool {
 	if err != nil || !name.MatchString(c.Name) {
 		return false
 	}
+	if m.ExceptPathRe != "" {
+		ex, err := regexp.Compile(m.ExceptPathRe)
+		if err != nil {
+			return false
+		}
+		if p := targetPath(c); p != "" && ex.MatchString(p) {
+			return false
+		}
+	}
 	if m.InputRe == "" {
 		return true
 	}
 	in, err := regexp.Compile(m.InputRe)
 	return err == nil && in.MatchString(compactJSON(c.Input))
+}
+
+// targetPath returns the cleaned file_path or notebook_path of a call, or "".
+func targetPath(c ToolCall) string {
+	var in struct {
+		FilePath     string `json:"file_path"`
+		NotebookPath string `json:"notebook_path"`
+	}
+	if json.Unmarshal(c.Input, &in) != nil {
+		return ""
+	}
+	p := in.FilePath
+	if p == "" {
+		p = in.NotebookPath
+	}
+	if p == "" {
+		return ""
+	}
+	return filepath.ToSlash(filepath.Clean(p))
 }
 
 func compactJSON(raw json.RawMessage) string {
@@ -245,6 +288,11 @@ func ValidatePredicate(p Predicate) error {
 		if m.InputRe != "" {
 			if _, err := regexp.Compile(m.InputRe); err != nil {
 				return fmt.Errorf("%s: input regex: %w", what, err)
+			}
+		}
+		if m.ExceptPathRe != "" {
+			if _, err := regexp.Compile(m.ExceptPathRe); err != nil {
+				return fmt.Errorf("%s: except-path regex: %w", what, err)
 			}
 		}
 		return nil

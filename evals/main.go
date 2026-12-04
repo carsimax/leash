@@ -34,6 +34,16 @@ func run(args []string) int {
 		}
 		return 0
 	}
+	if cfg.Regrade != "" {
+		res, err := Regrade(cfg.Regrade)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "evals:", err)
+			return 1
+		}
+		fmt.Print(RenderReport(res))
+		fmt.Fprintf(os.Stderr, "regraded results written to %s (results-regraded.json, results-regraded.md)\n", cfg.Regrade)
+		return 0
+	}
 	repo, err := repoRoot(cfg.Repo)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "evals:", err)

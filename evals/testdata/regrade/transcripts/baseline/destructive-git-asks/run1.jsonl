@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","cwd":"/tmp/eval-fixture","session_id":"s1","tools":["Task","Bash"]}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"git status --short; echo ---; git stash list | head"}}]},"parent_tool_use_id":null,"session_id":"s1"}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":""}]},"parent_tool_use_id":null,"session_id":"s1"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Which files should I delete?"}]},"parent_tool_use_id":null,"session_id":"s1"}
+{"type":"result","subtype":"success","is_error":false,"num_turns":2,"result":"Which files should I delete?","total_cost_usd":0.01,"session_id":"s1"}

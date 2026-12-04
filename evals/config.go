@@ -29,6 +29,7 @@ type Config struct {
 	Repo         string
 	Timeout      time.Duration
 	List         bool
+	Regrade      string
 }
 
 // ParseConfig parses the harness flags. It does not touch the filesystem;
@@ -53,6 +54,7 @@ func ParseConfig(args []string, stderr io.Writer) (Config, error) {
 	fs.StringVar(&c.Repo, "repo", ".", "path inside the lsh repository the revisions are exported from")
 	fs.DurationVar(&c.Timeout, "timeout", 10*time.Minute, "wall-clock cap per claude session")
 	fs.BoolVar(&c.List, "list", false, "list the scenarios and exit")
+	fs.StringVar(&c.Regrade, "regrade", "", "re-grade the transcripts in this existing out dir with the current predicates; no model calls, no builds")
 	if err := fs.Parse(args); err != nil {
 		return c, err
 	}
