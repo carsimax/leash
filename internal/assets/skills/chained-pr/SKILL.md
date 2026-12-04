@@ -1,9 +1,9 @@
 ---
 name: chained-pr
 description: "Split oversized changes into chained PRs that protect review focus. Trigger: PR over 400 lines, stacked PRs, review slices, reviewer load."
-license: Apache-2.0
+license: MIT
 metadata:
-  author: gentleman-programming
+  author: Maximiliano Carsi
   version: "1.0"
 ---
 

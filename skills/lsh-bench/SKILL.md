@@ -1,9 +1,9 @@
 ---
 name: lsh-bench
 description: "Trigger: bench, journey, journeys, driven mode, lsh-bench, journey corpus, j-numbers, bench axis. Author and verify lsh bench journeys; go test ./bench never proves driven mode."
-license: Apache-2.0
+license: MIT
 metadata:
-  author: "Gentleman-Programming"
+  author: Maximiliano Carsi
   version: "1.0"
 ---
 

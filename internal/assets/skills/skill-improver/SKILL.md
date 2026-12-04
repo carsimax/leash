@@ -1,9 +1,9 @@
 ---
 name: skill-improver
 description: "Trigger: improve skills, audit skills, refactor skills, skill quality. Audit existing skills against the style guide and propose fixes without losing intent."
-license: Apache-2.0
+license: MIT
 metadata:
-  author: gentleman-programming
+  author: Maximiliano Carsi
   version: "1.0"
 ---
 

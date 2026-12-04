@@ -1,9 +1,9 @@
 ---
 name: go-testing
 description: "Trigger: write Go tests, go test coverage, Bubbletea teatest, golden files. Behavior-level Go tests: table-driven, temp dirs, deterministic goldens."
-license: Apache-2.0
+license: MIT
 metadata:
-  author: gentleman-programming
+  author: Maximiliano Carsi
   version: "1.0"
 ---
 

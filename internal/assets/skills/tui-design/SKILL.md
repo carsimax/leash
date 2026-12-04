@@ -1,9 +1,9 @@
 ---
 name: tui-design
 description: "Trigger: terminal UI design, TUI redesign, IDE in a terminal, sidebar or status bar polish, critique TUI. Refine terminal UIs, proven by before/after PNGs."
-license: Apache-2.0
+license: MIT
 metadata:
-  author: gentleman-programming
+  author: Maximiliano Carsi
   version: "1.0"
 ---
 

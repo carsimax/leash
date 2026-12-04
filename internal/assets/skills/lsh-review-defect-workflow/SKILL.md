@@ -1,9 +1,9 @@
 ---
 name: lsh-review-defect-workflow
 description: "Trigger: fixing review defects (review authority, receipts/lineage, correction/recovery, delivery gate). Not for using or toggling review."
-license: Apache-2.0
+license: MIT
 metadata:
-  author: gentleman-programming
+  author: Maximiliano Carsi
   version: "1.0"
 ---
 

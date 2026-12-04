@@ -1,9 +1,9 @@
 ---
 name: lsh-debugging
 description: "Trigger: bug, failing test, regression, root cause, debug, flaky. Find the cause before fixing: one hypothesis at a time, in a log that survives /clear."
-license: Apache-2.0
+license: MIT
 metadata:
-  author: gentleman-programming
+  author: Maximiliano Carsi
   version: "1.0"
 ---
 

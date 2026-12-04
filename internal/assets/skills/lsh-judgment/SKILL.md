@@ -1,9 +1,9 @@
 ---
 name: lsh-judgment
 description: "Trigger: judgment day, dual review, adversarial review, juzgar. Blind dual review of one target by two judges, with at most two fix rounds."
-license: Apache-2.0
+license: MIT
 metadata:
-  author: gentleman-programming
+  author: Maximiliano Carsi
   version: "1.8"
 ---
 

@@ -3,7 +3,7 @@ name: skill-registry
 description: "Trigger: update skills, skill registry, actualizar skills, after skill changes. Rebuild the project skill index with the lsh CLI."
 license: MIT
 metadata:
-  author: gentleman-programming
+  author: Maximiliano Carsi
   version: "1.0"
 ---
 

@@ -107,4 +107,4 @@ State lives in `~/.lsh` (`state.json`, backups). Set `LSH_HOME` to move it.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE), which carries the upstream notice and the lsh copyright line. The rewritten prompt assets under `internal/assets` are MIT under their own notice in [internal/assets/LICENSE](internal/assets/LICENSE).

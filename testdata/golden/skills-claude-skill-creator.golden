@@ -1,9 +1,9 @@
 ---
 name: skill-creator
 description: "Trigger: create a skill, new skill, skill authoring, agent instructions, AI usage patterns. Write LLM-first skills with valid frontmatter and a short body."
-license: Apache-2.0
+license: MIT
 metadata:
-  author: gentleman-programming
+  author: Maximiliano Carsi
   version: "1.0"
 ---
 

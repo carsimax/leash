@@ -81,4 +81,4 @@ Install Gentleman.Dots first for your dev environment, then AI Gentle Stack for 
 
 ## License
 
-MIT
+MIT. The root `LICENSE` carries the upstream notice and the lsh copyright line; the rewritten prompt assets have their own notice in `internal/assets/LICENSE`.

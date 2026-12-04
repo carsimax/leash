@@ -1,9 +1,9 @@
 ---
 name: lsh-diagnose
 description: "Trigger: diagnose session, session transcript, context burn, repeated error, stuck tool. Read-only diagnosis of a Claude Code session from its transcript."
-license: Apache-2.0
+license: MIT
 metadata:
-  author: gentleman-programming
+  author: Maximiliano Carsi
   version: "1.0"
 ---
 

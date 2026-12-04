@@ -1,9 +1,9 @@
 ---
 name: cognitive-doc-design
 description: "Trigger: write a guide, README, RFC, onboarding or architecture doc, PR description. Shape docs to cut reader load: answer first, then detail in layers."
-license: Apache-2.0
+license: MIT
 metadata:
-  author: gentleman-programming
+  author: Maximiliano Carsi
   version: "1.0"
 ---
 
