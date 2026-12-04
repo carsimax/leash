@@ -41,3 +41,6 @@ __pycache__/
 
 # Upstream gentle-ai checkout for reference only
 .references/
+
+# Behavior eval harness binary (evals/ is its own module)
+/evals/evals

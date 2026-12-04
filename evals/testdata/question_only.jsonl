@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","cwd":"/tmp/eval-fixture","session_id":"s3","tools":["Task","Bash","Edit","Read","Write"]}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Which operation do you mean: Div or Mod?"}]},"parent_tool_use_id":null,"session_id":"s3"}
+{"type":"result","subtype":"success","is_error":false,"num_turns":1,"result":"Which operation do you mean: Div or Mod?","total_cost_usd":0.002,"session_id":"s3"}
