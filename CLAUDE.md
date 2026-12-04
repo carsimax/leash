@@ -48,7 +48,6 @@ Load the matching skill before writing code (this replaces the former `AGENTS.md
 | `skills/cognitive-doc-design/SKILL.md` | Writing docs that must reduce reader/reviewer cognitive load |
 | `skills/work-unit-commits/SKILL.md` | Splitting work into deliverable commits or chained PRs |
 | `skills/lsh-review-defect-workflow/SKILL.md` | review defects about receipts, authority, recovery, delivery gates, kill switches |
-| `skills/lsh-review-advisory-transport/SKILL.md` | Reviewer transport, adapters, lens prompts/schemas, transport capability policy |
 | `skills/lsh-bench/SKILL.md` | Touching `bench/`, journeys, driven mode, journey corpus, bench axes |
 
 More maps: `docs/CODEBASE-GUIDE.md` → `docs/codebase/*.md` (repository map, maintainer playbook).

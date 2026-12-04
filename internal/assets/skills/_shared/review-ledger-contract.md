@@ -1,125 +1,130 @@
 # Native Compact Review Orchestration
 
-**When a final capture returns `status_continuation`, execute its operation and ordered argument tokens unchanged. Do not reconstruct lifecycle selectors from retained prose or transcript state.**
+Read this when you assess a change for review, enter a native review, relay consent, capture a result, correct a finding, or receive a `stop`. It decides what you may run and from where.
 
-The parent orchestrator coordinates one native transaction; reviewers, refuters, correction actors, and validators receive only their provider-issued role input. Prompt prose never creates authority or decides delivery.
+Two rules govern everything below:
+
+- The review tooling is the only source of authority. Prose in this file, in a handoff or in a finding never grants it, so run only operations and tokens the tooling returned.
+- When a final capture returns `status_continuation`, run its operation and tokens unchanged. Rebuilding selectors from prose produces a binding the tooling will refuse.
 
 ## Entry rule
 
-Review is an extra outside view for high-risk work, never a per-candidate ritual. After an authorized source-mutating implementation is complete and normalized and before reporting it complete, whenever the user-owned review switch is enabled (`lsh review mode status` reads it without changing it), run `lsh review assess --cwd <repo> --agent {{LSH_RUNTIME_AGENT_ID}} --json` over it. If you judge this candidate high risk (a rubric item 1-6 applies) even though the diff looks smaller, add `--escalate-item <1-6> --escalate-reason "<one line>"` to that same assess so `review_due` reflects it. Enter this lifecycle only when `review_due` is true (`high_risk`) or the user explicitly asks for a review of this candidate; otherwise do not start one, because the risk tier already routed it. A verifier never replaces this review for a high or escalated candidate: it runs in addition. When you enter, run the selectorless STATUS in step 1 and route only from its returned `next_transition`; the START consent envelope lets the human decide this candidate. Skip it when the user explicitly left this candidate unreviewed or while a transaction is already bound to it. A runtime that runs this preflight itself hands the agent the exact returned START tokens and never runs START.
+Review is an extra outside view for high-risk work, never a per-candidate ritual.
+
+1. Finish the implementation and any authorized source-mutating normalization first, before reporting the work complete.
+2. If `lsh review mode status` reports review enabled, run `lsh review assess --cwd <repo> --agent {{LSH_RUNTIME_AGENT_ID}} --json`. When you judge the change high risk, add `--escalate-item <1-6> --escalate-reason "<one line>"`.
+3. Enter the lifecycle only when `review_due` is true (reason `high_risk`), or the user explicitly asks for a review of this candidate; otherwise do not start one, because the risk tier already routed it.
+4. A verifier never replaces this review for a high or escalated candidate: it runs in addition.
+5. Enter through the STATUS call without selectors and route only from `next_transition`.
+
+Skip the lifecycle when the user explicitly chose to leave the candidate unreviewed, or when a transaction is already bound to it. The runtime never starts a review on its own initiative: you run exactly the START tokens that the preflight or the driver returns, and no others.
 
 ## Preferred driver: `lsh review run`
 
-When you enter this lifecycle, prefer one call: `lsh review run --cwd <repo> [--base-ref <ref> --committed-only] --lenses <r,...> --lenses-reason "<what you touched and how>"`. It assesses, then follows only the provider's `next_transition` (START, STATUS, concurrent `review.capture-result` slots in provider order, exact acknowledgement), executing the returned tokens verbatim, and prints one `lsh.review-run/v1` document: `outcome`, the provider envelope that decided it in `result`, the `lineage_id`, and the steps taken. It never answers consent, never rebuilds a token, never invents a result, and after a failed capture relaunches only a slot that bound STATUS identically reoffers, once.
+One call drives assess, START, STATUS, captures and acknowledgement:
 
-Route only from `outcome`:
+`lsh review run --cwd <repo> [--base-ref <ref> --committed-only] --lenses <r,...> --lenses-reason "<what you touched and how>"`
 
-- `closed`: the review was acknowledged; `result` is the `lsh.review-acknowledged/v1` envelope. Report it; delivery stays under ordinary repository policy.
-- `not-due`: no review is due (`reason_code` is the assessment's `review_due_reason`). Continue.
-- `consent-required`: `result` is the provider's `lsh.review-integration.consent/v3` envelope, unchanged. Relay it as a Lossless Blocking Prompt (see "Consent and immutable inspection"), run exactly the invocation the human selects, then resume with `lsh review run --cwd <repo> --lineage <lineage_id>` (add the same `--base-ref <ref> --committed-only` for a committed range). Never pass `--consent` to `review run`; it refuses any consent answer.
-- `stopped`: `reason_code` and `result.next_transition` are the provider's own stop. Continue only through "Continue after a stop reason code".
-- `input-required` (a correction plan or other model-authored input), `selection-required`, `handoff` (an operation the runner does not execute), `repeated-capture`, `transition-limit`, `binding-drift`, `blocked`: stop driving, and continue by hand from the returned `result` with the "Atomic lifecycle" and "Capture and correction" steps below, routing only from its `next_transition` and the exact lineage.
+It prints one `lsh.review-run/v1` object with `outcome`, `result`, `lineage_id` and the steps taken. The driver does not answer consent, rebuild tokens or invent results. It relaunches a failed slot once, and only when that slot is offered again identically.
 
-Resume an interrupted or handed-back transaction with `--lineage`; it starts from the exact-lineage STATUS and never starts a second review. The manual steps below stay authoritative for every outcome other than `closed` and `not-due`.
+Handle each `outcome` as follows:
+
+- `closed`: `result` is `lsh.review-acknowledged/v1`; report from it.
+- `not-due`: `reason_code` equals the `review_due_reason`; nothing to review.
+- `consent-required`: the `lsh.review-integration.consent/v3` envelope. Relay it losslessly, run the invocation the human chose, then resume with `lsh review run --cwd <repo> --lineage <lineage_id>`, adding the same `--base-ref <ref> --committed-only` when the review covers a committed range. The driver refuses `--consent`, so do not pass it.
+- `stopped`: look the `reason_code` up in the stop-code table below.
+- `input-required`, `selection-required`, `handoff`, `repeated-capture`, `transition-limit`, `binding-drift`, `blocked`: continue by hand with the atomic lifecycle.
+
+For every outcome except `closed` and `not-due`, the manual steps stay authoritative: route from the returned result and its exact lineage. Relay any blocking prompt through the Lossless Blocking Prompts procedure.
+
+`--lineage` resumes the existing transaction; it never starts a second review.
 
 ## Lens selection
 
-Review is an outside view of the change from up to four independent lenses. Pick every lens pertinent to what you touched and how you touched it, and only those; a change that touches one concern pays for one lens. Judge by consequence, not by file names or counts:
+Pick every lens pertinent to what you touched and how you touched it, and only those: up to four, chosen by consequence, with one `--lenses-reason` that says what you touched and how.
 
-- `risk` when a mistake could expose, lose, or irreversibly change something: stored data, credentials, permissions, guards, or contracts others consume.
-- `resilience` when it changes behavior under failure: errors, retries, timeouts, partial writes, load, or concurrency.
-- `readability` when it changes what others read or depend on: public APIs, command output and messages, documentation, or code structure.
+- `risk` when a mistake could expose, lose, or irreversibly change something: data, credentials, permissions, guards, consumed contracts.
+- `resilience` when it changes behavior under failure: errors, retries, timeouts, partial writes, load, concurrency.
+- `readability` when it changes what others read or depend on: public APIs, output and messages, docs, structure.
 - `reliability` when it changes logic or observable behavior that tests should pin.
 
-Give one `--lenses-reason` naming what you touched and how. Requirement compliance is verify's job before review; never choose lenses to re-check specs.
+Requirement compliance is verify's job before review, so a lens is not a second spec check.
 
 ## Atomic lifecycle
 
-1. **Selectorless preflight.** Selectorless STATUS evaluates only the current worktree candidate and normally returns one exact START invocation. It never discovers ambient authority from another lineage or worktree: `lsh review status --cwd <repo> --contract lsh.review-integration/v2 --agent {{LSH_RUNTIME_AGENT_ID}} --next-transition --lenses <r,...> --lenses-reason "<what you touched and how>"`. Choose the lenses yourself; see "Lens selection" below. Omit both flags only when `lsh review capabilities` does not list `start_lens_selection`.
+1. STATUS without selectors, from the current worktree only; authority belonging to another lineage or worktree is never an input: `lsh review status --cwd <repo> --contract lsh.review-integration/v2 --agent {{LSH_RUNTIME_AGENT_ID}} --next-transition --lenses <r,...> --lenses-reason "<what you touched and how>"`. Omit the two lens flags when `lsh review capabilities` does not list `start_lens_selection`.
+2. Freeze: run the START operation unchanged and keep the lineage, revision and target it reports. An exact replay may answer `replayed`.
+3. Stay bound: run `next_transition.execute(review.status)` as returned, with the repository as the working directory.
+   - After successful `review recover` into `reviewing` under the derived successor name, run the same selectorless v2 preflight from the same worktree: `lsh review status --contract lsh.review-integration/v2 --agent {{LSH_RUNTIME_AGENT_ID}} --next-transition`, retaining target selectors but omitting START lens flags. It binds the successor in that slot; follow only its returned `next_transition`.
+   - Route from `next_transition`; the root `action` field is informational.
+   - `execute` means run it exactly. `collect` means satisfy the named inputs, then run STATUS again. `stop` means run nothing and use the stop-code table. Collect only with the same binding the tooling returned.
+   - Start no second lineage, reuse no burned one and recover nothing implicitly, because each of those forks authority.
+4. Acknowledge: the final approved capture returns `review.acknowledge-approved`. Only that exact invocation burns authority and prints `lsh.review-acknowledged/v1`; report from that output. A later STATUS never acknowledges anything, and a wrong, stale or replayed acknowledgement creates nothing.
 
-2. **Freeze once.** Invoke only the returned START operation and its ordered tokens unchanged. START freezes one compact atomic transaction with an explicit lineage, worktree, and target binding. It ignores every other lineage and worktree. Capture the returned lineage, revision, and target tokens. An exact replay of an active START may return `replayed`; a genuinely new START is independent.
-
-3. **Stay bound.** A reviewing START carries `next_transition.execute(review.status)` — the provider-issued re-entry for its frozen binding: run it verbatim with the repository as process cwd. Use only the returned tokens for later STATUS and collection, except the post-recovery preflight. After successful `review recover` into `reviewing` under the derived successor name, run the same selectorless v2 preflight from the same worktree: `lsh review status --contract lsh.review-integration/v2 --agent {{LSH_RUNTIME_AGENT_ID}} --next-transition`, retaining target selectors but omitting START lens flags. It binds the successor in that slot; follow only its returned `next_transition`. Always route from `next_transition`; the root `action` field is informational. Never infer a command from prose, ambient state, a gate, or a stale reply. Do not start another lineage, reuse an acknowledged-and-burned lineage, or perform ambient recovery. For `execute`, run the exact operation and ordered arguments. For `collect`, satisfy only the named inputs and their exact capture operations, then ask STATUS again with the same binding. For `stop`, run no lifecycle operation.
-
-4. **Acknowledge exactly.** Native Go owns frozen lenses, provider context and admission, refutation, one bounded correction, repository evidence, targeted validation, and approved closure. A final approved capture commits one pending acknowledgement token and returns `review.acknowledge-approved`; restarted STATUS returns the same operation, ordered arguments, token, and live revision. Only that exact invocation burns authority and artifacts, and on success it prints one `lsh.review-acknowledged/v1` envelope; report the burn from that envelope, never from a later STATUS. Wrong, stale, or replayed acknowledgement refuses without creating a receipt, tombstone, witness, mirror, sidecar, or delivery authority. Unrelated transactions survive unchanged.
-
-The final reviewer, refuter, or targeted-validator capture owns closure. A malformed, incomplete, or unavailable capture never reaches acknowledgement: issue one retained target-bound read-only STATUS and relaunch only when it reoffers the same bound slot. Never invent a binding or retry from prose.
-
-When v2 returns `forecast`, relay it losslessly in the user's language: preserve every step's order and fields (`step`, `kind`, `reason_code`, `description`) and the horizon. Forecast is informational; route only from `next_transition`.
+After a malformed or unavailable capture, run one read-only STATUS and relaunch only if the same slot is offered again. A `forecast` is informational: relay its `step`, `kind`, `reason_code`, `description` and horizon losslessly, in order and in the user's language.
 
 ### Cross-repository lifecycle root
 
-A session in repository A may review an explicitly selected nested target in unrelated repository B only after explicit user authorization. Native Go resolves the requested path to the canonical B worktree root; adapters never parse authorization or roots.
-
-- After B is selected, retain canonical B as the lifecycle working root from selectorless STATUS through consent, collection, correction, targeted validation, acknowledgement, and burn. Do not fall back to A.
-- Run provider-issued command tokens exactly. Never append, remove, or rebuild provider-issued command tokens. When a command omits `--cwd`, run it with process cwd B.
-- Opaque `repository_context` can capture or materialize from any process cwd, but the host still retains B for lifecycle continuity. Go owns repository binding; adapters never parse authorization or roots.
-- The same lineage text in A and B is independent. Approval awaits acknowledgement in B; exact acknowledgement burns B only, and A remains untouched.
-
-This lifecycle is rendered for exactly Claude Code. Unsupported runtimes remain unavailable before repository or authority mutation.
+Use this only with the user's explicit authorization, in Claude Code. Repository B is the lifecycle root from first call to last; never fall back to repository A. The review consumes only B, leaves A untouched, and approval waits for the acknowledgement in B. Run each operation with its tokens exactly as returned, adding, removing or rebuilding none. When a command has no `--cwd`, run it with B as the process working directory. The same lineage text in A and in B names two independent lineages.
 
 ## Capture and correction
 
-For each returned `review.capture-result` input, run its exact capture operation once with its argument tokens exactly as returned. This runtime captures in process: those tokens carry `--agent` and no `--input`, and running them makes Go materialize the immutable reviewer context, run its own locked-down reviewer on it, and admit the result. Never assemble a reviewer prompt, never launch a lens subagent, and never add `--input` to a returned token list. Each of those rebuilds the returned command into the relay form and moves the complete candidate evidence onto the parent for every lens, to reach a result the returned command already produces carrying nothing. An empty, malformed, schema-invalid, or incomplete result is handled by the recovery rule below, exactly as a relayed one is.
-
-After an empty, malformed, schema-invalid, access/provider-failed, or incomplete capture, query the same exact-lineage STATUS. Relaunch only if its fresh `next_transition` reoffers the same bound slot. Never infer a retry from transcript text. A relayed capture passes its result through `--input <path|->`, one per lens in lens order; BOM-less UTF-8 is required on Windows PowerShell 5.1. Tokens carrying `--agent` capture in process with no `--input`.
-
-Check each finding against the code or a run before routing a fix, and answer a wrong finding with that evidence. Route a suggested addition only when you show it is needed (a spec item, a failing probe, or a real caller); otherwise log it declined with its reason.
-
-Only candidate-caused severe findings block. Pre-existing/base-only findings are follow-ups; unknown causality escalates. Severe deterministic and inferential blockers share one read-only refuter batch on a runtime that can run it; elsewhere a deterministic blocker needs no refuter. A four-lens review is long work: before its first lens, give one forecast covering four reviewer runs, the frozen correction budget, and the at-most-one bounded correction.
-
-A correction is native-scoped. When the final reviewer or refuter capture opens `correction_required`, its `status_continuation` is the only re-entry: run its `review.status` operation and ordered tokens unchanged before acting again. Native Go maps edits only to corroborated frozen findings, owns repository evidence and the targeted validator, and permits at most one bounded correction. A validator that cannot inspect the immutable trees produced no verdict: surface one blocked human decision and submit nothing. Do not route it to a refuter or another actor without read-only immutable-tree access. Independent requirements/runtime verification never starts another reviewer, refuter, correction, or validator.
+- Run each `review.capture-result` once, exactly as returned. Its tokens carry `--agent` and no `--input`: that is the cue for in-process capture, while a relayed capture is the one that takes `--input`. Compose no reviewer prompt, launch no lens subagent and add no `--input`.
+- When a result must be relayed by hand, the form is `--input <path|->`, one per lens in lens order, as UTF-8. When relaying from Windows PowerShell 5.1, write the file without a BOM.
+- Check each finding against the code or a run before routing a fix, and answer a wrong finding with that evidence.
+- Route a suggested addition only when you show it is needed (a spec item, a failing probe, or a real caller); otherwise log it declined with its reason.
+- Only severe findings caused by the candidate block. A finding that already existed becomes a follow-up, and one whose cause is unknown escalates. Severe findings alone go to the refuter, in one read-only batch, and only on a runtime that can run it; deterministic evidence needs no refuter.
+- Before a four-lens review, give the forecast: four reviewer runs plus at most one correction, within the frozen correction budget.
+- On `correction_required`, re-enter only through `status_continuation`.
+- When a validator cannot reach the immutable tree, submit nothing, route it to neither the refuter nor another actor, and report one blocked human decision. An independent verification never starts another reviewer.
 
 ## Consent and immutable inspection
 
-If exact provider-returned START returns the typed `lsh.review-integration.consent/v3` envelope, relay it as a Lossless Blocking Prompt. Global review enabled permits review; it never grants consent for this candidate. For medium/high candidates, faithfully translate the headline, reason, `value`, risk evidence, choice labels, every choice `effect`, and the off-path note while preserving original groups/order, selection mode, allowed-answer domain, answer tokens, commands, target IDs, and invocations. Project `value` as benefits and every `effect` as consequences. Do not translate machine answer tokens (`granted`, `declined`). Run exactly the invocation selected by the human; a decline is candidate-scoped and is not the kill switch.
-
-Claude Code uses the shared Go provider contract. Go owns frozen evidence, binding, schema, byte bounds, validation, admission, and capture; runtime adapters transport opaque provider output. Claude uses a tool-free fresh reviewer. Compiled capability is authoritative before repository, target, authority, collection, or process work.
-
-Reviewers inspect only the provider-bound immutable trees. Never hand candidate bytes through `/tmp`, an external file, a repository scratch file, or `LSH_FROZEN_CANDIDATE_CONTEXT`. Use the provider-issued inspection path, never the live worktree, index, `HEAD`, or an unbound revision. Never pass `--binary`, change checkout, or substitute live files.
+- Relay the v3 consent envelope losslessly; it appears for medium and high review scope. Keep its groups and order, selection mode, answer domain, commands, target IDs and invocations intact. Translate the headline, the reason, `value` (as benefits), each `effect` (as consequences) and the note about the off path. Leave the answer tokens `granted` and `declined` untranslated, because the tooling matches them exactly.
+- A decline applies to this candidate only and is not the kill switch. Enabling review globally never grants consent for a candidate.
+- Reviewers see only the provider-bound immutable trees. Do not point them at `/tmp`, scratch files, `LSH_FROZEN_CANDIDATE_CONTEXT`, `--binary` output or a changed checkout, since none of these is the frozen candidate. Never pass `--binary`, and never inspect through the live worktree, the index, HEAD or an unbound revision.
 
 <!-- authority-first-terminal-procedure:start -->
 ### Authority-First Terminal Procedure
 
-| Order | Operation | Required result |
-| --- | --- | --- |
-| 01 | canonical initial STATUS above | exactly one current-worktree START preflight; no authority discovery |
-| 02 | exact returned START | one compact lineage/worktree/target binding; retain lineage, revision, and target |
-| 03 | exact-lineage STATUS and collect | only returned transaction actions; no ambient resume, reuse, or delivery gate |
-| 04 | final admitted capture | native readback, approved authority, and one exact acknowledgement continuation |
-| 05 | STATUS restart + exact acknowledgement | replayed operation/token/revision; only exact acknowledgement burns authority |
-| 06 | terminal lifecycle stop | ordinary repository policy owns any later delivery decision |
+Follow these six steps in order for any review that ends in an acknowledgement or a stop. Each step uses only what the previous one returned.
 
+| Step | Operation | Guarantee |
+|---|---|---|
+| 01 | Run STATUS without selectors and route only from the returned `next_transition`. | Nothing is created; the tooling binds the runtime and names the next step. |
+| 02 | Run the START operation unchanged; freeze the lineage, revision and target. | One lineage per target; an exact replay changes nothing. |
+| 03 | Run the exact-lineage STATUS, or satisfy the `collect` inputs and run it again. | Only the frozen binding is consulted, so no other lineage can answer. |
+| 04 | Run the final capture exactly as returned. | The capture that completes the set reduces and decides; completion order carries no authority. |
+| 05 | Restart through STATUS from the capture's `status_continuation`; run the approved acknowledgement it offers. | Only that exact acknowledgement burns authority; any other creates nothing. |
+| 06 | On a `stop`, run nothing: find the code in the stop-code table, report it, and stop. | A stop carries no executable transition. |
 <!-- authority-first-terminal-procedure:end -->
 
 ### Continue after a stop reason code
 
-A `stop` ends its transition, never approves delivery. Complete atomic inventory: B stays target root; gates stay unmanaged. `D` means `lsh review mode disable --scope clone --cwd <B>`; B ordinary policy decides delivery. `S` means re-query the exact captured target-root STATUS command with lineage and target.
+A stop carries a `reason_code`. Find its row, follow that continuation, and report the stop to the user when the row opens with Terminal; no row authorizes delivery. `<B>` is the target repository root.
 
-| Reason codes | Continuation |
-| --- | --- |
-| `captured_artifacts_unverifiable` | Terminal — maintainer inspects B authority, or `D`. |
-| `captured_result_selection_unavailable` | Terminal — maintainer inspects lineage, or `D`. |
-| `missing_authority_binding` | Terminal — file a bounded defect with lineage, or `D`. |
-| `correction_request_unavailable` | Valid authority cannot build a correction request (invalid frozen budget or non-actionable finding). If eligible, the stop's `continuation` names the manual release command (`lsh review abandon --cwd <B>`); obtain its binding template and explicit maintainer authorization, never invent authorization or abandon automatically. Release neither corrects nor approves the lineage; its forecast remains terminal. Without a continuation, stop and report the defect with the lineage. |
-| `corrupted_or_unverifiable_authority`, `manual_intervention_required`, `native_stop_required` | Terminal — maintainer inspects authority/lineage, or `D`. |
-| `empty_base_diff_bootstrap_required` | Terminal — authorized empty-root bootstrap for a new target, or `D`. |
-| `lens_context_budget_exceeded` | Terminal — reduce B scope and start a new transaction, or `D`. |
-| `correction_context_budget_exceeded` | Release B authority with `lsh review abandon` (run it with no flags for the binding template); `lsh review invalidate` refuses here. Then review B as smaller candidates, or `D`. |
-| `managed_assets_outdated` | Run the `lsh sync` command from the stop's `continuation`, then `S`. |
-| `staged_workspace_overlay_recovery_unavailable` | Terminal — pass `--lineage <id>` to recover, or drop `--workspace-overlay` and start fresh; otherwise `D`. |
-| `corrected_candidate_unavailable` | Change B correction candidate, then `S`. For committed-only review, commit or amend the bounded correction; unrelated tracked worktree edits are ignored. Do not recapture the accepted forecast or reuse the pre-correction target. |
-| `recovery_scope_unchanged` | Change B target identity, then retry the exact returned `lsh review recover`. |
-| `unachievable_lens_slot` | A host reported a selected reviewer slot unachievable. If transient, re-run `lsh review capture-unachievable` with the same binding and `--withdraw=true` so B re-offers the slot. If not, reduce B scope and start a new review through the selectorless STATUS in step 1, or `D`. |
-| `target_already_acknowledged` | Terminal: this exact target was already acknowledged and its review authority burned. No further review action is required; delivery follows ordinary repository policy. Changed targets remain eligible for review. STATUS keeps returning this stop. Only when deliberately requesting a new independent review, use `lsh review start --cwd <B> --contract lsh.review-integration/v2 --agent {{LSH_RUNTIME_AGENT_ID}} --target <target_identity> --projection <projection.projection> --consent relay` with this STATUS's fields, adding `--base-ref <projection.base_tree> --committed-only` for a committed range; do not automatically restart this consumed target. |
-| `acknowledged_predecessor_passive_delta` | Terminal: this committed range only adds passive content to an acknowledged candidate. No review is required and no authority was created; non-passive changes are offered again. Only for a deliberate independent review, use `lsh review start --cwd <B> --contract lsh.review-integration/v2 --agent {{LSH_RUNTIME_AGENT_ID}} --target <target_identity> --projection <projection.projection> --base-ref <projection.base_tree> --committed-only --consent relay`. |
-| `acknowledged_boundary_reaches_head` | The reviewed boundary reaches HEAD (#5638): nothing unreviewed remains; any new commit is offered again via `S`. |
-| `review_disabled` | `--scope clone` only clears a clone-local off; `lsh review mode enable --scope global`, then `S`. |
+| Stop code | Continuation |
+|---|---|
+| `captured_artifacts_unverifiable`, `captured_result_selection_unavailable`, `missing_authority_binding` | Terminal — a captured artifact failed local verification, an internal selection invariant failed, or a current target had no authority binding. Ask a maintainer to inspect the B authority and lineage (for a missing binding, file a bounded defect with the lineage), or `D`. |
+| `correction_request_unavailable` | Valid authority cannot build a correction request. If it is eligible, the stop's `continuation` names the manual release command: obtain its binding template and the maintainer's explicit authorization, and abandon only through that continuation (`lsh review abandon --cwd <B>`). Release neither corrects nor approves the lineage. Without a continuation, stop and report the defect with the lineage. |
+| `corrupted_or_unverifiable_authority`, `manual_intervention_required`, `native_stop_required` | Terminal — the authority is unreadable, unsupported, outside the negotiated lifecycle or stuck. Ask a maintainer to inspect the lineage, or `D`. |
+| `empty_base_diff_bootstrap_required` | Terminal — the committed base has no reviewable paths. Use the separately authorized empty-root bootstrap for a new target, or `D`. |
+| `lens_context_budget_exceeded` | Terminal — the immutable reviewer context cannot be truncated. Reduce the B candidate scope and start a new transaction, or `D`. |
+| `correction_context_budget_exceeded` | The corrected candidate's evidence cannot fit the context budget, and `lsh review invalidate` refuses once lens results are admitted. When the stop carries a `continuation` (the authority is eligible), run its `lsh review abandon` release with maintainer authorization; `lsh review abandon` with no flags prints the binding template. Without a continuation, report the stop. Then review the base as smaller candidates, or `D`. Re-querying with `S` cannot fix a budget. |
+| `managed_assets_outdated` | Run `lsh sync` exactly as the stop's `continuation` names it, then `S`. |
+| `staged_workspace_overlay_recovery_unavailable` | Terminal — pass `--lineage <id>` to recover an existing lineage, or drop `--workspace-overlay` and start fresh with a new review; otherwise `D`. `S` would replay the captured command that still carries `--workspace-overlay`. |
+| `corrected_candidate_unavailable` | Change the correction candidate in B, then `S`. For a committed-only review, commit the correction or amend its commit, because worktree edits are ignored. The accepted correction forecast is one-shot: do not capture it again or reuse the pre-correction target. |
+| `recovery_scope_unchanged` | Change B so its target identity differs, then retry the exact returned `lsh review recover` invocation rather than `S`. |
+| `unachievable_lens_slot` | A host reported a reviewer slot unachievable. If that was transient, run `lsh review capture-unachievable … --withdraw=true` with the same binding so B re-offers the slot. If not, reduce the B scope and start a new review, or `D`. |
+| `target_already_acknowledged` | Terminal — this exact target was already acknowledged and its authority burned. No review action is required and delivery follows ordinary repository policy; changed targets remain eligible. Do not automatically restart. Only for a deliberate new independent review, restart through START: `lsh review start --cwd <B> --contract lsh.review-integration/v2 --agent {{LSH_RUNTIME_AGENT_ID}} --target <target_identity> --projection <projection.projection> --consent relay`, adding `--base-ref <projection.base_tree> --committed-only` for a committed range. |
+| `acknowledged_predecessor_passive_delta` | Terminal — the range adds only passive content to an acknowledged candidate, so nothing needs review and delivery follows ordinary repository policy. A non-passive change is offered again by `S`. Only for a deliberate new independent review, use `lsh review start --cwd <B> --contract lsh.review-integration/v2 --agent {{LSH_RUNTIME_AGENT_ID}} --target <target_identity> --projection <projection.projection> --consent relay`. |
+| `acknowledged_boundary_reaches_head` | The reviewed boundary has reached HEAD, so nothing unreviewed remains. A new commit derives a fresh candidate, which `S` then offers. |
+| `review_disabled` | Review is switched off. Run `lsh review mode enable --scope global` to turn it on (a clone-scope enable only clears a clone-local off), then `S`. |
+
+`D` means `lsh review mode disable --scope clone --cwd <B>`
+
+`S` means re-query the exact captured target-root STATUS command with lineage and target.
 
 ## Delivery follows ordinary repository policy
 
-Shipped `review validate` and gate commands are compatibility/informational only. They never discover authority or decide delivery: enabled gates return `invalidated/unmanaged`; disabled gates return `disabled/unmanaged`. They never allow, approve, block, commit, push, open a PR, or govern release.
-
-After exact acknowledgement burns terminal `approved` authority, the review lifecycle stops. Commit, push, PR, and release remain separate human decisions under ordinary repository policy. A review outcome is informational and never authorizes delivery, including when the selected repository is B.
-
-Historical compatibility commands may read older artifacts manually, but they are never the ordinary lifecycle and never restore delivery authority.
+Review never authorizes delivery, repository B included. Historical commands such as `review validate`, and the delivery gates, are informational. Enabled gates return `invalidated/unmanaged`; disabled ones return `disabled/unmanaged`. After the acknowledgement burns authority the review lifecycle stops: commit, push, pull request and release remain human decisions under the repository's ordinary policy.
