@@ -29,6 +29,7 @@ var mvpSkills = []Skill{
 	{ID: model.SkillCreator, Name: "skill-creator", Category: "workflow", Priority: "p0"},
 	{ID: model.SkillImprover, Name: "skill-improver", Category: "workflow", Priority: "p0"},
 	{ID: model.SkillDebugging, Name: "lsh-debugging", Category: "workflow", Priority: "p0"},
+	{ID: model.SkillDiagnose, Name: "lsh-diagnose", Category: "workflow", Priority: "p0"},
 	{ID: model.SkillJudgmentDay, Name: "lsh-judgment", Category: "workflow", Priority: "p0"},
 	{ID: model.SkillSkillRegistry, Name: "skill-registry", Category: "workflow", Priority: "p0"},
 	// Sustainable review skills

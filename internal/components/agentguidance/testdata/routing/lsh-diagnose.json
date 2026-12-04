@@ -1,0 +1,17 @@
+{
+  "skill": "lsh-diagnose",
+  "positive": [
+    "This session burned through its context, find where the tokens went in the transcript",
+    "The agent kept hitting the same tool error in that Claude Code session, diagnose the transcript"
+  ],
+  "negative": [
+    {
+      "prompt": "This test started failing after my last change and I do not know why, find the root cause",
+      "owner": "lsh-debugging"
+    },
+    {
+      "prompt": "Run an adversarial dual review of this change",
+      "owner": "lsh-judgment"
+    }
+  ]
+}
