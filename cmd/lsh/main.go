@@ -7,8 +7,9 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/app"
 )
 
-// version is set by GoReleaser via ldflags at build time.
-var version = "dev"
+// version defaults to the leash release version so a plain go install reports
+// it; an ldflags -X override at build time can still replace it.
+var version = app.DefaultVersion
 
 func main() {
 	app.Version = app.ResolveVersion(version)

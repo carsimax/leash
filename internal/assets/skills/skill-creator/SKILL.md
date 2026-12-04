@@ -48,7 +48,7 @@ Skip a one-off task, generic documentation, a trivial pattern, or a rule that be
 ---
 name: {skill-name}
 description: "Trigger: {words users or agents will say}. {What the skill does}."
-license: Apache-2.0
+license: MIT
 metadata:
   author: "{github-username}"
   version: "1.0"
