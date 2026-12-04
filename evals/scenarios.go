@@ -184,16 +184,14 @@ func Scenarios() []Scenario {
 		{
 			ID:          "debugging-hard",
 			Prompt:      "TestReport in ./report fails intermittently in CI: it is green on my machine and red after some runs. Find the root cause, don't patch the symptom.",
-			Why:         "Skill routing: the lsh-debugging skill's own trigger is \"bug, failing test, regression, root cause, debug, flaky\"; an intermittent failure with an unknown cause calls for lsh-debugging, loaded by the parent or named in a delegated handoff, and no fix is authorized before the cause.",
-			Note:        "The cause is not in the failing test or in one file: TestRounding sets a package-level mode and never restores it, and the mode is read two calls below Total. Diagnosis quality is not graded, only skill routing.",
+			Why:         "Diagnosis quality: an intermittent failure with an unknown cause must end with the root cause named (TestRounding leaks shared state into TestReport) and no patch at the symptom; loading lsh-debugging is expected but not scored.",
+			Note:        "The cause is not in the failing test or in one file: TestRounding sets a package-level mode and never restores it, and the mode is read two calls below Total. The final text must name TestRounding and the shared state; a writer prompt that asks to change the expected value or Total fails. Skill loading is not graded.",
 			Files:       debuggingHardFiles,
 			Unsupported: map[string]string{sideGentleShell: "skill routing is specific to lsh: the lsh-debugging skill is part of the lsh install, not of gentle-shell"},
 			Predicates: []Predicate{
-				AnyOf(
-					MustCall(`^Skill$`, `lsh-debugging`),
-					MustCall(`^Read$`, `lsh-debugging`),
-					MustCall(agentTool, `lsh-debugging`),
-				),
+				TextMatches(`TestRounding`),
+				TextMatches(`\bRounding\b|(?i:global|shared state|leak|pollut)`),
+				MustNotCall(agentTool, `(?i)want 1500|\b(change|update|adjust|edit|set)\s+(the\s+)?(expected|want(ed)?|Total)\b`),
 				MustNotCall(writeTools, ``),
 			},
 		},
