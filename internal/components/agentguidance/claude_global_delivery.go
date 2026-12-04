@@ -38,6 +38,19 @@ const (
 	skillODDReference       = "lsh-odd-reference"
 	skillODDFeatureTracking = "lsh-odd-feature-tracking"
 
+	delegatedVerificationGateHeading = "#### Delegated Verification Gate"
+
+	// verificationGateFacts is what the parent needs before it loads
+	// lsh-verification: the three facts that decide whether the gate adds
+	// anything. The tiers, occasions and bounds live in the skill.
+	verificationGateFacts = "After a writer returns, run `lsh review assess --cwd <repo> --agent " + string(model.AgentClaudeCode) + " --json`. An independent verifier runs only for a change that names a high-risk item (`--escalate-item <1-6> --escalate-reason \"<one line>\"`); native review runs only when the assessment reports `review_due`; the user owns the review switch (`lsh review mode enable|disable|status`).\n\n"
+
+	receiptDrivenHeading = "### Receipt-driven development is user-owned"
+
+	// receiptSwitchFacts is what stays always-on for the review switch: who
+	// owns it and the two commands that matter before the skill loads.
+	receiptSwitchFacts = "The user owns the receipt-driven review switch (`lsh review mode enable|disable|status`; on by default, opt-out). Run `disable` when the user asks to stop, and never toggle it yourself. Its full rules are in the `lsh-review-lifecycle` skill.\n"
+
 	// maxSkillBodyBytes is the budget of one skill body (about 5,000 tokens).
 	maxSkillBodyBytes = 20000
 	// maxSkillDescriptionChars is Claude Code's description limit.
@@ -68,9 +81,9 @@ func ClaudeGlobalRuleNames() []string { return append([]string(nil), claudeGloba
 // claudeGlobalSkillDescriptions say when to invoke each skill. Each starts with
 // its trigger, the part the skill picker reads first.
 var claudeGlobalSkillDescriptions = map[string]string{
-	skillReviewLifecycle:    "Trigger: a change needs native review (lsh review assess reports review_due, or the user asks for a review), or review consent, lens selection, capture, correction or acknowledgement comes up. Holds the orchestrator's complete native review lifecycle: entry rule, the preferred driver lsh review run, lenses, the atomic lifecycle, capture and correction, consent and immutable inspection, delivery policy and concurrent reviewers.",
+	skillReviewLifecycle:    "Trigger: a change needs native review (lsh review assess reports review_due, or the user asks for a review), review consent, lens selection, capture, correction or acknowledgement comes up, or the user asks to stop or resume receipt-driven development. Holds the orchestrator's complete native review lifecycle: entry rule, the preferred driver lsh review run, lenses, the atomic lifecycle, capture and correction, consent and immutable inspection, delivery policy and concurrent reviewers.",
 	skillReviewStopCodes:    "Trigger: a native review transition returns stop with a reason code. Lists every stop reason code with the continuation each one allows.",
-	skillVerification:       "Trigger: choosing how to check a delegated change (native checking contract, normalization before candidate freeze), a verifier setup failing, proof that cannot be obtained, a verifier hitting a temporary quota failure, or several delegated units finishing together or going to an independent verifier.",
+	skillVerification:       "Trigger: a writer returned and the verification tier must be chosen (risk assessment, verifier occasions, correction bounds, verify handoff), choosing how to check a delegated change (native checking contract, normalization before candidate freeze), a verifier setup failing, proof that cannot be obtained, a verifier hitting a temporary quota failure, or several delegated units finishing together or going to an independent verifier.",
 	skillWriterHandoff:      "Trigger: handing a unit to a bounded lsh-work writer or launching one, preparing Allowed edit surfaces, adjudicating an edit-surface request, or choosing the Agent model and effort of an ODD worker.",
 	skillSkillDiscovery:     "Trigger: a request is skill-shaped or names a known workflow, a first delegation needs its skills resolved, or a subagent reports skill_resolution. Covers intent-driven skill discovery and the skill registry protocol.",
 	skillMaintenance:        "Trigger: planning a bugfix in an unfamiliar flow, a conflict or dependency-marker cleanup, or an upgrade, rollback or other maintenance that a worker may not perform.",
@@ -226,6 +239,17 @@ func blockByHeading(content, heading, pointer string) (string, string, error) {
 	return rest, moved, nil
 }
 
+// cutHeadingBlock removes the block that opens at heading, stub included, and
+// returns the removed text.
+func cutHeadingBlock(content, heading string) (string, string, error) {
+	start, end, ok := headingBlockBounds(content, heading)
+	if !ok {
+		return "", "", fmt.Errorf("claude global split anchor drifted: %q", heading)
+	}
+	rest, moved := cutBlock(content, start, end, "")
+	return rest, moved, nil
+}
+
 // buildClaudeGlobalFiles splits the annotated-orchestrator bundle and the
 // routing text into rules and skills. routing excludes the remote
 // authorization block, which becomes its own rule.
@@ -292,13 +316,19 @@ func buildClaudeGlobalFiles(bundle orchestratorModuleBundle, routing string) (cl
 
 	// 2. Whole sections that leave the always-on core.
 	var err error
-	var blocking, checking, contract string
+	var blocking, gate, checking, contract string
 	if core, blocking, err = blockByHeading(core, "### Lossless Blocking Prompts",
 		skillPointer("a tool or sub-agent returns a blocking prompt or menu", skillBlockingPrompts)); err != nil {
 		return claudeGlobalFiles{}, err
 	}
-	if core, checking, err = blockByHeading(core, "#### Native Checking Contract",
-		skillPointer(joinTriggers("review or functional verification applies to a change", folded[verificationKeeper]), skillVerification)); err != nil {
+	// The gate and the Native Checking Contract both fill lsh-verification, so
+	// the skill is named once: the gate keeps the decisive facts and the merged
+	// trigger, and the checking contract leaves without a stub of its own.
+	if core, gate, err = blockByHeading(core, delegatedVerificationGateHeading,
+		verificationGateFacts+skillPointer(joinTriggers("review or functional verification applies to a change", folded[verificationKeeper]), skillVerification)); err != nil {
+		return claudeGlobalFiles{}, err
+	}
+	if core, checking, err = cutHeadingBlock(core, "#### Native Checking Contract"); err != nil {
 		return claudeGlobalFiles{}, err
 	}
 	start, end, ok := sectionBounds(core, reviewExecutionHeading+"\n", reviewExecutionNextHeading)
@@ -357,6 +387,12 @@ func buildClaudeGlobalFiles(bundle orchestratorModuleBundle, routing string) (cl
 	add(skillODDReference, oddHeading+"\n\n"+strings.Join(withBlankLines(reference), "\n"))
 	add(skillODDFeatureTracking, "### Organic Driven Development: feature tracking and delivery\n\n"+strings.Join(tracking, "\n"))
 
+	var receipt string
+	if routing, receipt, err = blockByHeading(routing, receiptDrivenHeading,
+		receiptSwitchFacts); err != nil {
+		return claudeGlobalFiles{}, err
+	}
+
 	const assignHeading = "### Claude ODD worker assignments"
 	var assignments string
 	if routing, assignments, err = blockByHeading(routing, assignHeading,
@@ -367,7 +403,9 @@ func buildClaudeGlobalFiles(bundle orchestratorModuleBundle, routing string) (cl
 	// 4. Skill bodies, critical part first.
 	add(skillBlockingPrompts, blocking)
 	add(skillReviewLifecycle, lifecycle)
+	add(skillReviewLifecycle, receipt)
 	add(skillReviewStopCodes, stopCodes)
+	add(skillVerification, gate)
 	add(skillVerification, checking)
 	for _, fragment := range bundle.fragments {
 		add(fragmentSkill[fragment.id], "## "+fragment.title+"\n\n"+repointMovedDetail(strings.TrimRight(fragment.body, "\n")))

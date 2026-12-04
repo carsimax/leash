@@ -276,7 +276,8 @@ func TestInstalledOrchestratorDelegatesForReason(t *testing.T) {
 				// S1 writer by reason.
 				"**Writer trigger:** every authorized mutation of repository content goes to a bounded `lsh-work` writer, whatever its size",
 				"One writer takes one unit: a piece of behavior with its code, tests and docs together.",
-				"Write any repository content (source, tests, docs, fixtures, configuration), whatever its size",
+				// The delegation table that repeated this is gone; Core Role states it once.
+				"Every authorized mutation of repository content of any kind (source, tests, docs, fixtures, configuration) goes to a bounded `lsh-work` writer launched with `## Allowed edit surfaces`, whatever its size",
 				// S2 parallel writers.
 				"- **Parallel writers:** work in another repository goes in a fresh worktree based on that repository's main",
 				// S5 explore only to decide or route.

@@ -139,8 +139,8 @@ func TestSessionStartAppendsOpenFeaturesAfterRegistry(t *testing.T) {
 	}
 	ctx := run()
 	feat := featuresHeader + "\n- `lsh/tasks/alpha.md` Alpha — next: T2 [S2, S3] — status: pending"
-	if !strings.HasSuffix(ctx, "\n"+feat) || !strings.HasPrefix(ctx, "Project skill registry (resolved at session start).") ||
-		!strings.Contains(ctx, "| `demo` |") {
+	if !strings.HasSuffix(ctx, "\n"+feat) || !strings.HasPrefix(ctx, "Pass the exact SKILL.md paths to subagents") ||
+		!strings.Contains(ctx, "/.claude/skills/<name>/SKILL.md") {
 		t.Fatalf("context = %q", ctx)
 	}
 	if strings.Count(ctx, featuresHeader) != 1 {

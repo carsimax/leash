@@ -91,3 +91,22 @@ func TestRemoveClaudeCodeGraphRule(t *testing.T) {
 		t.Fatalf("second removal = %v, %v; want no-op", removed, err)
 	}
 }
+
+// Break: refreshing the CodeGraph rule when the CLI exists but no agent has CodeGraph
+// wired, or not refreshing it once the MCP server is configured.
+func TestRefreshCodeGraphGuidanceIfConfiguredNeedsConfiguredTool(t *testing.T) {
+	cliOnly := DetectorFunc(func(string) (string, error) { return "/bin/codegraph", nil })
+	home := t.TempDir()
+	mustWrite(t, filepath.Join(home, ".claude", "settings.json"), `{}`)
+	if _, configured, err := RefreshCodeGraphGuidanceIfConfigured(home, cliOnly); err != nil || configured {
+		t.Fatalf("unconfigured refresh = configured %v, %v", configured, err)
+	}
+	if _, err := os.Stat(claude.RulePath(home, claude.RuleCodeGraph)); !os.IsNotExist(err) {
+		t.Fatalf("rule written without CodeGraph configured: %v", err)
+	}
+	mustWrite(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{"codegraph":{"command":"codegraph"}}}`)
+	if _, configured, err := RefreshCodeGraphGuidanceIfConfigured(home, cliOnly); err != nil || !configured {
+		t.Fatalf("configured refresh = configured %v, %v", configured, err)
+	}
+	assertClaudeCodeGraphRule(t, home)
+}

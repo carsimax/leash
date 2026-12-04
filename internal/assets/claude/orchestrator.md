@@ -43,19 +43,7 @@ Answer validation:
 
 ### Delegation Rules
 
-These rules choose who acts, never how the change is implemented. In this mode every authorized change goes to a bounded writer: you coordinate and keep the context thin, and writers change the repository, because you own the conversation and git while a writer can give its whole context to one unit.
-
-| Action | You | Delegated worker |
-|--------|-----|------------------|
-| Decide or verify within one bounded read batch | yes | — |
-| Understanding beyond the evidence budget, or long sequential exploration | — | one read-only explorer, then re-evaluate task size |
-| Reads that only prepare a write | — | the writer, inside its unit |
-| Write any repository content (source, tests, docs, fixtures, configuration), whatever its size | — | one bounded `lsh-work` writer per unit |
-| Bash for state (`git`, `gh`) | yes | — |
-| Focused test and suite of the change being made | spot check of one reported command | the writer runs them |
-| High-risk change, or long suites, builds, installs or native review actions of a large task | — | independent verifier or fresh per-action worker |
-
-For reads, ask: does this inflate the parent context without need? Do not launch a subagent for a lookup you can finish in a handful of calls.
+These rules choose who acts, never how the change is implemented. Every authorized change goes to a bounded writer, one `lsh-work` writer per unit: you coordinate and keep the context thin, and writers change the repository, because you own the conversation and git while a writer can give its whole context to one unit. The Delegation Triggers in `## Implementation Routing` decide when reads and verification are delegated too.
 
 Launch explorers, writers and verifiers through Claude Code's native Agent/Task mechanism, using Agent `subagent_type` `lsh-explore`, `lsh-work` and `lsh-verify`, and Judgment Day fixes with `lsh-fix`; these are installed named agents. Launch them without `model` or `effort` parameters: a per-invocation value overrides the agent's frontmatter, and the frontmatter pins them (the Claude ODD worker assignments table shows the installed values).
 

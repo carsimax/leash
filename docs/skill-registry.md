@@ -9,7 +9,7 @@ The shared skill registry is a project-local **disk** index of skill names, desc
 
 ## When To Use It
 
-The Claude Code SessionStart hook (`lsh session start`) resolves the registry in memory and injects it as a table; it writes nothing into the project. Run `lsh skill-registry list` to inspect it. `lsh skill-registry refresh` is an explicit, optional command that writes `.atl/skill-registry.md`; no hook runs it, and `lsh sync` removes the per-prompt refresh hook older versions installed.
+The Claude Code SessionStart hook (`lsh session start`) resolves the registry in memory and injects only what Claude Code's own skill list lacks: the path pattern of the skills it lists (`~/.claude/skills` and `<project>/.claude/skills`) and a table of the skills it does not list (for example `<project>/skills` or `.atl/skills`); it writes nothing into the project. Run `lsh skill-registry list` to inspect it. `lsh skill-registry refresh` is an explicit, optional command that writes `.atl/skill-registry.md`; no hook runs it, and `lsh sync` removes the per-prompt refresh hook older versions installed.
 
 ## Runtime Flow
 

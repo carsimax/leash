@@ -1017,7 +1017,7 @@ func TestRenderRoutingDelegatesForReason(t *testing.T) {
 			"A tracked task may end a turn pending only in one of these states: launched work still running",
 			// A decided denial or an exhausted limit is its own boundary;
 			// neither stops independent work.
-			"a denial, missing consent, an explicit stop, or an exhausted limit",
+			"a stop that Authorized work continuity lists",
 			"Independent authorized work goes on",
 			"runnable work is never abandoned or an unverified outcome presented as final",
 			// An explicit stop bounds the affected work even when untracked.

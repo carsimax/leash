@@ -20,7 +20,7 @@ import (
 // runtime-telemetry proof.
 const (
 	continueAuthorizedWorkRule = "Run authorized in-scope steps. Work through failures with a permitted route. A pending child is a wait: completion resumes the turn without asking. Only a real human decision, explicit user stop, denial, missing consent, exhausted limit, or failure without a permitted route stops only affected work."
-	trackedTaskRule            = "A tracked task may end a turn pending only in one of these states: launched work still running, a real human decision, a denial, missing consent, an explicit stop, or an exhausted limit. A failure with no permitted route is reported as incomplete. Independent authorized work goes on, and runnable work is never abandoned or an unverified outcome presented as final."
+	trackedTaskRule            = "A tracked task may end a turn pending only in one of these states: launched work still running, or a stop that Authorized work continuity lists. A failure with no permitted route is reported as incomplete. Independent authorized work goes on, and runnable work is never abandoned or an unverified outcome presented as final."
 	missingProofRule           = "Missing, partial, unavailable, or declined proof blocks the completion claim for the affected work only; independent authorized work and required authorized checks within budget go on. Checks stop only at an exhausted or denied boundary or when no permitted route remains. Report the exact blocker and any genuine human decision, and never invent a pass."
 	failedCheckRule            = "A failed check is diagnosed, fixed and rerun within its limits. An applicable quick check runs once"
 	noSelfRepromptRule         = "A report does not become a blind self-reprompt loop: repeating it without new input adds nothing."
@@ -79,7 +79,9 @@ var continuitySpecs = []continuitySpec{
 		// the tracked rule has to allow it as a pending state of its own.
 		name: "S3 tracked task includes decided denial and exhausted boundaries",
 		required: []string{
-			"a denial, missing consent, an explicit stop, or an exhausted limit",
+			// The stop list lives once, in Authorized work continuity; the tracked rule points at it.
+			"a stop that Authorized work continuity lists",
+			"denial, missing consent, exhausted limit",
 			"Independent authorized work goes on",
 		},
 	},
@@ -156,7 +158,7 @@ func TestRenderRoutingTrackedPendingRuleKeepsEveryLegalPendingState(t *testing.T
 		{"denied destructive migration keeps the tracked task pending without retry", []string{"denial", "Independent authorized work goes on", "runnable work is never abandoned"}},
 		{"exhausted verifier or correction limit does not resume the blocked task", []string{"exhausted limit", "Independent authorized work goes on"}},
 		{"missing consent keeps only the unconsented work pending", []string{"missing consent", "Independent authorized work goes on"}},
-		{"partial explicit stop bounds only the work it covers", []string{"explicit stop", "Independent authorized work goes on"}},
+		{"partial explicit stop bounds only the work it covers", []string{"explicit user stop", "Independent authorized work goes on"}},
 		{"unrelated runnable task continues beside the pending one", []string{"Independent authorized work goes on"}},
 		{"waiting on launched work still permits the pending turn", []string{"launched work still running"}},
 		{"an outstanding human decision stays its own boundary", []string{"a real human decision"}},
@@ -172,7 +174,17 @@ func TestRenderRoutingTrackedPendingRuleKeepsEveryLegalPendingState(t *testing.T
 			if err != nil {
 				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
 			}
-			rule := trackedPendingRule(t, agent.ID, rendered)
+			// The pending states are stated once: launched work in the tracked rule,
+			// every stop in the orchestrator's Authorized work continuity bullet the
+			// tracked rule points at. A case reads both.
+			orchestrator, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor)
+			if err != nil {
+				t.Fatalf("RenderOrchestratorWithSource(%q) error = %v", agent.ID, err)
+			}
+			if !strings.Contains(orchestrator, continueAuthorizedWorkRule) {
+				t.Fatalf("orchestrator for %q lost the continuity stop list", agent.ID)
+			}
+			rule := trackedPendingRule(t, agent.ID, rendered) + " " + continueAuthorizedWorkRule
 			for _, tt := range cases {
 				for _, want := range tt.want {
 					if !strings.Contains(rule, want) {

@@ -38,9 +38,13 @@ func TestSessionStartEmitsSkillRegistryContext(t *testing.T) {
 	home, _ := sessionHookEnv(t)
 	project := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(project, ".git"), 0o755)
+	// demo sits where Claude Code lists skills natively; other does not.
 	skill := filepath.Join(project, ".claude", "skills", "demo")
 	_ = os.MkdirAll(skill, 0o755)
 	_ = os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte("---\nname: demo\ndescription: \"Trigger: demo things\"\n---\nbody\n"), 0o644)
+	otherDir := filepath.Join(project, "skills", "other")
+	_ = os.MkdirAll(otherDir, 0o755)
+	_ = os.WriteFile(filepath.Join(otherDir, "SKILL.md"), []byte("---\nname: other\ndescription: \"Trigger: other things\"\n---\nbody\n"), 0o644)
 	envFile := filepath.Join(t.TempDir(), "env.sh")
 	t.Setenv("CLAUDE_ENV_FILE", envFile)
 
@@ -58,9 +62,19 @@ func TestSessionStartEmitsSkillRegistryContext(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatalf("output %q: %v", out.String(), err)
 	}
-	if got.H.Event != "SessionStart" || !strings.Contains(got.H.Ctx, "skill registry") ||
-		!strings.Contains(got.H.Ctx, "| `demo` |") || !strings.Contains(got.H.Ctx, filepath.Join(skill, "SKILL.md")) {
+	// Break: listing natively listed skills again (name, trigger, path) or dropping
+	// the path pattern or the rows of skills Claude Code does not list.
+	if got.H.Event != "SessionStart" || !strings.Contains(got.H.Ctx, "## Skills to load before work") ||
+		!strings.Contains(got.H.Ctx, filepath.Join(project, ".claude", "skills")+"/<name>/SKILL.md") ||
+		!strings.Contains(got.H.Ctx, filepath.Join(home, ".claude", "skills")+"/<name>/SKILL.md") ||
+		!strings.Contains(got.H.Ctx, "| `other` | Trigger: other things |") ||
+		!strings.Contains(got.H.Ctx, filepath.Join(otherDir, "SKILL.md")) {
 		t.Fatalf("context = %q", got.H.Ctx)
+	}
+	for _, native := range []string{"| `demo` |", "Trigger: demo things"} {
+		if strings.Contains(got.H.Ctx, native) {
+			t.Fatalf("context repeats natively listed skill %q: %q", native, got.H.Ctx)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(project, ".atl")); !os.IsNotExist(err) {
 		t.Fatalf("session start wrote .atl into the project: %v", err)
@@ -242,5 +256,35 @@ func TestCompactThenGraceThenImmediateWarning(t *testing.T) {
 	writeBridge(t, "g1", 35, time.Unix(c+61, 0))
 	if out, _ := postTool(t, ev); !strings.Contains(out, "Context WARNING: 35%") {
 		t.Fatalf("reading at C+61 produced %q", out)
+	}
+}
+
+// Break: emitting a table (or nothing) when every skill is one Claude Code lists
+// itself: the path pattern is still needed, the rows are not.
+func TestSessionStartOnlyNativeSkillsEmitsPathPatternWithoutTable(t *testing.T) {
+	home, _ := sessionHookEnv(t)
+	project := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(project, ".git"), 0o755)
+	skill := filepath.Join(home, ".claude", "skills", "mine")
+	_ = os.MkdirAll(skill, 0o755)
+	_ = os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte("---\nname: mine\ndescription: \"Trigger: mine\"\n---\nbody\n"), 0o644)
+	in, _ := json.Marshal(map[string]string{"session_id": "s5", "cwd": project, "source": "startup"})
+	var out bytes.Buffer
+	if err := runSession([]string{"start"}, bytes.NewReader(in), &out, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		H struct {
+			Ctx string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("output %q: %v", out.String(), err)
+	}
+	if !strings.Contains(got.H.Ctx, filepath.Join(home, ".claude", "skills")+"/<name>/SKILL.md") {
+		t.Fatalf("context lacks the path pattern: %q", got.H.Ctx)
+	}
+	if strings.Contains(got.H.Ctx, "| Skill |") || strings.Contains(got.H.Ctx, "mine") {
+		t.Fatalf("context lists a natively listed skill: %q", got.H.Ctx)
 	}
 }

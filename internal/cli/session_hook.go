@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -62,7 +63,7 @@ func resetContextTiers(sessionID string) {
 	_ = store.Save(sessionID, st)
 }
 
-// skillRegistryContext renders the project registry in memory (nothing is written to the project) as a table; "" when there is nothing to say.
+// skillRegistryContext renders what Claude Code's own skill list lacks, in memory (nothing is written to the project): the path pattern of the skills it lists and a table of the skills it does not list. It is "" when there is no skill at all.
 func skillRegistryContext(cwd, home string) string {
 	if cwd == "" || home == "" || skillregistry.RefreshSkip(cwd, home) != skillregistry.SkipNone {
 		return ""
@@ -71,12 +72,23 @@ func skillRegistryContext(cwd, home string) string {
 	if len(entries) == 0 {
 		return ""
 	}
+	userRoot := filepath.Join(home, ".claude", "skills")
+	projectRoot := filepath.Join(cwd, ".claude", "skills")
 	cell := func(s string) string { return strings.NewReplacer("|", `\|`, "\n", " ").Replace(s) }
 	var b strings.Builder
-	b.WriteString("Project skill registry (resolved at session start). Match the task against Trigger and pass the exact SKILL.md paths to subagents under `## Skills to load before work`.\n\n")
-	b.WriteString("| Skill | Trigger | Path |\n| --- | --- | --- |\n")
+	fmt.Fprintf(&b, "Pass the exact SKILL.md paths to subagents under `## Skills to load before work`. Skills Claude Code lists are at `%s/<name>/SKILL.md` (user) or `%s/<name>/SKILL.md` (project).", userRoot, projectRoot)
+	var others []skillregistry.SkillEntry
 	for _, e := range entries {
-		fmt.Fprintf(&b, "| `%s` | %s | `%s` |\n", cell(e.Name), cell(e.Description), cell(e.Path))
+		if root := filepath.Dir(filepath.Dir(e.Path)); root != userRoot && root != projectRoot {
+			others = append(others, e)
+		}
+	}
+	if len(others) > 0 {
+		b.WriteString("\n\nSkills Claude Code does not list; match the task against Trigger:\n\n")
+		b.WriteString("| Skill | Trigger | Path |\n| --- | --- | --- |\n")
+		for _, e := range others {
+			fmt.Fprintf(&b, "| `%s` | %s | `%s` |\n", cell(e.Name), cell(e.Description), cell(e.Path))
+		}
 	}
 	return strings.TrimRight(b.String(), "\n")
 }

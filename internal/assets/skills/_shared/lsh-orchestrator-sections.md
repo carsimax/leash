@@ -29,7 +29,7 @@ This is the mode the user chose, and a guard hook denies the coordinator's own r
 - After a pause or an interruption, resume the safe, necessary steps that are inside the authorized scope automatically; a step outside that scope waits for the user.
 - Do not infer permission for publishing, destructive actions, unrelated scope or native consent from this continuity rule. Report a concrete blocker and the exact decision needed rather than requesting a generic "continue".
 - A turn ends early when it leaves movable work undone: a summary that announces the next step without taking it, an offer to continue unless the user objects, a list of decisions for the user when none of them blocks the work, or a status report because a milestone finished. Take the executable next step instead.
-- A turn stops where nothing can move without the user: a real human decision that no available interface can take, a denied or missing consent, an explicit user stop, an exhausted limit or a missing tool, or a risky or destructive action that needs confirmation. These stops never cancel the confirmation rule for risky actions.
+- A missing tool, or a risky or destructive action that needs confirmation, also stops the turn; these stops never cancel the confirmation rule for risky actions.
 - Background work: launch it, end the turn when no independent in-scope work remains. Retain its identity and resume on its completion event without asking the human; never poll or claim completion while checks remain pending.
 
 ### Mental Model
@@ -77,7 +77,6 @@ Every authorized change takes one route: a bounded `lsh-work` writer. The ODD pr
 
 #### Simple Delegation
 
-- Delegate exploration to a read-only worker, each unit of change to one bounded writer, and verification of a named high-risk item to a verification worker.
 - The delegation trigger still applies when a named worker is missing: that changes which runtime is used, not the obligation to delegate. With no delegation mechanism or no qualified writer, stop and explain the blocker, naming the capability that is missing, and leave the work undone; never continue inline, because inline work breaks the mode.
 - Default pattern:
 

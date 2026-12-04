@@ -54,7 +54,7 @@ const (
 
 	closeOpening = "7. **Close.** Close only when no runnable authorized step remains. Then report the verified outcome, every failed, skipped, or pending check, and the next step. "
 
-	trackedTaskRule = "A tracked task may end a turn pending only in one of these states: launched work still running, a real human decision, a denial, missing consent, an explicit stop, or an exhausted limit. A failure with no permitted route is reported as incomplete. Independent authorized work goes on, and runnable work is never abandoned or an unverified outcome presented as final."
+	trackedTaskRule = "A tracked task may end a turn pending only in one of these states: launched work still running, or a stop that Authorized work continuity lists. A failure with no permitted route is reported as incomplete. Independent authorized work goes on, and runnable work is never abandoned or an unverified outcome presented as final."
 
 	missingProofRule = "Missing, partial, unavailable, or declined proof blocks the completion claim for the affected work only; independent authorized work and required authorized checks within budget go on. Checks stop only at an exhausted or denied boundary or when no permitted route remains. Report the exact blocker and any genuine human decision, and never invent a pass."
 

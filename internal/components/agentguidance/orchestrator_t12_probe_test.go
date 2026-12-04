@@ -63,8 +63,10 @@ func TestT12OrchestratorRenderContracts(t *testing.T) {
 			"Run authorized in-scope steps. Work through failures with a permitted route. A pending child is a wait: completion resumes the turn without asking. Only a real human decision, explicit user stop, denial, missing consent, exhausted limit, or failure without a permitted route stops only affected work.",
 			"Contextual approval never substitutes for provider-owned consent, exact-token authorization, or separate publishing and destructive-action permission.",
 			"`--escalate-item <1-6> --escalate-reason \"<one line>\"`",
-			"A second correction runs only when the recheck shows the same blocker still failing; a new finding never earns one.",
-			"give the verifier the whole feature document (every `S#`, never one task), the baseline commit, and the probe command forms",
+			// The gate's decisive facts stay always-on; its detail moved to lsh-verification.
+			"An independent verifier runs only for a change that names a high-risk item",
+			"native review runs only when the assessment reports `review_due`",
+			"the user owns the review switch (`lsh review mode enable|disable|status`)",
 			"Generated technical artifacts default to English",
 			"except ODD work-unit commits on the feature branch",
 		},
@@ -76,7 +78,9 @@ func TestT12OrchestratorRenderContracts(t *testing.T) {
 			"the bare numeral `N`, `la N` and `opción N`; `first` is additionally accepted for index 1",
 			"Return a valid answer to the same blocked actor exactly once.",
 		},
-		"skills/lsh-verification/SKILL.md":    {"before review START and its identity freeze, run every source-mutating normalizer", "After START, only check-only formatting, typechecking, tests, and native gates may run."},
+		"skills/lsh-verification/SKILL.md": {"A second correction runs only when the recheck shows the same blocker still failing; a new finding never earns one.",
+			"give the verifier the whole feature document (every `S#`, never one task), the baseline commit, and the probe command forms",
+			"before review START and its identity freeze, run every source-mutating normalizer", "After START, only check-only formatting, typechecking, tests, and native gates may run."},
 		"skills/lsh-writer-handoff/SKILL.md":  {"Hand off by reference, not by paraphrase.", "tell the writer to read until `## Log`", "`## Skills to load before work`", "Forward the differential check of the test-first policy (PRESERVE)", "Writers never commit, push, or run repository-wide formatters, generators or installs.", "relaunch the same prompt unchanged"},
 		"skills/lsh-skill-discovery/SKILL.md": {"`paths-injected`, `paths-invalid` or `none`", "`fallback-registry`", "a child that will not commit gets no commit skill"},
 	}
@@ -87,7 +91,7 @@ func TestT12OrchestratorRenderContracts(t *testing.T) {
 			}
 		}
 	}
-	core := full["rules/lsh-orchestrator.md"]
+	core := full["skills/lsh-verification/SKILL.md"]
 	if i, j := strings.Index(core, "Risk tier"), strings.Index(core, "Correction bounds"); i < 0 || j < i {
 		t.Error("Delegated Verification Gate order: risk tier must precede correction bounds")
 	}

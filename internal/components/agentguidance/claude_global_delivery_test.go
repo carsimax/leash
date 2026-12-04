@@ -505,7 +505,11 @@ func TestClaudeGlobalDeliveryDeduplicatesOrchestratorAndODD(t *testing.T) {
 			}
 			once = append(once,
 				struct{ name, text, owner string }{"never edit a file yourself", "never edit a file yourself", "lsh-orchestrator.md"},
-				struct{ name, text, owner string }{"delegation rules table", "| Action | You | Delegated worker |", "lsh-orchestrator.md"})
+				// The delegation table repeated the Delegation Triggers; the triggers are the one statement.
+				struct{ name, text, owner string }{"writer trigger", "**Writer trigger:**", "lsh-odd.md"})
+			if strings.Contains(both, "| Action | You | Delegated worker |") {
+				t.Error("the delegation rules table is back: the Delegation Triggers own who acts")
+			}
 			for _, c := range once {
 				if got := strings.Count(both, c.text); got != 1 {
 					t.Errorf("%s: %q appears %d times across the two rules, want exactly 1", c.name, c.text, got)
@@ -573,6 +577,54 @@ func TestClaudeGlobalDeliveryPlacesSpecCompletenessInFeatureTracking(t *testing.
 			if strings.Contains(reference, want) {
 				t.Errorf("reference skill must not carry %q", want)
 			}
+		}
+	}
+}
+
+// TestClaudeGlobalDeliveryMovesGateAndSwitchDetailIntoSkills: the verification
+// gate and the receipt-driven switch keep only their decisive facts and one
+// pointer in the always-on rules; the detail lives in the skills.
+// Break: leaving the gate or switch detail in a rule, dropping one of the three
+// facts the parent needs before loading a skill, or dropping the detail from the skill.
+func TestClaudeGlobalDeliveryMovesGateAndSwitchDetailIntoSkills(t *testing.T) {
+	home := t.TempDir()
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
+		t.Fatal(err)
+	}
+	rules := filepath.Join(home, ".claude", "rules")
+	both := readFileString(t, filepath.Join(rules, "lsh-orchestrator.md")) + "\n" + readFileString(t, filepath.Join(rules, "lsh-odd.md"))
+	verification := readFileString(t, filepath.Join(home, ".claude", "skills", "lsh-verification", "SKILL.md"))
+	lifecycle := readFileString(t, filepath.Join(home, ".claude", "skills", "lsh-review-lifecycle", "SKILL.md"))
+
+	for _, fact := range []string{
+		"An independent verifier runs only for a change that names a high-risk item",
+		"native review runs only when the assessment reports `review_due`",
+		"the user owns the review switch (`lsh review mode enable|disable|status`)",
+		"The user owns the receipt-driven review switch (`lsh review mode enable|disable|status`; on by default, opt-out). Run `disable` when the user asks to stop, and never toggle it yourself.",
+		"invoke skill `lsh-verification`",
+	} {
+		if got := strings.Count(both, fact); got != 1 {
+			t.Errorf("always-on fact %q appears %d times, want exactly 1", fact, got)
+		}
+	}
+	for _, moved := range []string{
+		"**Risk tier**", "**Verifier occasions**", "**Correction bounds**", "**Verify handoff**", "**Finding discipline**",
+		"#### Native Checking Contract",
+		"While it is disabled, keep working through the ODD protocol and bounded writers",
+		"Never toggle the mode automatically or persist a preference",
+	} {
+		if strings.Contains(both, moved) {
+			t.Errorf("detail %q is still always-on", moved)
+		}
+	}
+	for _, want := range []string{"#### Delegated Verification Gate", "**Risk tier**", "**Verifier occasions**", "**Correction bounds**", "**Verify handoff**", "#### Native Checking Contract"} {
+		if !strings.Contains(verification, want) {
+			t.Errorf("lsh-verification lost %q", want)
+		}
+	}
+	for _, want := range []string{"### Receipt-driven development is user-owned", "While it is disabled, keep working through the ODD protocol and bounded writers", "Never toggle the mode automatically or persist a preference"} {
+		if !strings.Contains(lifecycle, want) {
+			t.Errorf("lsh-review-lifecycle lost %q", want)
 		}
 	}
 }

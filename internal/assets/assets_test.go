@@ -291,7 +291,9 @@ func TestOrchestratorsProjectOrganicRouting(t *testing.T) {
 			t.Fatalf("%s missing bounded general delegation section", path)
 		}
 		delegation := content[start:end]
-		for _, required := range []string{"one bounded `lsh-work` writer per unit", "does this inflate"} {
+		// The reads rule ("does this inflate the parent context") is stated once, as the
+		// Mapping trigger in the routing block, not in this section.
+		for _, required := range []string{"one `lsh-work` writer per unit", "Delegation Triggers"} {
 			if !strings.Contains(strings.ToLower(delegation), strings.ToLower(required)) {
 				t.Fatalf("%s general delegation section missing route-neutral clause %q", path, required)
 			}

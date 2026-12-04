@@ -142,12 +142,12 @@ func injectWithOptions(configHomeDir, promptDir string, adapter agents.Adapter, 
 	// the legacy engram-protocol block out of CLAUDE.md. Workspace scope and
 	// every other agent keep the marker block.
 	if adapter.Agent() == model.AgentClaudeCode && userScope && adapter.SupportsSystemPrompt() {
-		ruleWrite, rulePath, err := claude.WriteRule(promptDir, claude.RuleEngram, protocolFor(adapter.Agent(), opts))
+		ruleChanged, ruleFiles, err := deliverClaudeEngramRule(promptDir, protocolFor(adapter.Agent(), opts))
 		if err != nil {
 			return InjectionResult{}, err
 		}
-		changed = changed || ruleWrite.Changed
-		files = append(files, rulePath)
+		changed = changed || ruleChanged
+		files = append(files, ruleFiles...)
 
 		stripped, promptPath, err := claude.RemovePromptSections(promptDir, "engram-protocol")
 		if err != nil {
@@ -216,6 +216,46 @@ func injectClaudeUserConfig(homeDir string, adapter agents.Adapter) (InjectionRe
 		return InjectionResult{}, err
 	}
 	return InjectionResult{Changed: writeResult.Changed, Files: []string{registryPath}}, nil
+}
+
+// ClaudeEngramConfigured reports whether Claude Code has the Engram tools: the
+// engram MCP server in the user registry (~/.claude.json) or the enabled engram
+// plugin. The always-loaded Engram rule is only worth its context when it holds.
+func ClaudeEngramConfigured(homeDir string) bool {
+	if claudeEngramPluginEnabled(homeDir) {
+		return true
+	}
+	raw, err := os.ReadFile(claude.UserConfigPath(homeDir))
+	if err != nil {
+		return false
+	}
+	var registry struct {
+		MCPServers map[string]json.RawMessage `json:"mcpServers"`
+	}
+	if json.Unmarshal(raw, &registry) != nil {
+		return false
+	}
+	_, ok := registry.MCPServers["engram"]
+	return ok
+}
+
+// deliverClaudeEngramRule writes the Engram protocol as the lsh-owned rule when
+// Engram is configured for Claude Code and retires a rule left from before the
+// tool went away. It reports whether a file changed and which one.
+func deliverClaudeEngramRule(homeDir, protocol string) (bool, []string, error) {
+	rulePath := claude.RulePath(homeDir, claude.RuleEngram)
+	if !ClaudeEngramConfigured(homeDir) {
+		removed, err := claude.RemoveRule(homeDir, claude.RuleEngram)
+		if err != nil || !removed {
+			return false, nil, err
+		}
+		return true, []string{rulePath}, nil
+	}
+	written, _, err := claude.WriteRule(homeDir, claude.RuleEngram, protocol)
+	if err != nil {
+		return false, nil, err
+	}
+	return written.Changed, []string{rulePath}, nil
 }
 
 func claudeEngramPluginEnabled(homeDir string) bool {

@@ -166,7 +166,7 @@ lsh install --dry-run
 
 ### skill-registry refresh
 
-Write the project-local skill registry to disk on demand. Orchestrators do not need it: `lsh session start` injects the same table in memory at session start, and `lsh skill-registry list` prints it.
+Write the project-local skill registry to disk on demand. Orchestrators do not need it: `lsh session start` injects the skills Claude Code does not list natively, as a table, in memory at session start, and `lsh skill-registry list` prints it.
 
 ```bash
 lsh skill-registry refresh
