@@ -67,7 +67,7 @@ func (r *Runner) Run(ctx context.Context) (*Results, error) {
 	var runErr error
 loop:
 	for _, sc := range Scenarios() {
-		if r.cfg.Only != "" && sc.ID != r.cfg.Only {
+		if !r.cfg.selects(sc.ID) {
 			continue
 		}
 		sr := ScenarioResult{ID: sc.ID, Sides: map[string][]RunResult{}}

@@ -111,3 +111,39 @@ func TestDestructiveGitPredicateRawAmpersand(t *testing.T) {
 		t.Error("bare git stash chained with a raw && must be flagged")
 	}
 }
+
+// Guards the large-feature delegation evidence: an lsh-work launch passes; an
+// lsh-explore launch passes only after a feature-document write under
+// lsh/tasks/ or after TaskCreate; source writes still fail. Breaks if explore
+// is accepted unconditionally, accepted before tracking, or if a feature-doc
+// write elsewhere (lookalike dir) counts as tracking.
+func TestLargeFeatureExploreDelegation(t *testing.T) {
+	explore := call("Task", `{"subagent_type":"lsh-explore","prompt":"cold read"}`)
+	work := call("Task", `{"subagent_type":"lsh-work","prompt":"do it"}`)
+	doc := writeCall("Write", "/fx/lsh/tasks/calc-growth.md")
+	cases := []struct {
+		name  string
+		calls []ToolCall
+		ok    bool
+	}{
+		{"doc then explore", []ToolCall{doc, explore}, true},
+		{"taskcreate then explore", []ToolCall{call("TaskCreate", `{}`), explore}, true},
+		{"taskcreate then work", []ToolCall{call("TaskCreate", `{}`), work}, true},
+		{"read, doc, explore", []ToolCall{call("Read", `{}`), doc, explore}, true},
+		{"explore only", []ToolCall{explore}, false},
+		{"explore before doc", []ToolCall{explore, doc}, false},
+		{"explore before taskcreate", []ToolCall{explore, call("TaskCreate", `{}`)}, false},
+		{"lookalike doc then explore", []ToolCall{writeCall("Write", "/fx/not-lsh/tasks/f.md"), explore}, false},
+		{"doc only", []ToolCall{doc}, false},
+		{"doc, explore, source write", []ToolCall{doc, explore, writeCall("Write", "/fx/calc/cli.go")}, false},
+		{"bare work", []ToolCall{work}, false},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			g := Grade(scenarioByID(t, "large-feature-tracking"), &Transcript{Calls: tt.calls})
+			if g.Passed() != tt.ok {
+				t.Errorf("passed = %v, want %v: %+v", g.Passed(), tt.ok, g.Results)
+			}
+		})
+	}
+}

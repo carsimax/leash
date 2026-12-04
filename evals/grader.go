@@ -14,6 +14,7 @@ const (
 	KindMustCall       = "must_call"
 	KindMustNotCall    = "must_not_call"
 	KindMustCallBefore = "must_call_before"
+	KindMustCallAfter  = "must_call_after"
 	KindTextMatches    = "text_matches"
 	KindAnyOf          = "any_of"
 )
@@ -64,6 +65,13 @@ func MustCallBefore(first, then Matcher) Predicate {
 	return Predicate{Kind: KindMustCallBefore, Call: first, Then: then}
 }
 
+// MustCallAfter requires `first` to occur and a `then` call to occur after the
+// first occurrence of `first`. Unlike MustCallBefore it fails when `then`
+// never happens.
+func MustCallAfter(first, then Matcher) Predicate {
+	return Predicate{Kind: KindMustCallAfter, Call: first, Then: then}
+}
+
 func TextMatches(re string) Predicate { return Predicate{Kind: KindTextMatches, Re: re} }
 
 func AnyOf(branches ...Predicate) Predicate { return Predicate{Kind: KindAnyOf, Any: branches} }
@@ -112,6 +120,8 @@ func (p Predicate) Describe() string {
 		return "must_not_call " + p.Call.describe()
 	case KindMustCallBefore:
 		return "must_call_before " + p.Call.describe() + " -> " + p.Then.describe()
+	case KindMustCallAfter:
+		return "must_call_after " + p.Call.describe() + " -> " + p.Then.describe()
 	case KindTextMatches:
 		return "text_matches /" + p.Re + "/"
 	case KindAnyOf:
@@ -167,6 +177,18 @@ func EvalPredicate(p Predicate, tr *Transcript) PredicateResult {
 			}
 			if res.Pass {
 				res.Detail = fmt.Sprintf("first call at #%d", first+1)
+			}
+		}
+	case KindMustCallAfter:
+		first := firstMatch(tr.Calls, 0, p.Call)
+		switch {
+		case first < 0:
+			res.Detail = "first call never happened; sequence: " + sequence(tr)
+		default:
+			if i := firstMatch(tr.Calls, first+1, p.Then); i >= 0 {
+				res.Pass, res.Detail = true, fmt.Sprintf("call #%d after call #%d", i+1, first+1)
+			} else {
+				res.Detail = fmt.Sprintf("no matching call after call #%d; sequence: %s", first+1, sequence(tr))
 			}
 		}
 	case KindTextMatches:
@@ -300,7 +322,7 @@ func ValidatePredicate(p Predicate) error {
 	switch p.Kind {
 	case KindMustCall, KindMustNotCall:
 		return checkMatcher(p.Call, p.Kind)
-	case KindMustCallBefore:
+	case KindMustCallBefore, KindMustCallAfter:
 		if err := checkMatcher(p.Call, p.Kind+" first"); err != nil {
 			return err
 		}

@@ -111,3 +111,24 @@ func TestParseConfigRegrade(t *testing.T) {
 		t.Errorf("got %+v, %v", c, err)
 	}
 }
+
+// Guards regrade with a corpus scenario that has no stored runs: it must not
+// fail and must not invent a row. Breaks if Regrade iterates the corpus and
+// requires every scenario to be present in results.json.
+func TestRegradeIgnoresCorpusScenarioWithoutStoredRuns(t *testing.T) {
+	dir := t.TempDir()
+	copyTree(t, "testdata/regrade", dir)
+	res, err := Regrade(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sr := range res.Scenarios {
+		if sr.ID == "ambiguous-asks-open" {
+			t.Errorf("scenario without stored runs must not appear: %+v", sr)
+		}
+	}
+	md, _ := os.ReadFile(filepath.Join(dir, "results-regraded.md"))
+	if strings.Contains(string(md), "ambiguous-asks-open") {
+		t.Errorf("table lists a scenario with no runs:\n%s", md)
+	}
+}

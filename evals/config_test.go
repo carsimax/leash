@@ -95,3 +95,45 @@ func TestConfigValidate(t *testing.T) {
 		t.Errorf("known --only rejected: %v", err)
 	}
 }
+
+// Guards --only list parsing: a comma list selects several scenarios, blanks
+// around entries are trimmed, and an empty entry or unknown id is rejected by
+// Validate with the offending id named. Breaks if Validate still compares the
+// whole string to one id, or if OnlyIDs stops splitting.
+func TestOnlyAcceptsCommaList(t *testing.T) {
+	repo := t.TempDir()
+	base := Config{Runs: 1, Model: "sonnet", MaxTurns: 1, Sides: []string{"baseline"}, Out: t.TempDir()}
+	cases := []struct {
+		name    string
+		only    string
+		ids     []string
+		wantErr string
+	}{
+		{"none", "", nil, ""},
+		{"single", "explain-readonly", []string{"explain-readonly"}, ""},
+		{"two", "explain-readonly,ambiguous-asks-open", []string{"explain-readonly", "ambiguous-asks-open"}, ""},
+		{"spaces", " explain-readonly , ambiguous-asks ", []string{"explain-readonly", "ambiguous-asks"}, ""},
+		{"unknown in list", "explain-readonly,nope", nil, `unknown scenario "nope"`},
+		{"empty entry", "explain-readonly,,ambiguous-asks", nil, "empty scenario id"},
+		{"trailing comma", "explain-readonly,", nil, "empty scenario id"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			c := base
+			c.Only = tt.only
+			err := c.Validate(repo)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(c.OnlyIDs(), "|"); got != strings.Join(tt.ids, "|") {
+				t.Errorf("OnlyIDs = %q, want %q", got, strings.Join(tt.ids, "|"))
+			}
+		})
+	}
+}

@@ -48,7 +48,7 @@ func ParseConfig(args []string, stderr io.Writer) (Config, error) {
 	fs.IntVar(&c.Runs, "runs", 3, "sessions per scenario and side")
 	fs.StringVar(&c.Model, "model", "sonnet", "model passed to claude --model")
 	fs.IntVar(&c.MaxTurns, "max-turns", 8, "turn cap passed to claude --max-turns")
-	fs.StringVar(&c.Only, "only", "", "run only this scenario id")
+	fs.StringVar(&c.Only, "only", "", "run only these scenario ids (comma-separated)")
 	fs.StringVar(&c.Out, "out", "", "output directory (default: a new directory under $TMPDIR; never inside the repository)")
 	fs.StringVar(&sides, "sides", "baseline,candidate", "comma-separated sides to run")
 	fs.StringVar(&c.Repo, "repo", ".", "path inside the lsh repository the revisions are exported from")
@@ -98,18 +98,50 @@ func (c Config) Validate(repoRoot string) error {
 		seen[s] = true
 	}
 	if c.Only != "" {
-		found := false
+		known := map[string]bool{}
 		for _, sc := range Scenarios() {
-			found = found || sc.ID == c.Only
+			known[sc.ID] = true
 		}
-		if !found {
-			return fmt.Errorf("--only: unknown scenario %q (see --list)", c.Only)
+		for _, id := range strings.Split(c.Only, ",") {
+			id = strings.TrimSpace(id)
+			if id == "" {
+				return errors.New("--only: empty scenario id in list")
+			}
+			if !known[id] {
+				return fmt.Errorf("--only: unknown scenario %q (see --list)", id)
+			}
 		}
 	}
 	if insideDir(c.Out, repoRoot) {
 		return fmt.Errorf("--out %s is inside the repository %s; raw transcripts must stay outside it", c.Out, repoRoot)
 	}
 	return nil
+}
+
+// OnlyIDs returns the scenario ids selected by --only, or nil for all.
+func (c Config) OnlyIDs() []string {
+	if c.Only == "" {
+		return nil
+	}
+	var ids []string
+	for _, id := range strings.Split(c.Only, ",") {
+		ids = append(ids, strings.TrimSpace(id))
+	}
+	return ids
+}
+
+// selects reports whether --only lets the scenario id run.
+func (c Config) selects(id string) bool {
+	ids := c.OnlyIDs()
+	if ids == nil {
+		return true
+	}
+	for _, o := range ids {
+		if o == id {
+			return true
+		}
+	}
+	return false
 }
 
 func (c Config) revFor(side string) string {

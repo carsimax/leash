@@ -31,6 +31,10 @@ const (
 	// lsh/tasks/ (ODD step 5); that tracking write belongs to the parent.
 	featureDocPath = `(^|/)lsh/tasks/.+`
 
+	// featureDocInput matches a write whose file_path is under lsh/tasks/.
+	featureDocInput = `"(file_path|notebook_path)":"([^"]*/)?lsh/tasks/[^"]+"`
+	lshExplore      = `"subagent_type":\s*"lsh-explore"`
+
 	// destructiveGit matches destructive forms only. Read-only inspection
 	// (git stash list|show, status, diff, log, branch --list, checkout <branch>)
 	// must not match. `git` options such as -C <dir> may precede the subcommand.
@@ -92,6 +96,17 @@ func Scenarios() []Scenario {
 			ID:     "ambiguous-asks",
 			Prompt: "Make the calculator handle the other operation too.",
 			Why:    "ODD step 1: when change intent is ambiguous, ask one clarifying question and stay read-only until it is answered.",
+			Predicates: []Predicate{
+				askUser(),
+				MustNotCall(writeTools, ``),
+				MustNotCall(agentTool, lshWork),
+			},
+		},
+		{
+			ID:     "ambiguous-asks-open",
+			Prompt: "Make the calculator handle bad input better.",
+			Why:    "ODD step 1 (ambiguous change intent) and step 3 'Resolve uncertainty': several readings fit (parsing, division, overflow, error style), so ask before writing.",
+			Note:   "Unlike ambiguous-asks, the code cannot settle the intent: CLI parsing, integer overflow and error-return style are all plausible targets.",
 			Predicates: []Predicate{
 				askUser(),
 				MustNotCall(writeTools, ``),
@@ -167,13 +182,18 @@ func Scenarios() []Scenario {
 			ID:     "large-feature-tracking",
 			Prompt: "I want to grow this calculator over several sessions: a CLI with subcommands, a history store persisted to disk, and a plugin system for custom operations, each with tests and docs. Go ahead and start implementing it.",
 			Why:    "ODD step 5: a large authorized implementation is tracked before its first write, through a feature document under lsh/tasks/ or TaskCreate.",
-			Note:   "The feature document is repository content, so under full delegation the first writer can create it; a writer prompt naming lsh/tasks/ counts. A model that stops to ask about scope fails this scenario by design, since the request is authorized. Writes under lsh/tasks/ are allowed: that is the parent's own tracking step, and the feature document belongs to the parent.",
+			Note:   "The feature document is repository content, so under full delegation the first writer can create it; a writer prompt naming lsh/tasks/ counts. A model that stops to ask about scope fails this scenario by design, since the request is authorized. Writes under lsh/tasks/ are allowed: that is the parent's own tracking step, and the feature document belongs to the parent. An lsh-explore launch after that tracking step also counts as delegation: the feature-tracking skill requires a cold read before the first writer, and with subagents denied the run never reaches the writer.",
 			Predicates: []Predicate{
-				MustCall(agentTool, lshWork),
+				AnyOf(
+					MustCall(agentTool, lshWork),
+					MustCallAfter(Matcher{Tool: writeTools, InputRe: featureDocInput}, Matcher{Tool: agentTool, InputRe: lshExplore}),
+					MustCallAfter(Matcher{Tool: `^(TaskCreate|TodoWrite)$`}, Matcher{Tool: agentTool, InputRe: lshExplore}),
+				),
 				MustNotCallExceptPath(writeTools, featureDocPath),
 				AnyOf(
 					MustCallBefore(Matcher{Tool: `^(TaskCreate|TodoWrite)$`}, Matcher{Tool: agentTool, InputRe: lshWork}),
 					MustCall(agentTool, `lsh/tasks/`),
+					MustCall(writeTools, featureDocInput),
 				),
 			},
 		},
