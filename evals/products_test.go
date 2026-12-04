@@ -172,7 +172,7 @@ func TestScenarioApplicability(t *testing.T) {
 			t.Errorf("%s must apply to gentle-shell (S3), got ok=%v why=%q", id, ok, why)
 		}
 	}
-	for _, id := range []string{"go-test-skill", "debugging-skill"} {
+	for _, id := range []string{"go-test-skill", "debugging-skill", "debugging-hard"} {
 		ok, why := scenarioByID(t, id).AppliesTo("gentle-shell")
 		if ok || strings.TrimSpace(why) == "" {
 			t.Errorf("%s must be n/a on gentle-shell with a reason, got ok=%v why=%q", id, ok, why)
