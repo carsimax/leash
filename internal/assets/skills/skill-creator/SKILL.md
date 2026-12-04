@@ -1,6 +1,6 @@
 ---
 name: skill-creator
-description: "Trigger: skill creation, create skill, new skill, agent instructions, AI usage patterns. Create LLM-first skills with valid frontmatter."
+description: "Trigger: create a skill, new skill, skill authoring, agent instructions, AI usage patterns. Write LLM-first skills with valid frontmatter and a short body."
 license: Apache-2.0
 metadata:
   author: gentleman-programming
@@ -9,114 +9,95 @@ metadata:
 
 ## Activation Contract
 
-Create a skill when:
-- A pattern is used repeatedly and AI needs guidance
-- Project-specific conventions differ from generic best practices
-- Complex workflows need step-by-step instructions
-- Decision trees help AI choose the right approach
-- Examples, templates, or references would make future execution more reliable
+Create a skill for:
 
-Do not create a skill for a one-off task, generic documentation, trivial patterns, or rules that belong in code or tests. If an existing skill covers the need, update it instead.
+- a pattern that agents repeat and need guidance on;
+- project conventions that differ from generic practice;
+- a complex workflow that needs steps;
+- a decision tree, template or reference set that makes execution more reliable.
+
+Skip a one-off task, generic documentation, a trivial pattern, or a rule that belongs in code or tests. When an existing skill covers the need, update that skill.
 
 ## Hard Rules
 
-- When working in this repo, first follow `docs/skill-style-guide.md` as the normative source before creating or updating skills.
-- For installed global skills, use `references/skill-style-guide.md` as the bundled local copy of that guide when `docs/skill-style-guide.md` is unavailable.
-- If neither guide is available, use the compact inline rules below.
-- A skill is a runtime instruction contract for an LLM, not human documentation.
-- Do not add a `Keywords` section; preserve essential trigger words in `description`.
-- References must point to local files.
-- Keep the skill body concise: target 180–450 tokens, recommended max 700, hard max 1000.
-- Use imperative instructions and concrete gates; avoid tutorials and background prose.
+- A skill is a runtime instruction contract for an LLM, not documentation for people.
+- Pick the guide in this order: `docs/skill-style-guide.md` in the repo, then `references/skill-style-guide.md` bundled here, then the inline rules below.
+- Put trigger words in `description`; do not add a `Keywords` section.
+- Point references only at local files.
+- Keep the body short: target 180 to 450 tokens, recommended maximum 700, hard maximum 1000.
+- Write imperative instructions with concrete gates; leave tutorials and background out.
 
 ## Decision Gates
 
 | Need | Action |
-|------|--------|
-| Code templates, schemas, fixtures, generated examples | Put them in `assets/` |
-| Conceptual detail, edge cases, existing docs | Put local links in `references/` |
+|---|---|
+| Code templates, schemas, fixtures | Put them in `assets/` |
+| Concepts, edge cases, existing docs | Link local files from `references/` |
 | Long explanation in `SKILL.md` | Move it to a supporting file |
-| Multiple meaningful paths | Add a compact decision table |
-| Skill affects delegation discovery | Put trigger words in `description` |
+| Several meaningful paths | Add a compact decision table |
+| The skill must be found by delegation | Put its trigger words in `description` |
 
 ## Execution Steps
 
-1. Check whether `docs/skill-style-guide.md` exists; if it does, apply it before the bundled local copy or inline fallback rules.
-2. If the repo guide is unavailable, read `references/skill-style-guide.md` and apply it before the inline fallback rules.
-3. Confirm the skill does not already exist and the pattern is reusable.
-4. Create or update `skills/{skill-name}/SKILL.md` using this required structure:
+1. Apply the style guide chosen under Hard Rules.
+2. Confirm the skill does not exist yet and the pattern is reusable.
+3. Create `skills/{skill-name}/SKILL.md`, with optional `assets/` and `references/` beside it.
+4. Use this frontmatter:
 
-```
-skills/{skill-name}/
-├── SKILL.md              # Required - main skill file
-├── assets/               # Optional - templates, schemas, examples
-│   ├── template.py
-│   └── schema.json
-└── references/           # Optional - links to local docs
-    └── docs.md           # Points to docs/developer-guide/*.mdx
-```
-5. Use this frontmatter shape:
-
-```markdown
+```yaml
 ---
 name: {skill-name}
-description: "Trigger: {essential trigger words users or agents will say}. {What this skill does}."
+description: "Trigger: {words users or agents will say}. {What the skill does}."
 license: Apache-2.0
 metadata:
-  author: "{your-github-username}"
+  author: "{github-username}"
   version: "1.0"
 ---
 ```
-6. Write sections in this order: Activation Contract, Hard Rules, Decision Gates, Execution Steps, Output Contract, References.
-7. Register the skill in `AGENTS.md` when it is a project skill, then refresh the skill registry (`skill-registry`) so triggers are indexed.
+
+5. Write the sections in this order: Activation Contract, Hard Rules, Decision Gates, Execution Steps, Output Contract, References.
+6. For a project skill, list it in the project's `CLAUDE.md` when that file lists skills, then run `lsh skill-registry refresh --cwd <project>` so its trigger is indexed.
 
 ## Inline Fallback Rules
 
-- `description` MUST be one physical line, quoted, YAML-safe, and include essential trigger words first.
-- `description` SHOULD be <=160 chars and MUST be <=250 chars.
-- Frontmatter MUST include `name`, `description`, `license`, `metadata.author`, and `metadata.version`.
-- Use imperative instructions, not tutorials or background prose.
-- Put supporting material in `assets/` or `references/`, not the main skill body.
+- `description` is one physical quoted line that opens with the trigger words.
+- `description` is at most 160 characters; never over 250.
+- Frontmatter has `name`, `description`, `license`, `metadata.author` and `metadata.version`.
+- Supporting material lives in `assets/` or `references/`.
 
-Good:
-
-```yaml
-description: "Trigger: Jira task, ticket, issue, task creation. Create Jira tasks in the team format."
-```
-
-Bad:
+Wanted:
 
 ```yaml
-description: >
-  Create Jira tasks in the team format.
-  Trigger: Jira task, ticket, issue, or task creation.
-Keywords: jira, task
+description: "Trigger: Jira task, ticket, issue. Create Jira tasks in the team format."
 ```
+
+Rejected: a folded `>` description, a trailing `Keywords:` line, or a description that starts with prose and puts the trigger last.
 
 ## Form and Wording Test
 
-Match the form to the failure before writing rule text:
+Choose the form that matches the failure you are fixing.
 
 | Failure | Form |
-| --- | --- |
-| Output has the wrong shape, and the model has its own reason to produce the unwanted part | Positive recipe: list what the output contains, in order |
-| Rare mistake with no competing incentive | Short prohibition |
-| Required element is omitted | Required slot in the template the model fills |
+|---|---|
+| Output has the wrong shape and the model has its own reason to add the unwanted part | Positive recipe listing what the output contains, in order |
+| A rare mistake with no competing incentive | Short prohibition |
+| A required element keeps being omitted | Required slot in the template the model fills |
 | Behavior depends on a condition | Conditional on an observable predicate |
 
-- Do not add "unless…" exception clauses to a recipe; they reintroduce variance.
-- Test the wording: reproduce the failure with no guidance (control) first, then run each candidate wording 5+ times with fresh subagents, and compare outcomes and variance. Keep the wording that binds; on a tie keep the shorter one.
+- Keep recipes free of "unless" clauses; each one adds variance.
+- Test wording by running the failing case with no guidance first (the control), then each candidate wording five or more times with fresh subagents. Keep the wording that binds the behavior; on a tie keep the shorter one.
 - A new or renamed installed skill adds its cases to the skill routing test cases.
 
 ## Output Contract
 
-Return:
-- Files created or modified.
-- Whether the repo style guide or inline fallback rules were used.
-- Any AGENTS.md registration change.
-- Any supporting files added under `assets/` or `references/`.
+Report:
+
+- files created or modified;
+- which guide you applied (repo guide, bundled copy or inline rules);
+- the `CLAUDE.md` or skill registry change;
+- supporting files added under `assets/` or `references/`.
 
 ## References
 
-- `docs/skill-style-guide.md` — normative LLM-first skill style guide for this repo.
-- `references/skill-style-guide.md` — bundled local copy for installed global skills when the repo doc is unavailable.
+- `docs/skill-style-guide.md`: the repo's normative style guide.
+- `references/skill-style-guide.md`: bundled copy for installs where the repo guide is absent.

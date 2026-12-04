@@ -1,64 +1,48 @@
-# Terminal Craft Floor
+# Terminal craft
 
-Read before any terminal UI edit. Every item is checkable in a screenshot.
+Read this first for any terminal UI task. Contents: medium, hierarchy, density, color roles, IDE vocabulary, refuse list, verification.
 
-## The medium
+## Medium
 
-- The grid is the cell. Spacing is measured in columns and rows; a blank row is the most expensive spacing unit, a single space column the cheapest.
-- Type roles come from bold, dim, italic, case and color role, not size. Keep roles few (3-4) and identical wherever they repeat.
-- Glyphs are the icon system. Pick one family (for example geometric: `●○◐✓✗▸▾`) and use it everywhere; never mix flower, emoji and geometric glyphs for the same role.
-- Double-width cells (emoji, CJK) break alignment and width budgets; avoid emoji in chrome, measure with `visibleWidth`.
+A terminal is a character grid. Every element sits on cells, uses foreground and background colors plus attributes (bold, dim, underline, reverse) and box-drawing glyphs. Design inside that grid; a mockup that needs pixels, shadows or fonts cannot ship.
 
 ## Hierarchy
 
-- One primary element per panel, 2-3 secondary, everything else muted.
-- Labels dim, values normal, the one thing that matters bright or accented.
-- Align key/value pairs in a column (`label  value`), not label-above-value stacks.
-- Group by proximity first; add a separator only when proximity fails; add a box only when the region is interactive or scrolls independently.
-- Squint test: in a blurred screenshot the order primary > secondary > groups must still read.
+Build hierarchy from position, weight and color contrast, in that order. Use the four type roles: title, value, label and meta. Indentation and alignment carry structure; boxes do not.
 
-## Space and density
+## Density
 
-- Density matches frequency of use: always-visible chrome is dense (one row per fact), rarely used detail goes behind a key or expands.
-- Rhythm comes from contrast: tight inside a group, one gap between groups, never the same gap everywhere.
-- Panel chrome budget: header row plus content. Padding rows above, below and between header and body must earn their place.
-- Truncate with `…` rather than wrap in fixed-width rails; wrap only prose.
-- Finished items (done todos, completed agents) collapse to a summary row.
+Aim for the density of an IDE: many facts, little padding. Each row must carry information. Group related facts on one row and separate groups with one blank row at most.
 
 ## Color roles
 
-- Build roles, not swatches: canvas, elevated surface, rail surface (a second neutral, slightly tinted), text primary/secondary/muted, accent (action, selection, focus), success/warning/error/info, border.
-- Accent only for action, selection and live state; one accent hue.
-- Never gray text on a colored background; use a darker shade of the background hue.
-- Never encode state by color alone; pair it with a glyph or word.
-- Dark is designed, not inverted; check contrast of dim text on tinted surfaces.
+Assign color by meaning: text, muted, accent, success, warning, error, focus. Use no more than a few hues. Check both dark and light backgrounds, and keep the strongest color for the item that needs action.
 
-## IDE vocabulary (Operate mode)
+## IDE vocabulary
 
-- Status bar: one row, fixed position, segments separated by thin dividers, most volatile data on the right.
-- Side panel: sections with a one-row header (`▾ NAME  count`), collapsible, dense lists below.
-- Panes are separated by a single thin rule or a surface tint, not by framed boxes with gaps.
-- Keyboard hints live in the status bar or appear on focus/hover, not repeated in every header.
-- Command palette and slash commands are the navigation model; do not invent new affordances.
+Use names and shapes developers already know: a sidebar or rail, tabs, a status bar, a breadcrumb, a command palette, a gutter, a problems list. Familiar patterns cost no learning time.
 
-## Refuse (terminal anti-patterns)
+## Refuse list
 
-- Boxes inside boxes, or a card per tiny fact.
-- A colored side bar (`▌`/`┃`) on every item as decoration.
-- Blank rows as the main hierarchy tool; monotonous spacing.
-- Text flush against a colored band with no inset cell.
-- The same fact shown twice on one screen (header and panel).
-- Redundant labels repeated 3+ times in one panel; words like "Collapse" where a glyph says it.
-- Letter-spaced or ALL CAPS body text.
-- Decorative animation; spinners or pulses only for genuinely live work.
-- Retro costume: fake function-key bars, ASCII art banners, neon-on-black palettes chosen for vibe.
-- Colors outside the theme tokens.
-- Copy tells: em-dash chains, marketing words, aphorisms in status text.
+Decline these because each costs rows or attention without informing:
 
-## Verify
+1. blank rows used as separators everywhere
+2. nested boxes as hierarchy
+3. the same fact shown twice
+4. decorative borders around single items
+5. ASCII-art banners
+6. rainbow color without role meaning
+7. emoji as status indicators
+8. spinners that move when nothing is loading
+9. truncation that hides the distinguishing part of a name
+10. layouts that need a wide terminal to be usable
+11. hardcoded colors that ignore the theme
 
-- Contrast of dim and muted text on every surface it appears on.
-- Every interactive row has default, hover, focus, selected, disabled and loading looks.
-- Long values (paths, branch names), empty states, 0 and 1000 items, narrow widths.
-- No line exceeds its column budget (an overflowing rail line can disable the whole rail in a terminal UI).
-- Render cost: unchanged frames re-render nothing; style and width changes invalidate caches.
+## Verification
+
+- Capture at 180x50, 140 columns and 80x24.
+- The primary fact is visible at 80x24.
+- Each color maps to one role.
+- No fact appears twice on a screen.
+- Focus and selection are visible without color alone.
+- Long names, empty lists and narrow widths render without breaking the layout.

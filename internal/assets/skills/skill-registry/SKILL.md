@@ -1,6 +1,6 @@
 ---
 name: skill-registry
-description: "Trigger: update skills, skill registry, actualizar skills, after skill changes. Index available skills by trigger and path."
+description: "Trigger: update skills, skill registry, actualizar skills, after skill changes. Rebuild the project skill index with the lsh CLI."
 license: MIT
 metadata:
   author: gentleman-programming
@@ -9,42 +9,40 @@ metadata:
 
 ## Activation Contract
 
-Use this skill after installing, removing, creating, moving, or renaming skills, or when a delegator needs a fresh skill index.
+Use this skill after skills are added, removed or edited, or when the user asks to update the skill registry. The registry is an index of available skills by trigger and path; it holds no summaries or compact rules.
 
 ## Hard Rules
 
-- The registry is an index, not a compiler or summary. `SKILL.md` remains the source of truth.
-- Do not generate or inject compact rules by default; preserve author intent by passing exact skill paths to subagents.
-- Refresh the shared disk index with `lsh skill-registry refresh --cwd <project>`; it owns discovery, ordering, deduplication, and publication. Scan by hand only when that command is unavailable; use results for inspection, never publish a hand-rendered index.
-- Delegators use the session-start table or the current `lsh skill-registry list` output; hooks never write the disk index.
-- Never substitute a stored Engram copy for the current registry.
-- Add `.atl/` to `.gitignore` when possible unless explicitly disabled.
+- Generate the index with `lsh skill-registry refresh --cwd <project>`. The command owns discovery, ordering, de-duplication and publication, so the result matches what the tooling expects.
+- Scan by hand only when that command is unavailable, and do not publish a hand-made index; report the gap instead.
+- Hooks do not write the index, and an Engram copy is never a substitute for the file.
+- Add `.atl/` to the project's `.gitignore` so the generated index stays out of commits.
 
 ## Decision Gates
 
-| Situation | Action |
-| --- | --- |
-| Same skill exists globally and in project | Keep the project-level skill |
-| Same skill exists in multiple global locations | Keep the first source in scan order |
-| No skills found | Let refresh produce an empty disk index |
-| Agent will delegate work | Select matching rows from the current disk index and pass exact `SKILL.md` paths |
+| Situation | Outcome |
+|---|---|
+| A project skill and a global skill share a name | The project skill wins |
+| Several global locations hold the same skill | The first location in scan order wins |
+| No skills are found | An empty index is a valid result |
+| A skill is delegated to a child | Pass the exact skill paths |
 
 ## Execution Steps
 
-1. Run `lsh skill-registry refresh --cwd <project>`; every refresh rescans, and `--force` also leaves identical bytes untouched.
-2. If skipped (not a project), unavailable, or failed, report that outcome. A read-only hand scan is optional only if the command is unavailable; do not write its results as the shared index.
-3. For delegation, use the current disk index and pass matching exact paths.
-4. Return the registry path, skill count when reported, and whether the index changed.
+1. Run `lsh skill-registry refresh --cwd <project>`. Add `--force` to rewrite the index; files whose bytes are identical stay untouched.
+2. Check the command output for skills it skipped or failed to read, and report each.
 
 ## Output Contract
 
-Return:
-- Project name and `.atl/skill-registry.md` path.
-- Number of indexed skills.
-- Whether the index changed or was already current.
-- Any skipped or duplicate skills when relevant.
+Report:
+
+- the project;
+- the path `.atl/skill-registry.md`;
+- the number of skills indexed;
+- whether the index changed or was already current;
+- anything skipped or duplicated.
 
 ## References
 
-- `docs/skill-style-guide.md` — how skills should be authored before indexing.
-- `skills/_shared/skill-resolver.md` — how delegators use the index.
+- `docs/skill-style-guide.md`
+- `skills/_shared/skill-resolver.md`

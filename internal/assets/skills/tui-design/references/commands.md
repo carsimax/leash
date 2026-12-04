@@ -1,75 +1,80 @@
-# Command Playbooks (terminal)
+# Design commands
 
-Each command takes one named target (a panel, a bar, a card type). Every refine command finishes with `polish`.
+Read this when the gate in `SKILL.md` names a command. Each command has one target and one kind of change. Run it, capture the result, and stop at its rules.
 
-## shape (plan before code)
+## shape
 
-- Ask 2-3 questions per round: purpose, who uses it and how often, what success looks like; then content ranges, states and width limits.
-- Output a brief: goal, users and frequency, content inventory with ranges, states, layout at each width, keyboard/mouse model, open questions. No code.
+Plan before building.
 
-## distill (remove what does not earn its rows)
+- Ask two or three questions: who uses the screen, what decision it supports, what must be visible at 80x24.
+- Output a design brief and no code.
 
-- One primary goal per panel; say each fact once per screen.
-- Flatten nesting; delete group titles that only restate the content.
-- Collapse finished or idle content to a summary row.
-- Keep the fixed rail; distill its contents, not its existence.
+## distill
 
-## layout (spacing and rhythm)
+Remove what does not earn its row.
 
-- Squint test first; fix order before decoration.
-- Group by proximity, then separators, boxes last.
-- Tight inside groups, one consistent gap between groups.
-- Align values in a column; use tabular alignment for numbers and durations.
-- Predictable structure is the affordance: same section shape everywhere.
+- Drop repeated facts, decorative borders and labels the data already implies.
+- Keep the fact where the reader looks first.
 
-## typeset (hierarchy without font sizes)
+## layout
 
-- Define 3-4 roles: title (bold or accent), value (normal), label (dim), meta (dim italic or muted).
-- Apply each role identically everywhere it repeats.
-- Prose wraps at 60-80 columns; chrome truncates.
+Fix structure and spacing.
 
-## quieter (tone down)
+- Align columns, set one rail width, and keep spacing on the scale in `DESIGN.md`.
+- Check the 140-column breakpoint and the 80x24 floor.
 
-- Fewer background tints, flatter surfaces, fewer accent uses, no decorative motion.
-- Keep a few anchors (the accent on the active item) so it still has a point of view.
+## typeset
 
-## bolder (amplify one thing)
+Assign type roles using four: title, value, label and meta.
 
-- Touch only the named target; amplify what the system already owns.
-- Commit to one move and quiet everything around it.
-- Skeleton test: the structure must read with placeholder text.
+- A role differs by weight or color, never by decoration.
+- Wrap prose at 60 to 80 columns.
 
-## colorize (roles, not swatches)
+## quieter
 
-- Map every color to a role from the theme; accents only for action, selection and state.
-- Add a second neutral for side panels and bars; check contrast on it.
-- Pair every state color with a glyph or word.
+Lower the volume of loud screens.
 
-## clarify (copy)
+- Demote color and bold that mark routine states.
+- Reserve the strongest color for the single thing that needs action.
 
-- Controls name their action; errors say what failed, why, and how to recover.
-- Empty states distinguish first use, nothing yet and failure.
-- Loading names the real operation; never fake progress.
-- One term per concept across the whole shell.
+## bolder
 
-## harden (edge cases)
+Raise the volume where the key signal is lost.
 
-- Long paths and branch names, emoji and CJK widths, 0/1/1000 items, very long tasks.
-- Missing data, failed commands, permission errors: one failing part never blanks the whole surface.
-- Resize during render; collapsed and expanded transitions.
+- Strengthen the focus row, the active item or the error, and nothing else.
 
-## adapt (other sizes)
+## colorize
 
-- Rethink per width, do not scale: wide (rail visible), breakpoint (exactly at and below it), narrow 80x24.
-- Decide what moves to the status bar or a key when the rail disappears.
+Assign color by role.
 
-## polish (final pass)
+- Map each color to a meaning in the palette and keep it consistent across screens.
+- Check contrast on dark and light backgrounds.
 
-- Classify each drift: missing token, one-off value, concept mismatch, local defect.
-- Triage: broken task, missing states, flow drift, visual, cleanup.
-- One glyph family; every control has all its states; no stray colors.
-- Re-capture and compare with the brief and the previous PNG.
+## clarify
 
-## document (context)
+Rewrite labels, empty states and error text.
 
-- Write or update `DESIGN.md` per `design-doc.md`; never overwrite an existing one silently.
+- Say what happened and what to do next in plain words.
+
+## harden
+
+Cover edge cases.
+
+- Long names, empty lists, missing data, unicode width, narrow terminals and slow loads.
+
+## adapt
+
+Make the layout hold across sizes.
+
+- Define what collapses or hides at each breakpoint; the primary fact stays visible at 80x24.
+
+## polish
+
+Final pass.
+
+- Classify each remaining difference as drift (departure from `DESIGN.md`), defect, or taste.
+- Fix drift and defects; list taste items as open.
+
+## document
+
+Write or update `DESIGN.md` from the shipped UI (see `design-doc.md`).

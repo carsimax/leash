@@ -1,6 +1,6 @@
 ---
 name: cognitive-doc-design
-description: "Design docs that reduce cognitive load. Trigger: writing guides, READMEs, RFCs, onboarding, architecture, or review-facing docs."
+description: "Trigger: write a guide, README, RFC, onboarding or architecture doc, PR description. Shape docs to cut reader load: answer first, then detail in layers."
 license: Apache-2.0
 metadata:
   author: gentleman-programming
@@ -9,73 +9,45 @@ metadata:
 
 ## When to Use
 
-Load this skill when creating or editing documentation that people need to understand quickly, retain, or use during review.
+Apply this skill when you write or review:
 
-Use it especially for:
+- a PR description or review note;
+- a contributor or maintainer guide;
+- an architecture, workflow or onboarding doc;
+- any doc dense enough that readers will skim it.
 
-- PR descriptions and review notes.
-- Contributor or maintainer guides.
-- Architecture, workflow, or onboarding docs.
-- Any doc that currently feels long, dense, or hard to scan.
+## Core Patterns
 
-## Critical Patterns
+Readers skim, so shape each doc around what they need first.
 
-| Pattern | Rule |
-|---------|------|
-| Lead with the answer | Put the decision, action, or outcome first. Context comes after. |
-| Progressive disclosure | Start with the happy path, then add details, edge cases, and references. |
-| Chunking | Group related information into small sections. Keep flat lists short. |
-| Signposting | Use headings, labels, callouts, and summaries so readers know where they are. |
-| Recognition over recall | Prefer tables, checklists, examples, and templates over prose that must be remembered. |
-| Review empathy | Design docs so reviewers can verify intent without reconstructing the whole story. |
+| Pattern | Apply it by |
+|---|---|
+| Lead with the answer | Opening paragraph states the outcome, the audience and the reason before any background |
+| Progressive disclosure | Put the common path on top and push edge cases and history into later sections |
+| Chunking | One idea per section; split a section that holds two decisions |
+| Signposting | Headings that name the content ("Rollback steps"), plus a pointer to what comes next |
+| Recognition over recall | Tables, checklists and templates, so readers pick instead of remember |
+| Empathy for the reviewer | Say what to look at first and what is out of scope |
 
 ## Documentation Shape
 
-Use this default structure unless the repo already provides a stronger template:
+Use this shape when the repository has no stronger template:
 
-```markdown
-# <Outcome-oriented title>
-
-<One paragraph: what changed, who it helps, and why it matters.>
-
-## Quick path
-
-1. <First action>
-2. <Second action>
-3. <Verification or expected result>
-
-## Details
-
-| Topic | Decision |
-|-------|----------|
-| <area> | <concise explanation> |
-
-## Checklist
-
-- [ ] <Reader can confirm this>
-- [ ] <Reader can confirm that>
-
-## Next step
-
-<Link or action that continues the workflow.>
-```
+1. An outcome-oriented title.
+2. One paragraph that covers what, for whom and why.
+3. `## Quick path`: three numbered steps, the last one a verification.
+4. `## Details`: a Topic / Decision table.
+5. `## Checklist`.
+6. `## Next step`.
 
 ## PR and Review Docs
 
-When documenting a PR, reduce reviewer burnout by making the review path explicit:
-
-- State what to review first.
-- State what is intentionally out of scope.
-- Link the previous and next PR when work is chained.
-- Keep each section focused on one decision or unit of work.
-- Use checklists for acceptance criteria and verification.
+- Open with what to review first and what is out of scope.
+- Link the previous and the next PR when the change is chained.
+- Give each decision its own section.
+- End with an acceptance checklist the reviewer can tick.
 
 ## Commands
 
-```bash
-# Check markdown files changed in the current branch
-git diff --name-only -- '*.md'
-
-# Inspect PR changed-line count for cognitive load
-gh pr view <PR_NUMBER> --json additions,deletions,changedFiles
-```
+- `git diff --name-only -- '*.md'` lists the docs a change touched.
+- `gh pr view <PR_NUMBER> --json additions,deletions,changedFiles` gives the size of a PR for the scope statement.

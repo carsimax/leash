@@ -1,6 +1,6 @@
 ---
 name: tui-design
-description: "Trigger: terminal UI design, TUI redesign, IDE in a terminal, sidebar/status bar polish, critique TUI. Refine terminal UIs with visual proof."
+description: "Trigger: terminal UI design, TUI redesign, IDE in a terminal, sidebar or status bar polish, critique TUI. Refine terminal UIs, proven by before/after PNGs."
 license: Apache-2.0
 metadata:
   author: gentleman-programming
@@ -9,48 +9,54 @@ metadata:
 
 ## Activation Contract
 
-Use for designing, reviewing or refining a terminal interface (panels, rails, status bars, cards, prompts) (for example the lsh TUI). The target feel is an IDE inside a terminal: dense, calm, developer-first, never a costume of retro TUI chrome. Not for web pages (use a web design skill).
+Use this skill when you design, critique or polish a terminal UI. The target feel is an IDE inside a terminal: dense, calm and developer-first, with no retro costume. Web UIs are out of scope.
 
 ## Hard Rules
 
-- Never judge a terminal UI from code or memory: capture it (`references/visual-loop.md`) and look at the PNG before and after every change.
-- Read `references/terminal-craft.md` before any UI edit; it is the floor, not a suggestion.
-- Operate mode: familiarity beats expression. Use IDE vocabulary (panes, tree, tabs, status bar, command palette); the brand lives in palette, density and one signature move.
-- Every row costs. Hierarchy comes from color role, weight and alignment, never from blank rows or nested boxes.
-- Say each fact once per screen. Data shown in the header never repeats in a panel.
-- One command, one target. Refinement preserves the system; redesign replaces it. Never polish a look being thrown away.
-- Rendering stays cheap: no I/O or recomputation in render paths, cache keyed on everything that changes output (style, width, theme).
-- Mockups must be terminal-expressible: monospace cell grid in `ch` units, only fg/bg colors, bold/dim/italic/underline/strikethrough, box-drawing and glyphs.
+- Judge from rendered output: capture a PNG before and after each change, because code alone hides alignment, density and color problems.
+- Read `references/terminal-craft.md` before any other reference; it holds the vocabulary the rest assumes.
+- Prefer familiar IDE vocabulary over invention. The brand lives in the palette, the density and one signature move.
+- Every row costs the reader attention: leave out blank rows and nested boxes used as hierarchy.
+- Show each fact once per screen.
+- Run one command on one target at a time, and skip polish on a look that is about to be replaced.
+- Render paths do no I/O; caches are keyed on style, width and theme.
+- Express mockups in what a terminal can draw: a character grid, foreground and background colors, attributes and box-drawing glyphs.
 
 ## Decision Gates
 
-| Ask | Command | Load |
-|-----|---------|------|
-| No product/design context yet | `document` | `references/design-doc.md` |
-| New surface or redesign | `shape`, then mockups, then implement | `references/commands.md` |
-| "How does it look / what is wrong" | `critique` | `references/critique.md` |
-| Too busy, wasted space, redundant | `distill` / `layout` / `quieter` | `references/commands.md` |
-| Flat, no hierarchy, unreadable | `typeset` / `colorize` / `bolder` | `references/commands.md` |
-| Edge cases, narrow terminals, long text | `harden` / `adapt` | `references/commands.md` |
-| Final pass before commit | `polish` | `references/commands.md` |
+| Need | Command (see `references/commands.md`) |
+|---|---|
+| Record design intent | `document` |
+| Plan a new screen or change | `shape` |
+| Score the current UI | `critique` |
+| Reduce noise or restructure | `distill`, `layout`, `quieter` |
+| Fix type roles or color | `typeset`, `colorize`, `bolder` |
+| Handle edge cases and sizes | `harden`, `adapt` |
+| Final pass | `polish` |
 
 ## Execution Steps
 
-1. Load `DESIGN.md` context if the project has one; otherwise propose `document` first.
-2. Capture the current state with the visual loop at the shipped sizes (wide 180x50, breakpoint 140, narrow 80x24).
-3. Run the chosen command against one named target; write findings before changing code.
-4. Change, re-capture, compare against the previous PNG and the brief; iterate at most 3 rounds, then report.
-5. End every refine command with `polish` checks and the repository's focused tests (render counts, overflow).
+1. Write or read `DESIGN.md` (`references/design-doc.md`).
+2. Capture the current screen at 180x50, at 140 columns (the layout breakpoint) and at 80x24, following `references/visual-loop.md`.
+3. Run the command the gate chose and apply its fixes.
+4. Capture again and compare. Repeat for at most three rounds.
+5. Finish with `polish` and the focused tests for the code you touched.
 
 ## Output Contract
 
-Return: target, command run, before/after PNG paths, findings fixed with P0-P3 tags, findings left open, and checks run.
+Report:
+
+- the target screen and the command run;
+- paths of the before and after PNGs;
+- fixes tagged P0 to P3;
+- open items;
+- checks run.
 
 ## References
 
-- `references/terminal-craft.md`: floor rules and terminal anti-patterns.
-- `references/commands.md`: command playbooks adapted to terminals.
-- `references/critique.md`: scored critique and severity rubric.
-- `references/design-doc.md`: DESIGN.md shape for a terminal product.
-- `references/visual-loop.md`: screenshot harness and comparison loop.
-- `NOTICE.md`: attribution.
+- `NOTICE.md`: attribution for the methodology this skill is inspired by.
+- `references/terminal-craft.md`
+- `references/commands.md`
+- `references/critique.md`
+- `references/design-doc.md`
+- `references/visual-loop.md`

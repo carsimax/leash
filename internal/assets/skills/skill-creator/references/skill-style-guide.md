@@ -1,79 +1,75 @@
-# LLM-first Skill Style Guide
+# LLM-first skill style guide
 
-Use this guide when creating or refactoring skills in this repo. A skill is a **runtime instruction contract for an LLM**, not human-facing documentation: it tells the model when to activate, what rules are non-negotiable, how to decide, what to do, and what to return.
+Read this when you create or audit a skill and the repo's `docs/skill-style-guide.md` is not available. It decides the structure, frontmatter, size and supporting files of a skill.
 
-## Required Structure
+## Structure
 
-Every `SKILL.md` MUST use this order unless a section is truly irrelevant:
+Every skill has seven parts, in this order:
 
-1. **Frontmatter** — complete metadata for skill discovery.
-2. **Activation Contract** — exact situations that load the skill.
-3. **Hard Rules** — constraints the LLM MUST NOT violate.
-4. **Decision Gates** — short tables or bullets for branching choices.
-5. **Execution Steps** — ordered operational workflow.
-6. **Output Contract** — required final format or artifacts.
-7. **References** — local files only; supporting detail lives outside the skill.
+1. Frontmatter.
+2. `## Activation Contract`: when the skill applies and when it does not.
+3. `## Hard Rules`: the few rules that matter most, each with its scope.
+4. `## Decision Gates`: a compact table or list that maps a situation to an action.
+5. `## Execution Steps`: the procedure, numbered where order matters.
+6. `## Output Contract`: what the skill returns.
+7. `## References`: local files only.
 
-`## Compact Rules` is not required. The skill registry indexes skill names, triggers, scopes, and paths; agents load the full `SKILL.md` as the source of truth.
+A `## Compact Rules` section is not required; the registry indexes triggers, and the skill body is read in full when the skill loads.
 
-## Frontmatter Rules
+## Frontmatter
 
-- `description` MUST be one physical line, YAML-safe, and quoted.
-- Put trigger words first: `"Trigger: ... . {What the skill does}."`
-- `description` SHOULD be <=160 chars and MUST be <=250 chars.
-- Include complete `name`, `description`, `license`, `metadata.author`, and `metadata.version`.
-- Do NOT add a `Keywords` section; discovery uses frontmatter.
+- `name` equals the directory name.
+- `description` is a single quoted line that begins with `Trigger:` followed by the words users or agents will say, then one sentence on what the skill does. Aim for 160 characters or fewer.
+- Include `license` and `metadata` with `author` and `version`.
+- Add no other keys beyond `user-invocable` and `disable-model-invocation`.
 
-## Body Budget
+## Body size
 
-- Target **180–450 tokens** for the skill body.
-- Recommended maximum: **700 tokens**.
-- Hard maximum: **1000 tokens**. Move examples, schemas, and background into `assets/` or `references/`.
+Target 180 to 450 tokens. Recommended maximum 700. Hard maximum 1000. A longer explanation moves to `references/`.
 
-## Writing Rules
+## Do
 
-### DO
+- Write imperative sentences a model can follow literally.
+- Give each absolute rule its scope and its reason.
+- Put the activation condition and the two or three rules that matter at the top, because compaction keeps the top of a skill.
+- Use tables for choices and checklists for multi-step flows.
+- Say whether a supporting script is run or only read.
+- Keep references one level deep from `SKILL.md`.
 
-- Write imperative runtime instructions: “Load X”, “Check Y”, “Return Z”.
-- Lead with the activation trigger and hard constraints.
-- Use compact tables for decision gates.
-- Keep examples minimal and executable.
-- Link to local supporting files for details.
+## Do not
 
-### DON'T
+- Add a `Keywords` section or repeat trigger words in the body.
+- Write tutorials, history or background prose.
+- Paste large templates into the body.
+- Link to files that do not exist locally.
+- Stack emphasis words to raise priority; state the rule once, plainly.
 
-- Explain history, motivation, or tutorial background.
-- Duplicate long docs inside the skill.
-- Add generic advice the LLM cannot execute.
-- Use external URLs as primary references.
-- Hide critical rules below examples.
+## Supporting files
 
-## Supporting Files
+| Content | Location |
+|---|---|
+| Templates, schemas, fixtures, generated examples | `assets/` |
+| Concepts, edge cases, pointers to repo docs | `references/` |
 
-- Use `assets/` for templates, schemas, fixtures, or generated examples.
-- Use `references/` for local docs that explain concepts or edge cases.
-- Keep references stable and relative to the skill directory when possible.
+A reference file longer than 100 lines opens with a contents list.
 
-## Registry Behavior
+## Registry behavior
 
-- `lsh skill-registry refresh` indexes skills; it does not summarize or rewrite them.
-- The registry records `name`, `description` trigger text, scope, and exact `SKILL.md` path.
-- Delegators pass matching paths to subagents, and subagents read the full skill before work.
-- Use `skill-improver` to audit and refactor existing skills against this guide.
+`lsh skill-registry refresh` indexes each skill's name, trigger text, scope and path. A delegating agent passes the exact skill paths to the child instead of pasting skill text. `skill-improver` audits skills against this guide.
 
-## Quality Gates
+## Quality gates
 
-- Frontmatter is complete, quoted, single-line, and trigger-preserving.
-- Required sections exist in the expected order.
-- Hard rules are testable or observable.
-- Decision gates cover meaningful forks only.
-- Output contract tells the LLM exactly what to return.
-- References point to local files.
+A skill passes when:
 
-## Refactor Checklist
+- the frontmatter lints (name, one-line quoted description with `Trigger:`, allowed keys);
+- the body is within budget and in the section order above;
+- every reference resolves to a local file;
+- its description is distinct from the descriptions of neighboring skills.
 
-- [ ] Move explanatory prose to local references.
-- [ ] Collapse repeated rules into one hard rule.
-- [ ] Replace prose branches with a decision table.
-- [ ] Trim examples to the smallest useful case.
-- [ ] Recheck description length and trigger words.
+## Refactor checklist
+
+1. Fix the frontmatter first.
+2. Convert tutorial prose into rules, tables or a reference file.
+3. Trim the body to budget by moving detail out, without deleting it.
+4. Expose branching that the prose hides as a decision table.
+5. Report conflicts between skills; leave them for a human to resolve.

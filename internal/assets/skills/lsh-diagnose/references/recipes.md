@@ -1,63 +1,85 @@
-# Recipes
+# Diagnosis recipes
 
-Set `T=<path to the .jsonl>`. Every recipe is bounded; keep the `head`. `input_line_number` is the transcript line, the evidence to cite.
+Read this when `lsh-diagnose` picks a recipe. These are run as shell commands, and the jq field paths are exact. Every command is bounded.
 
-Resolve the file:
-
-```sh
-S=$(pwd | sed 's|[^A-Za-z0-9]|-|g'); D=~/.claude/projects/$S
-T=$D/$(command ls -t "$D" | grep '\.jsonl$' | head -1); wc -l "$T"
-```
-
-## 1. Context per turn, biggest jumps
-
-One assistant message can span several lines; count each `message.id` once.
+Set the transcript first:
 
 ```sh
-jq -r 'select(.type=="assistant" and .message.usage!=null)|[input_line_number,.message.id,(.message.usage|.input_tokens+.cache_creation_input_tokens+.cache_read_input_tokens)]|@tsv' "$T" \
-| awk -F'\t' '!s[$2]++{n++; printf "turn=%d line=%d ctx=%d delta=%d\n",n,$1,$3,$3-p; p=$3}' \
-| sort -t= -k5 -n -r | head -5
+S=$(pwd | sed 's|[^A-Za-z0-9]|-|g')
+F=$(command ls -t ~/.claude/projects/$S/*.jsonl | head -1)
+wc -l "$F"
 ```
 
-Turn 1 is the baseline. For a jump, read what the turn before it returned: `sed -n '<line>p' "$T" | cut -c1-400`.
+## 1. Context growth
 
-## 2. Failed results and hook blocks
+Context per turn is `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`, counted once per `message.id`. This prints turn, line, context and the change since the previous turn, and shows the five largest jumps.
 
 ```sh
-jq -c 'select(.type=="user")|.message.content|arrays|.[]|select(.type=="tool_result" and .is_error==true)|{line:input_line_number,id:.tool_use_id,err:(.content|tostring|.[0:100])}' "$T" | head
-jq -c 'select(.type=="attachment" and .attachment.type=="hook_blocking_error")|{line:input_line_number,ev:.attachment.hookEvent,err:(.attachment.blockingError|tostring|.[0:120])}' "$T" | head
+jq -r 'select(.message.usage != null) | [input_line_number, .message.id, ((.message.usage.input_tokens // 0) + (.message.usage.cache_creation_input_tokens // 0) + (.message.usage.cache_read_input_tokens // 0))] | @tsv' "$F" \
+| awk -F'\t' '!seen[$2]++ { turn++; print turn "\t" $1 "\t" $3 "\t" ($3 - prev); prev = $3 }' \
+| sort -t"$(printf '\t')" -k4,4nr | head -5
 ```
 
-A `PreToolUse:<tool> hook error` in the first query is a hook deny. Ask decisions appear as `permissionDecision "ask"` in hook output: `grep -n 'permissionDecision' "$T" | cut -c1-120 | head`.
+## 2. Failures
 
-## 3. Same tool call repeated
+Tool results that report an error:
 
 ```sh
-jq -r 'select(.type=="assistant")|.message.content[]?|select(.type=="tool_use")|[.name,(.input|tojson|.[0:80])]|@tsv' "$T" | sort | uniq -c | sort -rn | head -5
+jq -r 'select(.type=="user") | (.message.content? // empty) | arrays | .[] | select(.type=="tool_result" and .is_error==true) | (.content|tostring)[0:200]' "$F" | head -20
 ```
 
-A count of 3 or more on `Read`, `Grep` or `Bash` is a loop; an `Edit` on one file is usually legitimate.
-
-## 4. Same error repeated
+Hook denials, with `hookEvent` and `blockingError`:
 
 ```sh
-jq -r 'select(.type=="user")|.message.content|arrays|.[]|select(.type=="tool_result" and .is_error==true)|.content|tostring|.[0:80]' "$T" | sort | uniq -c | sort -rn | head -5
+jq -r 'select((.attachment.type? // "")=="hook_blocking_error") | [.attachment.hookEvent, ((.attachment.blockingError // "")|tostring)[0:200]] | @tsv' "$F" | head -20
 ```
 
-## 5. Writer relaunched with the same prompt
+- `PreToolUse:<tool> hook error` means a hook denied the call.
+- A `permissionDecision` of `"ask"` shows up with: `grep -n '"permissionDecision":"ask"' "$F" | cut -c1-200 | head`
+
+## 3. Repeated calls
+
+Tool name plus the first 80 characters of the input, counted:
 
 ```sh
-jq -c 'select(.type=="assistant")|.message.content[]?|select(.type=="tool_use" and .name=="Agent")|[(.input.subagent_type//"-"),.input.prompt]' "$T" \
-| while IFS= read -r l; do printf '%s' "$l" | shasum | cut -c1-12; done | sort | uniq -c | sort -rn | head -3
+jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use") | [.name, (.input|tostring|.[0:80])] | @tsv' "$F" | sort | uniq -c | sort -rn | head -10
 ```
 
-A count above 1 is a relaunch with an identical prompt. Near-identical prompts hash differently: compare the lengths with `.input.prompt|length`.
+Three or more identical calls to Read, Grep or Bash is a loop. Repeated Edit calls are usually legitimate.
 
-## 6. Compactions and leash notices
+## 4. Repeated errors
+
+The same error text, counted:
 
 ```sh
-jq -c 'select(.subtype=="compact_boundary")|{line:input_line_number,pre:.compactMetadata.preTokens,trigger:.compactMetadata.trigger}' "$T" | head
-jq -c 'select(.type=="attachment")|.attachment|select((.stdout//""|tostring)|test("Context (backstop|WARNING|CRITICAL)"))|{ev:.hookEvent,m:(.stdout|capture("(?<k>Context (backstop|WARNING|CRITICAL))").k)}' "$T" | sort | uniq -c
+jq -r 'select(.type=="user") | (.message.content? // empty) | arrays | .[] | select(.type=="tool_result" and .is_error==true) | (.content|tostring)[0:120]' "$F" | sort | uniq -c | sort -rn | head -5
 ```
 
-Add `input_line_number` to the second query's object to locate each notice. `~/.lsh/context/<session-id>.json` holds the latest `used_percentage`.
+## 5. Writer relaunches
+
+Hash each Agent call's `[subagent_type, prompt]`; a count above 1 is a relaunch.
+
+```sh
+jq -c 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="Agent") | [.input.subagent_type, .input.prompt]' "$F" \
+| while IFS= read -r line; do printf '%s' "$line" | shasum | cut -c1-12; done | sort | uniq -c | sort -rn | head -5
+```
+
+Compare prompt sizes of the relaunches:
+
+```sh
+jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="Agent") | [.input.subagent_type, (.input.prompt|length)] | @tsv' "$F" | head -20
+```
+
+## 6. Compaction and notices
+
+Compaction events, with `compactMetadata.preTokens` and `compactMetadata.trigger`:
+
+```sh
+jq -r 'select(.subtype=="compact_boundary") | [.compactMetadata.preTokens, .compactMetadata.trigger] | @tsv' "$F" | head -20
+```
+
+Context notices in attachment output:
+
+```sh
+jq -r 'select(((.attachment.stdout? // "") | tostring) | test("Context (backstop|WARNING|CRITICAL)")) | [input_line_number, ((.attachment.stdout|tostring)[0:200])] | @tsv' "$F" | head -20
+```

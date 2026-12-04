@@ -1,6 +1,6 @@
 ---
 name: skill-improver
-description: "Trigger: improve skills, audit skills, refactor skills, skill quality. Audit and upgrade existing LLM-first skills."
+description: "Trigger: improve skills, audit skills, refactor skills, skill quality. Audit existing skills against the style guide and propose fixes without losing intent."
 license: Apache-2.0
 metadata:
   author: gentleman-programming
@@ -9,61 +9,61 @@ metadata:
 
 ## Activation Contract
 
-Use this skill when asked to audit, refactor, normalize, or improve existing `SKILL.md` files. Use `skill-creator` instead when creating a brand-new skill from a reusable pattern.
+Use this skill to audit or upgrade skills that already exist: weak frontmatter, tutorial prose, bodies over budget, hidden branching. For a brand-new skill use `skill-creator`.
 
 ## Hard Rules
 
-- Treat `docs/skill-style-guide.md` as the normative style contract when it exists.
-- For installed global skills, use `references/skill-style-guide.md` as the bundled local copy when `docs/skill-style-guide.md` is unavailable.
-- Treat `SKILL.md` as the source of truth; preserve author intent, critical rules, activation semantics, and output requirements.
-- Use the session-start skill registry table (or `lsh skill-registry list`) as an index of skill names, triggers, scopes, and exact paths; do not expect generated summaries.
-- Default to audit-only. Modify files only when the user explicitly asks to apply improvements.
-- Never delete meaningful content silently; move long explanation, examples, templates, or schemas into local `references/` or `assets/`.
-- Do not invent triggers, policies, or domain rules. Mark ambiguous cases for human review.
+- Audit only, unless the user explicitly asks you to edit; an audit report is the default deliverable because rewrites change what agents do.
+- Pick the guide in this order: `docs/skill-style-guide.md` in the repo, then `references/skill-style-guide.md` bundled here, then the inline rules of `skill-creator`.
+- Treat each `SKILL.md` as the source of truth and keep its intent.
+- Locate skills through the registry table or `lsh skill-registry list`.
+- Move content into `references/` or `assets/` instead of deleting it, so nothing is lost silently.
+- Leave a trigger you cannot justify unchanged and flag the ambiguity for a human; invented triggers misroute agents.
 
 ## Decision Gates
 
-| Situation | Action |
-| --- | --- |
-| Missing or invalid frontmatter | Fix `name`, quoted one-line `description`, `license`, and `metadata` |
-| Skill reads like tutorial docs | Convert to runtime instructions and move background to `references/` |
-| Body exceeds budget | Preserve rules, move examples/background to supporting files |
-| Branching logic hidden in prose | Convert to a compact decision table |
-| Rules conflict or intent is unclear | Report the issue; do not rewrite that rule automatically |
+| Finding | Action |
+|---|---|
+| Frontmatter fails lint | Fix it first |
+| Tutorial or background prose | Convert to rules, tables or a reference file |
+| Body over budget | Trim by moving detail out |
+| Branching hidden in prose | Surface it as a decision table |
+| Two skills conflict | Report the conflict; do not rewrite either to resolve it |
 
 ## Execution Steps
 
-1. Read `docs/skill-style-guide.md`; if unavailable, read `references/skill-style-guide.md`; if neither exists, enforce the core LLM-first structure: frontmatter, Activation Contract, Hard Rules, Decision Gates, Execution Steps, Output Contract, References.
-2. Use the session-start registry table or `lsh skill-registry list`; use listed paths to select skills. If missing, scan known skill directories for `*/SKILL.md`.
-3. For each selected skill, audit metadata, trigger clarity, section order, body budget, actionability, decision gates, output contract, and local references.
-4. Return an audit report grouped by skill with severity and exact proposed changes.
-5. In apply mode, edit only safe issues, preserve content, create supporting files when needed, then rerun `lsh skill-registry list`.
+1. Choose the guide as set under Hard Rules.
+2. Locate the skills in scope.
+3. Audit each skill against the gates above.
+4. Write the report grouped by skill: each issue with its severity and the exact change you propose.
+5. In apply mode only, make the approved edits and run `lsh skill-registry list` again to confirm the index.
 
 ## Form and Wording Test
 
-Match the form to the failure before writing rule text:
+Choose the form that matches the failure you are fixing.
 
 | Failure | Form |
-| --- | --- |
-| Output has the wrong shape, and the model has its own reason to produce the unwanted part | Positive recipe: list what the output contains, in order |
-| Rare mistake with no competing incentive | Short prohibition |
-| Required element is omitted | Required slot in the template the model fills |
+|---|---|
+| Output has the wrong shape and the model has its own reason to add the unwanted part | Positive recipe listing what the output contains, in order |
+| A rare mistake with no competing incentive | Short prohibition |
+| A required element keeps being omitted | Required slot in the template the model fills |
 | Behavior depends on a condition | Conditional on an observable predicate |
 
-- Do not add "unless…" exception clauses to a recipe; they reintroduce variance.
-- Test the wording: reproduce the failure with no guidance (control) first, then run each candidate wording 5+ times with fresh subagents, and compare outcomes and variance. Keep the wording that binds; on a tie keep the shorter one.
+- Keep recipes free of "unless" clauses; each one adds variance.
+- Test wording by running the failing case with no guidance first (the control), then each candidate wording five or more times with fresh subagents. Keep the wording that binds the behavior; on a tie keep the shorter one.
 - A new or renamed installed skill adds its cases to the skill routing test cases.
 
 ## Output Contract
 
-Return:
-- Skills audited and paths used.
-- Issues found, grouped by severity.
-- Files changed, if apply mode was requested.
-- Registry refresh recommendation when skill metadata or paths changed.
-- Ambiguities that need human review.
+Report:
+
+- the skills audited and their paths;
+- issues by severity;
+- files changed (none in audit mode);
+- whether to refresh the registry;
+- ambiguities left for a human.
 
 ## References
 
-- `docs/skill-style-guide.md` — normative LLM-first skill style guide for this repo.
-- `references/skill-style-guide.md` — bundled local copy for installed global skills when the repo doc is unavailable.
+- `docs/skill-style-guide.md`: the repo's normative style guide.
+- `references/skill-style-guide.md`: bundled copy for installs where the repo guide is absent.

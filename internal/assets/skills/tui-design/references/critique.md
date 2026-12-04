@@ -1,48 +1,64 @@
-# Critique (scored)
+# Critique
 
-Judge from a screenshot, not from code. Write the design assessment first, then check measurable evidence (overflow, contrast, render counts) so the evidence does not anchor the judgment.
+Read this when the `critique` command runs. Score from the captured PNGs, not from the code.
 
-## Health score
+## Score
 
-Score each heuristic 0-4 (0 broken, 2 workable, 4 excellent); mark `n/a` and renormalize to /40 when one does not apply.
+Rate ten heuristics from 0 (absent) to 4 (excellent), for a total out of 40:
 
-1. Visibility of system status (live work, progress, mode, permissions).
-2. Match with developer expectations (IDE and terminal conventions).
-3. User control (collapse, scroll, escape, undo of view changes).
-4. Consistency (glyphs, roles, section shapes, terms).
-5. Error prevention (dangerous modes visible, confirmations where needed).
-6. Recognition over recall (hints where the action is, palette discoverability).
-7. Efficiency for experts (keyboard paths, density, no wasted rows).
-8. Minimalist design (each fact once, no decoration).
-9. Error recovery (messages with cause and next step).
-10. Help and documentation (discoverable keys and commands).
+1. Clear hierarchy
+2. Each fact shown once
+3. Density suited to the task
+4. Consistent color roles
+5. Familiar IDE vocabulary
+6. State visibility (focus, selection, loading, error)
+7. Keyboard path discoverable
+8. Behavior at 80x24 and at the 140 breakpoint
+9. Readable text (contrast, wrapping, alignment)
+10. Calm at rest (no noise when nothing needs attention)
 
-Bands: 36-40 excellent, 28-35 good, 20-27 acceptable, 12-19 poor, under 12 critical.
+| Total | Band |
+|---|---|
+| 36-40 | Ship |
+| 28-35 | Good, minor fixes |
+| 20-27 | Needs a focused round |
+| 12-19 | Needs rework |
+| below 12 | Redesign |
 
-## Cognitive load check
+## Cognitive-load check
 
-Single focus, chunks of 4 or fewer, clear grouping, visible hierarchy, one decision at a time, 4 or fewer options per decision, no need to remember across screens, progressive disclosure. 0-1 failures is low load; 4 or more is critical.
+Count the distinct things a reader must track on the screen and what they must remember between screens. More than a handful without grouping is a finding.
 
 ## Personas
 
-- Power user: lives on the keyboard, wants density and zero repetition.
-- Keyboard/accessibility: contrast, focus visibility, no color-only state.
-- Stress tester: long sessions, 50 agents, 200 todos, narrow terminal.
+Review as three people:
+
+- a developer glancing at the screen mid-task;
+- a first-time user who has never seen it;
+- a keyboard-only power user.
 
 ## Severity
 
-- P0 blocking: the task cannot be done or the UI breaks (rail disappears, content unreadable).
-- P1 major: significant difficulty or contrast failure. Tie-breaker: would a user report it? Then at least P1.
-- P2 minor: a workaround exists.
-- P3 polish.
+| Level | Meaning |
+|---|---|
+| P0 | Blocks use or hides data |
+| P1 | Causes wrong decisions or confusion; use the tie-breaker below |
+| P2 | Hurts clarity or consistency |
+| P3 | Taste or polish |
 
-## Report shape
+Tie-breaker between P1 and P2: would a user report it? If yes, P1.
 
-1. Target, sizes captured, PNG paths.
-2. Health score table and total.
-3. Specificity verdict: could any other TUI ship this unchanged?
-4. What works (2-3).
-5. Priority issues (3-5): `[P?] what / why it matters / fix / command`.
-6. Persona red flags.
-7. Minor observations.
-8. 2-4 questions with concrete options, last.
+## Report
+
+Write eight parts, in order:
+
+1. Target and captures
+2. Total score and band
+3. Heuristic table
+4. Cognitive-load findings
+5. Persona notes
+6. Issues
+7. What works, to keep
+8. Next command
+
+Write each issue as `[P?] what / why it matters / fix / command`, for example `[P1] status bar repeats the branch name / the reader scans the same fact twice / drop it from the right segment / distill`.

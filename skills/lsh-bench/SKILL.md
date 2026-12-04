@@ -1,6 +1,6 @@
 ---
 name: lsh-bench
-description: "Trigger: bench, journey, journeys, driven mode, lsh-bench, journey corpus, j-numbers, bench axis. Author and verify lsh bench journeys; go test ./bench never proves driven execution."
+description: "Trigger: bench, journey, journeys, driven mode, lsh-bench, journey corpus, j-numbers, bench axis. Author and verify lsh bench journeys; go test ./bench never proves driven mode."
 license: Apache-2.0
 metadata:
   author: "Gentleman-Programming"
@@ -9,27 +9,32 @@ metadata:
 
 ## Activation Contract
 
-Load when touching `bench/` in lsh, adding or changing a journey, changing a product semantic a journey might pin, or diagnosing a bench failure in the local test run.
+Use this skill when you touch `bench/` or a journey, when a product meaning that a journey might pin changes, or when a bench run fails.
 
 ## Hard Rules
 
-- `go test ./bench` validates corpus declarations only. It does NOT execute journeys. The only driven proof is building the harness and the product binary and running the harness against it; a green `go test ./bench` claims nothing about execution.
-- Reproduce CI, do not guess invocations: build the harness (`cd bench && go build -o "$TMPDIR/lsh-bench" .`) and the product binary (`go build -trimpath -o "$TMPDIR/lsh" ./cmd/lsh`), then run `"$TMPDIR/lsh-bench" run --binary "$TMPDIR/lsh" --out "$TMPDIR/bench.json"`. Use `--only <journey-id>` to drive one journey.
-- Journey IDs are unique across every `journeys_*.go` file. The collision guard fails loudly naming both files; pick an unused ID by reading the corpus, never reuse a retired one.
-- Every journey declares `Review:` — `reviewOptedIn` (the runner enables receipt-driven development globally before the first step, uncounted, and fails the journey if the switch does not come on) or `reviewUntouched` (its subject IS the switch, or it has nothing to do with reviews). The declaration is mandatory; `validateCorpus` fails the run without it. Lifecycle journeys must not depend on the product default. Reviews default to ON; `reviewUntouched` does not imply OFF. Journeys requiring OFF must explicitly disable it, while default-mode journeys must assert ON/default with unset sources.
-- Every `execute` transition must carry a runnable command; the dead-execute guard fails the run otherwise.
-- When a ratified product semantic changes, grep the corpus for journeys pinning the OLD behavior before shipping. The corpus is a second test surface beyond unit tests; a journey asserting the defect keeps the defect green.
-- `dead_end` prints `n/a` unless the run actually measured one. Never fabricate a value to move the column.
-- A `by_design` exemption costs a shape from the closed vocabulary plus a verified quote of the product's own next-action text. If the quote no longer tells the operator what to do, it is a defect wearing an exemption.
-- Prefer a NEW `journeys_*.go` file when the shared ones are owned by open PRs; bump the core journey-count pin in the same change.
+- `go test ./bench` validates declarations only. Driven proof needs both binaries built and the harness run:
+  - `cd bench && go build -o "$TMPDIR/lsh-bench" .`
+  - `go build -trimpath -o "$TMPDIR/lsh" ./cmd/lsh`
+  - `"$TMPDIR/lsh-bench" run --binary "$TMPDIR/lsh" --out "$TMPDIR/bench.json"`
+  - add `--only <journey-id>` to run a single journey.
+- Journey IDs are unique across `journeys_*.go`; the collision guard names both files. Pick a fresh ID, because a retired ID may still appear in history and reports.
+- Every journey declares `Review:` as `reviewOptedIn` or `reviewUntouched`; `validateCorpus` fails otherwise.
+  - With `reviewOptedIn`, the runner first enables review globally (not counted) and fails when the switch does not turn on.
+  - Review defaults to ON, so `reviewUntouched` does not mean OFF. A journey that needs OFF disables review explicitly; a journey in default mode asserts ON/default with unset sources.
+- Every `execute` transition has a runnable command; the dead-execute guard fails otherwise.
+- `dead_end` prints `n/a` unless it was measured; report a measured value only.
+- A `by_design` exemption needs a shape from the closed vocabulary and a verified quote of the product's own next-action text.
+- When a ratified product meaning changes, grep the corpus for journeys that pin the old behavior.
+- Prefer a new `journeys_*.go` when the shared files belong to open PRs, and bump the core journey-count pin in the same change.
 
 ## Execution Steps
 
-1. Read the corpus area you touch and the CI invocation before writing.
-2. Author or adapt the journey; update its title, step names, and comment to say WHY the expectation holds (cite the issue or ratified decision).
-3. Run `go test ./...` in `bench/` for declarations, THEN the driven harness for execution; both results go in the PR body.
-4. On semantic changes, list the journeys you checked for stale pins.
+1. Read the corpus and the CI invocation.
+2. Write the journey with a comment that explains why the expectation holds.
+3. Run `go test ./...` in `bench/`, then the driven harness, and put both results in the PR body.
+4. List the journeys you checked for stale pins.
 
 ## Output Contract
 
-PR evidence includes the driven-mode summary line (completed / unsupported / failed counts) from a locally built binary, not only `go test` output.
+Return the driven-mode summary line (completed / unsupported / failed) from a locally built binary.

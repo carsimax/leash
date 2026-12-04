@@ -1,44 +1,33 @@
-# DESIGN.md for a terminal product
+# DESIGN.md
 
-Keep it at the project root or `design/DESIGN.md`. Describe first, then give the exact value in parentheses, and say where and why each token is used. Add 1-3 named rules per section (`**The One Fact Rule.** ...`). Never overwrite an existing file silently; propose a diff.
+Read this when you run `document` or need the design tokens of a project. `DESIGN.md` records intent so later rounds measure drift against it.
 
 ## Frontmatter tokens
 
-```yaml
-colors:      # roles mapped to theme color keys, not hex literals
-  canvas: ...
-  rail: ...
-  text: { primary: ..., secondary: ..., muted: ... }
-  accent: ...
-  state: { success: ..., warning: ..., error: ..., info: ... }
-  border: ...
-roles:       # type roles as attribute combinations
-  title: bold + accent
-  value: normal
-  label: dim
-  meta: dim italic
-glyphs:      # one family, by meaning
-  done: ✓
-  running: ●
-  pending: ○
-  expanded: ▾
-  collapsed: ▸
-spacing:     # in cells and rows
-  inset: 1 col
-  group-gap: 1 row
-  section-gap: 1 row
-widths:
-  rail: 50
-  breakpoint: 140
-```
+Open the file with YAML that holds:
 
-## Sections (fixed order)
+- `colors`: named palette entries;
+- `roles`: which color serves which meaning (text, muted, accent, success, warning, error, focus);
+- `glyphs`: `✓ ● ○ ▾ ▸`;
+- `spacing`: the allowed gaps;
+- `widths`: rail 50 columns, breakpoint 140 columns.
 
-1. Overview: product, users, and a one-line north star metaphor (for example "an IDE inside a terminal").
-2. Colors: roles and where each appears.
-3. Type roles: hierarchy and where each role applies.
-4. Layout: panes, rail, status bar, widths and breakpoints.
-5. Surfaces: canvas vs rail vs elevated; how regions separate.
-6. Glyphs: the family and meaning table.
-7. Components: each panel/bar/card with its states.
-8. Do's and Don'ts: named rules and refusals specific to this product.
+## Sections
+
+Write eight sections in fixed order, each with its rule named in bold:
+
+1. Overview and feel
+2. Colors and roles
+3. Type roles (title, value, label, meta)
+4. Layout and widths
+5. Components (rows, rails, status bar, panels)
+6. States (focus, selection, loading, error, empty)
+7. Motion and refresh
+8. Do and do not
+
+Name rules so they can be cited in reviews, for example **The One Fact Rule.** A fact appears once per screen.
+
+## Writing it
+
+- When `DESIGN.md` exists, propose a diff and leave the file as it is until the user accepts; overwriting loses decisions made by others.
+- When it does not exist, derive it from the current UI and the captures.

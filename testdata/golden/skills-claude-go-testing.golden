@@ -1,6 +1,6 @@
 ---
 name: go-testing
-description: "Trigger: Go tests, go test coverage, Bubbletea teatest, golden files. Apply focused Go testing patterns."
+description: "Trigger: write Go tests, go test coverage, Bubbletea teatest, golden files. Behavior-level Go tests: table-driven, temp dirs, deterministic goldens."
 license: Apache-2.0
 metadata:
   author: gentleman-programming
@@ -9,47 +9,51 @@ metadata:
 
 ## Activation Contract
 
-Load this skill when writing or reviewing Go tests, adding coverage, testing Bubbletea/TUI flows, using `teatest`, or updating golden files.
+Use this skill when you add or change Go tests: table-driven cases, Bubbletea models, golden files, integration tests or coverage. It does not cover finding why a test fails; use `lsh-debugging` for that.
 
 ## Hard Rules
 
-- Prefer table-driven tests for multiple cases; use `t.Run(tt.name, ...)`.
-- Test behavior and state transitions, not implementation trivia.
-- Use `t.TempDir()` for filesystem tests; never rely on a real home directory.
-- Keep integration tests skippable with `testing.Short()` when they run external commands or slow flows.
-- For Bubbletea, test `Model.Update()` directly for state changes; use `teatest` only for interactive flows.
-- Golden files must be deterministic; update only through the repo's `-update` path and rerun tests without `-update`.
-- Use small mocks/interfaces around system or command execution boundaries.
-- Before writing each test, name the break (the production change that would make it fail) in a short comment or the report.
-- No assertion whose expected value is computed by the code under test; use a literal or an independently derived value. Do not test the standard library or the language itself. Text and golden assertions stay allowed when the text is the contract.
-- Never wait with a fixed `time.Sleep`; poll for the actual condition with a deadline (a small loop with a ticker and `time.After`, failing with `t.Fatal` on timeout). Use `require.Eventually`/`assert.Eventually` only when the project already depends on testify; never add the dependency just for this. For Bubbletea use `teatest.WaitFor` when applicable.
+- Write table-driven tests with `t.Run(tt.name, ...)` and assert behavior and resulting state, not internals.
+- Use `t.TempDir()` for files; tests that touch the real home directory leak state between runs. Integration tests skip under `testing.Short()`.
+- Test a Bubbletea model by calling `Model.Update()` with a `tea.Msg`; reach for `teatest` only for flows that need a running program.
+- Keep goldens deterministic. Update them only through the repository's `-update` path, review the diff, then run again without the flag.
+- Keep mocks small and at system or command boundaries, so tests still exercise real logic.
+- Before each test, name the production change that would make it fail; a test with no such change proves nothing.
+- Compute expected values independently of the code under test, and leave the standard library untested. Text and golden assertions are fine when the text is the contract.
+- Wait with a deadline instead of a fixed `time.Sleep`: poll with a ticker and `time.After`, then call `t.Fatal`. Use `require.Eventually` or `assert.Eventually` only when testify is already a dependency, and `teatest.WaitFor` for Bubbletea.
 
 ## Decision Gates
 
-| Target | Test pattern |
+| Situation | Test shape |
 |---|---|
-| Pure function or parser | Table-driven unit test. |
-| Error behavior | Explicit success and failure cases. |
-| File operations | `t.TempDir()` plus focused assertions. |
-| TUI state transition | Direct `Model.Update()` call with `tea.Msg`. |
-| Full TUI interaction | `teatest.NewTestModel()`. |
-| Rendered output | Golden file test. |
-| Real external command | Integration test; skip in `-short`. |
+| Pure function | Table-driven |
+| Function that can fail | One success case and one failure case per error path |
+| Code that writes files | `t.TempDir()` |
+| TUI state transition | `Model.Update()` with a `tea.Msg` |
+| Full TUI flow | `teatest.NewTestModel()` |
+| Rendered output | Golden file |
+| Real external command | Integration test skipped under `-short` |
 
 ## Execution Steps
 
-1. Identify behavior under test and the smallest public boundary that proves it.
-2. Choose the test pattern from the decision gate.
-3. Name cases by scenario, not input mechanics.
-4. Assert outputs, errors, state, and side effects explicitly.
-5. Run the narrow package test first, then the relevant broader suite.
-6. For golden updates: run with `-update`, inspect diff, then rerun without `-update`.
-7. Closing mutation check: for each realistic mutation of the changed code (flipped condition, dropped branch, off-by-one, removed call), at least one test should fail.
+1. Read the code under test and the neighboring tests; follow their helpers and naming.
+2. List the behaviors and error paths to cover.
+3. Write each test and note the production change that would break it.
+4. Run the focused test and confirm it fails for the intended reason where the behavior is new.
+5. Implement or adjust until it passes.
+6. Run the package tests.
+7. Mutation check: for each realistic mutation of the changed code (flipped condition, dropped branch, off-by-one, removed call), confirm at least one test fails; sharpen the tests where none does.
 
 ## Output Contract
 
-Report test files changed, scenarios covered, commands executed, golden files updated, and any skipped integration scope.
+Report:
+
+- test files changed;
+- scenarios covered;
+- commands run with their results;
+- goldens updated;
+- integration scope skipped.
 
 ## References
 
-- [references/examples.md](references/examples.md) — compact table-driven, Bubbletea, teatest, golden, and command examples.
+- `references/examples.md`: table-driven, Bubbletea `Update`, teatest and golden examples, plus the common commands.

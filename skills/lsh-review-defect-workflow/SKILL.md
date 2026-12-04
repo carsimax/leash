@@ -9,46 +9,54 @@ metadata:
 
 ## Activation Contract
 
-Load when the frontmatter trigger terms apply to a defect workflow.
-
-This skill guides public collaboration. It does not grant issue approval, label, review, exception, or merge authority.
+Use this skill when you fix a defect in review authority, receipts and lineage, correction and recovery, or the delivery gate. The skill does not grant issue approval, label, review, exception, or merge authority; those stay with the maintainers. To use or toggle review itself, follow the review skills instead.
 
 ## Hard Rules
 
-- Check the user-owned review kill switch first. When disabled, do not start receipt reviews or fabricate approval; follow ordinary policy and report `disabled/unmanaged`.
-- Require an approved issue (`status:approved`) and clean current `main` reproduction before implementation. Audit existing PRs for supersession or conflict; stop or narrow stale claims.
-- Group by causal authority invariant. Use one issue and one PR or explicit chain per independent invariant and rollback boundary. Split independent causes; never merge a superseded or conflicting authority line.
-- Inventory every operator flow claimed by the issue or PR, including entry, mode, environment, expectation, and negative controls. Require one truthful black-box bench journey per CLI or lifecycle flow, or actual runtime E2E proof when the core bench cannot represent it. Synthetic proxy coverage never proves another runtime.
-- Use CodeGraph-first impact mapping, a dedicated worktree, and behavior-first tests. Run source-mutating normalization before candidate freeze.
-- Forecast authored changes before edits. The hard limit is 400 additions plus deletions; above it, STOP for a chain or explicit maintainer-approved exception.
-- Only when review is enabled, bind the review candidate identity, lineage, correction, and recovery records exactly. Keep bounded review defects in one correction transaction; ordinary repository policy decides delivery.
-- Require independent read-only candidate validation before publication. Validation cannot edit source or authority; findings require a new candidate.
-- Keep communication humane and evidence-based. Repository labels and workflow metadata are maintainer-owned, never evidence of contributor blame.
+- Check the kill switch first. When review is off, report `disabled/unmanaged`; do not start receipt reviews or fabricate approval, because there is nothing to bind a receipt to.
+- Start from an approved issue (`status:approved`) and a reproduction on current `main`.
+- Audit open PRs for work that is superseded or conflicting before you begin.
+- Scope one issue and one PR to one causal authority invariant and one rollback boundary.
+- Inventory every operator flow: entry point, mode, environment, expectation and negative controls. Prove each flow with one truthful black-box bench journey or with actual runtime E2E proof. Synthetic proxy coverage does not count, because it can pass while the real flow fails.
+- Do not use source-mutating normalization to make identity or lineage match; it rewrites the evidence that a receipt binds.
+- Work CodeGraph-first in a dedicated worktree, and write behavior-first tests.
+- Bind candidate identity, lineage, correction and recovery only when review is enabled.
 
 ## Decision Gates
 
-| Condition | Action |
-| --- | --- |
-| Review disabled | Ordinary policy; `disabled/unmanaged`; no receipt or approval claim. |
-| Issue gate or reproduction fails | Wait, stop, or narrow with evidence. |
-| Invariant or rollback is independent | Separate issue and authoritative PR line. |
-| Core bench fits / does not fit | Bench journey / actual runtime E2E; never proxy. |
-| Forecast exceeds 400 lines | Chain or approved exception before edits. |
+| Situation | Action |
+|---|---|
+| Review is disabled or unmanaged | Report `disabled/unmanaged` and stop receipt work |
+| No approved issue, or no reproduction on current `main` | Ask the maintainer; leave the code untouched |
+| An open PR supersedes or conflicts with the fix | Link it and ask which one continues |
+| Forecast exceeds 400 additions plus deletions | Stop for a chain or an approved exception |
+| An operator flow lacks journey or E2E proof | Add the proof before publishing |
 
 ## Execution Steps
 
-1. Check mode, approval, PR conflicts, and current-main reproduction.
-2. Name invariant and rollback; isolate the worktree; CodeGraph-map code, tests, evidence, docs, distribution, and registration.
-3. Inventory flows and controls; add failing tests and the smallest correction.
-4. Normalize, enforce budget, run tests, and record each flow's exact candidate, command, scenario, and result.
-5. Freeze, validate read-only, and give the verdict, evidence, and one humane next action.
+1. Check whether review is enabled.
+2. Confirm the approved issue and reproduce on current `main`; list the PRs you audited.
+3. Name the causal authority invariant and the rollback boundary.
+4. Inventory the operator flows and choose the proof for each.
+5. Forecast the changed-line budget before editing.
+6. In the dedicated worktree, write the behavior-first tests, then the fix.
+7. Run an independent read-only validation before publishing.
+8. Communicate humanely: labels are maintainer-owned and are never evidence of blame.
 
 ## Output Contract
 
-Return `rdd_mode`, `issue_pr`, `causal_invariant`, `operator_flows`, `journey_runtime_evidence`, `changed_line_budget`, `tests`, `rollback`, and `unresolved_authority_decisions`.
+Return these fields:
 
-Identify approved and superseded/conflicting authority lines; every flow, negative control, and candidate-bound proof; additions plus deletions and chain/exception; test results; independent rollback; and unresolved maintainer decisions.
+- `rdd_mode`
+- `issue_pr`
+- `causal_invariant`
+- `operator_flows`
+- `journey_runtime_evidence`
+- `changed_line_budget`
+- `tests`
+- `rollback`
+- `unresolved_authority_decisions`
 
 ## References
 
-No supporting files. Current repository policy remains authoritative.
+This skill has no supporting files; the repository's current policy stays authoritative.
