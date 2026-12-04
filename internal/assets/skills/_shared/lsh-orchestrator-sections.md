@@ -179,8 +179,8 @@ Use the ODD delivery strategy and work-unit boundaries under `## Implementation 
 <!-- lsh-orchestrator-fragment:skills.discovery:start -->
 The injected skill list is incomplete. The registry helps discovery; it never overrides the user's request or inflates the workflow. Look in this order:
 
-1. The registry table from session start (Skill / Trigger / Path), otherwise `lsh skill-registry list --cwd <project>`.
-2. Load the indexed `SKILL.md`.
+1. Skills Claude Code lists natively: build the path from the session-start pattern `<root>/<name>/SKILL.md`, exactly as it states the user or project root. Other skills: the session-start table (Skill / Trigger / Path), which lists only what Claude Code does not. Without a table, native skills still resolve through the pattern; `lsh skill-registry list --cwd <project>` lists everything.
+2. Load the `SKILL.md`.
 3. If nothing is indexed but the request names a known workflow, search `./skills`, `.agents/skills`, `~/.claude/skills` and the other skill roots.
 4. A project skill beats a global one.
 5. With no match, take the smallest safe fallback and say which skill was missing.
@@ -197,9 +197,9 @@ Hints: a PR review or a GitHub PR URL points to the project's review skill, then
 
 <!-- lsh-orchestrator-section:Skill Registry Protocol:start -->
 <!-- lsh-orchestrator-fragment:skills.registry:start -->
-1. Use the registry from session start, otherwise `lsh skill-registry list --cwd <project>`.
-2. Match the task against the `Trigger / description` column.
-3. Pass only the matching `Path` values under `## Skills to load before work`, chosen by the child's own files and actions: a child that will not commit gets no commit skill, and one that writes no docs gets no docs skill.
+1. Resolve skills from two sources: Claude Code's native skill list, with the path built from the session-start pattern `<root>/<name>/SKILL.md`, and the session-start table for the skills Claude Code does not list. Without a table, native skills still resolve through the pattern; otherwise use `lsh skill-registry list --cwd <project>`.
+2. Match the task against the native skill descriptions and the table's `Trigger` column.
+3. Pass only the matching paths (pattern-built or table `Path`) under `## Skills to load before work`, chosen by the child's own files and actions: a child that will not commit gets no commit skill, and one that writes no docs gets no docs skill.
 4. The children read those files before any work.
 5. When the registry is absent, continue and say so.
 

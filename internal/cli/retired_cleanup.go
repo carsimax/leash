@@ -2,8 +2,12 @@ package cli
 
 import (
 	"fmt"
+	"os"
+	"slices"
 	"strings"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/retired"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
@@ -63,6 +67,40 @@ func (s retiredContext7CleanupStep) Run() error {
 	return err
 }
 
+// retiredEngramRuleStepID names the stale Engram rule cleanup step.
+const retiredEngramRuleStepID = "cleanup:retired:engram-rule"
+
+// staleEngramRule reports whether a global Claude Code run leaves ~/.claude/rules/lsh-engram.md
+// behind with nothing to serve: the engram component is not selected (its own
+// step retires the rule otherwise), the rule file exists, and Claude Code has
+// neither the engram MCP server nor the enabled plugin.
+func staleEngramRule(homeDir string, scope InstallScope, components []model.ComponentID, agentIDs []model.AgentID) bool {
+	if scope != ScopeGlobal || slices.Contains(components, model.ComponentEngram) || !slices.Contains(agentIDs, model.AgentClaudeCode) {
+		return false
+	}
+	if _, err := os.Stat(claude.RulePath(homeDir, claude.RuleEngram)); err != nil {
+		return false
+	}
+	return !engram.ClaudeEngramConfigured(homeDir)
+}
+
+// retiredEngramRuleCleanupStep removes the stale Engram rule. Its path is a
+// backup target of the plan that schedules it.
+type retiredEngramRuleCleanupStep struct {
+	homeDir      string
+	changedFiles *[]string
+}
+
+func (s retiredEngramRuleCleanupStep) ID() string { return retiredEngramRuleStepID }
+
+func (s retiredEngramRuleCleanupStep) Run() error {
+	removed, err := claude.RemoveRule(s.homeDir, claude.RuleEngram)
+	if removed && s.changedFiles != nil {
+		*s.changedFiles = append(*s.changedFiles, claude.RulePath(s.homeDir, claude.RuleEngram))
+	}
+	return err
+}
+
 // renderRetiredCleanup tells a dry-run reader that the plan would remove the
 // files of a retired component.
 func renderRetiredCleanup(b *strings.Builder, plan pipeline.StagePlan) {
@@ -72,6 +110,8 @@ func renderRetiredCleanup(b *strings.Builder, plan pipeline.StagePlan) {
 			fmt.Fprintf(b, "Retired cleanup: gga (removes the files leash managed for it, once; step %s)\n", retiredGGAStepID)
 		case retiredContext7StepID:
 			fmt.Fprintf(b, "Retired cleanup: context7 (removes the MCP entry leash installed in ~/.claude.json, once; step %s)\n", retiredContext7StepID)
+		case retiredEngramRuleStepID:
+			fmt.Fprintf(b, "Retired cleanup: engram rule (removes ~/.claude/rules/lsh-engram.md while engram is not configured; step %s)\n", retiredEngramRuleStepID)
 		}
 	}
 }

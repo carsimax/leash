@@ -766,6 +766,10 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 	if r.cleanupRetiredContext7 {
 		targets = append(targets, retired.Context7ConfigPath(r.homeDir))
 	}
+	cleanupEngramRule := staleEngramRule(r.homeDir, r.scope, r.resolved.OrderedComponents, r.resolved.Agents)
+	if cleanupEngramRule {
+		targets = append(targets, claude.RulePath(r.homeDir, claude.RuleEngram))
+	}
 	prepare := []pipeline.Step{
 		prepareBackupStep{
 			id:          "prepare:backup-snapshot",
@@ -792,6 +796,9 @@ func (r *installRuntime) stagePlan() pipeline.StagePlan {
 	}
 	if r.cleanupRetiredContext7 {
 		apply = append(apply, retiredContext7CleanupStep{homeDir: r.homeDir})
+	}
+	if cleanupEngramRule {
+		apply = append(apply, retiredEngramRuleCleanupStep{homeDir: r.homeDir})
 	}
 
 	// One progress step per selected agent; agent config is written by the

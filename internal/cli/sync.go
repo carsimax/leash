@@ -410,6 +410,11 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 		targets = append(targets, retired.Context7ConfigPath(r.homeDir))
 		sort.Strings(targets)
 	}
+	cleanupEngramRule := staleEngramRule(r.homeDir, r.scope, r.selection.Components, r.agentIDs)
+	if cleanupEngramRule {
+		targets = append(targets, claude.RulePath(r.homeDir, claude.RuleEngram))
+		sort.Strings(targets)
+	}
 	r.managedPaths = targets
 
 	snapshotDir := filepath.Join(r.backupRoot, time.Now().UTC().Format("20060102150405.000000000"))
@@ -442,6 +447,9 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 	}
 	if r.cleanupRetiredContext7 {
 		apply = append(apply, retiredContext7CleanupStep{homeDir: r.homeDir, changedFiles: &r.changedFiles})
+	}
+	if cleanupEngramRule {
+		apply = append(apply, retiredEngramRuleCleanupStep{homeDir: r.homeDir, changedFiles: &r.changedFiles})
 	}
 	for _, component := range installOrderedComponents(r.selection.Components) {
 		apply = append(apply, componentSyncStep{

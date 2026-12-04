@@ -14,9 +14,9 @@ Apply it before each subagent launch that reads, writes, reviews, tests, documen
 
 ### Step 1: Get the registry
 
-- The registry is an index of skill names, triggers, scopes and the exact `SKILL.md` path of each. It holds no rules itself.
-- Use the table loaded at session start. If you have none, run `lsh skill-registry list --cwd <project>`; it writes nothing. An Engram copy may be stale, so do not use one.
-- If the registry lists no skills, launch the child without any.
+- Skills come from two sources. Claude Code's native skill list names the skills it lists; build each path from the session-start pattern `<root>/<name>/SKILL.md` (user `~/.claude/skills` or project `.claude/skills`), exactly as that pattern states it. The session-start table covers only the skills Claude Code does not list, with their exact `SKILL.md` paths. Neither holds rules itself.
+- With no table, native skills still resolve through the pattern. For the full index run `lsh skill-registry list --cwd <project>`; it writes nothing. An Engram copy may be stale, so do not use one.
+- If neither source offers a skill, launch the child without any.
 
 ### Step 2: Match
 
@@ -53,7 +53,7 @@ Any value other than `paths-injected` means the delegation did not carry the ski
 
 ## Compaction Safety
 
-The resolver writes nothing to the project. After compaction, select again from the registry table.
+The resolver writes nothing to the project. After compaction, select again from the native list and the table.
 
 ## Integration Points
 
