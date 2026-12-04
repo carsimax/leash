@@ -1,14 +1,20 @@
 # Shared ODD references
 
-This directory contains ordinary Markdown references for Organic Driven Development (ODD), Engram memory, skill resolution, optional research, and native review. It is not an invokable skill and has no `SKILL.md`. `provider-defect-report.md` alone keeps the `lsh-provider-defect-report` frontmatter so it can be read by path; here it is not invoked.
+This directory holds references shared by several skills and by the orchestrator. They are plain Markdown files read by path. This is not an invokable skill and has no `SKILL.md`.
+
+`provider-defect-report.md` is the one file with skill frontmatter (`lsh-provider-defect-report`); the frontmatter lets it be read by path, and nothing invokes it from here.
 
 ## Contents
 
-- `lsh-orchestrator-sections.md`: shared language and delegated verification sections.
-- `engram-convention.md` and `persistence-contract.md`: ODD task recovery and safe memory writes.
-- `skill-resolver.md`: exact skill-path handoff for delegated work.
-- `research-lifecycle.md`: optional, evidence-backed research.
-- `review-ledger-contract.md`: the native review contract.
-- `provider-defect-report.md`: the lsh provider-defect report workflow (consent, privacy, duplicate lookup, uncertainty, resume) that the orchestrator's classification stub loads only when a lsh invocation produced the failure.
+- `README.md`: this index.
+- `persistence-contract.md`: what organic work persists, when, and how a worker uses it.
+- `engram-convention.md`: task document naming, the Engram mirror, readback and recovery.
+- `skill-resolver.md`: how a delegator picks skills and injects their paths into a handoff.
+- `research-lifecycle.md`: optional research and product discovery.
+- `review-ledger-contract.md`: the review execution contract and stop codes.
+- `verify-method.md`: the method an independent verifier follows.
+- `lsh-orchestrator-sections.md`: the section bodies the orchestrator template pulls in by name.
 
-Install and sync deploy every embedded reference to each compatibility skill root. They remove only the obsolete `_shared/SKILL.md` marker; they do not delete user-authored files.
+## Deployment
+
+Install and sync copy every reference into each compatible skill root. They remove only an obsolete `_shared/SKILL.md`, and never delete a file you added.

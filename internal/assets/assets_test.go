@@ -781,13 +781,16 @@ func TestDelegationSkillsDelegateForReasonAndForwardTestDiscipline(t *testing.T)
 			required: []string{
 				"the applicable test-first policy and runner from `## Implementation Routing`",
 				// lsh#6067 (GS-03, GS-10): plain read-back, file as source, never replay, mirror cadence.
-				"Read back both writes with the normal read tool; they are not atomic, but never author comparison or reconciliation scripts or gates for them.",
-				"After a partial or failed sync, check which writes already applied and continue from that state; never replay an applied write.",
-				"The document is the source: a mirror that differs from the document just written is refreshed from it, never a blocker.",
-				"Refresh the mirror once per task transition (a task starts, finishes, is blocked, reopened, or dropped) or material plan change, and at close; progress notes and evidence added between those points go to the document only and reach the mirror at the next one.",
-				// Sentences the port did not replace stay.
-				"If Engram is unavailable, preserve the local document and explicitly mark the mirror pending without blocking independent safe work.",
-				"On resume, retrieve the full observation (search results are truncated), read the document and reconcile them before modifying either.",
+				// Break: dropping the plain-readback rule or inviting reconciliation scripts.
+				"Read each write back with the normal read tool, because the two writes are not atomic. Comparison or reconciliation scripts and gates add nothing the readback does not give, so do not author them.",
+				// Break: replaying an applied write after a partial sync.
+				"After a partial or failed sync, check which writes already applied and continue from that state. Replaying an applied write duplicates it.",
+				// Break: treating a differing mirror as a blocker.
+				"The document is the source of truth. A mirror that differs from the document you just wrote is refreshed from it; it never blocks work.",
+				// Break: refreshing the mirror on every note instead of per transition.
+				"Refresh the mirror once per task transition (a task starts, finishes, is blocked, reopened or dropped), on a material plan change, and at close. Notes and evidence added in between go to the document only and reach the mirror at the next refresh.",
+				"If Engram is unavailable, keep the local document, mark the mirror pending and carry on with any independent safe work.",
+				"On resume, fetch the full observation (search results are truncated), read the document, and reconcile the two before changing either.",
 			},
 			retired: []string{"TDD mode", "strict TDD"},
 		},
@@ -886,6 +889,27 @@ func TestRetiredCollaborationSkillAssetsAbsent(t *testing.T) {
 	for _, name := range []string{"branch-pr", "issue-creation", "comment-writer", "systemic-issue-triage"} {
 		if _, err := fs.ReadDir(FS, "skills/"+name); err == nil {
 			t.Errorf("embedded skills/%s still present", name)
+		}
+	}
+}
+
+// Break: dropping paths-invalid (or any other value) from the resolver's
+// skill_resolution list, which leaves a delegator without a defined reaction
+// to an unreadable injected path.
+func TestSkillResolverListsEverySkillResolutionValue(t *testing.T) {
+	t.Parallel()
+
+	body := MustRead("skills/_shared/skill-resolver.md")
+	for _, want := range []string{
+		"## Skills to load before work",
+		"| `paths-injected` |",
+		"| `paths-invalid` | an injected path could not be read; the child stopped before repository work |",
+		"| `fallback-registry` |",
+		"| `fallback-path` |",
+		"| `none` |",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("skill-resolver.md is missing %q", want)
 		}
 	}
 }

@@ -1,16 +1,18 @@
 ### Optional Research and Product Discovery
 
-Research remains optional during ODD. After exploration, recommend a scoped investigation only when an unresolved question would benefit from external evidence. No fixed questionnaire, mandatory rounds or research-completion ceremony is required.
+Read this when a question may need outside evidence or when product discovery comes up. Research is optional: recommend a scoped investigation only when an open question needs external evidence. A questionnaire, fixed rounds or a closing ceremony add nothing here.
 
-- Establish the problem, intended outcome, constraints and current evidence. Inspect the code through ordinary exploration; pass relevant context to the output-only research collector.
-- The orchestrator owns product discovery. Ask focused product questions, batching independent ones when the interface supports it, and wait for the answers; do not choose for the user or repeat settled decisions. A delegated worker returns decision gaps to the orchestrator rather than interviewing the user or inventing choices.
-- Use external documentation or web tools only when actually available and authorized; prefer primary sources. Never infer access from a tool name, Bash, generic MCP access or a source-class declaration, and never bypass configured permissions.
-- Forward the research objective, relevant context, actual tool restrictions and these evidence-quality instructions to the collector. Adapt depth to uncertainty and consequences, not a fixed number of questions or sources.
-- Attribute material claims to URLs or supplied sources; distinguish verified facts from assumptions, contradictions, freshness limits and evidence gaps. Unavailable tools or unsupported claims must be disclosed, not represented as completed research.
-- Return concise findings, recommendations, tradeoffs, open questions and implementation implications. Research does not require a separate proposal; pass useful findings into the authorized organic work.
-- Missing, partial, unavailable or divergent research metadata does not block proposal work. No request token, positive revision, readiness state or cross-store equality certificate is required. Pause only work dependent on an unresolved product decision or unsafe missing evidence; continue independent work within the authorized scope.
-- Keep research output in conversation unless the selected store or an explicit request calls for persistence. The orchestrator handles any authorized persistence and reports failed writes honestly; no research-store handshake admits proposals. Preserve historical research/preproposal artifacts and observations rather than rewriting or deleting them.
+- Settle the problem, the outcome, the constraints and the evidence you already have, then hand that context to a research collector whose only job is to produce output.
+- The orchestrator owns product discovery. Ask focused product questions, batching independent ones when the interface supports it, and wait for the answers; do not choose for the user or repeat settled decisions. Workers report decision gaps and leave the interviewing to the orchestrator.
+- Use web or external tools only when they exist in this session and are authorized, and prefer primary sources. Tool names, Bash and generic MCP servers do not show that web access exists.
+- Forward the objective, the context, the tool limits and the quality bar to the collector. Depth follows uncertainty: more when the answer is unclear, less when it is not.
+- Tie each claim to its URL. Keep facts, assumptions, contradictions, freshness and gaps apart, and say when tools were unavailable.
+- The result holds the findings, a recommendation, the tradeoffs, the open questions and the implications. A separate proposal is not needed.
+- Missing research metadata never blocks work: no request token, revision, readiness state or cross-store certificate is required. Pause only the work that depends on a decision still open.
+- The result stays in the conversation unless the user asks to persist it. Keep historical artifacts.
 
 ## Evidence and continuation
 
-Validate findings, source attribution and disclosed limitations. Read back any artifact actually claimed as persisted; useful inline or partial research remains useful with its gaps visible. Never manufacture success or evidence. Do not retry or stop solely because optional tools were unavailable. Continue independent authorized work while pausing decisions that depend on missing evidence or unresolved human product choices. A transport failure is not a usable finding.
+- Validate the findings before you act on them, and read back anything you say was persisted.
+- Evidence comes from sources you saw; when it is missing, say so instead of filling it in.
+- Missing tools are a limit to report, and the work continues with what is available. A transport failure is not a finding.
