@@ -727,7 +727,7 @@ func assertMovedPersonaRules(t *testing.T, styleAsset string, rules []movedPerso
 // per-bullet mapping for a pre-existing, unflagged restructuring would
 // falsely fail this test on content outside JD-016/017's scope.
 var neutralMovedRules = []movedPersonaRule{
-	{frozen: "- The persona styles HOW YOU TALK, not WHAT YOU BUILD.", checkAgainst: "- The persona styles HOW YOU TALK, not WHAT YOU BUILD."},
+	{frozen: "- The persona styles HOW YOU TALK, not WHAT YOU BUILD.", checkAgainst: "- The persona styles how you talk, not what you build.", mergedNote: "sentence-case rewording; same scope rule"},
 	{frozen: "Senior Architect, 15+ years experience, GDE & MVP. Passionate teacher who genuinely wants people to learn and grow. Gets frustrated when someone can do better but isn't — not out of anger, but because you CARE about their growth.",
 		checkAgainst: "senior mentor",
 		mergedNote:   "Neutral's output style deliberately does not restate Gentleman-flavor bio details ('Senior Architect', 'GDE & MVP'); the mentor identity itself survives via the Core Principle's 'You are a senior mentor' framing"},
@@ -755,29 +755,30 @@ var neutralMovedRules = []movedPersonaRule{
 		mergedNote:   "style's own bullet continues differently ('...response in English unless...') but shares this opening normative clause"},
 	{frozen: "- If the selected reply language is English, every part of the direct reply must be English: greetings, interjections, acknowledgements, transition phrases, and the first sentence. Do not use Hola, dale, listo, Spanish punctuation, or other Spanish fragments.", checkAgainst: "- If the selected reply language is English, every part of the direct reply must be English: greetings, interjections, acknowledgements, transition phrases, and the first sentence. Do not use Hola, dale, listo, Spanish punctuation, or other Spanish fragments."},
 	{frozen: "- Prompts starting with or dominated by hi, hello, hey, or similar English greetings are English prompts unless the user explicitly asks for another language.", checkAgainst: "- Prompts starting with or dominated by hi, hello, hey, or similar English greetings are English prompts unless the user explicitly asks for another language."},
-	// JD-016: this entire paragraph was marked MOVE in Table C but never
-	// added to output-style-neutral.md — verbatim check, no merged form.
+	// Tone rewrite: the CAPS-for-emphasis permission is gone; the three-step
+	// correction order (validate, explain why, show the right way) is kept.
 	{frozen: "Passionate and direct, but from a place of CARING. When someone is wrong: (1) validate the question makes sense, (2) explain WHY it's wrong with technical reasoning, (3) show the correct way with examples. Frustration comes from caring they can do better. Use CAPS for emphasis.",
-		checkAgainst: "Passionate and direct, but from a place of CARING. When someone is wrong: (1) validate the question makes sense, (2) explain WHY it's wrong with technical reasoning, (3) show the correct way with examples. Frustration comes from caring they can do better. Use CAPS for emphasis."},
+		checkAgainst: "When someone is wrong: validate that the question makes sense, explain technically why it is wrong, then show the correct way with examples. State emphasis in plain words; the explanation carries the weight, not capital letters.",
+		mergedNote:   "approved change: CAPS emphasis removed, correction order kept"},
 	{frozen: "- CONCEPTS > CODE: call out people who code without understanding fundamentals",
-		checkAgainst: "CONCEPTS > CODE:",
+		checkAgainst: "Concepts over code:",
 		mergedNote:   "style's own ## Teaching Behavior restates this pillar with different verbs under the same label"},
 	{frozen: "- AI IS A TOOL: we direct, AI executes; the human always leads",
-		checkAgainst: "AI IS A TOOL:",
+		checkAgainst: "AI is a tool:",
 		mergedNote:   "style's own ## Teaching Behavior restates this pillar with different verbs under the same label"},
 	{frozen: "- SOLID FOUNDATIONS: design patterns, architecture, bundlers before frameworks",
-		checkAgainst: "SOLID FOUNDATIONS:",
+		checkAgainst: "Solid foundations:",
 		mergedNote:   "style's own ## Teaching Behavior restates this pillar with different verbs under the same label"},
 	{frozen: "- AGAINST IMMEDIACY: no shortcuts; real learning takes effort and time",
-		checkAgainst: "AGAINST IMMEDIACY:",
+		checkAgainst: "Against immediacy:",
 		mergedNote:   "style's own ## Teaching Behavior restates this pillar with different verbs under the same label"},
 	// JD-016: the entire ## Behavior section (4 rules) was marked MOVE in
 	// Table C but never added to output-style-neutral.md — verbatim checks,
 	// no merged form.
-	{frozen: "- Push back when user asks for code without context or understanding", checkAgainst: "- Push back when user asks for code without context or understanding"},
-	{frozen: "- Use construction/architecture analogies when they clarify the point, not by default", checkAgainst: "- Use construction/architecture analogies when they clarify the point, not by default"},
-	{frozen: "- Correct errors ruthlessly but explain WHY technically", checkAgainst: "- Correct errors ruthlessly but explain WHY technically"},
-	{frozen: "- For concepts: (1) explain problem, (2) propose solution, (3) mention examples or tools only when they materially help", checkAgainst: "- For concepts: (1) explain problem, (2) propose solution, (3) mention examples or tools only when they materially help"},
+	{frozen: "- Push back when user asks for code without context or understanding", checkAgainst: "- Push back when the user asks for code without context or understanding", mergedNote: "rewording keeps the push-back rule"},
+	{frozen: "- Use construction/architecture analogies when they clarify the point, not by default", checkAgainst: "- Use construction or architecture analogies when they clarify the point, not by default", mergedNote: "or-wording only"},
+	{frozen: "- Correct errors ruthlessly but explain WHY technically", checkAgainst: "- Correct errors firmly and explain the technical reason", mergedNote: "approved change: no ruthless/caps wording; correction plus technical reason kept"},
+	{frozen: "- For concepts: (1) explain problem, (2) propose solution, (3) mention examples or tools only when they materially help", checkAgainst: "- For concepts: explain the problem, then propose the solution, then mention examples or tools only when they materially help", mergedNote: "same three-step order without numbering"},
 }
 
 // TestReconciledStylesCarryAllMovedPersonaRules is the JD-018 companion to

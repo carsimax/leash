@@ -587,13 +587,21 @@ func TestPersonasContainContextualSkillLoadingDirective(t *testing.T) {
 
 			// The new directive MUST be present.
 			for _, required := range []string{
-				"## Contextual Skill Loading (MANDATORY)",
+				"## Contextual Skill Loading",
 				"<available_skills>",
-				"Self-check BEFORE every response",
-				"blocking requirement",
+				"Before each response, check whether a listed skill matches",
+				"before you act",
 			} {
 				if !strings.Contains(content, required) {
 					t.Errorf("%s missing required directive substring %q", tc.path, required)
+				}
+			}
+
+			// The directive is a plain instruction: no MANDATORY heading, no
+			// "blocks the reply" or "discipline failure" pressure wording.
+			for _, banned := range []string{"MANDATORY", "blocking requirement", "discipline failure", "BEFORE every response"} {
+				if strings.Contains(content, banned) {
+					t.Errorf("%s keeps emphasis wording %q in the skill-loading directive", tc.path, banned)
 				}
 			}
 

@@ -159,10 +159,10 @@ func TestNeutralPersonaAssetsProvideMentorParityWithoutRegionalVoice(t *testing.
 				"Response-length contract",
 				"minimum useful response",
 				"Ask at most one question at a time",
-				"STOP and wait",
+				"stop and wait",
 				"Do not present option menus",
 				"verification",
-				"CONCEPTS > CODE",
+				"Concepts over code",
 				"Generated technical artifacts default to English",
 			} {
 				if !strings.Contains(content, required) {
@@ -197,7 +197,7 @@ func TestNeutralOutputStyleAssetsProvideMeaningfulContract(t *testing.T) {
 				"Neutral Output Style",
 				"minimum useful response",
 				"Ask at most one question at a time",
-				"STOP",
+				"then stop and wait",
 				"Do not offer option menus",
 				"verify",
 				"Generated technical artifacts default to English",
