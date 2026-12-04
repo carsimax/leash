@@ -23,7 +23,7 @@ func TestNativeAgentRenderStaysStableForExistingRuntimes(t *testing.T) {
 		dir        string
 		wantDigest string
 	}{
-		{model.AgentClaudeCode, filepath.Join(home, ".claude", "agents"), "sha256:c43994f975747c52e52e917052fdfb84ad00dde04a9614975685b406e5c3e992"},
+		{model.AgentClaudeCode, filepath.Join(home, ".claude", "agents"), "sha256:65fd6689769af85f3341468ecd4b473b345e325cee320fc268fc7235ae78afdf"},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.agent), func(t *testing.T) {

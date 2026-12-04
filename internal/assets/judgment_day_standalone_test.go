@@ -85,3 +85,37 @@ func TestJudgmentDayProtocolPoints(t *testing.T) {
 		}
 	}
 }
+
+// TestJudgmentDayJudgeResultFormat pins one judge result format across the
+// judge agents and the prompts reference: native JSON rows, IDs that carry the
+// judge letter, the lens name lsh-judgment everywhere, and no skill resolution
+// in judge output. Breaking it: reverting a judge to a findings/evidence shape,
+// to a Skill Resolution trailer, or the skill example to the judgment-day lens.
+func TestJudgmentDayJudgeResultFormat(t *testing.T) {
+	for letter, path := range map[string]string{"A": "claude/agents/lsh-judge-a.md", "B": "claude/agents/lsh-judge-b.md"} {
+		body := MustRead(path)
+		for _, phrase := range []string{`{"rows":[`, `{"rows":[]}`, "JD-" + letter + "-001", `"lens":"lsh-judgment"`, "no `skill_resolution`"} {
+			if !strings.Contains(body, phrase) {
+				t.Errorf("%s missing %q", path, phrase)
+			}
+		}
+		for _, phrase := range []string{"**Skill Resolution**", `"findings"`, "judgment-day"} {
+			if strings.Contains(body, phrase) {
+				t.Errorf("%s still contains %q", path, phrase)
+			}
+		}
+	}
+	fix := MustRead("claude/agents/lsh-fix.md")
+	if !strings.Contains(fix, "**Skill Resolution**") {
+		t.Error("claude/agents/lsh-fix.md must keep its Skill Resolution line")
+	}
+	for _, path := range []string{"skills/lsh-judgment/SKILL.md", "skills/lsh-judgment/references/prompts-and-formats.md"} {
+		body := MustRead(path)
+		if !strings.Contains(body, `"lens":"lsh-judgment"`) && !strings.Contains(body, "`lsh-judgment`") {
+			t.Errorf("%s does not use the lens name lsh-judgment", path)
+		}
+		if strings.Contains(body, `"judgment-day"`) {
+			t.Errorf("%s uses the retired lens name judgment-day", path)
+		}
+	}
+}

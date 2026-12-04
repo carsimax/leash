@@ -226,9 +226,6 @@ func renderNativeAgent(adapter agents.Adapter, name string, opts InstallOptions)
 		return "", fmt.Errorf("read native agent %s: %w", path, err)
 	}
 	content := source
-	if strings.HasPrefix(name, "lsh-judge-") {
-		content = replaceJudgmentSection(content, JudgmentDayReviewerContract())
-	}
 	phase := strings.TrimSuffix(name, ".md")
 	if cmr, ok := adapter.(claudeModelResolver); ok {
 		assignment := model.ResolveClaudeAssignment(opts.ClaudeModelAssignments, opts.ClaudePhaseAssignments, phase)
@@ -253,13 +250,4 @@ func renderNativeAgent(adapter agents.Adapter, name string, opts InstallOptions)
 		content = agentguidance.InjectRemoteAuthorization(content)
 	}
 	return content, nil
-}
-
-func replaceJudgmentSection(content, body string) string {
-	const heading = "## Review ledger contract"
-	start := strings.Index(content, heading)
-	if start < 0 {
-		return content
-	}
-	return strings.TrimRight(content[:start], "\n") + "\n\n" + heading + "\n\n" + body + "\n\n"
 }

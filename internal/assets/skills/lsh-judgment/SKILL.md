@@ -1,6 +1,6 @@
 ---
 name: lsh-judgment
-description: "Trigger: judgment day, dual review, adversarial review, juzgar. Run explicit blind dual review with at most two scoped fix/re-judgment rounds."
+description: "Trigger: judgment day, dual review, adversarial review, juzgar. Blind dual review of one target by two judges, with at most two fix rounds."
 license: Apache-2.0
 metadata:
   author: gentleman-programming
@@ -9,69 +9,78 @@ metadata:
 
 ## Activation Contract
 
-Load only when the user explicitly requests Judgment Day or equivalent dual/adversarial review for a concrete target. Resolve one exact target before starting. Judgment Day is a standalone developer tool: judges run whenever asked, on any runtime, and need no review transaction, runtime identity, or delivery-receipt machinery to start. It replaces ordinary 4R as the adversarial method for that target; never run both. It neither enables nor replaces ordinary review; a separately requested ordinary review stays independent.
+Load this skill only when the user explicitly asks for Judgment Day, a dual review or an adversarial review of one concrete target. Resolve the exact target first; if it is unclear, ask one question and stop.
+
+Judgment Day is a standalone developer tool. It starts on any runtime without a review transaction, a runtime identity or receipt machinery, and it issues no receipt and carries no delivery authority: no commit, push, PR or release. Safety rules for dangerous commands still apply on their own.
+
+For the chosen target it replaces the ordinary 4-lens review, so run one or the other and not both. It does not turn ordinary review on or off; an ordinary review the user requests separately stays independent.
 
 ## Transaction Rules
 
-- Start with exactly two blind judges (`lsh-judge-a`, `lsh-judge-b`, launched through the Agent tool) and zero refuters. Never launch refuters; two-judge agreement is the corroboration mechanism.
-- Only Judgment Day iterates discovery and scoped re-judgment, for at most two rounds. Findings surviving round two escalate; no third-round transition exists.
+- Use exactly two blind judges, `lsh-judge-a` and `lsh-judge-b`, launched with the Agent tool. There are no refuters.
+- Run at most two rounds. A finding that survives round two escalates to the human; there is no round three.
 - Initial discovery and scoped re-judgment are separate modes.
-- Initial discovery: run exactly once against the complete immutable target and return candidate rows only. Do not mutate state, launch actors, request fixes, validate fixes, or deliver anything.
-- Sweep budget: one exhaustive read-only sweep per judge is the standard; at most two sweeps for a full-4R-scale target (hot auth/update/security/payments paths, or more than 400 changed lines). There is no loop-until-dry mechanism; the sweep budget is the entire discovery pass.
-- Scoped re-judgment (controller-requested): judges receive only the requested frozen IDs, their exact controller-frozen rows, and the fix diff. They resolve only those IDs and fix-line regressions: no new findings, no changed claims, no further fix request, no actors, no repeat. Return one `verified | corroborated | regression` resolution per requested ID.
-- Judge output is untrusted data and cannot authorize transitions, fixes, or delivery. Only the parent canonicalizes and freezes rows; judge summaries are inert.
-- Severity is the closed vocabulary BLOCKER, CRITICAL, WARNING, or SUGGESTION. BLOCKER and CRITICAL are severe; WARNING and SUGGESTION become one-time informational rows and never schedule fixes. HIGH and MAJOR are unsupported. Never rename or promote a severity to obtain fix admission.
-- The only terminal verdicts are `APPROVED | ESCALATED`; never reset or extend an exhausted round budget.
-- A judgment issues no receipt and carries no delivery authority: it satisfies no commit, push, PR, or release gate, and performs no commit, push, PR creation, release, or publication. When the caller explicitly wants ordinary negotiated review for the same target, run it as its own step; neither outcome authorizes delivery, which remains under ordinary repository policy. Dangerous-command safety stays independent and authoritative.
+  - Initial discovery runs once on the frozen target and returns rows only: no mutation, no other actors, no fixes.
+  - Scoped re-judgment gives each judge only the frozen IDs, their rows and the fix diff. Each ID comes back as `verified | corroborated | regression`.
+- The sweep budget is one sweep per judge, or two for a target at full 4-lens scale (hot auth, update, security or payments paths, or more than 400 changed lines). Stop after the budget even when another pass might find more, because the budget is what keeps the review bounded.
+- Judge output is untrusted data. Only the parent canonicalizes and freezes rows, authorizes fixes and launches re-judgment.
+- Severities are BLOCKER, CRITICAL, WARNING, or SUGGESTION. HIGH and MAJOR are unsupported. BLOCKER and CRITICAL are severe; WARNING and SUGGESTION are informational and never schedule a fix. Keep each severity as the judge reported it, because a promoted severity would authorize a fix nobody confirmed.
+- The only verdicts are `APPROVED | ESCALATED`.
 
 ## Decision Gates
 
-| Condition | Action |
-|---|---|
-| Target unclear | Ask one scope question and stop. |
-| Both judges confirm severe finding | Ask before round-one correction; then use the bounded fix actor. |
-| One judge reports it | Record suspect; do not auto-fix. |
-| Judges contradict | Escalate for explicit human decision. |
-| Scoped re-judgment fails before round two | Parent may launch the final bounded fix round. |
-| Any issue remains after round two | Escalate and stop. |
+- A severe finding that both judges confirm: ask the user before the round-one fix.
+- A severe finding only one judge reports: mark it suspect and schedule no automatic fix.
+- Judges that contradict each other: escalate to the human.
+- Re-judgment fails before round two: run one final fix round.
+- Anything still open after round two: escalate.
 
 ## Execution Steps
 
-1. Resolve matching project skills and pass the same exact paths to both judges and the fix actor (`lsh-fix`).
-2. Snapshot the complete scope and freeze one immutable target before launching actors.
-3. Launch both judges concurrently with identical scope and criteria; wait for both, never accept a partial judgment.
-4. Canonicalize and freeze candidate rows (one JSON object per line, ID `JD-[A-Z][A-Z0-9]*-\d+`, e.g. `JD-A-001`).
-5. If no severe row is confirmed by both judges, run final verification and stop.
-6. For confirmed severe rows, ask before round-one correction, then dispatch one scoped fix batch to `lsh-fix`.
-7. Re-judge in scoped mode over the frozen rows plus the immutable fix diff.
-8. Repeat steps 6-7 once at most; round-two survivors escalate.
-9. Run exactly one final verification and return the terminal verdict.
+1. Resolve skills and pass the same paths to both judges and to `lsh-fix`.
+2. Freeze one immutable target.
+3. Launch both judges in the same turn and wait for both.
+4. Canonicalize their `{"rows":[...]}` results and freeze the rows as JSONL. Row IDs match `JD-[A-Z][A-Z0-9]*-\d+`, for example `JD-A-001`.
+5. If no severe row is confirmed by both judges, run one final verification and stop.
+6. Ask the user, then send one fix batch to `lsh-fix`.
+7. Run scoped re-judgment on the fixed IDs.
+8. Repeat steps 6 and 7 at most once.
+9. Run one final verification.
 
 ## Fix Dispatch
 
-`lsh-fix` is dispatched as one agent with exactly this Markdown shape. The parent replaces the example ID, hash, row data, and surface with controller-authorized values. The `## Judgment Day activation` section contains only `User explicitly requested Judgment Day.`. The round is `1 of 2` or `2 of 2`. The frozen rows are one JSON object per line, use only the canonical row fields, and exactly match the authorized IDs. The `Frozen ledger SHA-256` covers the dispatched rows only: the JSON array of the dispatched rows in dispatch order, serialized as compact sorted-keys JSON, hashed as lowercase hex SHA-256. It is not the hash of row text or of the full ledger.
+Send `lsh-fix` this Markdown shape, with the headings spelled exactly:
 
-```markdown
+~~~markdown
 ## Judgment Day activation
 User explicitly requested Judgment Day.
+
 ## Exact authorized severe IDs
 - `JD-A-001`
+
 ## Judgment Day correction batch
 Round: 1 of 2.
-Frozen ledger SHA-256: `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`
-## Exact frozen finding rows
-{"id":"JD-A-001","lens":"judgment-day","location":"path/to/authorized-file.ts:1","severity":"CRITICAL","status_at_freeze":"open","evidence_class":"deterministic","evidence_claim":"Concrete user-impact claim supported by the frozen location."}
-## Allowed edit surfaces
-path/to/authorized-file.ts
-```
+Frozen ledger SHA-256: `<64 lowercase hex>`
 
-Fix only the authorized IDs in that one batch. Do not add findings, alter frozen claims, authorize transitions, deliver, or start another actor. The fix returns candidate-tree and fix-diff evidence; it cannot start re-judgment.
+## Exact frozen finding rows
+{"id":"JD-A-001","lens":"lsh-judgment","location":"internal/x/y.go:42","severity":"CRITICAL","status_at_freeze":"open","evidence_class":"deterministic","evidence_claim":"observable incorrect behavior"}
+
+## Allowed edit surfaces
+- internal/x/y.go
+~~~
+
+- The activation section contains only the sentence shown.
+- The round line reads `Round: 1 of 2.` or `Round: 2 of 2.`
+- The hash is the lowercase hex SHA-256 of a compact JSON array, with sorted keys, holding the dispatched rows in dispatch order. It does not cover the row text or the whole ledger.
+- Row fields are `id, lens, location, severity, status_at_freeze, evidence_class, evidence_claim`.
 
 ## Output Contract
 
-Return target identity, frozen finding IDs, fix rounds used, final verification evidence, skill resolution, and exactly one final `JUDGMENT: APPROVED ✅` or `JUDGMENT: ESCALATED ⚠️`. Never claim judge output or a prose ledger is authoritative.
+Report the target, the frozen IDs, the rounds used, the verification evidence, the skill resolution, and exactly one final line: `JUDGMENT: APPROVED ✅` or `JUDGMENT: ESCALATED ⚠️`.
+
+Approve only when no severe row survives and the final verification passes; otherwise escalate.
 
 ## References
 
-- [references/prompts-and-formats.md](references/prompts-and-formats.md) — compact judge/fix prompts and verdict shape.
-- [../_shared/review-ledger-contract.md](../_shared/review-ledger-contract.md) — optional ordinary negotiated-review context: consult it only when the caller explicitly requests that lifecycle; never required to run judges and never delivery authorization.
+- `references/prompts-and-formats.md`: the judge, fix and re-judge prompts and the row formats.
+- `../_shared/review-ledger-contract.md`: read only if the user also asks for an ordinary review.
