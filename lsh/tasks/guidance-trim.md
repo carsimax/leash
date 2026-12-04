@@ -12,7 +12,7 @@ Objective: cut about 6k tokens from leash's always-loaded context without loweri
 
 ## Tasks
 
-- [x] T1 (S1-S4) 5685dce01 Guidance trims with tests and goldens. Route: lsh-work. Check: go vet, scripts/test.sh, deadcode, install --dry-run, and the always-on byte count before and after.
+- [x] T1 (S1-S4) 5685dce01 + bffde4858 Guidance trims with tests and goldens. Route: lsh-work. Check: go vet, scripts/test.sh, deadcode, install --dry-run, and the always-on byte count before and after.
 - [ ] T2 (S5) The user runs the eval: main vs candidate. The parent analyses pass rates and cost. Route: user plus parent.
 
 ## Log
@@ -27,3 +27,4 @@ Objective: cut about 6k tokens from leash's always-loaded context without loweri
   - Advisory: "keep sarcasm and mockery out" is now stated nowhere in the output style.
   One correction batch follows.
 - L6 (evidence): correction batch: B1 skill resolution covers native skills via the session-start path pattern plus the table for non-native ones; B2 retiredEngramRuleCleanupStep in sync/install (backup first, idempotent); sarcasm line restored. Probes added; writer checks green; parent spot check ok. Recheck limited to B1/B2 next.
+- L7 (evidence): recheck on bffde4858: B1 met (installed lsh-skill-discovery and skill-resolver resolve native skills via the path pattern; stale phrases gone), B2 met (sync and install retire the stale rule with backup; second sync no-op; rule kept when engram is selected, MCP-configured or plugin-enabled). Probes fail on 5685dce01 and pass on bffde4858. Next: T2 user eval main vs bffde4858.
