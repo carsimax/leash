@@ -27,40 +27,7 @@ const (
 	runtimeAgentIDPlaceholder       = "{{LSH_RUNTIME_AGENT_ID}}"
 	reviewExecutionHeading          = "#### Review Execution Contract"
 	reviewExecutionNextHeading      = "Cost and Context Balance"
-	providerDefectHandoffHeading    = "#### lsh Provider Defect Handoff"
-	nativeCheckingHeading           = "#### Native Checking Contract"
-	nativeCheckingSection           = "Native Checking Contract"
-	// oddOnlySectionSuffix names the shared-section variant a runtime without
-	// receipt-driven development receives in place of the canonical body.
-	oddOnlySectionSuffix = " (ODD only)"
 )
-
-// nonRDDReplacements rewrites the inline review wording the runtime assets
-// share into its ODD-only form. Whole sections are handled separately.
-var nonRDDReplacements = strings.NewReplacer(
-	"| Tests, builds, installs, or native review actions |", "| Tests, builds, installs, or verification actions |",
-	"| High-risk change, or long suites, builds, installs, or native review actions of a large task |", "| High-risk change, or long suites, builds, installs, or verification actions of a large task |",
-	"tests, builds, installs, and native review actors may use fresh workers", "tests, builds, installs, and verification actors may use fresh workers",
-	"run applicable tests, builds, and native review actions as bounded steps", "run applicable tests, builds, and verification actions as bounded steps",
-	"- Let the native review and delivery providers select checking and delivery actions; repeated gates reuse exact authority and never reopen review for unchanged content.", "- Let the user and ordinary repository policy decide delivery; do not infer authorization from checking output.",
-	"- Let native review select its bounded checking plan; delivery remains human-owned under ordinary repository policy.", "- Let the user and ordinary repository policy decide delivery; do not infer authorization from checking output.",
-)
-
-// nonRDDLeakMarkers fail a render closed: a runtime without receipt-driven
-// development must never be handed a piece of the review lifecycle because an
-// asset gained wording the gate above does not know about yet.
-var nonRDDLeakMarkers = []string{
-	"review",
-	"receipt",
-	"Receipt",
-	"refuter",
-	"native review",
-	"Native review",
-	"lsh review",
-	"review-integration",
-	"Native Compact Review Orchestration",
-	"Provider Defect Handoff",
-}
 
 // ErrMissingReviewContract fails closed when a runtime that advertises the
 // native review transport would receive an orchestrator without its review
@@ -125,21 +92,10 @@ func RenderOrchestratorWithSource(agent model.AgentID, source ReviewContractSour
 	return renderOrchestrator(agent, source, false)
 }
 
-// RenderOrchestratorMode is RenderOrchestratorWithSource for one orchestrator
-// mode. Full delegation applies to Claude only; any other runtime renders as
-// usual.
-func RenderOrchestratorMode(agent model.AgentID, source ReviewContractSource, fullDelegation bool) (string, error) {
-	return renderOrchestratorMode(agent, source, false, fullDelegation)
-}
-
 // renderOrchestrator is the single render path. annotate keeps the shared
 // module fragment markers for the internal core/module construction; the
 // public render always strips those exact marker lines.
 func renderOrchestrator(agent model.AgentID, source ReviewContractSource, annotate bool) (string, error) {
-	return renderOrchestratorMode(agent, source, annotate, false)
-}
-
-func renderOrchestratorMode(agent model.AgentID, source ReviewContractSource, annotate, fullDelegation bool) (string, error) {
 	path := orchestratorAsset(agent)
 	if path == "" {
 		return "", fmt.Errorf("render orchestrator for %q: runtime has no orchestrator", agent)
@@ -149,17 +105,14 @@ func renderOrchestratorMode(agent model.AgentID, source ReviewContractSource, an
 		return "", fmt.Errorf("render orchestrator for %q: %w", agent, err)
 	}
 
-	rdd := model.SupportsReceiptDrivenDevelopment(agent)
-	content, err = expandSharedOrchestratorSections(content, rdd, annotate)
+	content, err = expandSharedOrchestratorSections(content, annotate)
 	if err != nil {
 		return "", fmt.Errorf("render orchestrator for %q: %w", agent, err)
 	}
-
-	if fullDelegationApplies(agent, fullDelegation) {
-		content, err = projectFullDelegationOrchestrator(content, annotate)
-		if err != nil {
-			return "", fmt.Errorf("render orchestrator for %q: %w", agent, err)
-		}
+	// The template carries fragment markers of its own (the writer handoff);
+	// the public render drops them like the ones in the shared sections.
+	if !annotate {
+		content = stripOrchestratorFragmentMarkers(content)
 	}
 
 	// v3.7.0 removed the section for runtimes that do not advertise the
@@ -174,13 +127,6 @@ func renderOrchestratorMode(agent model.AgentID, source ReviewContractSource, an
 		content = removeSection(content, reviewExecutionHeading, reviewExecutionNextHeading)
 	}
 
-	if !rdd {
-		content, err = stripReceiptDrivenDevelopment(content)
-		if err != nil {
-			return "", fmt.Errorf("render orchestrator for %q: %w", agent, err)
-		}
-	}
-
 	content = strings.ReplaceAll(content, runtimeAgentIDPlaceholder, string(agent))
 	if strings.Contains(content, "{{LSH_") {
 		return "", fmt.Errorf("render orchestrator for %q: unresolved template placeholder in %s", agent, path)
@@ -191,37 +137,12 @@ func renderOrchestratorMode(agent model.AgentID, source ReviewContractSource, an
 	return strings.TrimSpace(content) + "\n", nil
 }
 
-// stripReceiptDrivenDevelopment turns a rendered orchestrator into its ODD-only
-// form for a runtime without receipt-driven development.
-func stripReceiptDrivenDevelopment(content string) (string, error) {
-	content = removeHeadingBlock(content, providerDefectHandoffHeading)
-
-	shared, err := assets.Read(sharedOrchestratorSectionsAsset)
-	if err != nil {
-		return "", err
-	}
-	checking := sharedOrchestratorSection(shared, nativeCheckingSection+oddOnlySectionSuffix)
-	if checking == "" {
-		return "", fmt.Errorf("shared orchestrator section %q has no canonical body", nativeCheckingSection+oddOnlySectionSuffix)
-	}
-	content = replaceHeadingBlockBody(content, nativeCheckingHeading, checking)
-	content = nonRDDReplacements.Replace(content)
-
-	for _, marker := range nonRDDLeakMarkers {
-		if strings.Contains(content, marker) {
-			return "", fmt.Errorf("orchestrator without receipt-driven development still carries review content %q", marker)
-		}
-	}
-	return content, nil
-}
-
 // expandSharedOrchestratorSections resolves every shared-section placeholder in
 // one pass. A canonical body is literal text, so a placeholder inside one is not
 // a nested reference. An unknown section fails rather than shipping a prompt
-// with a literal template token in it. Without receipt-driven development, a
-// section's "(ODD only)" variant replaces its canonical body when one exists.
-// annotate keeps the module fragment markers inside the canonical bodies.
-func expandSharedOrchestratorSections(content string, rdd, annotate bool) (string, error) {
+// with a literal template token in it. annotate keeps the module fragment
+// markers inside the canonical bodies.
+func expandSharedOrchestratorSections(content string, annotate bool) (string, error) {
 	shared, err := assets.Read(sharedOrchestratorSectionsAsset)
 	if err != nil {
 		return "", err
@@ -233,13 +154,7 @@ func expandSharedOrchestratorSections(content string, rdd, annotate bool) (strin
 		if annotate {
 			section = annotatedSharedOrchestratorSection
 		}
-		body := ""
-		if !rdd {
-			body = section(shared, name+oddOnlySectionSuffix)
-		}
-		if body == "" {
-			body = section(shared, name)
-		}
+		body := section(shared, name)
 		if body == "" {
 			missing = append(missing, name)
 			return match
@@ -315,24 +230,6 @@ func headingBlockBounds(content, heading string) (int, int, bool) {
 		offset += lineEnd + 1
 	}
 	return start, len(content), true
-}
-
-// removeHeadingBlock drops the heading and its body.
-func removeHeadingBlock(content, heading string) string {
-	start, end, ok := headingBlockBounds(content, heading)
-	if !ok {
-		return content
-	}
-	return strings.TrimRight(content[:start], "\n") + "\n\n" + strings.TrimLeft(content[end:], "\n")
-}
-
-// replaceHeadingBlockBody keeps the heading and replaces its body.
-func replaceHeadingBlockBody(content, heading, body string) string {
-	start, end, ok := headingBlockBounds(content, heading)
-	if !ok {
-		return content
-	}
-	return content[:start] + heading + "\n\n" + strings.TrimSpace(body) + "\n\n" + strings.TrimLeft(content[end:], "\n")
 }
 
 func replaceSectionBody(content, heading, nextHeading, body string) string {

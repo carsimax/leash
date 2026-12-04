@@ -105,3 +105,47 @@ func TestInjectDirectoryWithWriterBindsGenericRuntimeSlot(t *testing.T) {
 		}
 	}
 }
+
+// Break: dropping the retired-reference removal from injectSharedReferences
+// leaves provider-defect-report.md in existing installs after every sync;
+// removing the regular-file guard would delete a user directory of that name.
+func TestInjectRemovesRetiredSharedReferences(t *testing.T) {
+	home := t.TempDir()
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared := filepath.Join(adapter.SkillsDir(home), sharedDirName)
+	retired := filepath.Join(shared, "provider-defect-report.md")
+	if err := os.MkdirAll(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(retired, []byte("stale"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	result, err := Inject(home, adapter, []model.SkillID{model.SkillCreator})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(retired); !os.IsNotExist(err) {
+		t.Fatalf("retired reference survived sync: %v", err)
+	}
+	if !result.Changed {
+		t.Fatal("removal not reported as a change")
+	}
+	if !slices.Contains(RetiredSharedReferencePaths(adapter.SkillsDir(home)), retired) {
+		t.Fatal("retired reference path is not exported for backup and uninstall")
+	}
+
+	// A directory with that name is not a managed file and stays.
+	dir := filepath.Join(shared, "provider-defect-report.md")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Inject(home, adapter, []model.SkillID{model.SkillCreator}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		t.Fatalf("user directory was removed: %v", err)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
 	"testing"
@@ -21,6 +22,9 @@ import (
 const (
 	routingDigestsFile = "testdata/routing-sha256.json"
 )
+
+// update rewrites the routing digests and the skill-routing eval baseline.
+var update = flag.Bool("update", false, "rewrite the routing digests and the skill-routing eval baseline")
 
 func TestRenderRoutingMatchesGoldens(t *testing.T) {
 	digests := map[string]string{}

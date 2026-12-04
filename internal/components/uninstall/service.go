@@ -823,6 +823,8 @@ func skillDirOperations(skillDir string) ([]operation, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	// Retired references earlier releases installed are removed with the rest.
+	shared = append(shared, skills.RetiredSharedReferencePaths(skillDir)...)
 	for _, path := range shared {
 		targets = append(targets, path)
 		ops = append(ops, removeFile(path))

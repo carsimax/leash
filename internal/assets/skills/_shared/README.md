@@ -2,8 +2,6 @@
 
 This directory holds references shared by several skills and by the orchestrator. They are plain Markdown files read by path. This is not an invokable skill and has no `SKILL.md`.
 
-`provider-defect-report.md` is the one file with skill frontmatter (`lsh-provider-defect-report`); the frontmatter lets it be read by path, and nothing invokes it from here.
-
 ## Contents
 
 - `README.md`: this index.
@@ -13,7 +11,7 @@ This directory holds references shared by several skills and by the orchestrator
 - `research-lifecycle.md`: optional research and product discovery.
 - `review-ledger-contract.md`: the review execution contract and stop codes.
 - `verify-method.md`: the method an independent verifier follows.
-- `lsh-orchestrator-sections.md`: the section bodies the orchestrator template pulls in by name.
+- `lsh-orchestrator-sections.md`: the section bodies the orchestrator template pulls in by name. It is renderer source and is never installed.
 
 ## Deployment
 

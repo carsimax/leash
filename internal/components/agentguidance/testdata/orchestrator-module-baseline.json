@@ -1,3 +1,0 @@
-[
-  {"id":"claude-code","asset":"claude/orchestrator.md","rdd":true,"rawBytes":12140,"rawSha256":"1f37e3a9aec2d01810b208ecbd32a9be6aa6bca3c6f8ac226d5279ab0ab7d93a","renderedBytes":54503,"renderedSha256":"7dbd42da12547d2f544516c7d3faf3edabef3b20e1f7191c553a282dc4fc3c44","contractBytes":18070,"contractSha256":"8577443b404e37aab813e7b38abc00f39417caa2d161808e805661e445d5dcc3","installed":[{"path":"~/.claude/CLAUDE.md","bytes":87235,"sha256":"1d880ea3cb45d4e29ebdac8aaa4a893e7eb68ea3b9b653f4085e148469d6949f"}]}
-]

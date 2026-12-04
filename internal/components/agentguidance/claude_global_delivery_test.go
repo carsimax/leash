@@ -146,7 +146,7 @@ func TestClaudeGlobalDeliveryKeepsEveryRenderedLine(t *testing.T) {
 		}
 		all := delivered.String()
 
-		orchestrator, err := agentguidance.RenderOrchestratorMode(model.AgentClaudeCode, reviewassets.ReviewExecutionContractFor, full)
+		orchestrator, err := agentguidance.RenderOrchestratorWithSource(model.AgentClaudeCode, reviewassets.ReviewExecutionContractFor)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -501,13 +501,12 @@ func TestClaudeGlobalDeliveryDeduplicatesOrchestratorAndODD(t *testing.T) {
 				{"parallel writers", "**Parallel writers:**", "lsh-odd.md"},
 				{"preparation reads", "reading that prepares", "lsh-odd.md"},
 			}
-			if mode.full {
+			// The orchestrator is full delegation in both routing modes.
+			once = append(once,
+				struct{ name, text, owner string }{"never edit a file yourself", "never edit a file yourself", "lsh-orchestrator.md"},
+				struct{ name, text, owner string }{"delegation rules table", "| Action | You | Delegated worker |", "lsh-orchestrator.md"})
+			if !mode.full {
 				once = append(once,
-					struct{ name, text, owner string }{"never edit a file yourself", "never edit a file yourself", "lsh-orchestrator.md"},
-					struct{ name, text, owner string }{"delegation rules table", "| Action | You | Delegated worker |", "lsh-orchestrator.md"})
-			} else {
-				once = append(once,
-					struct{ name, text, owner string }{"delegation rules table", "| Action | Direct inline | Delegated direct worker |", "lsh-orchestrator.md"},
 					struct{ name, text, owner string }{"never explore files read anyway", "read files you will read anyway", "lsh-odd.md"})
 			}
 			for _, c := range once {

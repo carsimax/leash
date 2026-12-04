@@ -16,9 +16,9 @@ import (
 // pins its absence.
 //
 // The list carries ODD and orchestration sections only: receipt-driven
-// development applies to a subset of runtimes, so review sections (Provider Defect
-// Handoff, the user-owned switch, and the review lifecycle) are asserted where
-// review ships (rdd_gating_test.go), not here.
+// development applies to a subset of runtimes, so review sections (the
+// user-owned switch and the review lifecycle) are asserted where review ships
+// (rdd_gating_test.go), not here.
 //
 // Deliberately absent: Organic feature continuity and the memory lifecycle
 // rule (owned by the routing block's ODD protocol and the Engram protocol),
@@ -276,8 +276,7 @@ func TestInstalledOrchestratorDelegatesForReason(t *testing.T) {
 				// S1 writer by reason.
 				"**Writer trigger:** a writer is delegated only for a named reason, one bounded writer per unit",
 				"Never delegate a writer for size, a large task alone, file count, or a price ratio. Without a reason, the parent works inline, following its logbook",
-				"Write a large (tracked) task with no Writer trigger reason",
-				"Write a unit with a Writer trigger reason",
+				"Write any repository content (source, tests, docs, fixtures, configuration), whatever its size",
 				"one bounded writer per unit",
 				// S2 parallel writers.
 				"- **Parallel writers:** work in another repository goes in a fresh worktree based on that repository's main",
@@ -286,7 +285,7 @@ func TestInstalledOrchestratorDelegatesForReason(t *testing.T) {
 				// S8 verification timing and bounds. pain-point-iteration S9 C1
 				// retired the smaller-model clause: per-unit verification follows
 				// a named high-risk item, never the writer's model.
-				"**Verification timing**: when several deliveries of one feature were written inline, run one independent verifier at the feature's end",
+				"**Verification timing**: when several deliveries of one feature were written by writers, run one independent verifier at the feature's end",
 				"verify per unit only when that unit names a high-risk item",
 				"**Correction bounds**: verifier blockers get one correction batch that fixes every reported blocker, then one recheck limited to those blockers",
 				"A second correction runs only when the recheck shows the same blocker still failing; a new finding never earns one.",

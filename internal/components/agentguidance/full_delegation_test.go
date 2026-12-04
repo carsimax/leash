@@ -20,30 +20,25 @@ var organicInlinePhrases = []string{
 	"fix inline",
 }
 
-func TestFullDelegationOrganicRenderIsUnchanged(t *testing.T) {
+// The orchestrator is authored as full delegation and has no organic variant:
+// the zero-value routing options still render the organic routing block, and the
+// orchestrator beside it is the same text in both modes.
+func TestFullDelegationOrganicRoutingIsUnchanged(t *testing.T) {
 	organic, err := RenderRoutingMode(model.AgentClaudeCode, false)
 	if err != nil {
 		t.Fatal(err)
-	}
-	zero, err := RenderRoutingMode(model.AgentClaudeCode, false)
-	if err != nil || zero != organic {
-		t.Fatalf("RenderRoutingMode(false) differs from RenderRouting: err=%v", err)
 	}
 	for _, phrase := range []string{"Small path: work inline", "**Direct inline:**", "when in doubt work inline"} {
 		if !strings.Contains(organic, phrase) {
 			t.Errorf("organic routing lost %q", phrase)
 		}
 	}
-	orch, err := RenderOrchestratorMode(model.AgentClaudeCode, fakeModuleContract, false)
+	orch, err := RenderOrchestratorWithSource(model.AgentClaudeCode, fakeModuleContract)
 	if err != nil {
 		t.Fatal(err)
 	}
-	base, err := RenderOrchestratorWithSource(model.AgentClaudeCode, fakeModuleContract)
-	if err != nil || orch != base {
-		t.Fatalf("RenderOrchestratorMode(false) differs from the organic render: err=%v", err)
-	}
-	if strings.Contains(orch, "you never implement") {
-		t.Fatal("organic orchestrator carries the full delegation block")
+	if !strings.Contains(orch, "you never implement") {
+		t.Fatal("the orchestrator does not carry the full delegation block")
 	}
 }
 
@@ -52,7 +47,7 @@ func TestFullDelegationReplacesTheInlineRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	orch, err := RenderOrchestratorMode(model.AgentClaudeCode, fakeModuleContract, true)
+	orch, err := RenderOrchestratorWithSource(model.AgentClaudeCode, fakeModuleContract)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,29 +88,24 @@ func TestFullDelegationReplacesTheInlineRules(t *testing.T) {
 	}
 }
 
-func TestFullDelegationCoreIsNotLargerThanOrganic(t *testing.T) {
-	organic, err := buildOrchestratorModulesMode(model.AgentClaudeCode, fakeModuleContract, testModuleDir, false)
+// The writer handoff is on-demand text: it fills the writer module and leaves
+// the core, and the routing block stays no larger than its organic form.
+func TestFullDelegationHandoffIsOnDemand(t *testing.T) {
+	bundle, err := buildOrchestratorModules(model.AgentClaudeCode, fakeModuleContract, testModuleDir)
 	if err != nil {
 		t.Fatal(err)
-	}
-	full, err := buildOrchestratorModulesMode(model.AgentClaudeCode, fakeModuleContract, testModuleDir, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(full.core) > len(organic.core) {
-		t.Fatalf("full delegation core = %d bytes, organic = %d", len(full.core), len(organic.core))
 	}
 	var card bool
-	for _, module := range full.modules {
-		if module.name == "writer" && strings.Contains(module.content, "Writer handoff and launch") && strings.Contains(module.content, "Handoff: pass the task by reference") {
+	for _, module := range bundle.modules {
+		if module.name == "writer" && strings.Contains(module.content, "Writer handoff and launch") && strings.Contains(module.content, "Hand off by reference, not by paraphrase.") {
 			card = true
 		}
 	}
 	if !card {
-		t.Fatal("writer module does not carry the on-demand handoff card")
+		t.Fatal("writer module does not carry the on-demand handoff")
 	}
-	if strings.Contains(full.core, "Handoff: pass the task by reference") {
-		t.Fatal("the handoff card stayed in the core")
+	if strings.Contains(bundle.core, "Hand off by reference, not by paraphrase.") {
+		t.Fatal("the handoff stayed in the core")
 	}
 	organicRouting, _ := RenderRoutingMode(model.AgentClaudeCode, false)
 	fullRouting, _ := RenderRoutingMode(model.AgentClaudeCode, true)
@@ -127,8 +117,5 @@ func TestFullDelegationCoreIsNotLargerThanOrganic(t *testing.T) {
 func TestFullDelegationFailsClosedOnDriftedAnchor(t *testing.T) {
 	if _, err := projectFullDelegationRouting("## Implementation Routing\n"); err == nil {
 		t.Fatal("projection of drifted routing text succeeded")
-	}
-	if _, err := projectFullDelegationOrchestrator("### Core Role\n", false); err == nil {
-		t.Fatal("projection of a drifted orchestrator succeeded")
 	}
 }

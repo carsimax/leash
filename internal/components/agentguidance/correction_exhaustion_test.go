@@ -16,7 +16,7 @@ const (
 	// The worker-local stop ends its cycle, not the unit; the parent, not
 	// the user, diagnoses and routes the failure without resetting the cycle.
 	workerStopEndsCycle = "A worker-local stop (same cause after a real fix, no new hypothesis) ends its cycle, not the unit."
-	workerStopRoute     = "You diagnose, not the user: fix inline only if small and clear; else launch a bounded writer with the cause and new hypothesis."
+	workerStopRoute     = "You diagnose, not the user: launch a bounded writer with the cause and new hypothesis."
 	workerStopNoReset   = "Never repeat or reset. Without a new route, the unit stays blocked."
 	// S1 PRESERVE: still-open verifier blockers keep ending the unit partial.
 	verifierBlockersPartial = "Blockers still open after that leave the unit `status: partial`, naming any genuine human decision; independent authorized work continues."

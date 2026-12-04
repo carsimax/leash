@@ -42,9 +42,10 @@ type orchestratorFragmentSpec struct{ id, title, reason string }
 // incident workflow: review/consent fallback, prelaunch verification,
 // mandatory delegation and incident handling must apply before a pointer could
 // fire. Gentle-shell's lazy cards map to the delegation, verification and
-// maintenance modules below.
+// maintenance modules below. The writer handoff sits in the orchestrator
+// template, ahead of every fragment the shared sections mark.
 var orchestratorFragmentSpecs = []orchestratorFragmentSpec{
-	{id: "delegation.ladder", title: "Work Routing Ladder", reason: "you pick the smallest safe harness for a task and need the Inline Direct criteria and inline evidence budget"},
+	{id: "writer.handoff", title: "Writer handoff and launch", reason: "you hand a unit to a bounded writer or launch one"},
 	{id: "delegation.workflows", title: "Canonical Lightweight Workflows", reason: "you plan a bugfix with an unfamiliar flow or a conflict or dependency-marker cleanup"},
 	{id: "verification.recovery", title: "Verifier recovery and proportionality", reason: "a verifier setup fails, proof cannot be obtained, a verifier hits a temporary quota failure, or an auxiliary gate looks disproportionate"},
 	{id: "verification.parallel", title: "Parallel review protocol", reason: "several delegated units finish together or you hand a unit to an independent verifier"},
@@ -71,19 +72,18 @@ type orchestratorModuleBundle struct {
 	fragments []orchestratorFragment
 }
 
-// buildOrchestratorModulesMode splits the rendered orchestrator of agent into a
+// buildOrchestratorModules splits the rendered orchestrator of agent into a
 // core and on-demand modules referenced under moduleDir, a user-global
 // directory reference such as "~/.claude/lsh/orchestrator".
-func buildOrchestratorModulesMode(agent model.AgentID, source ReviewContractSource, moduleDir string, fullDelegation bool) (orchestratorModuleBundle, error) {
+func buildOrchestratorModules(agent model.AgentID, source ReviewContractSource, moduleDir string) (orchestratorModuleBundle, error) {
 	if agent != model.AgentClaudeCode {
 		return orchestratorModuleBundle{}, fmt.Errorf("build orchestrator modules for %q: %w", agent, errOrchestratorModulesUnsupported)
 	}
-	full := fullDelegationApplies(agent, fullDelegation)
-	annotated, err := renderOrchestratorMode(agent, source, true, full)
+	annotated, err := renderOrchestrator(agent, source, true)
 	if err != nil {
 		return orchestratorModuleBundle{}, err
 	}
-	return splitOrchestratorModules(annotated, orchestratorFragmentSpecsFor(full), moduleDir)
+	return splitOrchestratorModules(annotated, orchestratorFragmentSpecs, moduleDir)
 }
 
 // validateOrchestratorModuleDir accepts only a home-relative or absolute

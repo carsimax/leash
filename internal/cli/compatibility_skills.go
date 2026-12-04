@@ -113,6 +113,10 @@ func compatibilitySkillPaths(skillDir string, components []model.ComponentID, se
 		for _, path := range shared {
 			paths[path] = struct{}{}
 		}
+		// Retired references are removed by the same refresh, so they are backed up too.
+		for _, path := range skills.RetiredSharedReferencePaths(skillDir) {
+			paths[path] = struct{}{}
+		}
 	}
 	files := make([]string, 0, len(paths))
 	for path := range paths {

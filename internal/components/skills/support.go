@@ -3,6 +3,7 @@ package skills
 import (
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -32,6 +33,22 @@ const (
 // for rendered prompts only. No installed text references them and v3.7.0
 // never installed them.
 var internalSharedSources = map[string]bool{"lsh-orchestrator-sections.md": true}
+
+// retiredSharedReferences names skills/_shared files that earlier releases
+// installed and no embedded asset replaces. Sync removes them and uninstall
+// lists them, so a retired reference never lingers in an existing install.
+var retiredSharedReferences = []string{"provider-defect-report.md"}
+
+// RetiredSharedReferencePaths returns the retired skills/_shared files the
+// skills component removes from skillDir. Backup targets and uninstall add
+// them to SharedReferencePaths, which lists only files that are written.
+func RetiredSharedReferencePaths(skillDir string) []string {
+	paths := make([]string, 0, len(retiredSharedReferences))
+	for _, name := range retiredSharedReferences {
+		paths = append(paths, filepath.Join(skillDir, sharedDirName, name))
+	}
+	return paths
+}
 
 // SharedReferencePaths returns every skills/_shared file the skills
 // component writes into skillDir.
@@ -110,6 +127,18 @@ func injectSharedReferences(skillDir, runtime string, writeFile func(string, []b
 		if err := result.write(writeFile, reference.destination, content); err != nil {
 			return InjectionResult{}, err
 		}
+	}
+	// A retired reference is removed only as a regular file; a directory or
+	// symlink a user placed there is left alone.
+	for _, path := range RetiredSharedReferencePaths(skillDir) {
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		if err := os.Remove(path); err != nil {
+			return InjectionResult{}, fmt.Errorf("remove retired shared reference %q: %w", path, err)
+		}
+		result.Changed = true
 	}
 	return result, nil
 }

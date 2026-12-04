@@ -25,9 +25,9 @@ func fakeModuleContract(model.AgentID) (string, error) { return testModuleContra
 
 func buildClaudeTestModules(t *testing.T) orchestratorModuleBundle {
 	t.Helper()
-	bundle, err := buildOrchestratorModulesMode(model.AgentClaudeCode, fakeModuleContract, testModuleDir, false)
+	bundle, err := buildOrchestratorModules(model.AgentClaudeCode, fakeModuleContract, testModuleDir)
 	if err != nil {
-		t.Fatalf("buildOrchestratorModulesMode(claude, false) error = %v", err)
+		t.Fatalf("buildOrchestratorModules(claude) error = %v", err)
 	}
 	return bundle
 }
@@ -68,7 +68,7 @@ func TestBuildOrchestratorModulesReconstructsPublicRender(t *testing.T) {
 	t.Logf("core: %d bytes; public: %d bytes; fake contract: %d bytes", len(bundle.core), len(public), len(testModuleContract))
 	// harness-continuity S8 retired delegation.key-learnings, the generic
 	// Key Learnings ritual, and with it the delegation module.
-	wantIDs := []string{"delegation.ladder", "delegation.workflows", "writer.edit-surfaces", "verification.recovery", "verification.parallel", "maintenance.rollback", "skills.discovery", "skills.registry"}
+	wantIDs := []string{"writer.handoff", "delegation.workflows", "writer.edit-surfaces", "verification.recovery", "verification.parallel", "maintenance.rollback", "skills.discovery", "skills.registry"}
 	if !reflect.DeepEqual(ids, wantIDs) {
 		t.Fatalf("fragment order = %q, want %q", ids, wantIDs)
 	}
@@ -86,7 +86,7 @@ func TestBuildOrchestratorModulesReconstructsPublicRender(t *testing.T) {
 		}
 	}
 	for file, want := range map[string]int{
-		"orchestrator-delegation.md": 2, "orchestrator-verification.md": 2, "orchestrator-maintenance.md": 1, "orchestrator-writer.md": 1, "orchestrator-skills.md": 2,
+		"orchestrator-delegation.md": 1, "orchestrator-verification.md": 2, "orchestrator-maintenance.md": 1, "orchestrator-writer.md": 2, "orchestrator-skills.md": 2,
 	} {
 		if got := strings.Count(bundle.core, "read `"+testModuleDir+"/"+file+"`"); got != want {
 			t.Errorf("core references %s %d times, want %d", file, got, want)
@@ -170,10 +170,10 @@ func TestOrchestratorModuleCoreKeepsAuthorityAndSafety(t *testing.T) {
 	core := buildClaudeTestModules(t).core
 	for _, required := range []string{
 		"### Identity Contract", "### Lossless Blocking Prompts",
-		"#### lsh Provider Defect Handoff", "When delegating, forward this contract",
+		"When delegating, forward this contract",
 		"#### Delegated Verification Gate", // S9 C4 renamed the heading
 		"#### Native Checking Contract", "#### Review Execution Contract\n\n" + testModuleContract,
-		"#### 2. Simple Delegation", "After tooling/worktree incident:",
+		"#### Simple Delegation", "After tooling/worktree incident:",
 		"### Allowed edit surfaces", "### Delivery strategy",
 		"### Safety", "Ask before destructive git operations", "### Skill Registry Protocol",
 	} {
@@ -187,7 +187,7 @@ func TestOrchestratorModuleCoreKeepsAuthorityAndSafety(t *testing.T) {
 		t.Error("core must point at the routing block's Delegation Triggers instead of restating them")
 	}
 	for _, moved := range []string{
-		"Before launching a bounded writer through", "Discovery order:",
+		"Launch checklist:", "Look in this order:",
 		"The parent resolves skills once per session",
 	} {
 		if strings.Contains(core, moved) {
@@ -208,7 +208,7 @@ func TestOrchestratorModuleCoreKeepsCriticalPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	routing := sharedOrchestratorSection(shared, "Orchestrator Routing and Delivery")
-	start, end, ok := sectionBounds(routing, "#### 2. Simple Delegation", "Canonical Lightweight Workflows")
+	start, end, ok := sectionBounds(routing, "#### Simple Delegation", "Canonical Lightweight Workflows")
 	if !ok || end == len(routing) {
 		t.Fatal("canonical Simple Delegation block is not bounded by Canonical Lightweight Workflows")
 	}
@@ -253,9 +253,9 @@ func TestOrchestratorModuleCoreKeepsCriticalPolicy(t *testing.T) {
 
 func TestBuildOrchestratorModulesAcceptsNativeAbsoluteBinding(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), ".claude", "lsh", "orchestrator")
-	bundle, err := buildOrchestratorModulesMode(model.AgentClaudeCode, fakeModuleContract, dir, false)
+	bundle, err := buildOrchestratorModules(model.AgentClaudeCode, fakeModuleContract, dir)
 	if err != nil {
-		t.Fatalf("buildOrchestratorModulesMode(native absolute path, false) error = %v", err)
+		t.Fatalf("buildOrchestratorModules(native absolute path) error = %v", err)
 	}
 	for _, fragment := range bundle.fragments {
 		want := "read `" + filepath.Join(dir, orchestratorModuleFile(fragment.module)) + "`"
@@ -286,7 +286,7 @@ func TestBuildOrchestratorModulesRejectsUnsupportedBindings(t *testing.T) {
 		{"backtick binding", model.AgentClaudeCode, "~/.claude/`x`", errInvalidOrchestratorModuleDir},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			bundle, err := buildOrchestratorModulesMode(tc.agent, fakeModuleContract, tc.dir, false)
+			bundle, err := buildOrchestratorModules(tc.agent, fakeModuleContract, tc.dir)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("error = %v, want %v", err, tc.want)
 			}
@@ -382,23 +382,4 @@ func (b orchestratorModuleBundle) reconstruct() (string, error) {
 	}
 	out.WriteString(b.core[cursor:])
 	return out.String(), nil
-}
-
-// lsh#5682 follow-up: the ODD gate summarizes the high-risk list, and a
-// literal reader must not find a broader item 1 there than in the routing list.
-func TestOrchestratorODDGateKeepsItemOneRebuildCondition(t *testing.T) {
-	shared, err := assets.Read(sharedOrchestratorSectionsAsset)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gate := sharedOrchestratorSection(shared, "Delegated Verification Gate"+oddOnlySectionSuffix)
-	if gate == "" {
-		t.Fatal("ODD-only Delegated Verification Gate section is missing")
-	}
-	if want := "changing or deleting existing stored data that cannot be rebuilt"; !strings.Contains(gate, want) {
-		t.Fatalf("ODD gate high-risk summary is missing %q", want)
-	}
-	if old := "changing or deleting existing stored data or other irreversible effects"; strings.Contains(gate, old) {
-		t.Fatalf("ODD gate keeps the broader summary %q", old)
-	}
 }

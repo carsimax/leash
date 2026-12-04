@@ -81,7 +81,7 @@ func injectLegacyClaudePilot(home string, options RoutingOptions) (Result, error
 
 	configDir := filepath.Join(home, ".claude")
 	moduleDir := filepath.Join(configDir, "lsh", "orchestrator")
-	bundle, err := buildOrchestratorModulesMode(agent, options.ReviewContract, moduleDir, options.FullDelegation)
+	bundle, err := buildOrchestratorModules(agent, options.ReviewContract, moduleDir)
 	if err != nil {
 		return Result{}, err
 	}

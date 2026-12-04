@@ -2,7 +2,7 @@
   "skill": "lsh-blocking-prompts",
   "positive": [
     "A sub-agent returned a blocking prompt with a consent envelope, relay it to the user",
-    "An lsh invocation failed with a defect, how do I hand off the provider defect?"
+    "A tool returned a menu of options only the user can answer, relay the whole choice envelope"
   ],
   "negative": [
     {

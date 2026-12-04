@@ -74,7 +74,7 @@ var claudeGlobalSkillDescriptions = map[string]string{
 	skillWriterHandoff:      "Trigger: handing a unit to a bounded lsh-work writer or launching one, preparing Allowed edit surfaces, adjudicating an edit-surface request, or choosing the Agent model and effort of an ODD worker.",
 	skillSkillDiscovery:     "Trigger: a request is skill-shaped or names a known workflow, before the first delegation to resolve skills, or a subagent reports skill_resolution. Intent-driven skill discovery and the skill registry protocol.",
 	skillMaintenance:        "Trigger: planning a bugfix with an unfamiliar flow, a conflict or dependency-marker cleanup, or an upgrade, rollback or other maintenance a worker is prohibited from doing.",
-	skillBlockingPrompts:    "Trigger: a tool or sub-agent returned a blocking prompt, menu or consent envelope to relay to the user, or an lsh invocation failed with a defect. Lossless relay rules and the lsh provider defect handoff.",
+	skillBlockingPrompts:    "Trigger: a tool or sub-agent returned a blocking prompt, menu or consent envelope to relay to the user. The lossless relay rules: the complete choice envelope, the native and plain-text routes, and answer validation.",
 	skillODDReference:       "Trigger: ODD reference detail while researching with external evidence, challenging an assumption, applying the test-first policy (RED, GREEN, differential check) or assessing review for a work-unit commit.",
 	skillODDFeatureTracking: "Trigger: a large authorized implementation needs its feature document (lsh/tasks/<feature>.md) and Engram mirror, an interrupted feature is resumed, an accepted change updates intent, or work-unit commits and the delivery strategy (chained PRs) are planned.",
 }
@@ -100,7 +100,6 @@ func repointMovedDetail(text string) string {
 // fragmentSkill maps each orchestrator module fragment to the skill that now
 // holds its body.
 var fragmentSkill = map[string]string{
-	"delegation.ladder":     skillWriterHandoff,
 	"writer.handoff":        skillWriterHandoff,
 	"writer.edit-surfaces":  skillWriterHandoff,
 	"delegation.workflows":  skillMaintenance,
@@ -130,11 +129,10 @@ var foldedFragments = map[string]string{
 // folded triggers, keyed by the pointer's own first trigger. Every folded
 // trigger stays, written as one list.
 var mergedTriggers = map[string]string{
-	"you hand a unit to a bounded writer or launch one":                                                            "you prepare or hand a unit to a bounded writer, launch one, adjudicate its edit-surface request (relay only human-owned scope), or check which `model` and `effort` an ODD worker launch uses",
-	"you pick the smallest safe harness for a task and need the Inline Direct criteria and inline evidence budget": "you pick the smallest safe harness for a task and need the Inline Direct criteria and inline evidence budget, prepare a bounded writer, adjudicate its edit-surface request (relay only human-owned scope), or check which `model` and `effort` an ODD worker launch uses",
-	"you plan a bugfix with an unfamiliar flow or a conflict or dependency-marker cleanup":                         "you plan a bugfix with an unfamiliar flow, a conflict or dependency-marker cleanup, or an upgrade, rollback or other maintenance a worker is prohibited from doing",
-	"review or functional verification applies to a change":                                                        "review or functional verification applies to a change, a verifier setup fails, proof cannot be obtained, a verifier hits a temporary quota failure, an auxiliary gate looks disproportionate, several delegated units finish together, or you hand a unit to an independent verifier",
-	"a request is skill-shaped or names a known workflow":                                                          "a request is skill-shaped or names a known workflow, you resolve skills before a first delegation, or a subagent reports skill_resolution",
+	"you hand a unit to a bounded writer or launch one":                                    "you prepare or hand a unit to a bounded writer, launch one, adjudicate its edit-surface request (relay only human-owned scope), or check which `model` and `effort` an ODD worker launch uses",
+	"you plan a bugfix with an unfamiliar flow or a conflict or dependency-marker cleanup": "you plan a bugfix with an unfamiliar flow, a conflict or dependency-marker cleanup, or an upgrade, rollback or other maintenance a worker is prohibited from doing",
+	"review or functional verification applies to a change":                                "review or functional verification applies to a change, a verifier setup fails, proof cannot be obtained, a verifier hits a temporary quota failure, an auxiliary gate looks disproportionate, several delegated units finish together, or you hand a unit to an independent verifier",
+	"a request is skill-shaped or names a known workflow":                                  "a request is skill-shaped or names a known workflow, you resolve skills before a first delegation, or a subagent reports skill_resolution",
 }
 
 // joinTriggers states every trigger of one pointer: the first, then each
@@ -230,14 +228,14 @@ func blockByHeading(content, heading, pointer string) (string, string, error) {
 // buildClaudeGlobalFiles splits the annotated-orchestrator bundle and the
 // routing text into rules and skills. routing excludes the remote
 // authorization block, which becomes its own rule.
-func buildClaudeGlobalFiles(bundle orchestratorModuleBundle, routing string, full bool) (claudeGlobalFiles, error) {
+func buildClaudeGlobalFiles(bundle orchestratorModuleBundle, routing string) (claudeGlobalFiles, error) {
 	core := bundle.core
 	skillBodies := map[string][]string{}
 	add := func(skill, body string) { skillBodies[skill] = append(skillBodies[skill], body) }
 
 	// 1. The module pointers now name skills, and the module bodies fill them.
 	specs := map[string]orchestratorFragmentSpec{}
-	for _, spec := range orchestratorFragmentSpecsFor(full) {
+	for _, spec := range orchestratorFragmentSpecs {
 		specs[spec.id] = spec
 	}
 	// One pointer per skill: a fragment listed in foldedFragments loses its
@@ -295,7 +293,7 @@ func buildClaudeGlobalFiles(bundle orchestratorModuleBundle, routing string, ful
 	var err error
 	var blocking, checking, contract string
 	if core, blocking, err = blockByHeading(core, "### Lossless Blocking Prompts",
-		skillPointer("a tool or sub-agent returns a blocking prompt or menu, or an lsh invocation fails with a defect", skillBlockingPrompts)); err != nil {
+		skillPointer("a tool or sub-agent returns a blocking prompt or menu", skillBlockingPrompts)); err != nil {
 		return claudeGlobalFiles{}, err
 	}
 	if core, checking, err = blockByHeading(core, "#### Native Checking Contract",

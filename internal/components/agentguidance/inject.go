@@ -46,9 +46,9 @@ type RoutingOptions struct {
 	// the default keep the monolithic delivery.
 	ClaudeGlobalModules bool
 	// FullDelegation selects the Claude full delegation variant of the routing
-	// block and orchestrator: the coordinator never implements and every
-	// mutation goes to a bounded writer. The zero value renders the organic
-	// text byte for byte; other agents ignore it.
+	// block: every mutation goes to a bounded writer. The zero value renders the
+	// organic routing text byte for byte; other agents ignore it. The
+	// orchestrator is full delegation in both cases.
 	FullDelegation bool
 }
 
@@ -87,12 +87,11 @@ func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options Rou
 	// The user-global Claude delivery splits the guidance into rules and
 	// skills; the remote authorization boundary becomes its own rule.
 	if delivery.kind == deliveryClaudeGlobal {
-		full := fullDelegationApplies(agent, options.FullDelegation)
-		bundle, err := buildOrchestratorModulesMode(agent, options.ReviewContract, legacyModuleDirRef, full)
+		bundle, err := buildOrchestratorModules(agent, options.ReviewContract, legacyModuleDirRef)
 		if err != nil {
 			return Result{}, err
 		}
-		files, err := buildClaudeGlobalFiles(bundle, rendered, full)
+		files, err := buildClaudeGlobalFiles(bundle, rendered)
 		if err != nil {
 			return Result{}, err
 		}
@@ -104,7 +103,7 @@ func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options Rou
 	// preserves it when other component writers retain that section.
 	rendered = InjectRemoteAuthorization(rendered)
 
-	orchestrator, err := RenderOrchestratorMode(agent, options.ReviewContract, options.FullDelegation)
+	orchestrator, err := RenderOrchestratorWithSource(agent, options.ReviewContract)
 	if err != nil {
 		return Result{}, err
 	}

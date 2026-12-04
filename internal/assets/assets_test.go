@@ -110,7 +110,7 @@ func TestClaudeODDOnlyOrchestrator(t *testing.T) {
 		"{{LSH_ODD_SECTION:Organic Driven Development Is The Default Workflow}}",
 		"{{LSH_ODD_SECTION:Language Domain Contract}}",
 		"{{LSH_ODD_SECTION:Delegated Verification Gate}}",
-		"Lossless Blocking Prompts", "lsh Provider Defect Handoff",
+		"Lossless Blocking Prompts",
 		"Native Checking Contract", "Review Execution Contract", "are owned by `## Implementation Routing`", // S2 (rules-rewrite): the Delegation Triggers have one owner, the routing block
 		"Agent `subagent_type`", "installed named agents", "Claude ODD worker assignments",
 		"without `model` or `effort` parameters", "frontmatter pins them",
@@ -204,9 +204,9 @@ func TestOrchestratorsDelegateOnlyWhenATriggerTrulyHolds(t *testing.T) {
 	shared := MustRead("skills/_shared/lsh-orchestrator-sections.md")
 	for _, required := range []string{
 		"only when a Delegation Trigger's condition truly holds and names a reason",
-		// The trigger-holds rule and the writer reason are owned by the routing
-		// block; the shared section keeps the one-line summary of the writer reason.
-		"a writer reason (parallel units launched together in one turn, or the context backstop)",
+		// The trigger-holds rule is owned by the routing block; in full delegation
+		// the shared section states that writes need no trigger.
+		"Writes need no trigger; each one goes to a writer.",
 	} {
 		if !strings.Contains(shared, required) {
 			t.Errorf("shared orchestrator sections missing %q", required)
@@ -258,7 +258,7 @@ func TestOrchestratorsProjectOrganicRouting(t *testing.T) {
 			// pain-point-iteration S9 C4 renamed the heading: triggers hold only
 			// when their condition truly holds, so they are no longer "Mandatory".
 			"are owned by `## Implementation Routing`",
-			"delegated direct",
+			"bounded writer",
 		} {
 			if !strings.Contains(strings.ToLower(content), strings.ToLower(required)) {
 				t.Fatalf("%s missing organic routing/native authority contract %q", path, required)
@@ -291,7 +291,7 @@ func TestOrchestratorsProjectOrganicRouting(t *testing.T) {
 			t.Fatalf("%s missing bounded general delegation section", path)
 		}
 		delegation := content[start:end]
-		for _, required := range []string{"delegated direct", "does this inflate"} {
+		for _, required := range []string{"one bounded `lsh-work` writer per unit", "does this inflate"} {
 			if !strings.Contains(strings.ToLower(delegation), strings.ToLower(required)) {
 				t.Fatalf("%s general delegation section missing route-neutral clause %q", path, required)
 			}
@@ -827,7 +827,7 @@ func TestVerifierChecksByChangeKind(t *testing.T) {
 
 	shared := MustRead("skills/_shared/lsh-orchestrator-sections.md")
 	gates := map[string]string{}
-	for _, name := range []string{"Delegated Verification Gate", "Delegated Verification Gate (ODD only)"} {
+	for _, name := range []string{"Delegated Verification Gate"} {
 		start := "<!-- lsh-orchestrator-section:" + name + ":start -->"
 		end := "<!-- lsh-orchestrator-section:" + name + ":end -->"
 		_, rest, ok := strings.Cut(shared, start)
@@ -847,8 +847,8 @@ func TestVerifierChecksByChangeKind(t *testing.T) {
 			t.Errorf("shared section %q keeps the unconditional probe-commit sentence", name)
 		}
 	}
-	if high := "a fresh read-only worker that re-runs the verification commands and inspects the diff without the writer's context."; !strings.Contains(gates["Delegated Verification Gate (ODD only)"], high) {
-		t.Errorf("ODD-only gate lost the main High bullet text %q", high)
+	if high := "high through a named high-risk item: writer self-verification plus one independent verifier."; !strings.Contains(gates["Delegated Verification Gate"], high) {
+		t.Errorf("gate lost the High tier text %q", high)
 	}
 
 	// Replaced sentences are gone from the verifier, the shared sections, and

@@ -128,15 +128,13 @@ func TestInjectRoutingInstallsOrchestratorForEveryRuntime(t *testing.T) {
 			}
 
 			// Receipt-driven development ships only to its runtimes: the
-			// provider defect handoff, the user-owned switch, and the native
-			// review lifecycle, whose placeholder section every other runtime
-			// loses.
+			// user-owned switch and the native review lifecycle, whose
+			// placeholder section every other runtime loses.
 			wantReview := 0
 			if model.SupportsReceiptDrivenDevelopment(agent) {
 				wantReview = 1
 			}
 			for _, heading := range []string{
-				"lsh Provider Defect Handoff",
 				"Receipt-driven development is user-owned",
 				"Native Compact Review Orchestration",
 			} {

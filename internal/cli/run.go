@@ -1768,6 +1768,10 @@ func skillSupportBackupTargets(targetDir string, adapter agents.Adapter, selecti
 	if err != nil {
 		return nil, fmt.Errorf("enumerate %s skill support backup targets: %w", adapter.Agent(), err)
 	}
+	// Sync removes the retired shared references, so they are snapshotted too.
+	if skillDir := adapter.SkillsDir(targetDir); skillDir != "" {
+		support = append(support, skills.RetiredSharedReferencePaths(skillDir)...)
+	}
 	return support, nil
 }
 

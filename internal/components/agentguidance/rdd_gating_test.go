@@ -11,7 +11,6 @@ import (
 // rddOnlyHeadings are the sections receipt-driven development owns. They reach
 // the prompt of a review runtime exactly once and never any other runtime.
 var rddOnlyHeadings = []string{
-	"lsh Provider Defect Handoff",
 	"Native Compact Review Orchestration",
 	"Receipt-driven development is user-owned",
 }
@@ -161,11 +160,25 @@ func TestRenderRoutingGatesRDDByRuntime(t *testing.T) {
 	}
 }
 
-func TestStripReceiptDrivenDevelopmentFailsClosedOnUnknownReviewWording(t *testing.T) {
+// The provider defect handoff was retired with its shared reference: no
+// runtime receives it, review runtime or not.
+func TestInstalledPromptCarriesNoProviderDefectHandoff(t *testing.T) {
 	t.Parallel()
 
-	content := "### Delegation Rules\n\nRun `lsh review status` after every task.\n"
-	if _, err := stripReceiptDrivenDevelopment(content); err == nil {
-		t.Fatal("stripReceiptDrivenDevelopment kept unknown review wording without failing")
+	for _, agent := range orchestratorRuntimes(t) {
+		t.Run(string(agent), func(t *testing.T) {
+			t.Parallel()
+
+			result, err := InjectRoutingWithOptions(t.TempDir(), agent, RoutingOptions{})
+			if err != nil {
+				t.Fatalf("InjectRouting(%q) error = %v", agent, err)
+			}
+			prompt := deliveredGuidance(t, result.Files[0])
+			for _, retired := range []string{"Provider Defect Handoff", "provider-defect-report", "report_and_continue"} {
+				if strings.Contains(prompt, retired) {
+					t.Errorf("installed prompt for %q still carries the retired %q", agent, retired)
+				}
+			}
+		})
 	}
 }

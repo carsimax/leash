@@ -126,7 +126,6 @@ func TestInstallAndSyncDeliverOrchestratorOnceForEveryRuntime(t *testing.T) {
 			rdd := model.SupportsReceiptDrivenDevelopment(agent)
 			for _, marker := range []string{
 				"Native Compact Review Orchestration",
-				"lsh Provider Defect Handoff",
 				"Receipt-driven development is user-owned",
 				"lsh review mode enable|disable|status",
 				"The native review refuter owns native review claims",
@@ -134,6 +133,9 @@ func TestInstallAndSyncDeliverOrchestratorOnceForEveryRuntime(t *testing.T) {
 				if got := strings.Contains(prompt, marker); got != rdd {
 					t.Errorf("installed prompt carries %q = %v, want %v", marker, got, rdd)
 				}
+			}
+			if strings.Contains(prompt, "Provider Defect Handoff") {
+				t.Error("installed prompt carries the retired provider defect handoff")
 			}
 			if !rdd {
 				for _, forbidden := range []string{"lsh review", "review", "receipt", "refuter", "native review"} {
@@ -210,7 +212,8 @@ func TestSyncReRendersWhenTheOrchestratorModeChanges(t *testing.T) {
 	setMode(state.OrchestratorModeOrganic)
 	runSyncInjectionSteps(t, home, selection)
 	organic := guidance()
-	if strings.Contains(organic, "you never implement") || !strings.Contains(organic, "Small path: work inline") {
+	// The orchestrator text is authored as full delegation in both modes; only the routing block differs.
+	if !strings.Contains(organic, "Small path: work inline") {
 		t.Fatal("organic sync did not install the organic guidance")
 	}
 
