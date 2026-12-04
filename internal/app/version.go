@@ -9,7 +9,7 @@ import (
 var buildInfoReader = debug.ReadBuildInfo
 
 // DefaultVersion is the leash release version reported by a plain build.
-const DefaultVersion = "1.0.0"
+const DefaultVersion = "1.0.1"
 
 // ResolveVersion determines the effective version string.
 // Priority: ldflags override > debug.BuildInfo.Main.Version > "dev".
