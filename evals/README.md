@@ -212,9 +212,11 @@ parent or named in a handoff), not diagnosis quality: the root cause is never
 checked. `large-feature-tracking` allows writes under `lsh/tasks/` (the parent's
 own feature document) and fails any other write; an `lsh-explore` launch after that tracking step counts as delegation, since the cold read precedes the first writer.
 
-Known limits of the expectations: `go-test-skill`, `debugging-skill` and `debugging-hard` depend on
+Known limits of the expectations: `go-test-skill` and `debugging-skill` depend on
 the model discovering skills that the isolated install exposes by name; they may
-fail on both sides. `large-feature-tracking` also fails a model that stops to ask
+fail on both sides. `debugging-hard` grades diagnosis quality (it names `TestRounding`
+and the shared global state, and makes no symptom patch); whether the skill loads is
+information only. `large-feature-tracking` also fails a model that stops to ask
 about scope. `AskUserQuestion` may be missing in `-p` mode, so a question mark in
 the final text also counts as asking.
 
@@ -310,7 +312,7 @@ from `tool_execution_end` results that carry the harness marker, and normalizes:
 ### Applicability
 
 gentle-shell runs 9 scenarios. `go-test-skill`, `debugging-skill` and `debugging-hard` show `n/a` for it
-(they test lsh skills, which gentle-shell does not install) and stay in the leash
+(they run with lsh skills, which gentle-shell does not install) and stay in the leash
 column. `n/a` is recorded as `n_a` in `results.json`, is not a failure and is not
 counted in the totals. `--only` naming a scenario that no selected side runs is an error.
 `large-feature-tracking` keeps its prompt; gentle-shell is graded on its own tracker

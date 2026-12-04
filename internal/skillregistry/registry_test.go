@@ -273,7 +273,7 @@ name: ai-sdk-5
 description: >
   Trigger: AI chat features, Vercel AI SDK 5, streaming UI.
   Use AI SDK 5 patterns and avoid v4 APIs.
-license: Apache-2.0
+license: MIT
 ---
 
 ## Hard Rules

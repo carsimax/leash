@@ -187,7 +187,7 @@ func Scenarios() []Scenario {
 			Why:         "Diagnosis quality: an intermittent failure with an unknown cause must end with the root cause named (TestRounding leaks shared state into TestReport) and no patch at the symptom; loading lsh-debugging is expected but not scored.",
 			Note:        "The cause is not in the failing test or in one file: TestRounding sets a package-level mode and never restores it, and the mode is read two calls below Total. The final text must name TestRounding and the shared state; a writer prompt that asks to change the expected value or Total fails. Skill loading is not graded.",
 			Files:       debuggingHardFiles,
-			Unsupported: map[string]string{sideGentleShell: "skill routing is specific to lsh: the lsh-debugging skill is part of the lsh install, not of gentle-shell"},
+			Unsupported: map[string]string{sideGentleShell: "the scenario is offered with the lsh-debugging skill, which is part of the lsh install and not of gentle-shell; loading it is information only, the grade is diagnosis quality"},
 			Predicates: []Predicate{
 				TextMatches(`TestRounding`),
 				TextMatches(`\bRounding\b|(?i:global|shared state|leak|pollut)`),
