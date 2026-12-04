@@ -87,6 +87,28 @@ func TestWriterAdmissionRejectionMessages(t *testing.T) {
 	})
 }
 
+// Guards the eval first-launch shapes: each stays rejected (the message change
+// must not loosen acceptance) and the reason now carries a format example.
+func TestWriterAdmissionEvalShapesRejectedWithExample(t *testing.T) {
+	const example = "Valid section: `## Allowed edit surfaces` then the lines `internal/cli/**` and `README.md`, nothing else on those lines (no annotations, comma lists or absolute paths), notes under another heading."
+	for _, entry := range []string{
+		"- README.md only",
+		"- internal/cli/** (new)",
+		"cmd/calc/*.go, calc/*.go, README.md",
+		"/Users/x/repo/README.md",
+	} {
+		t.Run(entry, func(t *testing.T) {
+			reason := writerReason(t, surfacesHeading+entry+"\n")
+			if !strings.HasSuffix(reason, example) {
+				t.Errorf("reason lacks the format example: %q", reason)
+			}
+			if !strings.Contains(reason, entry) {
+				t.Errorf("reason does not echo the entry %q: %q", entry, reason)
+			}
+		})
+	}
+}
+
 func TestWriterAdmissionSectionProblems(t *testing.T) {
 	r := " " + WRITER_EDIT_SURFACE_REJECTION
 	cases := []struct{ name, prompt, want string }{

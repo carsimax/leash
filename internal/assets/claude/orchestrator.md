@@ -61,6 +61,8 @@ Launch explorers, writers and verifiers through Claude Code's native Agent/Task 
 
 Give each writer the authorized edit surfaces, the acceptance criteria, the applicable test-first policy and runner from `## Implementation Routing`, the verification commands that apply and the relevant prior context. Workers preserve unrelated working-tree changes and return observed outcomes and checks. Keep each writer bounded to one unit, with a short synthesized handoff instead of a transcript.
 
+Format of `## Allowed edit surfaces`: the heading, then one repository-relative path or narrow glob per line, for example a line `internal/cli/**` and a line `README.md`, with no annotations, no comma lists and no absolute paths; notes go under a following heading such as `## Notes`.
+
 <!-- lsh-orchestrator-fragment:writer.handoff:start -->
 Hand off by reference, not by paraphrase. Name the feature document, the task and its specs (`Spec: lsh/tasks/<feature>.md, T2, S3-S4`), tell the writer to read until `## Log`, and ask which `S#` it covered. Without a feature document, include the user's request verbatim. Write the handoff in English; keep the user's exact quotes, UI copy, error messages, filenames and commands in their original language, and do not translate, condense or paraphrase the requirements, because the writer and the verifier judge the result against those exact strings.
 

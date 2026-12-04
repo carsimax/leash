@@ -292,6 +292,21 @@ func TestClaudeGlobalDeliveryRulesKeepOnlyAlwaysOnText(t *testing.T) {
 	}
 }
 
+// Guards the first-launch admission rejections seen in real runs: the literal
+// edit-surfaces block must stay in the always-on orchestrator rule, not only in
+// the on-demand lsh-writer-handoff skill.
+func TestClaudeGlobalDeliveryOrchestratorRuleCarriesEditSurfacesExample(t *testing.T) {
+	home := t.TempDir()
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
+		t.Fatal(err)
+	}
+	orchestrator := readFileString(t, filepath.Join(home, ".claude", "rules", "lsh-orchestrator.md"))
+	const want = "the heading, then one repository-relative path or narrow glob per line, for example a line `internal/cli/**` and a line `README.md`, with no annotations, no comma lists and no absolute paths; notes go under a following heading such as `## Notes`."
+	if !strings.Contains(orchestrator, want) {
+		t.Errorf("lsh-orchestrator.md lacks the edit-surfaces entry format %q", want)
+	}
+}
+
 func TestClaudeGlobalDeliverySecondRunIsANoOp(t *testing.T) {
 	home, claudeMD := legacyClaudeHome(t)
 	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
