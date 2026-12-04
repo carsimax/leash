@@ -20,30 +20,8 @@ var organicInlinePhrases = []string{
 	"fix inline",
 }
 
-// The orchestrator is authored as full delegation and has no organic variant:
-// the zero-value routing options still render the organic routing block, and the
-// orchestrator beside it is the same text in both modes.
-func TestFullDelegationOrganicRoutingIsUnchanged(t *testing.T) {
-	organic, err := RenderRoutingMode(model.AgentClaudeCode, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, phrase := range []string{"Small path: work inline", "**Direct inline:**", "when in doubt work inline"} {
-		if !strings.Contains(organic, phrase) {
-			t.Errorf("organic routing lost %q", phrase)
-		}
-	}
-	orch, err := RenderOrchestratorWithSource(model.AgentClaudeCode, fakeModuleContract)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(orch, "you never implement") {
-		t.Fatal("the orchestrator does not carry the full delegation block")
-	}
-}
-
 func TestFullDelegationReplacesTheInlineRules(t *testing.T) {
-	routing, err := RenderRoutingMode(model.AgentClaudeCode, true)
+	routing, err := RenderRouting(model.AgentClaudeCode)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +51,7 @@ func TestFullDelegationReplacesTheInlineRules(t *testing.T) {
 			t.Errorf("%s carries an unresolved token or fragment marker", name)
 		}
 	}
-	for _, kept := range []string{"## Allowed edit surfaces", "never edit a file yourself", "Task Size decides tracking and risk, never who writes"} {
+	for _, kept := range []string{"## Allowed edit surfaces", "never edit a file yourself", "Size decides tracking and risk, never who writes"} {
 		if !strings.Contains(orch+routing, kept) {
 			t.Errorf("full delegation lost %q", kept)
 		}
@@ -89,7 +67,7 @@ func TestFullDelegationReplacesTheInlineRules(t *testing.T) {
 }
 
 // The writer handoff is on-demand text: it fills the writer module and leaves
-// the core, and the routing block stays no larger than its organic form.
+// the core.
 func TestFullDelegationHandoffIsOnDemand(t *testing.T) {
 	bundle, err := buildOrchestratorModules(model.AgentClaudeCode, fakeModuleContract, testModuleDir)
 	if err != nil {
@@ -106,16 +84,5 @@ func TestFullDelegationHandoffIsOnDemand(t *testing.T) {
 	}
 	if strings.Contains(bundle.core, "Hand off by reference, not by paraphrase.") {
 		t.Fatal("the handoff stayed in the core")
-	}
-	organicRouting, _ := RenderRoutingMode(model.AgentClaudeCode, false)
-	fullRouting, _ := RenderRoutingMode(model.AgentClaudeCode, true)
-	if len(fullRouting) > len(organicRouting) {
-		t.Fatalf("full delegation routing = %d bytes, organic = %d", len(fullRouting), len(organicRouting))
-	}
-}
-
-func TestFullDelegationFailsClosedOnDriftedAnchor(t *testing.T) {
-	if _, err := projectFullDelegationRouting("## Implementation Routing\n"); err == nil {
-		t.Fatal("projection of drifted routing text succeeded")
 	}
 }

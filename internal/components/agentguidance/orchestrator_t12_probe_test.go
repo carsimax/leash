@@ -13,11 +13,11 @@ import (
 
 // renderT12 installs the split Claude delivery into a temp home and returns
 // every generated file by its path relative to ~/.claude.
-func renderT12(t *testing.T, full bool) map[string]string {
+func renderT12(t *testing.T) map[string]string {
 	t.Helper()
 	home := t.TempDir()
 	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{
-		ClaudeGlobalModules: true, FullDelegation: full, ReviewContract: reviewassets.ReviewExecutionContractFor,
+		ClaudeGlobalModules: true, ReviewContract: reviewassets.ReviewExecutionContractFor,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -41,13 +41,13 @@ func renderT12(t *testing.T, full bool) map[string]string {
 	return out
 }
 
-// T12 S2/L9/L11: the orchestrator is one full-delegation text in both modes,
-// carries no provider defect handoff, and keeps the inventory 2.9 contracts.
+// T12 S2/L9/L11: the orchestrator is one full-delegation text, carries no
+// provider defect handoff, and keeps the inventory 2.9 contracts.
 func TestT12OrchestratorRenderContracts(t *testing.T) {
-	full, organic := renderT12(t, true), renderT12(t, false)
+	full := renderT12(t)
 	for _, name := range []string{"rules/lsh-orchestrator.md", "skills/lsh-blocking-prompts/SKILL.md", "skills/lsh-writer-handoff/SKILL.md", "skills/lsh-verification/SKILL.md", "skills/lsh-skill-discovery/SKILL.md", "skills/lsh-maintenance-workflows/SKILL.md"} {
-		if full[name] == "" || full[name] != organic[name] {
-			t.Errorf("%s differs between modes or is missing", name)
+		if full[name] == "" {
+			t.Errorf("%s is missing", name)
 		}
 	}
 	for name, body := range full {

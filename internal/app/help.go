@@ -77,9 +77,10 @@ COMMANDS
                off for good needs a deliberate 'lsh review mode disable', and a session
                without a terminal reviews the change and says so instead of asking
 
-  orchestrator mode <full-delegation|organic|status> [--json]
-               Select the Claude orchestrator workflow; full delegation (default) sends every
-               repository edit to a writer. Setting a mode runs sync to re-render the guidance
+  orchestrator mode <full-delegation|status> [--json]
+               Show or confirm the Claude orchestrator workflow; full delegation is the only
+               mode and sends every repository edit to a writer. Setting it runs sync to
+               re-render the guidance
 
   update       Check for available updates
   upgrade      Apply updates to managed tools

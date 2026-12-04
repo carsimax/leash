@@ -18,9 +18,9 @@ func TestOrchestratorsCarryEvidenceBudgetOnlyAsAPointer(t *testing.T) {
 			content := MustRead(path)
 			for _, restated := range []string{
 				"at most 3 calls", "approximately 10k tokens", "more than approximately 3 sequential lookups",
-				"approximately 2k tokens", "Do not reread the entire mapped evidence",
-				"counts, --stat, tail, or summaries", "approximately 150k", "Context backstop",
-				"delegate the next bounded multi-step unit",
+				"approximately 2k tokens", "Do not reread the entire mapped evidence", "do not reread the whole mapped evidence",
+				"counts, --stat, tail, or summaries", "counts, --stat, tail or summaries", "approximately 150k", "Context backstop",
+				"delegate the next bounded multi-step unit", "delegate the next multi-step unit",
 			} {
 				if strings.Contains(content, restated) {
 					t.Errorf("restates %q, which the routing block owns", restated)

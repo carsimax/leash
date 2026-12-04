@@ -19,13 +19,13 @@ func TestRenderRoutingKeepsApproximateExplorationGate(t *testing.T) {
 	t.Parallel()
 
 	want := []string{
-		"needs more than approximately 3 sequential lookups, delegate one read-only explorer",
-		"emits a \"Context backstop\" notice when it crosses approximately 150k parent-context tokens; when you see that notice, delegate the next bounded multi-step unit",
+		"needs more than approximately 3 sequential lookups, launch one read-only explorer",
+		"emits a \"Context backstop\" notice when it crosses approximately 150k parent-context tokens. On that notice, delegate the next multi-step unit",
 	}
 	for _, agent := range catalog.AllAgents() {
-		rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
+		rendered, err := agentguidance.RenderRouting(agent.ID)
 		if err != nil {
-			t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
+			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
 		}
 		for _, clause := range want {
 			if !strings.Contains(rendered, clause) {

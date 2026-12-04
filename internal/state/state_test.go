@@ -1184,8 +1184,10 @@ func TestReadDropsRetiredThemeComponentIDs(t *testing.T) {
 	}
 }
 
+// Full delegation is the only mode: every stored value, including the retired
+// "organic" one an older release wrote, resolves to it.
 func TestEffectiveOrchestratorMode(t *testing.T) {
-	for stored, want := range map[string]string{"": "full-delegation", "organic": "organic", "full-delegation": "full-delegation", "bogus": "full-delegation", "Organic": "full-delegation"} {
+	for stored, want := range map[string]string{"": "full-delegation", "organic": "full-delegation", "full-delegation": "full-delegation", "bogus": "full-delegation", "Organic": "full-delegation"} {
 		if got := (InstallState{OrchestratorMode: stored}).EffectiveOrchestratorMode(); got != want {
 			t.Errorf("stored %q: got %q, want %q", stored, got, want)
 		}

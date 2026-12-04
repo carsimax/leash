@@ -211,7 +211,7 @@ func similarPairs(descriptions map[string]string, threshold float64) []string {
 func installedSkillDescriptions(t *testing.T) map[string]string {
 	t.Helper()
 	home := t.TempDir()
-	options := agentguidance.RoutingOptions{ClaudeGlobalModules: true, FullDelegation: true, ReviewContract: reviewassets.ReviewExecutionContractFor}
+	options := agentguidance.RoutingOptions{ClaudeGlobalModules: true, ReviewContract: reviewassets.ReviewExecutionContractFor}
 	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
 		t.Fatal(err)
 	}

@@ -25,10 +25,9 @@ var globalClaudeSkillNames = []string{
 	"lsh-odd-reference", "lsh-odd-feature-tracking",
 }
 
-func globalClaudeOptions(full bool) agentguidance.RoutingOptions {
+func globalClaudeOptions() agentguidance.RoutingOptions {
 	return agentguidance.RoutingOptions{
 		ClaudeGlobalModules: true,
-		FullDelegation:      full,
 		ReviewContract:      reviewassets.ReviewExecutionContractFor,
 	}
 }
@@ -45,7 +44,7 @@ func readFileString(t *testing.T, path string) string {
 // legacyClaudeHome returns a home whose CLAUDE.md holds the monolithic
 // orchestrator and routing blocks around user text, as an install made before
 // the split left it.
-func legacyClaudeHome(t *testing.T, full bool) (home, claudeMD string) {
+func legacyClaudeHome(t *testing.T) (home, claudeMD string) {
 	t.Helper()
 	home = t.TempDir()
 	claudeMD = filepath.Join(home, ".claude", "CLAUDE.md")
@@ -55,7 +54,7 @@ func legacyClaudeHome(t *testing.T, full bool) (home, claudeMD string) {
 	if err := os.WriteFile(claudeMD, []byte("# My rules\n\nkeep this user text\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	monolith := agentguidance.RoutingOptions{FullDelegation: full, ReviewContract: reviewassets.ReviewExecutionContractFor}
+	monolith := agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewExecutionContractFor}
 	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, monolith); err != nil {
 		t.Fatal(err)
 	}
@@ -63,19 +62,19 @@ func legacyClaudeHome(t *testing.T, full bool) (home, claudeMD string) {
 }
 
 func TestClaudeGlobalDeliveryMovesBlocksOutOfClaudeMD(t *testing.T) {
-	for _, full := range []bool{true, false} {
-		home, claudeMD := legacyClaudeHome(t, full)
+	{
+		home, claudeMD := legacyClaudeHome(t)
 		if before := readFileString(t, claudeMD); !strings.Contains(before, "<!-- lsh:orchestrator -->") || !strings.Contains(before, "<!-- lsh:agent-routing -->") {
 			t.Fatalf("setup: CLAUDE.md lacks the monolithic blocks")
 		}
 
-		result, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(full))
+		result, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions())
 		if err != nil || !result.Changed {
-			t.Fatalf("full=%v inject = %+v, %v; want changed", full, result, err)
+			t.Fatalf("inject = %+v, %v; want changed", result, err)
 		}
 
 		if got := readFileString(t, claudeMD); got != "# My rules\n\nkeep this user text\n" {
-			t.Errorf("full=%v CLAUDE.md = %q, want only the user text", full, got)
+			t.Errorf("CLAUDE.md = %q, want only the user text", got)
 		}
 		for _, name := range globalClaudeRuleNames {
 			body := readFileString(t, filepath.Join(home, ".claude", "rules", name))
@@ -98,7 +97,7 @@ func TestClaudeGlobalDeliveryMovesBlocksOutOfClaudeMD(t *testing.T) {
 			}
 		}
 		if entries, err := os.ReadDir(filepath.Join(home, ".claude", "lsh")); err == nil && len(entries) != 0 {
-			t.Errorf("full=%v unexpected legacy module directory content: %v", full, entries)
+			t.Errorf("unexpected legacy module directory content: %v", entries)
 		}
 	}
 }
@@ -132,9 +131,9 @@ func applyMovedDetailRewrites(line string) string {
 }
 
 func TestClaudeGlobalDeliveryKeepsEveryRenderedLine(t *testing.T) {
-	for _, full := range []bool{true, false} {
+	{
 		home := t.TempDir()
-		if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(full)); err != nil {
+		if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
 			t.Fatal(err)
 		}
 		var delivered strings.Builder
@@ -150,7 +149,7 @@ func TestClaudeGlobalDeliveryKeepsEveryRenderedLine(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		routing, err := agentguidance.RenderRoutingMode(model.AgentClaudeCode, full)
+		routing, err := agentguidance.RenderRouting(model.AgentClaudeCode)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -158,17 +157,17 @@ func TestClaudeGlobalDeliveryKeepsEveryRenderedLine(t *testing.T) {
 			for _, line := range strings.Split(source, "\n") {
 				line = applyMovedDetailRewrites(line)
 				if strings.TrimSpace(line) != "" && !foldedHeadingLines[line] && !strings.Contains(all, line+"\n") {
-					t.Errorf("full=%v rendered line was lost by the split: %.100q", full, line)
+					t.Errorf("rendered line was lost by the split: %.100q", line)
 				}
 			}
 		}
 		// The worker assignments table and the other always-on text appear once.
 		if !strings.Contains(all, "| ODD worker class | Model | Effort |") {
-			t.Errorf("full=%v worker assignments table was lost", full)
+			t.Errorf("worker assignments table was lost")
 		}
 		for _, stale := range []string{"test-first policy and runner from `## Implementation Routing`", "test-first policy live under `## Implementation Routing`", "work-unit boundaries under `## Implementation Routing`"} {
 			if strings.Contains(all, stale) {
-				t.Errorf("full=%v delivered text still points at routing for moved detail: %q", full, stale)
+				t.Errorf("delivered text still points at routing for moved detail: %q", stale)
 			}
 		}
 	}
@@ -186,11 +185,11 @@ func isMoveExemptLine(line string) bool {
 // check every non-exempt line appears in some rule or skill, in the order the
 // monolith has them within each destination file.
 func TestClaudeGlobalDeliveryMechanicalMoveFromOldMonolith(t *testing.T) {
-	for _, full := range []bool{true, false} {
-		home, claudeMD := legacyClaudeHome(t, full)
+	{
+		home, claudeMD := legacyClaudeHome(t)
 		monolith := readFileString(t, claudeMD)
 		monolithLines := strings.Split(monolith, "\n")
-		if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(full)); err != nil {
+		if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
 			t.Fatal(err)
 		}
 
@@ -216,7 +215,7 @@ func TestClaudeGlobalDeliveryMechanicalMoveFromOldMonolith(t *testing.T) {
 				continue
 			}
 			if !strings.Contains(all.String(), line+"\n") {
-				t.Errorf("full=%v monolith line missing from rules and skills: %.100q", full, line)
+				t.Errorf("monolith line missing from rules and skills: %.100q", line)
 			}
 		}
 
@@ -236,7 +235,7 @@ func TestClaudeGlobalDeliveryMechanicalMoveFromOldMonolith(t *testing.T) {
 					continue
 				}
 				if at < last {
-					t.Errorf("full=%v %s reorders monolith lines: %.60q came before %.60q", full, name, lastLine, line)
+					t.Errorf("%s reorders monolith lines: %.60q came before %.60q", name, lastLine, line)
 				}
 				last, lastLine = at, line
 			}
@@ -246,7 +245,7 @@ func TestClaudeGlobalDeliveryMechanicalMoveFromOldMonolith(t *testing.T) {
 
 func TestClaudeGlobalDeliveryRulesKeepOnlyAlwaysOnText(t *testing.T) {
 	home := t.TempDir()
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(true)); err != nil {
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
 		t.Fatal(err)
 	}
 	orchestrator := readFileString(t, filepath.Join(home, ".claude", "rules", "lsh-orchestrator.md"))
@@ -294,8 +293,8 @@ func TestClaudeGlobalDeliveryRulesKeepOnlyAlwaysOnText(t *testing.T) {
 }
 
 func TestClaudeGlobalDeliverySecondRunIsANoOp(t *testing.T) {
-	home, claudeMD := legacyClaudeHome(t, true)
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(true)); err != nil {
+	home, claudeMD := legacyClaudeHome(t)
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
 		t.Fatal(err)
 	}
 	snapshot := map[string]string{claudeMD: readFileString(t, claudeMD)}
@@ -308,7 +307,7 @@ func TestClaudeGlobalDeliverySecondRunIsANoOp(t *testing.T) {
 		snapshot[path] = readFileString(t, path)
 	}
 
-	again, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(true))
+	again, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions())
 	if err != nil || again.Changed || len(again.Files) != 0 {
 		t.Fatalf("second inject = %+v, %v; want unchanged", again, err)
 	}
@@ -321,7 +320,7 @@ func TestClaudeGlobalDeliverySecondRunIsANoOp(t *testing.T) {
 
 func TestClaudeGlobalDeliveryMissingClaudeMDIsNeverCreated(t *testing.T) {
 	home := t.TempDir()
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(true)); err != nil {
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".claude", "CLAUDE.md")); !os.IsNotExist(err) {
@@ -331,7 +330,7 @@ func TestClaudeGlobalDeliveryMissingClaudeMDIsNeverCreated(t *testing.T) {
 
 func TestClaudeGlobalDeliveryPlansEveryPathBeforeWriting(t *testing.T) {
 	home := t.TempDir()
-	paths, err := agentguidance.RoutingPathsWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(true))
+	paths, err := agentguidance.RoutingPathsWithOptions(home, model.AgentClaudeCode, globalClaudeOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,7 +358,7 @@ func TestClaudeGlobalDeliveryPlansEveryPathBeforeWriting(t *testing.T) {
 // Workspace scope and every non-global delivery keep the monolithic blocks.
 func TestClaudeMonolithicDeliveryIsUnchangedWithoutGlobalOption(t *testing.T) {
 	home := t.TempDir()
-	options := agentguidance.RoutingOptions{FullDelegation: true, ReviewContract: reviewassets.ReviewExecutionContractFor}
+	options := agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewExecutionContractFor}
 	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
 		t.Fatal(err)
 	}
@@ -377,9 +376,9 @@ func TestClaudeMonolithicDeliveryIsUnchangedWithoutGlobalOption(t *testing.T) {
 // The rules keep one pointer per skill: every skill the delivery installs is
 // named by an "invoke skill" line in the rules.
 func TestClaudeGlobalDeliveryRulesPointAtEverySkill(t *testing.T) {
-	for _, full := range []bool{true, false} {
+	{
 		home := t.TempDir()
-		if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(full)); err != nil {
+		if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
 			t.Fatal(err)
 		}
 		var rules strings.Builder
@@ -392,7 +391,7 @@ func TestClaudeGlobalDeliveryRulesPointAtEverySkill(t *testing.T) {
 		}
 		for _, name := range names {
 			if !strings.Contains(rules.String(), "invoke skill `"+name+"`") {
-				t.Errorf("full=%v no rule points at skill %s", full, name)
+				t.Errorf("no rule points at skill %s", name)
 			}
 		}
 	}
@@ -405,7 +404,7 @@ func TestClaudeGlobalDeliveryRetirementLeavesNoEmptyModuleDirs(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(claudeDir, "lsh", "orchestrator"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(true)); err != nil {
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
 		t.Fatal(err)
 	}
 	// No ledger: nothing is retired, so nothing is removed either.
@@ -417,39 +416,30 @@ func TestClaudeGlobalDeliveryRetirementLeavesNoEmptyModuleDirs(t *testing.T) {
 // S2 (rules-rewrite): one owner per topic across the two always-on rules, and
 // one pointer per skill, in both orchestrator modes. Every obligation below
 // stays stated, exactly once.
-// TestFullDelegationBackstopNoInline: the full-delegation backstop never lets
-// the parent edit inline, so the render carries no "stay inline" clause; state
-// checks stay with the parent. Organic mode keeps small inline edits.
+// TestFullDelegationBackstopNoInline: the backstop never lets the parent edit
+// inline, so the render carries no "stay inline" clause; state checks stay with
+// the parent.
 func TestFullDelegationBackstopNoInline(t *testing.T) {
-	render := func(full bool) string {
-		home := t.TempDir()
-		if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(full)); err != nil {
-			t.Fatal(err)
-		}
-		return readFileString(t, filepath.Join(home, ".claude", "rules", "lsh-odd.md"))
+	home := t.TempDir()
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
+		t.Fatal(err)
 	}
-	full := render(true)
-	if strings.Contains(full, "stay inline") {
-		t.Error("full-delegation lsh-odd.md must not contain \"stay inline\"")
+	odd := readFileString(t, filepath.Join(home, ".claude", "rules", "lsh-odd.md"))
+	if strings.Contains(odd, "stay inline") {
+		t.Error("lsh-odd.md must not contain \"stay inline\"")
 	}
-	if !strings.Contains(full, "delegate the next bounded multi-step unit (its reads, edits, and checks) to a bounded writer with a short handoff, while state checks stay with you.") {
-		t.Error("full-delegation backstop must keep the delegation and leave state checks with the parent")
-	}
-	if organic := render(false); !strings.Contains(organic, "single small edits and state checks stay inline") {
-		t.Error("organic backstop must keep small inline edits")
+	if !strings.Contains(odd, "delegate the next multi-step unit (its reads, edits and checks) to a bounded writer with a short handoff; state checks stay with you.") {
+		t.Error("the backstop must keep the delegation and leave state checks with the parent")
 	}
 }
 
 // TestOneSkillPointerPerMode: each skill is pointed to once across the two
 // always-on rules, in both modes.
 func TestOneSkillPointerPerMode(t *testing.T) {
-	for _, mode := range []struct {
-		name string
-		full bool
-	}{{"full-delegation", true}, {"organic", false}} {
+	for _, mode := range []struct{ name string }{{"full-delegation"}} {
 		t.Run(mode.name, func(t *testing.T) {
 			home := t.TempDir()
-			if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(mode.full)); err != nil {
+			if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
 				t.Fatal(err)
 			}
 			rules := filepath.Join(home, ".claude", "rules")
@@ -477,13 +467,10 @@ func TestOneSkillPointerPerMode(t *testing.T) {
 }
 
 func TestClaudeGlobalDeliveryDeduplicatesOrchestratorAndODD(t *testing.T) {
-	for _, mode := range []struct {
-		name string
-		full bool
-	}{{"full-delegation", true}, {"organic", false}} {
+	for _, mode := range []struct{ name string }{{"full-delegation"}} {
 		t.Run(mode.name, func(t *testing.T) {
 			home := t.TempDir()
-			if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(mode.full)); err != nil {
+			if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
 				t.Fatal(err)
 			}
 			rules := filepath.Join(home, ".claude", "rules")
@@ -493,22 +480,17 @@ func TestClaudeGlobalDeliveryDeduplicatesOrchestratorAndODD(t *testing.T) {
 
 			once := []struct{ name, text, owner string }{
 				{"continuity sentence", "Run authorized in-scope steps. Work through failures with a permitted route.", "lsh-orchestrator.md"},
-				{"output budget", "keep parent bash output bounded to counts, --stat, tail, or summaries", "lsh-odd.md"},
-				{"mapping handoff budget", "Do not reread the entire mapped evidence", "lsh-odd.md"},
-				{"evidence budget numbers", "at most 3 calls and approximately 10k tokens", "lsh-odd.md"},
+				{"output budget", "keep parent bash output bounded to counts, --stat, tail or summaries", "lsh-odd.md"},
+				{"mapping handoff budget", "do not reread the whole mapped evidence", "lsh-odd.md"},
+				{"evidence budget numbers", "at most 3 calls and approximately 10k tokens of evidence", "lsh-odd.md"},
 				{"context backstop", "Context backstop", "lsh-odd.md"},
 				{"delegated verification gate", "#### Delegated Verification Gate", "lsh-orchestrator.md"},
 				{"parallel writers", "**Parallel writers:**", "lsh-odd.md"},
 				{"preparation reads", "reading that prepares", "lsh-odd.md"},
 			}
-			// The orchestrator is full delegation in both routing modes.
 			once = append(once,
 				struct{ name, text, owner string }{"never edit a file yourself", "never edit a file yourself", "lsh-orchestrator.md"},
 				struct{ name, text, owner string }{"delegation rules table", "| Action | You | Delegated worker |", "lsh-orchestrator.md"})
-			if !mode.full {
-				once = append(once,
-					struct{ name, text, owner string }{"never explore files read anyway", "read files you will read anyway", "lsh-odd.md"})
-			}
 			for _, c := range once {
 				if got := strings.Count(both, c.text); got != 1 {
 					t.Errorf("%s: %q appears %d times across the two rules, want exactly 1", c.name, c.text, got)
@@ -553,28 +535,28 @@ func TestClaudeGlobalDeliveryDeduplicatesOrchestratorAndODD(t *testing.T) {
 func TestClaudeGlobalDeliveryPlacesSpecCompletenessInFeatureTracking(t *testing.T) {
 	wants := []string{
 		"boundary, adjacency, empty, encoding, ordering, precision, idempotency, concurrency",
-		"ONE batched clarification",
-		"never add them as requirements on your own",
+		"a single batched clarification",
+		"They are never added as requirements on your own",
 		"logged verbatim in `## Log`",
-		"dismissed as irrelevant are logged with their reason",
+		"an edge dismissed as irrelevant is logged with its reason",
 		"fresh `lsh-explore`",
-		"cannot ask the author anything",
+		"has no way to question its author",
 		"nothing important left",
-		"decide it and log it as an `L#` decision",
+		"decide it and log the decision as an `L#` entry",
 	}
-	for _, full := range []bool{true, false} {
-		home, _ := legacyClaudeHome(t, full)
-		if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(full)); err != nil {
-			t.Fatalf("full=%v inject: %v", full, err)
+	{
+		home, _ := legacyClaudeHome(t)
+		if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
+			t.Fatalf("inject: %v", err)
 		}
 		tracking := readFileString(t, filepath.Join(home, ".claude", "skills", "lsh-odd-feature-tracking", "SKILL.md"))
 		reference := readFileString(t, filepath.Join(home, ".claude", "skills", "lsh-odd-reference", "SKILL.md"))
 		for _, want := range wants {
 			if !strings.Contains(tracking, want) {
-				t.Errorf("full=%v feature-tracking skill lacks %q", full, want)
+				t.Errorf("feature-tracking skill lacks %q", want)
 			}
 			if strings.Contains(reference, want) {
-				t.Errorf("full=%v reference skill must not carry %q", full, want)
+				t.Errorf("reference skill must not carry %q", want)
 			}
 		}
 	}

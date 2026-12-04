@@ -87,5 +87,5 @@ func backstop(in Input, st *State, d Deps) string {
 		return ""
 	}
 	st.BackstopNotified = true
-	return fmt.Sprintf("Context backstop: the parent context measures %s tokens, at or past the %s-token backstop: delegate the next bounded unit that needs several steps (its reads, edits, and checks) to `lsh-work` with a short handoff, while single small edits and state checks stay inline.", commas(tokens), commas(threshold))
+	return fmt.Sprintf("Context backstop: the parent context measures %s tokens, at or past the %s-token backstop: delegate the next multi-step unit (its reads, edits and checks) to `lsh-work` with a short handoff; state checks stay with you.", commas(tokens), commas(threshold))
 }

@@ -189,23 +189,24 @@ func TestInstallUsesPnpmWhenNpmIsUnavailable(t *testing.T) {
 func TestCodeGraphGuidanceContainsLazyInitAndUsageRules(t *testing.T) {
 	guidance := CodeGraphGuidanceMarkdown()
 	for _, want := range []string{
-		"use CodeGraph before broad Read/Grep",
-		"`codegraph_explore` with `projectPath`",
+		"reach for CodeGraph before broad Read or Grep",
+		"Use `codegraph_explore` with `projectPath`",
 		"read-only `codegraph` CLI",
 		"`status`, `query`, `explore`, `node`, `files`, `callers`, `callees`, `impact`, `affected`",
 		"<project-root>/.codegraph/` is missing in a real git project root",
-		"run `lsh codegraph init --cwd <project-root>` once, without asking",
-		"Never in `$HOME`, temp or non-project directories, and never `git init` just for this",
+		"Initialize once, without asking, when `<project-root>/.codegraph/` is missing",
+		"run `lsh codegraph init --cwd <project-root>`",
+		"Do not run it in `$HOME`, temp or non-project directories, do not `git init` just for this",
 		"`lsh codegraph` is only for `init`",
 		"under the home directory at `<repo-parent>/<repo-name>-worktrees/<worktree-name>`",
-		"never under `/tmp`",
-		"each has its own `.codegraph/` index (never copy or symlink one)",
-		"Never run `codegraph uninit`, `install`, `uninstall` or `upgrade`",
-		"use `codegraph index` only to recover a corrupted index",
+		"not under `/tmp`",
+		"has its own `.codegraph/` index; do not copy or symlink one",
+		"Do not run `codegraph uninit`, `install`, `uninstall` or `upgrade`",
+		"`codegraph index`, and only to recover a corrupted index",
 		"Fall back to Read/Grep/Glob only after init or use fails",
 		"and again after edits",
-		"if `codegraph sync` fails, do not treat the index as current",
-		"Never replace an init target with an enclosing repository or retry against the parent",
+		"if `codegraph sync` fails, the index is not current",
+		"do not swap the init target for an enclosing repository or retry against the parent",
 	} {
 		if !strings.Contains(guidance, want) {
 			t.Fatalf("CodeGraphGuidanceMarkdown() missing %q:\n%s", want, guidance)
@@ -237,7 +238,7 @@ func TestCodeGraphGuidancePreservesExplicitInitializationWorkspace(t *testing.T)
 	guidance := CodeGraphGuidanceMarkdown()
 	for _, want := range []string{
 		"in a real git project root (the working directory; check its `.git`)",
-		"never `git init` just for this",
+		"do not `git init` just for this",
 	} {
 		if !strings.Contains(guidance, want) {
 			t.Errorf("initialization workspace contract missing %q", want)

@@ -45,14 +45,9 @@ type RoutingOptions struct {
 	// caller installing the global scope may set it; every other agent and
 	// the default keep the monolithic delivery.
 	ClaudeGlobalModules bool
-	// FullDelegation selects the Claude full delegation variant of the routing
-	// block: every mutation goes to a bounded writer. The zero value renders the
-	// organic routing text byte for byte; other agents ignore it. The
-	// orchestrator is full delegation in both cases.
-	FullDelegation bool
 }
 
-// InjectRoutingWithOptions installs the organic routing guidance for one
+// InjectRoutingWithOptions installs the routing guidance for one
 // supported agent under targetDir, which is the installation root the adapter
 // resolves its configuration paths from, using a caller-resolved settings path
 // when the adapter's effective configuration authority differs from its
@@ -70,12 +65,12 @@ type RoutingOptions struct {
 func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options RoutingOptions) (Result, error) {
 	// Render before resolving the delivery so an unsupported agent is rejected
 	// without having touched the filesystem.
-	rendered, err := RenderRoutingMode(agent, options.FullDelegation)
+	rendered, err := RenderRouting(agent)
 	if err != nil {
 		return Result{}, err
 	}
 	if agent == model.AgentClaudeCode {
-		rendered += "\n\n### Claude ODD worker assignments\n\nLaunch `lsh-explore`, `lsh-work`, `lsh-verify` and `lsh-fix` without Agent `model` or `effort` parameters: a per-invocation value overrides the agent's frontmatter. Each agent's frontmatter pins its `model` and `effort` from the `lsh` model assignments; this table is informational and shows those installed values.\n\n" +
+		rendered += "\n\n### Claude ODD worker assignments\n\nLaunch `lsh-explore`, `lsh-work`, `lsh-verify` and `lsh-fix` without Agent `model` or `effort` parameters, because a per-invocation value overrides the agent's frontmatter. The frontmatter of each agent pins its `model` and `effort` from the `lsh` model assignments; the table below only shows those installed values.\n\n" +
 			model.RenderClaudeODDAssignments(options.ClaudeModelAssignments, options.ClaudePhaseAssignments)
 	}
 

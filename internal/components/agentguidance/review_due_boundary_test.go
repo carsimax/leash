@@ -12,17 +12,17 @@ import (
 func TestRoutingKeepsReviewDueAuthoritative(t *testing.T) {
 	for _, agent := range []model.AgentID{model.AgentClaudeCode} {
 		t.Run(string(agent), func(t *testing.T) {
-			body, err := RenderRoutingMode(agent, false)
+			body, err := RenderRouting(agent)
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, clause := range []string{
 				"Review the pending slice only when `review_due` is true or the user explicitly asks",
-				"otherwise preserve the pending boundary and proceed without starting review",
-				"report the missing assessment proof; never infer `review_due` or construct a preflight transition",
-				"Medium/high relays the existing candidate consent only when `review_due` is true or the user explicitly asks",
-				"native review runs only on grant; a decline continues under ordinary policy",
-				"Never skip an existing delivery gate",
+				"otherwise keep the pending boundary and proceed without starting a review",
+				"report the missing assessment proof, and never infer `review_due` or construct a preflight transition",
+				"A medium or high result relays the existing candidate consent only when `review_due` is true or the user explicitly asks",
+				"native review runs only on grant, and a decline continues under ordinary policy",
+				"no existing delivery gate is skipped",
 			} {
 				if !strings.Contains(body, clause) {
 					t.Errorf("missing provider-owned review entry clause %q", clause)

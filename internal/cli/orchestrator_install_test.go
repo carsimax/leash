@@ -119,7 +119,7 @@ func TestInstallAndSyncDeliverOrchestratorOnceForEveryRuntime(t *testing.T) {
 			if strings.Contains(prompt, legacyOrchestratorOpenMarker) {
 				t.Fatal("install wrote the retired sdd-orchestrator marker")
 			}
-			if !strings.Contains(prompt, "Use at most one scoped independent read-only assumption challenge") {
+			if !strings.Contains(prompt, "Run at most one scoped, independent, read-only challenge") {
 				t.Fatal("installed prompt lost the ODD assumption challenge")
 			}
 			// Receipt-driven development reaches only its runtimes.
@@ -161,79 +161,35 @@ func TestInstallAndSyncDeliverOrchestratorOnceForEveryRuntime(t *testing.T) {
 	}
 }
 
-func TestRoutingGuidanceOptionsFollowTheOrchestratorMode(t *testing.T) {
-	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, tt := range []struct {
-		name  string
-		mode  string
-		write bool
-		want  bool
-	}{
-		{name: "no state file defaults to full delegation", want: true},
-		{name: "empty mode defaults to full delegation", write: true, want: true},
-		{name: "full delegation", mode: state.OrchestratorModeFullDelegation, write: true, want: true},
-		{name: "organic", mode: state.OrchestratorModeOrganic, write: true, want: false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			home := t.TempDir()
-			if tt.write {
-				if err := state.Write(home, state.InstallState{OrchestratorMode: tt.mode}); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if got := routingGuidanceOptions(home, "", adapter).FullDelegation; got != tt.want {
-				t.Fatalf("FullDelegation = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestSyncReRendersWhenTheOrchestratorModeChanges(t *testing.T) {
-	home := installTestHome(t)
+// A state file written by an older release may still hold the retired organic
+// mode. Break: a sync that fails on it, or that installs anything other than the
+// full-delegation guidance.
+func TestSyncRendersFullDelegationForEveryStoredOrchestratorMode(t *testing.T) {
 	selection := model.Selection{
 		Agents:     []model.AgentID{model.AgentClaudeCode},
 		Components: []model.ComponentID{model.ComponentPersona},
 		Persona:    model.PersonaNeutral,
 	}
-	setMode := func(mode string) {
+	render := func(stored string) string {
 		t.Helper()
-		if err := state.Write(home, state.InstallState{OrchestratorMode: mode}); err != nil {
+		home := installTestHome(t)
+		if err := state.Write(home, state.InstallState{OrchestratorMode: stored}); err != nil {
 			t.Fatal(err)
 		}
-	}
-	guidance := func() string {
-		t.Helper()
+		runSyncInjectionSteps(t, home, selection)
 		return claudeGlobalGuidance(t, home)
 	}
 
-	setMode(state.OrchestratorModeOrganic)
-	runSyncInjectionSteps(t, home, selection)
-	organic := guidance()
-	// The orchestrator text is authored as full delegation in both modes; only the routing block differs.
-	if !strings.Contains(organic, "Small path: work inline") {
-		t.Fatal("organic sync did not install the organic guidance")
-	}
-
-	setMode(state.OrchestratorModeFullDelegation)
-	runSyncInjectionSteps(t, home, selection)
-	full := guidance()
+	full := render(state.OrchestratorModeFullDelegation)
 	if got := strings.Count(full, "you never implement"); got != 1 {
 		t.Fatalf("full delegation block count = %d, want 1", got)
 	}
 	if strings.Contains(full, "Small path: work inline") || strings.Contains(full, "**Direct inline:**") {
-		t.Fatal("full delegation sync left the organic inline rules in place")
+		t.Fatal("the guidance carries organic inline rules")
 	}
-
-	if changed := runSyncInjectionSteps(t, home, selection); guidance() != full {
-		t.Fatalf("repeat sync changed the guidance (changed files %v)", changed)
-	}
-
-	setMode(state.OrchestratorModeOrganic)
-	runSyncInjectionSteps(t, home, selection)
-	if guidance() != organic {
-		t.Fatal("switching back to organic did not restore the organic guidance byte for byte")
+	for _, stored := range []string{"", "organic", "bogus"} {
+		if got := render(stored); got != full {
+			t.Errorf("stored mode %q rendered different guidance than full delegation", stored)
+		}
 	}
 }

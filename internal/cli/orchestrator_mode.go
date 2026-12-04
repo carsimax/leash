@@ -14,7 +14,8 @@ import (
 const OrchestratorModeSchema = "lsh.orchestrator-mode/v1"
 
 // OrchestratorModeResult reports the resulting mode. Stored is empty when the
-// state holds no explicit choice, which is the default (full delegation).
+// state holds no explicit choice, which is the default (full delegation). A
+// retired value left by an older release is reported as the default.
 type OrchestratorModeResult struct {
 	Schema    string `json:"schema"`
 	Operation string `json:"operation"`
@@ -37,10 +38,16 @@ func ReadOrchestratorMode(home string) (stored, effective string, err error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", "", fmt.Errorf("read orchestrator mode: %w", err)
 	}
-	return persisted.OrchestratorMode, persisted.EffectiveOrchestratorMode(), nil
+	stored = persisted.OrchestratorMode
+	if stored != state.OrchestratorModeFullDelegation {
+		// "organic" was the other mode of older releases; it now means the default.
+		stored = ""
+	}
+	return stored, persisted.EffectiveOrchestratorMode(), nil
 }
 
-// SetOrchestratorMode persists the mode and reports whether it changed.
+// SetOrchestratorMode persists the mode and reports whether it changed. Only
+// full delegation exists; storing it also replaces a retired "organic" value.
 func SetOrchestratorMode(home, mode string) (bool, error) {
 	changed := false
 	err := withInstallStateLock(home, func() error {
@@ -48,7 +55,8 @@ func SetOrchestratorMode(home, mode string) (bool, error) {
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("read orchestrator mode: %w", err)
 		}
-		if persisted.EffectiveOrchestratorMode() == mode {
+		if persisted.OrchestratorMode == "" || persisted.OrchestratorMode == mode {
+			// Nothing stored is already full delegation; nothing to change.
 			return nil
 		}
 		persisted.OrchestratorMode = mode
@@ -61,18 +69,20 @@ func SetOrchestratorMode(home, mode string) (bool, error) {
 	return changed, err
 }
 
-// RunOrchestratorMode implements `lsh orchestrator mode <full-delegation|organic|status> [--json]`.
+// RunOrchestratorMode implements `lsh orchestrator mode <full-delegation|status> [--json]`.
 func RunOrchestratorMode(args []string, stdout io.Writer) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
-		_, _ = fmt.Fprintln(stdout, "Usage: lsh orchestrator mode <full-delegation|organic|status> [--json]")
-		_, _ = fmt.Fprintln(stdout, "Selects the Claude orchestrator workflow. Full delegation (the default) sends every repository edit to a bounded writer; organic lets the coordinator write small changes inline. Setting a mode stores it and runs 'lsh sync' so the installed guidance is re-rendered; status is read-only.")
+		_, _ = fmt.Fprintln(stdout, "Usage: lsh orchestrator mode <full-delegation|status> [--json]")
+		_, _ = fmt.Fprintln(stdout, "Shows or confirms the Claude orchestrator workflow. Full delegation is the only mode: the coordinator never implements and every repository edit goes to a bounded writer. A mode the state holds from an older release is read as full delegation. Setting the mode replaces any such stored value and runs 'lsh sync' so the installed guidance is re-rendered; status is read-only.")
 		return nil
 	}
 	operation := args[0]
 	switch operation {
-	case state.OrchestratorModeFullDelegation, state.OrchestratorModeOrganic, "status":
+	case state.OrchestratorModeFullDelegation, "status":
+	case "organic":
+		return fmt.Errorf("orchestrator mode %q was removed: full delegation is the only mode; use full-delegation or status (run `lsh orchestrator mode status` to see the current one)", operation)
 	default:
-		return fmt.Errorf("unknown orchestrator mode %q; use full-delegation, organic or status (run `lsh orchestrator mode status` to see the current one)", operation)
+		return fmt.Errorf("unknown orchestrator mode %q; use full-delegation or status (run `lsh orchestrator mode status` to see the current one)", operation)
 	}
 	emitJSON := false
 	for _, arg := range args[1:] {
@@ -122,24 +132,4 @@ func RunOrchestratorMode(args []string, stdout io.Writer) error {
 		_, err = fmt.Fprintf(stdout, "orchestrator mode already %s; nothing to do\n", effective)
 	}
 	return err
-}
-
-// CurrentOrchestratorMode is the TUI entry point: the effective mode of the real home.
-func CurrentOrchestratorMode() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("resolve user home directory: %w", err)
-	}
-	_, effective, err := ReadOrchestratorMode(home)
-	return effective, err
-}
-
-// SetCurrentOrchestratorMode stores the mode for the real home without syncing;
-// the TUI runs its own sync step afterwards.
-func SetCurrentOrchestratorMode(mode string) (bool, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return false, fmt.Errorf("resolve user home directory: %w", err)
-	}
-	return SetOrchestratorMode(home, mode)
 }

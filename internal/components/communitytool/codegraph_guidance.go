@@ -34,11 +34,11 @@ func CodeGraphGuidanceMarkdown() string {
 	return strings.Join([]string{
 		"## CodeGraph",
 		"",
-		"For structural questions (repo map, architecture, call flow, dependencies, references, impact), use CodeGraph before broad Read/Grep: `codegraph_explore` with `projectPath`, or the read-only `codegraph` CLI (`status`, `query`, `explore`, `node`, `files`, `callers`, `callees`, `impact`, `affected`) when MCP tools are absent. CLI reads do not auto-sync: run `codegraph sync -q <project-root>` first and again after edits; if `codegraph sync` fails, do not treat the index as current.",
+		"For structural questions (repo map, architecture, call flow, dependencies, references, impact), reach for CodeGraph before broad Read or Grep, because its index answers them in fewer calls. Use `codegraph_explore` with `projectPath`; when MCP tools are absent, use the read-only `codegraph` CLI (`status`, `query`, `explore`, `node`, `files`, `callers`, `callees`, `impact`, `affected`). CLI reads do not auto-sync, so run `codegraph sync -q <project-root>` first and again after edits; if `codegraph sync` fails, the index is not current.",
 		"",
-		"- If `<project-root>/.codegraph/` is missing in a real git project root (the working directory; check its `.git`), run `lsh codegraph init --cwd <project-root>` once, without asking. Never in `$HOME`, temp or non-project directories, and never `git init` just for this. Never replace an init target with an enclosing repository or retry against the parent. `lsh codegraph` is only for `init`.",
-		"- Worktrees that need CodeGraph go under the home directory at `<repo-parent>/<repo-name>-worktrees/<worktree-name>`, never under `/tmp`, and each has its own `.codegraph/` index (never copy or symlink one).",
-		"- Never run `codegraph uninit`, `install`, `uninstall` or `upgrade`; use `codegraph index` only to recover a corrupted index.",
+		"- Initialize once, without asking, when `<project-root>/.codegraph/` is missing in a real git project root (the working directory; check its `.git`): run `lsh codegraph init --cwd <project-root>`. Do not run it in `$HOME`, temp or non-project directories, do not `git init` just for this, and do not swap the init target for an enclosing repository or retry against the parent. `lsh codegraph` is only for `init`.",
+		"- A worktree that needs CodeGraph goes under the home directory at `<repo-parent>/<repo-name>-worktrees/<worktree-name>`, not under `/tmp`, and has its own `.codegraph/` index; do not copy or symlink one.",
+		"- Do not run `codegraph uninit`, `install`, `uninstall` or `upgrade`; the one lifecycle command to use is `codegraph index`, and only to recover a corrupted index.",
 		"- Fall back to Read/Grep/Glob only after init or use fails, and say so briefly.",
 	}, "\n")
 }

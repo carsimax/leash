@@ -16,7 +16,7 @@ import (
 // Gate source, so the installed skill or rule no longer carries them.
 func TestReviewDisciplineReachesInstalledGuidance(t *testing.T) {
 	home := t.TempDir()
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(false)); err != nil {
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
 		t.Fatalf("global install error = %v", err)
 	}
 	lifecycle := readFileString(t, filepath.Join(home, ".claude", "skills", "lsh-review-lifecycle", "SKILL.md"))

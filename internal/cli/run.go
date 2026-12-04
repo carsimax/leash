@@ -920,10 +920,10 @@ func nativeReviewPreservedAction(path string) string {
 // routing step fails closed without it.
 var routingReviewContract agentguidance.ReviewContractSource = reviewassets.ReviewExecutionContractFor
 
-// agentRoutingGuidanceStep delivers the organic routing guidance for one agent.
+// agentRoutingGuidanceStep delivers the routing guidance for one agent.
 //
 // It is deliberately not a component step. Routing guidance is what lets an
-// agent choose between direct, delegated, and proposed work at all, so every
+// agent know when a request may change files and who makes the change, so every
 // configured agent receives it whether or not the optional SDD component was
 // selected (issue #1794).
 type agentRoutingGuidanceStep struct {
@@ -1881,12 +1881,7 @@ func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope Insta
 // routingGuidanceOptions gives every runtime the review contract source its
 // orchestrator render needs.
 func routingGuidanceOptions(homeDir, workspaceDir string, adapter agents.Adapter) agentguidance.RoutingOptions {
-	// A missing or unreadable state is the default, which is full delegation.
-	installed, _ := state.Read(homeDir)
-	return agentguidance.RoutingOptions{
-		ReviewContract: routingReviewContract,
-		FullDelegation: installed.EffectiveOrchestratorMode() == state.OrchestratorModeFullDelegation,
-	}
+	return agentguidance.RoutingOptions{ReviewContract: routingReviewContract}
 }
 
 // scopedRoutingGuidanceOptions extends routingGuidanceOptions with global-only

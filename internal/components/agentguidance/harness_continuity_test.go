@@ -20,10 +20,10 @@ import (
 // runtime-telemetry proof.
 const (
 	continueAuthorizedWorkRule = "Run authorized in-scope steps. Work through failures with a permitted route. A pending child is a wait: completion resumes the turn without asking. Only a real human decision, explicit user stop, denial, missing consent, exhausted limit, or failure without a permitted route stops only affected work."
-	trackedTaskRule            = "A tracked task ends the turn pending only for launched work still running, a real human decision, denial, missing consent, explicit stop, or exhausted limit. Report failures without a permitted route as incomplete. Continue independent authorized work; never abandon runnable work or present an unverified outcome as final."
-	missingProofRule           = "Missing, partial, unavailable, or declined proof bars claiming completion of affected work, not independent authorized work or required authorized checks in budget. Stop checks only at an exhausted or denied boundary or with no permitted route. Report the exact blocker and any genuine human decision; never invent a pass."
+	trackedTaskRule            = "A tracked task may end a turn pending only in one of these states: launched work still running, a real human decision, a denial, missing consent, an explicit stop, or an exhausted limit. A failure with no permitted route is reported as incomplete. Independent authorized work goes on, and runnable work is never abandoned or an unverified outcome presented as final."
+	missingProofRule           = "Missing, partial, unavailable, or declined proof blocks the completion claim for the affected work only; independent authorized work and required authorized checks within budget go on. Checks stop only at an exhausted or denied boundary or when no permitted route remains. Report the exact blocker and any genuine human decision, and never invent a pass."
 	failedCheckRule            = "A failed check is diagnosed, fixed and rerun within its limits. An applicable quick check runs once"
-	noSelfRepromptRule         = "Never turn a report into a blind self-reprompt loop."
+	noSelfRepromptRule         = "A report does not become a blind self-reprompt loop: repeating it without new input adds nothing."
 
 	// The retired wording: a universal "never more verification" and the
 	// generic terminal license. Both survive in no routing block.
@@ -37,9 +37,9 @@ const (
 // the S3 continuity canon is read across both, never twice in one.
 func routingWithContinuityOwner(t *testing.T, agent model.AgentID) string {
 	t.Helper()
-	routing, err := agentguidance.RenderRoutingMode(agent, false)
+	routing, err := agentguidance.RenderRouting(agent)
 	if err != nil {
-		t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent, err)
+		t.Fatalf("RenderRouting(%q) error = %v", agent, err)
 	}
 	orchestrator, err := agentguidance.RenderOrchestratorWithSource(agent, reviewassets.ReviewExecutionContractFor)
 	if err != nil {
@@ -71,7 +71,7 @@ var continuitySpecs = []continuitySpec{
 		name: "S3 tracked task may wait, never abandon or fake delivery",
 		required: []string{
 			trackedTaskRule,
-			"never abandon runnable work or present an unverified outcome as final",
+			"runnable work is never abandoned or an unverified outcome presented as final",
 		},
 	},
 	{
@@ -79,8 +79,8 @@ var continuitySpecs = []continuitySpec{
 		// the tracked rule has to allow it as a pending state of its own.
 		name: "S3 tracked task includes decided denial and exhausted boundaries",
 		required: []string{
-			"denial, missing consent, explicit stop, or exhausted limit",
-			"Continue independent authorized work",
+			"a denial, missing consent, an explicit stop, or an exhausted limit",
+			"Independent authorized work goes on",
 		},
 	},
 	{
@@ -109,8 +109,8 @@ var continuitySpecs = []continuitySpec{
 	{
 		name: "S3 required authorized checks keep running in budget",
 		required: []string{
-			"required authorized checks in budget",
-			"Stop checks only at an exhausted or denied boundary or with no permitted route.",
+			"required authorized checks within budget go on",
+			"Checks stop only at an exhausted or denied boundary or when no permitted route remains.",
 		},
 	},
 }
@@ -118,7 +118,7 @@ var continuitySpecs = []continuitySpec{
 // trackedTaskRulePrefix and trackedTaskRuleSuffix bound the tracked-task rule
 // so a test can assert its decisions instead of only a new string somewhere.
 const (
-	trackedTaskRulePrefix = "A tracked task ends the turn pending"
+	trackedTaskRulePrefix = "A tracked task may end a turn pending"
 	trackedTaskRuleSuffix = "as final."
 )
 
@@ -129,12 +129,12 @@ func trackedPendingRule(t *testing.T, agent model.AgentID, rendered string) stri
 	t.Helper()
 	start := strings.Index(rendered, trackedTaskRulePrefix)
 	if start < 0 {
-		t.Fatalf("RenderRoutingMode(%q, false) has no tracked-task pending rule", agent)
+		t.Fatalf("RenderRouting(%q) has no tracked-task pending rule", agent)
 	}
 	rest := rendered[start:]
 	end := strings.Index(rest, trackedTaskRuleSuffix)
 	if end < 0 {
-		t.Fatalf("RenderRoutingMode(%q, false) tracked-task rule does not end with %q", agent, trackedTaskRuleSuffix)
+		t.Fatalf("RenderRouting(%q) tracked-task rule does not end with %q", agent, trackedTaskRuleSuffix)
 	}
 	return rest[:end+len(trackedTaskRuleSuffix)]
 }
@@ -153,24 +153,24 @@ func TestRenderRoutingTrackedPendingRuleKeepsEveryLegalPendingState(t *testing.T
 		name string
 		want []string
 	}{
-		{"denied destructive migration keeps the tracked task pending without retry", []string{"denial", "Continue independent authorized work", "never abandon runnable work"}},
-		{"exhausted verifier or correction limit does not resume the blocked task", []string{"exhausted limit", "Continue independent authorized work"}},
-		{"missing consent keeps only the unconsented work pending", []string{"missing consent", "Continue independent authorized work"}},
-		{"partial explicit stop bounds only the work it covers", []string{"explicit stop", "Continue independent authorized work"}},
-		{"unrelated runnable task continues beside the pending one", []string{"Continue independent authorized work"}},
+		{"denied destructive migration keeps the tracked task pending without retry", []string{"denial", "Independent authorized work goes on", "runnable work is never abandoned"}},
+		{"exhausted verifier or correction limit does not resume the blocked task", []string{"exhausted limit", "Independent authorized work goes on"}},
+		{"missing consent keeps only the unconsented work pending", []string{"missing consent", "Independent authorized work goes on"}},
+		{"partial explicit stop bounds only the work it covers", []string{"explicit stop", "Independent authorized work goes on"}},
+		{"unrelated runnable task continues beside the pending one", []string{"Independent authorized work goes on"}},
 		{"waiting on launched work still permits the pending turn", []string{"launched work still running"}},
 		{"an outstanding human decision stays its own boundary", []string{"a real human decision"}},
-		{"a failure without a permitted route is reported incomplete", []string{"Report failures without a permitted route as incomplete."}},
-		{"no abandonment and no fake final delivery", []string{"never abandon runnable work", "present an unverified outcome as final"}},
+		{"a failure without a permitted route is reported incomplete", []string{"A failure with no permitted route is reported as incomplete."}},
+		{"no abandonment and no fake final delivery", []string{"runnable work is never abandoned", "an unverified outcome presented as final"}},
 	}
 
 	for _, agent := range catalog.AllAgents() {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
+			rendered, err := agentguidance.RenderRouting(agent.ID)
 			if err != nil {
-				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
+				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
 			}
 			rule := trackedPendingRule(t, agent.ID, rendered)
 			for _, tt := range cases {
@@ -197,19 +197,19 @@ func TestRenderRoutingContinuesAuthorizedWork(t *testing.T) {
 			for _, spec := range continuitySpecs {
 				for _, want := range spec.required {
 					if !strings.Contains(rendered, want) {
-						t.Errorf("%s: RenderRoutingMode(%q, false) is missing %q", spec.name, agent.ID, want)
+						t.Errorf("%s: RenderRouting(%q) is missing %q", spec.name, agent.ID, want)
 					}
 				}
 			}
 			for _, retired := range []string{genericDecisionLicense, retiredNoMoreVerification} {
 				if strings.Contains(rendered, retired) {
-					t.Errorf("RenderRoutingMode(%q, false) keeps retired %q", agent.ID, retired)
+					t.Errorf("RenderRouting(%q) keeps retired %q", agent.ID, retired)
 				}
 			}
 			// The hedged-wording rule keeps its meaning: a user who may stop
 			// or resume later asks for notes and separate commits, not a stop.
 			if !strings.Contains(rendered, "Hedged wording is not a stop") {
-				t.Errorf("RenderRoutingMode(%q, false) lost the hedged-wording rule", agent.ID)
+				t.Errorf("RenderRouting(%q) lost the hedged-wording rule", agent.ID)
 			}
 		})
 	}
@@ -251,7 +251,7 @@ func TestInstalledNativeCheckingContinuesAuthorizedWork(t *testing.T) {
 				trackedTaskRule,
 				missingProofRule,
 				noSelfRepromptRule,
-				"Stop checks only at an exhausted or denied boundary or with no permitted route.",
+				"Checks stop only at an exhausted or denied boundary or when no permitted route remains.",
 				"never invent a pass",
 			} {
 				if !strings.Contains(routing, want) {

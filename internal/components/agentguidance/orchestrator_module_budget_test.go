@@ -36,7 +36,7 @@ func TestClaudeGlobalDeliveryBudget(t *testing.T) {
 	monolithBytes := len(readFileString(t, monolith.Files[0]))
 
 	home := t.TempDir()
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(false)); err != nil {
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
 		t.Fatalf("global install error = %v", err)
 	}
 	size := func(path string) int {

@@ -5,8 +5,8 @@
 
 <- [Back to README](../README.md)
 
-Ask for the outcome. lsh™ keeps already-understood work inline, delegates only
-the actions that benefit from fresh context, and uses [Organic Driven Development
+Ask for the outcome. lsh™ sends every change to a bounded writer, keeps the
+coordinating session thin, and uses [Organic Driven Development
 (ODD)](usage.md#organic-driven-development-odd) for every implementation request.
 Native providers own verification, review mechanics, and lifecycle authority; ordinary repository policy owns delivery.
 
@@ -16,8 +16,8 @@ Native providers own verification, review mechanics, and lifecycle authority; or
 ## Quick path
 
 1. Describe the outcome in natural language.
-2. lsh uses the smallest useful implementation route: direct inline or
-   delegated direct.
+2. lsh sends each change to a bounded `lsh-work` writer, one per unit of
+   behavior; the coordinating session never implements.
 3. The normal interaction reports **Working**, **Checking**, and **Ready**.
    Work through failures with a permitted route left; report failures without
    one as incomplete. Close only when no runnable authorized step remains.
@@ -50,32 +50,36 @@ consent prohibition is scoped to provider-owned consent: ordinary contextual
 approval of an action the human already understands stays the continuity rule it
 was, never a consent answer.
 
-## Implementation routes
+## Implementation routing
 
-| Route | Use it when | What happens |
-|---|---|---|
-| **Direct inline** | The task is **small**: understood within the inline evidence budget, risk contained, and resumable from the request plus `git diff`, whatever the number of files. | Read, edit, and run the focused test and suite inline. |
-| **Delegated direct** | Understanding exceeds the inline evidence budget; or a writer has a named reason (two or more independent units of behavior with disjoint edit surfaces launched together in one turn, each with its code, tests, and docs and several minutes of work, or the long-session context backstop), so reading that prepares that write delegates with it; or the change names a **high-risk** item and needs an independent verifier. Size, a large task alone, file count, or a price ratio never decides it. | Delegate the narrow exploration, one bounded writer per unit with a reason, and/or the verifier needed for that action. |
+Full delegation is the only orchestrator workflow. The coordinating session
+decides and routes; it does not implement.
 
-File count never decides the route or the task size. High risk takes a task
-out of the small path; a named high-risk item adds an independent verifier
-after the change's own checks. The verifier runs as rarely as possible: a native
-risk tier, an unclear or failed assessment, and the writer's model or effort
-never add one by themselves. The feature document still comes only from a failed resume test; a
-large task without a writer reason stays inline, following its logbook. When receipt-driven development is on, the native assess tier
-decides native review and the agent may only raise it; it never adds an
+| Who acts | When |
+|---|---|
+| **Writer** (`lsh-work`) | Every authorized change to repository content, whatever its size or the number of files. One writer takes one unit: a piece of behavior with its code, tests, and docs together. Independent units with disjoint edit surfaces launch together in one turn. |
+| **Explorer** (read-only) | Understanding goes beyond the evidence budget (one parallel batch, at most 3 calls, about 10k tokens) or needs more than about 3 sequential lookups. |
+| **Verifier** | The change names a **high-risk** item. It runs after the change's own checks. |
+| **Coordinator** | Everything else: authorization, routing, tracking, spot checks, git. |
+
+File count, changed lines, size, and perceived risk never decide who writes.
+Task size decides tracking and risk only: a task is **small** when it is
+understood, its risk is contained, and it could resume from the request plus
+`git diff`; it is **large** only when that resume test fails. Small work gets no
+feature document, mirror, or commits unless the user asks, and a writer still
+makes the change. A named high-risk item adds an independent verifier after the
+change's own checks. The verifier runs as rarely as possible: a native risk
+tier, an unclear or failed assessment, and the writer's model or effort never
+add one by themselves. When receipt-driven development is on, the native assess
+tier decides native review and the agent may only raise it; it never adds an
 independent verifier by itself.
 
-A delegation trigger holds only when its condition truly holds; none holds by
-default, and when in doubt the parent works inline. A writer unit is one
-independent piece of behavior with its code, tests, and docs together: one
-behavior is never split into test, docs, and code writers, a delivery that
-depends on another is not independent, and several small independent changes
-run inline, one after another, because a subagent spends one to two minutes
-reading before it writes.
+A delegation trigger applies only when its condition holds; none holds by
+default. Delegation keeps the coordinating context thin enough to orchestrate;
+it is not a speed claim.
 
 Delegation also applies per action. Tests, builds, installs, and native review
-actors may use fresh workers without changing the implementation route.
+actors may use fresh workers without changing who writes.
 
 If work reveals uncertainty, use optional scoped research or clarify the affected
 decision within ODD. Substantial work needs no separate planning phase or
@@ -117,8 +121,8 @@ report how to disable review mode. Interactive consent is asked
 once per clone. Accepting records that choice; **not now** applies only to that
 candidate and does not change review mode.
 
-While review mode is disabled, continue through direct inline or delegated direct
-routing without starting, retrying, or re-enabling review on the
+While review mode is disabled, continue through the ODD protocol and bounded
+writers without starting, retrying, or re-enabling review on the
 user's behalf. Review context may remain visible when available, but it never
 authorizes or blocks commit, push, PR, release, or archive. Native delivery gates
 report `disabled/unmanaged` when no exact receipt applies and never fabricate approval.

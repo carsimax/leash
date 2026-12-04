@@ -31,7 +31,7 @@ func TestClaudeGlobalDeliveryRetiresLegacyModulesAndLedger(t *testing.T) {
 		t.Fatalf("setup: no ledger: %v", err)
 	}
 
-	result, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(true))
+	result, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions())
 	if err != nil || !result.Changed {
 		t.Fatalf("inject = %+v, %v; want changed", result, err)
 	}
@@ -40,7 +40,7 @@ func TestClaudeGlobalDeliveryRetiresLegacyModulesAndLedger(t *testing.T) {
 			t.Errorf("legacy %s still exists: %v", name, err)
 		}
 	}
-	again, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(true))
+	again, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions())
 	if err != nil || again.Changed {
 		t.Fatalf("second inject = %+v, %v; want unchanged", again, err)
 	}
@@ -56,7 +56,7 @@ func TestClaudeGlobalDeliveryKeepsEditedLegacyModule(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(true)); err != nil {
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(edited)
@@ -75,7 +75,7 @@ func TestClaudeGlobalDeliveryRefusesMalformedLedgerBeforeAnyWrite(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions(true)); err == nil {
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, globalClaudeOptions()); err == nil {
 		t.Fatal("inject over a malformed ledger error = nil, want a refusal")
 	}
 	for _, rel := range []string{"rules", "skills", "CLAUDE.md"} {

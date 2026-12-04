@@ -310,19 +310,16 @@ After the checks, an informational **Claude status** section lists lsh-managed h
 
 ### orchestrator mode
 
-The Claude orchestrator runs in one of two workflows, stored as `orchestrator_mode` in `~/.lsh/state.json`:
+The Claude orchestrator has one workflow, full delegation: the orchestrator never implements. Every change to repository content, whatever its size, goes to a bounded `lsh-work` writer with an `## Allowed edit surfaces` section. `lsh guard pre-tool` enforces it: in the primary session, `Edit`, `Write`, `MultiEdit` and `NotebookEdit` are denied except on feature documents (`lsh/tasks/*.md`, `odd/tasks/*.md`) and Claude Code memory and plan files under `~/.claude`. Edits made through Bash are not covered.
 
-- `full-delegation` (default): the orchestrator never implements. Every change to repository content, whatever its size, goes to a bounded `lsh-work` writer with an `## Allowed edit surfaces` section. `lsh guard pre-tool` enforces it: in the primary session, `Edit`, `Write`, `MultiEdit` and `NotebookEdit` are denied except on feature documents (`lsh/tasks/*.md`, `odd/tasks/*.md`) and Claude Code memory and plan files under `~/.claude`. Edits made through Bash are not covered.
-
-- `organic`: small, understood work stays inline and a writer is delegated only for a named reason.
+Earlier releases also offered an `organic` mode, where small work stayed inline. It was removed. An `orchestrator_mode` of `organic` left in `~/.lsh/state.json` is read as full delegation and never causes an error, and `lsh orchestrator mode organic` is rejected with a message that says so.
 
 ```bash
-lsh orchestrator mode status        # effective mode, and whether it is the default
-lsh orchestrator mode organic       # switch, then re-render the guidance (runs sync)
-lsh orchestrator mode full-delegation
+lsh orchestrator mode status            # effective mode, and whether it is the default
+lsh orchestrator mode full-delegation   # confirm it; replaces a stored "organic" value and runs sync
 ```
 
-The TUI offers the same switch under **Orchestrator mode**. The change applies to new sessions after the sync.
+The change applies to new sessions after the sync.
 
 #### Hook guards
 

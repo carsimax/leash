@@ -28,7 +28,6 @@ func WelcomeOptions(updateResults []update.UpdateResult, updateCheckDone bool) [
 		"Sync configs",
 		"Upgrade + Sync",
 		"Configure models",
-		"Orchestrator mode",
 		"Manage backups",
 		"Reset review store",
 		"Receipt-Driven Development",

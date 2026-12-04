@@ -7,7 +7,6 @@ import (
 	"os"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/guard"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 )
 
 // maxGuardPayloadBytes bounds the hook stdin payload; a Write of a large file
@@ -51,11 +50,9 @@ func runGuard(args []string, stdin io.Reader, stdout, stderr io.Writer) (err err
 		_, _ = fmt.Fprintf(stderr, "lsh guard: ignoring unreadable hook payload: %v\n", err)
 		return nil
 	}
-	// A missing or unreadable state file means the default mode (full delegation), so the
-	// guard enforces it; only an explicit "organic" turns the rule off.
+	// Full delegation is the only orchestrator mode, whatever the state file holds.
 	in.Home, _ = os.UserHomeDir()
-	st, _ := state.Read(in.Home)
-	in.FullDelegation = st.EffectiveOrchestratorMode() == state.OrchestratorModeFullDelegation
+	in.FullDelegation = true
 	d := guardEvaluate(in)
 	if d.Action == guard.Allow {
 		return nil

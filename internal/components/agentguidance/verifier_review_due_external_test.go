@@ -17,7 +17,7 @@ import (
 func TestVerifierReviewDueContract(t *testing.T) {
 	for _, a := range catalog.AllAgents() {
 		t.Run(string(a.ID), func(t *testing.T) {
-			text, err := agentguidance.RenderRoutingMode(a.ID, false)
+			text, err := agentguidance.RenderRouting(a.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -33,14 +33,14 @@ func TestVerifierReviewDueContract(t *testing.T) {
 				"When `review_due` is true (`high_risk`), or when the user explicitly asks for a review",
 				"When `review_due` is false, record `review_due_reason` and continue",
 				"`under_budget` (medium risk, not a size cap) is not auto-reviewed and stays pending until a high-risk commit or the user asks",
-				"assess the open slice first. Review the pending slice only when `review_due` is true or the user explicitly asks; otherwise preserve the pending boundary and proceed without starting review",
+				"assess the open slice first. Review the pending slice only when `review_due` is true or the user explicitly asks; otherwise keep the pending boundary and proceed without starting a review",
 				"A task boundary neither authorizes review nor advances a reviewed boundary",
-				"report the missing assessment proof; never infer `review_due` or construct a preflight transition",
-				"Medium/high relays the existing candidate consent only when `review_due` is true or the user explicitly asks",
-				"native review runs only on grant; a decline continues under ordinary policy",
-				"Follow native continuations and authority without bypassing gates",
-				"When review is disabled, do not start or prompt for review; ordinary checks remain",
-				"Candidate consent remains separate from the mode default",
+				"report the missing assessment proof, and never infer `review_due` or construct a preflight transition",
+				"A medium or high result relays the existing candidate consent only when `review_due` is true or the user explicitly asks",
+				"native review runs only on grant, and a decline continues under ordinary policy",
+				"Follow the native continuations and authority without bypassing a gate",
+				"When review is disabled, start no review and prompt for none; ordinary checks remain",
+				"candidate consent stays separate from the mode default",
 				"Never toggle the mode automatically",
 			} {
 				if !strings.Contains(text, want) {
@@ -62,7 +62,7 @@ func TestVerifierReviewDueCarriers(t *testing.T) {
 	snapshots := map[string]string{}
 	for _, a := range catalog.AllAgents() {
 		t.Run(string(a.ID), func(t *testing.T) {
-			route, err := agentguidance.RenderRoutingMode(a.ID, false)
+			route, err := agentguidance.RenderRouting(a.ID)
 			if err != nil {
 				t.Fatal(err)
 			}

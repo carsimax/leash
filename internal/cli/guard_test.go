@@ -138,7 +138,9 @@ func TestGuardDispatchesSignalSubcommands(t *testing.T) {
 	}
 }
 
-func TestGuardPreToolFullDelegationFollowsState(t *testing.T) {
+// Full delegation is the only mode, so the guard denies the primary session's
+// edits whatever the state file holds, the retired organic value included.
+func TestGuardPreToolEnforcesFullDelegationForEveryStoredMode(t *testing.T) {
 	const payload = `{"tool_name":"Edit","tool_input":{"file_path":"/repo/main.go"},"cwd":"/repo"}`
 	for _, tt := range []struct {
 		name, state string
@@ -146,7 +148,7 @@ func TestGuardPreToolFullDelegationFollowsState(t *testing.T) {
 	}{
 		{"no state file defaults to full delegation", "", true},
 		{"empty mode is full delegation", `{}`, true},
-		{"organic", `{"orchestrator_mode":"organic"}`, false},
+		{"retired organic value", `{"orchestrator_mode":"organic"}`, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			home := t.TempDir()

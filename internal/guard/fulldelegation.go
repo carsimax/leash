@@ -25,6 +25,8 @@ func editedPath(in Input) string {
 
 // checkFullDelegation denies the primary session's file edits in full delegation mode,
 // except feature documents and Claude Code memory and plan files.
+// The CLI glue always sets the flag now that full delegation is the only mode;
+// the guard keeps the field so its tests can still exercise the off path.
 func checkFullDelegation(in Input) Decision {
 	path := editedPath(in)
 	if !in.FullDelegation || in.AgentID != "" || path == "" {

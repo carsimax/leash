@@ -65,18 +65,18 @@ func ClaudeGlobalSkillNames() []string { return append([]string(nil), claudeGlob
 // orchestrator and routing delivery owns, for uninstall.
 func ClaudeGlobalRuleNames() []string { return append([]string(nil), claudeGlobalRuleNames...) }
 
-// claudeGlobalSkillDescriptions say when to invoke each skill, critical
-// trigger first.
+// claudeGlobalSkillDescriptions say when to invoke each skill. Each starts with
+// its trigger, the part the skill picker reads first.
 var claudeGlobalSkillDescriptions = map[string]string{
-	skillReviewLifecycle:    "Trigger: native review of a change (lsh review assess says review_due, or the user asks for a review), review consent, lens selection, capture, correction or acknowledgement. The full native review lifecycle for the orchestrator: entry rule, preferred driver lsh review run, lenses, atomic lifecycle, capture and correction, consent and immutable inspection, delivery policy and concurrent reviewers.",
-	skillReviewStopCodes:    "Trigger: a native review transition returned stop with a reason code. The table of every stop reason code and the continuation each one allows.",
-	skillVerification:       "Trigger: deciding how to check a delegated change (native checking contract, normalization before candidate freeze), a verifier setup fails, proof cannot be obtained, a verifier hits a temporary quota failure, or several delegated units finish together or go to an independent verifier.",
+	skillReviewLifecycle:    "Trigger: a change needs native review (lsh review assess reports review_due, or the user asks for a review), or review consent, lens selection, capture, correction or acknowledgement comes up. Holds the orchestrator's complete native review lifecycle: entry rule, the preferred driver lsh review run, lenses, the atomic lifecycle, capture and correction, consent and immutable inspection, delivery policy and concurrent reviewers.",
+	skillReviewStopCodes:    "Trigger: a native review transition returns stop with a reason code. Lists every stop reason code with the continuation each one allows.",
+	skillVerification:       "Trigger: choosing how to check a delegated change (native checking contract, normalization before candidate freeze), a verifier setup failing, proof that cannot be obtained, a verifier hitting a temporary quota failure, or several delegated units finishing together or going to an independent verifier.",
 	skillWriterHandoff:      "Trigger: handing a unit to a bounded lsh-work writer or launching one, preparing Allowed edit surfaces, adjudicating an edit-surface request, or choosing the Agent model and effort of an ODD worker.",
-	skillSkillDiscovery:     "Trigger: a request is skill-shaped or names a known workflow, before the first delegation to resolve skills, or a subagent reports skill_resolution. Intent-driven skill discovery and the skill registry protocol.",
-	skillMaintenance:        "Trigger: planning a bugfix with an unfamiliar flow, a conflict or dependency-marker cleanup, or an upgrade, rollback or other maintenance a worker is prohibited from doing.",
-	skillBlockingPrompts:    "Trigger: a tool or sub-agent returned a blocking prompt, menu or consent envelope to relay to the user. The lossless relay rules: the complete choice envelope, the native and plain-text routes, and answer validation.",
-	skillODDReference:       "Trigger: ODD reference detail while researching with external evidence, challenging an assumption, applying the test-first policy (RED, GREEN, differential check) or assessing review for a work-unit commit.",
-	skillODDFeatureTracking: "Trigger: a large authorized implementation needs its feature document (lsh/tasks/<feature>.md) and Engram mirror, an interrupted feature is resumed, an accepted change updates intent, or work-unit commits and the delivery strategy (chained PRs) are planned.",
+	skillSkillDiscovery:     "Trigger: a request is skill-shaped or names a known workflow, a first delegation needs its skills resolved, or a subagent reports skill_resolution. Covers intent-driven skill discovery and the skill registry protocol.",
+	skillMaintenance:        "Trigger: planning a bugfix in an unfamiliar flow, a conflict or dependency-marker cleanup, or an upgrade, rollback or other maintenance that a worker may not perform.",
+	skillBlockingPrompts:    "Trigger: a tool or sub-agent returns a blocking prompt, menu or consent envelope that must be relayed to the user. Covers the lossless relay: the complete choice envelope, the native and plain-text routes, and answer validation.",
+	skillODDReference:       "Trigger: ODD reference detail is needed while researching with external evidence, challenging an assumption, applying the test-first policy (RED, GREEN, differential check), or assessing review for a work-unit commit.",
+	skillODDFeatureTracking: "Trigger: a large authorized implementation needs its feature document (lsh/tasks/<feature>.md) and Engram mirror, an interrupted feature resumes, an accepted change updates intent, or work-unit commits and the delivery strategy (chained PRs) are planned.",
 }
 
 // movedDetailReferences repoint the core's references to routing detail that
@@ -166,27 +166,28 @@ func removeFoldedStub(core, heading, pointer string) (string, bool) {
 // reference section by its opening words. A bullet with no entry fails the
 // split, so a reworded or new bullet is a reviewed edit here.
 var oddBulletSkill = []struct{ prefix, skill string }{
-	{"- Recommend optional research only", skillODDReference},
-	{"- Establish the problem, intended outcome", skillODDReference},
-	{"- When the question needs external evidence", skillODDReference},
-	{"- Return concise findings", skillODDReference},
-	{"- Use at most one scoped independent read-only assumption challenge", skillODDReference},
+	{"- Research is optional and offered only", skillODDReference},
+	{"- Frame the problem before building", skillODDReference},
+	{"- When a question needs outside evidence", skillODDReference},
+	{"- Research returns concise findings", skillODDReference},
+	{"- Run at most one scoped, independent, read-only challenge", skillODDReference},
 	{"- Validate consequential premises", skillODDReference},
-	{"- Size every task by the Task Size section", skillODDFeatureTracking},
-	{"- Use about 400 authored changed lines", skillODDFeatureTracking},
-	{"- Keep `lsh/tasks/<feature-name>.md`", skillODDFeatureTracking},
-	{"- Accepted user, review, or verification changes", skillODDFeatureTracking},
-	{"- Read back both writes", skillODDFeatureTracking},
-	{"- On resume, use `mem_context`", skillODDFeatureTracking},
+	{"- Task size follows the Task Size section", skillODDFeatureTracking},
+	{"- Treat about 400 authored changed lines", skillODDFeatureTracking},
+	{"- Keep the feature in `lsh/tasks/<feature-name>.md`", skillODDFeatureTracking},
+	{"- An accepted user, review or verification change", skillODDFeatureTracking},
+	{"- Read both writes back", skillODDFeatureTracking},
+	{"- To resume, call `mem_context`", skillODDFeatureTracking},
 	{"- Before implementation or resume", skillODDFeatureTracking},
 	{"- Edge probe:", skillODDFeatureTracking},
 	{"- Cold read, for large tracked features only", skillODDFeatureTracking},
 	{"- Plan check, for large tracked features only", skillODDFeatureTracking},
 	{"- Pause handoff:", skillODDFeatureTracking},
 	{"- Apply one default test-first policy", skillODDReference},
-	{"- Preserve existing native risk selection", skillODDReference},
+	{"- Keep the existing native risk selection", skillODDReference},
+	{"- Keep the applicable functional verification", skillODDReference},
 	{"- Delivery follows work units", skillODDFeatureTracking},
-	{"- When review is enabled, first use", skillODDReference},
+	{"- When review is enabled, start from the existing native", skillODDReference},
 }
 
 type claudeGlobalFile struct{ name, content string }

@@ -109,7 +109,7 @@ func RunArgs(args []string, stdout io.Writer) error {
 			if len(args) >= 2 && args[1] == "mode" {
 				return cli.RunOrchestratorMode(args[2:], stdout)
 			}
-			return fmt.Errorf("usage: lsh orchestrator mode <full-delegation|organic|status> [--json]")
+			return fmt.Errorf("usage: lsh orchestrator mode <full-delegation|status> [--json]")
 		case "review":
 			// The kill switch must stay reachable even when review authority
 			// itself is disabled, so it is dispatched ahead of the facade.

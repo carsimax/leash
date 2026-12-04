@@ -124,6 +124,10 @@ func TestBackstopNoticeOncePerCrossingAndRearms(t *testing.T) {
 	if len(n) != 1 || !strings.Contains(n[0], "Context backstop: the parent context measures 150,000 tokens") || !strings.Contains(n[0], "150,000-token backstop") {
 		t.Fatalf("notice = %v", n)
 	}
+	// Break: the notice tells a full-delegation parent that small edits stay inline.
+	if strings.Contains(n[0], "inline") || !strings.Contains(n[0], "delegate the next multi-step unit") || !strings.Contains(n[0], "to `lsh-work`") || !strings.Contains(n[0], "state checks stay with you") {
+		t.Fatalf("backstop wording = %q", n[0])
+	}
 	tokens = 170000
 	if n := PostTool(in, st, d); len(n) != 0 {
 		t.Fatal("second notice", n)

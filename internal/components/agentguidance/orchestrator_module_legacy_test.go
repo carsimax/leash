@@ -71,11 +71,11 @@ func commitObservedOrchestratorCoreAt(configDir, corePath string, merge guidance
 // user-global Claude install wrote before the rules and skills delivery.
 func injectLegacyClaudePilot(home string, options RoutingOptions) (Result, error) {
 	agent := model.AgentClaudeCode
-	rendered, err := RenderRoutingMode(agent, options.FullDelegation)
+	rendered, err := RenderRouting(agent)
 	if err != nil {
 		return Result{}, err
 	}
-	rendered += "\n\n### Claude ODD worker assignments\n\nLaunch `lsh-explore`, `lsh-work`, `lsh-verify` and `lsh-fix` without Agent `model` or `effort` parameters: a per-invocation value overrides the agent's frontmatter. Each agent's frontmatter pins its `model` and `effort` from the `lsh` model assignments; this table is informational and shows those installed values.\n\n" +
+	rendered += "\n\n### Claude ODD worker assignments\n\nLaunch `lsh-explore`, `lsh-work`, `lsh-verify` and `lsh-fix` without Agent `model` or `effort` parameters, because a per-invocation value overrides the agent's frontmatter. The frontmatter of each agent pins its `model` and `effort` from the `lsh` model assignments; the table below only shows those installed values.\n\n" +
 		model.RenderClaudeODDAssignments(options.ClaudeModelAssignments, options.ClaudePhaseAssignments)
 	rendered = InjectRemoteAuthorization(rendered)
 

@@ -58,8 +58,8 @@ func assertNoRDDContent(t *testing.T, content string) {
 // oddContractClauses are ODD instructions every runtime keeps, review or not.
 var oddContractClauses = []string{
 	"### ODD protocol (in this order, on every request)",
-	"Use at most one scoped independent read-only assumption challenge for a high-consequence unproven premise",
-	"Deterministic failures need fixes, not model debate.",
+	"Run at most one scoped, independent, read-only challenge of a high-consequence premise that is unproven",
+	"deterministic failures need fixes, not model debate.",
 	"Organic Driven Development Is The Default Workflow",
 	"Delegated Verification Gate",
 	"Native Checking Contract",
@@ -109,7 +109,7 @@ func TestInstalledPromptCarriesRDDOnlyOnRDDRuntimes(t *testing.T) {
 					}
 				}
 				for _, want := range []string{
-					"The native review refuter owns native review claims; never duplicate or bypass it.",
+					"The native review refuter owns native review claims, so the challenge neither duplicates nor bypasses it.",
 					"lsh review mode enable|disable|status",
 					"lsh review assess --cwd <repo> --agent " + string(agent) + " --json",
 					"**Review on**",
@@ -133,15 +133,15 @@ func TestRenderRoutingGatesRDDByRuntime(t *testing.T) {
 		t.Run(string(agent.ID), func(t *testing.T) {
 			t.Parallel()
 
-			rendered, err := RenderRoutingMode(agent.ID, false)
+			rendered, err := RenderRouting(agent.ID)
 			if err != nil {
-				t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
+				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
 			}
 			for _, want := range []string{
 				"### ODD protocol (in this order, on every request)",
-				"Use at most one scoped independent read-only assumption challenge for a high-consequence unproven premise, even in a small security-critical change. Name the premise, evidence, and consequence; do not start a debate loop. Deterministic failures need fixes, not model debate.",
+				"Run at most one scoped, independent, read-only challenge of a high-consequence premise that is unproven, even in a small security-critical change. Name the premise, the evidence and the consequence, and start no debate loop; deterministic failures need fixes, not model debate.",
 				"Run applicable functional checks per task",
-				"Never skip an existing delivery gate.",
+				"no existing delivery gate is skipped",
 			} {
 				if !strings.Contains(rendered, want) {
 					t.Errorf("routing is missing ODD clause %q", want)

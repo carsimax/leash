@@ -186,14 +186,14 @@ func TestInstalledEvidenceBudgetGuidance(t *testing.T) {
 			prompt := deliveredGuidance(t, first.Files[0])
 			for _, want := range []string{
 				"one parallel batch", "at most 3 calls", "approximately 10k tokens",
-				"bounded search/line ranges", "not whole large files",
+				"bounded search and line ranges", "instead of whole large files",
 				"more than approximately 3 sequential lookups", "re-evaluate task size",
 				"one read-only explorer", "at most approximately 2k tokens", "path:line",
-				"one parent spot check", "Do not reread the entire mapped evidence",
-				"counts, --stat, tail, or summaries", "delegate long suites and builds",
-				"approximately 150k", "Context backstop", "delegate the next bounded multi-step unit",
-				"a writer is delegated only for a named reason", "reading that prepares it", "broad research",
-				"Small path: work inline", "Never delegate a writer for size, a large task alone, file count, or a price ratio",
+				"one parent spot check", "do not reread the whole mapped evidence",
+				"counts, --stat, tail or summaries", "delegate long suites and builds",
+				"approximately 150k", "Context backstop", "delegate the next multi-step unit",
+				"every authorized mutation of repository content goes to a bounded `lsh-work` writer", "reading that prepares a write", "broad research",
+				"File count, changed lines, size and perceived risk never decide who writes",
 			} {
 				if !strings.Contains(prompt, want) {
 					t.Errorf("installed guidance missing %q", want)
@@ -251,8 +251,8 @@ func TestInstalledOrchestratorHasGentleShellParity(t *testing.T) {
 	}
 }
 
-// gentle-shell#1731: every installed orchestrator delegates a writer only for a
-// named reason, routes parallel writers through one rule, explores only to
+// gentle-shell#1731: every installed orchestrator sends every mutation to a
+// writer, routes parallel writers through one rule, explores only to
 // decide or route, and bounds verification timing and corrections.
 func TestInstalledOrchestratorDelegatesForReason(t *testing.T) {
 	t.Parallel()
@@ -274,14 +274,13 @@ func TestInstalledOrchestratorDelegatesForReason(t *testing.T) {
 
 			required := []string{
 				// S1 writer by reason.
-				"**Writer trigger:** a writer is delegated only for a named reason, one bounded writer per unit",
-				"Never delegate a writer for size, a large task alone, file count, or a price ratio. Without a reason, the parent works inline, following its logbook",
+				"**Writer trigger:** every authorized mutation of repository content goes to a bounded `lsh-work` writer, whatever its size",
+				"One writer takes one unit: a piece of behavior with its code, tests and docs together.",
 				"Write any repository content (source, tests, docs, fixtures, configuration), whatever its size",
-				"one bounded writer per unit",
 				// S2 parallel writers.
 				"- **Parallel writers:** work in another repository goes in a fresh worktree based on that repository's main",
 				// S5 explore only to decide or route.
-				"never to read files you will read anyway before writing inline",
+				"only for the map you need to decide or route; the writer reads whatever it will edit",
 				// S8 verification timing and bounds. pain-point-iteration S9 C1
 				// retired the smaller-model clause: per-unit verification follows
 				// a named high-risk item, never the writer's model.

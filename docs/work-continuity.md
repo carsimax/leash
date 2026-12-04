@@ -106,8 +106,8 @@ abandoning runnable work or presenting an unverified outcome as final.
   when the fix crosses an edit surface or an explicit limit. It returns the
   failing command and output, remaining work, missing proof, and diagnosed cause.
 - That worker-local stop ends the cycle, not the unit. The orchestrator owns
-  the next step: fix inline only when the fix is small and understood;
-  otherwise give a new bounded writer the diagnosis and a new hypothesis.
+  the next step: give a new bounded writer the diagnosis and a new
+  hypothesis, because every change goes to a writer.
   Never repeat the attempt or reset the cycle in a new session. If no route
   remains, the unit is blocked while independent work continues. Ask the user
   only for a genuine human decision.

@@ -86,9 +86,9 @@ func TestRenderRoutingKeepsPhaseToolOptional(t *testing.T) {
 	t.Parallel()
 
 	for _, agent := range catalog.AllAgents() {
-		rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
+		rendered, err := agentguidance.RenderRouting(agent.ID)
 		if err != nil {
-			t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
+			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
 		}
 		if strings.Contains(rendered, "gentle_odd_phase") {
 			t.Errorf("%s routing names the phase tool", agent.ID)
@@ -104,14 +104,14 @@ func TestRenderRoutingAsksDeliveryStrategyOnlyToPublish(t *testing.T) {
 	t.Parallel()
 
 	for _, agent := range catalog.AllAgents() {
-		rendered, err := agentguidance.RenderRoutingMode(agent.ID, false)
+		rendered, err := agentguidance.RenderRouting(agent.ID)
 		if err != nil {
-			t.Fatalf("RenderRoutingMode(%q, false) error = %v", agent.ID, err)
+			t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
 		}
 		for _, want := range []string{
 			publishOnlyDelivery,
-			"record slice boundaries, which commits each pull request holds, in the feature document",
-			"The file is the source: a mirror that differs from the file just written is refreshed from the file, never a blocker.",
+			"record the slice boundaries, meaning which commits each pull request holds, in the feature document",
+			"The file is the source: a mirror that differs from the file just written is refreshed from the file and never blocks.",
 		} {
 			if !strings.Contains(rendered, want) {
 				t.Errorf("%s routing is missing %q", agent.ID, want)
@@ -121,7 +121,7 @@ func TestRenderRoutingAsksDeliveryStrategyOnlyToPublish(t *testing.T) {
 			t.Errorf("%s routing still applies the delivery strategy before a local commit", agent.ID)
 		}
 		step := stepSixProjection
-		if !strings.Contains(rendered, "Check an item off only after its outcome and checks were observed; "+step+".") {
+		if !strings.Contains(rendered, "Check a task off only after its outcome and checks were observed, and "+step+".") {
 			t.Errorf("%s routing step 6 is missing its projection rule %q", agent.ID, step)
 		}
 	}
