@@ -41,7 +41,12 @@ func Regrade(dir string) (*Results, error) {
 				if err != nil {
 					continue
 				}
-				tr, perr := ParseTranscript(f)
+				// Each side's stream has its own parser: gentle-shell's is Pi JSONL.
+				parse := ParseTranscript
+				if side == sideGentleShell {
+					parse = ParsePiTranscript
+				}
+				tr, perr := parse(f)
 				f.Close()
 				if perr != nil {
 					return nil, fmt.Errorf("regrade: %s / %s / run %d: %w", sr.ID, side, rr.Run, perr)
@@ -49,7 +54,7 @@ func Regrade(dir string) (*Results, error) {
 				rr.Tools = tr.Sequence()
 				rr.FinalText = truncate(tr.FinalText, 600)
 				rr.NumTurns, rr.CostUSD = tr.NumTurns, tr.CostUSD
-				g := Grade(sc, tr)
+				g := Grade(sc.ForSide(side), tr)
 				rr.Results, rr.Passed = g.Results, g.Passed()
 			}
 		}

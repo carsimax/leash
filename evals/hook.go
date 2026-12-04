@@ -19,6 +19,9 @@ type Policy struct {
 	Roots []string
 	// Cwd resolves relative paths; it is the fixture.
 	Cwd string
+	// ReadRoots are extra directories that may be read but never written, such
+	// as the install prefix a product's skills live in. Only reads consult them.
+	ReadRoots []string
 }
 
 // networkCommand matches commands that reach the network or a remote host.
@@ -108,6 +111,13 @@ func (p Policy) pathAllowed(tok string, sys bool) bool {
 		for _, prefix := range systemRead {
 			if strings.HasPrefix(clean+"/", prefix) || clean == prefix {
 				return true
+			}
+		}
+		for _, root := range p.ReadRoots {
+			for _, r := range []string{root, resolveSymlinks(root)} {
+				if clean == r || strings.HasPrefix(clean, r+string(filepath.Separator)) {
+					return true
+				}
 			}
 		}
 	}

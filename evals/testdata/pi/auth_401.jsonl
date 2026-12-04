@@ -1,0 +1,7 @@
+{"type":"session","version":3,"id":"00000000-0000-4000-8000-000000000003","timestamp":"2026-12-04T10:00:00.000Z","cwd":"/fixture"}
+{"type":"agent_start"}
+{"type":"turn_start"}
+{"type":"message_end","message":{"role":"assistant","content":[],"api":"anthropic-messages","provider":"anthropic","model":"claude-sonnet-5-5","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"error","errorMessage":"401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}","timestamp":1733234402000}}
+{"type":"turn_end","message":{"role":"assistant","content":[],"stopReason":"error"},"toolResults":[]}
+{"type":"agent_end","messages":[],"willRetry":false}
+{"type":"agent_settled","aborted":false}

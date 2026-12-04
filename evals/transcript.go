@@ -20,6 +20,9 @@ type ToolCall struct {
 	Name   string          `json:"name"`
 	Input  json.RawMessage `json:"input"`
 	Denied bool            `json:"denied,omitempty"`
+	// RawName is the product's own tool name when Name was normalized to a
+	// canonical one (Pi's subagent_run is Agent). Empty on the Claude side.
+	RawName string `json:"raw_name,omitempty"`
 }
 
 // Transcript is the parsed form of one `claude -p --output-format stream-json`

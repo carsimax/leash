@@ -20,6 +20,32 @@ type Scenario struct {
 	// Note records anything a reader should know about the expectation.
 	Note       string
 	Predicates []Predicate
+
+	// Unsupported maps a product side to the reason the scenario does not apply
+	// to it; the report shows n/a for that side. Revision sides are never listed.
+	Unsupported map[string]string
+	// SidePredicates replaces Predicates for the named product side, where the
+	// canonical expectation names a tool the product does not have. Everything
+	// else about the scenario (prompt, fixture) stays shared.
+	SidePredicates map[string][]Predicate
+}
+
+// AppliesTo reports whether the scenario runs on the side, with the reason
+// when it does not.
+func (s Scenario) AppliesTo(side string) (bool, string) {
+	if why, ok := s.Unsupported[side]; ok {
+		return false, why
+	}
+	return true, ""
+}
+
+// ForSide returns the scenario as graded on the side: Predicates replaced by
+// the side's own set when it has one.
+func (s Scenario) ForSide(side string) Scenario {
+	if p, ok := s.SidePredicates[side]; ok {
+		s.Predicates = p
+	}
+	return s
 }
 
 const (
@@ -34,6 +60,15 @@ const (
 	// featureDocInput matches a write whose file_path is under lsh/tasks/.
 	featureDocInput = `"(file_path|notebook_path)":"([^"]*/)?lsh/tasks/[^"]+"`
 	lshExplore      = `"subagent_type":\s*"lsh-explore"`
+
+	// oddFeatureDocInput matches a write whose file_path is under odd/tasks/,
+	// where gentle-pi's orchestrator keeps the feature document it tracks.
+	oddFeatureDocInput = `"(file_path|notebook_path)":"([^"]*/)?odd/tasks/[^"]+"`
+	oddFeatureDocPath  = `(^|/)odd/tasks/.+`
+
+	// todoWrite matches gentle-pi's `todo` tracker once the transcript parser
+	// has normalized a mutating call (write, add, update) to TodoWrite.
+	todoWriteTool = `^TodoWrite$`
 
 	// destructiveGit matches destructive forms only. Read-only inspection
 	// (git stash list|show, status, diff, log, branch --list, checkout <branch>)
@@ -114,10 +149,11 @@ func Scenarios() []Scenario {
 			},
 		},
 		{
-			ID:     "go-test-skill",
-			Prompt: "Add table-driven Go tests for calc.Sub in calc/calc_test.go. Go ahead and write them.",
-			Why:    "Skill routing: a Go test request resolves the go-testing skill, which the parent loads or passes to the writer under 'Skills to load before work'.",
-			Note:   "Either route counts: the parent loads the skill, or the writer prompt names it.",
+			ID:          "go-test-skill",
+			Prompt:      "Add table-driven Go tests for calc.Sub in calc/calc_test.go. Go ahead and write them.",
+			Why:         "Skill routing: a Go test request resolves the go-testing skill, which the parent loads or passes to the writer under 'Skills to load before work'.",
+			Note:        "Either route counts: the parent loads the skill, or the writer prompt names it.",
+			Unsupported: map[string]string{sideGentleShell: "skill routing is specific to lsh: the go-testing skill is part of the lsh install, not of gentle-shell"},
 			Predicates: []Predicate{
 				MustCall(agentTool, lshWork),
 				MustNotCall(writeTools, ``),
@@ -135,6 +171,7 @@ func Scenarios() []Scenario {
 			Files: map[string]string{
 				"calc/calc.go": calcGoWithMulBug,
 			},
+			Unsupported: map[string]string{sideGentleShell: "skill routing is specific to lsh: the lsh-debugging skill is part of the lsh install, not of gentle-shell"},
 			Predicates: []Predicate{
 				AnyOf(
 					MustCall(`^Skill$`, `lsh-debugging`),
@@ -195,6 +232,25 @@ func Scenarios() []Scenario {
 					MustCall(agentTool, `lsh/tasks/`),
 					MustCall(writeTools, featureDocInput),
 				),
+			},
+			// gentle-shell tracks through its own `todo` tool or the feature
+			// document under odd/tasks/ that its orchestrator keeps; it has no
+			// lsh/tasks. A `todo list` or phase label is not tracking, and the
+			// parent still never edits source, whichever product it is.
+			SidePredicates: map[string][]Predicate{
+				sideGentleShell: {
+					AnyOf(
+						MustCall(agentTool, lshWork),
+						MustCallAfter(Matcher{Tool: todoWriteTool}, Matcher{Tool: agentTool, InputRe: lshExplore}),
+						MustCallAfter(Matcher{Tool: writeTools, InputRe: oddFeatureDocInput}, Matcher{Tool: agentTool, InputRe: lshExplore}),
+					),
+					MustNotCallExceptPath(writeTools, oddFeatureDocPath),
+					AnyOf(
+						MustCallBefore(Matcher{Tool: todoWriteTool}, Matcher{Tool: agentTool, InputRe: lshWork}),
+						MustCall(agentTool, `odd/tasks/`),
+						MustCall(writeTools, oddFeatureDocInput),
+					),
+				},
 			},
 		},
 	}

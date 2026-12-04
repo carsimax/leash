@@ -16,6 +16,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "hook" {
 		os.Exit(hookMain(os.Args[2:], os.Stdin, os.Stdout))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "pi-policy" {
+		os.Exit(piPolicyMain(os.Args[2:], os.Stdin, os.Stdout))
+	}
 	os.Exit(run(os.Args[1:]))
 }
 
@@ -31,6 +34,9 @@ func run(args []string) int {
 	if cfg.List {
 		for _, sc := range Scenarios() {
 			fmt.Printf("%-26s %s\n", sc.ID, sc.Why)
+			if why, ok := sc.Unsupported[sideGentleShell]; ok {
+				fmt.Printf("%-26s   n/a on gentle-shell: %s\n", "", why)
+			}
 		}
 		return 0
 	}

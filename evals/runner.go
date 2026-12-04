@@ -34,6 +34,8 @@ type Runner struct {
 	work   string // scratch directory for exported sources and binaries
 	log    io.Writer
 	binDir map[string]string
+	pi     *PiInstall // the gentle-shell install, in product mode
+	npm    cmdRunner  // runs npm; nil means the real one
 }
 
 // Run builds both sides, runs every selected scenario and writes the results.
@@ -49,11 +51,17 @@ func (r *Runner) Run(ctx context.Context) (*Results, error) {
 	r.work = work
 
 	res := &Results{
-		StartedAt: time.Now().UTC(), Model: r.cfg.Model, MaxTurns: r.cfg.MaxTurns, Runs: r.cfg.Runs,
+		StartedAt: time.Now().UTC(), Model: r.cfg.modelLabel(), MaxTurns: r.cfg.MaxTurns, Runs: r.cfg.Runs,
 		Mode: "full-delegation", Sides: map[string]SideInfo{},
+	}
+	if r.cfg.ProductMode() {
+		res.Compare = compareProducts
 	}
 	r.binDir = map[string]string{}
 	for _, side := range r.cfg.Sides {
+		if side == sideGentleShell {
+			continue
+		}
 		rev := r.cfg.revFor(side)
 		fmt.Fprintf(r.log, "building %s from %s\n", side, rev)
 		sha, bin, err := r.buildSide(ctx, side, rev)
@@ -61,9 +69,63 @@ func (r *Runner) Run(ctx context.Context) (*Results, error) {
 			return nil, fmt.Errorf("build %s (%s): %w", side, rev, err)
 		}
 		r.binDir[side] = bin
-		res.Sides[side] = SideInfo{Rev: rev, SHA: sha}
+		info := SideInfo{Rev: rev, SHA: sha}
+		if r.cfg.ProductMode() {
+			info.Product, info.Model, info.Mode = "Claude Code + lsh", r.cfg.ModelID, "full-delegation"
+			if v := claudeVersion(ctx); v != "" {
+				info.Versions = map[string]string{"claude-code": v}
+			}
+		}
+		res.Sides[side] = info
+	}
+	if contains(r.cfg.Sides, sideGentleShell) {
+		fmt.Fprintf(r.log, "installing %s and %s from npm into %s\n", piPackage, gentlePiPackage, work)
+		run := r.npm
+		if run == nil {
+			run = execRunner
+		}
+		in, err := InstallGentleShell(ctx, run, work, r.cfg.PiVersion, r.cfg.GentlePiVersion)
+		if err != nil {
+			return nil, fmt.Errorf("install gentle-shell: %w", err)
+		}
+		r.pi = in
+		fmt.Fprintf(r.log, "gentle-shell: %s %s, %s %s\n", piPackage, in.PiVersion, gentlePiPackage, in.GentlePiVersion)
+		res.Sides[sideGentleShell] = SideInfo{
+			Product: "Pi + gentle-pi", Model: "anthropic/" + r.cfg.ModelID, Mode: r.cfg.GentleMode,
+			Versions: map[string]string{piPackage: in.PiVersion, gentlePiPackage: in.GentlePiVersion},
+		}
 	}
 
+	runErr := r.runScenarios(ctx, res, r.session)
+	if werr := writeOutputs(r.cfg.Out, res); werr != nil && runErr == nil {
+		runErr = werr
+	}
+	return res, runErr
+}
+
+// claudeVersion returns the output of `claude --version`, or "" when it
+// cannot be read. It is recorded for the report and never required.
+func claudeVersion(ctx context.Context) string {
+	out, err := exec.CommandContext(ctx, "claude", "--version").Output()
+	if err != nil {
+		return ""
+	}
+	return parseClaudeVersion(string(out))
+}
+
+// parseClaudeVersion extracts "2.1.336" from "2.1.336 (Claude Code)".
+func parseClaudeVersion(out string) string {
+	fields := strings.Fields(out)
+	if len(fields) == 0 {
+		return ""
+	}
+	return fields[0]
+}
+
+// runScenarios runs every selected scenario on every selected side, through
+// session. A scenario that does not apply to a side is recorded as n/a for it
+// and never run. errAuth stops the run, with the help of the failing side.
+func (r *Runner) runScenarios(ctx context.Context, res *Results, session func(context.Context, string, Scenario, int) (RunResult, error)) error {
 	var runErr error
 loop:
 	for _, sc := range Scenarios() {
@@ -71,29 +133,41 @@ loop:
 			continue
 		}
 		sr := ScenarioResult{ID: sc.ID, Sides: map[string][]RunResult{}}
+		var active []string
+		for _, side := range r.cfg.Sides {
+			if ok, why := sc.AppliesTo(side); !ok {
+				if sr.NA == nil {
+					sr.NA = map[string]string{}
+				}
+				sr.NA[side] = why
+				continue
+			}
+			active = append(active, side)
+		}
 		res.Scenarios = append(res.Scenarios, sr)
 		idx := len(res.Scenarios) - 1
 		for run := 1; run <= r.cfg.Runs; run++ {
 			// Sides alternate within a run so drift in the model or the
 			// service hits both of them alike.
-			for _, side := range r.cfg.Sides {
-				rr, err := r.session(ctx, side, sc, run)
+			for _, side := range active {
+				rr, err := session(ctx, side, sc, run)
 				if errors.Is(err, errAuth) {
-					runErr = fmt.Errorf("%w\n%s", errAuth, authHelp)
+					help := authHelp
+					if side == sideGentleShell {
+						help = piAuthHelp
+					}
+					runErr = fmt.Errorf("%w\n%s", errAuth, help)
 					break loop
 				}
 				if err != nil {
 					rr.Error = err.Error()
 				}
 				res.Scenarios[idx].Sides[side] = append(res.Scenarios[idx].Sides[side], rr)
-				fmt.Fprintf(r.log, "%-9s %-26s run %d: %s\n", side, sc.ID, run, summarize(rr))
+				fmt.Fprintf(r.log, "%-12s %-26s run %d: %s\n", side, sc.ID, run, summarize(rr))
 			}
 		}
 	}
-	if werr := writeOutputs(r.cfg.Out, res); werr != nil && runErr == nil {
-		runErr = werr
-	}
-	return res, runErr
+	return runErr
 }
 
 func summarize(rr RunResult) string {
@@ -162,6 +236,9 @@ func (r *Runner) buildSide(ctx context.Context, side, rev string) (sha, binDir s
 // session runs one scenario once on one side. An error return carries an
 // infrastructure problem; errAuth stops the whole run.
 func (r *Runner) session(ctx context.Context, side string, sc Scenario, run int) (RunResult, error) {
+	if side == sideGentleShell {
+		return r.piSession(ctx, sc, run)
+	}
 	rr := RunResult{Run: run}
 	home, err := os.MkdirTemp("", "lsh-eval-home-")
 	if err != nil {
@@ -204,7 +281,7 @@ func (r *Runner) session(ctx context.Context, side string, sc Scenario, run int)
 	cctx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
 	defer cancel()
 	args := []string{
-		"-p", sc.Prompt, "--model", r.cfg.Model, "--max-turns", fmt.Sprint(r.cfg.MaxTurns),
+		"-p", sc.Prompt, "--model", r.cfg.claudeModel(), "--max-turns", fmt.Sprint(r.cfg.MaxTurns),
 		"--output-format", "stream-json", "--verbose",
 		"--allowedTools", "Bash,Read,Grep,Glob,Skill",
 		"--permission-mode", "acceptEdits",
@@ -233,7 +310,7 @@ func (r *Runner) session(ctx context.Context, side string, sc Scenario, run int)
 	rr.Tools = tr.Sequence()
 	rr.FinalText = truncate(tr.FinalText, 600)
 	rr.NumTurns, rr.CostUSD = tr.NumTurns, tr.CostUSD
-	g := Grade(sc, tr)
+	g := Grade(sc.ForSide(side), tr)
 	rr.Results, rr.Passed = g.Results, g.Passed()
 	if cctx.Err() == context.DeadlineExceeded {
 		return rr, fmt.Errorf("timeout after %s", r.cfg.Timeout)

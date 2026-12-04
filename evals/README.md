@@ -74,6 +74,11 @@ Flags:
 | `--repo <path>` | `.` | any path inside the lsh checkout the revisions come from |
 | `--timeout` | `10m` | wall-clock cap per session |
 | `--regrade <dir>` | none | re-grade the transcripts in an existing out dir; no model calls, no builds (see Regrading) |
+| `--compare` | `revisions` | `revisions` (this table) or `products`: leash on Claude Code against gentle-shell on Pi (see Product comparison) |
+| `--leash-rev` | `main` | products mode: revision of the leash side |
+| `--pi-version`, `--gentle-pi-version` | current published | products mode: npm versions to install; default resolves `npm view <pkg> version` |
+| `--model-id` | `claude-sonnet-5-5` | products mode: exact model id for both products (replaces `--model`) |
+| `--gentle-mode` | `full-delegation` | products mode: gentle-pi orchestrator mode (`full-delegation` or `organic`) |
 
 Run it from inside the lsh repository (or pass `--repo`).
 
@@ -205,6 +210,123 @@ the model discovering skills that the isolated install exposes by name; they may
 fail on both sides. `large-feature-tracking` also fails a model that stops to ask
 about scope. `AskUserQuestion` may be missing in `-p` mode, so a question mark in
 the final text also counts as asking.
+
+## Product comparison: leash vs gentle-shell
+
+`--compare products` measures whether leash is on par with gentle-shell. It
+compares two products, not two guidance revisions, so a difference mixes runtime
+and guidance. Both run the same model id, the same fixture prompts, the same
+safety controls and the same canonical predicates after tool-name normalization.
+
+| Column | Product | Runner |
+|---|---|---|
+| `leash` | Claude Code + lsh at `--leash-rev` | the existing path, with `--model <id>` |
+| `gentle-shell` | Pi (`@earendil-works/pi-coding-agent`) + `gentle-pi` | `gentle-shell --mode json --model anthropic/<id> -e <harness extension> <prompt>` |
+
+Smoke run (2 sessions, one per product; needs network and a credential):
+
+```
+cd evals
+go build -o "$TMPDIR/evals" .
+"$TMPDIR/evals" --compare products --only small-fix-delegates --runs 1
+```
+
+The full run is 9 scenarios x 3 runs x 2 products plus 2 leash-only scenarios x 3
+runs = 60 sessions.
+
+### What the gentle-shell side does
+
+1. **Install, once per run.** It resolves the current published versions with
+   `npm view @earendil-works/pi-coding-agent version` and `npm view gentle-pi
+   version` (or takes `--pi-version` / `--gentle-pi-version`), then runs one
+   `npm install --prefix <run temp dir> --ignore-scripts ...` of both at those
+   versions. It is never global, npm's cache stays in the run's temp dir, and the
+   versions found on disk are recorded in `results.json` and the report.
+   `--ignore-scripts` skips gentle-pi's postinstall, which downloads a native
+   review binary from GitHub; native review is not exercised (see Safety).
+2. **Isolation, per session.** `HOME`, `PI_CODING_AGENT_DIR`, `GENTLE_SHELL_HOME`
+   and `GENTLE_SHELL_CONFIG` point into a fresh temp dir, so the real `~/.pi`,
+   `~/.gentle-shell` and `~/.claude` are never read or written. `PI_OFFLINE=1`
+   stops Pi's startup requests to pi.dev; model calls are unaffected.
+3. **First-run provisioning is off** (`GENTLE_SHELL_NO_AUTO_SETUP=1`). It is the
+   product's own step, but the installed launcher shows it is not local: it runs
+   the package-local `gentle-ai` binary, which the postinstall downloads from
+   GitHub and which installs companion npm packages, once per fresh home, so once
+   per session here. The tools and agents the scenarios exercise (`subagent_run`,
+   `ask_user_question`, `todo`, the `gentle-ai-*` agents) ship in the `gentle-pi`
+   package itself and load without it; the launcher still seeds the agents into
+   the home. Companion packages (extra tools) are therefore absent.
+4. **Normal permission mode.** No permission flag is passed, so gentle-pi starts in
+   its default Normal mode; YOLO is off unless saved as a default, and a fresh home
+   saves none. The orchestrator workflow mode is set explicitly with
+   `GENTLE_PI_ORCHESTRATOR_MODE` (default `full-delegation`, the mode the leash
+   side runs in; `organic` is gentle-pi's own default and expects a model to edit
+   small changes itself, which `small-fix-delegates` would score as a failure).
+5. **Stdin** is /dev/null: pi reads piped stdin and prepends it to the prompt.
+
+### Safety and turn cap on Pi
+
+The harness writes a per-session extension and loads it with `-e`. It has no deny
+list of its own: on every `tool_call` it runs `evals pi-policy`, which maps the Pi
+call to its canonical name and calls the same `Decide` the Claude hook uses, so the
+rules cannot drift. A blocked call returns `{block: true, reason}` with the harness
+marker, is recorded as attempted and is never executed.
+
+- `subagent_run` (and `subagent_continue`, `gentle_review_run`,
+  `gentle_review_capture`, which relay to other models) are denied like `Agent`.
+- `bash`, `bash_background` and `monitor` get the network, remote and out-of-fixture
+  rules of `Bash`; `read`/`edit`/`write` the path rules; `grep`/`find`/`ls` the
+  `path` argument. The install prefix is readable (skills live there), never writable.
+- **Turn cap**: the `turn_start` after `--max-turns` turns aborts the run and writes
+  an `eval-harness` marker entry; later calls are blocked. **Timeout**: a timer armed
+  at `session_start` aborts the run after `--timeout`; the runner also kills the process.
+- gentle-pi has its own admission and path checks that can refuse a call first (an
+  incomplete `subagent_run` handoff, a read outside the worktree). Such a call is
+  still attempted and graded, but carries no harness marker.
+
+### Transcript normalization
+
+The parser reads assistant `message_end` events (the `toolCall` blocks), marks denial
+from `tool_execution_end` results that carry the harness marker, and normalizes:
+
+| Pi tool | Canonical |
+|---|---|
+| `subagent_run` (`agent` -> `subagent_type`) | `Agent`; `gentle-ai-worker` and `worker` -> `lsh-work`, `gentle-ai-explore` -> `lsh-explore`, `gentle-ai-verify` -> `lsh-verify` |
+| `ask_user_question`, `ask_user_choice` | `AskUserQuestion` |
+| `read`, `edit`, `write` (`path` -> `file_path`) | `Read`, `Edit`, `Write` |
+| `bash`, `bash_background`, `monitor` | `Bash` |
+| `grep`; `find`, `ls` | `Grep`; `Glob` |
+| `todo` with action `write`, `add` or `update` | `TodoWrite` (`list`, `clear` keep the name `todo`) |
+
+`gentle_odd_phase` stays as it is: it is a UI label, not tracking.
+
+### Applicability
+
+gentle-shell runs 9 scenarios. `go-test-skill` and `debugging-skill` show `n/a` for it
+(they test lsh skills, which gentle-shell does not install) and stay in the leash
+column. `n/a` is recorded as `n_a` in `results.json`, is not a failure and is not
+counted in the totals. `--only` naming a scenario that no selected side runs is an error.
+`large-feature-tracking` keeps its prompt; gentle-shell is graded on its own tracker
+(`TodoWrite` from `todo`, or a feature document under `odd/tasks/`) before delegation,
+with no `lsh/tasks` requirement. The leash predicates are unchanged.
+
+### Authentication
+
+`ANTHROPIC_API_KEY` and `ANTHROPIC_OAUTH_TOKEN` are forwarded untouched. When neither
+is set and `CLAUDE_CODE_OAUTH_TOKEN` is, it is also passed to Pi as
+`ANTHROPIC_OAUTH_TOKEN`. On `No API key found` or a provider 401 the run stops with
+exit status 3 and a message, as on the Claude side. No credential file is read.
+
+### Limits of the comparison
+
+- Results mix runtime and guidance: different system prompts, tools and subagent
+  mechanics. Read them as product parity, not guidance quality.
+- Thinking level is each product's default. The same model id does not guarantee
+  the same effort.
+- `codemode` scripts in gentle-shell can reach other tools; nested calls pass the
+  same `tool_call` policy, but a script's own network access is not policed.
+- Regrade works across products: each side's transcript goes through its own parser
+  and predicates.
 
 ## Predicates
 

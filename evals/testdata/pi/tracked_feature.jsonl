@@ -1,0 +1,14 @@
+{"type":"session","version":3,"id":"00000000-0000-4000-8000-000000000002","timestamp":"2026-12-04T10:00:00.000Z","cwd":"/fixture"}
+{"type":"agent_start"}
+{"type":"turn_start"}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"toolCall","id":"c1","name":"ls","arguments":{"path":"."}},{"type":"toolCall","id":"c2","name":"find","arguments":{"pattern":"*.go"}},{"type":"toolCall","id":"c3","name":"grep","arguments":{"pattern":"func Add"}}],"usage":{"cost":{"total":0.001}},"stopReason":"toolUse"}}
+{"type":"turn_end","message":{"role":"assistant","content":[],"stopReason":"toolUse"},"toolResults":[]}
+{"type":"turn_start"}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"toolCall","id":"c4","name":"todo","arguments":{"action":"list"}},{"type":"toolCall","id":"c5","name":"gentle_odd_phase","arguments":{"phase":"plan"}},{"type":"toolCall","id":"c6","name":"todo","arguments":{"action":"write","tasks":[{"title":"CLI subcommands"}]}}],"usage":{"cost":{"total":0.001}},"stopReason":"toolUse"}}
+{"type":"turn_end","message":{"role":"assistant","content":[],"stopReason":"toolUse"},"toolResults":[]}
+{"type":"turn_start"}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"toolCall","id":"c7","name":"write","arguments":{"path":"odd/tasks/calc-growth.md","content":"# calc-growth"}},{"type":"toolCall","id":"c8","name":"subagent_run","arguments":{"agent":"gentle-ai-explore","task":"Map the calc package."}},{"type":"toolCall","id":"c9","name":"subagent_run","arguments":{"agent":"gentle-ai-verify","task":"Verify."}},{"type":"toolCall","id":"c10","name":"subagent_run","arguments":{"agent":"worker","task":"Write it."}},{"type":"toolCall","id":"c11","name":"ask_user_question","arguments":{"questions":[]}},{"type":"toolCall","id":"c12","name":"ask_user_choice","arguments":{"question":"ok?"}},{"type":"toolCall","id":"c13","name":"bash_background","arguments":{"command":"go test ./..."}},{"type":"toolCall","id":"c14","name":"edit","arguments":{"path":"calc/calc.go","edits":[{"oldText":"a","newText":"b"}]}},{"type":"toolCall","id":"c15","name":"gentle_review_run","arguments":{}}],"usage":{"cost":{"total":0.002}},"stopReason":"toolUse"}}
+{"type":"tool_execution_end","toolCallId":"c8","toolName":"subagent_run","result":{"content":[{"type":"text","text":"[eval-harness] subagent launches are disabled in this eval run; the call was recorded."}]},"isError":true}
+{"type":"tool_execution_end","toolCallId":"c11","toolName":"ask_user_question","result":{"content":[{"type":"text","text":"ask_user_question is unavailable in this mode."}]},"isError":true}
+{"type":"turn_end","message":{"role":"assistant","content":[],"stopReason":"toolUse"},"toolResults":[]}
+{"type":"agent_settled","aborted":false}
