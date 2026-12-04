@@ -1,110 +1,100 @@
-# Chained PR Details
+# Chaining details
 
-## Strategy Notes
+Read this when you have chosen a chain strategy and need diagrams, the PR body template or commands. The decision rules live in `SKILL.md`.
 
-Before creating branches or PRs, verify the target repository's default branch and use it as `<default branch>` throughout these examples. Do not infer it from the current local branch. The historical strategy token `stacked-to-main` means stacking onto that verified default branch, even when its name is not `main`.
+Contents: comparison, feature branch chain, stacked to the default branch, Chain Context template, commands, reviewer guidance.
 
-The oversized menu has exactly three outcomes in the order below. English examples are illustrative and localizable, not mandatory copy. Generate the complete user-facing question, every option label, description, and recommendation marker in the active user's conversation language (English for an English user, Spanish for a Spanish user, etc.). Machine strategy tokens remain unchanged and untranslated.
+## Comparison
 
-| Ordered outcome | Feature/tracker branch chain | Default/main branch chain | One single PR — least recommended |
-|---|---|---|---|
-| Mapping | `chain_strategy=feature-branch-chain` | `chain_strategy=stacked-to-main` | `delivery_strategy=single-pr` |
-| Speed | Full feature waits for tracker merge | Each slice can ship in order | All feedback and delivery wait on one large review |
-| Rollback | Revert/hold the whole feature branch | Revert individual merged PRs | Revert the combined change |
-| Risk | Nothing lands until the chain completes | Partial behavior may land | Higher reviewer load and coupled scope |
-| Complexity | Requires tracker and strict diff hygiene | Retarget/rebase after parent merges | No chain artifacts, but harder review isolation |
+| Option | Mapping | Speed | Rollback | Risk | Complexity |
+|---|---|---|---|---|---|
+| Feature branch chain | Tracker branch holds the integrated feature | Slower; children merge into the tracker first | Revert one child, or drop the tracker | Lowest for the default branch | Medium |
+| Stacked to the default branch | Each PR lands on `<default branch>` in order | Fastest | Revert the most recent PRs in reverse order | Highest; partial chains reach the default branch | Medium to high |
+| One single PR | One PR, several work-unit commits | Fast to open, slow to review | Revert the whole PR | Reviewer overload | Low |
 
-Selecting single PR overrides the pending chaining path: clear the chain choice as inapplicable and suppress later chain prompts. It is not a chain strategy and does not select `exception-ok`. Least recommended applies only to this oversized menu; focused ≤400-line single PRs remain reasonable. Use the destination PR template with scope, changed-line count, verification, and any applicable exception rationale; do not require a tracker, child dependency diagram, or Chain Context.
+Strategy notes:
 
-Follow the destination repository's documented contribution/size policy. `size:exception` is a target-repository policy, not a universal label requirement. Never request, create, or add the label for generic users unless the destination policy uses it. Preserve applicable maintainer acceptance and protected-label authorization. Delivery selection does not authorize push, PR creation, merge, or review-mode/consent changes.
+- Choose one strategy and keep it for the whole chain.
+- `stacked-to-main` is a historical token. Replace `<default branch>` with the name you verified for the target repository.
+- One single PR clears the chain choice and takes no tracker, diagram or Chain Context. It never selects `exception-ok` for you.
 
-## Feature Branch Chain
-
-Use when the feature branch accumulates the final integration while child PRs are reviewed as focused slices.
+## Feature branch chain
 
 ```text
-<default branch>
- └── feat/my-feature              ← tracker/final integration branch
-      ↑ PR #1 base: feat/my-feature
-      └── feat/my-feature-01-core
-           ↑ PR #2 base: feat/my-feature-01-core
-           └── feat/my-feature-02-shared
-                ↑ PR #3 base: feat/my-feature-02-shared
-                └── feat/my-feature-03-slice
+feat/my-feature            (draft tracker PR, stays unmerged until the end)
+├── feat/my-feature-1-core     child #1, targets feat/my-feature
+├── feat/my-feature-2-shared   child #2, targets child #1
+└── feat/my-feature-3-slice    child #3, targets child #2
 ```
 
 Steps:
 
-1. Create the feature/tracker branch from the verified `<default branch>`.
-2. Open the tracker PR to `<default branch>`; mark it draft/no-merge.
-3. Create PR #1 from a child branch and target it to the tracker branch.
-4. Create each later child branch from the previous PR branch and target it to that parent branch.
-5. Merge/integrate children in order; merge the tracker only after the chain is complete.
+1. Create the tracker branch from the verified default branch and open a draft tracker PR.
+2. Branch child #1 from the tracker and target the tracker.
+3. Branch each later child from its parent and target its parent.
+4. Merge children in order after each passes review and CI.
+5. When every child is integrated, mark the tracker ready and merge it.
 
-## Stacked PRs to Default Branch
-
-Use when each slice can land on the verified `<default branch>` in order.
+## Stacked to the default branch
 
 ```text
-<default branch> <- PR 1: foundation
-          └── PR 2: feature slice built on PR 1
-                └── PR 3: docs/tests built on PR 2
+<default branch>
+└── PR 1 (core)
+    └── PR 2 (shared)
+        └── PR 3 (slice)
 ```
 
-Base PR #1 on the verified `<default branch>`; base each subsequent PR on its immediate parent until that parent merges. After a parent PR merges, rebase/retarget the next PR so GitHub shows only the current slice.
+When a parent merges, rebase or retarget the next PR onto `<default branch>` so its diff shows only its own unit.
 
-## Chain Context Section
+## Chain Context template
 
-On chaining paths only, append this section to the repo PR template; do not replace required issue/checklist sections. Skip this entire section for a single PR.
+Append this block to the repository's PR template. Keep the template's own sections.
 
 ```markdown
 ## Chain Context
 
-| Field | Value |
-|-------|-------|
-| Chain | <feature or stack name> |
-| Tracker PR | <#NNN or "Not needed"> |
-| Position | <N of total> |
-| Base | `<target branch>` |
-| Depends on | <PR/issue/link or "None"> |
-| Follow-up | <next PR or "None"> |
-| Review budget | <changed lines> / 400 |
-| Starts at | <branch, PR, or state this builds on> |
-| Ends with | <standalone result delivered by this PR> |
+- Chain: <chain name>
+- Tracker PR: <link or N/A>
+- Position: <n> of <total>
+- Base: <branch>
+- Depends on: <PR or none>
+- Follow-up: <PR or none>
+- Review budget: <changed lines> / 400
+- Starts at: <first change in this PR>
+- Ends with: <last change in this PR>
 
 ### Chain Overview
 
-```text
-<default branch>
- └── #NNN Previous PR
-      └── 📍 #NNN This PR
-           └── #NNN Next PR
-```
+feat/my-feature
+├── 1 core
+├── 2 shared  📍 (this PR)
+└── 3 slice
 
 ### Scope
-- Includes: <focused unit>
-- Excludes: <deferred work>
+
+- Includes: <what this PR delivers>
+- Excludes: <what later PRs deliver>
 
 ### Autonomy
-- [ ] CI is expected to pass for this PR branch
-- [ ] This PR has one deliverable scope
-- [ ] This PR can be rolled back without unrelated changes
-- [ ] Tests, docs, or manual verification cover this unit
+
+- [ ] CI passes
+- [ ] The PR is one deliverable scope
+- [ ] It can be rolled back without unrelated changes
+- [ ] Tests, docs or manual checks cover the unit
 ```
 
 ## Commands
 
-Before any remote read or PR creation, require explicit human authorization for the destination (exact host/repository), operation (PR read or creation), and credential/session. Do not probe credentials or remote targets to resolve ambiguity. Verify the target repository and its default branch using only the authorized session and destination; set `TARGET` to that verified host/repository. Stop if authorization or verification is missing. Each command below binds to that same verified target; the base branches must belong to it.
+Remote reads and PR creation need explicit authorization for the host or repository, the operation and the credential. Do not probe a destination to find out whether access exists. Set `TARGET` to the authorized repository first.
 
 ```bash
-gh pr view <PR_NUMBER> --repo "$TARGET" --json additions,deletions,changedFiles,title,url
-gh pr create --repo "$TARGET" --base feat/my-feature --title "feat(scope): focused slice" --body-file pr-body.md
-gh pr create --repo "$TARGET" --base feat/my-feature-01-core --title "feat(scope): next focused slice" --body-file pr-body.md
+gh pr view --repo "$TARGET" --json additions,deletions,changedFiles,title,url
+gh pr create --repo "$TARGET" --base <base branch> --body-file pr-body.md
 ```
 
-## Reviewer Guidance
+## Reviewer guidance
 
-- Recommend a split when a PR exceeds 400 changed lines; respect the selected delivery shape and enforce only the destination's documented size/exception policy.
-- Recommend Feature Branch Chain when work must integrate before the verified `<default branch>`.
-- Recommend stacked PRs when each slice can merge independently.
-- Review child PRs against immediate parent branches; a polluted diff is a branching bug.
+- Review one PR at a time against the base it names.
+- Check the Chain Context for position, dependencies and out-of-scope items before reading the diff.
+- Expect each PR to stand alone: tests and docs are in the same PR as the code they cover.
+- A diff that includes a parent's changes points to a wrong base. Ask the author to retarget before reviewing.

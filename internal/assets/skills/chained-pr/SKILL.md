@@ -1,6 +1,6 @@
 ---
 name: chained-pr
-description: "Trigger: PRs over 400 lines, stacked PRs, review slices. Split oversized changes into chained PRs that protect review focus."
+description: "Split oversized changes into chained PRs that protect review focus. Trigger: PR over 400 lines, stacked PRs, review slices, reviewer load."
 license: Apache-2.0
 metadata:
   author: gentleman-programming
@@ -9,62 +9,66 @@ metadata:
 
 ## Activation Contract
 
-Load this skill when a planned PR may exceed **400 changed lines**, an ODD feature's forecast or running authored changed-line count from work-unit commits exceeds about 400, or the user asks for chained/stacked PRs, review slices, or reviewer-load control. The per-task advisory 400 authored-line heuristic does not itself require a PR split.
+Use this skill when any of these holds:
 
-## Hard Rules
+- a planned PR may exceed 400 changed lines;
+- an ODD feature's forecast, or its running authored changed-line count from work-unit commits, passes about 400;
+- the user asks for chained or stacked PRs, review slices, or a lighter reviewer load.
 
-- Recommend slicing PRs over **400 changed lines**; offer the ordered oversized-delivery menu below and follow the user's selection subject to the destination repository's documented contribution/size policy.
-- `size:exception` is a target-repository policy, not a universal label requirement. Never request, create, or add this label for generic users unless the destination policy uses it. Preserve that policy's maintainer acceptance gates and protected-label human authorization; selection alone grants neither.
-- The budget constrains how work is **sliced**, never the code itself. Never delete comments, blank lines, docs, or tests, and never compress or restyle code, to fit under the budget.
-- Slicing is bounded: make **one** honest slicing pass. If no cohesive split brings every slice within budget, stop iterating, keep the best cohesive split, and report the final line count and rationale. Recommend a size exception only when the destination policy provides that route.
-- Keep each PR reviewable in about **≤60 minutes**.
-- In a chain, use one deliverable work unit per PR; keep tests/docs with the unit they verify. A selected single PR may contain multiple coherent work-unit commits.
-- State start, end, prior dependencies, follow-up work, and out-of-scope items in every chained PR.
-- Every child PR must include a dependency diagram marking the current PR with `📍`.
-- In Feature Branch Chain, create a draft/no-merge tracker PR; child PR #1 targets the tracker branch, later children target the immediate parent branch.
-- Treat polluted diffs as base bugs: retarget or rebase until only the current work unit appears.
-- Do not mix chain strategies after the user chooses one.
-- Before creating branches or PRs, verify the target repository's default branch; use it as the integration base, not an assumed `main`. `stacked-to-main` is the historical strategy token even when the default branch has another name.
+The 400-line figure per task is advisory. It does not force a split by itself; the split question arises when the PR that will be published is over budget.
+
+## Rules
+
+- Above 400 changed lines, recommend slicing, offer the menu below, and follow the user's choice within the destination repository's size policy.
+- `size:exception` is a target-repository policy, not a universal label requirement. Request, create or add it only where that policy uses it. Maintainer acceptance and protected-label authorization are separate steps; choosing a menu option grants neither.
+- The budget limits how work is sliced, not how code is written. Keep comments, blank lines, docs and tests, and keep code readable, because a slice that fits only by deleting them costs the reviewer more.
+- Make one honest slicing pass. If no cohesive split fits, keep the best split and report its line count with the rationale.
+- Aim for a review of about 60 minutes or less per PR.
+- In a chain, each PR is one deliverable work unit with its tests and docs. Each PR states its start, its end, its dependencies, its follow-up and what is out of scope.
+- Each child PR carries a dependency diagram that marks the current PR with `📍`.
+- A feature branch chain has a draft tracker PR that stays unmerged. Child #1 targets the tracker branch and each later child targets its parent.
+- A polluted diff means the base is wrong: retarget or rebase the PR.
+- Keep the strategy you chose for the whole chain, because mixed strategies break the diagrams and the merge order.
+- Before creating anything, verify the target repository's default branch. `stacked-to-main` is a historical token and applies to whatever the default branch is called.
+- A selected single PR may contain multiple coherent work-unit commits.
 
 ## Oversized Delivery Menu
 
-Offer exactly three choices in this semantic order; English examples are illustrative and localizable, not mandatory copy. Generate the complete user-facing question, every option label, description, and recommendation marker in the active user's conversation language (English for an English user, Spanish for a Spanish user, etc.). Machine strategy tokens remain unchanged and untranslated.
+Offer exactly these three options, in this order. Write the question and the labels in the user's language and keep the tokens untranslated.
 
-1. **Feature/tracker branch chain** — `chain_strategy=feature-branch-chain`; review child slices before final feature integration.
-2. **Verified default/main branch chain** — `chain_strategy=stacked-to-main`; land independently reviewable slices in order on the verified default branch, whatever its name.
-3. **One single PR — least recommended** — `delivery_strategy=single-pr`; keep the entire change in one PR rather than a chain.
+1. Feature/tracker branch chain: `chain_strategy=feature-branch-chain`.
+2. Verified default/main branch chain: `chain_strategy=stacked-to-main`.
+3. One single PR, the least recommended: `delivery_strategy=single-pr`.
 
-The third choice overrides the pending chaining path: clear the chain choice as inapplicable and suppress later chain prompts. `single-pr` is not a `chain_strategy` token. Do not automatically select `exception-ok` or imply an accepted policy exception.
+Notes on the menu:
 
-The least recommended marker applies only to this oversized menu. An oversized single PR increases reviewer cognitive load, slows feedback, and couples rollback of otherwise separable work; a focused single PR within 400 changed lines remains reasonable. Delivery selection does not authorize push, PR creation, merge, or changes to review mode or candidate consent.
+- Option 3 clears any cached chain choice and stops later chain prompts. It is not a chain strategy and does not select `exception-ok`.
+- "Least recommended" describes option 3 inside this menu only. A focused PR of 400 lines or fewer needs no menu.
+- Choosing an option authorizes no push, PR creation or merge, and changes neither review mode nor consent.
 
 ## Decision Gates
 
-| Condition | Action |
-|---|---|
-| PR ≤400 changed lines and focused | Keep single PR. |
-| PR >400, each slice can land independently | Recommend Stacked PRs to the verified default branch; respect the selected delivery strategy. |
-| PR >400, feature must integrate before the default branch | Recommend Feature Branch Chain with tracker; respect the selected delivery strategy. |
-| Generated/vendor/migration diff cannot split cleanly | Report the overage; follow destination policy for any required exception. |
-| No cohesive split fits the budget after one slicing pass | Stop slicing; report the best cohesive split and why it cannot shrink further, then apply the selected delivery strategy and destination policy. |
-| ODD `delivery_strategy` is `ask-on-risk` | When the budget is exceeded, ask once using the menu above for a chain strategy or single PR before the next work-unit commit. |
-| ODD `delivery_strategy` is `auto-chain` | Ask for a chain strategy only when missing; otherwise use the cached choice. |
-| ODD `delivery_strategy` is `single-pr` | Follow the destination repository's documented contribution/size policy for the overage; do not ask for a chain strategy. |
-| ODD `delivery_strategy` is `exception-ok` | Record the explicitly accepted exception under destination policy, including `size:exception` only where applicable; do not ask for a chain strategy. |
+Apply the gate for the active delivery strategy:
+
+- `ask-on-risk`: ask once, before the next work-unit commit.
+- `auto-chain`: ask only when no chain choice is cached.
+- `single-pr`: follow the destination's policy and do not ask.
+- `exception-ok`: record the accepted exception, and use the label only where the policy applies.
+- A generated or vendored diff that cannot be split: report the overage.
 
 ## Execution Steps
 
-1. Estimate changed lines and identify independent work units.
-2. Apply the delivery-strategy gate above; offer the menu only on a chaining path that needs a choice. For `auto-chain`, use a cached chain strategy without prompting again; if missing, offer all three choices.
-3. Verify the target repository's default branch before creating branches/PRs; use the chosen strategy only.
-4. On chaining paths only, add Chain Context to each child PR without replacing the repo PR template.
-5. Verify each PR independently: CI/tests/docs/manual checks, rollback scope, and clean diff.
-6. For Feature Branch Chain only, keep tracker PR draft/no-merge until all child PRs are reviewed and integrated.
+1. Estimate the changed lines (additions plus deletions).
+2. Apply the gate for the active strategy.
+3. Verify the default branch.
+4. On chain paths only, add the Chain Context to each PR body.
+5. Verify each PR: CI passes, rollback is possible, and the diff is clean.
+6. Keep the tracker in draft until the whole chain is integrated.
 
 ## Output Contract
 
-Return the chosen delivery strategy, review budget (`additions + deletions`), scope, verification plan, and any destination-policy exception rationale. For chaining, also return PR order, current PR boundary, and dependency diagram. For `single-pr`, require no tracker, child dependency diagram, or Chain Context; use the destination PR template without chain-only artifacts.
+Report the chosen strategy, the review budget (`additions + deletions`), the scope, the verification plan and the exception rationale if any. For a chain, add the PR order, the current PR's boundary and the diagram. A single PR has no tracker, diagram or Chain Context.
 
 ## References
 
-- [references/chaining-details.md](references/chaining-details.md) — strategy diagrams, PR body section, branch commands, and reviewer guidance.
+- `references/chaining-details.md`: option comparison, branch diagrams, the Chain Context template, commands and reviewer guidance. Read it when you build a chain.

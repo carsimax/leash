@@ -9,94 +9,66 @@ metadata:
 
 ## When to Use
 
-Load this skill when deciding what belongs in each commit or PR.
-
-Use it for:
-
-- Splitting a feature into reviewable work.
-- Preparing commits before opening a PR.
-- Turning a large change into chained or stacked PRs.
-- Keeping reviewer cognitive load healthy.
-- Committing ODD work in reviewable slices of about 400 authored changed lines.
+Use this skill when you decide what belongs in each commit or PR: before committing, when splitting a large change, or when planning slices for a feature.
 
 ## Critical Rules
 
-| Rule | Requirement |
-|------|-------------|
-| Commit by work unit | A commit represents a deliverable behavior, fix, migration, or docs unit. |
-| Do not commit by file type | Avoid `models`, then `services`, then `tests` if none works alone. |
-| Keep tests with code | Tests belong in the same commit as the behavior they verify. |
-| Keep docs with the user-visible change | Docs belong with the feature or workflow they explain. |
-| Tell a story | A reviewer should understand why each commit exists from its diff and message. |
-| Future PR-ready | Each commit should be a candidate chained PR when the change grows. |
-| Delivery workload guard | If the task forecast produces a >400-line change, honor the selected `delivery_strategy`. On chaining paths only, group commits into chained PR slices before implementation. For explicit `single-pr` or `exception-ok`, keep one PR, report the review load, and follow the destination repository's documented contribution/size policy; selection alone does not accept an exception. |
-| Budget is not code-golf | Never shrink a diff by deleting comments, blank lines, docs, or tests, or by compressing code, to fit the review budget (about 400 authored changed lines). Slice by work unit or report the overage. |
+- Commit by work unit, not by file type. A unit is one purpose that works on its own.
+- Put tests and docs in the commit with the code they cover, so each commit can be reviewed and reverted whole.
+- Make the commits tell a story: each one is ready to become a PR.
+- Delivery workload guard: when the change grows above 400 authored changed lines, follow the active `delivery_strategy` (see Delivery And Budget).
+- Budget is not code-golf: slice the work to fit the review budget (about 400 authored changed lines), and keep comments, docs, tests and readable code rather than squeezing lines.
 
 ## Work Unit Checklist
 
-Before committing, confirm:
+Before each commit, confirm:
 
-- [ ] The commit has one clear purpose.
-- [ ] The repo still makes sense after applying only this commit.
-- [ ] Tests or docs for this unit are included when relevant.
-- [ ] Focused test command and exact result are recorded.
-- [ ] Runtime harness command/scenario and exact result are recorded, or explicit `N/A` explains why no runtime boundary exists.
-- [ ] Rollback boundary names the exact files/behavior removable without unrelated work.
-- [ ] Rollback is reasonable without reverting unrelated work.
-- [ ] The commit message explains the outcome, not the file list.
+1. The commit has one purpose.
+2. The repository works with only this commit applied.
+3. Tests and docs are included.
+4. The focused test command and its result are recorded.
+5. The runtime harness command and its result are recorded, or an explicit `N/A`.
+6. The rollback boundary names the files and the behavior it covers.
+7. The rollback is reasonable: reverting removes nothing unrelated.
+8. The message explains the outcome, not the file list.
 
 ## Split Examples
 
-| Weak split | Better work-unit split |
-|------------|------------------------|
-| `add models` | `feat(auth): add token validation domain model and tests` |
-| `add services` | `feat(auth): wire token validation into login flow` |
-| `add tests` | Tests included with each behavior commit |
-| `update docs` | Docs included with the user-facing change they explain |
+- `feat(auth): add token validation domain model and tests`: domain code and its tests in one commit.
+- A migration, its code and its docs travel together; a later commit adds the UI that uses them.
 
 ## PR Relationship
 
-Use work-unit commits as the foundation for chained PRs:
-
-1. Build the smallest independent work unit.
-2. Include verification for that unit.
-3. Commit it with a Conventional Commit message.
-4. If the PR approaches 400 changed lines, promote commits or groups of commits into chained PRs.
+1. Plan the commits as work units first.
+2. Count authored changed lines as the units accumulate.
+3. Near 400 lines, group the commits into slices that each work on their own.
+4. Promote each slice into one PR of a chain; see the `chained-pr` skill for the menu and diagrams.
 
 ## Delivery And Budget
 
-The chosen `delivery_strategy` governs how commits group into PRs, and the budget constrains how work is sliced, never the code itself.
-
-- Up to about 400 forecast or running authored changed lines: keep work-unit commits inside one PR.
-- Above it: follow the selected `delivery_strategy` — ask on `ask-on-risk`, auto-slice with the cached chain choice on `auto-chain`, follow the destination repository's documented contribution/size policy on over-budget `single-pr`, or record an explicitly accepted policy exception on `exception-ok`. A single-PR selection does not itself accept an exception.
-- Risk never picks the delivery strategy; a unit whose Risk line names a high-risk item gets its own commit.
-- `size:exception` is a target-repository policy, not a universal label requirement. Never request, create, or add the label for generic users unless the destination policy uses it; preserve its maintainer acceptance and protected-label authorization gates.
-- Splitting is bounded: after one honest slicing pass, if no cohesive work-unit split fits the budget, stop and report the smallest honest count and rationale. Recommend an exception only where destination policy provides it. Do not iterate shrinking the code to reach the number.
-
-Each work unit should map cleanly to a commit or PR with:
-
-- clear start state,
-- clear finished state,
-- verification in the same unit,
-- rollback that does not remove unrelated work.
+- Up to about 400 authored changed lines: one PR.
+- Above that, act by `delivery_strategy`:
+  - `ask-on-risk`: ask the user once which strategy to use.
+  - `auto-chain`: use the cached chain choice.
+  - `single-pr`: follow the destination's size policy. Choosing it does not accept a size exception.
+  - `exception-ok`: record the accepted exception.
+- Risk does not pick the strategy. A unit that touches a high-risk item gets its own commit.
+- `size:exception` is a target-repository policy. Add the label only where that policy uses it; maintainer acceptance is a separate step.
+- Make one honest slicing pass. If no cohesive split fits, keep the best one and report the line count and why.
+- Each unit has a clear start and finish, its own verification, and a rollback that removes nothing unrelated.
 
 ## ODD Relationship
 
-ODD commits work units in reviewable slices of about 400 authored changed lines, not one commit per task:
-
-- A slice holds one or more whole tasks with their tests and docs; the last slice closes the feature.
-- A unit whose Risk line names a high-risk item gets its own commit, so native review takes it alone.
-- The native review candidate is that commit, or the PR slice it belongs to when review is deferred, evaluated against the previous reviewed boundary.
-- The running authored line count from work-unit commits feeds the delivery-strategy vocabulary.
-- The feature document records the commit that holds each task and, once a delivery strategy applies, the slice boundaries.
+- Slice the feature into pieces of about 400 authored lines, each holding whole tasks. The last slice closes the feature.
+- A unit whose Risk line names a high-risk item gets its own commit.
+- The native review candidate is that commit, or its PR slice when review is deferred, measured from the previous reviewed boundary.
+- The running line count feeds the delivery-strategy choice.
+- The feature document records the commit for each task and the slice boundaries.
 
 ## Commands
 
 ```bash
-# Review the story before committing
 git diff --stat
 git diff --cached --stat
-
-# Check recent commit style
 git log --oneline -5
 ```
