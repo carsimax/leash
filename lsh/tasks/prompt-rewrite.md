@@ -18,7 +18,7 @@ Branch: `feat/prompt-rewrite`. Delivery: `ask-on-risk` (forecast well above 400 
 
 - [x] T1 (S1) Research report. Route: 2 parallel Opus `general-purpose` read-only researchers (official Anthropic / community experts) → `lsh-work` writes the report. Check: report exists, every claim cited.
 - [x] T2 (S2) Prompt inventory, including Go-embedded guidance strings and text-pinning tests/goldens. Route: Opus `general-purpose` read-only mapper → `lsh-work` writes. Parallel with T1 (disjoint outputs). Check: every file under `internal/assets/**/*.md` plus Go-generated guidance appears.
-- [ ] T3 (S4) Style guide from T1. Route: `lsh-work`. Check: each rule cites a T1 finding.
+- [x] T3 (S4) Style guide from T1. Route: `lsh-work`. Check: each rule cites a T1 finding.
 - [ ] T4..Tn (S2, S3, S5) Rewrite by family: claude agents (6), `skills/_shared` (9), claude/generic guidance and orchestrator rules, skills. Planned after T2/T3; cold read and plan check run before the first rewrite writer. Check: `scripts/test.sh -count=1`, `go vet ./...`, goldens regenerated and reviewed, `lsh install --dry-run`.
 - [ ] Tlic (S3) License files: leash copyright added to `LICENSE`, license for rewritten assets. Blocked on the S3 open decision.
 - [ ] Teval (S2) Before/after behavior comparison on the existing bench/orchestration eval. Planned after T2.
