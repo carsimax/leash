@@ -14,9 +14,9 @@ Branch: `feat/orchestration-eval`. Delivery: `single-pr`. Test runner: `cd eval/
 ## Tasks
 
 - T0 [S1-S5] this feature document — route: lsh-work (writer trigger) — status: done — commit: pending (parent)
-- T1 [S1, S2, S4, S5] harness, grader, report and tests — route: lsh-work (writer trigger) — status: done — commit: pending (parent)
-- T2 [S3, S5] task corpus and fixtures, README — route: lsh-work (writer trigger) — status: done — commit: pending (parent)
-- T3 baseline run of the full corpus against the current installed guidance — route: parent (spends real tokens) — status: pending — commit: n/a
+- T1 [S1, S2, S4, S5] harness, grader, report and tests — route: lsh-work (writer trigger) — status: done — commit: a6fa470df
+- T2 [S3, S5] task corpus and fixtures, README — route: lsh-work (writer trigger) — status: done — commit: a6fa470df
+- T3 baseline run of the full corpus against the current installed guidance — route: parent (spends real tokens) — status: done (see L5; output in eval/orchestration/runs/baseline, gitignored) — commit: n/a
 
 ## Log
 
@@ -26,3 +26,4 @@ Branch: `feat/orchestration-eval`. Delivery: `single-pr`. Test runner: `cd eval/
 - L4 (decision, writer): headless default permission mode is `bypassPermissions` (flag `--permission-mode` overrides) so writers can edit and run tests unattended in a throwaway cwd. A `completed` expectation (successful result, no timeout) was added so a crashed run cannot pass read-only tasks vacuously.
 - L5 (evidence, baseline run, 2026-12-02): 6 tasks x1 against the installed guidance: 27/30 expectations passed; the 3 failures were a false positive in the read-only `check_passes` (`test -z "$(git status --porcelain)"`). Mean per task: $0.597, 338,759 tokens, 5 turns, 27s. `small-bugfix` launched `lsh-work` twice, so delegation parsing works on real transcripts.
 - L6 (fix, 2026-12-02): the three read-only checks (`ambiguous`, `broad-map`, `readonly-question`) now ignore the `.atl/` directory: `test -z "$(git status --porcelain -- . ':(exclude).atl')"`. Finding: lsh's SessionStart hook (`lsh session start`) writes `.atl/skill-registry.md` and `.atl/.skill-registry.cache.json` into any repo where a session starts.
+- L7 (2026-12-03, reconcile): T3 was already run on 2026-12-02 (L5; read-only check fix in L6, fcb885fe2). Harness and corpus landed in a6fa470df (later extended in dc85f5117). Feature closed; all tasks done.
