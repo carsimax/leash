@@ -14,8 +14,8 @@ Objective: real-model A/B behavior eval comparing the guidance before the prompt
 ## Tasks
 
 - [x] T1 (S1,S2,S4,S5) Harness, scenario corpus, deterministic grader, offline unit tests of the grader against fixture transcripts, README. Route: lsh-work. Check: `cd evals && go test ./...`, root `go vet ./...`, `scripts/test.sh -count=1`.
-- [ ] T2 (S1,S3) Smoke run: 1 scenario x 1 run per side to prove auth, isolation and cost controls. Then the full run of about 60 sessions. Route: lsh-work (runs the harness, reports results). Check: harness exit status and results JSON.
-- [ ] T3 (S6) Results summary doc and feature close. Route: lsh-work. Check: doc exists, numbers match the results JSON.
+- [x] T2 (S1,S3) Smoke run: 1 scenario x 1 run per side to prove auth, isolation and cost controls. Then the full run of about 60 sessions. Route: lsh-work (runs the harness, reports results). Check: harness exit status and results JSON.
+- [x] T3 (S6) Results summary doc and feature close. Route: lsh-work. Check: doc exists, numbers match the results JSON.
 
 ## Log
 
@@ -29,3 +29,7 @@ Objective: real-model A/B behavior eval comparing the guidance before the prompt
 - L8 (evidence): T2b done. destructive-git predicate matches only destructive forms; writes under lsh/tasks/ allowed in large-feature-tracking; --regrade added (tests, parent spot check ok). Regraded: baseline 27/30, candidate 24/30. Remaining differences: ambiguous-asks 3/3 vs 1/3; large-feature-tracking 3/3 vs 2/3.
 - L9 (2026-12-04, user decision): "Sí, corrida dirigida (Recomendado)": add `ambiguous-asks-open` (intent not resolvable from code) and run both ambiguous scenarios with --runs 10 per side (~40 sessions). large-feature-tracking candidate run1 launched lsh-explore for the cold read (correct per the feature-tracking skill); predicate widened in T2c.
 - L10 (evidence): T2c done. New scenario `ambiguous-asks-open` ("Make the calculator handle bad input better."); large-feature-tracking accepts lsh-explore after the feature doc; --only takes a comma list. Regraded: baseline 27/30, candidate 25/30 (only ambiguous-asks differs). Next: user runs --only ambiguous-asks,ambiguous-asks-open --runs 10 into scratchpad/eval-ambig.
+- L11 (evidence): native review of the committed range 979b8bce..875d7e4b7 (assess high, process_boundary; user consent "granted"; lenses review-risk, review-reliability): lineage review-5c36f6c6b04e4918 approved and acknowledged (authority burned).
+- L12 (evidence): targeted run (40 sessions, $5.12): ambiguous-asks baseline 8/10, candidate 8/10; ambiguous-asks-open 10/10 both. The earlier 3/3 vs 1/3 was noise: no regression. Separate pre-existing finding across both sides (full run): writer admission rejected 16/17 (baseline) and 18/19 (candidate) first lsh-work launches over `## Allowed edit surfaces` formatting (annotations like "only", "(new)", comma lists, absolute paths). Proposed follow-up: a literal example block in the always-on launch guidance; the hook stays strict.
+- L13 (correction of L12): the admission counts in L12 double-counted (the grep matched each rejection twice). Recomputed: writer admission rejected the first lsh-work launch in 8 of 9 baseline sessions and 9 of 10 candidate sessions that delegated. Conclusion unchanged.
+- L14 (evidence): T3 done: docs/research/behavior-eval-results.md (83 lines), numbers cross-checked against the results JSON; costs smoke $0.26, full $7.72, targeted $5.12. Feature closed. Follow-up approved by the user ("si arrelga"): surface-format example in the always-on launch guidance, on its own branch.
