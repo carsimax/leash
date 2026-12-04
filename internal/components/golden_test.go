@@ -119,7 +119,7 @@ func TestGoldenPersona_Claude_GlobalCommitsRule(t *testing.T) {
 		t.Fatalf("persona.Inject(claude, neutral) error = %v", err)
 	}
 	rule := readTestFile(t, claude.RulePath(home, claude.RuleCommits))
-	want := "- Never add \"Co-Authored-By\" or AI attribution to commits. Use conventional commits only.\n"
+	want := "- Write commit messages in the conventional commits format, and leave out \"Co-Authored-By\" trailers and any other AI attribution, so the history shows only the user as author.\n"
 	if string(rule) != want {
 		t.Fatalf("lsh-commits.md = %q, want %q", rule, want)
 	}

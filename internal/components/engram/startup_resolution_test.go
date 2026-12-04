@@ -16,30 +16,30 @@ import (
 // `available_projects` holding workspace alternatives such as "a" while the
 // repository itself resolves to "repo-a"), and a schema without a `cwd` argument.
 var fullStartupResolutionContract = []deliveryGuaranteeInvariant{
-	{"resolve-before-initial-reads", "before any initial `mem_context`, `mem_search`, or `mem_review` call, call `mem_current_project` and wait for its result (never in parallel)"},
-	{"cwd-only-when-schema-supports", "as `cwd` (or `directory`) only when the tool schema exposes that parameter; otherwise call it with no arguments"},
-	{"first-match-stops", "apply the first matching branch below, in this order, and stop there"},
-	{"workspace-check-terminal", "if the runtime workspace directory is unknown, the returned `cwd` is missing or does not match it, or the tool is unavailable or fails, stop: skip initial project-scoped reads, trust neither `project` nor `available_projects` from that result"},
-	{"ambiguity-before-placeholder", "if `available_projects` is non-empty or `project_source` is `ambiguous`, whether `project` is empty or non-empty, never guess and do not read memory yet"},
-	{"ambiguous-exact-choice-not-key", "ask the user to choose exactly one value from `available_projects`; that value is a workspace alternative, not a project key, so never pass it as `project`"},
-	{"ambiguous-reresolve-or-unresolved", "accept only a unique result whose `cwd` matches it. otherwise the project stays unresolved: skip initial project-scoped reads"},
-	{"unique-only-after-verified", "only after the workspace check passed and no ambiguity was found, a non-empty `project`"},
-	{"unique-exact-key", "pass that exact returned value as `project`; never rewrite or guess it"},
-	{"no-project-skips", "if `project` is empty and there are no `available_projects`, skip initial project-scoped reads"},
-	{"no-invented-or-broad-fallback", "never invent a project name and never fall back to an omitted `project` or `all_projects` search"},
-	{"explicit-cross-project-recall-only", "**cross-project recall exception (independent of the step 1 branches and their outcome)**: search outside the resolved project, or when none resolved, only when the user explicitly asks to recall memory across projects or from a named other project; that requested scope never becomes the current project, and asking to work on another project is not such a request"},
-	{"searches-use-resolved-project", "every search below uses the project resolved at session start"},
+	{"resolve-before-initial-reads", "Make `mem_current_project` the first memory call: call it and wait for its result, and do not run it in parallel with `mem_context`, `mem_search` or `mem_review`"},
+	{"cwd-only-when-schema-supports", "as `cwd` (or `directory`) only when the tool schema has that parameter; otherwise call it with no arguments"},
+	{"first-match-stops", "take the first branch below that matches and stop there"},
+	{"workspace-check-terminal", "the workspace directory is unknown, the returned `cwd` is missing or differs from it, or the call fails. skip the initial project-scoped reads, trust neither `project` nor `available_projects` from that result"},
+	{"ambiguity-before-placeholder", "`available_projects` is non-empty or `project_source` is `ambiguous`, whether `project` is empty or not. do not guess and do not read memory yet"},
+	{"ambiguous-exact-choice-not-key", "ask the user to choose exactly one value from `available_projects`. that value names a workspace alternative, not a project key, so it is never passed as `project`"},
+	{"ambiguous-reresolve-or-unresolved", "accept only a unique result whose `cwd` matches it. otherwise the project stays unresolved: skip the initial reads"},
+	{"unique-only-after-verified", "the workspace check passed, nothing is ambiguous, and `project` is non-empty"},
+	{"unique-exact-key", "pass that exact returned value as `project`, unchanged"},
+	{"no-project-skips", "`project` is empty and `available_projects` is empty. skip the initial reads"},
+	{"no-invented-or-broad-fallback", "do not invent a name, drop `project` as a workaround, or search `all_projects`"},
+	{"explicit-cross-project-recall-only", "**cross-project recall exception** (it applies whatever step 1 returned): search outside the resolved project, or when none resolved, only when the user explicitly asks to recall memory across projects or from a named other project. the requested scope does not become the current project, and a request to work on another project is not a request to recall from it"},
+	{"searches-use-resolved-project", "searches in this section use the project resolved at session start"},
 }
 
 var slimStartupResolutionContract = []deliveryGuaranteeInvariant{
 	{"resolve-before-initial-reads", "before the first `mem_context`, `mem_search`, or `mem_review`, call `mem_current_project` and wait for it"},
 	{"cwd-only-when-schema-supports", "pass the runtime workspace as `cwd` only if the tool schema accepts it"},
 	{"workspace-guard-terminal", "apply the first matching rule and stop: (1) runtime workspace unknown, returned `cwd` missing or different, or the call fails: skip those initial reads"},
-	{"ambiguity-exact-choice-not-key", "(2) `available_projects` non-empty or `project_source` `ambiguous`: ask the user to choose exactly one value, never pass it as `project`"},
+	{"ambiguity-exact-choice-not-key", "(2) `available_projects` non-empty or `project_source` `ambiguous`: ask the user to choose exactly one value, do not pass it as `project`"},
 	{"ambiguous-reresolve-or-skip", "re-resolve only via `cwd` with that repository's directory, else skip those reads"},
 	{"empty-project-skips", "(3) empty `project`: skip those reads"},
 	{"unique-after-guards", "(4) otherwise pass the exact returned `project` as `project`"},
-	{"no-invented-or-broad-fallback", "never invent a name or fall back to all projects unless the user explicitly asks to recall across projects or from a named other project"},
+	{"no-invented-or-broad-fallback", "do not invent a name, and do not fall back to all projects unless the user explicitly asks to recall across projects or from a named other project"},
 }
 
 func missingStartupResolution(content string, contract []deliveryGuaranteeInvariant) []string {
@@ -110,12 +110,12 @@ func TestStartupProjectResolution_RenderedAndInjectedSurfaces(t *testing.T) {
 func TestStartupProjectResolution_OrderingAndSessionAuthority(t *testing.T) {
 	full := protocolFull()
 	assertInOrder(t, "full", full,
-		"1. **Resolve Project Before Initial Memory Access**",
+		"1. **Resolve the project before reading memory.**",
 		"**Workspace check (terminal)**", "**Ambiguous**", "**Unique**", "**No project**",
-		"2. **Consume Runtime Session Identity**",
-		"3. **Persist State**", "**Cross-project recall exception (independent of the step 1 branches and their outcome)**",
-		"### WHEN TO SEARCH MEMORY",
-		"Every search below uses the project resolved at session start",
+		"2. **Use the runtime's session identity.**",
+		"3. **Persist state.**", "**Cross-project recall exception** (it applies whatever step 1 returned)",
+		"### When to search memory",
+		"Searches in this section use the project resolved at session start",
 	)
 	assertInOrder(t, "slim", protocolSlim(),
 		"call `mem_current_project` and wait for it",
@@ -126,15 +126,15 @@ func TestStartupProjectResolution_OrderingAndSessionAuthority(t *testing.T) {
 	)
 
 	normalized := normalizeForSemanticMatch(full)
-	start := strings.Index(normalized, normalizeForSemanticMatch("1. **Resolve Project Before Initial Memory Access**"))
-	end := strings.Index(normalized, normalizeForSemanticMatch("2. **Consume Runtime Session Identity**"))
+	start := strings.Index(normalized, normalizeForSemanticMatch("1. **Resolve the project before reading memory.**"))
+	end := strings.Index(normalized, normalizeForSemanticMatch("2. **Use the runtime's session identity.**"))
 	if start < 0 || end < start {
 		t.Fatal("full protocol missing bounded startup resolution step")
 	}
 	if strings.Contains(normalized[start:end], "mem_session_start") || strings.Contains(normalized[start:end], "session_id") {
 		t.Error("startup project resolution must not touch session registration or identity")
 	}
-	if !strings.Contains(normalized, "do not call `mem_session_start`") {
+	if !strings.Contains(normalized, "do not call `mem_session_start` to create one") {
 		t.Error("full protocol lost the top-level runtime session authority rule")
 	}
 }
@@ -144,11 +144,11 @@ func TestStartupProjectResolution_DetectorRejectsWeakenedBranches(t *testing.T) 
 		name, content, positive, weakened string
 		contract                          []deliveryGuaranteeInvariant
 	}{
-		{"full ambiguous guess", protocolFull(), "ask the user to choose exactly one value from `available_projects`; that value is a workspace alternative, not a project key, so never pass it as `project`", "pick the most likely value from `available_projects` and pass it as `project`", fullStartupResolutionContract},
-		{"full broad fallback", protocolFull(), "never fall back to an omitted `project` or `all_projects` search", "fall back to an `all_projects` search", fullStartupResolutionContract},
-		{"full workspace mismatch accepted", protocolFull(), "stop: skip initial project-scoped reads, trust neither `project` nor `available_projects` from that result", "continue with the returned `project`", fullStartupResolutionContract},
+		{"full ambiguous guess", protocolFull(), "ask the user to choose exactly one value from `available_projects`. that value names a workspace alternative, not a project key, so it is never passed as `project`", "pick the most likely value from `available_projects` and pass it as `project`", fullStartupResolutionContract},
+		{"full broad fallback", protocolFull(), "or search `all_projects`", "or fall back to an `all_projects` search", fullStartupResolutionContract},
+		{"full workspace mismatch accepted", protocolFull(), "skip the initial project-scoped reads, trust neither `project` nor `available_projects` from that result", "continue with the returned `project`", fullStartupResolutionContract},
 		{"full work request as recall consent", protocolFull(), "asks to recall memory across projects or from a named other project", "asks for another project", fullStartupResolutionContract},
-		{"slim ambiguous guess", protocolSlim(), "ask the user to choose exactly one value, never pass it as `project`", "pick the most likely value and pass it as `project`", slimStartupResolutionContract},
+		{"slim ambiguous guess", protocolSlim(), "ask the user to choose exactly one value, do not pass it as `project`", "pick the most likely value and pass it as `project`", slimStartupResolutionContract},
 		{"slim workspace mismatch falls through", protocolSlim(), "or the call fails: skip those initial reads", "or the call fails: continue to the next rule", slimStartupResolutionContract},
 	}
 	for _, tt := range tests {

@@ -13,8 +13,8 @@ func TestProtocolFullUsesPerRequestSaveCadence(t *testing.T) {
 
 	for _, want := range []string{
 		"Call `mem_save` without being asked after any of these:",
-		"A request with several fixes is saved once, when the request is done, unless one fix has a non-obvious root cause worth its own entry. The save may share a turn with other tool calls; it does not need a turn of its own.",
-		`If yes, call mem_save before your final answer."`,
+		"When one request produces several fixes, save once when the request is done, unless a fix has a non-obvious root cause that deserves its own entry. A save can share a turn with other tool calls and does not need a turn of its own.",
+		"If yes, call `mem_save` before your final answer.",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("protocolFull() missing cadence text %q", want)
@@ -36,9 +36,9 @@ func TestProtocolFullKeepsRulesAroundSaveCadence(t *testing.T) {
 	got := protocolFull()
 
 	for _, want := range []string{
-		"### Proactive save triggers (do not wait for the user to ask)",
-		"- Bug fix completed (include root cause)",
-		"Self-check after every task",
+		"### Proactive save triggers",
+		"- A bug fix is completed, with its root cause",
+		"Self-check at the end of each task",
 		"### Delivery guarantee — saving is not replying",
 		"- **title**:",
 		"- **type**:",
@@ -47,6 +47,8 @@ func TestProtocolFullKeepsRulesAroundSaveCadence(t *testing.T) {
 		"- **content**",
 		"### Session close",
 		"### After compaction",
+		"- **session_id**:",
+		"- **capture_prompt**:",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("protocolFull() lost kept rule %q", want)

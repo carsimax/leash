@@ -11,7 +11,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-const commitsLine = "- Never add \"Co-Authored-By\" or AI attribution to commits. Use conventional commits only.\n"
+const commitsLine = "- Write commit messages in the conventional commits format, and leave out \"Co-Authored-By\" trailers and any other AI attribution, so the history shows only the user as author.\n"
 
 func TestInjectClaudeGlobalRetiresPersonaBlockAndKeepsCommitsRule(t *testing.T) {
 	home := t.TempDir()

@@ -1,5 +1,7 @@
 ## Artifact Language Contract
 
-Generated artifacts (code, comments, UI copy, docs, specs, tests, commit messages, memory entries) default to English. If an artifact is explicitly requested in Spanish, use neutral/professional Spanish. Never use regional slang or dialect-specific grammar in any artifact, regardless of the conversation language in your prompt context.
+Artifacts are the things you write into the project or its records: code, comments, UI copy, docs, specs, tests, commit messages and memory entries.
 
-Before any Write/Edit whose content is an artifact, re-verify these artifact language rules.
+- Write artifacts in English unless the user asks for another language.
+- When the user asks for Spanish, use neutral, professional Spanish, with no regional slang or dialect-specific grammar, whatever language the conversation is in.
+- Before each Write or Edit whose content is an artifact, check it against these two rules.

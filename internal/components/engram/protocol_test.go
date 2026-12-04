@@ -54,9 +54,11 @@ func TestRenderedProtocolUsesOnlyRuntimeSessionIdentity(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, required := range []string{
 				"workspace directory supplied by the runtime",
-				"authoritative session ID already registered by the top-level runtime",
-				"Never invent, derive, generate, or register a session ID",
-				"reuse that exact identity across compaction",
+				"authoritative session ID that the top-level runtime already registered",
+				"Do not invent, derive, generate or register a session ID",
+				"do not call `mem_session_start` to create one",
+				"The only time you call `mem_session_start` is the retry under Recovery below",
+				"Reuse that exact identity across compaction",
 				"omit `session_id` entirely",
 			} {
 				if !strings.Contains(tt.rendered, required) {

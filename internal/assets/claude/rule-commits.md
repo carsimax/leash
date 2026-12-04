@@ -1,1 +1,1 @@
-- Never add "Co-Authored-By" or AI attribution to commits. Use conventional commits only.
+- Write commit messages in the conventional commits format, and leave out "Co-Authored-By" trailers and any other AI attribution, so the history shows only the user as author.
