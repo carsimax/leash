@@ -1,0 +1,2010 @@
+components=[] agents=[]
+  ordered=[] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[] has_sdd=false
+components=[] agents=["claude-code"]
+  ordered=[] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[] has_sdd=false
+components=[] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=[] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[] has_sdd=false
+components=["engram"] agents=[]
+  ordered=["engram"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected}] has_sdd=false
+components=["engram"] agents=["claude-code"]
+  ordered=["engram"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected}] has_sdd=false
+components=["engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:selected}] has_sdd=false
+components=["skills"] agents=[]
+  ordered=["skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:skills Action:selected}] has_sdd=false
+components=["skills"] agents=["claude-code"]
+  ordered=["skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:skills Action:selected}] has_sdd=false
+components=["skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:skills Action:selected}] has_sdd=false
+components=["engram" "skills"] agents=[]
+  ordered=["engram" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["engram" "skills"] agents=["claude-code"]
+  ordered=["engram" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["engram" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["skills" "engram"] agents=[]
+  ordered=["engram" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["skills" "engram"] agents=["claude-code"]
+  ordered=["engram" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["persona"] agents=[]
+  ordered=["persona"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected}] has_sdd=false
+components=["persona"] agents=["claude-code"]
+  ordered=["persona"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected}] has_sdd=false
+components=["persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected}] has_sdd=false
+components=["engram" "persona"] agents=[]
+  ordered=["persona" "engram"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected}] has_sdd=false
+components=["engram" "persona"] agents=["claude-code"]
+  ordered=["persona" "engram"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected}] has_sdd=false
+components=["engram" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected}] has_sdd=false
+components=["persona" "engram"] agents=[]
+  ordered=["persona" "engram"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected}] has_sdd=false
+components=["persona" "engram"] agents=["claude-code"]
+  ordered=["persona" "engram"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected}] has_sdd=false
+components=["persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected}] has_sdd=false
+components=["skills" "persona"] agents=[]
+  ordered=["persona" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["skills" "persona"] agents=["claude-code"]
+  ordered=["persona" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["skills" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["persona" "skills"] agents=[]
+  ordered=["persona" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["persona" "skills"] agents=["claude-code"]
+  ordered=["persona" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["engram" "skills" "persona"] agents=[]
+  ordered=["persona" "engram" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["engram" "skills" "persona"] agents=["claude-code"]
+  ordered=["persona" "engram" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["engram" "skills" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["persona" "skills" "engram"] agents=[]
+  ordered=["persona" "engram" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["persona" "skills" "engram"] agents=["claude-code"]
+  ordered=["persona" "engram" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["permissions"] agents=[]
+  ordered=["permissions"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected}] has_sdd=false
+components=["permissions"] agents=["claude-code"]
+  ordered=["permissions"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected}] has_sdd=false
+components=["permissions"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["permissions"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected}] has_sdd=false
+components=["engram" "permissions"] agents=[]
+  ordered=["engram" "permissions"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected}] has_sdd=false
+components=["engram" "permissions"] agents=["claude-code"]
+  ordered=["engram" "permissions"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected}] has_sdd=false
+components=["engram" "permissions"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "permissions"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected}] has_sdd=false
+components=["permissions" "engram"] agents=[]
+  ordered=["engram" "permissions"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected}] has_sdd=false
+components=["permissions" "engram"] agents=["claude-code"]
+  ordered=["engram" "permissions"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected}] has_sdd=false
+components=["permissions" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "permissions"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected}] has_sdd=false
+components=["skills" "permissions"] agents=[]
+  ordered=["permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["skills" "permissions"] agents=["claude-code"]
+  ordered=["permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["skills" "permissions"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["permissions" "skills"] agents=[]
+  ordered=["permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["permissions" "skills"] agents=["claude-code"]
+  ordered=["permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["permissions" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["engram" "skills" "permissions"] agents=[]
+  ordered=["engram" "permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["engram" "skills" "permissions"] agents=["claude-code"]
+  ordered=["engram" "permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["engram" "skills" "permissions"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["permissions" "skills" "engram"] agents=[]
+  ordered=["engram" "permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["permissions" "skills" "engram"] agents=["claude-code"]
+  ordered=["engram" "permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["permissions" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["persona" "permissions"] agents=[]
+  ordered=["permissions" "persona"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:persona Action:selected}] has_sdd=false
+components=["persona" "permissions"] agents=["claude-code"]
+  ordered=["permissions" "persona"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:persona Action:selected}] has_sdd=false
+components=["persona" "permissions"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["permissions" "persona"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:persona Action:selected}] has_sdd=false
+components=["permissions" "persona"] agents=[]
+  ordered=["permissions" "persona"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:persona Action:selected}] has_sdd=false
+components=["permissions" "persona"] agents=["claude-code"]
+  ordered=["permissions" "persona"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:persona Action:selected}] has_sdd=false
+components=["permissions" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["permissions" "persona"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:persona Action:selected}] has_sdd=false
+components=["engram" "persona" "permissions"] agents=[]
+  ordered=["persona" "engram" "permissions"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected}] has_sdd=false
+components=["engram" "persona" "permissions"] agents=["claude-code"]
+  ordered=["persona" "engram" "permissions"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected}] has_sdd=false
+components=["engram" "persona" "permissions"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "permissions"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected}] has_sdd=false
+components=["permissions" "persona" "engram"] agents=[]
+  ordered=["persona" "engram" "permissions"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected}] has_sdd=false
+components=["permissions" "persona" "engram"] agents=["claude-code"]
+  ordered=["persona" "engram" "permissions"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected}] has_sdd=false
+components=["permissions" "persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "permissions"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected}] has_sdd=false
+components=["skills" "persona" "permissions"] agents=[]
+  ordered=["permissions" "persona" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:persona Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["skills" "persona" "permissions"] agents=["claude-code"]
+  ordered=["permissions" "persona" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:persona Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["skills" "persona" "permissions"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["permissions" "persona" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:persona Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["permissions" "persona" "skills"] agents=[]
+  ordered=["permissions" "persona" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:persona Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["permissions" "persona" "skills"] agents=["claude-code"]
+  ordered=["permissions" "persona" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:persona Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["permissions" "persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["permissions" "persona" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:permissions Action:selected} {ID:persona Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["engram" "skills" "persona" "permissions"] agents=[]
+  ordered=["persona" "engram" "permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["engram" "skills" "persona" "permissions"] agents=["claude-code"]
+  ordered=["persona" "engram" "permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["engram" "skills" "persona" "permissions"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["permissions" "persona" "skills" "engram"] agents=[]
+  ordered=["persona" "engram" "permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["permissions" "persona" "skills" "engram"] agents=["claude-code"]
+  ordered=["persona" "engram" "permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["permissions" "persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "permissions" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:skills Action:selected}] has_sdd=false
+components=["sdd"] agents=[]
+  ordered=["engram" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd"] agents=["claude-code"]
+  ordered=["engram" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:sdd Action:selected}] has_sdd=true
+components=["engram" "sdd"] agents=[]
+  ordered=["engram" "sdd"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["engram" "sdd"] agents=["claude-code"]
+  ordered=["engram" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["engram" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "engram"] agents=[]
+  ordered=["engram" "sdd"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "engram"] agents=["claude-code"]
+  ordered=["engram" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["skills" "sdd"] agents=[]
+  ordered=["engram" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["skills" "sdd"] agents=["claude-code"]
+  ordered=["engram" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["skills" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "skills"] agents=[]
+  ordered=["engram" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "skills"] agents=["claude-code"]
+  ordered=["engram" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["engram" "skills" "sdd"] agents=[]
+  ordered=["engram" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["engram" "skills" "sdd"] agents=["claude-code"]
+  ordered=["engram" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["engram" "skills" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "skills" "engram"] agents=[]
+  ordered=["engram" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "skills" "engram"] agents=["claude-code"]
+  ordered=["engram" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["persona" "sdd"] agents=[]
+  ordered=["persona" "engram" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:sdd Action:selected}] has_sdd=true
+components=["persona" "sdd"] agents=["claude-code"]
+  ordered=["persona" "engram" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:sdd Action:selected}] has_sdd=true
+components=["persona" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "persona"] agents=[]
+  ordered=["persona" "engram" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "persona"] agents=["claude-code"]
+  ordered=["persona" "engram" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:sdd Action:selected}] has_sdd=true
+components=["engram" "persona" "sdd"] agents=[]
+  ordered=["persona" "engram" "sdd"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["engram" "persona" "sdd"] agents=["claude-code"]
+  ordered=["persona" "engram" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["engram" "persona" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "persona" "engram"] agents=[]
+  ordered=["persona" "engram" "sdd"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "persona" "engram"] agents=["claude-code"]
+  ordered=["persona" "engram" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["skills" "persona" "sdd"] agents=[]
+  ordered=["persona" "engram" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["skills" "persona" "sdd"] agents=["claude-code"]
+  ordered=["persona" "engram" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["skills" "persona" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "persona" "skills"] agents=[]
+  ordered=["persona" "engram" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "persona" "skills"] agents=["claude-code"]
+  ordered=["persona" "engram" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["engram" "skills" "persona" "sdd"] agents=[]
+  ordered=["persona" "engram" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["engram" "skills" "persona" "sdd"] agents=["claude-code"]
+  ordered=["persona" "engram" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["engram" "skills" "persona" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "persona" "skills" "engram"] agents=[]
+  ordered=["persona" "engram" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "persona" "skills" "engram"] agents=["claude-code"]
+  ordered=["persona" "engram" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["permissions" "sdd"] agents=[]
+  ordered=["engram" "permissions" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["permissions" "sdd"] agents=["claude-code"]
+  ordered=["engram" "permissions" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["permissions" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "permissions" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "permissions"] agents=[]
+  ordered=["engram" "permissions" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "permissions"] agents=["claude-code"]
+  ordered=["engram" "permissions" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "permissions"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "permissions" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["engram" "permissions" "sdd"] agents=[]
+  ordered=["engram" "permissions" "sdd"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["engram" "permissions" "sdd"] agents=["claude-code"]
+  ordered=["engram" "permissions" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["engram" "permissions" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "permissions" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "permissions" "engram"] agents=[]
+  ordered=["engram" "permissions" "sdd"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "permissions" "engram"] agents=["claude-code"]
+  ordered=["engram" "permissions" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "permissions" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "permissions" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["skills" "permissions" "sdd"] agents=[]
+  ordered=["engram" "permissions" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["skills" "permissions" "sdd"] agents=["claude-code"]
+  ordered=["engram" "permissions" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["skills" "permissions" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "permissions" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "permissions" "skills"] agents=[]
+  ordered=["engram" "permissions" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "permissions" "skills"] agents=["claude-code"]
+  ordered=["engram" "permissions" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "permissions" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "permissions" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["engram" "skills" "permissions" "sdd"] agents=[]
+  ordered=["engram" "permissions" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["engram" "skills" "permissions" "sdd"] agents=["claude-code"]
+  ordered=["engram" "permissions" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["engram" "skills" "permissions" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "permissions" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "permissions" "skills" "engram"] agents=[]
+  ordered=["engram" "permissions" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "permissions" "skills" "engram"] agents=["claude-code"]
+  ordered=["engram" "permissions" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "permissions" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["engram" "permissions" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["persona" "permissions" "sdd"] agents=[]
+  ordered=["persona" "engram" "permissions" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["persona" "permissions" "sdd"] agents=["claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["persona" "permissions" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "permissions" "persona"] agents=[]
+  ordered=["persona" "engram" "permissions" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "permissions" "persona"] agents=["claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "permissions" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["engram" "persona" "permissions" "sdd"] agents=[]
+  ordered=["persona" "engram" "permissions" "sdd"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["engram" "persona" "permissions" "sdd"] agents=["claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["engram" "persona" "permissions" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "permissions" "persona" "engram"] agents=[]
+  ordered=["persona" "engram" "permissions" "sdd"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "permissions" "persona" "engram"] agents=["claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["sdd" "permissions" "persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected}] has_sdd=true
+components=["skills" "persona" "permissions" "sdd"] agents=[]
+  ordered=["persona" "engram" "permissions" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["skills" "persona" "permissions" "sdd"] agents=["claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["skills" "persona" "permissions" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "permissions" "persona" "skills"] agents=[]
+  ordered=["persona" "engram" "permissions" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "permissions" "persona" "skills"] agents=["claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "permissions" "persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd" "skills"] nil=false
+  added=["engram"] nil=false
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:auto-dependency} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["engram" "skills" "persona" "permissions" "sdd"] agents=[]
+  ordered=["persona" "engram" "permissions" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["engram" "skills" "persona" "permissions" "sdd"] agents=["claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["engram" "skills" "persona" "permissions" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "permissions" "persona" "skills" "engram"] agents=[]
+  ordered=["persona" "engram" "permissions" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=[] nil=true unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "permissions" "persona" "skills" "engram"] agents=["claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code"] nil=false unsupported=[] nil=true
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["sdd" "permissions" "persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  ordered=["persona" "engram" "permissions" "sdd" "skills"] nil=false
+  added=[] nil=true
+  agents=["claude-code" "claude-code"] nil=false unsupported=["unknown-agent" "unknown-agent"] nil=false
+  platform={OS: Supported:false} review=[{ID:persona Action:selected} {ID:engram Action:selected} {ID:permissions Action:selected} {ID:sdd Action:selected} {ID:skills Action:selected}] has_sdd=true
+components=["gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "skills"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "skills"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "skills" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "persona"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "persona"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "persona" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "persona" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "persona" "skills"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "persona" "skills"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "persona" "skills" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "persona" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["permissions" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["permissions" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["permissions" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "permissions" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "permissions" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "permissions" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "permissions" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "permissions" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "permissions" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "skills"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "skills"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "permissions" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "permissions" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "permissions" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "skills" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "permissions" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "permissions" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "permissions" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "persona"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "persona"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "permissions" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "permissions" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "permissions" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "persona" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "persona" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "permissions" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "permissions" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "permissions" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "persona" "skills"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "persona" "skills"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "persona" "skills" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "persona" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "permissions" "persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "skills"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "skills"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "skills" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "persona"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "persona"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "persona" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "persona" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "persona" "skills"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "persona" "skills"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "persona" "skills" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "persona" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["permissions" "sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["permissions" "sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["permissions" "sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "permissions" "sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "permissions" "sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "permissions" "sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "permissions" "sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "permissions" "sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "permissions" "sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "skills"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "skills"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "permissions" "sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "permissions" "sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "permissions" "sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "skills" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "permissions" "sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "permissions" "sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "permissions" "sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "persona"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "persona"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "permissions" "sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "permissions" "sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "permissions" "sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "persona" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "persona" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "permissions" "sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "permissions" "sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "permissions" "sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "persona" "skills"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "persona" "skills"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "sdd" "gga"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "sdd" "gga"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "sdd" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "persona" "skills" "engram"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "persona" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "sdd" "permissions" "persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "persona"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "persona"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "persona" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "persona" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "persona" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "persona" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "persona" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "persona" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["permissions" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["permissions" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["permissions" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "permissions" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "permissions" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "permissions" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "permissions" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "permissions" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "permissions" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "permissions" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "permissions" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "permissions" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "permissions" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "permissions" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "permissions" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "persona"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "persona"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "permissions" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "permissions" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "permissions" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "persona" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "persona" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "permissions" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "permissions" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "permissions" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "persona" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "persona" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "persona" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "persona" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "permissions" "persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "persona"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "persona"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "persona" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "persona" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "persona" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "persona" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "persona" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "persona" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["permissions" "sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["permissions" "sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["permissions" "sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "permissions" "sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "permissions" "sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "permissions" "sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "permissions" "sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "permissions" "sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "permissions" "sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "permissions" "sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "permissions" "sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "permissions" "sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "permissions" "sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "permissions" "sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "permissions" "sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "persona"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "persona"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "permissions" "sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "permissions" "sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "permissions" "sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "persona" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "persona" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "permissions" "sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "permissions" "sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "permissions" "sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "persona" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "persona" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "sdd" "context7"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "sdd" "context7"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "sdd" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "persona" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "persona" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "sdd" "permissions" "persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "persona"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "persona"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "persona" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "persona" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "persona" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "persona" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "persona" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "persona" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["permissions" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["permissions" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["permissions" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "permissions"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "permissions" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "permissions" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "permissions" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "permissions" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "permissions" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "permissions" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "permissions" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "permissions" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "permissions" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "permissions" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "permissions" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "permissions" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "permissions" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "permissions" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "permissions" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "permissions" "persona"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions" "persona"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "permissions" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "permissions" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "permissions" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "permissions" "persona" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions" "persona" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions" "persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "permissions" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "permissions" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "permissions" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "permissions" "persona" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions" "persona" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions" "persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "permissions" "persona" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions" "persona" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "permissions" "persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd" "persona"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "persona"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd" "persona" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "persona" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd" "persona" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "persona" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd" "persona" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "persona" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["permissions" "sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["permissions" "sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["permissions" "sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "permissions" "sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "permissions" "sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "permissions" "sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "permissions" "sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "permissions" "sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "permissions" "sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "permissions" "sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "permissions" "sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "permissions" "sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["persona" "permissions" "sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "permissions" "sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["persona" "permissions" "sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "persona"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "persona"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "persona"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "persona" "permissions" "sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "permissions" "sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "persona" "permissions" "sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "persona" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "persona" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "persona" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["skills" "persona" "permissions" "sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "permissions" "sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["skills" "persona" "permissions" "sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "persona" "skills"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "persona" "skills"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "persona" "skills"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "sdd" "gga" "context7"] agents=[]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "sdd" "gga" "context7"] agents=["claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["engram" "skills" "persona" "permissions" "sdd" "gga" "context7"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"gga\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "persona" "skills" "engram"] agents=[]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "persona" "skills" "engram"] agents=["claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
+components=["context7" "gga" "sdd" "permissions" "persona" "skills" "engram"] agents=["unknown-agent" "claude-code" "unknown-agent" "claude-code"]
+  error="unknown component \"context7\"" zero_plan=true
