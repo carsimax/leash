@@ -1,53 +1,61 @@
 ---
 name: cognitive-doc-design
-description: "Trigger: write a guide, README, RFC, onboarding or architecture doc, PR description. Shape docs to cut reader load: answer first, then detail in layers."
+description: "Trigger: write a guide, README, RFC, onboarding or architecture doc, PR description. Shapes docs so they are easy to read and reviewers can follow them."
 license: MIT
 metadata:
   author: Maximiliano Carsi
   version: "1.0"
 ---
 
-## When to Use
+# Cognitive Doc Design
 
-Apply this skill when you write or review:
+Produces a document a skimming reader can use: what they need first comes first, and nothing has to be held in mind to follow it.
 
-- a PR description or review note;
-- a contributor or maintainer guide;
-- an architecture, workflow or onboarding doc;
-- any doc dense enough that readers will skim it.
+## Activation Contract
 
-## Core Patterns
+Applies when writing or reviewing a guide, README, RFC, onboarding or architecture document, workflow description, PR description or review note. It does not apply to code comments, short chat answers, or edits that involve no structure decision, such as fixing a typo.
 
-Readers skim, so shape each doc around what they need first.
+## Hard Rules
 
-| Pattern | Apply it by |
-|---|---|
-| Lead with the answer | Opening paragraph states the outcome, the audience and the reason before any background |
-| Progressive disclosure | Put the common path on top and push edge cases and history into later sections |
-| Chunking | One idea per section; split a section that holds two decisions |
-| Signposting | Headings that name the content ("Rollback steps"), plus a pointer to what comes next |
-| Recognition over recall | Tables, checklists and templates, so readers pick instead of remember |
-| Empathy for the reviewer | Say what to look at first and what is out of scope |
+- A format the user specified, or a template the repository already uses for that kind of document, wins over the default shape below; apply the patterns inside it.
+- Organize around what the reader needs first, not around the order in which the work happened, because most readers stop after the first screen.
 
-## Documentation Shape
+## Decision Gates
 
-Use this shape when the repository has no stronger template:
+Apply each pattern where its symptom shows:
 
-1. An outcome-oriented title.
-2. One paragraph that covers what, for whom and why.
-3. `## Quick path`: three numbered steps, the last one a verification.
-4. `## Details`: a Topic / Decision table.
+| Pattern | Symptom | What the document does |
+|---|---|---|
+| Answer first | background precedes the point | the opening paragraph gives the outcome, who it is for and why |
+| Progressive disclosure | edge cases interrupt the main path | the common path sits at the top; edge cases and history come later |
+| Chunking | a section carries two ideas | one idea per section; a section holding two decisions is split |
+| Signposting | headings such as "Notes" or "Misc" | each heading names its content, for example "Rollback steps", and the text says what comes next |
+| Recognition over recall | the reader must remember options or steps | a table, checklist or template lets the reader choose instead of remember |
+| Reviewer empathy | a reviewer cannot tell where to start | the text says what to look at first and what is out of scope |
+
+## Execution Steps
+
+For a document, when no user format or repository template applies, use this shape:
+
+1. A title that names the outcome.
+2. One paragraph: what, for whom, why.
+3. `## Quick path`: three numbered steps, the last one a verification. Three is short enough to hold in mind; if the path needs more, group steps instead of lengthening the list.
+4. `## Details`: a two-column table of topic and decision.
 5. `## Checklist`.
 6. `## Next step`.
 
-## PR and Review Docs
+For a PR description or review note:
 
-- Open with what to review first and what is out of scope.
-- Link the previous and the next PR when the change is chained.
-- Give each decision its own section.
-- End with an acceptance checklist the reviewer can tick.
+1. Open with what to review first and what is out of scope.
+2. When the change is part of a chain, link the previous and the next PR.
+3. Give each decision its own section.
+4. End with an acceptance checklist the reviewer can tick.
 
-## Commands
+Helper commands:
 
-- `git diff --name-only -- '*.md'` lists the docs a change touched.
-- `gh pr view <PR_NUMBER> --json additions,deletions,changedFiles` gives the size of a PR for the scope statement.
+- `git diff --name-only -- '*.md'` lists the documents a change touched.
+- `gh pr view <PR_NUMBER> --json additions,deletions,changedFiles` gives a PR's size for its scope statement. It reads from the remote, so run it only when remote access is already authorized; otherwise take the size from `git diff --stat`.
+
+## Output Contract
+
+Deliver the document, and report which shape was used (user format, repository template or the default) and what was left out of scope.

@@ -7,47 +7,50 @@ metadata:
   version: "1.0"
 ---
 
+# Review defect workflow
+
+Fix one defect in leash's review engine with proof that the real operator path works.
+
 ## Activation Contract
 
-Use this skill when you fix a defect in review authority, receipts and lineage, correction and recovery, or the delivery gate. The skill does not grant issue approval, label, review, exception, or merge authority; those stay with the maintainers. To use or toggle review itself, follow the review skills instead.
+Follow this workflow for a defect in review authority, receipts or lineage, correction or recovery, or the delivery gate. It describes how to work; it does not grant issue approval, label, review, exception, or merge authority. Those stay with the maintainers.
 
 ## Hard Rules
 
-- Check the kill switch first. When review is off, report `disabled/unmanaged`; do not start receipt reviews or fabricate approval, because there is nothing to bind a receipt to.
-- Start from an approved issue (`status:approved`) and a reproduction on current `main`.
-- Audit open PRs for work that is superseded or conflicting before you begin.
-- Scope one issue and one PR to one causal authority invariant and one rollback boundary.
-- Inventory every operator flow: entry point, mode, environment, expectation and negative controls. Prove each flow with one truthful black-box bench journey or with actual runtime E2E proof. Synthetic proxy coverage does not count, because it can pass while the real flow fails.
-- Do not use source-mutating normalization to make identity or lineage match; it rewrites the evidence that a receipt binds.
-- Work CodeGraph-first in a dedicated worktree, and write behavior-first tests.
-- Bind candidate identity, lineage, correction and recovery only when review is enabled.
+- Check the kill switch first with `lsh review mode status`. When review is off, report `disabled/unmanaged` and do not start receipt reviews or fabricate approval, because a receipt has nothing to bind to.
+- Start from an issue labelled `status:approved` and a reproduction on current `main`, since the defect may already be fixed there.
+- One issue and one PR cover one causal authority invariant (the single property about who may authorize what, whose violation causes the defect) and one rollback boundary. This keeps the cause reviewable and the revert clean.
+- Prove every operator flow, meaning a path a person takes through the CLI, with one truthful black-box bench journey or actual runtime E2E proof. Synthetic proxy coverage does not count: it can pass while the real flow fails.
+- Do not make identity or lineage match through source-mutating normalization, which rewrites the evidence a receipt binds. Fix the code that computes the mismatch.
+- Work CodeGraph-first for navigation, in a dedicated worktree, with behavior-first tests.
+- Bind candidate identity, lineage, correction and recovery only while review is enabled.
 
 ## Decision Gates
 
-| Situation | Action |
+| Condition | Action |
 |---|---|
-| Review is disabled or unmanaged | Report `disabled/unmanaged` and stop receipt work |
-| No approved issue, or no reproduction on current `main` | Ask the maintainer; leave the code untouched |
-| An open PR supersedes or conflicts with the fix | Link it and ask which one continues |
-| Forecast exceeds 400 additions plus deletions | Stop for a chain or an approved exception |
-| An operator flow lacks journey or E2E proof | Add the proof before publishing |
+| Review is off | Report the mode; run no receipt operation. |
+| No approved issue, or no reproduction | Ask the maintainer; edit nothing. |
+| An open PR makes this work superseded or conflicting | Link it and ask which one continues. |
+| Forecast exceeds 400 additions plus deletions | Stop; move to a chain or an approved exception. |
+| A flow has no journey or E2E proof | Add the proof before publishing. |
 
 ## Execution Steps
 
-1. Check whether review is enabled.
-2. Confirm the approved issue and reproduce on current `main`; list the PRs you audited.
-3. Name the causal authority invariant and the rollback boundary.
-4. Inventory the operator flows and choose the proof for each.
+1. Read the review mode.
+2. Confirm the approved issue, reproduce the defect, and list the open PRs you audited.
+3. Name the invariant and the rollback boundary.
+4. Inventory the flows: entry point, mode, environment, expectation and negative controls for each, then choose its proof.
 5. Forecast the changed-line budget before editing.
-6. In the dedicated worktree, write the behavior-first tests, then the fix.
-7. Run an independent read-only validation before publishing.
-8. Communicate humanely: labels are maintainer-owned and are never evidence of blame.
+6. In the worktree, write the tests, then the fix.
+7. Before publishing, get an independent read-only validation; a validator that cannot edit reports what it sees instead of repairing it.
+8. Communicate with care: labels are maintainer-owned and are never evidence of blame.
 
 ## Output Contract
 
 Return these fields:
 
-- `rdd_mode`
+- `rdd_mode`: the review mode from step 1, enabled or `disabled/unmanaged`
 - `issue_pr`
 - `causal_invariant`
 - `operator_flows`
@@ -59,4 +62,4 @@ Return these fields:
 
 ## References
 
-This skill has no supporting files; the repository's current policy stays authoritative.
+This skill has no supporting files. The repository's current policy remains authoritative.

@@ -1,85 +1,109 @@
-# Diagnosis recipes
+# Transcript recipes
 
-Read this when `lsh-diagnose` picks a recipe. These are run as shell commands, and the jq field paths are exact. Every command is bounded.
+Contents: setup, then recipes 1 to 6 (context growth, failures, repeated calls, repeated errors, writer relaunches, compaction and notices). The numbers match the symptom table in `SKILL.md`.
 
-Set the transcript first:
+Run the commands as written: the field paths are exact and every command is bounded. A recipe that prints nothing found no data, which is not proof that the event never happened.
 
-```sh
+## Setup
+
+```bash
 S=$(pwd | sed 's|[^A-Za-z0-9]|-|g')
 F=$(command ls -t ~/.claude/projects/$S/*.jsonl | head -1)
 wc -l "$F"
 ```
 
+Set `F` by hand for a named session: `F=~/.claude/projects/$S/<session-id>.jsonl`.
+
 ## 1. Context growth
 
-Context per turn is `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`, counted once per `message.id`. This prints turn, line, context and the change since the previous turn, and shows the five largest jumps.
+The context of a turn is `input_tokens + cache_creation_input_tokens + cache_read_input_tokens` from `.message.usage`. One message id appears on several lines, so count each `.message.id` once.
 
-```sh
-jq -r 'select(.message.usage != null) | [input_line_number, .message.id, ((.message.usage.input_tokens // 0) + (.message.usage.cache_creation_input_tokens // 0) + (.message.usage.cache_read_input_tokens // 0))] | @tsv' "$F" \
-| awk -F'\t' '!seen[$2]++ { turn++; print turn "\t" $1 "\t" $3 "\t" ($3 - prev); prev = $3 }' \
-| sort -t"$(printf '\t')" -k4,4nr | head -5
+```bash
+jq -r 'select(.type=="assistant" and .message.usage!=null)
+  | [input_line_number, .message.id,
+     (.message.usage | (.input_tokens // 0) + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0))]
+  | @tsv' "$F" \
+  | awk -F'\t' '!seen[$2]++ { n++; printf "%d\t%d\t%d\t%d\n", n, $1, $3, $3-prev; prev=$3 }' \
+  | sort -t"$(printf '\t')" -k4,4nr | head -5
 ```
+
+Columns: turn, line, context size, growth since the previous turn. The five largest jumps come first.
 
 ## 2. Failures
 
-Tool results that report an error:
+(a) Tool results that carry an error:
 
-```sh
-jq -r 'select(.type=="user") | (.message.content? // empty) | arrays | .[] | select(.type=="tool_result" and .is_error==true) | (.content|tostring)[0:200]' "$F" | head -20
+```bash
+jq -r 'select(.type=="user" and (.message.content|type)=="array")
+  | input_line_number as $n | .message.content[]
+  | select(.type=="tool_result" and .is_error==true)
+  | "\($n)\t\(.content|tostring|.[0:200])"' "$F" | head -20
 ```
 
-Hook denials, with `hookEvent` and `blockingError`:
+(b) Hook denials. A `PreToolUse:<tool> hook error` means a hook denied the call.
 
-```sh
-jq -r 'select((.attachment.type? // "")=="hook_blocking_error") | [.attachment.hookEvent, ((.attachment.blockingError // "")|tostring)[0:200]] | @tsv' "$F" | head -20
+```bash
+jq -r 'select(.attachment.type? == "hook_blocking_error")
+  | "\(input_line_number)\t\(.attachment.hookEvent)\t\(.attachment.blockingError|tostring|.[0:200])"' "$F" | head -20
 ```
 
-- `PreToolUse:<tool> hook error` means a hook denied the call.
-- A `permissionDecision` of `"ask"` shows up with: `grep -n '"permissionDecision":"ask"' "$F" | cut -c1-200 | head`
+Permission prompts:
+
+```bash
+grep -n '"permissionDecision":"ask"' "$F" | cut -c1-200 | head -20
+```
 
 ## 3. Repeated calls
 
-Tool name plus the first 80 characters of the input, counted:
-
-```sh
-jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use") | [.name, (.input|tostring|.[0:80])] | @tsv' "$F" | sort | uniq -c | sort -rn | head -10
+```bash
+jq -r 'select(.type=="assistant") | .message.content[]?
+  | select(.type=="tool_use")
+  | "\(.name)\t\(.input|tostring|.[0:80])"' "$F" | sort | uniq -c | sort -rn | head -10
 ```
 
-Three or more identical calls to Read, Grep or Bash is a loop. Repeated Edit calls are usually legitimate.
+Three or more identical Read, Grep or Bash calls indicate a loop. Repeated Edit calls are normally fine.
 
 ## 4. Repeated errors
 
-The same error text, counted:
-
-```sh
-jq -r 'select(.type=="user") | (.message.content? // empty) | arrays | .[] | select(.type=="tool_result" and .is_error==true) | (.content|tostring)[0:120]' "$F" | sort | uniq -c | sort -rn | head -5
+```bash
+jq -r 'select(.type=="user" and (.message.content|type)=="array")
+  | .message.content[]
+  | select(.type=="tool_result" and .is_error==true)
+  | .content|tostring|.[0:120]' "$F" | sort | uniq -c | sort -rn | head -5
 ```
 
 ## 5. Writer relaunches
 
-Hash each Agent call's `[subagent_type, prompt]`; a count above 1 is a relaunch.
+Each Agent call is reduced to a hash of its agent type and prompt. A count above 1 is a relaunch with the same prompt.
 
-```sh
-jq -c 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="Agent") | [.input.subagent_type, .input.prompt]' "$F" \
-| while IFS= read -r line; do printf '%s' "$line" | shasum | cut -c1-12; done | sort | uniq -c | sort -rn | head -5
+```bash
+jq -c 'select(.type=="assistant") | .message.content[]?
+  | select(.type=="tool_use" and .name=="Agent")
+  | [.input.subagent_type, .input.prompt]' "$F" \
+  | while IFS= read -r row; do printf '%s' "$row" | shasum | cut -c1-12; done \
+  | sort | uniq -c | sort -rn | head -10
 ```
 
-Compare prompt sizes of the relaunches:
+To compare the size of the prompts across launches:
 
-```sh
-jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="Agent") | [.input.subagent_type, (.input.prompt|length)] | @tsv' "$F" | head -20
+```bash
+jq -r 'select(.type=="assistant") | input_line_number as $n | .message.content[]?
+  | select(.type=="tool_use" and .name=="Agent")
+  | "\($n)\t\(.input.subagent_type)\t\(.input.prompt|tostring|length)"' "$F" | head -40
 ```
 
 ## 6. Compaction and notices
 
-Compaction events, with `compactMetadata.preTokens` and `compactMetadata.trigger`:
+Compaction events, with the token count before compaction and what triggered it:
 
-```sh
-jq -r 'select(.subtype=="compact_boundary") | [.compactMetadata.preTokens, .compactMetadata.trigger] | @tsv' "$F" | head -20
+```bash
+jq -r 'select(.subtype=="compact_boundary")
+  | "\(input_line_number)\t\(.compactMetadata.preTokens)\t\(.compactMetadata.trigger)"' "$F" | head -20
 ```
 
-Context notices in attachment output:
+Context notices emitted by the leash hooks:
 
-```sh
-jq -r 'select(((.attachment.stdout? // "") | tostring) | test("Context (backstop|WARNING|CRITICAL)")) | [input_line_number, ((.attachment.stdout|tostring)[0:200])] | @tsv' "$F" | head -20
+```bash
+jq -r 'select((.attachment.stdout? // "") | tostring | test("Context (backstop|WARNING|CRITICAL)"))
+  | "\(input_line_number)\t\(.attachment.stdout|tostring|.[0:200])"' "$F" | head -20
 ```
