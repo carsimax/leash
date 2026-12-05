@@ -1,3 +1,5 @@
+// Package state persists lsh's install state and the managed-assets manifest
+// and journal inside the lsh state folder.
 package state
 
 import (
@@ -6,31 +8,45 @@ import (
 	"path/filepath"
 )
 
-// HomeEnv names the folder that replaces ~/.lsh for lsh's own
-// state: state.json, the managed-assets manifest and journal,
-// install backups. A bundled Gentle
-// Shell sets it to keep that state inside its prefix. It must be absolute.
-const HomeEnv = "LSH_HOME"
+const (
+	// HomeEnv names the environment variable that relocates the state folder.
+	HomeEnv = "LSH_HOME"
+	// StateDirName is the state folder's name under the user's home.
+	StateDirName = ".lsh"
 
-// Dir returns lsh's state folder: the absolute HomeEnv value when set,
-// otherwise <homeDir>/.lsh. A relative value is rejected by
-// ValidateHomeEnv at startup and never used here.
+	stateDir = StateDirName
+
+	backupsDirName = "backups"
+	stateFileName  = "state.json"
+
+	dirMode  = 0o755
+	fileMode = 0o644
+)
+
+// Dir returns the state folder: an absolute LSH_HOME (cleaned) when set,
+// otherwise <homeDir>/.lsh. A relative LSH_HOME is ignored here.
 func Dir(homeDir string) string {
 	if override := os.Getenv(HomeEnv); override != "" && filepath.IsAbs(override) {
 		return filepath.Clean(override)
 	}
-	return filepath.Join(homeDir, StateDirName)
+	return filepath.Join(homeDir, stateDir)
 }
 
-// BackupsDir returns the folder that holds install and sync backups.
+// BackupsDir returns the backups folder inside the state folder.
 func BackupsDir(homeDir string) string {
-	return filepath.Join(Dir(homeDir), "backups")
+	return filepath.Join(Dir(homeDir), backupsDirName)
 }
 
-// ValidateHomeEnv rejects a HomeEnv value that is not an absolute path.
+// ValidateHomeEnv rejects a non-empty LSH_HOME that is not an absolute path.
 func ValidateHomeEnv() error {
-	if override := os.Getenv(HomeEnv); override != "" && !filepath.IsAbs(override) {
-		return fmt.Errorf("%s must be an absolute path, got %q", HomeEnv, override)
+	value := os.Getenv(HomeEnv)
+	if value == "" || filepath.IsAbs(value) {
+		return nil
 	}
-	return nil
+	return fmt.Errorf("%s must be an absolute path, got %q", HomeEnv, value)
+}
+
+// Path returns the location of state.json.
+func Path(homeDir string) string {
+	return filepath.Join(Dir(homeDir), stateFileName)
 }

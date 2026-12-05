@@ -5,39 +5,39 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"time"
-
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 )
 
-// ManifestSchema is the on-disk identity; bump the suffix on incompatible changes.
+// ManifestSchema is the schema string written into the manifest.
 const ManifestSchema = "lsh.managed-assets/v1"
 
 const (
 	manifestFileName = "managed-assets.manifest.json"
 	journalFileName  = "managed-assets.journal"
-	journalCapBytes  = 1 << 20 // 1 MiB
-	StateDirName     = ".lsh"
+
+	// journalCapBytes is the journal's size limit and the longest line the
+	// reader accepts.
+	journalCapBytes = 1 << 20
+
+	bundleDigestAlgo = "sha256"
 )
 
-// Producer is the binary identity that wrote a manifest.
+// Producer identifies the binary that wrote a manifest.
 type Producer struct {
 	BinaryVersion string `json:"binary_version"`
 	Commit        string `json:"commit"`
 }
 
-// BundleDigest is derived over a canonical subset of the manifest (everything except observed).
+// BundleDigest is the digest of a manifest's producer and resources.
 type BundleDigest struct {
 	Algo   string `json:"algo"`
 	Digest string `json:"digest"`
 }
 
-// ExtentKind: "full" owns the entire target; "marker-block" owns the region between two markers in MarkerID.
+// ExtentKind says how much of a target a resource owns.
 type ExtentKind string
 
 const (
@@ -45,7 +45,7 @@ const (
 	ExtentMarkerBlock ExtentKind = "marker-block"
 )
 
-// Ownership: "managed" lets sync rewrite; "user" must never be overwritten.
+// Ownership says who owns an extent.
 type Ownership string
 
 const (
@@ -53,8 +53,7 @@ const (
 	OwnershipUser    Ownership = "user"
 )
 
-// OwnedExtent describes the region to compare desired against, plus the
-// ownership role (managed / user) outside any managed injection.
+// OwnedExtent is the part of a target file a resource covers.
 type OwnedExtent struct {
 	Kind      ExtentKind `json:"kind"`
 	MarkerID  string     `json:"marker_id,omitempty"`
@@ -63,7 +62,7 @@ type OwnedExtent struct {
 	Ownership Ownership  `json:"ownership"`
 }
 
-// ManifestResource is one managed resource entry.
+// ManifestResource is one managed resource.
 type ManifestResource struct {
 	ID          string      `json:"id"`
 	Adapter     string      `json:"adapter"`
@@ -73,7 +72,7 @@ type ManifestResource struct {
 	Observed    string      `json:"observed,omitempty"`
 }
 
-// Manifest is the bundle identity written by install/sync.
+// Manifest is the content of the managed-assets manifest file.
 type Manifest struct {
 	Schema    string             `json:"schema"`
 	Producer  Producer           `json:"producer"`
@@ -81,16 +80,53 @@ type Manifest struct {
 	Resources []ManifestResource `json:"resources"`
 }
 
+// JournalEntry is one line of the managed-assets journal.
+type JournalEntry struct {
+	TS       string `json:"ts"`
+	Op       string `json:"op"`
+	RunID    string `json:"run_id"`
+	Resource string `json:"resource,omitempty"`
+}
+
+// Journal operations.
+const (
+	OpIntent    = "intent"
+	OpComplete  = "complete"
+	OpTruncated = "truncated"
+)
+
+// canonicalResource is the part of a resource the bundle digest covers.
+type canonicalResource struct {
+	ID          string      `json:"id"`
+	OwnedExtent OwnedExtent `json:"owned_extent"`
+	Desired     string      `json:"desired"`
+}
+
+// canonicalBundle is the digest's input, encoded as compact JSON.
+type canonicalBundle struct {
+	Producer  Producer            `json:"producer"`
+	Resources []canonicalResource `json:"resources"`
+}
+
+// truncationMarker is the single line a capped journal is reduced to. Unlike
+// a JournalEntry it has no run_id member.
+type truncationMarker struct {
+	TS string `json:"ts"`
+	Op string `json:"op"`
+}
+
+// ManifestPath returns the location of the managed-assets manifest.
 func ManifestPath(homeDir string) string {
 	return filepath.Join(Dir(homeDir), manifestFileName)
 }
 
+// JournalPath returns the location of the managed-assets journal.
 func JournalPath(homeDir string) string {
 	return filepath.Join(Dir(homeDir), journalFileName)
 }
 
-// ReadManifest decodes the manifest at ManifestPath. Missing file returns
-// os.ErrNotExist so the doctor treats absence as "unknown" classification.
+// ReadManifest loads the manifest without validating it. A missing file
+// gives the file-system error itself.
 func ReadManifest(homeDir string) (Manifest, error) {
 	data, err := os.ReadFile(ManifestPath(homeDir))
 	if err != nil {
@@ -103,154 +139,78 @@ func ReadManifest(homeDir string) (Manifest, error) {
 	return m, nil
 }
 
-// WriteManifestAtomic writes the manifest with the staged+fsync+rename
-// contract so a crash mid-write cannot produce a partial file.
+// WriteManifestAtomic replaces the manifest file with m exactly as given.
 func WriteManifestAtomic(homeDir string, m Manifest) error {
-	dir := Dir(homeDir)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	data, err := json.MarshalIndent(m, "", "  ")
-	if err != nil {
-		return err
-	}
-	data = append(data, '\n')
-	_, err = filemerge.WriteFileAtomic(ManifestPath(homeDir), data, 0o644)
-	return err
+	return writeDocument(homeDir, ManifestPath(homeDir), m)
 }
 
-// canonicalResource excludes observed to break the feedback loop.
-type canonicalResource struct {
-	ID          string      `json:"id"`
-	OwnedExtent OwnedExtent `json:"owned_extent"`
-	Desired     string      `json:"desired"`
-}
-
-// canonicalManifest excludes the bundle field itself to avoid a self-reference.
-type canonicalManifest struct {
-	Producer  Producer            `json:"producer"`
-	Resources []canonicalResource `json:"resources"`
-}
-
-// ComputeBundleDigest returns the deterministic sha256 hex digest over
-// canonicalised (producer + per-resource owned_extent + desired, sorted by ID).
+// ComputeBundleDigest returns the lowercase hex SHA-256 of m's producer and
+// its resources sorted by ID, leaving out schema, bundle, adapter, target and
+// observed.
 func ComputeBundleDigest(m Manifest) string {
-	resources := make([]canonicalResource, len(m.Resources))
-	for i, r := range m.Resources {
-		resources[i] = canonicalResource{ID: r.ID, OwnedExtent: r.OwnedExtent, Desired: r.Desired}
+	canonical := canonicalBundle{
+		Producer:  m.Producer,
+		Resources: make([]canonicalResource, len(m.Resources)),
 	}
-	sort.Slice(resources, func(i, j int) bool { return resources[i].ID < resources[j].ID })
-
-	canonical := canonicalManifest{Producer: m.Producer, Resources: resources}
-	data, err := json.Marshal(canonical)
-	if err != nil {
-		// A struct of strings cannot fail to marshal; keep the function total.
-		return ""
+	for i, resource := range m.Resources {
+		canonical.Resources[i] = canonicalResource{
+			ID:          resource.ID,
+			OwnedExtent: resource.OwnedExtent,
+			Desired:     resource.Desired,
+		}
 	}
+	sort.SliceStable(canonical.Resources, func(i, j int) bool {
+		return canonical.Resources[i].ID < canonical.Resources[j].ID
+	})
+	// These types cannot fail to encode.
+	data, _ := json.Marshal(canonical)
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
 
-// WithBundleDigest returns a copy of m with Bundle.{Algo,Digest} recomputed
-// from the canonicalised producer + resources. It does not persist.
+// WithBundleDigest returns a copy of m whose bundle holds its digest.
 func (m Manifest) WithBundleDigest() Manifest {
-	m.Bundle = BundleDigest{Algo: "sha256", Digest: ComputeBundleDigest(m)}
+	m.Bundle = BundleDigest{Algo: bundleDigestAlgo, Digest: ComputeBundleDigest(m)}
 	return m
 }
 
-// JournalEntry is one record; "truncated" replaces older entries.
-type JournalEntry struct {
-	TS       string `json:"ts"`
-	Op       string `json:"op"`
-	RunID    string `json:"run_id"`
-	Resource string `json:"resource,omitempty"`
-}
-
-// Legal values for JournalEntry.Op.
-const (
-	OpIntent    = "intent"
-	OpComplete  = "complete"
-	OpTruncated = "truncated"
-)
-
-// AppendJournal appends one entry and caps the file at 1 MiB (older
-// entries are replaced by a single "truncated" marker).
+// AppendJournal appends one record to the journal and then applies the size
+// cap.
 func AppendJournal(homeDir, op, runID, resource string) error {
-	dir := Dir(homeDir)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(Dir(homeDir), dirMode); err != nil {
 		return err
 	}
-	entry := JournalEntry{
+	line, err := json.Marshal(JournalEntry{
 		TS:       time.Now().UTC().Format(time.RFC3339Nano),
 		Op:       op,
 		RunID:    runID,
 		Resource: resource,
-	}
-	data, err := json.Marshal(entry)
+	})
 	if err != nil {
 		return err
 	}
-	data = append(data, '\n')
-
 	path := JournalPath(homeDir)
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, fileMode)
 	if err != nil {
 		return err
 	}
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
+	if _, err := file.Write(append(line, '\n')); err != nil {
+		file.Close()
 		return err
 	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
+	if err := file.Sync(); err != nil {
+		file.Close()
 		return err
 	}
-	if err := f.Close(); err != nil {
+	if err := file.Close(); err != nil {
 		return err
 	}
-	return capJournal(homeDir)
+	return capJournal(path)
 }
 
-// ReadJournal returns every entry in append order. A "truncated" marker
-// clears any older entries. Missing journal returns (nil, nil).
-func ReadJournal(homeDir string) ([]JournalEntry, error) {
-	f, err := os.Open(JournalPath(homeDir))
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	defer f.Close()
-
-	var entries []JournalEntry
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		if len(line) == 0 {
-			continue
-		}
-		var e JournalEntry
-		if err := json.Unmarshal(line, &e); err != nil {
-			continue
-		}
-		if e.Op == "truncated" {
-			// Drop everything older; keep only the marker itself.
-			entries = []JournalEntry{e}
-			continue
-		}
-		entries = append(entries, e)
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, err
-	}
-	return entries, nil
-}
-
-// capJournal truncates the journal to the cap, leaving a single "truncated" marker.
-func capJournal(homeDir string) error {
-	path := JournalPath(homeDir)
+// capJournal reduces a journal larger than journalCapBytes to a single
+// truncation marker, in place and keeping the file's mode.
+func capJournal(path string) error {
 	info, err := os.Stat(path)
 	if err != nil {
 		return err
@@ -258,6 +218,56 @@ func capJournal(homeDir string) error {
 	if info.Size() <= journalCapBytes {
 		return nil
 	}
-	marker := fmt.Sprintf(`{"ts":%q,"op":"truncated"}`+"\n", time.Now().UTC().Format(time.RFC3339Nano))
-	return os.WriteFile(path, []byte(marker), 0o644)
+	line, err := json.Marshal(truncationMarker{
+		TS: time.Now().UTC().Format(time.RFC3339Nano),
+		Op: OpTruncated,
+	})
+	if err != nil {
+		return err
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		return err
+	}
+	if _, err := file.Write(append(line, '\n')); err != nil {
+		file.Close()
+		return err
+	}
+	return file.Close()
+}
+
+// ReadJournal returns the journal's entries since the last truncation
+// marker. Lines that are not journal entries are skipped; a missing file is
+// an empty journal.
+func ReadJournal(homeDir string) ([]JournalEntry, error) {
+	file, err := os.Open(JournalPath(homeDir))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer file.Close()
+
+	var entries []JournalEntry
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 0, 64*1024), journalCapBytes)
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		if len(line) == 0 {
+			continue
+		}
+		var entry JournalEntry
+		if err := json.Unmarshal(line, &entry); err != nil {
+			continue
+		}
+		if entry.Op == OpTruncated {
+			entries = entries[:0]
+		}
+		entries = append(entries, entry)
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return entries, nil
 }
