@@ -352,3 +352,24 @@ Efficiency:
   first touch.
 - `Restore` re-reads each file fully for the conflict check and the writer
   reads it again; acceptable, but the two could share one read.
+
+## Spec gaps found during implementation
+
+- **3.2 step 3, dangling symlink among the ancestors.** The spec says only a
+  failure "other than does not exist" is a resolve error, and does not say
+  what happens when an existing ancestor is a symlink whose target is missing
+  (symlink resolution reports "does not exist" for it too). No test or
+  importer pins it. The rewrite refuses such a path with
+  `resolve absolute path for "<path>": <cause>` instead of treating the link
+  as a free name and comparing the spelling; pinned by
+  `containment_test.go` (`TestValidateRefusesDanglingSymlinkAncestor`).
+- **3.3 step 3, order of inspection.** The spec describes reading the bytes
+  and then inspecting the file. The rewrite opens the file once and takes the
+  mode and the bytes from that descriptor (improvement note 7). Error
+  prefixes are unchanged; for a directory the failure is still
+  `read before-image "<path>": …`, with cause `read <path>: is a directory`.
+- **3.4 step 2 / 3.5 step 3, re-validation.** Forward operations validate the
+  path once, in the capture step, and skip the conflict read when the same
+  call just captured the before-image (efficiency note 2). The observable
+  results in the spec's tables are unchanged; `Restore` still validates and
+  compares every changed entry.
