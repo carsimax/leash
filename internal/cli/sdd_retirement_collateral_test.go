@@ -25,7 +25,7 @@ var sharedReferencePattern = regexp.MustCompile(`_shared/([A-Za-z0-9_.-]+\.md)`)
 var skillRuntimes = []model.AgentID{model.AgentClaudeCode}
 
 // v370SharedReferences is the exact non-SDD skills/_shared set v3.7.0
-// installed. lsh-orchestrator-sections.md is embedded source material only.
+// installed.
 var v370SharedReferences = []string{
 	"README.md", "engram-convention.md", "persistence-contract.md", "research-lifecycle.md",
 	"review-ledger-contract.md", "skill-resolver.md",
@@ -183,9 +183,6 @@ func TestInstallRefreshesSharedReferencesInCompatibilityRoot(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(sharedDir, name)); err != nil {
 			t.Errorf("compatibility root missing _shared/%s: %v", name, err)
 		}
-	}
-	if _, err := os.Stat(filepath.Join(sharedDir, "lsh-orchestrator-sections.md")); !os.IsNotExist(err) {
-		t.Errorf("internal lsh-orchestrator-sections.md installed: %v", err)
 	}
 	ledger, err := os.ReadFile(filepath.Join(sharedDir, "review-ledger-contract.md"))
 	if err != nil {

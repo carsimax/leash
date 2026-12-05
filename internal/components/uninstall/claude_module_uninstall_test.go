@@ -52,7 +52,7 @@ func claudeModuleUninstallFixture(t *testing.T, modules bool) (*Service, *record
 		if err := legacypilot.Install(home); err != nil {
 			t.Fatal(err)
 		}
-	} else if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewExecutionContractFor}); err != nil {
+	} else if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewContractFor}); err != nil {
 		t.Fatal(err)
 	}
 	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentClaudeCode)}}); err != nil {
@@ -133,7 +133,7 @@ func TestClaudeUninstallRetiresModulePilotOnlyOnFullRemoval(t *testing.T) {
 	if !snapshots.existed[ledger] || !snapshots.existed[modified] {
 		t.Fatal("uninstall snapshot was taken after the pilot changed")
 	}
-	monolith, err := agentguidance.RenderOrchestratorWithSource(model.AgentClaudeCode, reviewassets.ReviewExecutionContractFor)
+	monolith, err := agentguidance.RenderOrchestratorWithSource(model.AgentClaudeCode, reviewassets.ReviewContractFor)
 	if err != nil {
 		t.Fatal(err)
 	}

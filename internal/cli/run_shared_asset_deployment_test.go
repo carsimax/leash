@@ -40,7 +40,7 @@ func embeddedSharedFileNames(t *testing.T) []string {
 // installed paths, rather than an implicit SDD-wide shared directory.
 func TestComponentPathsSDDCoversEveryEmbeddedSharedFile(t *testing.T) {
 	names := embeddedSharedFileNames(t)
-	for _, retained := range []string{"engram-convention.md", "lsh-orchestrator-sections.md", "skill-resolver.md"} {
+	for _, retained := range []string{"engram-convention.md", "skill-resolver.md"} {
 		found := false
 		for _, name := range names {
 			if name == retained {

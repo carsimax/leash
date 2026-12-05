@@ -563,7 +563,7 @@ func (s *Service) retireClaudeGlobalModules(result *Result) error {
 	if err != nil || paths == nil {
 		return err
 	}
-	retired, err := agentguidance.RetireClaudeGlobalModules(s.homeDir, reviewassets.ReviewExecutionContractFor)
+	retired, err := agentguidance.RetireClaudeGlobalModules(s.homeDir, reviewassets.ReviewContractFor)
 	return reportClaudeModuleRetirement(result, paths, retired, err)
 }
 

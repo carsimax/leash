@@ -29,11 +29,6 @@ const (
 	compatibilityRuntimeSlot = "<runtime>"
 )
 
-// internalSharedSources are embedded under skills/_shared as source material
-// for rendered prompts only. No installed text references them and v3.7.0
-// never installed them.
-var internalSharedSources = map[string]bool{"lsh-orchestrator-sections.md": true}
-
 // retiredSharedReferences names skills/_shared files that earlier releases
 // installed and no embedded asset replaces. Sync removes them and uninstall
 // lists them, so a retired reference never lingers in an existing install.
@@ -74,9 +69,6 @@ func sharedReferences(skillDir string) ([]directoryAsset, error) {
 	}
 	references := make([]directoryAsset, 0, len(names))
 	for _, name := range names {
-		if internalSharedSources[name] {
-			continue
-		}
 		references = append(references, directoryAsset{
 			source:      assets.SharedSkillDir + "/" + name,
 			destination: filepath.Join(skillDir, sharedDirName, filepath.FromSlash(name)),

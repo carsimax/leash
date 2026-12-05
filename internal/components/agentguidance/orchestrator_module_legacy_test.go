@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -70,24 +71,54 @@ func commitObservedOrchestratorCoreAt(configDir, corePath string, merge guidance
 // injectLegacyClaudePilot installs the core plus on-demand modules that the
 // user-global Claude install wrote before the rules and skills delivery.
 func injectLegacyClaudePilot(home string, options RoutingOptions) (Result, error) {
-	agent := model.AgentClaudeCode
-	rendered, err := RenderRouting(agent)
+	_, routing, err := renderPromptSections(model.AgentClaudeCode, options)
 	if err != nil {
 		return Result{}, err
 	}
-	rendered += "\n\n### Claude ODD worker assignments\n\nLaunch `lsh-explore`, `lsh-work`, `lsh-verify` and `lsh-fix` without Agent `model` or `effort` parameters, because a per-invocation value overrides the agent's frontmatter. The frontmatter of each agent pins its `model` and `effort` from the `lsh` model assignments; the table below only shows those installed values.\n\n" +
-		model.RenderClaudeODDAssignments(options.ClaudeModelAssignments, options.ClaudePhaseAssignments)
-	rendered = InjectRemoteAuthorization(rendered)
+	routing = InjectRemoteAuthorization(routing)
 
 	configDir := filepath.Join(home, ".claude")
-	moduleDir := filepath.Join(configDir, "lsh", "orchestrator")
-	bundle, err := buildOrchestratorModules(agent, options.ReviewContract, moduleDir)
-	if err != nil {
-		return Result{}, err
-	}
+	bundle := legacyModuleBundle(filepath.Join(configDir, "lsh", "orchestrator"))
 	merge := func(existing string) string {
 		existing = injectOrchestratorSection(existing, bundle.core)
-		return filemerge.InjectMarkdownSection(existing, RoutingSectionID, rendered)
+		return filemerge.InjectMarkdownSection(existing, RoutingSectionID, routing)
 	}
 	return commitOrchestratorCoreAt(configDir, filepath.Join(configDir, "CLAUDE.md"), merge, bundle.modules)
+}
+
+// orchestratorModule is one module file of the old layout.
+type orchestratorModule struct{ name, file, content string }
+
+// orchestratorModuleBundle is the old layout: a core that points at its
+// module files.
+type orchestratorModuleBundle struct {
+	core    string
+	modules []orchestratorModule
+}
+
+const testModuleDir = "~/.claude/lsh/orchestrator"
+
+func fakeModuleContract(model.AgentID) (ReviewContract, error) {
+	return ReviewContract{
+		BeforeStopCodes: "Fake native review execution contract for module tests.",
+		StopCodes:       "### Fake stop reason codes",
+		AfterStopCodes:  "## Fake contract tail",
+	}, nil
+}
+
+// legacyModuleBundle stands in for the five modules the old install wrote and
+// the core that pointed at them under moduleDir. Only the file names, the
+// ownership ledger and the pointers matter to the retirement, not the prose.
+func legacyModuleBundle(moduleDir string) orchestratorModuleBundle {
+	bundle := orchestratorModuleBundle{core: "# Legacy orchestrator core\n"}
+	for _, name := range []string{"delegation", "verification", "maintenance", "writer", "skills"} {
+		file := orchestratorModuleFile(name)
+		bundle.core += "\nOn demand: read `" + moduleDir + "/" + file + "`.\n"
+		bundle.modules = append(bundle.modules, orchestratorModule{name: name, file: file, content: "# Legacy " + name + " module\n\nlegacy body\n"})
+	}
+	return bundle
+}
+
+func buildClaudeTestModules(*testing.T) orchestratorModuleBundle {
+	return legacyModuleBundle(testModuleDir)
 }

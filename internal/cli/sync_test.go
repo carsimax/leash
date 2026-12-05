@@ -3373,9 +3373,7 @@ func TestSyncDeliversRoutingGuidanceWithoutSDDComponent(t *testing.T) {
 		Persona:    model.PersonaNeutral,
 	})
 
-	if prompt := claudeRulesGuidance(t, home); !strings.Contains(prompt, "## Implementation Routing") {
-		t.Fatalf("sync without the SDD component left the agent unrouted:\n%s", prompt)
-	}
+	requireClaudeRulesDelivered(t, home)
 }
 
 func TestSyncRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
@@ -3389,10 +3387,8 @@ func TestSyncRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
 			runSyncInjectionSteps(t, home, tc.selection)
+			requireClaudeRulesDelivered(t, home)
 			prompt := claudeRulesGuidance(t, home)
-			if !strings.Contains(prompt, "Implementation Routing") {
-				t.Fatalf("sync lost routing guidance for %s:\n%s", tc.name, prompt)
-			}
 			if strings.Contains(prompt, "<!-- lsh:sdd-orchestrator -->") {
 				t.Fatalf("sync reintroduced retired SDD instructions for %s:\n%s", tc.name, prompt)
 			}
@@ -3571,7 +3567,7 @@ func TestRunSyncMigratesClaudeMonolithToRulesAndSkillsAndIsIdempotent(t *testing
 	t.Cleanup(func() { osUserHomeDir, backup.UserHomeDirFn = restoreHome, restoreBackupHome })
 
 	// An existing monolith install: the default, non-module delivery.
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewExecutionContractFor}); err != nil {
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewContractFor}); err != nil {
 		t.Fatalf("seed monolith: %v", err)
 	}
 	if paths, err := agentguidance.ClaudeGlobalModulePaths(home); err != nil || len(paths) != 0 {
@@ -3584,9 +3580,7 @@ func TestRunSyncMigratesClaudeMonolithToRulesAndSkillsAndIsIdempotent(t *testing
 	if claudeMD := readTextFile(t, filepath.Join(home, ".claude", "CLAUDE.md")); strings.Contains(claudeMD, "<!-- lsh:") {
 		t.Fatalf("sync left lsh blocks in CLAUDE.md:\n%s", claudeMD)
 	}
-	if guidance := claudeRulesGuidance(t, home); !strings.Contains(guidance, "## Implementation Routing") || !strings.Contains(guidance, "### Core Role") {
-		t.Fatal("sync did not deliver the orchestrator and routing rules")
-	}
+	requireClaudeRulesDelivered(t, home)
 	if paths, err := agentguidance.ClaudeGlobalModulePaths(home); err != nil || len(paths) != 0 {
 		t.Fatalf("sync left a module ledger behind: %v, %v", paths, err)
 	}

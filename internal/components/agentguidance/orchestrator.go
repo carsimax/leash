@@ -3,31 +3,18 @@ package agentguidance
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"sync"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/capabilitymanifest"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
 // OrchestratorSectionID is the managed marker section that owns the
-// orchestrator instructions (coordinator role, lossless blocking prompts,
-// delegation and verification gates, and the native review lifecycle).
-//
-// The ODD protocol itself is owned by the routing section: every orchestrator
-// asset points at `## Implementation Routing` instead of restating it, so the
-// two sections together carry the protocol exactly once.
+// orchestrator instructions in the single-file delivery. The ODD protocol
+// itself is owned by the routing section that follows it.
 const OrchestratorSectionID = "orchestrator"
-
-const (
-	sharedOrchestratorSectionsAsset = "skills/_shared/lsh-orchestrator-sections.md"
-	runtimeAgentIDPlaceholder       = "{{LSH_RUNTIME_AGENT_ID}}"
-	reviewExecutionHeading          = "#### Review Execution Contract"
-	reviewExecutionNextHeading      = "Cost and Context Balance"
-)
 
 // ErrMissingReviewContract fails closed when a runtime that advertises the
 // native review transport would receive an orchestrator without its review
@@ -36,10 +23,10 @@ const (
 var ErrMissingReviewContract = errors.New("review execution contract source is not configured")
 
 // ReviewContractSource renders the runtime-bound native review execution
-// contract. It is reviewassets.ReviewExecutionContractFor in production; the
-// seam exists only because reviewassets already imports this package. Callers
-// pass it through RoutingOptions.ReviewContract or RenderOrchestratorWithSource.
-type ReviewContractSource func(model.AgentID) (string, error)
+// contract. It is reviewassets.ReviewContractFor in production; the seam exists
+// only because reviewassets already imports this package. Callers pass it
+// through RoutingOptions.ReviewContract or RenderOrchestratorWithSource.
+type ReviewContractSource func(model.AgentID) (ReviewContract, error)
 
 var (
 	reviewContractMu     sync.RWMutex
@@ -47,14 +34,14 @@ var (
 )
 
 // reviewExecutionContract returns the contract for a runtime that receives
-// receipt-driven development, or ok=false for one that does not. A non-nil
-// source wins over the package-level fallback.
-func reviewExecutionContract(agent model.AgentID, source ReviewContractSource) (contract string, ok bool, err error) {
+// receipt-driven development. A non-nil source wins over the package-level
+// fallback.
+func reviewExecutionContract(agent model.AgentID, source ReviewContractSource) (ReviewContract, error) {
 	if _, err := capabilitymanifest.ForAgent(agent); err != nil {
-		return "", false, err
+		return ReviewContract{}, err
 	}
 	if !model.SupportsReceiptDrivenDevelopment(agent) {
-		return "", false, nil
+		return ReviewContract{}, fmt.Errorf("the orchestrator prompt includes the review contract, which %q does not receive", agent)
 	}
 	if source == nil {
 		reviewContractMu.RLock()
@@ -62,191 +49,25 @@ func reviewExecutionContract(agent model.AgentID, source ReviewContractSource) (
 		reviewContractMu.RUnlock()
 	}
 	if source == nil {
-		return "", false, fmt.Errorf("review contract source was not wired for %q (set RoutingOptions.ReviewContract): %w", agent, ErrMissingReviewContract)
+		return ReviewContract{}, fmt.Errorf("review contract source was not wired for %q (set RoutingOptions.ReviewContract): %w", agent, ErrMissingReviewContract)
 	}
-	contract, err = source(agent)
+	contract, err := source(agent)
 	if err != nil {
-		return "", false, err
+		return ReviewContract{}, err
 	}
-	if strings.TrimSpace(contract) == "" {
-		return "", false, ErrMissingReviewContract
+	if strings.TrimSpace(contract.BeforeStopCodes) == "" || strings.TrimSpace(contract.StopCodes) == "" {
+		return ReviewContract{}, ErrMissingReviewContract
 	}
-	return contract, true, nil
+	return contract, nil
 }
 
-// sharedOrchestratorSectionPlaceholder matches one {{LSH_ODD_SECTION:<name>}}.
-var sharedOrchestratorSectionPlaceholder = regexp.MustCompile(`\{\{LSH_ODD_SECTION:([^}]*)\}\}`)
-
-// orchestratorAsset selects the embedded orchestrator for one runtime; it is
-// empty for a runtime that has none.
-func orchestratorAsset(agent model.AgentID) string {
-	if agent == model.AgentClaudeCode {
-		return "claude/orchestrator.md"
-	}
-	return ""
-}
-
-// RenderOrchestratorWithSource is RenderOrchestrator with an explicit review
-// contract source, which takes precedence over the package-level fallback.
+// RenderOrchestratorWithSource renders the orchestrator section of the
+// single-file delivery with an explicit review contract source, which takes
+// precedence over the package-level fallback. Only Claude Code has an
+// orchestrator; any other runtime is rejected.
 func RenderOrchestratorWithSource(agent model.AgentID, source ReviewContractSource) (string, error) {
-	return renderOrchestrator(agent, source, false)
-}
-
-// renderOrchestrator is the single render path. annotate keeps the shared
-// module fragment markers for the internal core/module construction; the
-// public render always strips those exact marker lines.
-func renderOrchestrator(agent model.AgentID, source ReviewContractSource, annotate bool) (string, error) {
-	path := orchestratorAsset(agent)
-	if path == "" {
-		return "", fmt.Errorf("render orchestrator for %q: runtime has no orchestrator", agent)
-	}
-	content, err := assets.Read(path)
-	if err != nil {
-		return "", fmt.Errorf("render orchestrator for %q: %w", agent, err)
-	}
-
-	content, err = expandSharedOrchestratorSections(content, annotate)
-	if err != nil {
-		return "", fmt.Errorf("render orchestrator for %q: %w", agent, err)
-	}
-	// The template carries fragment markers of its own (the writer handoff);
-	// the public render drops them like the ones in the shared sections.
-	if !annotate {
-		content = stripOrchestratorFragmentMarkers(content)
-	}
-
-	// v3.7.0 removed the section for runtimes that do not advertise the
-	// review transport instead of handing them a lifecycle they cannot run.
-	contract, reviews, err := reviewExecutionContract(agent, source)
-	if err != nil {
-		return "", fmt.Errorf("render orchestrator for %q: %w", agent, err)
-	}
-	if reviews {
-		content = replaceSectionBody(content, reviewExecutionHeading, reviewExecutionNextHeading, contract)
-	} else {
-		content = removeSection(content, reviewExecutionHeading, reviewExecutionNextHeading)
-	}
-
-	content = strings.ReplaceAll(content, runtimeAgentIDPlaceholder, string(agent))
-	if strings.Contains(content, "{{LSH_") {
-		return "", fmt.Errorf("render orchestrator for %q: unresolved template placeholder in %s", agent, path)
-	}
-	if !annotate && strings.Contains(content, orchestratorFragmentMarkerToken) {
-		return "", fmt.Errorf("render orchestrator for %q: malformed module fragment marker survived the render", agent)
-	}
-	return strings.TrimSpace(content) + "\n", nil
-}
-
-// expandSharedOrchestratorSections resolves every shared-section placeholder in
-// one pass. A canonical body is literal text, so a placeholder inside one is not
-// a nested reference. An unknown section fails rather than shipping a prompt
-// with a literal template token in it. annotate keeps the module fragment
-// markers inside the canonical bodies.
-func expandSharedOrchestratorSections(content string, annotate bool) (string, error) {
-	shared, err := assets.Read(sharedOrchestratorSectionsAsset)
-	if err != nil {
-		return "", err
-	}
-	var missing []string
-	expanded := sharedOrchestratorSectionPlaceholder.ReplaceAllStringFunc(content, func(match string) string {
-		name := sharedOrchestratorSectionPlaceholder.FindStringSubmatch(match)[1]
-		section := sharedOrchestratorSection
-		if annotate {
-			section = annotatedSharedOrchestratorSection
-		}
-		body := section(shared, name)
-		if body == "" {
-			missing = append(missing, name)
-			return match
-		}
-		return body
-	})
-	if len(missing) > 0 {
-		return "", fmt.Errorf("shared orchestrator sections %q have no canonical body", missing)
-	}
-	return expanded, nil
-}
-
-// sharedOrchestratorSection returns a canonical body without its module
-// fragment marker lines, byte for byte the body before the markers existed.
-func sharedOrchestratorSection(shared, name string) string {
-	return strings.TrimSpace(stripOrchestratorFragmentMarkers(rawSharedOrchestratorSection(shared, name)))
-}
-
-func annotatedSharedOrchestratorSection(shared, name string) string {
-	return strings.TrimSpace(rawSharedOrchestratorSection(shared, name))
-}
-
-func rawSharedOrchestratorSection(shared, name string) string {
-	open := "<!-- lsh-orchestrator-section:" + name + ":start -->"
-	closing := "<!-- lsh-orchestrator-section:" + name + ":end -->"
-	start := strings.Index(shared, open)
-	end := strings.Index(shared, closing)
-	if start < 0 || end < start {
-		return ""
-	}
-	return shared[start+len(open) : end]
-}
-
-// sectionBounds returns the byte range of the section that opens at heading and
-// ends before the next heading named nextHeading, at any level.
-func sectionBounds(content, heading, nextHeading string) (int, int, bool) {
-	start := strings.Index(content, heading)
-	if start < 0 {
-		return 0, 0, false
-	}
-	end := len(content)
-	remainder := content[start+len(heading):]
-	for _, candidate := range []string{"\n#### " + nextHeading, "\n### " + nextHeading, "\n## " + nextHeading} {
-		if relative := strings.Index(remainder, candidate); relative >= 0 {
-			end = start + len(heading) + relative + 1
-			break
-		}
-	}
-	return start, end, true
-}
-
-// headingBlockBounds returns the byte range of the block that opens at the
-// heading line and ends before the next heading of the same or a higher level.
-func headingBlockBounds(content, heading string) (int, int, bool) {
-	start := lineStartIndex(content, heading+"\n")
-	if start < 0 {
-		return 0, 0, false
-	}
-	level := len(heading) - len(strings.TrimLeft(heading, "#"))
-	offset := start + len(heading) + 1
-	for offset < len(content) {
-		lineEnd := strings.IndexByte(content[offset:], '\n')
-		line := content[offset:]
-		if lineEnd >= 0 {
-			line = content[offset : offset+lineEnd]
-		}
-		if hashes := len(line) - len(strings.TrimLeft(line, "#")); hashes > 0 && hashes <= level && strings.HasPrefix(line[hashes:], " ") {
-			return start, offset, true
-		}
-		if lineEnd < 0 {
-			break
-		}
-		offset += lineEnd + 1
-	}
-	return start, len(content), true
-}
-
-func replaceSectionBody(content, heading, nextHeading, body string) string {
-	start, end, ok := sectionBounds(content, heading, nextHeading)
-	if !ok {
-		return content
-	}
-	replacement := heading + "\n\n" + strings.TrimSpace(body) + "\n\n"
-	return strings.TrimRight(content[:start], "\n") + "\n\n" + replacement + strings.TrimLeft(content[end:], "\n")
-}
-
-func removeSection(content, heading, nextHeading string) string {
-	start, end, ok := sectionBounds(content, heading, nextHeading)
-	if !ok {
-		return content
-	}
-	return strings.TrimRight(content[:start], "\n") + "\n\n" + strings.TrimLeft(content[end:], "\n")
+	orchestrator, _, err := renderPromptSections(agent, RoutingOptions{ReviewContract: source})
+	return orchestrator, err
 }
 
 // injectOrchestratorSection merges the orchestrator block into existing

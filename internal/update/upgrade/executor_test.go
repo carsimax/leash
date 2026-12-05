@@ -1261,7 +1261,7 @@ func TestClaudePilotSnapshotRestoreRemovesModulePilot(t *testing.T) {
 	if err := state.Write(home, state.InstallState{InstalledAgents: []string{string(model.AgentClaudeCode)}}); err != nil {
 		t.Fatalf("state.Write: %v", err)
 	}
-	options := agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewExecutionContractFor}
+	options := agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewContractFor}
 	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
 		t.Fatalf("install monolithic core: %v", err)
 	}

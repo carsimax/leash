@@ -41,6 +41,12 @@ import (
 // prepareOrchestratorModuleRemoval reuses the same plan with nothing
 // referenced, to retire the pilot on uninstall (U2c).
 
+// orchestratorModuleNames is the module layout earlier releases installed; the
+// names stay known so their files can be retired.
+var orchestratorModuleNames = []string{"delegation", "verification", "maintenance", "tracking", "memory", "writer", "prompts", "skills"}
+
+func orchestratorModuleFile(module string) string { return "orchestrator-" + module + ".md" }
+
 // orchestratorModuleLedgerName records the bytes lsh installed for each
 // module file, next to the modules.
 const orchestratorModuleLedgerName = ".lsh-orchestrator-module-ownership.json"

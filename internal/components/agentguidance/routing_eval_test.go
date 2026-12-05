@@ -2,6 +2,7 @@ package agentguidance_test
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"math"
 	"os"
@@ -211,7 +212,7 @@ func similarPairs(descriptions map[string]string, threshold float64) []string {
 func installedSkillDescriptions(t *testing.T) map[string]string {
 	t.Helper()
 	home := t.TempDir()
-	options := agentguidance.RoutingOptions{ClaudeGlobalModules: true, ReviewContract: reviewassets.ReviewExecutionContractFor}
+	options := agentguidance.RoutingOptions{ClaudeGlobalModules: true, ReviewContract: reviewassets.ReviewContractFor}
 	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
 		t.Fatal(err)
 	}
@@ -354,6 +355,10 @@ func scoreRouting(idx *routingIndex, cases map[string]routingCase) (posAcc, negA
 // floor4 rounds down to 4 decimals so a stored floor never exceeds the value
 // it was measured from.
 func floor4(x float64) float64 { return math.Floor(x*10000+1e-9) / 10000 }
+
+// update raises the accuracy floors and rewrites the accepted pairs of the
+// skill-routing eval baseline.
+var update = flag.Bool("update", false, "rewrite the skill-routing eval baseline")
 
 func TestSkillRouting(t *testing.T) {
 	descriptions := installedSkillDescriptions(t)

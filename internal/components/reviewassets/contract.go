@@ -7,6 +7,7 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/capabilitymanifest"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
 )
@@ -24,6 +25,44 @@ func ReviewExecutionContractFor(agent model.AgentID) (string, error) {
 		return "", fmt.Errorf("%s does not render the review execution contract", agent)
 	}
 	return strings.ReplaceAll(ContractFor(agent), identityPlaceholder, string(agent)), nil
+}
+
+// stopCodesHeading opens the block of the contract that lists every stop reason
+// code. It is the one place the contract is cut: the orchestrator delivery puts
+// the block in a skill of its own.
+const stopCodesHeading = "### Continue after a stop reason code"
+
+// ReviewContractFor returns the runtime-bound contract cut around its stop
+// reason code block, which ends before the next heading of the same or a higher
+// level. It fails when the heading is missing or the parts do not rebuild the
+// contract, so a reworded contract cannot silently lose its stop codes.
+func ReviewContractFor(agent model.AgentID) (agentguidance.ReviewContract, error) {
+	rendered, err := ReviewExecutionContractFor(agent)
+	if err != nil {
+		return agentguidance.ReviewContract{}, err
+	}
+	contract := strings.TrimSpace(rendered)
+	start := strings.Index(contract, "\n"+stopCodesHeading+"\n")
+	if start < 0 {
+		return agentguidance.ReviewContract{}, fmt.Errorf("review execution contract has no %q block", stopCodesHeading)
+	}
+	start++
+	end := len(contract)
+	offset := start + len(stopCodesHeading)
+	for _, next := range []string{"\n### ", "\n## ", "\n# "} {
+		if at := strings.Index(contract[offset:], next); at >= 0 && offset+at+1 < end {
+			end = offset + at + 1
+		}
+	}
+	parts := agentguidance.ReviewContract{
+		BeforeStopCodes: strings.TrimSpace(contract[:start]),
+		StopCodes:       strings.TrimSpace(contract[start:end]),
+		AfterStopCodes:  strings.TrimSpace(contract[end:]),
+	}
+	if parts.BeforeStopCodes == "" || parts.AfterStopCodes == "" || parts.Whole() != contract {
+		return agentguidance.ReviewContract{}, fmt.Errorf("review execution contract does not split cleanly around %q", stopCodesHeading)
+	}
+	return parts, nil
 }
 
 // ContractFor renders the shared review contract for an agent's transport.

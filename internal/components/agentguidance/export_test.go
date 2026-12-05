@@ -16,19 +16,6 @@ func SetReviewContractSource(source ReviewContractSource) {
 	reviewContractSource = source
 }
 
-// RenderOrchestrator composes the orchestrator instructions one runtime
-// installs: its asset with the shared ODD sections expanded, the native review
-// execution contract bound to the runtime identity where the runtime receives
-// receipt-driven development, and no template tokens.
-//
-// Only Claude Code has an orchestrator asset; any other runtime is rejected.
-//
-// It renders with the package-level review contract source; production callers
-// use RenderOrchestratorWithSource or RoutingOptions.ReviewContract instead.
-func RenderOrchestrator(agent model.AgentID) (string, error) {
-	return RenderOrchestratorWithSource(agent, nil)
-}
-
 // InstallLegacyClaudeModules lays down the orchestrator module files and
 // ledger that an install made before the rules and skills delivery left under
 // configDir/lsh/orchestrator, keyed by module file name.
@@ -45,4 +32,27 @@ func InstallLegacyClaudeModules(configDir string, files map[string]string) error
 		return err
 	}
 	return plan.finalize()
+}
+
+// AuthoredClaudeGlobalFiles returns the user-global delivery with the
+// behavior anchors kept, keyed like the installed tree (rules/<name>,
+// skills/<name>/SKILL.md).
+func AuthoredClaudeGlobalFiles(options RoutingOptions) (map[string]string, error) {
+	renderer, err := newPromptRenderer(model.AgentClaudeCode, options)
+	if err != nil {
+		return nil, err
+	}
+	renderer.keepAnchors = true
+	files, err := buildClaudeGlobalFiles(renderer)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, rule := range files.rules {
+		out["rules/"+rule.name] = rule.content
+	}
+	for _, skill := range files.skills {
+		out["skills/"+skill.name+"/SKILL.md"] = skill.content
+	}
+	return out, nil
 }

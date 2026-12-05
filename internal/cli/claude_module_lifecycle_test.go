@@ -182,9 +182,7 @@ func TestClaudeInstalledModulePilotIsMigratedByGlobalRoutingStep(t *testing.T) {
 	if paths, err := agentguidance.ClaudeGlobalModulePaths(home); err != nil || len(paths) != 0 {
 		t.Fatalf("migration left the module ledger: %v, %v", paths, err)
 	}
-	if guidance := claudeRulesGuidance(t, home); !strings.Contains(guidance, "## Implementation Routing") {
-		t.Fatal("migration did not deliver the routing rule")
-	}
+	requireClaudeRulesDelivered(t, home)
 
 	after := snapshotTree(t, home)
 	changed = nil

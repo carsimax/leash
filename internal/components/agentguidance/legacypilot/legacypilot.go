@@ -30,7 +30,7 @@ const LedgerName = ".lsh-orchestrator-module-ownership.json"
 // ~/.claude/CLAUDE.md outside the managed blocks is kept.
 func Install(home string) error {
 	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{
-		ReviewContract: reviewassets.ReviewExecutionContractFor,
+		ReviewContract: reviewassets.ReviewContractFor,
 	}); err != nil {
 		return err
 	}

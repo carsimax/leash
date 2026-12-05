@@ -37,24 +37,19 @@ func TestRenderedGuidanceHasNoRetiredWorkflowReferences(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, capability := range []string{"", "small"} {
-				options := agentguidance.RoutingOptions{}
-				home := t.TempDir()
-				routing, err := agentguidance.InjectRoutingWithOptions(home, agent.ID, options)
+			for _, global := range []bool{false, true} {
+				options := agentguidance.RoutingOptions{ClaudeGlobalModules: global}
+				routing, err := agentguidance.InjectRoutingWithOptions(t.TempDir(), agent.ID, options)
 				if err != nil {
-					t.Fatalf("InjectRoutingWithOptions(capability=%q): %v", capability, err)
+					t.Fatalf("InjectRoutingWithOptions(global=%v): %v", global, err)
 				}
 				assertRenderedFilesClean(t, routing.Files)
-				rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewExecutionContractFor)
-				if err != nil {
-					t.Fatalf("RenderOrchestratorWithSource(capability=%q): %v", capability, err)
-				}
-				assertNoRetiredWorkflowReference(t, "orchestrator capability="+capability, rendered)
-				// Shared-section markers bind the composer only; they never ship.
-				if strings.Contains(rendered, "orchestrator-section:") {
-					t.Errorf("orchestrator capability=%q leaks a shared-section marker", capability)
-				}
 			}
+			rendered, err := agentguidance.RenderOrchestratorWithSource(agent.ID, reviewassets.ReviewContractFor)
+			if err != nil {
+				t.Fatalf("RenderOrchestratorWithSource: %v", err)
+			}
+			assertNoRetiredWorkflowReference(t, "orchestrator", rendered)
 
 			for _, selected := range []model.PersonaID{model.PersonaNeutral} {
 				home := t.TempDir()

@@ -168,7 +168,7 @@ func TestWriterAdmissionAccepted(t *testing.T) {
 	}
 	for _, c := range cases {
 		prompt := "Task.\n" + surfacesHeading + c.section + "\n## Return\nReport"
-		paths, problem := parseAllowedEditSurfaces(prompt)
+		paths, problem := ParseAllowedEditSurfaces(prompt)
 		if problem != "" || strings.Join(paths, "|") != strings.Join(c.paths, "|") {
 			t.Errorf("%q: paths %v problem %q", c.section, paths, problem)
 		}

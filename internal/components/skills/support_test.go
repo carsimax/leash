@@ -31,7 +31,6 @@ func TestInjectWritesSupportFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared = slices.DeleteFunc(shared, func(name string) bool { return internalSharedSources[name] })
 	for _, tt := range []struct {
 		agent model.AgentID
 	}{
@@ -56,9 +55,6 @@ func TestInjectWritesSupportFiles(t *testing.T) {
 				if strings.Contains(string(content), runtimeAgentIDPlaceholder) {
 					t.Fatalf("shared reference %s keeps the runtime placeholder", name)
 				}
-			}
-			if _, err := os.Stat(filepath.Join(adapter.SkillsDir(home), sharedDirName, "lsh-orchestrator-sections.md")); !os.IsNotExist(err) {
-				t.Fatalf("internal lsh-orchestrator-sections.md installed: %v", err)
 			}
 			declared, err := SupportFilePaths(home, adapter, []model.SkillID{model.SkillCreator, model.SkillJudgmentDay})
 			if err != nil {

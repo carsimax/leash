@@ -580,10 +580,7 @@ func TestInstallDeliversRoutingGuidanceWithoutSDDComponent(t *testing.T) {
 	})
 	runInstallInjectionSteps(t, rt)
 
-	prompt := claudeRulesGuidance(t, home)
-	if !strings.Contains(prompt, "Implementation Routing") {
-		t.Fatalf("routing section is present but carries no routing guidance:\n%s", prompt)
-	}
+	requireClaudeRulesDelivered(t, home)
 }
 
 func TestInstallRetainedAgentsWithoutSDD(t *testing.T) {
@@ -620,10 +617,8 @@ func TestInstallRoutingGuidanceIsIndependentOfSDDSelection(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
 			runInstallInjectionSteps(t, newTestInstallRuntime(t, home, tc.selection))
+			requireClaudeRulesDelivered(t, home)
 			prompt := claudeRulesGuidance(t, home)
-			if !strings.Contains(prompt, "Implementation Routing") {
-				t.Fatalf("routing guidance missing from %s:\n%s", tc.name, prompt)
-			}
 			if strings.Contains(prompt, "<!-- lsh:sdd-orchestrator -->") {
 				t.Fatalf("retired SDD orchestration appeared in %s:\n%s", tc.name, prompt)
 			}

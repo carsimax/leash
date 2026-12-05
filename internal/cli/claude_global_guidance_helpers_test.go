@@ -54,3 +54,14 @@ func readOptionalFile(t *testing.T, path string) string {
 	}
 	return string(data)
 }
+
+// requireClaudeRulesDelivered fails unless every always-on rule file exists
+// with content. It says nothing about the wording those files carry.
+func requireClaudeRulesDelivered(t *testing.T, home string) {
+	t.Helper()
+	for _, name := range agentguidance.ClaudeGlobalRuleNames() {
+		if strings.TrimSpace(readOptionalFile(t, claude.RulePath(home, name))) == "" {
+			t.Fatalf("rule %s was not delivered", name)
+		}
+	}
+}

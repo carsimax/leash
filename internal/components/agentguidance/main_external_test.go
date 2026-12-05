@@ -15,6 +15,6 @@ import (
 // many catalog.AllAgents() loops never redirect these tests into a real home.
 func TestMain(m *testing.M) {
 	testenv.Isolate()
-	agentguidance.SetReviewContractSource(reviewassets.ReviewExecutionContractFor)
+	agentguidance.SetReviewContractSource(reviewassets.ReviewContractFor)
 	os.Exit(m.Run())
 }

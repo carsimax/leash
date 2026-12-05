@@ -1,57 +1,186 @@
 package agentguidance
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/capabilitymanifest"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-func TestClaudeODDRoutingNamesInstalledAgents(t *testing.T) {
-	home := t.TempDir()
-	if _, err := InjectRoutingWithOptions(home, model.AgentClaudeCode, RoutingOptions{}); err != nil {
-		t.Fatal(err)
+// These tests cover the single-file delivery and the renderer: where the
+// managed sections land, what survives around them and what is refused. None
+// of them reads the prose.
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile(%q) error = %v", path, err)
 	}
-	body := readFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
-	for _, want := range []string{
-		"`subagent_type` `lsh-explore`", "`lsh-work`", "`lsh-verify`", "`lsh-fix`",
-		"installed named agents", "shows those installed values",
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("Claude routing missing %q", want)
+	return string(data)
+}
+
+func TestRDDRuntimeSetMatchesReviewTransportManifest(t *testing.T) {
+	t.Parallel()
+	for _, agent := range catalog.AllAgents() {
+		manifest, err := capabilitymanifest.ForAgent(agent.ID)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	if strings.Contains(body, "not installed named agents") {
-		t.Error("Claude routing still says the ODD workers are not installed named agents")
+		if got, want := model.SupportsReceiptDrivenDevelopment(agent.ID), manifest.Advertises(capabilitymanifest.ContractReviewTransportV1); got != want {
+			t.Errorf("SupportsReceiptDrivenDevelopment(%q) = %v, but the capability manifest advertises review transport = %v", agent.ID, got, want)
+		}
 	}
 }
 
-func TestClaudeODDRoutingRendersRoleModelTable(t *testing.T) {
-	home := t.TempDir()
-	if _, err := InjectRoutingWithOptions(home, model.AgentClaudeCode, RoutingOptions{}); err != nil {
+func TestInjectRoutingWritesTwoManagedSectionsInOrder(t *testing.T) {
+	t.Parallel()
+	for _, agent := range catalog.AllAgents() {
+		t.Run(string(agent.ID), func(t *testing.T) {
+			t.Parallel()
+			targetDir := t.TempDir()
+			result, err := InjectRoutingWithOptions(targetDir, agent.ID, RoutingOptions{})
+			if err != nil || !result.Changed || len(result.Files) != 1 {
+				t.Fatalf("InjectRouting(%q) = %+v, %v; want one changed file", agent.ID, result, err)
+			}
+			if path := result.Files[0]; !filepath.IsAbs(path) || !strings.HasPrefix(path, targetDir) {
+				t.Fatalf("InjectRouting(%q) wrote outside the target dir: %q", agent.ID, path)
+			}
+			prompt := readFile(t, result.Files[0])
+
+			orchestrator, routing, err := renderPromptSections(agent.ID, RoutingOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Count(prompt, strings.TrimSpace(orchestrator)); got != 1 {
+				t.Errorf("prompt carries the orchestrator section %d times, want 1", got)
+			}
+			if got := strings.Count(prompt, strings.TrimSpace(routing)); got != 1 {
+				t.Errorf("prompt carries the routing section %d times, want 1", got)
+			}
+			var at []int
+			for _, marker := range []string{
+				managedOpenMarker(OrchestratorSectionID), managedCloseMarker(OrchestratorSectionID),
+				managedOpenMarker(RoutingSectionID), managedOpenMarker("remote-authorization"),
+				managedCloseMarker("remote-authorization"), managedCloseMarker(RoutingSectionID),
+			} {
+				if strings.Count(prompt, marker) != 1 {
+					t.Fatalf("marker %s appears %d times, want 1", marker, strings.Count(prompt, marker))
+				}
+				at = append(at, strings.Index(prompt, marker))
+			}
+			for i := 1; i < len(at); i++ {
+				if at[i] < at[i-1] {
+					t.Fatalf("managed markers are out of order: %v", at)
+				}
+			}
+			if strings.Contains(prompt, "<!-- lsh:sdd-orchestrator -->") {
+				t.Error("prompt carries the retired sdd-orchestrator marker")
+			}
+		})
+	}
+}
+
+// TestInjectRoutingStaysContainedUnderHostileEnvironment pins containment
+// against ambient config-redirection environment: an adapter that resolves
+// paths from the environment instead of the passed installation root would
+// write guidance into the real user config.
+//
+// No t.Parallel here: t.Setenv is process-wide and forbids it.
+func TestInjectRoutingStaysContainedUnderHostileEnvironment(t *testing.T) {
+	hostile := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(hostile, "xdg"))
+	t.Setenv("APPDATA", filepath.Join(hostile, "AppData", "Roaming"))
+
+	for _, agent := range catalog.AllAgents() {
+		for _, options := range []RoutingOptions{{}, {ClaudeGlobalModules: true}} {
+			targetDir := t.TempDir()
+			declared, err := RoutingPathsWithOptions(targetDir, agent.ID, options)
+			if err != nil {
+				t.Fatalf("RoutingPathsWithOptions(%q) error = %v", agent.ID, err)
+			}
+			result, err := InjectRoutingWithOptions(targetDir, agent.ID, options)
+			if err != nil || !result.Changed {
+				t.Fatalf("InjectRouting(%q) = %+v, %v", agent.ID, result, err)
+			}
+			for _, path := range append(declared, result.Files...) {
+				if !strings.HasPrefix(path, targetDir) {
+					t.Fatalf("%q reaches outside the target dir: %q", agent.ID, path)
+				}
+			}
+			if entries, err := os.ReadDir(hostile); err != nil || len(entries) != 0 {
+				t.Fatalf("InjectRouting(%q) created %d entries under the hostile config root (%v)", agent.ID, len(entries), err)
+			}
+		}
+	}
+}
+
+func TestInjectRoutingPreservesUnmanagedUserContent(t *testing.T) {
+	t.Parallel()
+	targetDir := t.TempDir()
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
+	if err != nil {
 		t.Fatal(err)
 	}
-	body := readFile(t, filepath.Join(home, ".claude", "CLAUDE.md"))
-	for _, want := range []string{
-		"### Claude ODD worker assignments", "without Agent `model` or `effort` parameters",
-		"frontmatter", "`lsh` model assignments", "informational",
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("Claude routing missing %q", want)
-		}
+	path := adapter.SystemPromptFile(targetDir)
+	const (
+		above = "# My own prompt\n\nHand-written rules that must survive.\n"
+		below = "\n## My trailing notes\n\nAlso hand-written.\n"
+	)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	for _, unwanted := range []string{"Use the selected role’s values as native Agent", "Claude Code 2.1.292+", "reasoning_effort", "an unassigned `lsh-verify`", "General delegation"} {
-		if strings.Contains(body, unwanted) {
-			t.Errorf("Claude routing unexpectedly contains %q", unwanted)
-		}
+	if err := os.WriteFile(path, []byte(above), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	result, err := InjectRoutingWithOptions(targetDir, model.AgentClaudeCode, RoutingOptions{})
+	if err != nil || len(result.Files) != 1 || result.Files[0] != path {
+		t.Fatalf("InjectRouting = %+v, %v; want exactly %s", result, err, path)
+	}
+
+	// Append unmanaged content after the closing marker, then re-inject: the
+	// content above and below the managed blocks survives verbatim.
+	if err := os.WriteFile(path, []byte(readFile(t, path)+below), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	again, err := InjectRoutingWithOptions(targetDir, model.AgentClaudeCode, RoutingOptions{})
+	if err != nil || again.Changed {
+		t.Fatalf("re-injecting identical guidance = %+v, %v; want no change", again, err)
+	}
+	final := readFile(t, path)
+	if !strings.HasPrefix(final, above) || !strings.HasSuffix(final, below) {
+		t.Fatalf("unmanaged content around the managed blocks was altered:\n%s", final)
+	}
+}
+
+func TestInjectRoutingRejectsUnregisteredAgent(t *testing.T) {
+	t.Parallel()
+	targetDir := t.TempDir()
+	result, err := InjectRoutingWithOptions(targetDir, model.AgentID("totally-unregistered-agent"), RoutingOptions{})
+	if !errors.Is(err, capabilitymanifest.ErrUnsupportedAgent) {
+		t.Fatalf("InjectRouting error = %v, want it to wrap ErrUnsupportedAgent", err)
+	}
+	if result.Changed || len(result.Files) != 0 {
+		t.Fatalf("InjectRouting reported work for an unregistered agent: %+v", result)
+	}
+	if entries, err := os.ReadDir(targetDir); err != nil || len(entries) != 0 {
+		t.Fatalf("InjectRouting wrote %d entries for an unregistered agent (%v)", len(entries), err)
+	}
+	if rendered, err := RenderOrchestratorWithSource(model.AgentID("totally-unregistered-agent"), fakeModuleContract); err == nil || rendered != "" {
+		t.Fatalf("RenderOrchestratorWithSource rendered %q for an unregistered agent (%v)", rendered, err)
+	}
+}
+
+func TestInjectRoutingRejectsBlankTargetDir(t *testing.T) {
+	t.Parallel()
+	if result, err := InjectRoutingWithOptions("   ", model.AgentClaudeCode, RoutingOptions{}); !errors.Is(err, ErrInvalidTarget) {
+		t.Fatalf("InjectRouting = %+v, %v; want ErrInvalidTarget", result, err)
 	}
 }
 
@@ -61,571 +190,125 @@ func TestRemoteAuthorizationSectionPreservesUserText(t *testing.T) {
 	if !strings.HasPrefix(first, personal) || InjectRemoteAuthorization(first) != first {
 		t.Fatal("section projection lost user text or was not idempotent")
 	}
-	routing, err := RenderRouting(model.AgentClaudeCode)
+	_, routing, err := renderPromptSections(model.AgentClaudeCode, RoutingOptions{})
 	if err != nil || strings.Contains(routing, "remote-authorization") {
-		t.Fatal("routing-only renderer gained the remote boundary")
+		t.Fatalf("the routing section carries the remote boundary before it is nested (%v)", err)
 	}
 }
 
-func TestRemoteAuthorizationPrimaryCarriers(t *testing.T) {
-	covered := 0
-	for _, agent := range catalog.AllAgents() {
-		covered++
-		t.Run(string(agent.ID), func(t *testing.T) {
-			home := t.TempDir()
-			first, err := InjectRoutingWithOptions(home, agent.ID, RoutingOptions{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			prompt := deliveredGuidance(t, first.Files[0])
-			for _, required := range []string{
-				"<!-- lsh:remote-authorization -->",
-				"destination", "operation", "credential/session",
-				"SSH agents", "ControlMaster", "not a sandbox",
-			} {
-				if !strings.Contains(prompt, required) {
-					t.Errorf("primary carrier missing %q", required)
-				}
-			}
-			second, err := InjectRoutingWithOptions(home, agent.ID, RoutingOptions{})
-			if err != nil || second.Changed {
-				t.Fatalf("repeat injection = %+v, %v", second, err)
-			}
-		})
+// Not parallel: it swaps the package-level contract source and restores it
+// before any parallel test resumes.
+func TestRenderOrchestratorFailsClosedWithoutReviewContractSource(t *testing.T) {
+	swapPackageReviewContractSource(t, nil)
+	if _, err := RenderOrchestratorWithSource(model.AgentClaudeCode, nil); !errors.Is(err, ErrMissingReviewContract) {
+		t.Fatalf("RenderOrchestratorWithSource error = %v, want ErrMissingReviewContract", err)
 	}
-	if covered != 1 {
-		t.Fatalf("covered %d clients, want 1", covered)
+	empty := func(model.AgentID) (ReviewContract, error) { return ReviewContract{}, nil }
+	if _, err := RenderOrchestratorWithSource(model.AgentClaudeCode, empty); !errors.Is(err, ErrMissingReviewContract) {
+		t.Fatalf("an empty contract rendered: %v", err)
 	}
 }
 
-func TestInjectRoutingDeliversOnlyODDWorkflow(t *testing.T) {
-	t.Parallel()
-	for _, agent := range catalog.AllAgents() {
-		t.Run(string(agent.ID), func(t *testing.T) {
-			t.Parallel()
-			result, err := InjectRoutingWithOptions(t.TempDir(), agent.ID, RoutingOptions{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			block := managedRoutingBlock(deliveredGuidance(t, result.Files[0]))
-			if !strings.Contains(block, "### ODD protocol") {
-				t.Fatal("installed routing has no ODD protocol")
-			}
-			if strings.Contains(strings.ToLower(block), "sdd") {
-				t.Fatalf("agent %q received an SDD route in installed routing", agent.ID)
-			}
-		})
+// --- renderer ----------------------------------------------------------------
+
+func TestRenderFailsOnAPlaceholderNothingResolves(t *testing.T) {
+	renderer := promptRenderer{values: strings.NewReplacer("{{LSH_RUNTIME_AGENT_ID}}", "claude-code")}
+	if content, err := renderer.render("rules/lsh-odd.md"); err == nil || content != "" {
+		t.Fatalf("a rule with unresolved budget placeholders rendered (%d bytes, %v)", len(content), err)
+	}
+	if _, err := renderer.render("rules/no-such-rule.md"); err == nil {
+		t.Fatal("a missing asset rendered")
 	}
 }
 
-func TestInjectRoutingInstallsGuidanceForEverySupportedAgent(t *testing.T) {
-	t.Parallel()
-
-	for _, agent := range catalog.AllAgents() {
-		t.Run(string(agent.ID), func(t *testing.T) {
-			t.Parallel()
-
-			targetDir := t.TempDir()
-
-			result, err := InjectRoutingWithOptions(targetDir, agent.ID, RoutingOptions{})
-			if err != nil {
-				t.Fatalf("InjectRouting(%q) error = %v", agent.ID, err)
-			}
-			if !result.Changed {
-				t.Fatalf("InjectRouting(%q) reported no change on a fresh target", agent.ID)
-			}
-			if len(result.Files) == 0 {
-				t.Fatalf("InjectRouting(%q) reported no written files", agent.ID)
-			}
-			for _, path := range result.Files {
-				if !filepath.IsAbs(path) {
-					t.Fatalf("InjectRouting(%q) reported non-absolute path %q", agent.ID, path)
-				}
-				if !strings.HasPrefix(path, targetDir) {
-					t.Fatalf("InjectRouting(%q) wrote outside the target dir: %q", agent.ID, path)
-				}
-			}
-
-			path := result.Files[0]
-			// Read the scope the agent actually loads, not merely the bytes on
-			// disk: adapters whose guidance lives inside a settings document
-			// carry the block as an encoded string, never as raw markdown.
-			written := deliveredGuidance(t, path)
-			rendered, err := RenderRouting(agent.ID)
-			if err != nil {
-				t.Fatalf("RenderRouting(%q) error = %v", agent.ID, err)
-			}
-			if !strings.Contains(written, rendered) {
-				t.Fatalf("InjectRouting(%q) did not write the rendered guidance:\n%s", agent.ID, written)
-			}
-			if !strings.Contains(written, "<!-- lsh:"+RoutingSectionID+" -->") {
-				t.Fatalf("InjectRouting(%q) did not open the managed section:\n%s", agent.ID, written)
-			}
-			if !strings.Contains(written, "<!-- /lsh:"+RoutingSectionID+" -->") {
-				t.Fatalf("InjectRouting(%q) did not close the managed section:\n%s", agent.ID, written)
-			}
-			if !strings.Contains(written, "Decide first whether the request explicitly authorizes a change.") {
-				t.Fatalf("InjectRouting(%q) did not deliver the outcome-authorization guard:\n%s", agent.ID, written)
-			}
-		})
+func TestRenderResolvesEveryValueFromItsSource(t *testing.T) {
+	options := RoutingOptions{
+		ReviewContract:         fakeModuleContract,
+		ClaudePhaseAssignments: map[string]model.ClaudePhaseAssignment{"lsh-work": {Model: model.ClaudeModelSonnet, Effort: model.ClaudeEffortLow}},
 	}
-}
-
-// TestInjectRoutingStaysContainedUnderHostileEnvironment pins containment
-// against ambient config-redirection environment. CI runners (and real user
-// shells) export XDG_CONFIG_HOME and APPDATA; an adapter that resolves paths
-// from the environment instead of the passed installation root writes guidance
-// outside the target dir — into the real user config — and the idempotency
-// guarantee silently breaks because state leaks across runs.
-//
-// The OpenCode --version probe is stubbed to "not installed": a real opencode
-// on PATH would be spawned by that probe, inherit the hostile
-// XDG_CONFIG_HOME, and create its own config dir there. That is the external
-// binary's behavior, not adapter path resolution, and it made this test pass
-// or fail depending on whether the machine had opencode installed.
-//
-// No t.Parallel here: t.Setenv is process-wide and forbids it.
-func TestInjectRoutingStaysContainedUnderHostileEnvironment(t *testing.T) {
-	hostile := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(hostile, "xdg"))
-	t.Setenv("APPDATA", filepath.Join(hostile, "AppData", "Roaming"))
-
-	for _, agent := range catalog.AllAgents() {
-		t.Run(string(agent.ID), func(t *testing.T) {
-			targetDir := t.TempDir()
-
-			declared, err := RoutingPaths(targetDir, agent.ID)
-			if err != nil {
-				t.Fatalf("RoutingPaths(%q) error = %v", agent.ID, err)
-			}
-			for _, path := range declared {
-				if !strings.HasPrefix(path, targetDir) {
-					t.Fatalf("RoutingPaths(%q) declared a path outside the target dir: %q", agent.ID, path)
-				}
-			}
-
-			result, err := InjectRoutingWithOptions(targetDir, agent.ID, RoutingOptions{})
-			if err != nil {
-				t.Fatalf("InjectRouting(%q) error = %v", agent.ID, err)
-			}
-			if !result.Changed {
-				t.Fatalf("InjectRouting(%q) reported no change on a fresh target", agent.ID)
-			}
-			for _, path := range result.Files {
-				if !strings.HasPrefix(path, targetDir) {
-					t.Fatalf("InjectRouting(%q) wrote outside the target dir: %q", agent.ID, path)
-				}
-			}
-
-			entries, err := os.ReadDir(hostile)
-			if err != nil {
-				t.Fatalf("ReadDir(hostile) error = %v", err)
-			}
-			if len(entries) != 0 {
-				t.Fatalf("InjectRouting(%q) created %d entries under the hostile config root", agent.ID, len(entries))
-			}
-		})
-	}
-}
-
-func TestInjectRoutingIsIdempotent(t *testing.T) {
-	t.Parallel()
-
-	targetDir := t.TempDir()
-
-	first, err := InjectRoutingWithOptions(targetDir, model.AgentClaudeCode, RoutingOptions{})
+	renderer, err := newPromptRenderer(model.AgentClaudeCode, options)
 	if err != nil {
-		t.Fatalf("first InjectRouting error = %v", err)
+		t.Fatal(err)
 	}
-	if !first.Changed {
-		t.Fatalf("first InjectRouting reported no change")
-	}
-	afterFirst := readFile(t, first.Files[0])
-
-	second, err := InjectRoutingWithOptions(targetDir, model.AgentClaudeCode, RoutingOptions{})
-	if err != nil {
-		t.Fatalf("second InjectRouting error = %v", err)
-	}
-	if second.Changed {
-		t.Fatalf("second identical InjectRouting reported a change")
-	}
-	if got := readFile(t, first.Files[0]); got != afterFirst {
-		t.Fatalf("second InjectRouting rewrote the file:\n%s", got)
-	}
-}
-
-func TestInjectRoutingPreservesUnmanagedUserContent(t *testing.T) {
-	t.Parallel()
-
-	targetDir := t.TempDir()
-
-	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
-	if err != nil {
-		t.Fatalf("NewAdapter error = %v", err)
-	}
-	path := adapter.SystemPromptFile(targetDir)
-
-	const (
-		above = "# My own prompt\n\nHand-written rules that must survive.\n"
-		below = "\n## My trailing notes\n\nAlso hand-written.\n"
-	)
-
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatalf("MkdirAll error = %v", err)
-	}
-	if err := os.WriteFile(path, []byte(above), 0o644); err != nil {
-		t.Fatalf("WriteFile error = %v", err)
-	}
-
-	if _, err := InjectRoutingWithOptions(targetDir, model.AgentClaudeCode, RoutingOptions{}); err != nil {
-		t.Fatalf("InjectRouting error = %v", err)
-	}
-
-	// Append unmanaged content after the closing marker, then re-inject: both
-	// the content above and below the managed block must survive verbatim.
-	withTrailing := readFile(t, path) + below
-	if err := os.WriteFile(path, []byte(withTrailing), 0o644); err != nil {
-		t.Fatalf("WriteFile error = %v", err)
-	}
-
-	result, err := InjectRoutingWithOptions(targetDir, model.AgentClaudeCode, RoutingOptions{})
-	if err != nil {
-		t.Fatalf("re-inject error = %v", err)
-	}
-	if result.Changed {
-		t.Fatalf("re-injecting identical guidance reported a change")
-	}
-
-	final := readFile(t, path)
-	if !strings.HasPrefix(final, above) {
-		t.Fatalf("unmanaged content above the block was altered:\n%s", final)
-	}
-	if !strings.HasSuffix(final, below) {
-		t.Fatalf("unmanaged content below the block was altered:\n%s", final)
-	}
-}
-
-func TestInjectRoutingRejectsUnregisteredAgent(t *testing.T) {
-	t.Parallel()
-
-	targetDir := t.TempDir()
-
-	result, err := InjectRoutingWithOptions(targetDir, model.AgentID("totally-unregistered-agent"), RoutingOptions{})
-	if err == nil {
-		t.Fatalf("InjectRouting accepted an unregistered agent: %+v", result)
-	}
-	if result.Changed || len(result.Files) != 0 {
-		t.Fatalf("InjectRouting reported work for an unregistered agent: %+v", result)
-	}
-
-	entries, readErr := os.ReadDir(targetDir)
-	if readErr != nil {
-		t.Fatalf("ReadDir error = %v", readErr)
-	}
-	if len(entries) != 0 {
-		t.Fatalf("InjectRouting wrote %d entries for an unregistered agent", len(entries))
-	}
-}
-
-func TestInjectRoutingRejectsBlankTargetDir(t *testing.T) {
-	t.Parallel()
-
-	result, err := InjectRoutingWithOptions("   ", model.AgentClaudeCode, RoutingOptions{})
-	if err == nil {
-		t.Fatalf("InjectRouting accepted a blank target dir: %+v", result)
-	}
-	if !errors.Is(err, ErrInvalidTarget) {
-		t.Fatalf("InjectRouting error = %v, want it to wrap ErrInvalidTarget", err)
-	}
-}
-
-// jinjaBootstrapper mirrors the optional adapter capability that rewrites a
-// Jinja router template from its embedded asset on every install.
-type jinjaBootstrapper interface {
-	BootstrapTemplate(homeDir string) error
-}
-
-func TestInjectRoutingKeepsMarkdownSectionAgentsOnTheirPromptFile(t *testing.T) {
-	t.Parallel()
-
-	for _, agent := range markdownSectionAgents(t) {
-		t.Run(string(agent), func(t *testing.T) {
-			t.Parallel()
-
-			targetDir := t.TempDir()
-
-			adapter, err := agents.NewAdapter(agent)
-			if err != nil {
-				t.Fatalf("NewAdapter error = %v", err)
-			}
-			path := adapter.SystemPromptFile(targetDir)
-
-			const (
-				above = "# My own prompt\n\nHand-written rules that must survive.\n"
-				below = "\n## My trailing notes\n\nAlso hand-written.\n"
-			)
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatalf("MkdirAll error = %v", err)
-			}
-			if err := os.WriteFile(path, []byte(above), 0o644); err != nil {
-				t.Fatalf("WriteFile error = %v", err)
-			}
-
-			result, err := InjectRoutingWithOptions(targetDir, agent, RoutingOptions{})
-			if err != nil {
-				t.Fatalf("InjectRouting(%q) error = %v", agent, err)
-			}
-			if len(result.Files) != 1 || result.Files[0] != path {
-				t.Fatalf("InjectRouting(%q) touched %v, want exactly %q", agent, result.Files, path)
-			}
-
-			withTrailing := readFile(t, path) + below
-			if err := os.WriteFile(path, []byte(withTrailing), 0o644); err != nil {
-				t.Fatalf("WriteFile error = %v", err)
-			}
-
-			second, err := InjectRoutingWithOptions(targetDir, agent, RoutingOptions{})
-			if err != nil {
-				t.Fatalf("re-inject(%q) error = %v", agent, err)
-			}
-			if second.Changed {
-				t.Fatalf("re-injecting identical guidance for %q reported a change", agent)
-			}
-
-			final := readFile(t, path)
-			if !strings.HasPrefix(final, above) {
-				t.Fatalf("unmanaged content above the block was altered for %q:\n%s", agent, final)
-			}
-			if !strings.HasSuffix(final, below) {
-				t.Fatalf("unmanaged content below the block was altered for %q:\n%s", agent, final)
-			}
-		})
-	}
-}
-
-func TestInjectRoutingIsIdempotentForEverySupportedAgent(t *testing.T) {
-	t.Parallel()
-
-	for _, agent := range catalog.AllAgents() {
-		t.Run(string(agent.ID), func(t *testing.T) {
-			t.Parallel()
-
-			targetDir := t.TempDir()
-
-			first, err := InjectRoutingWithOptions(targetDir, agent.ID, RoutingOptions{})
-			if err != nil {
-				t.Fatalf("first InjectRouting(%q) error = %v", agent.ID, err)
-			}
-			if !first.Changed {
-				t.Fatalf("first InjectRouting(%q) reported no change", agent.ID)
-			}
-			afterFirst := readFile(t, first.Files[0])
-
-			second, err := InjectRoutingWithOptions(targetDir, agent.ID, RoutingOptions{})
-			if err != nil {
-				t.Fatalf("second InjectRouting(%q) error = %v", agent.ID, err)
-			}
-			if second.Changed {
-				t.Fatalf("second identical InjectRouting(%q) reported a change", agent.ID)
-			}
-			if got := readFile(t, first.Files[0]); got != afterFirst {
-				t.Fatalf("second InjectRouting(%q) rewrote the file:\n%s", agent.ID, got)
-			}
-		})
-	}
-}
-
-// Only the three policy evidence sizes are exempt; other token vocabulary
-// remains forbidden. Rune-aware boundaries reject word continuations, including
-// Unicode numbers/marks, and numeric prefixes such as 1.2k or -2k. This shared
-// test helper changes neither rendered guidance nor runtime behavior.
-func routingBlockWithoutEvidenceSizes(block string) string {
-	isContinuation := func(r rune) bool {
-		return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) ||
-			(unicode.IsSymbol(r) && r != '`') || unicode.Is(unicode.Pc, r) || unicode.Is(unicode.Pd, r) || unicode.Is(unicode.Cf, r) || r == utf8.RuneError
-	}
-	for _, phrase := range []string{"10k tokens", "2k tokens", "150k parent-context tokens"} {
-		for offset := 0; offset < len(block); {
-			next := strings.Index(block[offset:], phrase)
-			if next < 0 {
-				break
-			}
-			start := offset + next
-			end := start + len(phrase)
-			left, right := true, true
-			if start > 0 {
-				r, _ := utf8.DecodeLastRuneInString(block[:start])
-				left = !isContinuation(r) && r != '.' && r != ',' && r != '+'
-			}
-			if end < len(block) {
-				r, _ := utf8.DecodeRuneInString(block[end:])
-				right = !isContinuation(r)
-			}
-			if left && right {
-				block = block[:start] + "evidence size" + block[end:]
-				offset = start + len("evidence size")
-			} else {
-				offset = end
-			}
-		}
-	}
-	return block
-}
-
-func TestInjectedRoutingTokenGuardSelectiveExceptions(t *testing.T) {
-	for _, test := range []struct {
-		name      string
-		block     string
-		forbidden bool
-	}{
-		{"inline budget", "approximately 10k tokens of evidence", false},
-		{"handoff budget", "at most approximately 2k tokens with path:line evidence", false},
-		{"context budget", "approximately 150k parent-context tokens, notice", false},
-		{"combined budgets", "10k tokens; 2k tokens; 150k parent-context tokens", false},
-		{"repeated budget", "10k tokens and 10k tokens", false},
-		{"punctuated budgets", "(10k tokens), `2k tokens`; [150k parent-context tokens].", false},
-		{"authorization vocabulary", "authorization token", true},
-		{"budget does not hide other vocabulary", "10k tokens and access token", true},
-		{"unapproved evidence size", "20k tokens", true},
-		{"prefixed size", "110k tokens", true},
-		{"decimal prefix", "1.2k tokens", true},
-		{"decimal prefix inline", "1.10k tokens", true},
-		{"decimal prefix context", "1.150k parent-context tokens", true},
-		{"fraction without integer", ".2k tokens", true},
-		{"negative size", "-2k tokens", true},
-		{"positive sign", "+2k tokens", true},
-		{"Unicode minus", "−2k tokens", true},
-		{"comma prefix", "1,2k tokens", true},
-		{"Unicode letter prefix", "é2k tokens", true},
-		{"Unicode letter suffix", "10k tokensé", true},
-		{"Unicode number prefix", "٢2k tokens", true},
-		{"Unicode number suffix", "10k tokens٢", true},
-		{"Unicode combining prefix", "\u03012k tokens", true},
-		{"Unicode combining suffix", "10k tokens\u0301", true},
-		{"Unicode format continuation", "10k tokens\u200d", true},
-		{"embedded word", "budget2k tokens", true},
-		{"hyphenated continuation", "10k tokens-extra", true},
-		{"singular token", "10k token", true},
-		{"suffixed word", "10k tokens_extra", true},
-		{"other retired vocabulary", "10k tokens and work-start", true},
+	contract, _ := fakeModuleContract(model.AgentClaudeCode)
+	for name, want := range map[string]string{
+		"skills/lsh-review-lifecycle.md":  contract.BeforeStopCodes,
+		"skills/lsh-review-stop-codes.md": contract.StopCodes,
+		"skills/lsh-writer-handoff.md":    model.RenderClaudeODDAssignments(nil, options.ClaudePhaseAssignments),
+		"rules/lsh-orchestrator.md":       "--agent " + string(model.AgentClaudeCode),
 	} {
-		for _, guard := range []struct {
-			name  string
-			check func(string, string) string
-		}{
-			{"injection", func(block, _ string) string { return routingBlockWithoutEvidenceSizes(block) }},
-			{"routing", routingVocabularyForGuard},
-		} {
-			t.Run(guard.name+"/"+test.name, func(t *testing.T) {
-				forbidden := false
-				for _, word := range retiredRemoteControlPlaneVocabulary {
-					checked := strings.ToLower(guard.check(test.block, word))
-					forbidden = forbidden || strings.Contains(checked, strings.ToLower(word))
-				}
-				if forbidden != test.forbidden {
-					t.Errorf("guard rejects %q = %t, want %t", test.block, forbidden, test.forbidden)
-				}
-			})
+		content, err := renderer.render(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(content, want) {
+			t.Errorf("%s does not carry %q", name, want)
+		}
+		if behaviorAnchor.MatchString(content) {
+			t.Errorf("%s keeps a behavior anchor", name)
+		}
+	}
+	lifecycle, _ := renderer.render("skills/lsh-review-lifecycle.md")
+	if !strings.Contains(lifecycle, contract.AfterStopCodes) || strings.Contains(lifecycle, contract.StopCodes) {
+		t.Error("the lifecycle skill must carry the contract around its stop codes, not the stop codes")
+	}
+}
+
+func TestSkillBodyEnforcesFrontmatterAndBudgets(t *testing.T) {
+	valid := "---\nname: lsh-x\ndescription: \"When x.\"\n---\n\nBody.\n"
+	if body, err := skillBody("lsh-x", valid); err != nil || body != "Body.\n" {
+		t.Fatalf("skillBody = %q, %v", body, err)
+	}
+	for name, content := range map[string]string{
+		"another skill's name": strings.Replace(valid, "lsh-x", "lsh-y", 1),
+		"no frontmatter":       "Body.\n",
+		"unquoted description": strings.Replace(valid, `"When x."`, "When x.", 1),
+		"empty description":    strings.Replace(valid, "When x.", " ", 1),
+		"long description":     strings.Replace(valid, "When x.", strings.Repeat("x", maxSkillDescriptionChars+1), 1),
+		"empty body":           strings.Replace(valid, "Body.\n", "\n", 1),
+		"oversized body":       strings.Replace(valid, "Body.", strings.Repeat("x", maxSkillBodyBytes), 1),
+	} {
+		if _, err := skillBody("lsh-x", content); err == nil {
+			t.Errorf("skillBody accepted a skill with %s", name)
 		}
 	}
 }
 
-func TestInjectRoutingDeliversNoRetiredControlPlaneVocabulary(t *testing.T) {
-	t.Parallel()
-
-	for _, agent := range catalog.AllAgents() {
-		t.Run(string(agent.ID), func(t *testing.T) {
-			t.Parallel()
-
-			targetDir := t.TempDir()
-
-			result, err := InjectRoutingWithOptions(targetDir, agent.ID, RoutingOptions{})
-			if err != nil {
-				t.Fatalf("InjectRouting(%q) error = %v", agent.ID, err)
-			}
-
-			block := managedRoutingBlock(deliveredGuidance(t, result.Files[0]))
-			if strings.TrimSpace(block) == "" {
-				t.Fatalf("InjectRouting(%q) delivered no managed routing block", agent.ID)
-			}
-			lowered := strings.ToLower(routingBlockWithoutEvidenceSizes(block))
-			for _, forbidden := range retiredRemoteControlPlaneVocabulary {
-				if strings.Contains(lowered, strings.ToLower(forbidden)) {
-					t.Fatalf("InjectRouting(%q) delivered retired vocabulary %q:\n%s", agent.ID, forbidden, block)
-				}
-			}
-		})
-	}
-}
-
-// markdownSectionAgents lists every supported agent whose guidance is delivered
-// as a marker section inside its own system prompt file.
-func markdownSectionAgents(t *testing.T) []model.AgentID {
-	t.Helper()
-
-	var selected []model.AgentID
-	for _, agent := range catalog.AllAgents() {
-		selected = append(selected, agent.ID)
-	}
-	if len(selected) != supportedAgentCount {
-		t.Fatalf("selected %d markdown-section agents, want %d", len(selected), supportedAgentCount)
-	}
-	return selected
-}
-
-// deliveredGuidance returns the guidance text an agent actually loads from the
-// written file.
-func deliveredGuidance(t *testing.T, path string) string {
-	t.Helper()
-
-	return readFile(t, path)
-}
-
-// managedRoutingBlock returns only the content lsh owns, so assertions
-// about the block never accidentally inspect surrounding user content.
-func managedRoutingBlock(content string) string {
-	open := "<!-- lsh:" + RoutingSectionID + " -->"
-	closing := "<!-- /lsh:" + RoutingSectionID + " -->"
-
-	start := strings.Index(content, open)
-	end := strings.Index(content, closing)
-	if start < 0 || end <= start {
-		return ""
-	}
-	return content[start+len(open) : end]
-}
-
-func writeJSON(t *testing.T, path string, value map[string]any) {
-	t.Helper()
-
-	encoded, err := json.MarshalIndent(value, "", "  ")
+// Once the transitional workspace assets are deleted, the single-file sections
+// are the rules followed by the skills each one names.
+func TestJoinPromptSectionsCarriesEveryRuleAndSkillBodyOnce(t *testing.T) {
+	renderer, err := newPromptRenderer(model.AgentClaudeCode, RoutingOptions{ReviewContract: fakeModuleContract})
 	if err != nil {
-		t.Fatalf("MarshalIndent error = %v", err)
+		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatalf("MkdirAll error = %v", err)
-	}
-	if err := os.WriteFile(path, append(encoded, '\n'), 0o644); err != nil {
-		t.Fatalf("WriteFile error = %v", err)
-	}
-}
-
-func readJSON(t *testing.T, path string) map[string]any {
-	t.Helper()
-
-	decoded := map[string]any{}
-	if err := json.Unmarshal([]byte(readFile(t, path)), &decoded); err != nil {
-		t.Fatalf("Unmarshal(%q) error = %v", path, err)
-	}
-	return decoded
-}
-
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-
-	data, err := os.ReadFile(path)
+	files, err := buildClaudeGlobalFiles(renderer)
 	if err != nil {
-		t.Fatalf("ReadFile(%q) error = %v", path, err)
+		t.Fatal(err)
 	}
-	return string(data)
+	orchestrator, routing, err := joinPromptSections(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(orchestrator, files.rules[0].content) || !strings.HasPrefix(routing, files.rules[1].content) {
+		t.Fatal("each section must open with its rule")
+	}
+	for _, skill := range files.skills {
+		body, err := skillBody(skill.name, skill.content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		block := "\n### " + skill.name + "\n\n" + body
+		if got := strings.Count(orchestrator, block) + strings.Count(routing, block); got != 1 {
+			t.Errorf("skill %s body appears %d times across the two sections, want 1", skill.name, got)
+		}
+	}
+	if strings.Contains(orchestrator+routing, "\n---\nname: ") {
+		t.Error("a section carries skill frontmatter")
+	}
+
+	orphan := claudeGlobalFiles{rules: files.rules, skills: append(files.skills[:len(files.skills):len(files.skills)],
+		claudeGlobalFile{"lsh-unnamed", "---\nname: lsh-unnamed\ndescription: \"x\"\n---\n\nBody.\n"})}
+	if _, _, err := joinPromptSections(orphan); err == nil {
+		t.Error("a skill no rule names was dropped silently")
+	}
 }

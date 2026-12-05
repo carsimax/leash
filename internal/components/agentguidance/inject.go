@@ -57,21 +57,17 @@ type RoutingOptions struct {
 // land the guidance in a scope the agent never loads, or inside a template its
 // own installer rewrites from an embedded asset on the next sync.
 //
-// Every runtime also receives its orchestrator instructions as a second
-// managed section placed ahead of routing (see RenderOrchestrator).
+// The single-file delivery writes two managed sections: the orchestrator
+// instructions and, after them, the routing guidance.
 //
 // Only the marked sections are owned by lsh: everything a user wrote
 // around them is preserved verbatim, and a second identical injection is a no-op.
 func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options RoutingOptions) (Result, error) {
 	// Render before resolving the delivery so an unsupported agent is rejected
 	// without having touched the filesystem.
-	rendered, err := RenderRouting(agent)
+	renderer, err := newPromptRenderer(agent, options)
 	if err != nil {
 		return Result{}, err
-	}
-	if agent == model.AgentClaudeCode {
-		rendered += "\n\n### Claude ODD worker assignments\n\nLaunch `lsh-explore`, `lsh-work`, `lsh-verify` and `lsh-fix` without Agent `model` or `effort` parameters, because a per-invocation value overrides the agent's frontmatter. The frontmatter of each agent pins its `model` and `effort` from the `lsh` model assignments; the table below only shows those installed values.\n\n" +
-			model.RenderClaudeODDAssignments(options.ClaudeModelAssignments, options.ClaudePhaseAssignments)
 	}
 
 	delivery, err := resolveRoutingDelivery(targetDir, agent, options)
@@ -79,34 +75,26 @@ func InjectRoutingWithOptions(targetDir string, agent model.AgentID, options Rou
 		return Result{}, err
 	}
 
-	// The user-global Claude delivery splits the guidance into rules and
-	// skills; the remote authorization boundary becomes its own rule.
+	// The user-global Claude delivery installs the rules and skills as files
+	// of their own.
 	if delivery.kind == deliveryClaudeGlobal {
-		bundle, err := buildOrchestratorModules(agent, options.ReviewContract, legacyModuleDirRef)
-		if err != nil {
-			return Result{}, err
-		}
-		files, err := buildClaudeGlobalFiles(bundle, rendered)
+		files, err := buildClaudeGlobalFiles(renderer)
 		if err != nil {
 			return Result{}, err
 		}
 		return commitClaudeGlobalFiles(targetDir, files)
 	}
 
-	// Keep the boundary in the unconditional guidance carrier, independent of
-	// persona and SDD selection. Nesting inside the owned routing section also
-	// preserves it when other component writers retain that section.
-	rendered = InjectRemoteAuthorization(rendered)
-
-	orchestrator, err := RenderOrchestratorWithSource(agent, options.ReviewContract)
+	orchestrator, routing, err := renderPromptSections(agent, options)
 	if err != nil {
 		return Result{}, err
 	}
+	// Keep the boundary in the unconditional guidance carrier, independent of
+	// persona and SDD selection. Nesting inside the owned routing section also
+	// preserves it when other component writers retain that section.
+	routing = InjectRemoteAuthorization(routing)
 	merge := func(existing string) string {
-		if orchestrator != "" {
-			existing = injectOrchestratorSection(existing, orchestrator)
-		}
-		return filemerge.InjectMarkdownSection(existing, RoutingSectionID, rendered)
+		return filemerge.InjectMarkdownSection(injectOrchestratorSection(existing, orchestrator), RoutingSectionID, routing)
 	}
 	return injectPromptSection(delivery, merge)
 }

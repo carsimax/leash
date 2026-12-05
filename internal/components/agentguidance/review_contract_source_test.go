@@ -22,8 +22,8 @@ func swapPackageReviewContractSource(t *testing.T, source ReviewContractSource) 
 }
 
 func fixedReviewContract(text string) ReviewContractSource {
-	return func(agent model.AgentID) (string, error) {
-		return text + " for " + string(agent), nil
+	return func(agent model.AgentID) (ReviewContract, error) {
+		return ReviewContract{BeforeStopCodes: text + " for " + string(agent), StopCodes: "### Stop codes", AfterStopCodes: "## Tail"}, nil
 	}
 }
 

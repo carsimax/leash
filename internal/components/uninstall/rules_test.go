@@ -122,7 +122,7 @@ func TestCompleteClaudeUninstallRemovesOrchestratorRulesAndSkills(t *testing.T) 
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{
-		ClaudeGlobalModules: true, ReviewContract: reviewassets.ReviewExecutionContractFor,
+		ClaudeGlobalModules: true, ReviewContract: reviewassets.ReviewContractFor,
 	}); err != nil {
 		t.Fatal(err)
 	}

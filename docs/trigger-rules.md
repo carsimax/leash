@@ -218,8 +218,10 @@ Refresh is idempotent: the managed projection is replaced without duplication.
 
 ## Source of truth
 
-The rendered projection comes from
-[`internal/components/agentguidance/routing.go`](../internal/components/agentguidance/routing.go),
+The installed text is authored in
+[`internal/assets/claude/orchestrator/`](../internal/assets/claude/orchestrator/),
+one file per rule and skill, rendered by
+[`internal/components/agentguidance/render.go`](../internal/components/agentguidance/render.go),
 and its adapter delivery is owned by
 [`internal/components/agentguidance/inject.go`](../internal/components/agentguidance/inject.go).
 Canonical route facts come from

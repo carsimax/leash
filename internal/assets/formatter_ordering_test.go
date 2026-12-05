@@ -6,30 +6,6 @@ import (
 	"testing"
 )
 
-func TestSDDOrchestratorsRequireSafeFormatterOrdering(t *testing.T) {
-	for _, path := range allSDDOrchestratorAssetPaths(t) {
-		t.Run(path, func(t *testing.T) {
-			content := MustRead(path)
-			for _, required := range []string{
-				"Normalization ordering rule",
-				"before review START and its identity freeze",
-				"run every source-mutating normalizer",
-				"re-snapshot the candidate",
-				"exact bytes, paths, and modes",
-				"only check-only formatting, typechecking, tests, and native gates",
-				"already convergent and therefore a no-op",
-				"any byte, path, or mode change invalidates the receipt",
-				"normalization followed by a new review",
-				"never formatter-only tolerance",
-			} {
-				if !strings.Contains(content, required) {
-					t.Fatalf("%s missing formatter-ordering contract %q", path, required)
-				}
-			}
-		})
-	}
-}
-
 type formatterCandidate struct {
 	path    string
 	mode    string

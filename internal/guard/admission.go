@@ -312,9 +312,9 @@ func shownEntry(line string) string {
 	return shown.String() + ellipsis
 }
 
-// parseAllowedEditSurfaces returns the declared paths, or the problem to fix.
+// ParseAllowedEditSurfaces returns the declared paths, or the problem to fix.
 // Prose cannot close the section; repeated sections must agree exactly.
-func parseAllowedEditSurfaces(prompt string) (paths []string, problem string) {
+func ParseAllowedEditSurfaces(prompt string) (paths []string, problem string) {
 	lines := strings.Split(prompt, "\n")
 	var expected []string
 	haveExpected := false
@@ -434,7 +434,7 @@ func checkWriterAdmission(in Input) Decision {
 	if !ok || (kind != "lsh-work" && kind != "lsh-fix") {
 		return Decision{}
 	}
-	if _, problem := parseAllowedEditSurfaces(prompt); problem != "" {
+	if _, problem := ParseAllowedEditSurfaces(prompt); problem != "" {
 		return Decision{Action: Deny, Reason: writerPrefix + problem + " " + WRITER_EDIT_SURFACE_REJECTION}
 	}
 	return Decision{}
@@ -450,9 +450,9 @@ func DeclaredHighRiskItem(text string) (int, bool) {
 	return n, true
 }
 
-// namesExistingFeatureDocumentTask reports a `Spec: lsh|odd/tasks/<doc>.md, T<n>`
+// NamesExistingFeatureDocumentTask reports a `Spec: lsh|odd/tasks/<doc>.md, T<n>`
 // line naming a regular file under that tasks directory of root.
-func namesExistingFeatureDocumentTask(prompt, root string) bool {
+func NamesExistingFeatureDocumentTask(prompt, root string) bool {
 	if root == "" {
 		return false
 	}
@@ -496,7 +496,7 @@ func checkVerifierAdmission(in Input) Decision {
 	if !ok || kind != "lsh-verify" {
 		return Decision{}
 	}
-	if _, found := DeclaredHighRiskItem(prompt); found || namesExistingFeatureDocumentTask(prompt, in.Cwd) || verifierBackstopReached(in) {
+	if _, found := DeclaredHighRiskItem(prompt); found || NamesExistingFeatureDocumentTask(prompt, in.Cwd) || verifierBackstopReached(in) {
 		return Decision{}
 	}
 	return Decision{Action: Deny, Reason: verifierPrefix + VERIFIER_RISK_REJECTION}

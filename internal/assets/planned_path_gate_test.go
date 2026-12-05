@@ -2,7 +2,6 @@ package assets
 
 import (
 	"io/fs"
-	"path"
 	"strings"
 	"testing"
 )
@@ -16,35 +15,23 @@ func rejectsPlannedPaths(content string) bool {
 	return strings.Contains(content, "FAILS the gate.") && !strings.Contains(content, plannedPathCarveOut)
 }
 
-func TestEveryODDOrchestratorDoesNotRejectPlannedPaths(t *testing.T) {
-	seen := map[string]bool{}
-	err := fs.WalkDir(FS, ".", func(assetPath string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
+func TestNoOrchestratorAssetRejectsPlannedPaths(t *testing.T) {
+	seen := 0
+	err := fs.WalkDir(FS, "claude/orchestrator", func(assetPath string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil || entry.IsDir() {
 			return walkErr
 		}
-		if entry.IsDir() || path.Base(assetPath) != "orchestrator.md" {
-			return nil
-		}
-		seen[path.Dir(assetPath)] = true
-		content := MustRead(assetPath)
-		if !strings.Contains(content, "LSH_ODD_SECTION:") {
-			t.Errorf("%s no longer carries the ODD contract", assetPath)
-		}
-		if rejectsPlannedPaths(content) {
+		seen++
+		if rejectsPlannedPaths(MustRead(assetPath)) {
 			t.Errorf("%s rejects unresolved paths without the planned-path carve-out", assetPath)
 		}
 		return nil
 	})
 	if err != nil {
-		t.Fatalf("walk ODD orchestrators: %v", err)
+		t.Fatalf("walk orchestrator assets: %v", err)
 	}
-	for _, runtime := range []string{"claude"} {
-		if !seen[runtime] {
-			t.Errorf("missing ODD orchestrator for %s", runtime)
-		}
-	}
-	if len(seen) != 1 {
-		t.Errorf("ODD orchestrator inventory changed: got %d runtimes, want 1", len(seen))
+	if seen == 0 {
+		t.Error("no orchestrator asset was checked")
 	}
 }
 

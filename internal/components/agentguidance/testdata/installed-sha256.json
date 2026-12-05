@@ -1,0 +1,15 @@
+{
+  "global/rules/lsh-odd.md": "ed067045996e831c1e196863806f2e0b61983e2feeb19389cc4b1ac53219fdea",
+  "global/rules/lsh-orchestrator.md": "5ba68cbddbbd9e9668fd5d0974a2a4422a99460ba9e0b7a9cfdbb8ef1e11b331",
+  "global/rules/lsh-safety.md": "ad892337ffad331981828126d880862a0a00bcd5a8285c39b694f66c3dfbdd41",
+  "global/skills/lsh-blocking-prompts/SKILL.md": "3284e9b7373b6dfb0517d731af63f2c5a19c1a5c82b5cafdae6a4e21e2eaed91",
+  "global/skills/lsh-maintenance-workflows/SKILL.md": "4e10d6aa64712811b75891f35de4b02b102261bbdb64eec2676d2d249e0d5fbe",
+  "global/skills/lsh-odd-feature-tracking/SKILL.md": "b3e5ca75f1256ce285baff62558e6a75d103770784682c4c98c36d6fbbd34256",
+  "global/skills/lsh-odd-reference/SKILL.md": "90e927fa83bece492e18ffb368e0754467f17a9ee61ebe2a5c12bcb979d7322e",
+  "global/skills/lsh-review-lifecycle/SKILL.md": "e54d7a6789864d6779899f400de64e60d027579ecb177521b2812bb93b780f21",
+  "global/skills/lsh-review-stop-codes/SKILL.md": "a7ddd4e5440a9b28477ebbdba3acdc06eddac38d1cc0e486a4f938b8917ab65c",
+  "global/skills/lsh-skill-discovery/SKILL.md": "80946a87b5ede6caf4e7a77001eb8091d657f66cd82a115cdee97a2e81f3d968",
+  "global/skills/lsh-verification/SKILL.md": "ad0f47bf28103a5ff28c8c3852cdff5a65cec75b53b500e746f0697bae5911c3",
+  "global/skills/lsh-writer-handoff/SKILL.md": "df380bc44b783b0fc9421ea52eea89ce5818140dc337ca7e078a468bc5832303",
+  "workspace/CLAUDE.md": "b03e85fc0a7a94442220e60d0364f919b848a4e0b044e626e07bcb68e6bd3ef0"
+}

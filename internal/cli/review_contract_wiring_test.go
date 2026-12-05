@@ -31,8 +31,8 @@ func TestRoutingGuidanceOptionsAlwaysWireReviewContract(t *testing.T) {
 			continue
 		}
 		contract, err := options.ReviewContract(agent.ID)
-		if err != nil || strings.TrimSpace(contract) == "" {
-			t.Errorf("ReviewContract(%q) = %q, %v; want the native review execution contract", agent.ID, contract, err)
+		if err != nil || strings.TrimSpace(contract.StopCodes) == "" {
+			t.Errorf("ReviewContract(%q) = %+v, %v; want the native review execution contract", agent.ID, contract, err)
 		}
 	}
 }

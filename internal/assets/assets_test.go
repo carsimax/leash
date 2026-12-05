@@ -12,7 +12,6 @@ import (
 // install layout. Mixed orchestrators are retained and rewritten separately.
 func TestODDOnlyEmbeddedInventory(t *testing.T) {
 	var forbidden []string
-	orchestrators := map[string]bool{}
 	err := fs.WalkDir(FS, ".", func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -20,36 +19,48 @@ func TestODDOnlyEmbeddedInventory(t *testing.T) {
 		if entry.IsDir() {
 			return nil
 		}
-		parts := strings.Split(path, "/")
-		name := entry.Name()
-		for _, part := range parts {
+		for _, part := range strings.Split(path, "/") {
 			if strings.HasPrefix(part, "sdd-") || strings.HasPrefix(part, "gentle-sdd-") || part == "sdd" || part == "openspec-convention.md" {
-				// Existing orchestrators are mixed ODD/review assets; their
-				// SDD content must be rewritten, not removed wholesale.
-				if name != "sdd-orchestrator.md" {
-					forbidden = append(forbidden, path)
-				}
+				forbidden = append(forbidden, path)
 				break
 			}
-		}
-		if name == "orchestrator.md" || name == "sdd-orchestrator.md" {
-			orchestrators[parts[0]] = true
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(orchestrators) == 0 {
-		t.Fatal("embedded inventory has no retained orchestrator assets")
-	}
-	for _, runtime := range []string{"claude"} {
-		if !orchestrators[runtime] {
-			t.Errorf("%s lost its ODD/review orchestrator asset", runtime)
-		}
-	}
 	if len(forbidden) != 0 {
 		t.Errorf("embedded inventory still ships SDD-only assets: %s", strings.Join(forbidden, ", "))
+	}
+}
+
+// The orchestrator prompt is authored one file per installed artifact: two
+// rules and nine skills, each skill with frontmatter that carries its own name.
+func TestClaudeOrchestratorAssetLayout(t *testing.T) {
+	rules, err := fs.Glob(FS, "claude/orchestrator/rules/*.md")
+	if err != nil || !slices.Equal(rules, []string{"claude/orchestrator/rules/lsh-odd.md", "claude/orchestrator/rules/lsh-orchestrator.md"}) {
+		t.Fatalf("orchestrator rule assets = %v, %v", rules, err)
+	}
+	skills, err := fs.Glob(FS, "claude/orchestrator/skills/*.md")
+	if err != nil || len(skills) != 9 {
+		t.Fatalf("orchestrator skill assets = %v, %v; want 9", skills, err)
+	}
+	for _, path := range skills {
+		name := strings.TrimSuffix(strings.TrimPrefix(path, "claude/orchestrator/skills/"), ".md")
+		if content := MustRead(path); !strings.HasPrefix(content, "---\nname: "+name+"\ndescription: \"") {
+			t.Errorf("%s does not open with frontmatter naming %s", path, name)
+		}
+	}
+	entries, err := FS.ReadDir("claude/orchestrator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		// workspace/ is transitional: it goes away with the byte-identity golden.
+		if name := entry.Name(); name != "rules" && name != "skills" && name != "workspace" {
+			t.Errorf("unexpected entry claude/orchestrator/%s", name)
+		}
 	}
 }
 
@@ -104,33 +115,6 @@ func TestSharedReferenceNegativeControls(t *testing.T) {
 	}
 }
 
-func TestClaudeODDOnlyOrchestrator(t *testing.T) {
-	content := MustRead("claude/orchestrator.md")
-	for _, required := range []string{
-		"{{LSH_ODD_SECTION:Organic Driven Development Is The Default Workflow}}",
-		"{{LSH_ODD_SECTION:Language Domain Contract}}",
-		"{{LSH_ODD_SECTION:Delegated Verification Gate}}",
-		"Lossless Blocking Prompts",
-		"Native Checking Contract", "Review Execution Contract", "are owned by `## Implementation Routing`", // S2 (rules-rewrite): the Delegation Triggers have one owner, the routing block
-		"Agent `subagent_type`", "installed named agents", "Claude ODD worker assignments",
-		"without `model` or `effort` parameters", "frontmatter pins them",
-	} {
-		if !strings.Contains(content, required) {
-			t.Errorf("Claude orchestrator missing %q", required)
-		}
-	}
-	for _, forbidden := range []string{
-		"{{LSH_SDD_SECTION:", "SDD Workflow", "SDD Edit-Authority", "sdd-apply",
-		"sdd-verify", "sdd-orchestrator-workflow.md", "optional SDD", "Optional SDD rule",
-		"sdd-model-assignments", "SDD phase", "OpenSpec", "{{LSH_RESEARCH_LIFECYCLE}}",
-		"2.1.292", // The routing table owns the effort compatibility rule.
-	} {
-		if strings.Contains(content, forbidden) {
-			t.Errorf("Claude orchestrator retains %q", forbidden)
-		}
-	}
-}
-
 // retiredWorkRunCeremonyTokens enumerates the managed-WorkRun control-plane
 // vocabulary that organic routing retires. Prompt assets are the one place this
 // ceremony can outlive its Go source, because nothing compiles them — so every
@@ -151,70 +135,6 @@ var retiredWorkRunCeremonyTokens = []string{
 	"LSH_PRODUCTIVE_RUNTIME",
 	"{{LSH_RUNTIME_AGENT_ID}}",
 	"--contract lsh.work-",
-}
-
-func TestODDOrchestratorsCarryNoRetiredWorkRunCeremony(t *testing.T) {
-	paths := allODDOrchestratorAssetPaths(t)
-
-	for _, path := range paths {
-		// Fold case so a re-cased reintroduction ("workrun", "WORK-START")
-		// cannot slip past the guard.
-		content := strings.ToLower(MustRead(path))
-		for _, token := range retiredWorkRunCeremonyTokens {
-			t.Run(path+"#"+token, func(t *testing.T) {
-				if strings.Contains(content, strings.ToLower(token)) {
-					t.Fatalf("%s retains retired WorkRun ceremony token %q", path, token)
-				}
-			})
-		}
-	}
-}
-
-// pain-point-iteration S9 C4: delegation triggers hold only when their
-// condition truly holds (none by default, inline when in doubt), and a writer
-// unit is one independent behavior with its code, tests, and docs and several
-// minutes of work, never a test/doc/code split or a dependent delivery.
-func TestOrchestratorsDelegateOnlyWhenATriggerTrulyHolds(t *testing.T) {
-	for _, path := range allODDOrchestratorAssetPaths(t) {
-		content := MustRead(path)
-		for _, required := range []string{
-			"The delegation triggers (evidence budget, mapping, write, verification), Task Size, the output budget and the context backstop are owned by `## Implementation Routing`.",
-			"never pass them to child agents as permission to orchestrate",
-		} {
-			if !strings.Contains(content, required) {
-				t.Errorf("%s missing delegation-trigger pointer %q", path, required)
-			}
-		}
-		// S2 (rules-rewrite): the triggers are stated once, in the routing block
-		// the guidance package renders (pinned in its routing tests), never again
-		// in the orchestrator asset.
-		for _, restated := range []string{
-			"#### Delegation Triggers", "**Evidence budget rule**", "**Mapping rule**", "**Write rule**", "**Context rule**", "**Verification rule**",
-		} {
-			if strings.Contains(content, restated) {
-				t.Errorf("%s restates delegation trigger %q, which the routing block owns", path, restated)
-			}
-		}
-		for _, retired := range []string{"Mandatory Delegation Trigger", "each clearly heavier than starting a subagent"} {
-			if strings.Contains(content, retired) {
-				t.Errorf("%s keeps retired %q", path, retired)
-			}
-		}
-	}
-	shared := MustRead("skills/_shared/lsh-orchestrator-sections.md")
-	for _, required := range []string{
-		"only when a Delegation Trigger's condition truly holds and names a reason",
-		// The trigger-holds rule is owned by the routing block; in full delegation
-		// the shared section states that writes need no trigger.
-		"Writes need no trigger; each one goes to a writer.",
-	} {
-		if !strings.Contains(shared, required) {
-			t.Errorf("shared orchestrator sections missing %q", required)
-		}
-	}
-	if strings.Contains(shared, "Mandatory Delegation Trigger") {
-		t.Error("shared orchestrator sections keep the retired Mandatory Delegation Trigger framing")
-	}
 }
 
 // lsh#6067 (Gentle Shell parity): parallel writer units launch together
@@ -249,162 +169,16 @@ func TestShippedAssetsLaunchParallelUnitsInOneTurn(t *testing.T) {
 	}
 }
 
-func TestOrchestratorsProjectOrganicRouting(t *testing.T) {
-	paths := allODDOrchestratorAssetPaths(t)
-
-	for _, path := range paths {
-		content := MustRead(path)
-		for _, required := range []string{
-			// pain-point-iteration S9 C4 renamed the heading: triggers hold only
-			// when their condition truly holds, so they are no longer "Mandatory".
-			"are owned by `## Implementation Routing`",
-			"bounded writer",
-		} {
-			if !strings.Contains(strings.ToLower(content), strings.ToLower(required)) {
-				t.Fatalf("%s missing organic routing/native authority contract %q", path, required)
-			}
-		}
-		for _, retired := range []string{
-			"#### Review Lens Selection", "run exactly ONE lens", "run the full 4R set",
-			"review/start(target)", "lsh.review-integration/v1 --next-transition",
-		} {
-			if strings.Contains(content, retired) {
-				t.Fatalf("%s retained prompt-owned review ceremony %q", path, retired)
-			}
-		}
-		// gentle-shell#1731: writers are delegated for a reason, and parallel
-		// writers follow one rule instead of a single-writer ban.
-		for _, retired := range []string{
-			"a large task delegates one writer per task", "one writer per task",
-			"Use a single writer thread", "Preserve one writer thread",
-			"Keep one writer and", "Keep one writer.", "Keep one writer;",
-		} {
-			if strings.Contains(content, retired) {
-				t.Fatalf("%s retained size-based or single-writer routing %q", path, retired)
-			}
-		}
-
-		delegationHeading := "### Delegation Rules"
-		start := strings.Index(content, delegationHeading)
-		end := strings.Index(content, "#### Delegated Verification Gate")
-		if start < 0 || end <= start {
-			t.Fatalf("%s missing bounded general delegation section", path)
-		}
-		delegation := content[start:end]
-		// The reads rule ("does this inflate the parent context") is stated once, as the
-		// Mapping trigger in the routing block, not in this section.
-		for _, required := range []string{"one `lsh-work` writer per unit", "Delegation Triggers"} {
-			if !strings.Contains(strings.ToLower(delegation), strings.ToLower(required)) {
-				t.Fatalf("%s general delegation section missing route-neutral clause %q", path, required)
-			}
-		}
-		for _, forbidden := range []string{
-			"4+ files) | — | ✅ `sdd-explore`",
-			"4+ files) | — | ✅ run as sdd-explore",
-			"multiple files, new logic) | — | ✅ run as sdd-apply",
-			"tests, builds, installs | — | ✅ `sdd-verify`",
-			"Phase boundaries are not optional",
-		} {
-			if strings.Contains(delegation, forbidden) {
-				t.Fatalf("%s general delegation section routes ordinary work through SDD %q", path, forbidden)
-			}
-		}
-	}
-}
-
-func TestAllShippedOrchestratorsKeepDeliveryUnmanaged(t *testing.T) {
-	const ordinaryDelivery = "Commit, push, PR, direct-main, emergency, and release gates are informational and unmanaged; ordinary repository policy decides delivery and they never reopen review for unchanged content."
-	const receiptValidation = "Commit, push, PR, direct-main, emergency, and release gates validate the same exact owner-issued receipt/authorization"
-
-	for _, path := range allSDDOrchestratorAssetPaths(t) {
-		content := MustRead(path)
-		if !strings.Contains(content, ordinaryDelivery) {
-			t.Fatalf("%s does not leave delivery to ordinary repository policy", path)
-		}
-		if strings.Contains(content, receiptValidation) {
-			t.Fatalf("%s retains receipt-gated delivery guidance", path)
-		}
-	}
-}
-
-func TestOrchestratorsRejectDelegationBypassLanguage(t *testing.T) {
-	contents := make(map[string]string)
-	for _, path := range allODDOrchestratorAssetPaths(t) {
-		contents[path] = MustRead(path)
-	}
-	for path, content := range contents {
-		for _, forbidden := range []string{
-			"MUST delegate, complete the required fresh review/audit",
-			"why delegation would be unsafe or wasteful",
-			"delegate one writer or continue inline only if",
-			"pause and delegate instead of silently continuing monolithically",
-			"delegate a writer, or require a fresh review",
-		} {
-			if strings.Contains(content, forbidden) {
-				t.Fatalf("%s contains delegation bypass wording %q", path, forbidden)
-			}
-		}
-
-		contentWords := normalizedWords(content)
-		for _, forbidden := range []string{
-			"delegate a writer or require a fresh review",
-		} {
-			if strings.Contains(contentWords, normalizedWords(forbidden)) {
-				t.Fatalf("%s contains equivalent delegation bypass wording %q", path, forbidden)
-			}
-		}
-	}
-}
-
-// allODDOrchestratorAssetPaths discovers the shipped top-level runtime prompts.
-// Requiring the known runtime roots prevents an accidentally empty glob or a
-// dropped agent from silently narrowing the negative guards.
-func allODDOrchestratorAssetPaths(t *testing.T) []string {
-	t.Helper()
-	paths, err := fs.Glob(FS, "*/orchestrator.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, runtime := range []string{"claude"} {
-		path := runtime + "/orchestrator.md"
-		if !slices.Contains(paths, path) {
-			t.Errorf("missing retained ODD orchestrator %s", path)
-		}
-	}
-	if len(paths) == 0 {
-		t.Fatal("no retained ODD orchestrator assets found")
-	}
-	return paths
-}
-
-func normalizedWords(s string) string {
-	var b strings.Builder
-	lastWasSpace := true
-	for _, r := range strings.ToLower(s) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-			lastWasSpace = false
-			continue
-		}
-
-		if !lastWasSpace {
-			b.WriteByte(' ')
-			lastWasSpace = true
-		}
-	}
-
-	return strings.TrimSpace(b.String())
-}
-
 // TestAllEmbeddedAssetsAreReadable checks every shipped asset through the
 // public reader and pins the ODD routing and review payloads that must survive.
 func TestAllEmbeddedAssetsAreReadable(t *testing.T) {
-	for _, path := range append(allODDOrchestratorAssetPaths(t),
-		"skills/_shared/lsh-orchestrator-sections.md",
+	for _, path := range []string{
+		"claude/orchestrator/rules/lsh-orchestrator.md",
+		"claude/orchestrator/rules/lsh-odd.md",
 		"skills/_shared/review-ledger-contract.md",
 		"claude/agents/lsh-work.md",
 		"skills/go-testing/SKILL.md",
-	) {
+	} {
 		if _, err := fs.Stat(FS, path); err != nil {
 			t.Errorf("retained ODD/review payload %s is missing: %v", path, err)
 		}
@@ -448,7 +222,7 @@ func TestClaudeEmbeddedAssetLayout(t *testing.T) {
 		seen[entry.Name()] = true
 	}
 
-	for _, name := range []string{"agents", "persona-neutral-residual.md", "orchestrator.md"} {
+	for _, name := range []string{"agents", "persona-neutral-residual.md", "orchestrator"} {
 		if !seen[name] {
 			t.Fatalf("claude embedded assets missing %q", name)
 		}
@@ -668,7 +442,7 @@ func TestEmbeddedAssetCount(t *testing.T) {
 			continue
 		}
 		if entry.Name() == "_shared" {
-			for _, sharedFile := range []string{"README.md", "persistence-contract.md", "engram-convention.md", "lsh-orchestrator-sections.md", "review-ledger-contract.md", "research-lifecycle.md", "skill-resolver.md"} {
+			for _, sharedFile := range []string{"README.md", "persistence-contract.md", "engram-convention.md", "review-ledger-contract.md", "research-lifecycle.md", "skill-resolver.md"} {
 				sharedPath := "skills/_shared/" + sharedFile
 				if _, err := Read(sharedPath); err != nil {
 					t.Fatalf("shared directory missing %q: %v", sharedFile, err)
@@ -680,90 +454,6 @@ func TestEmbeddedAssetCount(t *testing.T) {
 		if _, err := Read(skillPath); err != nil {
 			t.Fatalf("skill directory %q missing SKILL.md: %v", entry.Name(), err)
 		}
-	}
-}
-
-func TestODDOrchestratorsDoNotRequireRetiredRuntimeAttempts(t *testing.T) {
-	for _, path := range allODDOrchestratorAssetPaths(t) {
-		content := MustRead(path)
-		for _, retired := range []string{"sdd-attempt acquire", "sdd-attempt settle", "Native Runtime Attempt Authority"} {
-			if strings.Contains(content, retired) {
-				t.Errorf("%s retains %q", path, retired)
-			}
-		}
-	}
-}
-
-func TestODDOrchestratorsProjectNativeCheckingWithoutPromptOwnedLenses(t *testing.T) {
-	for _, path := range allODDOrchestratorAssetPaths(t) {
-		content := MustRead(path)
-		section := markdownSection(content, "#### Native Checking Contract")
-		if section == "" {
-			t.Fatalf("%s missing Native Checking Contract", path)
-		}
-		for _, required := range []string{
-			"Native RAR owns verification applicability",
-			"bounded zero/one/four-lens plan",
-			"never select lenses or author PASS",
-			"passive ordinary document or image",
-			"structural readback",
-			"trivial passive documentation-only edit",
-			"structural readback is the complete proportional check",
-			"do not open a separate semantic-verification or heavy review ceremony",
-			"applicable verifier is unavailable",
-			"preserve the typed unavailable result",
-			"never invent PASS, retry indefinitely, or escalate into extra ceremony",
-			"A failed check is diagnosed, fixed and rerun within its limits. An applicable quick check runs once.",
-			"Long or very-long work gets one cost/side-effect forecast",
-			// harness-continuity S3: continuity and missing proof are stated
-			// once, in the ODD Close; checking points at it and never keeps a
-			// generic decision license.
-			"Continuity and missing proof follow the ODD Close (step 7).",
-			"Functional proof and adversarial review both project as **Checking**",
-			"at most one scoped correction",
-			"never reopen review for unchanged content",
-		} {
-			if !strings.Contains(section, required) {
-				t.Fatalf("%s native checking contract missing %q", path, required)
-			}
-		}
-		if strings.Contains(section, "**Needs your decision**") {
-			t.Fatalf("%s native checking contract keeps the retired generic decision license", path)
-		}
-		for _, retired := range []string{
-			"Review Lens Selection", "review-risk", "review-readability",
-			"review-reliability", "review-resilience", "loop-until-dry",
-		} {
-			if strings.Contains(content, retired) {
-				t.Fatalf("%s retained prompt-owned review mechanism %q", path, retired)
-			}
-		}
-	}
-}
-
-func markdownSection(content, heading string) string {
-	start := strings.Index(content, heading)
-	if start == -1 {
-		return ""
-	}
-	section := content[start:]
-	end := len(section)
-	for _, levelHeading := range []string{"\n#### ", "\n### ", "\n## "} {
-		if next := strings.Index(section[len(heading):], levelHeading); next != -1 {
-			end = min(end, len(heading)+next)
-		}
-	}
-	return section[:end]
-}
-
-func TestODDOrchestratorAssetsScopedToParent(t *testing.T) {
-	for _, assetPath := range allODDOrchestratorAssetPaths(t) {
-		t.Run(assetPath, func(t *testing.T) {
-			content := MustRead(assetPath)
-			if !strings.Contains(content, "Bind this to") || !strings.Contains(content, "Do not apply it to") {
-				t.Fatalf("%s must scope its orchestrator instructions away from workers", assetPath)
-			}
-		})
 	}
 }
 
@@ -813,77 +503,6 @@ func TestDelegationSkillsDelegateForReasonAndForwardTestDiscipline(t *testing.T)
 				}
 			}
 		})
-	}
-}
-
-// lsh#6067 (gentle-shell#3101 parity): the verifier chooses its evidence
-// by change kind, never re-runs the writer's reported suite unless the parent
-// passes it as the user's failing command, reproduces a user-reported failure
-// with the exact command first and only counts it reproduced when the baseline
-// fails with the user's error, leaves adding probes to the writer and an
-// authorized commit to the parent, and corrects its own setup once. These rules
-// live in the installed shared method; both handoff variants reference it while
-// retaining the parent-owned authorization and correction boundaries.
-func TestVerifierChecksByChangeKind(t *testing.T) {
-	t.Parallel()
-
-	shared := MustRead("skills/_shared/lsh-orchestrator-sections.md")
-	gates := map[string]string{}
-	for _, name := range []string{"Delegated Verification Gate"} {
-		start := "<!-- lsh-orchestrator-section:" + name + ":start -->"
-		end := "<!-- lsh-orchestrator-section:" + name + ":end -->"
-		_, rest, ok := strings.Cut(shared, start)
-		body, _, ok2 := strings.Cut(rest, end)
-		if !ok || !ok2 {
-			t.Fatalf("shared section %q not found", name)
-		}
-		gates[name] = body
-	}
-
-	// The shared handoff retains the authorized-commit sentence and points to the method.
-	for name, gate := range gates {
-		if !strings.Contains(gate, "The writer adds the probes as regression tests; the parent commits them when authorized.\n") {
-			t.Errorf("shared section %q is missing the authorized-commit probe sentence", name)
-		}
-		if strings.Contains(gate, "The writer commits the probes as regression tests.") {
-			t.Errorf("shared section %q keeps the unconditional probe-commit sentence", name)
-		}
-	}
-	if high := "high through a named high-risk item: writer self-verification plus one independent verifier."; !strings.Contains(gates["Delegated Verification Gate"], high) {
-		t.Errorf("gate lost the High tier text %q", high)
-	}
-
-	// Replaced sentences are gone from the verifier, the shared sections, and
-	// every hand-maintained orchestrator copy.
-	retired := []string{
-		"for the parent to hand to the writer to commit",
-		"The writer commits the probes",
-		"who adds them; the parent commits; you never write them.",
-		"The writer adds the probes as regression tests; the parent commits.",
-	}
-	copies, err := fs.Glob(FS, "*/orchestrator.md")
-	if err != nil || len(copies) == 0 {
-		t.Fatalf("orchestrator copies: %v (%d)", err, len(copies))
-	}
-	for _, path := range append([]string{"skills/_shared/lsh-orchestrator-sections.md"}, copies...) {
-		body := MustRead(path)
-		for _, phrase := range retired {
-			if strings.Contains(body, phrase) {
-				t.Errorf("%s still contains replaced sentence %q", path, phrase)
-			}
-		}
-	}
-
-	for name, gate := range gates {
-		for _, want := range []string{
-			"**Verify handoff**: give the verifier the whole feature document (every `S#`, never one task), the baseline commit, and the probe command forms",
-			"`_shared/verify-method.md`",
-			"The parent spot check — re-running one reported command before delivery — stays in every tier.",
-		} {
-			if !strings.Contains(gate, want) {
-				t.Errorf("shared section %q lost pinned sentence %q", name, want)
-			}
-		}
 	}
 }
 

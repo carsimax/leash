@@ -501,10 +501,6 @@ func TestAdapterSkillFilesAreBackupTargets(t *testing.T) {
 		// Shared references are owned by the skills component again (#4471);
 		// only retired SDD skill paths must stay out of the snapshot.
 		for _, name := range embeddedSharedFileNames(t) {
-			if name == "lsh-orchestrator-sections.md" {
-				// Internal render source; never installed (v3.7.0 parity).
-				continue
-			}
 			path := filepath.Join(home, ".claude", "skills", "_shared", name)
 			if !slices.Contains(targets, path) {
 				t.Errorf("adapter backup targets missing shared reference %q", path)

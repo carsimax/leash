@@ -925,7 +925,7 @@ func nativeReviewPreservedAction(path string) string {
 // so the installer passes it through RoutingOptions.ReviewContract instead of
 // agentguidance importing it. It is a variable only so tests can prove the
 // routing step fails closed without it.
-var routingReviewContract agentguidance.ReviewContractSource = reviewassets.ReviewExecutionContractFor
+var routingReviewContract agentguidance.ReviewContractSource = reviewassets.ReviewContractFor
 
 // agentRoutingGuidanceStep delivers the routing guidance for one agent.
 //

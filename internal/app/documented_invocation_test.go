@@ -16,6 +16,9 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/app"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/cli"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
 // This corpus exists because of #2506: the product states runnable commands
@@ -123,8 +126,43 @@ func collectDocumentedInvocations(t *testing.T) []documentedInvocation {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The installed Claude prompt, as rendered: its rules and skills are
+	// assembled from several sources, so the commands the agent actually reads
+	// are extracted from the delivered files.
+	installed := collectInstalledPromptInvocations(t)
+	if len(installed) == 0 {
+		t.Fatal("extracted no documented invocations from the installed Claude rules and skills; the extractor is stale")
+	}
+	corpus = append(corpus, installed...)
 	if len(corpus) == 0 {
 		t.Fatal("extracted no documented invocations from assets or docs; the extractor is stale")
+	}
+	return corpus
+}
+
+func collectInstalledPromptInvocations(t *testing.T) []documentedInvocation {
+	t.Helper()
+	home := t.TempDir()
+	options := agentguidance.RoutingOptions{ClaudeGlobalModules: true, ReviewContract: reviewassets.ReviewContractFor}
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
+		t.Fatal(err)
+	}
+	var corpus []documentedInvocation
+	root := filepath.Join(home, ".claude")
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil || entry.IsDir() {
+			return walkErr
+		}
+		content, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return readErr
+		}
+		rel, _ := filepath.Rel(root, path)
+		corpus = append(corpus, extractInvocations("installed:"+filepath.ToSlash(rel), string(content))...)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	return corpus
 }
