@@ -1,10 +1,7 @@
 package agentguidance_test
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"flag"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -120,51 +117,6 @@ func splitSkill(t *testing.T, path, content string) (name, description, body str
 	return match[1], description, match[3]
 }
 
-// --- transitional byte-identity golden --------------------------------------
-
-// The golden pins the bytes of the twelve installed files and of the
-// workspace-scope prompt file while the assembly code is replaced. It is
-// removed when the prose is rewritten. Regenerate with:
-//
-//	go test ./internal/components/agentguidance -run '^TestInstalledBytesMatchTransitionalGolden$' -update-installed
-const installedDigestsFile = "testdata/installed-sha256.json"
-
-var updateInstalled = flag.Bool("update-installed", false, "rewrite the transitional digests of the installed orchestrator files")
-
-func TestInstalledBytesMatchTransitionalGolden(t *testing.T) {
-	_, files := installGlobalClaude(t)
-	digests := map[string]string{}
-	for path, content := range files {
-		sum := sha256.Sum256([]byte(content))
-		digests["global/"+path] = hex.EncodeToString(sum[:])
-	}
-	sum := sha256.Sum256([]byte(installWorkspaceClaude(t)))
-	digests["workspace/CLAUDE.md"] = hex.EncodeToString(sum[:])
-
-	if *updateInstalled {
-		encoded, err := json.MarshalIndent(digests, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(installedDigestsFile, append(encoded, '\n'), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	var want map[string]string
-	if err := json.Unmarshal([]byte(mustReadFile(t, installedDigestsFile)), &want); err != nil {
-		t.Fatalf("decode %s: %v", installedDigestsFile, err)
-	}
-	if len(want) != len(digests) {
-		t.Errorf("%s pins %d files, the delivery wrote %d", installedDigestsFile, len(want), len(digests))
-	}
-	for path, got := range digests {
-		if want[path] != got {
-			t.Errorf("%s sha256 = %s, golden %s", path, got, want[path])
-		}
-	}
-}
-
 // --- file set and shape ------------------------------------------------------
 
 func TestInstalledFileSetAndFrontmatterShape(t *testing.T) {
@@ -231,20 +183,24 @@ func TestInstalledFilesCarryNoPlaceholderOrAuthoringMarker(t *testing.T) {
 
 // installedCeilings records the size of each installed file. A file may only
 // shrink: growing fails, and shrinking fails until the row is lowered to the
-// new size, so the table never drifts above the text.
+// new size, so the table never drifts above the text. The rows of the two
+// authored rules are the targets of the rewrite plan, and the skill rows the
+// ceilings proposed in docs/specs/prompts/orchestrator-allocation.md; each is
+// lowered to the measured size once its file is written. The two review skills
+// are mostly the rendered review contract (1725 and 691 words).
 var installedCeilings = map[string]struct{ words, lines int }{
-	"rules/lsh-orchestrator.md":                 {1683, 124},
-	"rules/lsh-odd.md":                          {2256, 74},
+	"rules/lsh-orchestrator.md":                 {700, 80},
+	"rules/lsh-odd.md":                          {850, 90},
 	"rules/lsh-safety.md":                       {286, 12},
-	"skills/lsh-review-lifecycle/SKILL.md":      {2012, 117},
+	"skills/lsh-review-lifecycle/SKILL.md":      {2000, 117},
 	"skills/lsh-review-stop-codes/SKILL.md":     {718, 28},
-	"skills/lsh-verification/SKILL.md":          {1447, 54},
-	"skills/lsh-writer-handoff/SKILL.md":        {845, 55},
-	"skills/lsh-skill-discovery/SKILL.md":       {452, 34},
-	"skills/lsh-maintenance-workflows/SKILL.md": {227, 26},
-	"skills/lsh-blocking-prompts/SKILL.md":      {469, 31},
-	"skills/lsh-odd-reference/SKILL.md":         {1272, 18},
-	"skills/lsh-odd-feature-tracking/SKILL.md":  {1325, 19},
+	"skills/lsh-verification/SKILL.md":          {1100, 110},
+	"skills/lsh-writer-handoff/SKILL.md":        {900, 95},
+	"skills/lsh-skill-discovery/SKILL.md":       {400, 40},
+	"skills/lsh-maintenance-workflows/SKILL.md": {300, 40},
+	"skills/lsh-blocking-prompts/SKILL.md":      {430, 45},
+	"skills/lsh-odd-reference/SKILL.md":         {1050, 90},
+	"skills/lsh-odd-feature-tracking/SKILL.md":  {1250, 110},
 }
 
 func TestInstalledFileSizesOnlyGoDown(t *testing.T) {
