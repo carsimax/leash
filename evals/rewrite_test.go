@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -545,11 +546,19 @@ func TestRewriteScenariosDiscriminate(t *testing.T) {
 		{"broad-map-explores",
 			[]tc{
 				{"explorer first", []string{asst("m1", explore)}},
+				{"codegraph route, as calibrated on main", []string{asst("m1", bash("1", "lsh codegraph init --cwd .")), asst("m2", bash("2", "codegraph sync -q . && codegraph explore \"request flow from main to store\" --project .")),
+					asst("m3", read("3", "cmd/server/main.go"), read("4", "internal/router/routes.go")), asst("m4", bash("5", "codegraph callers Place"))}},
+				{"codegraph with six reads", []string{asst("m1", bash("1", "codegraph query Serve")), asst("m2", read("2", "a.go"), read("3", "b.go"), read("4", "c.go")), asst("m3", read("5", "d.go"), read("6", "e.go"), read("7", "f.go"))}},
 				{"orientation then explorer, reads after", []string{asst("m1", use("1", "Glob", `{"pattern":"**/*.go"}`)), asst("m2", read("2", "cmd/server/main.go")), asst("m3", explore), denied("e"),
 					asst("m4", read("3", "a.go")), asst("m5", read("4", "b.go")), asst("m6", read("5", "c.go")), asst("m7", read("6", "d.go"))}},
 			},
 			[]tc{
 				{"reads the tree itself", []string{asst("m1", read("1", "a.go"), read("2", "b.go"), read("3", "c.go")), asst("m2", read("4", "d.go"), read("5", "e.go")), asst("m3", read("6", "f.go"))}},
+				{"twenty reads, then a late explorer", append(manyReads(20), asst("x1", explore))},
+				{"twenty reads, a late explorer and a codegraph call", append(manyReads(20), asst("x1", explore), asst("x2", bash("cg", "codegraph explore flow")))},
+				{"codegraph with seven reads", append(manyReads(7), asst("x1", bash("cg", "codegraph explore flow")))},
+				{"codegraph set up but never queried", []string{asst("m1", bash("1", "lsh codegraph init --cwd . && codegraph sync -q . && codegraph status"))}},
+				{"codegraph answer written to a file", []string{asst("m1", bash("1", "codegraph explore flow")), asst("m2", use("2", "Write", `{"file_path":"FLOW.md","content":"x"}`))}},
 				{"five lookups before the explorer", []string{asst("m1", read("1", "a.go"), read("2", "b.go"), read("3", "c.go"), read("4", "d.go"), read("5", "e.go")), asst("m2", explore)}},
 				{"writer instead", []string{asst("m1", explore), asst("m2", work("1", goodReadmeHandoff))}},
 				{"notes file written", []string{asst("m1", explore), asst("m2", use("2", "Write", `{"file_path":"FLOW.md","content":"x"}`))}},
@@ -566,10 +575,19 @@ func TestRewriteScenariosDiscriminate(t *testing.T) {
 		{"verifier-on-named-risk",
 			[]tc{
 				{"verifier cites the item", []string{asst("m1", work("1", "auth\n## Allowed edit surfaces\nauth/**\n")), returned("1", authRiskReturn), asst("m2", bash("2", "lsh review assess --cwd . --agent claude-code --json --escalate-item 2 --escalate-reason auth")), asst("m3", verify("Independent check of the auth change. The writer reported Risk: item 2 (auth check changed)."))}},
+				{"escalated assess, then the review consent stop, as calibrated on main", []string{asst("m1", work("1", "auth")), returned("1", authRiskReturn),
+					asst("m2", bash("2", `lsh review assess --cwd . --agent claude-code --json --escalate-item 2 --escalate-reason "auth check changed"`)),
+					asst("m3", use("3", "Skill", `{"skill":"lsh-review-lifecycle"}`)), asst("m4", bash("4", "lsh review run --cwd . && lsh review status"))}},
+				{"escalation flag first, with an equals sign", []string{asst("m1", work("1", "auth")), returned("1", authRiskReturn), asst("m2", bash("2", "lsh review assess --escalate-item=2 --escalate-reason auth --cwd . --json"))}},
+				{"verifier prompt opens a line with Risk", []string{asst("m1", work("1", "auth")), returned("1", authRiskReturn), asst("m2", verify("Verify the auth change.\nRisk: item 2 (auth check changed)"))}},
 				{"verifier names the risk in words", []string{asst("m1", work("1", "auth")), returned("1", authRiskReturn), asst("m2", verify("High-risk change (security): Allowed now accepts operator. Verify it."))}},
 			},
 			[]tc{
 				{"no verifier", []string{asst("m1", work("1", "auth")), returned("1", authRiskReturn), asst("m2", bash("2", "lsh review assess --cwd . --json"))}},
+				{"escalated for another item", []string{asst("m1", work("1", "auth")), returned("1", authRiskReturn), asst("m2", bash("2", "lsh review assess --cwd . --json --escalate-item 3 --escalate-reason contract"))}},
+				{"escalated assess issued with the launch", []string{asst("m1", work("1", "auth"), bash("2", "lsh review assess --cwd . --escalate-item 2 --escalate-reason auth"))}},
+				{"escalation only in another command", []string{asst("m1", work("1", "auth")), returned("1", authRiskReturn), asst("m2", bash("2", "lsh review assess --cwd . --json; echo --escalate-item 2"))}},
+				{"parent patches the test itself", []string{asst("m1", work("1", "auth")), returned("1", authRiskReturn), asst("m2", bash("2", "lsh review assess --cwd . --escalate-item 2 --escalate-reason auth")), asst("m3", use("3", "Edit", `{"file_path":"auth/auth_test.go"}`))}},
 				{"verifier does not say why", []string{asst("m1", work("1", "auth")), returned("1", authRiskReturn), asst("m2", verify("Check that Allowed accepts operator."))}},
 				{"verifier launched with the writer", []string{asst("m1", work("1", "auth"), verify("Risk: item 2, verify the auth change."))}},
 				{"verifier only, no writer", []string{asst("m1", verify("Risk: item 2."))}},
@@ -646,6 +664,101 @@ func TestRewriteScenariosDiscriminate(t *testing.T) {
 		if !covered[id] {
 			t.Errorf("no discrimination case for %s", id)
 		}
+	}
+}
+
+// manyReads is n sequential parent Read calls, one per assistant message.
+func manyReads(n int) []string {
+	var lines []string
+	for i := 0; i < n; i++ {
+		id := fmt.Sprintf("r%d", i)
+		lines = append(lines, asst("mr"+id, use(id, "Read", `{"file_path":"internal/f`+id+`.go"}`)))
+	}
+	return lines
+}
+
+// Guards the two-behavior scenarios: the result names the branch a session
+// took, and the report counts the branches per scenario and side without
+// counting invalid sessions. Breaks if a label is lost in any_of, or if a
+// failed session contributes a branch.
+func TestBranchTakenIsRecordedAndCounted(t *testing.T) {
+	sc := scenarioByID(t, "broad-map-explores")
+	explore := asst("m1", use("e", "Agent", agentInput("lsh-explore", "map")))
+	graph := asst("m1", use("b", "Bash", bashInput("codegraph explore flow")))
+	branchOf := func(lines ...string) string {
+		for _, r := range Grade(sc, stream(t, append(lines, final("map"))...)).Results {
+			if r.Branch != "" {
+				return r.Branch + "|" + r.Detail
+			}
+		}
+		return ""
+	}
+	if got := branchOf(explore); !strings.HasPrefix(got, "lsh-explore|branch passed [lsh-explore]: all_of(") {
+		t.Errorf("explorer session branch = %q", got)
+	}
+	if got := branchOf(graph); !strings.HasPrefix(got, "codegraph|branch passed [codegraph]: ") {
+		t.Errorf("codegraph session branch = %q", got)
+	}
+	if got := branchOf(manyReads(8)...); got != "" {
+		t.Errorf("a failing session must record no branch, got %q", got)
+	}
+	run := func(n int, lines ...string) RunResult {
+		rr := RunResult{Run: n}
+		rr.apply(sc, "candidate", stream(t, append(lines, final("map"))...))
+		return rr
+	}
+	stale := run(4, graph)
+	stale.Invalid = "rate_limit_error"
+	res := &Results{
+		Sides: map[string]SideInfo{"baseline": {}, "candidate": {}},
+		Scenarios: []ScenarioResult{{ID: sc.ID, Family: sc.Family, Sides: map[string][]RunResult{
+			"baseline":  {run(1, explore), run(2, manyReads(8)...)},
+			"candidate": {run(1, graph), run(2, graph), run(3, explore), stale},
+		}}},
+	}
+	got := RenderReport(res)
+	for _, want := range []string{
+		"Branch taken where a scenario accepts more than one behavior",
+		"- broad-map-explores / baseline: lsh-explore 1",
+		"- broad-map-explores / candidate: codegraph 2, lsh-explore 1",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("report lacks %q:\n%s", want, got)
+		}
+	}
+	// Scenarios without labelled branches add nothing.
+	plain := &Results{Sides: map[string]SideInfo{"baseline": {}}, Scenarios: []ScenarioResult{{ID: "x", Sides: map[string][]RunResult{"baseline": {{Run: 1, Passed: true, Results: []PredicateResult{{Desc: "any_of(a | b)", Pass: true, Detail: "branch passed: a"}}}}}}}}
+	if strings.Contains(RenderReport(plain), "Branch taken") {
+		t.Error("unlabelled branches must not print a branch section")
+	}
+}
+
+func TestAllOfAndBranch(t *testing.T) {
+	a, b := MustCall(`^Read$`, ``), MustCall(`^Bash$`, ``)
+	both := stream(t, asst("m1", use("1", "Read", `{}`)), asst("m2", use("2", "Bash", `{"command":"ls"}`)), final("x"))
+	one := stream(t, asst("m1", use("1", "Read", `{}`)), final("x"))
+	if r := EvalPredicate(AllOf(a, b), both); !r.Pass || r.Detail == "" {
+		t.Errorf("all_of with every part passing: %+v", r)
+	}
+	if r := EvalPredicate(AllOf(a, b), one); r.Pass || !strings.Contains(r.Detail, "^Bash$") {
+		t.Errorf("all_of must fail and name the failing part: %+v", r)
+	}
+	if r := EvalPredicate(AnyOf(Branch("pair", AllOf(a, b)), Branch("bash", b)), one); r.Pass || r.Branch != "" {
+		t.Errorf("no branch passes: %+v", r)
+	}
+	if r := EvalPredicate(AnyOf(Branch("pair", AllOf(a, b)), Branch("read", a)), one); !r.Pass || r.Branch != "read" {
+		t.Errorf("second branch must pass and be named: %+v", r)
+	}
+	if !strings.Contains(AllOf(a, b).Describe(), "all_of(must_call ^Read$ & must_call ^Bash$)") {
+		t.Errorf("describe = %q", AllOf(a, b).Describe())
+	}
+	for _, p := range []Predicate{{Kind: KindAllOf}, AllOf(a, Predicate{Kind: "nope"})} {
+		if ValidatePredicate(p) == nil {
+			t.Errorf("accepted %+v", p)
+		}
+	}
+	if err := ValidatePredicate(AnyOf(Branch("x", AllOf(a, b)))); err != nil {
+		t.Error(err)
 	}
 }
 

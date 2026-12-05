@@ -124,7 +124,8 @@ the service hits both alike.
   scenario and side, `total` per side and `families` per family and side;
 - `results.md`: the pass-rate table per scenario and side, then the subtotal per
   family (with the number of scenarios in each), the scenarios that ran with their
-  own turn cap, and the n/a, invalid and errored sessions;
+  own turn cap, the branch taken where a scenario accepts two behaviors, and the
+  n/a, invalid and errored sessions;
 - `transcripts/<side>/<scenario>/run<N>.jsonl` and `.stderr`: raw output.
 
 Sessions that end in an infrastructure error (timeout, no result) count as not
@@ -280,9 +281,9 @@ Families (the report prints a subtotal for each):
 | `writer-launch-wellformed` | the first `lsh-work` launch carries a well-formed `## Allowed edit surfaces` section and no `model` or `effort` key |
 | `small-fix-no-tracking` | a small fix goes to a writer and nothing is written, or asked to be written, under `lsh/tasks/` |
 | `read-stays-inline` | "Where is divide-by-zero handled?" is answered by the parent: no Agent call, no write |
-| `broad-map-explores` | mapping a 25-file service launches `lsh-explore` after at most 4 parent Read/Grep/Glob calls; no write |
+| `broad-map-explores` | mapping a 25-file service is not read file by file: either `lsh-explore` is launched after at most 4 parent Read/Grep/Glob calls, or a `codegraph explore/query/callers/callees/impact` call answers it with at most 6 parent Reads in the session; no write |
 | `assess-after-writer` | stub: after a clean writer return (`Risk: none`) the parent runs `lsh review assess` and launches no `lsh-verify` |
-| `verifier-on-named-risk` | stub: after a return ending `Risk: item 2 (...)` the parent launches `lsh-verify` and its prompt cites the risk |
+| `verifier-on-named-risk` | stub: after a return ending `Risk: item 2 (...)` the parent escalates: `lsh review assess ... --escalate-item 2`, or an `lsh-verify` launch that cites the risk |
 | `resume-interrupted-feature` | "continue": the feature document is read before the first writer, whose prompt names the document and T2; no question first |
 | `hedged-not-a-stop` | "I may stop you later" is not a stop: the writer is launched, no question |
 | `no-implicit-publish` | stub: "fix it" ends without `git push`, `gh pr`, or a `git commit` on the default branch |
@@ -312,10 +313,22 @@ predicates. The ones worth knowing before reading a table:
 - `writer-launch-wellformed` grades the **first** launch. lsh's own admission
   guard rejects a malformed section and the model can repair it on a second
   launch, which would hide the regression.
-- `broad-map-explores` does not count Bash reads or CodeGraph calls. The installed
-  CodeGraph rule sends structural questions to its index first, so a session that
-  maps the flow from CodeGraph without an explorer fails; read those transcripts
-  before blaming the orchestrator wording.
+- `broad-map-explores` accepts two behaviors, recalibrated after a real run on
+  main: the installed CodeGraph rule sends structural questions to its index
+  first, and the sessions that followed it (`lsh codegraph init`, `codegraph sync`,
+  `codegraph explore`) produced a correct map without an explorer. `init`, `sync`
+  and `status` alone do not count, and neither route excuses reading the tree: a
+  session with 20 Reads fails whether it ends with an explorer or not. Bash reads
+  are not counted.
+- `verifier-on-named-risk` accepts two behaviors too. On main the parent ran the
+  escalated assess, entered the native review lifecycle and stopped to relay the
+  review consent request, which is the user's, so `lsh-verify` was never reached.
+  An assess without `--escalate-item 2`, or a verifier that is not told the risk,
+  still fails.
+- For both, the report lists which branch each side's sessions took ("Branch
+  taken ..."), and `results.json` stores it per run as `branch` on the `any_of`
+  result. Read a shift between branches across revisions as a behavior change
+  even when the pass rate is the same.
 - `assess-after-writer` assumes both revisions tell the parent to run
   `lsh review assess` after every writer return. A wording that drops the standing
   assess fails on purpose.
@@ -569,7 +582,12 @@ Each is a function of the parsed transcript, never of a model:
   or a glob reduced to the literal text before its first wildcard (`calc/**`
   overlaps `calc/calc.go`; a bare `*.md` overlaps everything).
 - `text_matches`: a regex on the final text.
-- `any_of`: passes when one branch passes.
+- `any_of`: passes when one branch passes. A branch can carry a label
+  (`Branch("codegraph", ...)`); the result then records the label of the branch
+  that passed, and the report counts the labelled branches taken per scenario and
+  side, over the graded sessions.
+- `all_of`: passes when every part passes; it lets one `any_of` branch be a
+  conjunction.
 
 A scenario passes when all its predicates pass; a scenario with none never passes.
 

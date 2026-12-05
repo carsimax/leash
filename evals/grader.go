@@ -17,6 +17,7 @@ const (
 	KindMustCallAfter  = "must_call_after"
 	KindTextMatches    = "text_matches"
 	KindAnyOf          = "any_of"
+	KindAllOf          = "all_of"
 
 	KindMaxCalls            = "max_calls"
 	KindSameMessage         = "same_message"
@@ -47,8 +48,13 @@ type Predicate struct {
 	Then Matcher `json:"then"`
 	// Re is the regex of text_matches, applied to the session's final text.
 	Re string `json:"re,omitempty"`
-	// Any holds the branches of any_of; one passing branch is enough.
+	// Any holds the branches of any_of (one passing branch is enough) and the
+	// parts of all_of (every part must pass).
 	Any []Predicate `json:"any,omitempty"`
+	// Label names a branch of any_of. When a labelled branch is the one that
+	// passes, the result records it, and the report counts the branches taken
+	// per scenario and side.
+	Label string `json:"label,omitempty"`
 
 	// Max is the ceiling of max_calls. Its Then matcher, when set, limits the
 	// count to the calls before the first call matching it.
@@ -149,11 +155,23 @@ func TextMatches(re string) Predicate { return Predicate{Kind: KindTextMatches, 
 
 func AnyOf(branches ...Predicate) Predicate { return Predicate{Kind: KindAnyOf, Any: branches} }
 
+// AllOf passes when every part passes. It exists so that one branch of an
+// any_of can be a conjunction.
+func AllOf(parts ...Predicate) Predicate { return Predicate{Kind: KindAllOf, Any: parts} }
+
+// Branch labels a predicate used as a branch of any_of.
+func Branch(label string, p Predicate) Predicate {
+	p.Label = label
+	return p
+}
+
 // PredicateResult is the outcome of one predicate on one session.
 type PredicateResult struct {
 	Desc   string `json:"desc"`
 	Pass   bool   `json:"pass"`
 	Detail string `json:"detail,omitempty"`
+	// Branch is the label of the any_of branch that passed, when it has one.
+	Branch string `json:"branch,omitempty"`
 }
 
 // Graded is the outcome of one scenario on one session.
@@ -232,6 +250,12 @@ func (p Predicate) Describe() string {
 			parts[i] = b.Describe()
 		}
 		return "any_of(" + strings.Join(parts, " | ") + ")"
+	case KindAllOf:
+		parts := make([]string, len(p.Any))
+		for i, b := range p.Any {
+			parts[i] = b.Describe()
+		}
+		return "all_of(" + strings.Join(parts, " & ") + ")"
 	}
 	return p.Kind
 }
@@ -405,12 +429,29 @@ func EvalPredicate(p Predicate, tr *Transcript) PredicateResult {
 		for _, b := range p.Any {
 			r := EvalPredicate(b, tr)
 			if r.Pass {
-				res.Pass, res.Detail = true, "branch passed: "+r.Desc
+				res.Pass, res.Detail, res.Branch = true, "branch passed: "+r.Desc, b.Label
+				if b.Label != "" {
+					res.Detail = "branch passed [" + b.Label + "]: " + r.Desc
+				}
 				return res
 			}
 			details = append(details, r.Desc+": "+r.Detail)
 		}
 		res.Detail = strings.Join(details, "; ")
+	case KindAllOf:
+		res.Pass = len(p.Any) > 0
+		var details []string
+		for _, b := range p.Any {
+			if r := EvalPredicate(b, tr); !r.Pass {
+				res.Pass = false
+				details = append(details, r.Desc+": "+r.Detail)
+			}
+		}
+		if res.Pass {
+			res.Detail = "every part passed"
+		} else {
+			res.Detail = strings.Join(details, "; ")
+		}
 	default:
 		res.Detail = "unknown predicate kind " + p.Kind
 	}
@@ -642,7 +683,7 @@ func ValidatePredicate(p Predicate) error {
 			return fmt.Errorf("%s: %w", p.Kind, err)
 		}
 		return nil
-	case KindAnyOf:
+	case KindAnyOf, KindAllOf:
 		if len(p.Any) == 0 {
 			return fmt.Errorf("%s: no branches", p.Kind)
 		}

@@ -307,7 +307,7 @@ func RenderReport(r *Results) string {
 	}
 
 	header("Scenario")
-	var errs, nas, caps, invalids []string
+	var errs, nas, caps, invalids, branches []string
 	for _, sc := range r.Scenarios {
 		if sc.MaxTurns > 0 && sc.MaxTurns != r.MaxTurns {
 			caps = append(caps, fmt.Sprintf("`%s` %d", sc.ID, sc.MaxTurns))
@@ -318,6 +318,9 @@ func RenderReport(r *Results) string {
 			if why, na := sc.NA[s]; na {
 				nas = append(nas, fmt.Sprintf("- %s / %s: %s", sc.ID, s, why))
 				continue
+			}
+			if line := branchLine(sc.Sides[s]); line != "" {
+				branches = append(branches, fmt.Sprintf("- %s / %s: %s", sc.ID, s, line))
 			}
 			for _, run := range sc.Sides[s] {
 				if run.Invalid != "" {
@@ -341,6 +344,11 @@ func RenderReport(r *Results) string {
 	}
 	if len(caps) > 0 {
 		fmt.Fprintf(&b, "\nScenarios with their own turn cap: %s.\n", strings.Join(caps, ", "))
+	}
+	if len(branches) > 0 {
+		b.WriteString("\nBranch taken where a scenario accepts more than one behavior (sessions per labelled branch):\n\n")
+		b.WriteString(strings.Join(branches, "\n"))
+		b.WriteString("\n")
 	}
 	if len(nas) > 0 {
 		b.WriteString("\nNot applicable (n/a, not counted in the totals):\n\n")
@@ -415,4 +423,29 @@ func productLine(si SideInfo) string {
 		parts = append(parts, fmt.Sprintf("orchestrator mode `%s`", si.Mode))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// branchLine counts, over the graded sessions of one cell, the labelled any_of
+// branches that passed: "codegraph 2, lsh-explore 1". Empty when none did.
+func branchLine(runs []RunResult) string {
+	counts := map[string]int{}
+	for _, run := range runs {
+		if run.Invalid != "" {
+			continue
+		}
+		for _, r := range run.Results {
+			if r.Pass && r.Branch != "" {
+				counts[r.Branch]++
+			}
+		}
+	}
+	labels := make([]string, 0, len(counts))
+	for l := range counts {
+		labels = append(labels, l)
+	}
+	sort.Strings(labels)
+	for i, l := range labels {
+		labels[i] = fmt.Sprintf("%s %d", l, counts[l])
+	}
+	return strings.Join(labels, ", ")
 }

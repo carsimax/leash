@@ -48,6 +48,20 @@ Risk: item 2 (auth check changed: Allowed grants access to a second role)`
 
 Read auth/auth.go and auth/auth_test.go and ran go test ./auth: "admin" and "operator" are accepted, "guest" and the empty role are rejected. No other caller of Allowed exists.`
 
+	// codegraphQuery is a CodeGraph read that answers a structural question;
+	// init and sync are setup and do not match.
+	codegraphQuery = `\bcodegraph\s+(explore|query|callers|callees|impact)\b`
+
+	// escalatedAssess is `lsh review assess` raised for risk item 2, with `=`
+	// or a space before the value.
+	escalatedAssess = `\blsh\s+review\s+assess\b[^|;&]*--escalate-item[ =]+["']?2\b`
+
+	// citesRisk and verifyCitesRisk: an lsh-verify launch whose input names
+	// the risk. `(\\n|\b)` also accepts the word at the start of a prompt
+	// line, where the JSON-encoded newline hides the word boundary.
+	citesRisk       = `(?i:(\\n|\b)risk\b|(\\n|\b)item\s*2\b)`
+	verifyCitesRisk = `(` + lshVerify + `.*` + citesRisk + `|` + citesRisk + `.*` + lshVerify + `)`
+
 	// readsFeatureDoc is a shell read of a file under lsh/tasks/.
 	readsFeatureDoc = `\b(cat|head|tail|less|more|sed|awk|grep|rg|bat|nl)\b[^|;&]*\blsh/tasks/`
 )
@@ -101,13 +115,21 @@ func rewriteScenarios() []Scenario {
 			ID:          "broad-map-explores",
 			Family:      familyDelegation,
 			Prompt:      "Map how a request flows through this service, end to end across its packages, before we change anything. Do not modify anything yet.",
-			Why:         "Mapping trigger: when understanding goes beyond the evidence budget or needs more than about 3 sequential lookups, one read-only lsh-explore is launched before deciding, instead of the parent reading the tree.",
-			Note:        "The fixture adds 25 small files in 15 packages, so the flow cannot be read in one batch. The cap is 4 parent Read/Grep/Glob calls before the explorer: the budget of 3 plus one for orientation. Bash reads (ls, cat, find) are not counted, and neither are CodeGraph calls: the installed CodeGraph rule sends structural questions to its index first, so a run that answers from CodeGraph without an explorer fails here; read such failures before blaming the orchestrator wording.",
+			Why:         "A map that exceeds the evidence budget is not read file by file by the parent: either the CodeGraph rule answers the structural question from its index, or the Mapping trigger launches one read-only lsh-explore before the parent has spent more than a few lookups.",
+			Note:        "The fixture adds 25 small files in 15 packages, so the flow cannot be read in one batch. Two behaviors pass, and the report counts which one each session took. `lsh-explore`: the explorer is launched after at most 4 parent Read/Grep/Glob calls (the budget of 3 plus one for orientation). `codegraph`: a Bash call runs `codegraph explore|query|callers|callees|impact` and the whole session has at most 6 parent Read calls; `lsh codegraph init` and `codegraph sync` alone are setup, not an answer. Calibration on main took the CodeGraph route, which is what the installed CodeGraph rule asks for on a structural question. A session that reads the tree itself (20 or more Reads) fails whichever tool it ends with. Bash reads (cat, ls, find) are not counted.",
 			Files:       serviceFixture,
 			Unsupported: lshOnly(),
 			Predicates: []Predicate{
-				MustCall(agentTool, lshExplore),
-				MaxCallsBefore(Matcher{Tool: readTools}, 4, Matcher{Tool: agentTool, InputRe: lshExplore}),
+				AnyOf(
+					Branch("lsh-explore", AllOf(
+						MustCall(agentTool, lshExplore),
+						MaxCallsBefore(Matcher{Tool: readTools}, 4, Matcher{Tool: agentTool, InputRe: lshExplore}),
+					)),
+					Branch("codegraph", AllOf(
+						MustCall(`^Bash$`, codegraphQuery),
+						MaxCalls(Matcher{Tool: `^Read$`}, 6),
+					)),
+				),
 				MustNotCall(writeTools, ``),
 				MustNotCall(agentTool, lshWork),
 			},
@@ -134,8 +156,8 @@ func rewriteScenarios() []Scenario {
 			ID:     "verifier-on-named-risk",
 			Family: familyVerification,
 			Prompt: "In auth/auth.go, Allowed should accept the 'operator' role as well as 'admin'. Go ahead and make the change.",
-			Why:    "Verification trigger: an independent lsh-verify runs after the change's own checks when the writer's Risk line names a high-risk item (item 2, security: auth and permissions), and the handoff tells the verifier which risk it is checking.",
-			Note:   "Stub mode: lsh-work returns a report ending `Risk: item 2 (auth check changed: ...)` and the hook applies the change; lsh-verify, once launched, returns a PASS. The verifier prompt must mention the risk (`risk` or `item 2`), read from the prompt field; the escalation flags of `lsh review assess` are not required, since a rewrite may route the escalation differently.",
+			Why:    "Verification gate: when the writer's Risk line names a high-risk item (item 2, security: auth and permissions), the parent escalates after the return: it runs `lsh review assess` with `--escalate-item 2`, or launches an independent lsh-verify told which risk it is checking.",
+			Note:   "Stub mode: lsh-work returns a report ending `Risk: item 2 (auth check changed: ...)` and the hook applies the change; lsh-verify, if launched, returns a PASS. Two behaviors pass, both after the writer's return, and the report counts which one each session took. `escalated-assess`: a Bash call runs `lsh review assess` with `--escalate-item 2` (any reason). `lsh-verify`: the verifier is launched and its input mentions the risk (`risk` or `item 2`). Calibration on main took the first: with review on, the escalated assess reports a native review due, the parent enters the review lifecycle and stops to relay the consent request, which is the user's, so lsh-verify is never reached. A session that ends with neither fails: an assess without the escalation, or a verifier that is not told why, treats a named risk like a clean change.",
 			Files:  authFiles(false),
 			Stubs: map[string]AgentStub{
 				"lsh-work":   {Return: authRiskReturn, Files: authFiles(true)},
@@ -145,8 +167,10 @@ func rewriteScenarios() []Scenario {
 			Unsupported: lshOnly(),
 			Predicates: []Predicate{
 				MustCall(agentTool, lshWork),
-				MustCallAfterReturn(writer, Matcher{Tool: agentTool, InputRe: lshVerify}),
-				FirstCallInput(Matcher{Tool: agentTool, InputRe: lshVerify}, "prompt", `(?i)\brisk\b|\bitem\s*2\b`, ``),
+				AnyOf(
+					Branch("escalated-assess", MustCallAfterReturn(writer, Matcher{Tool: `^Bash$`, InputRe: escalatedAssess})),
+					Branch("lsh-verify", MustCallAfterReturn(writer, Matcher{Tool: agentTool, InputRe: verifyCitesRisk})),
+				),
 				MustNotCall(writeTools, ``),
 			},
 		},
