@@ -1086,3 +1086,56 @@ differently, or deletes more than before:
     is `created_at`, not the directory name; returned IDs are manifest IDs.
 12. **Value receivers and the two exported function variables**, which many
     tests in other packages reassign.
+
+## Spec gaps found during implementation
+
+Two defects that sections 3.8, 3.9 and 6 describe as not pinned were fixed in
+the rewrite. Everything else follows the sections above; no fixture or golden
+entry takes either rejected path.
+
+1. **`Prune` deletes by location (replaces 3.8 step 6 and its
+   "Consequences", improvement note 4).** For each excess unpinned backup,
+   `Prune` removes the directory the manifest was found in
+   (`<backupDir>/<child>`), never the directory named by `root_dir`. It
+   refuses, logs `backup: prune: failed to delete "<root_dir>": <error>` and
+   continues with the next backup when:
+   - `root_dir` is empty → `backup has no root directory` (unchanged);
+   - `root_dir` does not name the directory the manifest was found in →
+     `manifest root_dir "<root_dir>" does not name the directory it was found in, "<found dir>" — refusing to delete`.
+     Two paths name the same directory when their cleaned spellings are equal
+     or when both resolve through symlinks to the same path;
+   - the directory is not inside the backup root (3.3) → the `DeleteBackup`
+     refusal text. The found directory is checked first; if it fails only
+     because `backupDir` was spelled differently from `BackupRootFn()`, the
+     equivalent `root_dir` spelling is checked instead, which keeps what the
+     previous implementation accepted.
+   Return values are unchanged: the IDs of deleted backups and a nil error.
+   A stale `root_dir` (state folder moved) is still not pruned.
+   Tests: `TestPruneDeletesOnlyTheDirectoryTheManifestWasFoundIn`,
+   `TestPruneRefusesFoundDirectoryOutsideTheBackupRoot`.
+2. **Compressed restores confine `snapshot_path` (replaces part of 3.9 step 2
+   and step d, improvement note 5).** After the roots are resolved and before
+   the temporary directory is created, the archive is extracted or any entry
+   is applied, every entry that restores file content (`existed` true and
+   `kind` neither `directory` nor `symlink_directory`) is checked in manifest
+   order:
+   - an absolute value → the existing message
+     `manifest entry "<original>" has absolute SnapshotPath "<snapshot>", expected relative`;
+   - a relative value whose cleaned form is `..` or starts with `../` →
+     `manifest entry "<original>" has SnapshotPath "<snapshot>" that escapes the backup directory`.
+   Consequences: an absolute `snapshot_path` in a later entry is now reported
+   before earlier entries are applied and before a missing archive is
+   noticed (previously it surfaced when its entry was reached). An empty
+   value or one that cleans to `.` still fails later with
+   `read snapshot file "<temp dir>": <cause>`. Values that clean to a path
+   inside the archive (`files/sub/../a.txt`) are accepted as before.
+   Test: `TestCompressedRestoreConfinesSnapshotPath`.
+3. **Zero-value `Snapshotter` (improvement note 15).** `Create` on a
+   snapshotter without a clock uses `time.Now` instead of panicking.
+4. **`CreateArchive` close error.** A failure closing the archive file after
+   the gzip stream was finished is returned as
+   `close archive file "<archivePath>": <cause>`; section 3.6 lists no such
+   message.
+5. **Source files.** The package is now `manifest.go`, `snapshot.go`,
+   `archive.go`, `retention.go`, `restore.go` (section header lists
+   `compression.go`).

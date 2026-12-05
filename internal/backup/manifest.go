@@ -1,7 +1,13 @@
+// Package backup creates, lists, prunes and restores configuration snapshots.
+//
+// A snapshot is a directory holding a manifest.json and, when at least one
+// regular file was captured, a snapshot.tar.gz with the file contents. The
+// behavior of this package is specified in docs/specs/go/backup.md.
 package backup
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,166 +15,113 @@ import (
 	"time"
 )
 
-// BackupSource identifies what operation created a backup.
-// New values may be added in future — consumers must handle unknown values gracefully.
+// BackupSource names the operation that took a snapshot.
 type BackupSource string
 
 const (
-	// BackupSourceInstall indicates the backup was created before an install run.
-	BackupSourceInstall BackupSource = "install"
-	// BackupSourceSync indicates the backup was created before a sync run.
-	BackupSourceSync BackupSource = "sync"
-	// BackupSourceUpgrade indicates the backup was created before an upgrade run.
-	BackupSourceUpgrade BackupSource = "upgrade"
-	// BackupSourceUninstall indicates the backup was created before an uninstall run.
+	BackupSourceInstall   BackupSource = "install"
+	BackupSourceSync      BackupSource = "sync"
+	BackupSourceUpgrade   BackupSource = "upgrade"
 	BackupSourceUninstall BackupSource = "uninstall"
 )
 
-// Label returns a human-readable string for the BackupSource.
-// Unknown or empty sources return "unknown source" so old manifests display gracefully.
+// Label returns the source's own string for a known source and
+// "unknown source" for anything else.
 func (s BackupSource) Label() string {
 	switch s {
-	case BackupSourceInstall:
-		return "install"
-	case BackupSourceSync:
-		return "sync"
-	case BackupSourceUpgrade:
-		return "upgrade"
-	case BackupSourceUninstall:
-		return "uninstall"
+	case BackupSourceInstall, BackupSourceSync, BackupSourceUpgrade, BackupSourceUninstall:
+		return string(s)
 	default:
 		return "unknown source"
 	}
 }
 
-type Manifest struct {
-	ID        string          `json:"id"`
-	CreatedAt time.Time       `json:"created_at"`
-	RootDir   string          `json:"root_dir"`
-	Entries   []ManifestEntry `json:"entries"`
-
-	// Source identifies what operation created this backup.
-	// Optional: omitted for backward-compatibility with old manifests.
-	Source BackupSource `json:"source,omitempty"`
-
-	// Description is a short human-readable note about the backup context.
-	// Optional: omitted for backward-compatibility with old manifests.
-	Description string `json:"description,omitempty"`
-
-	// FileCount is the number of files that existed and were actually snapshotted.
-	// Entries where Existed==false (files that did not exist at snapshot time) are
-	// not counted. Optional: omitted when zero for backward-compatibility.
-	FileCount int `json:"file_count,omitempty"`
-
-	// CreatedByVersion is the lsh version that created this backup.
-	// Optional: omitted when empty for backward-compatibility with old manifests.
-	CreatedByVersion string `json:"created_by_version,omitempty"`
-
-	// Pinned marks the backup as protected from retention pruning.
-	// Optional: omitted when false for backward-compatibility with old manifests.
-	Pinned bool `json:"pinned,omitempty"`
-
-	// Compressed indicates the backup files are stored as a tar.gz archive.
-	// Optional: omitted when false for backward-compatibility with old manifests.
-	Compressed bool `json:"compressed,omitempty"`
-
-	// Checksum is the SHA-256 composite hash of the snapshotted files, used for deduplication.
-	// Optional: omitted when empty for backward-compatibility with old manifests.
-	Checksum string `json:"checksum,omitempty"`
-}
-
-// DisplayLabel returns a human-readable label for the backup suitable for display
-// in the CLI restore list and TUI backup screen. It combines the source label and
-// the formatted creation timestamp, and appends the file count when known.
-//
-// Old manifests without Source will show "unknown source" as a graceful fallback.
-// Old manifests without FileCount will not show any file count.
-func (m Manifest) DisplayLabel() string {
-	base := fmt.Sprintf("%s — %s", m.Source.Label(), m.CreatedAt.Local().Format("2006-01-02 15:04"))
-	if m.FileCount > 0 {
-		base = fmt.Sprintf("%s (%d files)", base, m.FileCount)
-	}
-	if m.Pinned {
-		return "[pinned] " + base
-	}
-	return base
-}
-
-// PathKind classifies a backed-up path for restore. The empty value is the
-// legacy "unknown" state — persisted manifests written before this field
-// existed carry it implicitly, and the restore path applies a safe
-// compatibility policy (see RestoreService for details).
+// PathKind records what stood at a snapshotted path.
 type PathKind string
 
 const (
-	// PathKindUnknown is the legacy default. Restore treats unknown
-	// Existed==false entries as preserve-only (do not delete) so we
-	// never destroy a path whose original type we cannot prove.
-	PathKindUnknown PathKind = ""
-
-	// PathKindRegularFile marks a regular file. Snapshotted into the
-	// archive and restored by reading the archive entry.
-	PathKindRegularFile PathKind = "regular"
-
-	// PathKindDirectory marks an empty directory. Not archived.
-	// Restore ensures the directory still exists; never deletes a
-	// pre-existing directory even if the install/sync that produced
-	// this snapshot created it.
-	PathKindDirectory PathKind = "directory"
-
-	// PathKindSymlinkDirectory marks a relative symlink to a
-	// directory. Not archived. Restore validates LinkTarget is a safe
-	// relative path and recreates the symlink if it is missing.
+	// PathKindUnknown is what manifests written before kinds existed carry.
+	PathKindUnknown          PathKind = ""
+	PathKindRegularFile      PathKind = "regular"
+	PathKindDirectory        PathKind = "directory"
 	PathKindSymlinkDirectory PathKind = "symlink_directory"
 )
 
+// ManifestEntry describes one snapshotted path. The JSON tags are the disk
+// format.
 type ManifestEntry struct {
 	OriginalPath string   `json:"original_path"`
 	SnapshotPath string   `json:"snapshot_path"`
 	Existed      bool     `json:"existed"`
 	Mode         uint32   `json:"mode,omitempty"`
 	Kind         PathKind `json:"kind,omitempty"`
-
-	// LinkTarget is the recorded symlink target. Only set when Kind
-	// is PathKindSymlinkDirectory. Restore validates that it is a safe
-	// relative path (no leading '/', no '..' segments that escape).
-	LinkTarget string `json:"link_target,omitempty"`
+	LinkTarget   string   `json:"link_target,omitempty"`
 }
 
+// Manifest is the content of a snapshot's manifest.json. The JSON tags are
+// the disk format; there is no version member.
+type Manifest struct {
+	ID               string          `json:"id"`
+	CreatedAt        time.Time       `json:"created_at"`
+	RootDir          string          `json:"root_dir"`
+	Entries          []ManifestEntry `json:"entries"`
+	Source           BackupSource    `json:"source,omitempty"`
+	Description      string          `json:"description,omitempty"`
+	FileCount        int             `json:"file_count,omitempty"`
+	CreatedByVersion string          `json:"created_by_version,omitempty"`
+	Pinned           bool            `json:"pinned,omitempty"`
+	Compressed       bool            `json:"compressed,omitempty"`
+	Checksum         string          `json:"checksum,omitempty"`
+}
+
+// DisplayLabel returns the one-line label shown in backup lists.
+func (m Manifest) DisplayLabel() string {
+	label := m.Source.Label() + " — " + m.CreatedAt.Local().Format("2006-01-02 15:04")
+	if m.FileCount > 0 {
+		label += fmt.Sprintf(" (%d files)", m.FileCount)
+	}
+	if m.Pinned {
+		label = "[pinned] " + label
+	}
+	return label
+}
+
+// ManifestFilename is the name of the manifest inside a snapshot directory.
+const ManifestFilename = "manifest.json"
+
+// WriteManifest writes the manifest to path, creating missing parent
+// directories. An existing file is rewritten in place.
 func WriteManifest(path string, manifest Manifest) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create manifest directory %q: %w", path, err)
 	}
-
-	content, err := json.MarshalIndent(manifest, "", "  ")
+	data, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal manifest: %w", err)
 	}
-
-	content = append(content, '\n')
-	if err := os.WriteFile(path, content, 0o644); err != nil {
+	data = append(data, '\n')
+	if err := os.WriteFile(path, data, 0o644); err != nil {
 		return fmt.Errorf("write manifest %q: %w", path, err)
 	}
-
 	return nil
 }
 
+// ReadManifest loads a manifest of any generation. Nothing is validated.
 func ReadManifest(path string) (Manifest, error) {
-	content, err := os.ReadFile(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return Manifest{}, fmt.Errorf("read manifest %q: %w", path, err)
 	}
-
 	var manifest Manifest
-	if err := json.Unmarshal(content, &manifest); err != nil {
+	if err := json.Unmarshal(data, &manifest); err != nil {
 		return Manifest{}, fmt.Errorf("unmarshal manifest %q: %w", path, err)
 	}
-
 	return manifest, nil
 }
 
-// backupRoot returns the expected parent directory for all backups.
-func backupRoot() (string, error) {
+// BackupRootFn returns the directory that holds every snapshot directory.
+// It is read on each use and may be reassigned.
+var BackupRootFn = func() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("resolve home directory: %w", err)
@@ -176,75 +129,83 @@ func backupRoot() (string, error) {
 	return filepath.Join(home, ".lsh", "backups"), nil
 }
 
-// BackupRootFn is the function used to resolve the backup root directory.
-// Package-level var for testability — swapped in tests to use a temp directory.
-// Exported so tests in other packages (e.g. internal/update/upgrade) can override it.
-var BackupRootFn = backupRoot
+// UserHomeDirFn returns the default restore root. It is read on each use and
+// may be reassigned.
+var UserHomeDirFn = os.UserHomeDir
 
-// isRootDirUnderBackupRoot validates that dir is a direct or indirect subdirectory
-// of the expected backup root (~/.lsh/backups/). This prevents a tampered
-// manifest with root_dir set to "/" or another sensitive path from deleting arbitrary files.
-//
-// Symlink note: if the path already exists on disk, EvalSymlinks is used to
-// resolve the real path and re-check against the backup root, preventing symlink escapes.
-// If the path does not exist yet, only filepath.Clean is used — this limitation is accepted
-// and documented here, consistent with isPathUnderRoot.
-func isRootDirUnderBackupRoot(dir string) (bool, error) {
-	root, err := BackupRootFn()
-	if err != nil {
-		return false, err
-	}
-	clean := filepath.Clean(dir)
-	rootClean := filepath.Clean(root)
-	if !strings.HasPrefix(clean, rootClean+string(filepath.Separator)) {
-		return false, nil
-	}
-	// If the path exists, resolve symlinks and re-check to prevent symlink escapes.
-	if resolved, err := filepath.EvalSymlinks(clean); err == nil {
-		resolvedRoot, err := filepath.EvalSymlinks(rootClean)
-		if err != nil {
-			resolvedRoot = rootClean
-		}
-		return strings.HasPrefix(resolved, resolvedRoot+string(filepath.Separator)), nil
-	}
-	// Path does not exist yet — accept Clean-only check.
-	return true, nil
+const separator = string(filepath.Separator)
+
+// strictlyInside reports whether path lies below dir, comparing the given
+// spellings byte by byte. dir itself is not inside dir.
+func strictlyInside(path, dir string) bool {
+	return strings.HasPrefix(path, dir+separator)
 }
 
-// DeleteBackup removes the entire backup directory.
+// insideBackupRoot reports whether path lies strictly inside the backup
+// root, lexically and, when the path exists, after resolving symlinks.
+func insideBackupRoot(path string) bool {
+	root, err := BackupRootFn()
+	if err != nil {
+		return false
+	}
+	root = filepath.Clean(root)
+	path = filepath.Clean(path)
+	if !strictlyInside(path, root) {
+		return false
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		// Nothing to resolve yet (or a dangling final link): the lexical
+		// check stands.
+		return true
+	}
+	if resolvedRoot, err := filepath.EvalSymlinks(root); err == nil {
+		root = resolvedRoot
+	}
+	return strictlyInside(resolved, root)
+}
+
+var errNoRootDir = errors.New("backup has no root directory")
+
+// DeleteBackup removes the snapshot directory named by the manifest, provided
+// it lies inside the backup root.
 func DeleteBackup(manifest Manifest) error {
 	if manifest.RootDir == "" {
-		return fmt.Errorf("backup has no root directory")
+		return errNoRootDir
 	}
-	ok, err := isRootDirUnderBackupRoot(manifest.RootDir)
-	if err != nil {
-		return fmt.Errorf("validate backup root dir: %w", err)
-	}
-	if !ok {
-		return fmt.Errorf("backup RootDir %q is outside the expected backup directory — refusing to delete", manifest.RootDir)
+	if err := guardBackupDir(manifest.RootDir); err != nil {
+		return err
 	}
 	return os.RemoveAll(manifest.RootDir)
 }
 
-// RenameBackup updates the backup's Description field in the manifest file.
-// This does not rename the directory — it updates the human-readable description.
-func RenameBackup(manifest Manifest, newDescription string) error {
-	if manifest.RootDir == "" {
-		return fmt.Errorf("backup has no root directory")
+// guardBackupDir refuses a directory that is not strictly inside the backup
+// root. The message quotes the directory as given.
+func guardBackupDir(dir string) error {
+	if _, err := BackupRootFn(); err != nil {
+		return fmt.Errorf("validate backup root dir: %w", err)
 	}
-	manifest.Description = newDescription
-	manifestPath := filepath.Join(manifest.RootDir, ManifestFilename)
-	return WriteManifest(manifestPath, manifest)
+	if !insideBackupRoot(dir) {
+		return fmt.Errorf("backup RootDir %q is outside the expected backup directory — refusing to delete", dir)
+	}
+	return nil
 }
 
-// TogglePin flips the Pinned field of the manifest and rewrites the manifest.json
-// file inside the backup's RootDir. Pinned backups are excluded from retention
-// pruning. Returns an error if RootDir is empty or the write fails.
+// RenameBackup stores the given manifest with a new description.
+func RenameBackup(manifest Manifest, newDescription string) error {
+	manifest.Description = newDescription
+	return rewriteManifest(manifest)
+}
+
+// TogglePin stores the given manifest with its pinned flag inverted.
 func TogglePin(manifest Manifest) error {
-	if manifest.RootDir == "" {
-		return fmt.Errorf("backup has no root directory")
-	}
 	manifest.Pinned = !manifest.Pinned
-	manifestPath := filepath.Join(manifest.RootDir, ManifestFilename)
-	return WriteManifest(manifestPath, manifest)
+	return rewriteManifest(manifest)
+}
+
+func rewriteManifest(manifest Manifest) error {
+	if manifest.RootDir == "" {
+		return errNoRootDir
+	}
+	return WriteManifest(filepath.Join(manifest.RootDir, ManifestFilename), manifest)
 }

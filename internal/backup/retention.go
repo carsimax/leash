@@ -2,7 +2,10 @@ package backup
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -10,180 +13,186 @@ import (
 	"strings"
 )
 
-// DefaultRetentionCount is the default number of unpinned backups to keep.
-// Pinned backups do not count toward this limit and are never pruned.
+// DefaultRetentionCount is how many unpinned backups callers keep.
 const DefaultRetentionCount = 5
 
-// ComputeChecksum computes a composite SHA-256 checksum over the given file paths.
-//
-// Algorithm:
-//  1. Filter to paths that exist and are regular files; skip others silently.
-//  2. Sort filtered paths lexicographically (deterministic ordering).
-//  3. For each path, compute SHA-256 of its contents.
-//  4. Concatenate all "path:hexhash\n" pairs into a single string.
-//  5. SHA-256 the concatenated result and return the hex-encoded digest.
-//
-// If paths is empty or all paths are missing/non-regular, ComputeChecksum
-// returns ("", nil) — callers treat an empty checksum as "no dedup possible".
-//
-// Note: checksums include absolute file paths, so the same files at different
-// paths (e.g., different home directories) will produce different checksums.
-// This is intentional: dedup is per-machine, not cross-machine.
+// ComputeChecksum fingerprints the regular files among paths: the SHA-256 of
+// one "<path>:<sha256 of content>\n" line per file, sorted by path. Paths
+// that do not exist or are not regular files are skipped; with no regular
+// file the result is empty.
 func ComputeChecksum(paths []string) (string, error) {
-	type entry struct {
-		path string
-		hash string
-	}
-
-	var entries []entry
-	for _, p := range paths {
-		info, err := os.Stat(p)
+	var lines []string
+	for _, path := range paths {
+		info, err := os.Stat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
-			if os.IsNotExist(err) {
-				continue
-			}
-			return "", fmt.Errorf("stat %q: %w", p, err)
+			return "", fmt.Errorf("stat %q: %w", path, err)
 		}
 		if !info.Mode().IsRegular() {
 			continue
 		}
-
-		data, err := os.ReadFile(p)
+		content, err := os.ReadFile(path)
 		if err != nil {
-			return "", fmt.Errorf("read %q: %w", p, err)
+			return "", fmt.Errorf("read %q: %w", path, err)
 		}
-
-		sum := sha256.Sum256(data)
-		entries = append(entries, entry{path: p, hash: fmt.Sprintf("%x", sum)})
+		sum := sha256.Sum256(content)
+		lines = append(lines, path+":"+hex.EncodeToString(sum[:])+"\n")
 	}
-
-	if len(entries) == 0 {
+	if len(lines) == 0 {
 		return "", nil
 	}
-
-	sort.Slice(entries, func(i, j int) bool {
-		return entries[i].path < entries[j].path
+	// Every line starts with its path followed by ':' and a fixed-width
+	// digest, so the order must be decided on the path alone.
+	sort.SliceStable(lines, func(i, j int) bool {
+		return linePath(lines[i]) < linePath(lines[j])
 	})
-
-	var sb strings.Builder
-	for _, e := range entries {
-		sb.WriteString(e.path)
-		sb.WriteByte(':')
-		sb.WriteString(e.hash)
-		sb.WriteByte('\n')
-	}
-
-	composite := sha256.Sum256([]byte(sb.String()))
-	return fmt.Sprintf("%x", composite), nil
+	total := sha256.Sum256([]byte(strings.Join(lines, "")))
+	return hex.EncodeToString(total[:]), nil
 }
 
-// DuplicateManifest returns the most recent manifest when its checksum matches
-// newChecksum. It reports no match when the checksum is empty, no prior backup
-// exists, or the latest manifest predates checksum-based deduplication.
-// Directories without a manifest.json are silently skipped.
-func DuplicateManifest(backupDir string, newChecksum string) (Manifest, bool, error) {
-	if newChecksum == "" {
-		return Manifest{}, false, nil
-	}
-
-	manifests, err := listManifests(backupDir)
-	if err != nil {
-		return Manifest{}, false, err
-	}
-	if len(manifests) == 0 {
-		return Manifest{}, false, nil
-	}
-
-	// Find the most recent backup by CreatedAt.
-	latest := manifests[0]
-	for _, m := range manifests[1:] {
-		if m.CreatedAt.After(latest.CreatedAt) {
-			latest = m
-		}
-	}
-	if latest.Checksum == "" || latest.Checksum != newChecksum {
-		return Manifest{}, false, nil
-	}
-	return latest, true, nil
+// linePath returns the path part of a checksum line. The digest and the
+// separators after it have a fixed width.
+func linePath(line string) string {
+	return line[:len(line)-(1+2*sha256.Size+1)]
 }
 
-// Prune deletes the oldest unpinned backups in backupDir, keeping at most
-// retentionCount unpinned backups. Pinned backups are never deleted.
-//
-// If retentionCount <= 0 the function is a no-op (unlimited retention).
-//
-// Directories inside backupDir that do not contain a readable manifest.json
-// are silently skipped and do not count toward the limit.
-//
-// Deletion errors for individual backup directories are logged but do not
-// abort the loop — remaining backups are still evaluated.
-//
-// Returns the list of deleted backup IDs.
-func Prune(backupDir string, retentionCount int) ([]string, error) {
-	if retentionCount <= 0 {
-		return nil, nil
-	}
-
-	manifests, err := listManifests(backupDir)
-	if err != nil {
-		return nil, err
-	}
-
-	// Sort newest-first.
-	sort.Slice(manifests, func(i, j int) bool {
-		return manifests[i].CreatedAt.After(manifests[j].CreatedAt)
-	})
-
-	// Partition into pinned and unpinned.
-	var unpinned []Manifest
-	for _, m := range manifests {
-		if !m.Pinned {
-			unpinned = append(unpinned, m)
-		}
-	}
-
-	if len(unpinned) <= retentionCount {
-		return nil, nil
-	}
-
-	// Delete unpinned[retentionCount:] — the oldest excess backups.
-	toDelete := unpinned[retentionCount:]
-	var deleted []string
-	for _, m := range toDelete {
-		if err := DeleteBackup(m); err != nil {
-			log.Printf("backup: prune: failed to delete %q: %v", m.RootDir, err)
-			continue
-		}
-		deleted = append(deleted, m.ID)
-	}
-
-	return deleted, nil
+// storedBackup is a manifest together with the directory it was found in.
+type storedBackup struct {
+	dir      string
+	manifest Manifest
 }
 
-// listManifests reads all backup directories inside backupDir and returns the
-// parsed manifests. Subdirectories without a readable manifest.json are skipped.
-func listManifests(backupDir string) ([]Manifest, error) {
-	entries, err := os.ReadDir(backupDir)
+// listBackups returns, in name order, the immediate child directories of
+// backupDir that hold a loadable manifest. Anything else is ignored.
+func listBackups(backupDir string) ([]storedBackup, error) {
+	children, err := os.ReadDir(backupDir)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("list backup dir %q: %w", backupDir, err)
 	}
-
-	var manifests []Manifest
-	for _, e := range entries {
-		if !e.IsDir() {
+	var backups []storedBackup
+	for _, child := range children {
+		if !child.IsDir() {
 			continue
 		}
-		manifestPath := filepath.Join(backupDir, e.Name(), ManifestFilename)
-		m, err := ReadManifest(manifestPath)
+		dir := filepath.Join(backupDir, child.Name())
+		manifest, err := ReadManifest(filepath.Join(dir, ManifestFilename))
 		if err != nil {
-			// Skip directories that don't have a valid manifest.
 			continue
 		}
-		manifests = append(manifests, m)
+		backups = append(backups, storedBackup{dir: dir, manifest: manifest})
+	}
+	return backups, nil
+}
+
+// DuplicateManifest reports whether the most recent backup in backupDir has
+// the given checksum, and returns its manifest when it does.
+func DuplicateManifest(backupDir string, newChecksum string) (Manifest, bool, error) {
+	if newChecksum == "" {
+		return Manifest{}, false, nil
+	}
+	backups, err := listBackups(backupDir)
+	if err != nil {
+		return Manifest{}, false, err
+	}
+	if len(backups) == 0 {
+		return Manifest{}, false, nil
+	}
+	latest := backups[0].manifest
+	for _, candidate := range backups[1:] {
+		if candidate.manifest.CreatedAt.After(latest.CreatedAt) {
+			latest = candidate.manifest
+		}
+	}
+	if latest.Checksum != "" && latest.Checksum == newChecksum {
+		return latest, true, nil
+	}
+	return Manifest{}, false, nil
+}
+
+// Prune deletes the unpinned backups in backupDir beyond the retentionCount
+// most recent ones and returns the manifest IDs of those it deleted. A
+// retentionCount of zero or less keeps everything.
+//
+// Only the directory a manifest was found in is ever deleted, and only when
+// the manifest's root_dir names that same directory and it lies inside the
+// backup root. A backup that fails either check is logged and kept.
+func Prune(backupDir string, retentionCount int) ([]string, error) {
+	if retentionCount <= 0 {
+		return nil, nil
+	}
+	backups, err := listBackups(backupDir)
+	if err != nil {
+		return nil, err
 	}
 
-	return manifests, nil
+	var unpinned []storedBackup
+	for _, candidate := range backups {
+		if !candidate.manifest.Pinned {
+			unpinned = append(unpinned, candidate)
+		}
+	}
+	if len(unpinned) <= retentionCount {
+		return nil, nil
+	}
+	sort.SliceStable(unpinned, func(i, j int) bool {
+		return unpinned[i].manifest.CreatedAt.After(unpinned[j].manifest.CreatedAt)
+	})
+
+	var deleted []string
+	for _, excess := range unpinned[retentionCount:] {
+		if err := deleteStoredBackup(excess); err != nil {
+			log.Printf("backup: prune: failed to delete %q: %v", excess.manifest.RootDir, err)
+			continue
+		}
+		deleted = append(deleted, excess.manifest.ID)
+	}
+	return deleted, nil
+}
+
+// deleteStoredBackup removes the directory the backup was found in. It
+// refuses when the manifest claims another directory, so a stale or forged
+// root_dir can neither redirect the deletion nor let it through.
+func deleteStoredBackup(found storedBackup) error {
+	recorded := found.manifest.RootDir
+	if recorded == "" {
+		return errNoRootDir
+	}
+	if !sameDirectory(recorded, found.dir) {
+		return fmt.Errorf("manifest root_dir %q does not name the directory it was found in, %q — refusing to delete", recorded, found.dir)
+	}
+	// Both spellings name the one directory. The recorded one faces the
+	// backup-root guard when the caller reached the root through a
+	// differently spelled path (for example a symlinked temp directory);
+	// what gets removed is always the directory the manifest was found in.
+	guarded := found.dir
+	if !insideBackupRoot(guarded) {
+		guarded = recorded
+	}
+	if err := guardBackupDir(guarded); err != nil {
+		return err
+	}
+	return os.RemoveAll(found.dir)
+}
+
+// sameDirectory reports whether two paths name one directory, either by
+// spelling or after resolving symlinks in both.
+func sameDirectory(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if a == b {
+		return true
+	}
+	resolvedA, err := filepath.EvalSymlinks(a)
+	if err != nil {
+		return false
+	}
+	resolvedB, err := filepath.EvalSymlinks(b)
+	if err != nil {
+		return false
+	}
+	return resolvedA == resolvedB
 }
