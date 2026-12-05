@@ -93,6 +93,11 @@ func shellQuote(s string) string {
 }
 
 // HookCommand is the command line settings.json runs for the harness hook.
-func HookCommand(exe, fixture, home string) string {
-	return strings.Join([]string{shellQuote(exe), "hook", "--fixture", shellQuote(fixture), "--home", shellQuote(home)}, " ")
+// stubPath, when not empty, names the scenario's subagent stub file.
+func HookCommand(exe, fixture, home, stubPath string) string {
+	parts := []string{shellQuote(exe), "hook", "--fixture", shellQuote(fixture), "--home", shellQuote(home)}
+	if stubPath != "" {
+		parts = append(parts, "--stub", shellQuote(stubPath))
+	}
+	return strings.Join(parts, " ")
 }

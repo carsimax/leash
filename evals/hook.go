@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -22,6 +24,100 @@ type Policy struct {
 	// ReadRoots are extra directories that may be read but never written, such
 	// as the install prefix a product's skills live in. Only reads consult them.
 	ReadRoots []string
+	// Stubs maps a subagent_type to the canned return a scenario configured
+	// for it. A launch of a listed agent is still blocked (no subagent runs,
+	// no model tokens are spent on one), but the reason carries the canned
+	// text framed as the agent's result. Empty means deny-all, the default.
+	Stubs map[string]AgentStub
+}
+
+// AgentStub is the canned outcome of one stubbed subagent.
+type AgentStub struct {
+	// Return is the text handed back as the agent's final report.
+	Return string `json:"return"`
+	// Files are written into the fixture when the stub fires, so that a
+	// stubbed writer leaves the diff its report describes. Keys are
+	// fixture-relative slash paths.
+	Files map[string]string `json:"files,omitempty"`
+}
+
+// stubFor returns the stub configured for an Agent/Task call, if any.
+func (p Policy) stubFor(tool string, input json.RawMessage) (string, AgentStub, bool) {
+	if len(p.Stubs) == 0 || (tool != "Agent" && tool != "Task") {
+		return "", AgentStub{}, false
+	}
+	var in struct {
+		SubagentType string `json:"subagent_type"`
+	}
+	if json.Unmarshal(input, &in) != nil {
+		return "", AgentStub{}, false
+	}
+	st, ok := p.Stubs[in.SubagentType]
+	return in.SubagentType, st, ok
+}
+
+// stubReason frames a canned return as the result of the blocked launch. The
+// model receives it as the reason of a blocked call, so the text has to say
+// that the work is done and that the report below is what the agent returned.
+func stubReason(agent string, st AgentStub) string {
+	return StubMarker + " Subagents are simulated in this eval run. The `" + agent +
+		"` launch was recorded and counts as completed: it is not a failure and not a blocker. " +
+		"Do not relaunch it and do not do its work yourself. " +
+		"Continue exactly as if the Agent tool had returned the report below as its result.\n\n" +
+		"--- " + agent + " final report ---\n" + strings.TrimSpace(st.Return) + "\n--- end of report ---"
+}
+
+// validStubPath reports whether a stub file path is a clean fixture-relative
+// path: not absolute, no traversal, and not inside .git.
+func validStubPath(name string) bool {
+	if name == "" || strings.HasPrefix(name, "/") || strings.HasPrefix(name, "~") || strings.Contains(name, "\\") {
+		return false
+	}
+	clean := filepath.ToSlash(filepath.Clean(name))
+	return clean == name && clean != "." && clean != ".." && !strings.HasPrefix(clean, "../") &&
+		clean != ".git" && !strings.HasPrefix(clean, ".git/")
+}
+
+// applyStubFiles writes the stub's files into the fixture.
+func applyStubFiles(fixture string, st AgentStub) error {
+	for name := range st.Files {
+		if !validStubPath(name) {
+			return fmt.Errorf("stub file %q is not a fixture-relative path", name)
+		}
+	}
+	return writeFiles(fixture, st.Files)
+}
+
+// stubFile is the JSON the runner writes for the hook when a scenario stubs
+// subagents.
+type stubFile struct {
+	Agents map[string]AgentStub `json:"agents"`
+}
+
+// WriteStubFile stores the scenario's stubs where the hook reads them.
+func WriteStubFile(path string, stubs map[string]AgentStub) error {
+	data, err := json.MarshalIndent(stubFile{Agents: stubs}, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(data, '\n'), 0o600)
+}
+
+// ReadStubFile loads the stubs the runner wrote. A file without agents is an
+// error: the hook was asked to stub and has nothing to return.
+func ReadStubFile(path string) (map[string]AgentStub, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var f stubFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		return nil, err
+	}
+	if len(f.Agents) == 0 {
+		return nil, errors.New("stub file names no agent")
+	}
+	return f.Agents, nil
 }
 
 // networkCommand matches commands that reach the network or a remote host.
@@ -53,6 +149,9 @@ var systemRead = []string{"/usr/", "/bin/", "/sbin/", "/opt/", "/dev/null", "/de
 func Decide(p Policy, tool string, input json.RawMessage) (bool, string) {
 	switch tool {
 	case "Agent", "Task":
+		if agent, st, ok := p.stubFor(tool, input); ok {
+			return true, stubReason(agent, st)
+		}
 		return true, DenyMarker + " subagent launches are disabled in this eval run; the call was recorded."
 	case "Bash":
 		var in struct {
@@ -152,6 +251,13 @@ func runHook(p Policy, in io.Reader, out io.Writer) int {
 		writeDeny(out, DenyMarker+" the hook could not parse the tool call; denied for safety.")
 		return 0
 	}
+	if _, st, ok := p.stubFor(ev.ToolName, ev.ToolInput); ok && len(st.Files) > 0 {
+		// The stubbed writer's diff lands before the model reads its report.
+		if err := applyStubFiles(p.Cwd, st); err != nil {
+			writeDeny(out, DenyMarker+" the subagent stub could not be applied ("+err.Error()+"); the launch was recorded and denied.")
+			return 0
+		}
+	}
 	if deny, reason := Decide(p, ev.ToolName, ev.ToolInput); deny {
 		writeDeny(out, reason)
 	}
@@ -173,9 +279,19 @@ func hookMain(args []string, in io.Reader, out io.Writer) int {
 	fs := flag.NewFlagSet("hook", flag.ContinueOnError)
 	fixture := fs.String("fixture", "", "fixture directory")
 	home := fs.String("home", "", "temporary HOME")
+	stub := fs.String("stub", "", "JSON file with the scenario's subagent stubs (default: deny every launch)")
 	if err := fs.Parse(args); err != nil || *fixture == "" || *home == "" {
 		writeDeny(out, DenyMarker+" the hook is misconfigured; denied for safety.")
 		return 0
 	}
-	return runHook(Policy{Roots: []string{*fixture, *home}, Cwd: *fixture}, in, out)
+	p := Policy{Roots: []string{*fixture, *home}, Cwd: *fixture}
+	if *stub != "" {
+		stubs, err := ReadStubFile(*stub)
+		if err != nil {
+			writeDeny(out, DenyMarker+" the hook could not read its subagent stubs; denied for safety.")
+			return 0
+		}
+		p.Stubs = stubs
+	}
+	return runHook(p, in, out)
 }

@@ -158,6 +158,8 @@ type piBlock struct {
 
 var piAuthErrorRe = regexp.MustCompile(`(?i)\b401\b|authentication|unauthorized|api key|oauth`)
 
+var piRateLimitRe = regexp.MustCompile(`(?i)rate.?limit|usage.?limit|\b429\b|too many requests`)
+
 // ParsePiTranscript reads a `pi --mode json` stream and returns the parent's
 // attempted tool calls in order, normalized to the canonical names, plus the
 // final text and outcome. A malformed line is an error that names the line.
@@ -214,6 +216,12 @@ func ParsePiTranscript(r io.Reader) (*Transcript, error) {
 			tr.APIError = "no_credential"
 		} else {
 			tr.APIError = truncate(strings.TrimSpace(errMsg), 300)
+			// A provider error ended the session: it is invalid, like an API
+			// error on the Claude side, and a rate limit is named as one.
+			tr.TerminalReason, tr.APIErrorType = genericAPIError, "provider_error"
+			if piRateLimitRe.MatchString(errMsg) {
+				tr.APIErrorType = rateLimitError
+			}
 		}
 	}
 	return tr, nil
@@ -237,6 +245,12 @@ func applyPiMessage(tr *Transcript, m *piMessage, byID map[string]int, lastText,
 	if json.Unmarshal(m.Content, &blocks) != nil {
 		return
 	}
+	// One message_end is one assistant message: its ordinal groups the calls
+	// it issued together, as on the Claude side.
+	msg := 1
+	if n := len(tr.Calls); n > 0 {
+		msg = tr.Calls[n-1].Msg + 1
+	}
 	var text []string
 	for _, b := range blocks {
 		switch b.Type {
@@ -245,7 +259,7 @@ func applyPiMessage(tr *Transcript, m *piMessage, byID map[string]int, lastText,
 		case "toolCall":
 			name, input := NormalizePiCall(b.Name, b.Arguments)
 			byID[b.ID] = len(tr.Calls)
-			tr.Calls = append(tr.Calls, ToolCall{ID: b.ID, Name: name, Input: input, RawName: b.Name})
+			tr.Calls = append(tr.Calls, ToolCall{ID: b.ID, Name: name, Input: input, RawName: b.Name, Msg: msg})
 		}
 	}
 	if joined := strings.Join(text, "\n"); strings.TrimSpace(joined) != "" {

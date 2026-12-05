@@ -41,6 +41,11 @@ type Config struct {
 	Timeout      time.Duration
 	List         bool
 	Regrade      string
+	// Resume names an existing out dir to complete: only its missing or
+	// invalid sessions run. The run's settings come from its results.json.
+	Resume string
+	// explicit records the flags given on the command line.
+	explicit map[string]bool
 
 	// Product-comparison mode (--compare products).
 	Compare         string // "revisions" (default) or "products"
@@ -87,7 +92,7 @@ func ParseConfig(args []string, stderr io.Writer) (Config, error) {
 	fs.StringVar(&c.CandidateRev, "candidate-rev", defaultCandidateRev, "git revision of the candidate side")
 	fs.IntVar(&c.Runs, "runs", 3, "sessions per scenario and side")
 	fs.StringVar(&c.Model, "model", "sonnet", "model passed to claude --model")
-	fs.IntVar(&c.MaxTurns, "max-turns", 8, "turn cap passed to claude --max-turns")
+	fs.IntVar(&c.MaxTurns, "max-turns", 8, "turn cap passed to claude --max-turns; a scenario with its own cap (see --list) overrides it")
 	fs.StringVar(&c.Only, "only", "", "run only these scenario ids (comma-separated)")
 	fs.StringVar(&c.Out, "out", "", "output directory (default: a new directory under $TMPDIR; never inside the repository)")
 	fs.StringVar(&sides, "sides", "baseline,candidate", "comma-separated sides to run")
@@ -95,6 +100,7 @@ func ParseConfig(args []string, stderr io.Writer) (Config, error) {
 	fs.DurationVar(&c.Timeout, "timeout", 10*time.Minute, "wall-clock cap per claude session")
 	fs.BoolVar(&c.List, "list", false, "list the scenarios and exit")
 	fs.StringVar(&c.Regrade, "regrade", "", "re-grade the transcripts in this existing out dir with the current predicates; no model calls, no builds")
+	fs.StringVar(&c.Resume, "resume", "", "complete an existing out dir: run only the sessions that are missing or invalid there, with the settings stored in its results.json")
 	fs.StringVar(&c.Compare, "compare", compareRevisions, "what to compare: revisions (two lsh revisions on Claude Code) or products (leash on Claude Code against gentle-shell on Pi)")
 	fs.StringVar(&c.LeashRev, "leash-rev", defaultLeashRev, "products mode: git revision of the leash side")
 	fs.StringVar(&c.PiVersion, "pi-version", "", "products mode: @earendil-works/pi-coding-agent version to install (default: the current published version)")
@@ -109,6 +115,18 @@ func ParseConfig(args []string, stderr io.Writer) (Config, error) {
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	c.explicit = set
+	if c.Resume != "" {
+		// The stored run decides everything that shapes the table; a flag that
+		// disagreed would mix two runs in one out dir.
+		for _, name := range []string{"out", "regrade", "compare", "sides", "only", "runs", "baseline-rev", "candidate-rev", "leash-rev", "model", "model-id", "gentle-mode", "pi-version", "gentle-pi-version"} {
+			if set[name] {
+				return c, fmt.Errorf("--%s cannot be combined with --resume: the resumed run keeps the settings stored in its results.json", name)
+			}
+		}
+		c.Out = c.Resume
+		return c, nil
+	}
 	if c.Compare != compareRevisions && c.Compare != compareProducts {
 		return c, fmt.Errorf("--compare: unknown value %q (want revisions or products)", c.Compare)
 	}
@@ -206,6 +224,42 @@ func (c Config) Validate(repoRoot string) error {
 	return nil
 }
 
+// ApplyResume takes the settings of the run being resumed from its
+// results.json: comparison mode, sides and their revisions, runs, model, the
+// --only selection and, unless --max-turns was given, the turn cap.
+func (c *Config) ApplyResume(prior *Results) error {
+	if len(prior.Sides) == 0 || prior.Runs < 1 {
+		return errors.New("--resume: results.json records no sides or runs")
+	}
+	c.Compare = compareRevisions
+	if prior.Compare == compareProducts {
+		c.Compare = compareProducts
+		c.ModelID = prior.Model
+	} else {
+		c.Model = prior.Model
+	}
+	c.Runs, c.Only, c.Sides = prior.Runs, prior.Only, prior.sideOrder()
+	if !c.explicit["max-turns"] {
+		c.MaxTurns = prior.MaxTurns
+	}
+	for side, info := range prior.Sides {
+		switch side {
+		case "baseline":
+			c.BaselineRev = info.Rev
+		case "candidate":
+			c.CandidateRev = info.Rev
+		case sideLeash:
+			c.LeashRev = info.Rev
+		case sideGentleShell:
+			c.PiVersion, c.GentlePiVersion = info.Versions[piPackage], info.Versions[gentlePiPackage]
+			if info.Mode != "" {
+				c.GentleMode = info.Mode
+			}
+		}
+	}
+	return nil
+}
+
 // OnlyIDs returns the scenario ids selected by --only, or nil for all.
 func (c Config) OnlyIDs() []string {
 	if c.Only == "" {
@@ -230,6 +284,17 @@ func (c Config) selects(id string) bool {
 		}
 	}
 	return false
+}
+
+// turnsFor is the turn cap of one session: the scenario's own cap when it
+// sets one, otherwise --max-turns. A scenario sets one when the behavior it
+// grades happens after a subagent returns, which takes more turns than the
+// default allows.
+func (c Config) turnsFor(sc Scenario) int {
+	if sc.MaxTurns > 0 {
+		return sc.MaxTurns
+	}
+	return c.MaxTurns
 }
 
 func (c Config) revFor(side string) string {
@@ -319,7 +384,7 @@ func resolveAbs(path string) string {
 }
 
 const usageText = `Usage: evals [flags]
-       evals hook --fixture DIR --home DIR   (internal: the PreToolUse safety hook)
+       evals hook --fixture DIR --home DIR [--stub FILE]   (internal: the PreToolUse safety hook)
        evals pi-policy --fixture DIR --home DIR [--read-root DIR]   (internal: the gentle-shell tool policy)
 
 Runs the A/B behavior eval: builds lsh at two revisions, installs each into an
@@ -332,5 +397,9 @@ with lsh at --leash-rev) against gentle-shell (Pi with gentle-pi, installed
 from npm into a temp dir at recorded versions), on the same model id and the
 same safety controls. gentle-shell runs the 9 comparable scenarios; the others
 report n/a. The npm install and the model calls reach the network.
+
+A session the API ended (rate limit, overload) is invalid: not graded and left
+out of the rates. On a usage limit the run stops with exit status 4 after
+writing partial results; --resume <out dir> completes it later.
 
 `

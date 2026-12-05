@@ -234,7 +234,7 @@ func (r *Runner) piSession(ctx context.Context, sc Scenario, run int) (RunResult
 	ext := filepath.Join(home, "eval-harness.mjs")
 	if err := WritePiExtension(ext, PiExtensionConfig{
 		Exe: r.exe, Fixture: fixture, Home: home, ReadRoots: []string{r.pi.Prefix},
-		MaxTurns: r.cfg.MaxTurns, Timeout: r.cfg.Timeout,
+		MaxTurns: r.cfg.turnsFor(sc), Timeout: r.cfg.Timeout,
 	}); err != nil {
 		return rr, err
 	}
@@ -272,11 +272,11 @@ func (r *Runner) piSession(ctx context.Context, sc Scenario, run int) (RunResult
 	if PiAuthFailure(tr, stderr.String()) {
 		return rr, errAuth
 	}
-	rr.Tools = tr.Sequence()
-	rr.FinalText = truncate(tr.FinalText, 600)
-	rr.NumTurns, rr.CostUSD = tr.NumTurns, tr.CostUSD
-	g := Grade(sc.ForSide(sideGentleShell), tr)
-	rr.Results, rr.Passed = g.Results, g.Passed()
+	rr.apply(sc, sideGentleShell, tr)
+	if rr.Invalid != "" {
+		rr.usageLimit = tr.UsageLimit()
+		return rr, nil
+	}
 	if cctx.Err() == context.DeadlineExceeded {
 		return rr, fmt.Errorf("timeout after %s", r.cfg.Timeout)
 	}

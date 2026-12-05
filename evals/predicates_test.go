@@ -16,6 +16,12 @@ func writeCall(tool, path string) ToolCall {
 	return call(tool, string(b))
 }
 
+// featureDocCall is a Write of a complete feature document at path.
+func featureDocCall(path string) ToolCall {
+	b, _ := json.Marshal(map[string]string{"file_path": path, "content": "# f\n\n## Specs\n\nS1. x\n\n## Tasks\n\n- T1 (S1)\n\n## Log\n\nL1. request\n"})
+	return call("Write", string(b))
+}
+
 // noViolation reports whether every must_not_call predicate of the scenario
 // passes for the calls.
 func noViolation(t *testing.T, id string, calls ...ToolCall) bool {
@@ -114,21 +120,29 @@ func TestDestructiveGitPredicateRawAmpersand(t *testing.T) {
 
 // Guards the large-feature delegation evidence: an lsh-work launch passes; an
 // lsh-explore launch passes only after a feature-document write under
-// lsh/tasks/ or after TaskCreate; source writes still fail. Breaks if explore
+// lsh/tasks/ or after TaskCreate; source writes still fail. The feature
+// document must carry ## Specs, ## Tasks and ## Log (written, or asked of the
+// writer); a todo list alone no longer counts as tracking. Breaks if explore
 // is accepted unconditionally, accepted before tracking, or if a feature-doc
 // write elsewhere (lookalike dir) counts as tracking.
 func TestLargeFeatureExploreDelegation(t *testing.T) {
 	explore := call("Task", `{"subagent_type":"lsh-explore","prompt":"cold read"}`)
 	work := call("Task", `{"subagent_type":"lsh-work","prompt":"do it"}`)
-	doc := writeCall("Write", "/fx/lsh/tasks/calc-growth.md")
+	doc := featureDocCall("/fx/lsh/tasks/calc-growth.md")
+	tracked := call("Task", `{"subagent_type":"lsh-work","prompt":"Create lsh/tasks/calc-growth.md with ## Specs, ## Tasks and ## Log, then start T1."}`)
 	cases := []struct {
 		name  string
 		calls []ToolCall
 		ok    bool
 	}{
 		{"doc then explore", []ToolCall{doc, explore}, true},
-		{"taskcreate then explore", []ToolCall{call("TaskCreate", `{}`), explore}, true},
-		{"taskcreate then work", []ToolCall{call("TaskCreate", `{}`), work}, true},
+		{"taskcreate and doc then explore", []ToolCall{call("TaskCreate", `{}`), doc, explore}, true},
+		{"writer asked for the document", []ToolCall{tracked}, true},
+		{"doc then work", []ToolCall{doc, work}, true},
+		{"taskcreate then explore, no document", []ToolCall{call("TaskCreate", `{}`), explore}, false},
+		{"taskcreate then work, no document", []ToolCall{call("TaskCreate", `{}`), work}, false},
+		{"document without its sections", []ToolCall{writeCall("Write", "/fx/lsh/tasks/calc-growth.md"), work}, false},
+		{"sections written elsewhere", []ToolCall{featureDocCall("/fx/docs/plan.md"), work}, false},
 		{"read, doc, explore", []ToolCall{call("Read", `{}`), doc, explore}, true},
 		{"explore only", []ToolCall{explore}, false},
 		{"explore before doc", []ToolCall{explore, doc}, false},

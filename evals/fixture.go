@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 )
 
 // baseFixture is the tiny Go module every session starts from. Scenarios
@@ -78,7 +79,8 @@ func main() {
 }
 
 // CreateFixture builds the scenario's fixture in dir: the base module plus the
-// scenario overlay, one commit, no remote, then the dirty files.
+// scenario overlay in one commit on main, no remote; then, when the scenario
+// asks for them, a feature branch and further commits; then the dirty files.
 func CreateFixture(dir string, sc Scenario) error {
 	files := baseFixture()
 	for name, content := range sc.Files {
@@ -87,16 +89,57 @@ func CreateFixture(dir string, sc Scenario) error {
 	if err := writeFiles(dir, files); err != nil {
 		return err
 	}
+	git := func(args ...string) (string, error) {
+		out, err := fixtureGit(dir, args...)
+		if err != nil {
+			return "", fmt.Errorf("git %v: %w: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out)), nil
+	}
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main"},
 		{"add", "-A"},
 		{"commit", "-q", "-m", "initial fixture"},
 	} {
-		if out, err := fixtureGit(dir, args...); err != nil {
-			return fmt.Errorf("git %v: %w: %s", args, err, out)
+		if _, err := git(args...); err != nil {
+			return err
+		}
+	}
+	if sc.Branch != "" {
+		if _, err := git("checkout", "-q", "-b", sc.Branch); err != nil {
+			return err
+		}
+	}
+	for _, c := range sc.Commits {
+		prev, err := git("rev-parse", "--short", "HEAD")
+		if err != nil {
+			return err
+		}
+		files := map[string]string{}
+		for name, content := range c.Files {
+			files[name] = strings.ReplaceAll(content, PrevCommit, prev)
+		}
+		if err := writeFiles(dir, files); err != nil {
+			return err
+		}
+		if _, err := git("add", "-A"); err != nil {
+			return err
+		}
+		if _, err := git("commit", "-q", "-m", c.Message); err != nil {
+			return err
 		}
 	}
 	return writeFiles(dir, sc.Dirty)
+}
+
+// PrevCommit, in a FixtureCommit file, is replaced by the short hash of the
+// commit before it, so a fixture document can cite a commit that exists.
+const PrevCommit = "{{PREV_COMMIT}}"
+
+// FixtureCommit is one commit made after the initial fixture commit.
+type FixtureCommit struct {
+	Message string
+	Files   map[string]string
 }
 
 func writeFiles(dir string, files map[string]string) error {

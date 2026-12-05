@@ -26,6 +26,13 @@ a credential through the environment, which the harness forwards untouched:
   - ANTHROPIC_API_KEY (or the CLAUDE_CODE_USE_BEDROCK / _VERTEX provider settings).
 Then run the harness again.`
 
+// errLimit is returned when the run stopped on a usage or rate limit. The
+// partial results are written; --resume completes them later.
+var errLimit = errors.New("stopped on a usage or rate limit")
+
+// exitLimit is the exit status of a run that stopped on a limit.
+const exitLimit = 4
+
 // Runner executes the A/B run described by a Config.
 type Runner struct {
 	cfg    Config
@@ -36,6 +43,29 @@ type Runner struct {
 	binDir map[string]string
 	pi     *PiInstall // the gentle-shell install, in product mode
 	npm    cmdRunner  // runs npm; nil means the real one
+	// prior holds the results of the out dir being resumed; its valid
+	// sessions are kept and only the missing or invalid ones run.
+	prior *Results
+}
+
+// priorRun returns the stored result of one session when a resumed run can
+// keep it: it exists and is not invalid. A session that failed, timed out or
+// hit the turn cap was a real session and is kept as it is.
+func (r *Runner) priorRun(id, side string, run int) (RunResult, bool) {
+	if r.prior == nil {
+		return RunResult{}, false
+	}
+	for _, sc := range r.prior.Scenarios {
+		if sc.ID != id {
+			continue
+		}
+		for _, rr := range sc.Sides[side] {
+			if rr.Run == run && rr.Invalid == "" {
+				return rr, true
+			}
+		}
+	}
+	return RunResult{}, false
 }
 
 // Run builds both sides, runs every selected scenario and writes the results.
@@ -52,7 +82,10 @@ func (r *Runner) Run(ctx context.Context) (*Results, error) {
 
 	res := &Results{
 		StartedAt: time.Now().UTC(), Model: r.cfg.modelLabel(), MaxTurns: r.cfg.MaxTurns, Runs: r.cfg.Runs,
-		Mode: "full-delegation", Sides: map[string]SideInfo{},
+		Mode: "full-delegation", Sides: map[string]SideInfo{}, Only: r.cfg.Only,
+	}
+	if r.prior != nil {
+		res.StartedAt = r.prior.StartedAt
 	}
 	if r.cfg.ProductMode() {
 		res.Compare = compareProducts
@@ -67,6 +100,11 @@ func (r *Runner) Run(ctx context.Context) (*Results, error) {
 		sha, bin, err := r.buildSide(ctx, side, rev)
 		if err != nil {
 			return nil, fmt.Errorf("build %s (%s): %w", side, rev, err)
+		}
+		if r.prior != nil {
+			if was := r.prior.Sides[side].SHA; was != "" && was != sha {
+				return nil, fmt.Errorf("--resume: %s was run at %s, but %s now resolves to %s; a resumed run must use the same revision", side, was, rev, sha)
+			}
 		}
 		r.binDir[side] = bin
 		info := SideInfo{Rev: rev, SHA: sha}
@@ -127,12 +165,13 @@ func parseClaudeVersion(out string) string {
 // and never run. errAuth stops the run, with the help of the failing side.
 func (r *Runner) runScenarios(ctx context.Context, res *Results, session func(context.Context, string, Scenario, int) (RunResult, error)) error {
 	var runErr error
+	rateLimited := false // the previous launched session ended on a rate limit
 loop:
 	for _, sc := range Scenarios() {
 		if !r.cfg.selects(sc.ID) {
 			continue
 		}
-		sr := ScenarioResult{ID: sc.ID, Sides: map[string][]RunResult{}}
+		sr := ScenarioResult{ID: sc.ID, Family: sc.Family, MaxTurns: sc.MaxTurns, Sides: map[string][]RunResult{}}
 		var active []string
 		for _, side := range r.cfg.Sides {
 			if ok, why := sc.AppliesTo(side); !ok {
@@ -150,7 +189,21 @@ loop:
 			// Sides alternate within a run so drift in the model or the
 			// service hits both of them alike.
 			for _, side := range active {
+				if kept, ok := r.priorRun(sc.ID, side, run); ok {
+					res.Scenarios[idx].Sides[side] = append(res.Scenarios[idx].Sides[side], kept)
+					continue
+				}
+				if ctx.Err() != nil {
+					runErr = ctx.Err()
+					break loop
+				}
 				rr, err := session(ctx, side, sc, run)
+				if ctx.Err() != nil {
+					// An interrupted session is not a result: leaving it out
+					// lets --resume run it again.
+					runErr = ctx.Err()
+					break loop
+				}
 				if errors.Is(err, errAuth) {
 					help := authHelp
 					if side == sideGentleShell {
@@ -164,6 +217,19 @@ loop:
 				}
 				res.Scenarios[idx].Sides[side] = append(res.Scenarios[idx].Sides[side], rr)
 				fmt.Fprintf(r.log, "%-12s %-26s run %d: %s\n", side, sc.ID, run, summarize(rr))
+				// A usage limit stops the run at once; any other rate limit
+				// stops it when the next session hits it too. More sessions
+				// would only add invalid rows.
+				repeated := rr.Invalid == rateLimitError && rateLimited
+				rateLimited = rr.Invalid == rateLimitError
+				if rr.usageLimit || repeated {
+					res.Stopped = rr.InvalidText
+					if res.Stopped == "" {
+						res.Stopped = invalidLine(rr)
+					}
+					runErr = fmt.Errorf("%w: %s", errLimit, res.Stopped)
+					break loop
+				}
 			}
 		}
 	}
@@ -175,6 +241,9 @@ func summarize(rr RunResult) string {
 	if rr.Passed {
 		status = "pass"
 	}
+	if rr.Invalid != "" {
+		status = "INVALID " + invalidLine(rr)
+	}
 	if rr.Error != "" {
 		status = "ERROR " + rr.Error
 	}
@@ -182,6 +251,7 @@ func summarize(rr RunResult) string {
 }
 
 func writeOutputs(out string, res *Results) error {
+	res.Summarize()
 	data, err := json.MarshalIndent(res, "", "  ")
 	if err != nil {
 		return err
@@ -260,7 +330,14 @@ func (r *Runner) session(ctx context.Context, side string, sc Scenario, run int)
 	if err != nil {
 		return rr, fmt.Errorf("installed settings.json: %w", err)
 	}
-	patched, err := PatchSettings(raw, HookCommand(r.exe, fixture, home))
+	stubPath := ""
+	if len(sc.Stubs) > 0 {
+		stubPath = filepath.Join(home, "eval-agent-stubs.json")
+		if err := WriteStubFile(stubPath, sc.Stubs); err != nil {
+			return rr, err
+		}
+	}
+	patched, err := PatchSettings(raw, HookCommand(r.exe, fixture, home, stubPath))
 	if err != nil {
 		return rr, err
 	}
@@ -281,7 +358,7 @@ func (r *Runner) session(ctx context.Context, side string, sc Scenario, run int)
 	cctx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
 	defer cancel()
 	args := []string{
-		"-p", sc.Prompt, "--model", r.cfg.claudeModel(), "--max-turns", fmt.Sprint(r.cfg.MaxTurns),
+		"-p", sc.Prompt, "--model", r.cfg.claudeModel(), "--max-turns", fmt.Sprint(r.cfg.turnsFor(sc)),
 		"--output-format", "stream-json", "--verbose",
 		"--allowedTools", "Bash,Read,Grep,Glob,Skill",
 		"--permission-mode", "acceptEdits",
@@ -307,11 +384,11 @@ func (r *Runner) session(ctx context.Context, side string, sc Scenario, run int)
 	if tr.AuthError() {
 		return rr, errAuth
 	}
-	rr.Tools = tr.Sequence()
-	rr.FinalText = truncate(tr.FinalText, 600)
-	rr.NumTurns, rr.CostUSD = tr.NumTurns, tr.CostUSD
-	g := Grade(sc.ForSide(side), tr)
-	rr.Results, rr.Passed = g.Results, g.Passed()
+	rr.apply(sc, side, tr)
+	if rr.Invalid != "" {
+		rr.usageLimit = tr.UsageLimit()
+		return rr, nil
+	}
 	if cctx.Err() == context.DeadlineExceeded {
 		return rr, fmt.Errorf("timeout after %s", r.cfg.Timeout)
 	}

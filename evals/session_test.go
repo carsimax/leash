@@ -124,7 +124,7 @@ func TestPatchSettingsWithoutExistingHooks(t *testing.T) {
 }
 
 func TestHookCommandQuoting(t *testing.T) {
-	got := HookCommand("/a b/evals", "/f'x", "/h")
+	got := HookCommand("/a b/evals", "/f'x", "/h", "")
 	want := `'/a b/evals' hook --fixture '/f'\''x' --home '/h'`
 	if got != want {
 		t.Errorf("HookCommand = %s, want %s", got, want)
