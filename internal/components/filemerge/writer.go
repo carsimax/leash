@@ -1,26 +1,49 @@
+// Package filemerge holds the write primitives and text merges every managed
+// write goes through: durable file replacement, marker-delimited markdown
+// sections, and JSON/JSONC merges that never clobber user content.
 package filemerge
 
 import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 )
 
-// renameFn publishes the staged replacement. It is a package-level var so tests
-// can simulate a rename that reports success without taking effect: the shape
-// reported in #2319, where an antivirus/indexer hold turns the swap into a
-// silent no-op.
-var renameFn = os.Rename
+// maxAtomicFileSize bounds how much of an existing destination is read for
+// the "is the content already there" comparison.
+const maxAtomicFileSize = 16 << 20
 
-// stagedFile is the staged destination of a durable write. The interface exists
-// so tests can fault Chmod, Sync and Close, which a real *os.File only fails
-// under disk-level conditions no unit test can produce, and those are exactly
-// the conditions this package exists to survive.
+const (
+	stagedFilePattern  = ".lsh-*.tmp"
+	defaultCreateMode  = fs.FileMode(0o644)
+	defaultForcedMode  = fs.FileMode(0o600)
+	lockedFileFallback = fs.FileMode(0o600)
+	createdParentMode  = fs.FileMode(0o700)
+	relaxedParentMode  = fs.FileMode(0o755)
+)
+
+// WriteResult reports what a byte writer did to the destination.
+type WriteResult struct {
+	Changed bool
+	Created bool
+}
+
+// StreamResult describes the bytes read back from the destination after a
+// stream write.
+type StreamResult struct {
+	Bytes  int64
+	Digest string
+}
+
+// stagedFile is the part of *os.File the durability sequence uses on the
+// staged copy.
 type stagedFile interface {
 	io.Writer
 	Name() string
@@ -29,355 +52,233 @@ type stagedFile interface {
 	Close() error
 }
 
-// createStagedFile stages a replacement in dir. Package-level var for the fault
-// injection described on stagedFile.
-var createStagedFile = func(dir string) (stagedFile, error) {
-	return os.CreateTemp(dir, ".lsh-*.tmp")
-}
+// Seams. Every publish goes through renameFn, every staged file through
+// createStagedFile, and every parent-directory sync through syncDirFn.
+var (
+	renameFn = os.Rename
 
-// syncDirFn is a package-level var so tests can fault directory fsync.
-var syncDirFn = func(dir string) error {
-	fd, err := os.Open(dir)
-	if err != nil {
-		return fmt.Errorf("open parent directory %q: %w", dir, err)
+	createStagedFile = func(dir string) (stagedFile, error) {
+		return os.CreateTemp(dir, stagedFilePattern)
 	}
-	defer fd.Close()
-	return fd.Sync()
-}
 
-const maxAtomicFileSize = 16 << 20
+	syncDirFn = func(dir string) error {
+		handle, err := os.Open(dir)
+		if err != nil {
+			return fmt.Errorf("open parent directory %q: %w", dir, err)
+		}
+		defer handle.Close()
+		return handle.Sync()
+	}
+)
 
-// WriteResult reports what happened to the destination path. It is truthful on
-// every return, including error returns: Changed is read back from disk after
-// the replacement, never inferred from the attempt.
-type WriteResult struct {
-	Changed bool
-	Created bool
-}
-
-// WriteFileAtomic replaces path with content and reports whether the
-// replacement actually occurred.
-//
-// perm applies only when path does not yet exist. Rewriting an existing
-// regular file preserves its current permission bits instead — a private file
-// (for example a settings document holding credentials) must never be widened
-// just because it was reinstalled or resynced. Callers that must force a
-// specific mode regardless of the file's current state (an executable script,
-// a credentials file pinned to a fixed mode, a backup restore recreating a
-// recorded mode) use WriteFileAtomicMode instead.
-//
-// A nil error means the bytes reached stable storage (staged file synced,
-// parent directory synced) and were read back from path. Any other outcome is
-// an error.
-//
-// Callers must not read "err != nil" as "nothing happened". Replacement is
-// published by a rename that can succeed while a later step fails; in that
-// window the returned WriteResult reports Changed=true alongside the error, so
-// rollback and journalling decisions come from the writer rather than from a
-// guess at each call site (#1676).
+// WriteFileAtomic replaces path with content. An existing regular file keeps
+// its mode; perm (0 means 0644) applies only when the file is created.
+// Identical content leaves the file untouched.
 func WriteFileAtomic(path string, content []byte, perm fs.FileMode) (WriteResult, error) {
-	return writeFileAtomic(path, content, perm, false)
-}
-
-// WriteFileAtomicMode replaces path with content and always applies perm,
-// widening or narrowing an existing file's mode as needed — including when
-// content is unchanged, so a caller restoring a recorded mode still lands it.
-// Such a mode-only repair reports Changed=true when it actually changed the
-// file's permission bits; same bytes and same mode report Changed=false.
-// Use WriteFileAtomic instead unless the caller owns the target mode outright.
-func WriteFileAtomicMode(path string, content []byte, perm fs.FileMode) (WriteResult, error) {
-	return writeFileAtomic(path, content, perm, true)
-}
-
-func writeFileAtomic(path string, content []byte, perm fs.FileMode, forceMode bool) (WriteResult, error) {
 	if perm == 0 {
-		// A forced zero mode comes from a recorded mode (restore paths); never
-		// widen it past owner-only. An omitted mode for a new file keeps 0644.
-		if forceMode {
-			perm = 0o600
-		} else {
-			perm = 0o644
-		}
+		perm = defaultCreateMode
 	}
-
-	created := false
-	existing, err := readComparableFile(path)
-	if err == nil {
-		if bytes.Equal(existing, content) {
-			if forceMode {
-				return enforceFileMode(path, perm)
-			}
-			return WriteResult{}, nil
-		}
-	} else if !os.IsNotExist(err) {
-		return WriteResult{}, fmt.Errorf("read existing file %q: %w", path, err)
-	} else {
-		created = true
-	}
-
-	if !forceMode && !created {
-		perm = ExistingFileMode(path, perm)
-	}
-
-	landed, _, err := replaceDurably(path, bytes.NewReader(content), perm)
-	result := WriteResult{Changed: landed, Created: created && landed}
+	current, err := readForCompare(path)
 	if err != nil {
-		return result, err
+		return WriteResult{}, err
 	}
-	return result, nil
-}
-
-// enforceFileMode applies perm to the existing file at path and reports
-// Changed when the permission bits read back from disk differ from the ones
-// read before, so a platform that ignores part of perm (Windows keeps only the
-// read-only bit) never reports a repair that did not happen.
-func enforceFileMode(path string, perm fs.FileMode) (WriteResult, error) {
-	before, err := os.Lstat(path)
-	if err != nil {
-		return WriteResult{}, fmt.Errorf("stat %q before setting permissions: %w", path, err)
-	}
-	// A true no-op must not touch the file: even a same-mode chmod updates
-	// its ctime.
-	if before.Mode().Perm() == perm.Perm() {
+	if current.exists && bytes.Equal(current.data, content) {
 		return WriteResult{}, nil
 	}
-	if chmodErr := os.Chmod(path, perm); chmodErr != nil {
-		return WriteResult{}, fmt.Errorf("set permissions on %q: %w", path, chmodErr)
+	mode := perm
+	if current.exists {
+		mode = current.mode
+		if mode == 0 {
+			mode = lockedFileFallback
+		}
 	}
-	after, err := os.Lstat(path)
-	if err != nil {
-		// The chmod succeeded, so the mode may have changed; say so.
-		return WriteResult{Changed: true}, fmt.Errorf("read back permissions on %q: %w", path, err)
-	}
-	return WriteResult{Changed: after.Mode().Perm() != before.Mode().Perm()}, nil
+	published, err := publish(path, bytes.NewReader(content), mode)
+	return WriteResult{Changed: published.landed, Created: published.landed && !current.exists}, err
 }
 
-// RefuseLockedSettingsFile rejects locked or non-regular settings before any
-// related assets are changed. ExistingFileMode's 0600 fallback is suitable for
-// other callers, but selected settings must not change a deliberate lock.
-func RefuseLockedSettingsFile(path string) error {
-	info, err := os.Lstat(path)
-	if os.IsNotExist(err) {
-		return nil
+// WriteFileAtomicMode replaces path with content and forces its mode to perm
+// (0 means 0600). Identical content gets an in-place mode repair only.
+func WriteFileAtomicMode(path string, content []byte, perm fs.FileMode) (WriteResult, error) {
+	if perm == 0 {
+		perm = defaultForcedMode
 	}
+	current, err := readForCompare(path)
 	if err != nil {
-		return fmt.Errorf("inspect settings mode %q: %w", path, err)
+		return WriteResult{}, err
 	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("refuse to rewrite settings %q: selected path is a symlink; select a regular settings file before retrying", path)
+	if current.exists && bytes.Equal(current.data, content) {
+		return repairMode(path, perm.Perm())
 	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("refuse to rewrite settings %q: selected path is not a regular file; select a regular settings file before retrying", path)
-	}
-	if info.Mode().Perm() == 0 {
-		return fmt.Errorf("refuse to rewrite locked settings %q (mode 0000); restore read/write permissions explicitly before retrying", path)
-	}
-	return nil
+	published, err := publish(path, bytes.NewReader(content), perm)
+	return WriteResult{Changed: published.landed, Created: published.landed && !current.exists}, err
 }
 
-// ExistingFileMode returns the permission bits of the regular file at path, or
-// fallback when path is absent or is not a regular file. A regular file with no
-// permission bits yields 0600 so it is never widened. WriteFileAtomic uses this
-// internally so a private file (for example a settings document holding
-// credentials) is never widened on rewrite; forced-mode callers computing
-// their own perm from the current file may still call it directly.
+// WriteStreamAtomic replaces path with everything readable from src, mode
+// perm (0 means 0644). The result describes the bytes read back from path.
+func WriteStreamAtomic(path string, src io.Reader, perm fs.FileMode) (StreamResult, error) {
+	published, err := publish(path, src, perm)
+	if !published.landed {
+		return StreamResult{}, err
+	}
+	return StreamResult{Bytes: published.size, Digest: published.digest}, err
+}
+
+// SyncDir flushes the directory's entries to stable storage.
+func SyncDir(dir string) error {
+	return syncDirFn(dir)
+}
+
+// ExistingFileMode returns the permission bits of the regular file at path,
+// 0600 when it has none, and fallback for anything that is not a regular
+// file.
 func ExistingFileMode(path string, fallback fs.FileMode) fs.FileMode {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return fallback
 	}
-	perm := info.Mode().Perm()
-	if perm == 0 {
-		// WriteFileAtomic treats perm 0 as its 0644 default, which would widen
-		// a file the user locked down entirely; owner-only is the narrowest
-		// mode that still lets the rewrite read its own result back.
-		return 0o600
+	if mode := info.Mode().Perm(); mode != 0 {
+		return mode
 	}
-	return perm
+	return lockedFileFallback
 }
 
-// StreamResult describes the bytes that landed at the destination.
-type StreamResult struct {
-	Bytes  int64
-	Digest string
-}
-
-// WriteStreamAtomic replaces path with everything readable from src and returns
-// the size and SHA-256 of the bytes read back from path afterwards.
-//
-// WriteStreamAtomic always applies perm, the same forced-mode contract as
-// WriteFileAtomicMode, never WriteFileAtomic's preserve-by-default one: its
-// callers stream fresh downloads and extracted executables, where the
-// destination's prior mode (if it has one at all) must not survive the
-// replacement.
-//
-// The digest describes the file on disk, never the copied stream: a stream
-// digest certifies its own copy and cannot detect a destination that ends up
-// holding something else, which is how a truncated download used to pass
-// checksum verification (#1998).
-//
-// A nil error means the bytes reached stable storage and were read back. The
-// caller owns any size policy: check StreamResult.Bytes and remove path if the
-// result is unacceptable.
-func WriteStreamAtomic(path string, src io.Reader, perm fs.FileMode) (StreamResult, error) {
-	_, result, err := replaceDurably(path, src, perm)
-	return result, err
-}
-
-// replaceDurably is the single durability sequence in this package: stage beside
-// the destination, apply the final metadata mutation, sync, close, publish with
-// a rename, read the destination back, then sync the parent directory.
-//
-// The ordering is load-bearing. Chmod precedes Sync so a recovered rename cannot
-// expose the file with the wrong mode, and the rename precedes the parent sync
-// because publication is a namespace operation while durability is not (#2216).
-//
-// landed reports whether path holds the staged bytes. It is meaningful even when
-// err is non-nil: publication happens before the last failure point, so a caller
-// that reads "error" as "nothing happened" is wrong in exactly that window
-// (#1676).
-func replaceDurably(path string, src io.Reader, perm fs.FileMode) (landed bool, result StreamResult, err error) {
-	if perm == 0 {
-		perm = 0o644
-	}
-
-	dir := filepath.Dir(path)
-	if err := ensureAtomicParentDir(dir, path); err != nil {
-		return false, StreamResult{}, err
-	}
-
-	tmp, err := createStagedFile(dir)
-	if err != nil {
-		return false, StreamResult{}, fmt.Errorf("create temp file for %q: %w", path, err)
-	}
-
-	tmpPath := tmp.Name()
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.Remove(tmpPath)
-		}
-	}()
-
-	// The staged digest is not the answer; it is the oracle the answer is
-	// checked against. Comparing it to the digest read back from the
-	// destination is what turns "the copy succeeded" into "the right bytes are
-	// at the right path".
-	staged := sha256.New()
-	written, err := io.Copy(io.MultiWriter(tmp, staged), src)
-	if err != nil {
-		_ = tmp.Close()
-		return false, StreamResult{}, fmt.Errorf("write temp file for %q: %w", path, err)
-	}
-	stagedDigest := hex.EncodeToString(staged.Sum(nil))
-
-	if err := tmp.Chmod(perm); err != nil {
-		_ = tmp.Close()
-		return false, StreamResult{}, fmt.Errorf("set permissions on temp file for %q: %w", path, err)
-	}
-
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return false, StreamResult{}, fmt.Errorf("sync temp file for %q: %w", path, err)
-	}
-
-	if err := tmp.Close(); err != nil {
-		return false, StreamResult{}, fmt.Errorf("close temp file for %q: %w", path, err)
-	}
-
-	if err := renameFn(tmpPath, path); err != nil {
-		return false, StreamResult{}, fmt.Errorf("replace %q atomically: %w", path, err)
-	}
-
-	// Read the destination back before claiming anything about it. A rename that
-	// returns nil has not necessarily taken effect. On Windows an antivirus or
-	// indexer hold turns the swap into a silent no-op (#2319), and the whole
-	// point of this sequence is that its result describes disk, not intent.
-	diskDigest, diskBytes, err := digestFileOnDisk(path)
-	if err != nil {
-		return false, StreamResult{}, fmt.Errorf("read back %q after replacement: %w", path, err)
-	}
-	if diskBytes != written || diskDigest != stagedDigest {
-		return false, StreamResult{}, fmt.Errorf(
-			"replace %q atomically: the replacement did not land. The destination holds %d bytes (%s); %d bytes (%s) were written",
-			path, diskBytes, diskDigest, written, stagedDigest)
-	}
-
-	// Past this point the destination holds the new bytes. Every remaining
-	// failure must still say so, or callers will roll back nothing.
-	cleanup = false
-	result = StreamResult{Bytes: diskBytes, Digest: diskDigest}
-
-	if err := SyncDir(dir); err != nil {
-		return true, result, fmt.Errorf("sync parent directory for %q: %w", path, err)
-	}
-
-	return true, result, nil
-}
-
-// SyncDir flushes dir's entries to stable storage so a published name survives
-// recovery. Every failure surfaces, a full disk included.
-func SyncDir(dir string) error {
-	return syncDirFn(dir)
-}
-
-// digestFileOnDisk streams path and returns its SHA-256 and size. It refuses
-// symlinks so a redirected destination cannot answer for the real one.
-func digestFileOnDisk(path string) (digest string, size int64, err error) {
+// RefuseLockedSettingsFile rejects a settings path that is a symlink, not a
+// regular file, or a regular file with no permission bits at all.
+func RefuseLockedSettingsFile(path string) error {
 	info, err := os.Lstat(path)
-	if err != nil {
-		return "", 0, err
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return fmt.Errorf("inspect settings mode %q: %w", path, err)
+	case info.Mode()&fs.ModeSymlink != 0:
+		return fmt.Errorf("refuse to rewrite settings %q: selected path is a symlink; select a regular settings file before retrying", path)
+	case !info.Mode().IsRegular():
+		return fmt.Errorf("refuse to rewrite settings %q: selected path is not a regular file; select a regular settings file before retrying", path)
+	case info.Mode().Perm() == 0:
+		return fmt.Errorf("refuse to rewrite locked settings %q (mode 0000); restore read/write permissions explicitly before retrying", path)
 	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return "", 0, fmt.Errorf("destination %q is a symlink", path)
-	}
-
-	file, err := os.Open(path)
-	if err != nil {
-		return "", 0, err
-	}
-	defer file.Close()
-
-	sum := sha256.New()
-	size, err = io.Copy(sum, file)
-	if err != nil {
-		return "", 0, err
-	}
-	return hex.EncodeToString(sum.Sum(nil)), size, nil
+	return nil
 }
 
-func readComparableFile(path string) ([]byte, error) {
+// existingFile is the destination as it was before a byte write.
+type existingFile struct {
+	exists bool
+	data   []byte
+	mode   fs.FileMode
+}
+
+// readForCompare reads the destination without following a symlink and
+// without reading more than maxAtomicFileSize bytes.
+func readForCompare(path string) (existingFile, error) {
+	current, err := readRegularFile(path)
+	if err != nil {
+		return existingFile{}, fmt.Errorf("read existing file %q: %w", path, err)
+	}
+	return current, nil
+}
+
+func readRegularFile(path string) (existingFile, error) {
 	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return existingFile{}, nil
+	}
 	if err != nil {
-		return nil, err
+		return existingFile{}, err
 	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return nil, fmt.Errorf("refusing to read symlink %q", path)
+	if info.Mode()&fs.ModeSymlink != 0 {
+		return existingFile{}, fmt.Errorf("refusing to read symlink %q", path)
 	}
-	if info.Size() > maxAtomicFileSize {
-		return nil, fmt.Errorf("file %q exceeds max atomic compare size %d bytes", path, maxAtomicFileSize)
+	tooLarge := fmt.Errorf("file %q exceeds max atomic compare size %d bytes", path, maxAtomicFileSize)
+	if info.Mode().IsRegular() && info.Size() > maxAtomicFileSize {
+		return existingFile{}, tooLarge
 	}
-
-	file, err := os.Open(path)
+	handle, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return existingFile{}, err
 	}
-	defer file.Close()
-
-	data, err := io.ReadAll(io.LimitReader(file, maxAtomicFileSize+1))
+	defer handle.Close()
+	data, err := io.ReadAll(io.LimitReader(handle, maxAtomicFileSize+1))
 	if err != nil {
-		return nil, err
+		return existingFile{}, err
 	}
 	if len(data) > maxAtomicFileSize {
-		return nil, fmt.Errorf("file %q exceeds max atomic compare size %d bytes", path, maxAtomicFileSize)
+		return existingFile{}, tooLarge
 	}
-	return data, nil
+	return existingFile{exists: true, data: data, mode: info.Mode().Perm()}, nil
 }
 
-func ensureAtomicParentDir(dir, path string) error {
+// repairMode sets the permission bits of an existing file in place.
+func repairMode(path string, perm fs.FileMode) (WriteResult, error) {
+	before, err := os.Stat(path)
+	if err != nil {
+		return WriteResult{}, fmt.Errorf("stat %q before setting permissions: %w", path, err)
+	}
+	if before.Mode().Perm() == perm {
+		return WriteResult{}, nil
+	}
+	if err := os.Chmod(path, perm); err != nil {
+		return WriteResult{}, fmt.Errorf("set permissions on %q: %w", path, err)
+	}
+	after, err := os.Stat(path)
+	if err != nil {
+		return WriteResult{Changed: true}, fmt.Errorf("read back permissions on %q: %w", path, err)
+	}
+	return WriteResult{Changed: after.Mode().Perm() != before.Mode().Perm()}, nil
+}
+
+// publication is the outcome of the durability sequence. landed is true only
+// when the destination was read back holding the staged bytes.
+type publication struct {
+	landed bool
+	size   int64
+	digest string
+}
+
+// publish runs the durability sequence: prepare the parent, stage, copy,
+// chmod, sync, close, rename, read back, sync the parent. Chmod comes before
+// the file sync and the rename before the directory sync on purpose: a crash
+// never exposes the file with the wrong mode, and publication is separate
+// from durability.
+func publish(path string, src io.Reader, mode fs.FileMode) (publication, error) {
+	if mode == 0 {
+		mode = defaultCreateMode
+	}
+	dir := filepath.Dir(path)
+	if err := prepareParent(dir, path); err != nil {
+		return publication{}, err
+	}
+	staged, err := stage(dir, path, src, mode.Perm())
+	if err != nil {
+		return publication{}, err
+	}
+	if err := renameFn(staged.name, path); err != nil {
+		_ = os.Remove(staged.name)
+		return publication{}, fmt.Errorf("replace %q atomically: %w", path, err)
+	}
+	size, digest, err := digestFile(path)
+	if err != nil {
+		_ = os.Remove(staged.name)
+		return publication{}, fmt.Errorf("read back %q after replacement: %w", path, err)
+	}
+	if size != staged.size || digest != staged.digest {
+		_ = os.Remove(staged.name)
+		return publication{}, fmt.Errorf("replace %q atomically: the replacement did not land. The destination holds %d bytes (%s); %d bytes (%s) were written",
+			path, size, digest, staged.size, staged.digest)
+	}
+	result := publication{landed: true, size: size, digest: digest}
+	if err := SyncDir(dir); err != nil {
+		return result, fmt.Errorf("sync parent directory for %q: %w", path, err)
+	}
+	return result, nil
+}
+
+// prepareParent makes sure the destination's directory exists, is a
+// directory (possibly behind a symlink) and is writable by its owner.
+func prepareParent(dir, path string) error {
 	info, err := os.Lstat(dir)
-	if os.IsNotExist(err) {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
+		if err := os.MkdirAll(dir, createdParentMode); err != nil {
 			return fmt.Errorf("create parent directories for %q: %w", path, err)
 		}
 		info, err = os.Lstat(dir)
@@ -385,35 +286,90 @@ func ensureAtomicParentDir(dir, path string) error {
 	if err != nil {
 		return fmt.Errorf("stat parent directory for %q: %w", path, err)
 	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		// Parent is a symlink (e.g. ~/.claude/agents → dotfiles repo).
-		// Resolve the target and continue checks against the real directory.
-		resolved, err := filepath.EvalSymlinks(dir)
-		if err != nil {
+	target := dir
+	if info.Mode()&fs.ModeSymlink != 0 {
+		if target, err = filepath.EvalSymlinks(dir); err != nil {
 			return fmt.Errorf("resolving symlink parent %q for %q: %w", dir, path, err)
 		}
-		info, err = os.Stat(resolved)
-		if err != nil {
-			return fmt.Errorf("stat symlink target %q for %q: %w", resolved, path, err)
-		}
-		dir = resolved
-	} else {
-		resolved, resolvedInfo, handled, err := resolveAtomicParentJunction(dir, info)
-		if err != nil {
-			return fmt.Errorf("resolve parent directory for %q: %w", path, err)
-		}
-		if handled {
-			dir = resolved
-			info = resolvedInfo
+		if info, err = os.Stat(target); err != nil {
+			return fmt.Errorf("stat symlink target %q for %q: %w", target, path, err)
 		}
 	}
 	if !info.IsDir() {
 		return fmt.Errorf("parent path %q for %q is not a directory", dir, path)
 	}
 	if info.Mode().Perm()&0o200 == 0 {
-		if err := os.Chmod(dir, 0o755); err != nil {
+		if err := os.Chmod(target, relaxedParentMode); err != nil {
 			return fmt.Errorf("relax parent directory permissions for %q: %w", path, err)
 		}
 	}
 	return nil
+}
+
+// stagedCopy identifies a closed staged file and what was written to it.
+type stagedCopy struct {
+	name   string
+	size   int64
+	digest string
+}
+
+// stage writes src to a new staged file in dir, sets its final mode, syncs
+// and closes it. On failure the staged file is removed.
+func stage(dir, path string, src io.Reader, mode fs.FileMode) (stagedCopy, error) {
+	file, err := createStagedFile(dir)
+	if err != nil {
+		return stagedCopy{}, fmt.Errorf("create temp file for %q: %w", path, err)
+	}
+	name := file.Name()
+	closed := false
+	fail := func(step string, cause error) (stagedCopy, error) {
+		if !closed {
+			_ = file.Close()
+		}
+		_ = os.Remove(name)
+		return stagedCopy{}, fmt.Errorf("%s temp file for %q: %w", step, path, cause)
+	}
+
+	digest := sha256.New()
+	size, err := io.Copy(io.MultiWriter(file, digest), src)
+	if err != nil {
+		return fail("write", err)
+	}
+	if err := file.Chmod(mode); err != nil {
+		return fail("set permissions on", err)
+	}
+	if err := file.Sync(); err != nil {
+		return fail("sync", err)
+	}
+	closed = true
+	if err := file.Close(); err != nil {
+		return fail("close", err)
+	}
+	return stagedCopy{name: name, size: size, digest: hexDigest(digest)}, nil
+}
+
+// digestFile hashes the file at path, refusing a symlink.
+func digestFile(path string) (int64, string, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return 0, "", err
+	}
+	if info.Mode()&fs.ModeSymlink != 0 {
+		return 0, "", fmt.Errorf("destination %q is a symlink", path)
+	}
+	handle, err := os.Open(path)
+	if err != nil {
+		return 0, "", err
+	}
+	defer handle.Close()
+	digest := sha256.New()
+	size, err := io.Copy(digest, handle)
+	if err != nil {
+		return 0, "", err
+	}
+	return size, hexDigest(digest), nil
+}
+
+func hexDigest(digest hash.Hash) string {
+	return hex.EncodeToString(digest.Sum(nil))
 }

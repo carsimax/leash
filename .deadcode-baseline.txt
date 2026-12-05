@@ -22,8 +22,6 @@ internal/components/engram/inject.go	SetLookPathForTest
 internal/components/engram/verify.go	CountVersionCallsForTest
 internal/components/engram/verify.go	SetVersionForTest
 internal/components/filemerge/json_merge.go	MergeJSONDefaultsForPath
-internal/components/filemerge/json_merge.go	mergeJSONDefaultsForPath
-internal/components/filemerge/json_merge.go	mergeJSONDefaultsForPathBody
 internal/components/filemerge/writer.go	RefuseLockedSettingsFile
 internal/components/mutationjournal/journal.go	Journal.Write
 internal/installcmd/resolver.go	ValidateAgentInstallPreflight

@@ -1,188 +1,137 @@
 package filemerge
 
-import (
-	"strings"
+import "strings"
+
+// Managed markdown block markers: "<!-- lsh:ID -->" and "<!-- /lsh:ID -->".
+// Asset section markers: "<!-- section:NAME -->" and "<!-- /section:NAME -->".
+const (
+	markerOpenPrefix   = "<!-- lsh:"
+	markerClosePrefix  = "<!-- /lsh:"
+	sectionOpenPrefix  = "<!-- section:"
+	sectionClosePrefix = "<!-- /section:"
+	markerSuffix       = " -->"
 )
 
-// ExtractHTMLCommentSection extracts the content between a paired
-// <!-- section:NAME --> ... <!-- /section:NAME --> marker pair. A missing,
-// lone, or reversed marker pair returns the full content unchanged.
+// ExtractHTMLCommentSection returns the text between the first
+// "<!-- section:NAME -->" and the first "<!-- /section:NAME -->" with leading
+// whitespace removed, or content unchanged when there is no such pair.
 func ExtractHTMLCommentSection(content, name string) string {
-	openMarker := "<!-- section:" + name + " -->"
-	closeMarker := "<!-- /section:" + name + " -->"
-	start := strings.Index(content, openMarker)
-	end := strings.Index(content, closeMarker)
-	if start == -1 || end == -1 || end <= start {
+	open := sectionOpenPrefix + name + markerSuffix
+	closer := sectionClosePrefix + name + markerSuffix
+	start := strings.Index(content, open)
+	end := strings.Index(content, closer)
+	if start < 0 || end < 0 || end < start+len(open) {
 		return content
 	}
-	afterOpen := start + len(openMarker)
-	return strings.TrimLeft(content[afterOpen:end], " \t\r\n")
+	return strings.TrimLeft(content[start+len(open):end], " \t\r\n")
 }
 
-const (
-	markerPrefix = "<!-- lsh:"
-	markerSuffix = " -->"
-	closePrefix  = "<!-- /lsh:"
-)
-
-// openMarker returns the opening marker for a section ID.
-func openMarker(sectionID string) string {
-	return markerPrefix + sectionID + markerSuffix
-}
-
-// closeMarker returns the closing marker for a section ID.
-func closeMarker(sectionID string) string {
-	return closePrefix + sectionID + markerSuffix
-}
-
-// stripOrphanMarkers removes unpaired opening or closing markers for the given
-// sectionID from content before injection logic runs.
-//
-// An orphan closer is a closing marker that appears with no preceding opening
-// marker, OR that appears BEFORE the opening marker in the file. Without this
-// cleanup the main injection loop would fall through to append mode, producing
-// a duplicate block on every sync call (the root cause of issue #301).
-//
-// An orphan opener is an opening marker with no subsequent closing marker; it
-// is also stripped so the caller can safely append a fresh, well-formed block.
-//
-// All occurrences of orphan markers are removed — not just the first — so that
-// files already corrupted with 20+ duplicate blocks are fully collapsed to a
-// clean state after a single sync run.
-func stripOrphanMarkers(content, open, close string) string {
-	for {
-		openIdx := strings.Index(content, open)
-		closeIdx := strings.Index(content, close)
-
-		switch {
-		case openIdx < 0 && closeIdx < 0:
-			// Neither marker present — nothing to strip.
-			return content
-
-		case openIdx < 0 && closeIdx >= 0:
-			// Orphan closer: closing marker exists but no opener before it.
-			// Remove this closer and loop to catch any remaining orphans.
-			content = content[:closeIdx] + content[closeIdx+len(close):]
-
-		case openIdx >= 0 && closeIdx < 0:
-			// Orphan opener: opening marker exists but no closer follows.
-			// Remove the orphan opener so the caller appends a fresh block.
-			content = content[:openIdx] + content[openIdx+len(open):]
-
-		case closeIdx < openIdx:
-			// Closer appears before opener — the closer is an orphan.
-			// Remove it and loop; the opener may then form a valid pair or
-			// become an orphan opener that gets cleaned up in the next iteration.
-			content = content[:closeIdx] + content[closeIdx+len(close):]
-
-		default:
-			// Both markers present and opener precedes closer — valid pair found.
-			// Stop; the main injection logic will handle the replacement.
-			return content
-		}
-	}
-}
-
-// InjectMarkdownSection replaces or appends a marked section in a markdown file.
-// Markers use HTML comments: <!-- lsh:SECTION_ID --> ... <!-- /lsh:SECTION_ID -->
-// If the section already exists, its content is replaced.
-// If it doesn't exist, it's appended at the end.
-// Content outside markers is never touched.
-// If content is empty, the section (including markers) is removed.
-//
-// Before injection, orphan markers (an unpaired closer or opener) are stripped
-// so that a file corrupted by a previous buggy sync run is repaired in place
-// rather than having another duplicate block appended.
+// InjectMarkdownSection writes content as the managed block sectionID inside
+// existing: it replaces the block when present, appends it when absent, and
+// removes it when content is empty. Text outside the markers is not
+// rewritten; lone markers are dropped first.
 func InjectMarkdownSection(existing, sectionID, content string) string {
-	open := openMarker(sectionID)
-	close := closeMarker(sectionID)
+	open := markerOpenPrefix + sectionID + markerSuffix
+	closer := markerClosePrefix + sectionID + markerSuffix
 
-	// Repair any orphan markers left by previous (buggy) sync runs before
-	// attempting replacement. This is the core fix for issue #301.
-	existing = stripOrphanMarkers(existing, open, close)
-
-	openIdx := strings.Index(existing, open)
-	closeIdx := strings.Index(existing, close)
-
-	// If both markers are found and in the correct order, replace the section.
-	if openIdx >= 0 && closeIdx >= 0 && closeIdx > openIdx {
-		before := existing[:openIdx]
-		after := existing[closeIdx+len(close):]
-
-		var preservedAfter strings.Builder
-		for {
-			duplicateOpen := strings.Index(after, open)
-			if duplicateOpen < 0 {
-				preservedAfter.WriteString(after)
-				break
-			}
-
-			bodyStart := duplicateOpen + len(open)
-			duplicateCloseOffset := strings.Index(after[bodyStart:], close)
-			if duplicateCloseOffset < 0 {
-				preservedAfter.WriteString(after)
-				break
-			}
-
-			duplicateEnd := bodyStart + duplicateCloseOffset + len(close)
-			preservedAfter.WriteString(after[:duplicateOpen])
-			after = after[duplicateEnd:]
-		}
-		after = preservedAfter.String()
-
-		// If content is empty, remove the entire section including markers.
-		if content == "" {
-			// Clean up trailing newline after close marker.
-			if len(after) > 0 && after[0] == '\n' {
-				after = after[1:]
-			}
-			// Clean up trailing newline before open marker.
-			result := strings.TrimRight(before, "\n")
-			if after != "" {
-				if result != "" {
-					result += "\n"
-				}
-				result += after
-			} else if result != "" {
-				result += "\n"
-			}
-			return result
-		}
-
-		var sb strings.Builder
-		sb.WriteString(before)
-		sb.WriteString(open)
-		sb.WriteString("\n")
-		sb.WriteString(content)
-		if !strings.HasSuffix(content, "\n") {
-			sb.WriteString("\n")
-		}
-		sb.WriteString(close)
-		sb.WriteString(after)
-		return sb.String()
+	text, start, end := repairLoneMarkers(existing, open, closer)
+	if start < 0 {
+		return appendSection(text, open, closer, content)
 	}
 
-	// If content is empty and section doesn't exist, return existing unchanged.
+	before := text[:start]
+	after := dropFurtherBlocks(text[end+len(closer):], open, closer)
 	if content == "" {
-		return existing
+		return joinAfterRemoval(before, after)
 	}
+	var b strings.Builder
+	b.Grow(len(before) + len(open) + len(content) + len(closer) + len(after) + 2)
+	b.WriteString(before)
+	writeBlock(&b, open, closer, content)
+	b.WriteString(after)
+	return b.String()
+}
 
-	// Section not found — append at end.
-	var sb strings.Builder
-	sb.WriteString(existing)
-	if existing != "" && !strings.HasSuffix(existing, "\n") {
-		sb.WriteString("\n")
+// repairLoneMarkers deletes closing markers that precede the first opening
+// marker and opening markers with no closing marker at all. It returns the
+// repaired text and the offsets of the first opener and first closer, or -1
+// for both when no complete block is left.
+func repairLoneMarkers(text, open, closer string) (string, int, int) {
+	for {
+		start := strings.Index(text, open)
+		end := strings.Index(text, closer)
+		switch {
+		case end >= 0 && (start < 0 || end < start):
+			text = text[:end] + text[end+len(closer):]
+		case start >= 0 && end < 0:
+			text = text[:start] + text[start+len(open):]
+		case start < 0:
+			return text, -1, -1
+		default:
+			return text, start, end
+		}
 	}
-	if existing != "" {
-		sb.WriteString("\n")
+}
+
+// dropFurtherBlocks removes every complete open..close block from text,
+// keeping what lies between them. Unpaired markers stay.
+func dropFurtherBlocks(text, open, closer string) string {
+	start := strings.Index(text, open)
+	if start < 0 {
+		return text
 	}
-	sb.WriteString(open)
-	sb.WriteString("\n")
-	sb.WriteString(content)
+	var b strings.Builder
+	for start >= 0 {
+		length := strings.Index(text[start+len(open):], closer)
+		if length < 0 {
+			break
+		}
+		b.WriteString(text[:start])
+		text = text[start+len(open)+length+len(closer):]
+		start = strings.Index(text, open)
+	}
+	b.WriteString(text)
+	return b.String()
+}
+
+func joinAfterRemoval(before, after string) string {
+	after = strings.TrimPrefix(after, "\n")
+	before = strings.TrimRight(before, "\n")
+	switch {
+	case after == "" && before == "":
+		return ""
+	case after == "":
+		return before + "\n"
+	case before == "":
+		return after
+	}
+	return before + "\n" + after
+}
+
+func appendSection(text, open, closer, content string) string {
+	if content == "" {
+		return text
+	}
+	var b strings.Builder
+	b.Grow(len(text) + len(open) + len(content) + len(closer) + 5)
+	b.WriteString(text)
+	if text != "" {
+		if !strings.HasSuffix(text, "\n") {
+			b.WriteByte('\n')
+		}
+		b.WriteByte('\n')
+	}
+	writeBlock(&b, open, closer, content)
+	b.WriteByte('\n')
+	return b.String()
+}
+
+func writeBlock(b *strings.Builder, open, closer, content string) {
+	b.WriteString(open)
+	b.WriteByte('\n')
+	b.WriteString(content)
 	if !strings.HasSuffix(content, "\n") {
-		sb.WriteString("\n")
+		b.WriteByte('\n')
 	}
-	sb.WriteString(close)
-	sb.WriteString("\n")
-	return sb.String()
+	b.WriteString(closer)
 }

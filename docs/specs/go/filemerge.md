@@ -880,3 +880,33 @@ Efficiency and simplification goals:
   parameter.
 - The canonical key spelling is recomputed on every candidate quote while
   scanning; compute once per key.
+
+## Spec gaps found during implementation
+
+1. **3.17, removal table, row "comments on later lines, then `}`".** The row
+   requires the preceding separator to be `,`. The golden
+   (`jsonc-remove/comment-before-close/all`) also removes an *only* member
+   (preceding separator `{`) in that position: the member is deleted with its
+   whole line and the comment stays inside the now empty object
+   (`{\n    "c": 3\n    // closing note\n  }` → `{\n    // closing note\n  }`).
+   The rewrite applies the row for both separators.
+2. **3.14, comma placement when *head* ends inside a `//` comment.** "Right
+   after the last non-blank byte before that comment" is ambiguous when
+   several comment lines precede the closing brace (the last non-blank byte
+   before the final comment is then inside another comment). The golden only
+   covers a single trailing comment. The rewrite places the comma after the
+   last significant (non-comment) byte, i.e. after the last member, which is
+   the same position in the pinned case.
+3. **3.11, nested values that are not `map[string]any`, `[]any` or
+   `json.Number`.** The spec only describes these three plus strings. The
+   rewrite encodes any other nested Go value (typed maps and slices, floats,
+   bools, nil) with `encoding/json` indented to the current position; no test
+   or importer passes such a value.
+4. **3.11, "unreadable base".** Not stated whether a base with trailing
+   content after the first value counts as unreadable for key ordering. The
+   rewrite requires the normalized base to be one valid JSON document;
+   otherwise nothing is "existing". No corpus case tells the two apart.
+5. **3.13/3.16, order.** With sorted keys the per-key refusal reported by
+   `MergeJSONCObjects` and the `duplicate defaults key` error are now the
+   ones for the smallest offending key, and several absent keys are inserted
+   in ascending order (pinned by `jsonc_unpinned_contract_test.go`).
