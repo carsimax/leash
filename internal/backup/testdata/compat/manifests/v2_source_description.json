@@ -1,0 +1,15 @@
+{
+  "id": "20260401120000.000000000",
+  "created_at": "2026-04-01T14:00:00+02:00",
+  "root_dir": "/Users/fixture/.lsh/backups/20260401120000.000000000",
+  "entries": [
+    {
+      "original_path": "/Users/fixture/.claude/CLAUDE.md",
+      "snapshot_path": "/Users/fixture/.lsh/backups/20260401120000.000000000/files/Users/fixture/.claude/CLAUDE.md",
+      "existed": true,
+      "mode": 384
+    }
+  ],
+  "source": "install",
+  "description": "pre-install snapshot"
+}

@@ -1,0 +1,12 @@
+{
+  "installed_agents": ["claude-code"],
+  "installed_binary_version": "4.6.0",
+  "claude_model_assignments": {"sdd-explore": "sonnet"},
+  "claude_phase_assignments": {"sdd-apply": {"model": "opus", "effort": "max"}, "sdd-verify": {"model": "sonnet"}},
+  "persona": "custom",
+  "last_update_check": "2026-03-22T15:04:05.5+02:00",
+  "pending_sync": true,
+  "rdd_mode": "on",
+  "orchestrator_mode": "organic",
+  "rdd_mode_recorded_at": "2026-03-22T13:04:05Z"
+}

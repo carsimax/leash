@@ -1,0 +1,1 @@
+{"installed_agents":["pi","opencode","claude-code"],"pi_background_subagents":"on","opencode_background_subagents":"off","model_assignments":{"gentle-orchestrator":{"provider_id":"anthropic","model_id":"claude-opus-4"}}}

@@ -1,0 +1,18 @@
+{
+  "id": "20260322150405.000000000",
+  "created_at": "2026-03-22T15:04:05.123456789Z",
+  "root_dir": "/Users/fixture/.lsh/backups/20260322150405.000000000",
+  "entries": [
+    {
+      "original_path": "/Users/fixture/.claude/CLAUDE.md",
+      "snapshot_path": "/Users/fixture/.lsh/backups/20260322150405.000000000/files/Users/fixture/.claude/CLAUDE.md",
+      "existed": true,
+      "mode": 420
+    },
+    {
+      "original_path": "/Users/fixture/.claude/settings.json",
+      "snapshot_path": "",
+      "existed": false
+    }
+  ]
+}

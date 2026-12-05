@@ -1,0 +1,15 @@
+{
+  "schema_version": 9,
+  "id": "20270101000000.000000000",
+  "created_at": "2027-01-01T00:00:00Z",
+  "root_dir": "/Users/fixture/.lsh/backups/20270101000000.000000000",
+  "entries": [
+    {"original_path": "/Users/fixture/.claude/a", "snapshot_path": "files/a", "existed": true, "mode": 2147484141, "kind": "socket", "link_target": "x", "sha256": "abc"},
+    {"original_path": "/Users/fixture/.claude/b", "snapshot_path": "", "existed": false, "kind": "hardlink"},
+    {"Original_Path": "/case/insensitive", "SNAPSHOT_PATH": "files/c", "Existed": true, "MODE": 33188, "Kind": "regular"}
+  ],
+  "source": "migration",
+  "file_count": -3,
+  "encryption": {"algo": "none"},
+  "Pinned": true
+}

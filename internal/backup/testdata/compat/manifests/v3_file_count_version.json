@@ -1,0 +1,17 @@
+{
+  "id": "upgrade-20260501T080000Z",
+  "created_at": "2026-05-01T08:00:00Z",
+  "root_dir": "/Users/fixture/.lsh/backups/upgrade-20260501T080000Z",
+  "entries": [
+    {
+      "original_path": "/Users/fixture/.claude/CLAUDE.md",
+      "snapshot_path": "/Users/fixture/.lsh/backups/upgrade-20260501T080000Z/files/Users/fixture/.claude/CLAUDE.md",
+      "existed": true,
+      "mode": 420
+    }
+  ],
+  "source": "upgrade",
+  "description": "pre-upgrade snapshot",
+  "file_count": 1,
+  "created_by_version": "1.12.0"
+}

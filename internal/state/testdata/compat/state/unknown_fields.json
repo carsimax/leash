@@ -1,0 +1,7 @@
+{
+  "schema_version": 99,
+  "installed_agents": ["claude-code"],
+  "future_feature": {"nested": [1, 2, {"persona": "x", "Persona": "y"}]},
+  "telemetry": null,
+  "rdd_mode": "off"
+}

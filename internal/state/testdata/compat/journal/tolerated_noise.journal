@@ -1,0 +1,15 @@
+
+{"ts":"2026-08-12T09:00:00Z","op":"intent","run_id":"a","resource":"r","future":{"x":1}}
+
+not json at all
+{"ts":"2026-08-12T09:00:01Z","op":"comp
+123
+[]
+"string"
+null
+{}
+{"op":"unknown-op"}
+{"TS":"upper","OP":"intent","Run_ID":"case"}
+{"ts":5,"op":"intent","run_id":"wrong-type"}
+   {"ts":"2026-08-12T09:00:02Z","op":"complete","run_id":"a"}   
+{"ts":"2026-08-12T09:00:03Z","op":"intent","run_id":"last-no-newline"}

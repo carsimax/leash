@@ -1,0 +1,94 @@
+{
+  "id": "current_compressed",
+  "created_at": "2026-08-12T09:30:00.123456789Z",
+  "root_dir": "/Users/fixture/.lsh/backups/current_compressed",
+  "entries": [
+    {
+      "original_path": "/Users/fixture/.claude/CLAUDE.md",
+      "snapshot_path": "files/fixture-home/.claude/CLAUDE.md",
+      "existed": true,
+      "mode": 420,
+      "kind": "regular"
+    },
+    {
+      "original_path": "/Users/fixture/.claude/settings.json",
+      "snapshot_path": "files/fixture-home/.claude/settings.json",
+      "existed": true,
+      "mode": 384,
+      "kind": "regular"
+    },
+    {
+      "original_path": "/Users/fixture/.claude/hooks/run.sh",
+      "snapshot_path": "files/fixture-home/.claude/hooks/run.sh",
+      "existed": true,
+      "mode": 493,
+      "kind": "regular"
+    },
+    {
+      "original_path": "/Users/fixture/.claude/empty.txt",
+      "snapshot_path": "files/fixture-home/.claude/empty.txt",
+      "existed": true,
+      "mode": 420,
+      "kind": "regular"
+    },
+    {
+      "original_path": "/Users/fixture/.claude/rules",
+      "snapshot_path": "",
+      "existed": true,
+      "mode": 2147484141,
+      "kind": "directory"
+    },
+    {
+      "original_path": "/Users/fixture/.claude/skills/empty-dir",
+      "snapshot_path": "",
+      "existed": true,
+      "mode": 2147484096,
+      "kind": "directory"
+    },
+    {
+      "original_path": "/Users/fixture/.claude/link-to-dir",
+      "snapshot_path": "",
+      "existed": true,
+      "mode": 493,
+      "kind": "symlink_directory",
+      "link_target": "skills"
+    },
+    {
+      "original_path": "/Users/fixture/.claude/dangling",
+      "snapshot_path": "",
+      "existed": false
+    },
+    {
+      "original_path": "/Users/fixture/.claude/new-file.json",
+      "snapshot_path": "",
+      "existed": false,
+      "kind": "regular"
+    },
+    {
+      "original_path": "/Users/fixture/.claude/new-dir/nested.json",
+      "snapshot_path": "",
+      "existed": false,
+      "kind": "regular"
+    },
+    {
+      "original_path": "/Users/fixture/.claude/CLAUDE.md/below-a-file",
+      "snapshot_path": "",
+      "existed": false,
+      "kind": "regular"
+    },
+    {
+      "original_path": "/Users/fixture/.claude/link-to-file",
+      "snapshot_path": "files/fixture-home/.claude/link-to-file",
+      "existed": true,
+      "mode": 420,
+      "kind": "regular"
+    }
+  ],
+  "source": "upgrade",
+  "description": "pre-upgrade snapshot",
+  "file_count": 5,
+  "created_by_version": "5.1.0",
+  "pinned": true,
+  "compressed": true,
+  "checksum": "81b41bf646419a0954543b3fd048d2f00c4951debb360f626cdbcdad89734e0b"
+}

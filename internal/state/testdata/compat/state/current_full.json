@@ -1,0 +1,43 @@
+{
+  "installed_agents": [
+    "claude-code"
+  ],
+  "installed_binary_version": "5.1.0",
+  "managed_asset_digest": "sha256:0123456789abcdef",
+  "selection_configured": true,
+  "components": [
+    "engram",
+    "skills",
+    "permissions",
+    "persona"
+  ],
+  "skills": [
+    "work-unit-commits"
+  ],
+  "preset": "custom",
+  "sdd_mode": "multi",
+  "community_tools": [
+    "codegraph"
+  ],
+  "community_tools_configured": true,
+  "claude_model_assignments": {
+    "default": "opus",
+    "sdd-explore": "sonnet"
+  },
+  "claude_phase_assignments": {
+    "lsh-explore": {
+      "model": "haiku"
+    },
+    "lsh-work": {
+      "model": "opus",
+      "effort": "max"
+    }
+  },
+  "persona": "neutral",
+  "last_update_check": "2026-08-12T09:30:00Z",
+  "pending_sync": true,
+  "rdd_mode": "off",
+  "orchestrator_mode": "full-delegation",
+  "rdd_mode_recorded_at": "2026-08-12T09:00:00.123456789Z",
+  "last_synced_at": "2026-08-13T18:45:10-03:00"
+}

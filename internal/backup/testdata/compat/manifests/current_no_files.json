@@ -1,0 +1,37 @@
+{
+  "id": "current_no_files",
+  "created_at": "2026-08-12T09:30:00.123456789Z",
+  "root_dir": "/Users/fixture/.lsh/backups/current_no_files",
+  "entries": [
+    {
+      "original_path": "/Users/fixture/.claude/skills",
+      "snapshot_path": "",
+      "existed": true,
+      "mode": 2147484141,
+      "kind": "directory"
+    },
+    {
+      "original_path": "/Users/fixture/.claude/link-to-dir",
+      "snapshot_path": "",
+      "existed": true,
+      "mode": 493,
+      "kind": "symlink_directory",
+      "link_target": "skills"
+    },
+    {
+      "original_path": "/Users/fixture/.claude/dangling",
+      "snapshot_path": "",
+      "existed": false
+    },
+    {
+      "original_path": "/Users/fixture/.claude/CLAUDE.md",
+      "snapshot_path": "",
+      "existed": false,
+      "kind": "regular"
+    }
+  ],
+  "source": "install",
+  "description": "pre-install snapshot",
+  "created_by_version": "5.1.0",
+  "checksum": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}

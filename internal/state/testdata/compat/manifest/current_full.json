@@ -1,0 +1,48 @@
+{
+  "schema": "lsh.managed-assets/v1",
+  "producer": {
+    "binary_version": "5.1.0",
+    "commit": "fec106184"
+  },
+  "bundle": {
+    "algo": "sha256",
+    "digest": "d567aeda24ed6a3923676b9c8bf6e5039caaa54c75ba8047c31eb8e58baf864b"
+  },
+  "resources": [
+    {
+      "id": "claude:rules/lsh-odd.md",
+      "adapter": "claude-code",
+      "target": "~/.claude/rules/lsh-odd.md",
+      "owned_extent": {
+        "kind": "full",
+        "ownership": "managed"
+      },
+      "desired": "sha256:aaaa",
+      "observed": "sha256:aaaa"
+    },
+    {
+      "id": "claude:CLAUDE.md#engram",
+      "adapter": "claude-code",
+      "target": "~/.claude/CLAUDE.md",
+      "owned_extent": {
+        "kind": "marker-block",
+        "marker_id": "engram-protocol",
+        "start": 12,
+        "end": 480,
+        "ownership": "managed"
+      },
+      "desired": "sha256:bbbb"
+    },
+    {
+      "id": "claude:settings.json",
+      "adapter": "claude-code",
+      "target": "~/.claude/settings.json",
+      "owned_extent": {
+        "kind": "full",
+        "ownership": "user"
+      },
+      "desired": "sha256:cccc",
+      "observed": "sha256:dddd"
+    }
+  ]
+}

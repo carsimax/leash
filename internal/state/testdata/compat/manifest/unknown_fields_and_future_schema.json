@@ -1,0 +1,11 @@
+{
+  "schema": "lsh.managed-assets/v2",
+  "generated_at": "2026-08-12T09:30:00Z",
+  "producer": {"binary_version": "9.0.0", "commit": "abc", "os": "darwin"},
+  "bundle": {"algo": "sha512", "digest": "not-recomputed-on-read"},
+  "resources": [
+    {"id": "b", "adapter": "claude-code", "target": "/t/b", "owned_extent": {"kind": "something-new", "ownership": "shared", "extra": 1}, "desired": "d2", "observed": "o2", "note": "x"},
+    {"id": "a", "adapter": "claude-code", "target": "/t/a", "owned_extent": {"kind": "full", "ownership": "managed"}, "desired": "d1"},
+    {"id": "a", "adapter": "other", "target": "/t/a2", "owned_extent": {"kind": "full", "ownership": "managed"}, "desired": "d1"}
+  ]
+}

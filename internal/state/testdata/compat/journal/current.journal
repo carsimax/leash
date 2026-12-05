@@ -1,0 +1,4 @@
+{"ts":"2026-08-12T09:30:00.123456789Z","op":"intent","run_id":"run-1","resource":"claude:rules/lsh-odd.md"}
+{"ts":"2026-08-12T09:30:00.123456789Z","op":"complete","run_id":"run-1","resource":"claude:rules/lsh-odd.md"}
+{"ts":"2026-08-12T09:30:00.123456789Z","op":"intent","run_id":"run-2"}
+{"ts":"2026-08-12T09:30:00.123456789Z","op":"custom \u003cop\u003e","run_id":"run \u0026 3","resource":"é"}

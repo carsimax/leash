@@ -1,0 +1,25 @@
+{
+  "id": "20260601090000.000000000",
+  "created_at": "2026-06-01T09:00:00Z",
+  "root_dir": "/Users/fixture/.lsh/backups/20260601090000.000000000",
+  "entries": [
+    {
+      "original_path": "/Users/fixture/.claude/CLAUDE.md",
+      "snapshot_path": "files/Users/fixture/.claude/CLAUDE.md",
+      "existed": true,
+      "mode": 420
+    },
+    {
+      "original_path": "/Users/fixture/.claude/settings.json",
+      "snapshot_path": "",
+      "existed": false
+    }
+  ],
+  "source": "sync",
+  "description": "pre-sync snapshot",
+  "file_count": 1,
+  "created_by_version": "1.16.0",
+  "pinned": true,
+  "compressed": true,
+  "checksum": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+}

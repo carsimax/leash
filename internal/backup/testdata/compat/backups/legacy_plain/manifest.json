@@ -1,0 +1,31 @@
+{
+  "id": "legacy_plain",
+  "created_at": "2026-03-22T15:04:05.123456789Z",
+  "root_dir": "__HOME__/.lsh/backups/legacy_plain",
+  "entries": [
+    {
+      "original_path": "__HOME__/.claude/CLAUDE.md",
+      "snapshot_path": "__HOME__/.lsh/backups/legacy_plain/files/fixture-home/.claude/CLAUDE.md",
+      "existed": true,
+      "mode": 420
+    },
+    {
+      "original_path": "__HOME__/.claude/settings.json",
+      "snapshot_path": "__HOME__/.lsh/backups/legacy_plain/files/fixture-home/.claude/settings.json",
+      "existed": true,
+      "mode": 384
+    },
+    {
+      "original_path": "__HOME__/.claude/no-mode-recorded.md",
+      "snapshot_path": "__HOME__/.lsh/backups/legacy_plain/files/fixture-home/.claude/CLAUDE.md",
+      "existed": true
+    },
+    {
+      "original_path": "__HOME__/.claude/skills/created-by-install.md",
+      "snapshot_path": "",
+      "existed": false
+    }
+  ],
+  "source": "install",
+  "description": "pre-install snapshot"
+}

@@ -1,0 +1,1 @@
+{"installed_agents":["claude-code","antigravity","gemini-cli","cursor","kiro-ide","kimi","qwen-code","windsurf","kilocode","vscode-copilot","github-copilot-cli","openclaw","trae-ide","hermes","conductor"],"antigravity_model_assignments":{"lsh-judge-a":"pro"},"kiro_model_assignments":{"default":"auto"},"claude_model_assignments":{"default":"sonnet"}}

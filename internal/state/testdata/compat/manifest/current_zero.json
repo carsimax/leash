@@ -1,0 +1,12 @@
+{
+  "schema": "",
+  "producer": {
+    "binary_version": "",
+    "commit": ""
+  },
+  "bundle": {
+    "algo": "",
+    "digest": ""
+  },
+  "resources": null
+}

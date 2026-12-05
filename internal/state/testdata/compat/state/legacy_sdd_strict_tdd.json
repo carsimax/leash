@@ -1,0 +1,19 @@
+{
+  "installed_agents": [
+    "claude-code"
+  ],
+  "selection_configured": true,
+  "components": [
+    "sdd",
+    "engram",
+    "skills"
+  ],
+  "skills": [
+    "sdd-init",
+    "work-unit-commits"
+  ],
+  "preset": "full-gentleman",
+  "sdd_mode": "multi",
+  "strict_tdd": true,
+  "persona": "gentleman"
+}

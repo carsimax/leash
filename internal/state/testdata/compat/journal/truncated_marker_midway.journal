@@ -1,0 +1,6 @@
+{"ts":"2026-08-12T09:00:00Z","op":"intent","run_id":"old-1","resource":"r1"}
+{"ts":"2026-08-12T09:00:01Z","op":"complete","run_id":"old-1","resource":"r1"}
+{"ts":"2026-08-12T09:30:00.123456789Z","op":"truncated"}
+{"ts":"2026-08-12T09:31:00Z","op":"intent","run_id":"new-1"}
+{"ts":"2026-08-12T09:32:00Z","op":"truncated","run_id":"with-run","resource":"kept-on-marker"}
+{"ts":"2026-08-12T09:33:00Z","op":"complete","run_id":"new-2"}
