@@ -1,58 +1,55 @@
 package system
 
 import (
+	"context"
 	"os"
 	"os/exec"
 )
 
-// getwd is replaceable in tests so the public fallback remains testable where
-// a deleted working directory can be simulated deterministically.
-var getwd = os.Getwd
+// Test seams. Production code reads both at call time; runProbe may be called
+// from several goroutines at once.
+var (
+	getwd    = os.Getwd
+	runProbe = func(cmd *exec.Cmd) ([]byte, error) { return cmd.Output() }
+)
 
-// EnsureCommandDir pins cmd to a working directory that still exists on disk.
-//
-// A child process inherits the parent's working directory whenever cmd.Dir is
-// empty. If that directory was deleted underneath the parent (for example a
-// removed Git worktree or temporary directory), Node.js-based children crash
-// during bootstrap with "ENOENT: process.cwd failed ... uv_cwd" and the Go
-// toolchain refuses to run at all (issue #2148).
-//
-// When the inherited working directory is healthy, or cmd.Dir is already set,
-// this is a no-op, so relative-path behavior is unchanged. When the inherited
-// working directory is gone, the child runs in the user's home directory,
-// falling back to the system temporary directory.
+// EnsureCommandDir keeps a child process from inheriting a deleted working
+// directory: when cmd.Dir is empty and the current directory is gone, it
+// points cmd.Dir at the home directory, or else the temporary directory.
+// Nothing changes when the current directory is healthy, so relative paths
+// keep working.
 func EnsureCommandDir(cmd *exec.Cmd) {
 	if cmd == nil || cmd.Dir != "" {
 		return
 	}
-	wd, err := getwd()
-	ensureCommandDir(cmd, wd, err)
-}
-
-// ensureCommandDir applies the fallback after the inherited directory has
-// been resolved. Keeping this decision separate lets tests exercise
-// the deleted-CWD behavior without removing the real working directory.
-func ensureCommandDir(cmd *exec.Cmd, wd string, wdErr error) {
-	if cmd == nil || cmd.Dir != "" {
+	if wd, err := getwd(); err == nil && isExistingDir(wd) {
 		return
 	}
-	if wdErr == nil && dirExists(wd) {
-		return
-	}
-	if home, err := os.UserHomeDir(); err == nil && dirExists(home) {
+	if home, err := os.UserHomeDir(); err == nil && isExistingDir(home) {
 		cmd.Dir = home
 		return
 	}
-	if tmp := os.TempDir(); dirExists(tmp) {
+	if tmp := os.TempDir(); isExistingDir(tmp) {
 		cmd.Dir = tmp
 	}
 }
 
-// dirExists reports whether path names an existing directory.
-func dirExists(path string) bool {
+func isExistingDir(path string) bool {
 	if path == "" {
 		return false
 	}
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
+}
+
+// probe is the one way the package runs a command: bound to ctx, safe to
+// start from a deleted working directory, and executed through runProbe. It
+// returns the command's standard output.
+func probe(ctx context.Context, name string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	if cmd.Err != nil {
+		return nil, cmd.Err
+	}
+	EnsureCommandDir(cmd)
+	return runProbe(cmd)
 }

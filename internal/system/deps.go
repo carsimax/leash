@@ -2,7 +2,6 @@ package system
 
 import (
 	"context"
-	"fmt"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -10,18 +9,18 @@ import (
 	"sync"
 )
 
-// Dependency represents a system prerequisite with detection and install metadata.
+// Dependency is one prerequisite tool and what detection found out about it.
 type Dependency struct {
-	Name        string   // "node", "git", "curl", "go", "npm"
-	Required    bool     // true = must have, false = nice to have
-	MinVersion  string   // e.g., "18.0.0" for Node.js (empty = any version)
-	DetectCmd   []string // e.g., ["node", "--version"]
+	Name        string
+	Required    bool
+	MinVersion  string
+	DetectCmd   []string
 	Installed   bool
-	Version     string // detected version (parsed, e.g., "18.2.0")
-	InstallHint string // platform-specific install hint
+	Version     string
+	InstallHint string
 }
 
-// DependencyReport summarizes the result of dependency detection.
+// DependencyReport is the detection result for all prerequisites.
 type DependencyReport struct {
 	Dependencies    []Dependency
 	AllPresent      bool
@@ -29,226 +28,117 @@ type DependencyReport struct {
 	MissingOptional []string
 }
 
-// versionRegexp extracts a semver-like version from command output.
-// Handles: "v18.0.0", "git version 2.43.0", "curl 8.4.0", "go1.22.5", "4.2.0" etc.
-var versionRegexp = regexp.MustCompile(`(\d+\.\d+(?:\.\d+)?)`)
+var (
+	versionPattern   = regexp.MustCompile(`\d+\.\d+(?:\.\d+)?`)
+	goVersionPattern = regexp.MustCompile(`go(\d+\.\d+(?:\.\d+)?)`)
+)
 
-// goVersionRegexp handles "go version go1.22.5 darwin/arm64" and "go1.22.5".
-var goVersionRegexp = regexp.MustCompile(`go(\d+\.\d+(?:\.\d+)?)`)
-
-// runProbe executes a detection command and returns its stdout. Tests
-// replace it to observe which commands detection would run.
-var runProbe = func(cmd *exec.Cmd) ([]byte, error) { return cmd.Output() }
-
-// defineDependencies returns the canonical dependency list for the installer.
 func defineDependencies(profile PlatformProfile) []Dependency {
-	deps := []Dependency{
-		{
-			Name:        "git",
-			Required:    true,
-			DetectCmd:   []string{"git", "--version"},
-			InstallHint: InstallHintForDep("git", profile),
-		},
-		{
-			Name:        "curl",
-			Required:    true,
-			DetectCmd:   []string{"curl", "--version"},
-			InstallHint: InstallHintForDep("curl", profile),
-		},
-		{
-			Name:        "node",
-			Required:    true,
-			MinVersion:  "18.0.0",
-			DetectCmd:   []string{"node", "--version"},
-			InstallHint: InstallHintForDep("node", profile),
-		},
-		{
-			Name:        "npm",
-			Required:    true,
-			DetectCmd:   []string{"npm", "--version"},
-			InstallHint: InstallHintForDep("npm", profile),
-		},
+	dep := func(name string, required bool, minVersion string, versionArg string) Dependency {
+		return Dependency{
+			Name:        name,
+			Required:    required,
+			MinVersion:  minVersion,
+			DetectCmd:   []string{name, versionArg},
+			InstallHint: InstallHintForDep(name, profile),
+		}
 	}
-
-	// go is optional (needed for beta Engram builds).
-	deps = append(deps, Dependency{
-		Name:        "go",
-		Required:    false,
-		DetectCmd:   []string{"go", "version"},
-		InstallHint: InstallHintForDep("go", profile),
-	})
-
-	return deps
+	return []Dependency{
+		dep("git", true, "", "--version"),
+		dep("curl", true, "", "--version"),
+		dep("node", true, "18.0.0", "--version"),
+		dep("npm", true, "", "--version"),
+		dep("go", false, "", "version"),
+	}
 }
 
-// DetectDependencies checks all prerequisites for the installer.
-// Checks run concurrently for speed.
-//
-// A caller that supplies Engram (EngramBinEnv) gets an empty report and no
-// command runs: the report only feeds warnings and dry-run output, and the
-// go probe exists for Engram acquisition, which that caller replaces.
+// DetectDependencies probes the prerequisite tools and summarises what is
+// missing. When the caller supplies its own Engram binary nothing is probed
+// and everything counts as present.
 func DetectDependencies(ctx context.Context, profile PlatformProfile) DependencyReport {
-	if callerSuppliesEngram() {
+	if probesDisabled() {
 		return DependencyReport{AllPresent: true}
 	}
+
 	deps := defineDependencies(profile)
-	return detectDeps(ctx, deps)
-}
-
-// detectDeps runs detection on the provided dependency list (testable).
-func detectDeps(ctx context.Context, deps []Dependency) DependencyReport {
+	// The version commands of node and npm start slowly, so the probes run
+	// side by side; each goroutine writes only its own element.
 	var wg sync.WaitGroup
-	results := make([]Dependency, len(deps))
-
-	for i, dep := range deps {
-		wg.Add(1)
-		go func(idx int, d Dependency) {
-			defer wg.Done()
-			results[idx] = detectSingleDep(ctx, d)
-		}(i, dep)
+	for i := range deps {
+		wg.Go(func() { deps[i] = detectSingleDep(ctx, deps[i]) })
 	}
-
 	wg.Wait()
 
-	report := DependencyReport{
-		Dependencies: results,
-		AllPresent:   true,
-	}
-
-	for _, dep := range results {
-		if dep.Required && !dep.Installed {
+	report := DependencyReport{Dependencies: deps, AllPresent: true}
+	for _, dep := range deps {
+		switch {
+		case dep.Installed:
+		case dep.Required:
 			report.AllPresent = false
 			report.MissingRequired = append(report.MissingRequired, dep.Name)
-		}
-		if !dep.Required && !dep.Installed {
+		default:
 			report.MissingOptional = append(report.MissingOptional, dep.Name)
 		}
 	}
-
 	return report
 }
 
-// detectSingleDep probes a single dependency using exec.LookPath + version command.
+// detectSingleDep fills in Installed and Version. A tool found on PATH counts
+// as installed even when its version command fails; it only stops counting
+// when a detected version is below MinVersion.
 func detectSingleDep(ctx context.Context, dep Dependency) Dependency {
 	if len(dep.DetectCmd) == 0 {
 		return dep
 	}
-
-	// First check if binary exists on PATH.
-	binary := dep.DetectCmd[0]
-	if _, err := exec.LookPath(binary); err != nil {
+	path, err := exec.LookPath(dep.DetectCmd[0])
+	if err != nil {
 		return dep
 	}
-
 	dep.Installed = true
 
-	// Run version command to extract version string.
-	cmd := exec.CommandContext(ctx, dep.DetectCmd[0], dep.DetectCmd[1:]...)
-	EnsureCommandDir(cmd)
-	out, err := runProbe(cmd)
+	out, err := probe(ctx, path, dep.DetectCmd[1:]...)
 	if err != nil {
-		// Binary exists but version command failed — still mark as installed.
 		return dep
 	}
-
 	dep.Version = parseVersion(dep.Name, string(out))
-
-	// Check minimum version if specified.
-	if dep.MinVersion != "" && dep.Version != "" {
-		if !versionAtLeast(dep.Version, dep.MinVersion) {
-			dep.Installed = false
-		}
+	if dep.MinVersion != "" && dep.Version != "" && !versionAtLeast(dep.Version, dep.MinVersion) {
+		dep.Installed = false
 	}
-
 	return dep
 }
 
-// parseVersion extracts a clean version string from command output.
+// parseVersion extracts the first two- or three-part version number from a
+// version command's output. For go, a number glued to "go" (as in go1.22.5)
+// wins over any earlier number.
 func parseVersion(name, output string) string {
 	output = strings.TrimSpace(output)
 	if output == "" {
 		return ""
 	}
-
-	// Go has a special format: "go version go1.22.5 darwin/arm64"
 	if name == "go" {
-		match := goVersionRegexp.FindStringSubmatch(output)
-		if len(match) >= 2 {
+		if match := goVersionPattern.FindStringSubmatch(output); match != nil {
 			return match[1]
 		}
 	}
-
-	// Generic: extract first semver-like pattern.
-	match := versionRegexp.FindStringSubmatch(output)
-	if len(match) >= 2 {
-		return match[1]
-	}
-
-	return ""
+	return versionPattern.FindString(output)
 }
 
-// versionAtLeast returns true if version >= minVersion (semver comparison).
 func versionAtLeast(version, minVersion string) bool {
-	vParts := parseVersionParts(version)
-	mParts := parseVersionParts(minVersion)
-
-	for i := 0; i < 3; i++ {
-		if vParts[i] > mParts[i] {
-			return true
-		}
-		if vParts[i] < mParts[i] {
-			return false
+	have, want := parseVersionParts(version), parseVersionParts(minVersion)
+	for i := range have {
+		if have[i] != want[i] {
+			return have[i] > want[i]
 		}
 	}
-
-	return true // equal
+	return true
 }
 
-// parseVersionParts splits "1.2.3" into [1, 2, 3], padding with zeros.
+// parseVersionParts splits at the first two dots; a missing or non-numeric
+// piece is 0.
 func parseVersionParts(version string) [3]int {
-	parts := strings.SplitN(version, ".", 3)
-	var result [3]int
-	for i := 0; i < 3 && i < len(parts); i++ {
-		n, _ := strconv.Atoi(parts[i])
-		result[i] = n
+	var parts [3]int
+	for i, piece := range strings.SplitN(version, ".", len(parts)) {
+		parts[i], _ = strconv.Atoi(piece)
 	}
-	return result
-}
-
-// RenderDependencyReport formats a DependencyReport for CLI output.
-func RenderDependencyReport(report DependencyReport) string {
-	var b strings.Builder
-
-	b.WriteString("Dependencies:\n")
-
-	for _, dep := range report.Dependencies {
-		status := "NOT FOUND"
-		marker := "x"
-		if dep.Installed {
-			marker = "v"
-			status = dep.Version
-			if status == "" {
-				status = "found"
-			}
-		}
-
-		suffix := ""
-		if !dep.Installed && dep.Required {
-			suffix = " (required)"
-		} else if !dep.Required {
-			suffix = " (optional)"
-		}
-
-		b.WriteString(fmt.Sprintf("  %s: %s %s%s\n", dep.Name, marker, status, suffix))
-	}
-
-	if len(report.MissingRequired) > 0 {
-		b.WriteString(fmt.Sprintf("Missing required: %s\n", strings.Join(report.MissingRequired, ", ")))
-	}
-
-	if len(report.MissingOptional) > 0 {
-		b.WriteString(fmt.Sprintf("Missing optional: %s\n", strings.Join(report.MissingOptional, ", ")))
-	}
-
-	return strings.TrimRight(b.String(), "\n")
+	return parts
 }

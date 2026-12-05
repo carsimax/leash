@@ -1,10 +1,12 @@
 package system
 
-import "fmt"
+import (
+	"strconv"
+	"strings"
+)
 
-// InstallHintForDep returns the human-readable macOS install hint for the named
-// dependency. lsh never installs system dependencies on macOS: hints only.
-// Returns an empty string for unknown dependency names.
+// InstallHintForDep returns a one-line hint for installing a prerequisite, or
+// "" for an unknown name. Hints never suggest Homebrew. The profile is unused.
 func InstallHintForDep(name string, _ PlatformProfile) string {
 	switch name {
 	case "git":
@@ -22,35 +24,72 @@ func InstallHintForDep(name string, _ PlatformProfile) string {
 	}
 }
 
-// FormatMissingDepsMessage creates a human-readable message about missing dependencies.
+// RenderDependencyReport renders one line per dependency followed by the
+// report's missing lists as given. There is no trailing newline.
+func RenderDependencyReport(report DependencyReport) string {
+	var b strings.Builder
+	b.WriteString("Dependencies:")
+	for _, dep := range report.Dependencies {
+		b.WriteString("\n  ")
+		b.WriteString(dep.Name)
+		switch {
+		case !dep.Installed:
+			b.WriteString(": x NOT FOUND")
+		case dep.Version == "":
+			b.WriteString(": v found")
+		default:
+			b.WriteString(": v ")
+			b.WriteString(dep.Version)
+		}
+		switch {
+		case !dep.Required:
+			b.WriteString(" (optional)")
+		case !dep.Installed:
+			b.WriteString(" (required)")
+		}
+	}
+	writeNameList(&b, "\nMissing required: ", report.MissingRequired)
+	writeNameList(&b, "\nMissing optional: ", report.MissingOptional)
+	return b.String()
+}
+
+func writeNameList(b *strings.Builder, label string, names []string) {
+	if len(names) == 0 {
+		return
+	}
+	b.WriteString(label)
+	for i, name := range names {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(name)
+	}
+}
+
+// FormatMissingDepsMessage names the missing required dependencies and lists
+// an install hint for each required entry that is not installed.
 func FormatMissingDepsMessage(report DependencyReport) string {
 	if report.AllPresent {
 		return "All required dependencies are present."
 	}
 
-	msg := fmt.Sprintf("Missing %d required dependency(ies): %s\n",
-		len(report.MissingRequired),
-		joinStrings(report.MissingRequired))
-
-	msg += "\nInstall hints:\n"
+	var b strings.Builder
+	b.WriteString("Missing ")
+	b.WriteString(strconv.Itoa(len(report.MissingRequired)))
+	b.WriteString(" required dependency(ies): ")
+	if len(report.MissingRequired) == 0 {
+		b.WriteString("none")
+	}
+	writeNameList(&b, "", report.MissingRequired)
+	b.WriteString("\n\nInstall hints:\n")
 	for _, dep := range report.Dependencies {
-		if !dep.Installed && dep.Required {
-			msg += fmt.Sprintf("  %s: %s\n", dep.Name, dep.InstallHint)
+		if dep.Required && !dep.Installed {
+			b.WriteString("  ")
+			b.WriteString(dep.Name)
+			b.WriteString(": ")
+			b.WriteString(dep.InstallHint)
+			b.WriteByte('\n')
 		}
 	}
-
-	return msg
-}
-
-func joinStrings(values []string) string {
-	if len(values) == 0 {
-		return "none"
-	}
-
-	result := values[0]
-	for i := 1; i < len(values); i++ {
-		result += ", " + values[i]
-	}
-
-	return result
+	return b.String()
 }

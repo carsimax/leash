@@ -1,71 +1,97 @@
 package model
 
+import "slices"
+
+// Selection describes what one install or sync run manages.
 type Selection struct {
-	Agents                 []AgentID
-	Components             []ComponentID
-	Skills                 []SkillID
-	Persona                PersonaID
-	Preset                 PresetID
-	SDDMode                SDDModeID
-	StrictTDD              bool
-	ClaudeModelAssignments map[string]ClaudeModelAlias      // key = phase name; value = fable|opus|sonnet|haiku
-	ClaudePhaseAssignments map[string]ClaudePhaseAssignment // key = phase name; value = Claude model+effort
-	CommunityTools         []CommunityToolID                // optional cross-agent community tools/plugins
+	Agents     []AgentID
+	Components []ComponentID
+	Skills     []SkillID
+	Persona    PersonaID
+	Preset     PresetID
+	SDDMode    SDDModeID
+	StrictTDD  bool
+	// ClaudeModelAssignments maps a role to a model only (historical form).
+	ClaudeModelAssignments map[string]ClaudeModelAlias
+	// ClaudePhaseAssignments maps a role to a model and an effort.
+	ClaudePhaseAssignments map[string]ClaudePhaseAssignment
+	CommunityTools         []CommunityToolID
 }
 
 func (s Selection) HasCommunityTool(tool CommunityToolID) bool {
-	for _, current := range s.CommunityTools {
-		if current == tool {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s.CommunityTools, tool)
 }
 
 func (s Selection) HasAgent(agent AgentID) bool {
-	for _, current := range s.Agents {
-		if current == agent {
-			return true
-		}
-	}
-
-	return false
+	return slices.Contains(s.Agents, agent)
 }
 
 func (s Selection) HasComponent(component ComponentID) bool {
-	for _, current := range s.Components {
-		if current == component {
-			return true
-		}
-	}
-
-	return false
+	return slices.Contains(s.Components, component)
 }
 
-// EnsureComponent appends component to s.Components when it is not already
-// present. Used to re-enable a component that a persisted selection would
-// otherwise drop, once the caller has explicitly requested work that only
-// that component's sync stage can perform.
+// EnsureComponent appends component unless it is already selected.
 func (s *Selection) EnsureComponent(component ComponentID) {
-	if s.HasComponent(component) {
-		return
+	if !s.HasComponent(component) {
+		s.Components = append(s.Components, component)
 	}
-	s.Components = append(s.Components, component)
 }
 
-// SyncOverrides holds optional overrides applied to the sync selection.
-// Used when the TUI "Configure Models" flow needs to persist model assignments
-// without re-running the full install pipeline.
-//
-// Nil fields mean "no override" — the sync uses defaults from BuildSyncSelection.
-// A non-nil but empty map means "reset to defaults" (explicit clear).
+// SyncOverrides carries per-run overrides for a sync. A nil map, a nil
+// StrictTDD or an empty SDDMode means "no override"; a non-nil empty map
+// means "reset to defaults".
 type SyncOverrides struct {
-	// TargetAgents forces TUI sync to run the adapter(s) affected by the
-	// override, even when persisted install state omits them. This is used by
-	// model/profile configurators, where the user picked a concrete target agent.
 	TargetAgents           []AgentID
-	ClaudeModelAssignments map[string]ClaudeModelAlias      // nil = no override; empty map = reset to defaults
-	ClaudePhaseAssignments map[string]ClaudePhaseAssignment // nil = no override; empty map = reset to defaults
-	SDDMode                SDDModeID                        // "" = no override; when non-empty, overrides the sync's default SDD mode
-	StrictTDD              *bool                            // nil = no override; non-nil = override strict TDD mode
+	ClaudeModelAssignments map[string]ClaudeModelAlias
+	ClaudePhaseAssignments map[string]ClaudePhaseAssignment
+	SDDMode                SDDModeID
+	StrictTDD              *bool
+}
+
+// PlanStatus is the lifecycle state of a plan or of one of its steps.
+type PlanStatus string
+
+const (
+	PlanStatusPending   PlanStatus = "pending"
+	PlanStatusRunning   PlanStatus = "running"
+	PlanStatusSucceeded PlanStatus = "succeeded"
+	PlanStatusFailed    PlanStatus = "failed"
+)
+
+// RunResult is the outcome of a finished step.
+type RunResult string
+
+const (
+	RunResultSkipped RunResult = "skipped"
+	RunResultSuccess RunResult = "success"
+	RunResultFailed  RunResult = "failed"
+)
+
+// PlanStep is one step of a Plan.
+type PlanStep struct {
+	ID     string
+	Name   string
+	Status PlanStatus
+	Result RunResult
+	Error  string
+}
+
+// Plan is an ordered set of steps for one Selection.
+type Plan struct {
+	ID        string
+	Selection Selection
+	Status    PlanStatus
+	Steps     []PlanStep
+}
+
+// DefaultComponents returns the components installed by default, in order.
+func DefaultComponents() []ComponentID {
+	return []ComponentID{ComponentEngram, ComponentSkills, ComponentPermission, ComponentPersona}
+}
+
+// SupportsReceiptDrivenDevelopment reports whether agent has the review
+// transport. The set must match the agents whose capability manifest
+// advertises it.
+func SupportsReceiptDrivenDevelopment(agent AgentID) bool {
+	return agent == AgentClaudeCode
 }

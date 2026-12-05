@@ -1,55 +1,23 @@
 package model
 
 import (
-	"fmt"
-	"maps"
+	"slices"
 	"strings"
 )
 
-// ClaudeModelAlias represents one of the Claude model tiers used for
-// per-phase model assignments in the SDD orchestrator.
-//
-// Only four values are valid: ClaudeModelFable, ClaudeModelOpus,
-// ClaudeModelSonnet, ClaudeModelHaiku.
+// ClaudeModelAlias is a Claude model family name as written in agent
+// frontmatter.
 type ClaudeModelAlias string
 
 const (
-	// ClaudeModelFable is the highest-reasoning tier, above opus, for the most
-	// demanding architectural and review work. Maps to the current
-	// claude-fable-* family.
-	ClaudeModelFable ClaudeModelAlias = "fable"
-
-	// ClaudeModelOpus is the high-capability tier, best for architectural decisions
-	// and orchestration. Maps to the current claude-opus-* family.
-	ClaudeModelOpus ClaudeModelAlias = "opus"
-
-	// ClaudeModelSonnet is the balanced tier, suitable for most SDD phases.
-	// Maps to the current claude-sonnet-* family.
+	ClaudeModelFable  ClaudeModelAlias = "fable"
+	ClaudeModelOpus   ClaudeModelAlias = "opus"
 	ClaudeModelSonnet ClaudeModelAlias = "sonnet"
-
-	// ClaudeModelHaiku is the lightweight tier, ideal for mechanical tasks like
-	// archiving or simple copy work. Maps to the current claude-haiku-* family.
-	ClaudeModelHaiku ClaudeModelAlias = "haiku"
+	ClaudeModelHaiku  ClaudeModelAlias = "haiku"
 )
 
-// String returns the string representation of the alias.
-func (a ClaudeModelAlias) String() string {
-	return string(a)
-}
-
-// Valid reports whether the alias is one of the known Claude model tiers.
-func (a ClaudeModelAlias) Valid() bool {
-	switch a {
-	case ClaudeModelFable, ClaudeModelOpus, ClaudeModelSonnet, ClaudeModelHaiku:
-		return true
-	default:
-		return false
-	}
-}
-
-// ClaudeEffort represents a Claude Code subagent effort frontmatter value.
-// The empty value means inherit the session/model default and should not be
-// written as frontmatter.
+// ClaudeEffort is a reasoning effort level. The empty value inherits the
+// session default and writes no effort.
 type ClaudeEffort string
 
 const (
@@ -61,121 +29,157 @@ const (
 	ClaudeEffortMax     ClaudeEffort = "max"
 )
 
-// Valid reports whether the effort is one of Claude Code's known effort values.
+// The two closed sets every validity rule derives from. The effort order is
+// the display order, default first.
+var (
+	claudeModelAliases = [...]ClaudeModelAlias{
+		ClaudeModelFable, ClaudeModelOpus, ClaudeModelSonnet, ClaudeModelHaiku,
+	}
+	claudeEfforts = [...]ClaudeEffort{
+		ClaudeEffortDefault, ClaudeEffortLow, ClaudeEffortMedium,
+		ClaudeEffortHigh, ClaudeEffortXHigh, ClaudeEffortMax,
+	}
+)
+
+// claudeFallbackRole is the row used for roles without one of their own.
+const claudeFallbackRole = "default"
+
+// claudeBuiltinEffort is the effort of every built-in row.
+const claudeBuiltinEffort = ClaudeEffortMedium
+
+// claudeBuiltinModels is the built-in role table. It never leaves the
+// package: ClaudeDefaultAssignments hands out copies.
+var claudeBuiltinModels = map[string]ClaudeModelAlias{
+	"lsh-explore":      ClaudeModelHaiku,
+	"lsh-work":         ClaudeModelSonnet,
+	"lsh-verify":       ClaudeModelOpus,
+	"lsh-judge-a":      ClaudeModelOpus,
+	"lsh-judge-b":      ClaudeModelSonnet,
+	"lsh-fix":          ClaudeModelSonnet,
+	"risk":             ClaudeModelOpus,
+	"readability":      ClaudeModelSonnet,
+	"reliability":      ClaudeModelSonnet,
+	"resilience":       ClaudeModelSonnet,
+	"refuter":          ClaudeModelOpus,
+	"validator":        ClaudeModelOpus,
+	claudeFallbackRole: ClaudeModelSonnet,
+}
+
+// claudeODDRoles are the rows of the rendered table. The order is a contract.
+var claudeODDRoles = [...]string{"lsh-explore", "lsh-work", "lsh-verify"}
+
+const claudeODDTableHeader = "| ODD worker class | Model | Effort |\n|---|---|---|\n"
+
+func (a ClaudeModelAlias) String() string { return string(a) }
+
+// Valid reports whether a is one of the four known aliases.
+func (a ClaudeModelAlias) Valid() bool {
+	return slices.Contains(claudeModelAliases[:], a)
+}
+
+// Valid reports whether e is a known effort; the empty default is one.
 func (e ClaudeEffort) Valid() bool {
-	switch e {
-	case ClaudeEffortDefault, ClaudeEffortLow, ClaudeEffortMedium, ClaudeEffortHigh, ClaudeEffortXHigh, ClaudeEffortMax:
-		return true
-	default:
-		return false
-	}
+	return slices.Contains(claudeEfforts[:], e)
 }
 
-// ClaudeEffortsForModel returns the official Claude Code effort choices for a
-// model alias. The first entry is always the default/empty value.
-func ClaudeEffortsForModel(alias ClaudeModelAlias) []ClaudeEffort {
-	switch alias {
-	case ClaudeModelFable, ClaudeModelOpus, ClaudeModelSonnet, ClaudeModelHaiku:
-		return []ClaudeEffort{ClaudeEffortDefault, ClaudeEffortLow, ClaudeEffortMedium, ClaudeEffortHigh, ClaudeEffortXHigh, ClaudeEffortMax}
-	default:
-		return []ClaudeEffort{ClaudeEffortDefault}
-	}
-}
-
-// ClaudeEffortAllowedForModel reports whether effort is valid for alias.
-func ClaudeEffortAllowedForModel(alias ClaudeModelAlias, effort ClaudeEffort) bool {
-	if !effort.Valid() {
-		return false
-	}
-	for _, allowed := range ClaudeEffortsForModel(alias) {
-		if effort == allowed {
-			return true
-		}
-	}
-	return false
-}
-
-// ClaudePhaseAssignment configures the Claude Code model and effort for one
-// SDD/JD phase subagent. Empty Effort means inherit the session/model default.
+// ClaudePhaseAssignment pins a role to a model and an effort.
 type ClaudePhaseAssignment struct {
 	Model  ClaudeModelAlias `json:"model"`
 	Effort ClaudeEffort     `json:"effort,omitempty"`
 }
 
-// Valid reports whether the model is valid and the effort is supported by it.
+// Valid reports whether the model is known and the effort is allowed for it.
 func (a ClaudePhaseAssignment) Valid() bool {
-	return a.Model.Valid() && ClaudeEffortAllowedForModel(a.Model, a.Effort)
+	return a.Model.Valid() && a.Effort.Valid()
 }
 
-// ResolveClaudeAssignment uses valid phase assignments over legacy choices and
-// the built-in role defaults. The internal "default" row is a safety fallback
-// for a role missing from that table; the picker does not expose it.
+// ClaudeEffortsForModel returns the efforts offered for alias in display
+// order, default first. An unknown alias gets the default only.
+func ClaudeEffortsForModel(alias ClaudeModelAlias) []ClaudeEffort {
+	if !alias.Valid() {
+		return []ClaudeEffort{ClaudeEffortDefault}
+	}
+	return slices.Clone(claudeEfforts[:])
+}
+
+// ClaudeEffortAllowedForModel reports whether effort is offered for alias.
+// An unknown alias still allows the default effort.
+func ClaudeEffortAllowedForModel(alias ClaudeModelAlias, effort ClaudeEffort) bool {
+	if !alias.Valid() {
+		return effort == ClaudeEffortDefault
+	}
+	return effort.Valid()
+}
+
+// ResolveClaudeAssignment returns the model and effort for role. A valid
+// phases entry wins, then a valid legacy alias (with the default effort, not
+// the built-in one), then the built-in row. A role that no layer knows gets
+// the same lookup for the fallback role.
 func ResolveClaudeAssignment(legacy map[string]ClaudeModelAlias, phases map[string]ClaudePhaseAssignment, role string) ClaudePhaseAssignment {
-	merged := ClaudeDefaultAssignments()
-	maps.Copy(merged, ClaudePhaseAssignmentsFromLegacy(legacy))
-	for key, value := range phases {
-		if value.Valid() {
-			merged[key] = value
-		}
+	if assignment, ok := lookupClaudeAssignment(legacy, phases, role); ok {
+		return assignment
 	}
-	if value, ok := merged[role]; ok {
-		return value
-	}
-	return merged["default"]
+	assignment, _ := lookupClaudeAssignment(legacy, phases, claudeFallbackRole)
+	return assignment
 }
 
-// RenderClaudeODDAssignments renders the informational table of the model and
-// effort each ODD worker agent pins in its frontmatter.
+func lookupClaudeAssignment(legacy map[string]ClaudeModelAlias, phases map[string]ClaudePhaseAssignment, role string) (ClaudePhaseAssignment, bool) {
+	if assignment, ok := phases[role]; ok && assignment.Valid() {
+		return assignment, true
+	}
+	if alias, ok := legacy[role]; ok && alias.Valid() {
+		return ClaudePhaseAssignment{Model: alias}, true
+	}
+	if alias, ok := claudeBuiltinModels[role]; ok {
+		return ClaudePhaseAssignment{Model: alias, Effort: claudeBuiltinEffort}, true
+	}
+	return ClaudePhaseAssignment{}, false
+}
+
+// RenderClaudeODDAssignments renders the resolved ODD worker assignments as a
+// Markdown table. An empty effort is shown as "default".
 func RenderClaudeODDAssignments(legacy map[string]ClaudeModelAlias, phases map[string]ClaudePhaseAssignment) string {
 	var b strings.Builder
-	b.WriteString("| ODD worker class | Model | Effort |\n|---|---|---|\n")
-	for _, role := range []string{"lsh-explore", "lsh-work", "lsh-verify"} {
+	b.Grow(len(claudeODDTableHeader) + len(claudeODDRoles)*48)
+	b.WriteString(claudeODDTableHeader)
+	for _, role := range claudeODDRoles {
 		assignment := ResolveClaudeAssignment(legacy, phases, role)
 		effort := string(assignment.Effort)
-		if assignment.Effort == ClaudeEffortDefault {
+		if effort == "" {
 			effort = "default"
 		}
-		fmt.Fprintf(&b, "| `%s` | `%s` | `%s` |\n", role, assignment.Model, effort)
+		b.WriteString("| `")
+		b.WriteString(role)
+		b.WriteString("` | `")
+		b.WriteString(string(assignment.Model))
+		b.WriteString("` | `")
+		b.WriteString(effort)
+		b.WriteString("` |\n")
 	}
 	return b.String()
 }
 
-// ClaudePhaseAssignmentsFromLegacy converts the historical model-only map into
-// model+effort assignments with default effort. Invalid aliases are ignored.
+// ClaudePhaseAssignmentsFromLegacy converts model-only assignments to
+// model-plus-effort ones with the default effort, dropping unknown aliases.
+// A nil map stays nil.
 func ClaudePhaseAssignmentsFromLegacy(assignments map[string]ClaudeModelAlias) map[string]ClaudePhaseAssignment {
 	if assignments == nil {
 		return nil
 	}
-	converted := make(map[string]ClaudePhaseAssignment, len(assignments))
-	for key, alias := range assignments {
-		if !alias.Valid() {
-			continue
+	phases := make(map[string]ClaudePhaseAssignment, len(assignments))
+	for role, alias := range assignments {
+		if alias.Valid() {
+			phases[role] = ClaudePhaseAssignment{Model: alias}
 		}
-		converted[key] = ClaudePhaseAssignment{Model: alias, Effort: ClaudeEffortDefault}
 	}
-	return converted
+	return phases
 }
 
-// ClaudeDefaultAssignments returns a fresh copy of the built-in model and
-// effort for every configurable Claude role. The per-role picker starts from
-// it, and ResolveClaudeAssignment falls back to it.
+// ClaudeDefaultAssignments returns a new copy of the built-in role table.
 func ClaudeDefaultAssignments() map[string]ClaudePhaseAssignment {
-	opus := ClaudePhaseAssignment{Model: ClaudeModelOpus, Effort: ClaudeEffortMedium}
-	sonnet := ClaudePhaseAssignment{Model: ClaudeModelSonnet, Effort: ClaudeEffortMedium}
-	haiku := ClaudePhaseAssignment{Model: ClaudeModelHaiku, Effort: ClaudeEffortMedium}
-	return map[string]ClaudePhaseAssignment{
-		"lsh-explore": haiku,
-		"lsh-work":    sonnet,
-		"lsh-verify":  opus,
-		"lsh-judge-a": opus,
-		"lsh-judge-b": sonnet,
-		"lsh-fix":     sonnet,
-		"risk":        opus,
-		"readability": sonnet,
-		"reliability": sonnet,
-		"resilience":  sonnet,
-		"refuter":     opus,
-		"validator":   opus,
-		"default":     sonnet,
+	defaults := make(map[string]ClaudePhaseAssignment, len(claudeBuiltinModels))
+	for role, alias := range claudeBuiltinModels {
+		defaults[role] = ClaudePhaseAssignment{Model: alias, Effort: claudeBuiltinEffort}
 	}
+	return defaults
 }

@@ -808,3 +808,33 @@ version parsing; keeping that file name is courteous, not required.
 - **`DetectTools` takes a context it does not use** and
   `InstallHintForDep` takes a profile it does not use; both parameters are
   part of the signature and must stay.
+
+## Spec gaps found during implementation
+
+No test or importer needed anything the specification does not state. The
+points below are places where section 3 describes the old observable behavior
+and the rewrite follows the section 6 goal instead; none is pinned by a
+contract test, and each is covered by `internal/system/rewrite_test.go`.
+
+- **3.12 step 5, npm prefix.** `NpmWritable` is true when the trimmed prefix
+  equals the home directory or lies below it on a path-element boundary
+  (`/Users/alice/.npm` is not under `/Users/al`); a relative or empty prefix
+  is false. The probe now uses the caller's context and the 3.11 working
+  directory protection, and when `npm` is not on `PATH` nothing is handed to
+  `runProbe` (the specification did not say whether a replaced `runProbe`
+  sees that command).
+- **3.10, entry matching.** Addition and removal share one rule: surrounding
+  whitespace and double quotes are stripped on both sides before cleaning, so
+  a quoted `PATH` entry counts as present for addition too. An empty `PATH`
+  entry names no directory and no longer matches `.`.
+- **3.10, empty argument.** `AddToUserPath`/`AddToUserPathWithResult` return
+  an error (`cannot add an empty directory to PATH`) for an empty,
+  whitespace-only or quotes-only directory and leave `PATH` unchanged;
+  `RemoveFromUserPath` is a no-op returning `nil` for the same input.
+- **3.10, failed write.** `AddToUserPathWithResult` reports
+  `ProcessAdded: false` together with the error when the environment rejects
+  the value.
+- **2.1, call direction.** `addToProcessPath` delegates to
+  `AddToUserPathWithResult` (and `AddToUserPath` calls `addToProcessPath`),
+  so presence is decided once and all three stay reachable for the dead-code
+  ratchet.

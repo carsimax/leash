@@ -1,13 +1,39 @@
 package system
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
-	"strings"
 )
 
+// ConfigState describes one agent's configuration directory.
+type ConfigState struct {
+	Agent       string
+	Path        string
+	Exists      bool
+	IsDirectory bool
+}
+
+// ToolStatus is the result of looking one executable up on PATH.
+type ToolStatus struct {
+	Name      string
+	Installed bool
+	Path      string
+}
+
+// PlatformProfile is what installers and resolvers need to know about the
+// platform.
+type PlatformProfile struct {
+	OS          string
+	NpmWritable bool
+	GoAvailable bool
+	Supported   bool
+}
+
+// SystemInfo describes the host. Supported mirrors Profile.Supported.
 type SystemInfo struct {
 	OS        string
 	Arch      string
@@ -16,18 +42,7 @@ type SystemInfo struct {
 	Profile   PlatformProfile
 }
 
-type PlatformProfile struct {
-	OS          string
-	NpmWritable bool // true when npm global prefix is user-writable (nvm/fnm/volta)
-	GoAvailable bool // true when `go` is found on PATH (used for auto-detect)
-	Supported   bool
-}
-
-// detectedToolNames is the fixed probe list passed to DetectTools.
-func detectedToolNames() []string {
-	return []string{"git", "curl", "node", "go"}
-}
-
+// DetectionResult is everything Detect gathers.
 type DetectionResult struct {
 	System       SystemInfo
 	Tools        map[string]ToolStatus
@@ -35,48 +50,58 @@ type DetectionResult struct {
 	Dependencies DependencyReport
 }
 
-func IsSupportedOS(goos string) bool {
-	return goos == "darwin"
+// knownAgentConfigs repeats the agent ID and global config directory of each
+// adapter; this package cannot import them (the adapters import it).
+var knownAgentConfigs = [...]struct{ agent, dir string }{
+	{agent: "claude-code", dir: ".claude"},
 }
 
+// detectedTools are the tools Detect looks up on PATH.
+var detectedTools = []string{"git", "curl", "node", "go"}
+
+// Detect gathers the host description, tool and config presence and the
+// dependency report. The only failure is an unresolvable home directory.
 func Detect(ctx context.Context) (DetectionResult, error) {
-	homeDir, err := os.UserHomeDir()
+	home, err := os.UserHomeDir()
 	if err != nil {
 		return DetectionResult{}, err
 	}
 
-	tools := DetectTools(ctx, detectedToolNames())
-	configs := ScanConfigs(homeDir)
-
-	result := detectFromInputs(runtime.GOOS, runtime.GOARCH, os.Getenv("SHELL"), tools, configs)
-	// A caller that supplies Engram skips the npm prefix probe: NpmWritable
-	// only shapes install advice for npm-based agents that is never executed.
-	if !callerSuppliesEngram() {
-		result.System.Profile.NpmWritable = detectNpmWritable(homeDir)
+	result := detectFromInputs(runtime.GOOS, runtime.GOARCH, os.Getenv("SHELL"),
+		DetectTools(ctx, detectedTools), ScanConfigs(home))
+	if !probesDisabled() {
+		result.System.Profile.NpmWritable = npmPrefixUnderHome(ctx, home)
 	}
 	result.Dependencies = DetectDependencies(ctx, result.System.Profile)
-
 	return result, nil
 }
 
-// detectNpmWritable checks if npm's global prefix is under the user's home
-// directory (nvm, fnm, volta, etc.), meaning sudo is not needed for global installs.
-func detectNpmWritable(homeDir string) bool {
-	out, err := runProbe(exec.Command("npm", "config", "get", "prefix"))
+// probesDisabled reports whether the caller supplies its own Engram binary,
+// in which case no command is started.
+func probesDisabled() bool {
+	return os.Getenv(EngramBinEnv) != ""
+}
+
+// npmPrefixUnderHome reports whether npm's global prefix is the home
+// directory or lies below it, so global installs need no elevated rights.
+func npmPrefixUnderHome(ctx context.Context, home string) bool {
+	out, err := probe(ctx, "npm", "config", "get", "prefix")
 	if err != nil {
 		return false
 	}
-	prefix := strings.TrimSpace(string(out))
-	return strings.HasPrefix(prefix, homeDir)
+	prefix := string(bytes.TrimSpace(out))
+	if prefix == "" {
+		return false
+	}
+	rel, err := filepath.Rel(home, prefix)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 func detectFromInputs(goos, arch, shell string, tools map[string]ToolStatus, configs []ConfigState) DetectionResult {
 	if shell == "" {
 		shell = "unknown"
 	}
-
 	profile := resolvePlatformProfile(goos, tools)
-
 	return DetectionResult{
 		System: SystemInfo{
 			OS:        goos,
@@ -91,21 +116,40 @@ func detectFromInputs(goos, arch, shell string, tools map[string]ToolStatus, con
 }
 
 func resolvePlatformProfile(goos string, tools map[string]ToolStatus) PlatformProfile {
-	profile := PlatformProfile{OS: goos}
-
-	// Detect Go availability for the go-install auto-detect order.
-	if go_, ok := tools["go"]; ok && go_.Installed {
-		profile.GoAvailable = true
+	return PlatformProfile{
+		OS:          goos,
+		GoAvailable: tools["go"].Installed,
+		Supported:   IsSupportedOS(goos),
 	}
+}
 
-	switch goos {
-	case "darwin":
-		// macOS has no package manager lsh drives: engram comes from a
-		// release download, and missing system tools get hints only.
-		profile.Supported = true
-		return profile
-	default:
-		profile.Supported = false
-		return profile
+// DetectTools looks each name up on PATH. No process is started and ctx is
+// not used.
+func DetectTools(_ context.Context, names []string) map[string]ToolStatus {
+	tools := make(map[string]ToolStatus, len(names))
+	for _, name := range names {
+		status := ToolStatus{Name: name}
+		if path, err := exec.LookPath(name); err == nil {
+			status.Installed = true
+			status.Path = path
+		}
+		tools[name] = status
 	}
+	return tools
+}
+
+// ScanConfigs reports, for every known agent, whether its configuration
+// directory exists under homeDir. Symlinks are followed; Path keeps the
+// unresolved name.
+func ScanConfigs(homeDir string) []ConfigState {
+	configs := make([]ConfigState, 0, len(knownAgentConfigs))
+	for _, known := range knownAgentConfigs {
+		state := ConfigState{Agent: known.agent, Path: filepath.Join(homeDir, known.dir)}
+		if info, err := os.Stat(state.Path); err == nil {
+			state.Exists = true
+			state.IsDirectory = info.IsDir()
+		}
+		configs = append(configs, state)
+	}
+	return configs
 }

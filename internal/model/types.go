@@ -1,22 +1,24 @@
+// Package model is the installer's shared vocabulary: identifiers, the
+// selection of what a run manages, plan values and the Claude model rules.
+//
+// It is imported by almost every other package, so production files here
+// import the standard library only.
 package model
 
+// The string values below are persisted in state files, used as CLI flag
+// values and as directory names. They must not change.
+
+// AgentID identifies a supported agent runtime.
 type AgentID string
 
-const (
-	AgentClaudeCode AgentID = "claude-code"
-)
+const AgentClaudeCode AgentID = "claude-code"
 
-// SupportTier indicates how fully an agent supports the Gentleman AI ecosystem.
-// All current agents receive the full SDD orchestrator, skill files, MCP config,
-// and system prompt injection. The tier is kept as metadata for display purposes.
+// SupportTier says how completely an agent is supported.
 type SupportTier string
 
-const (
-	// TierFull — the agent receives all ecosystem features: SDD orchestrator,
-	// skill files, MCP servers, system prompt, and sub-agent delegation.
-	TierFull SupportTier = "full"
-)
+const TierFull SupportTier = "full"
 
+// ComponentID identifies an installable component.
 type ComponentID string
 
 const (
@@ -25,13 +27,13 @@ const (
 	ComponentSkills     ComponentID = "skills"
 	ComponentPersona    ComponentID = "persona"
 	ComponentPermission ComponentID = "permissions"
-	// ComponentGGA and ComponentContext7 are retired: no longer installable, and
-	// the IDs only let sync/install find state files that still list them and
-	// clean up.
+
+	// Retired components, kept so that old persisted state is recognised.
 	ComponentGGA      ComponentID = "gga"
 	ComponentContext7 ComponentID = "context7"
 )
 
+// UninstallMode selects how much an uninstall removes.
 type UninstallMode string
 
 const (
@@ -41,6 +43,7 @@ const (
 	UninstallModeCleanInstall UninstallMode = "clean-install"
 )
 
+// EngramUninstallScope selects which Engram data an uninstall covers.
 type EngramUninstallScope string
 
 const (
@@ -48,6 +51,7 @@ const (
 	EngramUninstallScopeProject EngramUninstallScope = "project"
 )
 
+// SkillID identifies a skill; its value is the installed directory name.
 type SkillID string
 
 const (
@@ -77,36 +81,29 @@ const (
 	SkillDiagnose          SkillID = "lsh-diagnose"
 )
 
-// PersonaID names the managed persona. Neutral is the only one installed;
-// persisted legacy values ("gentleman", "custom") normalize to it.
+// PersonaID identifies a persona. Only the neutral persona is installed.
 type PersonaID string
 
 const PersonaNeutral PersonaID = "neutral"
 
-// SystemPromptStrategy defines how an agent's system prompt file is managed.
+// SystemPromptStrategy says how guidance reaches an agent's prompt file.
 type SystemPromptStrategy int
 
-const (
-	// StrategyMarkdownSections uses <!-- lsh:ID --> markers to inject sections
-	// into an existing file without clobbering user content (Claude Code CLAUDE.md).
-	StrategyMarkdownSections SystemPromptStrategy = iota
-)
+// StrategyMarkdownSections merges marker-delimited sections into the file.
+const StrategyMarkdownSections SystemPromptStrategy = 0
 
-// MCPStrategy defines how MCP server configs are written for an agent.
+// MCPStrategy says how MCP servers are configured for an agent.
 type MCPStrategy int
 
-const (
-	// StrategySeparateMCPFiles writes one JSON file per server in a dedicated directory
-	// (e.g., ~/.claude/mcp/context7.json).
-	StrategySeparateMCPFiles MCPStrategy = iota
-)
+// StrategySeparateMCPFiles writes one MCP JSON file per server.
+const StrategySeparateMCPFiles MCPStrategy = 0
 
-// PresetID names the install preset recorded in state.json. Full is the only
-// one installed ("Dev Stack + Permissions").
+// PresetID identifies an install preset. There is only one.
 type PresetID string
 
 const PresetFullGentleman PresetID = "full-gentleman"
 
+// SDDModeID selects the orchestration mode.
 type SDDModeID string
 
 const (
@@ -114,8 +111,7 @@ const (
 	SDDModeMulti  SDDModeID = "multi"
 )
 
+// CommunityToolID identifies an optional community tool.
 type CommunityToolID string
 
-const (
-	CommunityToolCodeGraph CommunityToolID = "codegraph"
-)
+const CommunityToolCodeGraph CommunityToolID = "codegraph"
