@@ -1,42 +1,73 @@
-// Package pathquote renders filesystem paths inside user-facing text, most
-// often the printed `--cwd <path>` of a suggested invocation.
-//
-// fmt's %q is the wrong verb for that job: it renders a Go string literal, so
-// it escapes every backslash and a Windows path prints with doubled
-// separators (`C:\Users\dev\repo` becomes `"C:\\Users\\dev\\repo"`). A user
-// who copies the suggested command gets a path the filesystem does not know,
-// and strings.Contains(message, path) is false for the real path.
-//
-// Quote preserves a path's bytes exactly, while ShellWord safely renders any
-// dynamic value in an executable POSIX-shell continuation.
+// Package pathquote renders dynamic values inside text that a person or an
+// agent may copy into a shell.
 package pathquote
 
 import "strings"
 
-// Quote wraps path in double quotes for copy-paste into a printed command
-// invocation, preserving the path's bytes exactly: separators are never
-// escaped, so a Windows path renders with single backslashes and
-// strings.Contains(message, path) holds on every platform. The only rewritten
-// byte is an embedded double quote, escaped as \" so the quoted token
-// survives a POSIX shell; Windows forbids double quotes in paths, so Windows
-// paths are always byte-identical inside the quotes.
+// Quote wraps path in double quotes and escapes only embedded double quotes.
+// Every other byte is kept as is, so the original path stays a substring of
+// the result (fmt's %q would double backslashes and break that). It is a
+// display quoting, not a shell-safe one: use ShellWord for untrusted values.
 func Quote(path string) string {
-	return `"` + strings.ReplaceAll(path, `"`, `\"`) + `"`
+	quotes := strings.Count(path, `"`)
+	if quotes == 0 {
+		return `"` + path + `"`
+	}
+	var b strings.Builder
+	b.Grow(len(path) + quotes + 2)
+	b.WriteByte('"')
+	writeEscaped(&b, path, '"', `\"`)
+	b.WriteByte('"')
+	return b.String()
 }
 
-// ShellWord renders one value as a POSIX shell word. It quotes by allowlist so
-// values copied from a status message cannot split, expand, or execute.
+// ShellWord renders value as exactly one POSIX shell word. A non-empty value
+// made only of allowlisted ASCII bytes is returned unchanged; anything else
+// is single-quoted, with each embedded single quote spliced in as the four
+// bytes quote, backslash, quote, quote.
 func ShellWord(value string) string {
-	if value != "" && !strings.ContainsFunc(value, shellWordUnsafe) {
+	if isBareWord(value) {
 		return value
 	}
-	return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'"
+	// Each single quote grows from one byte to four.
+	const splice = `'\''`
+	var b strings.Builder
+	b.Grow(len(value) + 2 + strings.Count(value, "'")*(len(splice)-1))
+	b.WriteByte('\'')
+	writeEscaped(&b, value, '\'', splice)
+	b.WriteByte('\'')
+	return b.String()
 }
 
-func shellWordUnsafe(char rune) bool {
-	switch {
-	case char >= 'a' && char <= 'z', char >= 'A' && char <= 'Z', char >= '0' && char <= '9':
+// writeEscaped copies s into b, writing replacement in place of every
+// occurrence of the byte special.
+func writeEscaped(b *strings.Builder, s string, special byte, replacement string) {
+	for {
+		i := strings.IndexByte(s, special)
+		if i < 0 {
+			b.WriteString(s)
+			return
+		}
+		b.WriteString(s[:i])
+		b.WriteString(replacement)
+		s = s[i+1:]
+	}
+}
+
+// isBareWord reports whether value can be written in a shell without quotes.
+// The scan is per byte: every byte of a non-ASCII rune is >= 0x80 and is
+// therefore outside the allowlist.
+func isBareWord(value string) bool {
+	if value == "" {
 		return false
 	}
-	return !strings.ContainsRune("-_=./:,+@", char)
+	for i := 0; i < len(value); i++ {
+		switch c := value[i]; {
+		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9':
+		case c == '-', c == '_', c == '=', c == '.', c == '/', c == ':', c == ',', c == '+', c == '@':
+		default:
+			return false
+		}
+	}
+	return true
 }

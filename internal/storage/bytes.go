@@ -1,23 +1,32 @@
 package storage
 
-import "fmt"
+import "strconv"
 
-// FormatBytes formats n bytes as a human-readable string using 1024-based units,
-// consistent with Engram CLI output.
+const (
+	kib = 1 << 10
+	mib = 1 << 20
+	gib = 1 << 30
+)
+
+// FormatBytes renders a byte count in 1024-based units with one decimal,
+// matching the Engram CLI. GiB is the largest unit; counts below 1 KiB,
+// negative ones included, are printed as whole bytes.
 func FormatBytes(n int64) string {
-	const (
-		kib = 1024
-		mib = 1024 * kib
-		gib = 1024 * mib
-	)
+	var unit float64
+	var suffix string
 	switch {
 	case n >= gib:
-		return fmt.Sprintf("%.1f GiB", float64(n)/float64(gib))
+		unit, suffix = gib, " GiB"
 	case n >= mib:
-		return fmt.Sprintf("%.1f MiB", float64(n)/float64(mib))
+		unit, suffix = mib, " MiB"
 	case n >= kib:
-		return fmt.Sprintf("%.1f KiB", float64(n)/float64(kib))
+		unit, suffix = kib, " KiB"
 	default:
-		return fmt.Sprintf("%d B", n)
+		return strconv.FormatInt(n, 10) + " B"
 	}
+	// Large enough for the widest value (MaxInt64 is "8589934592.0 GiB"), so
+	// the returned string is the only allocation.
+	buf := make([]byte, 0, 24)
+	buf = strconv.AppendFloat(buf, float64(n)/unit, 'f', 1, 64)
+	return string(append(buf, suffix...))
 }
