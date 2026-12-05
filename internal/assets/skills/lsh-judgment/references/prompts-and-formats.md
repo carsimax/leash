@@ -44,7 +44,8 @@ End with: **Skill Resolution**: {paths-injected|fallback-registry|fallback-path|
 ```
 
 - The fix agent reads the label `Frozen ledger SHA-256`; keep it as written.
-- When `lsh-fix` rejects a dispatch it states the digest it expected. Recompute the hash over the dispatched rows and resend.
+- When `lsh-fix` rejects a dispatch for its hash it states the digest it computed. Recompute the hash over the dispatched rows and resend.
+- The candidate tree `lsh-fix` returns is the `HEAD` commit plus the `git status --short` output after the batch.
 
 ## Re-judge prompt
 
@@ -56,6 +57,7 @@ Frozen rows:
 Fix diff:
 <diff>
 Answer each frozen ID with one outcome: verified | corroborated | regression.
+Only verified closes an ID: corroborated means the frozen claim still holds, regression means the fix introduced a new defect.
 Add no findings, keep every frozen claim as written, and read only what the fix diff touches.
 Return JSON only: {"resolutions":[{"id":"JD-A-001","outcome":"verified"}]}
 ```

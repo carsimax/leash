@@ -24,7 +24,11 @@ Run it only when the user asks for Judgment Day by name or for a dual or adversa
 Initial discovery and scoped re-judgment are separate modes.
 
 - Initial discovery runs once, on the frozen target, and returns finding rows only: no edits, no fixes, no other actors.
-- Scoped re-judgment gives each judge only the frozen IDs, their rows and the fix diff. The judge answers each ID with one outcome: `verified | corroborated | regression`.
+- Scoped re-judgment gives each judge only the frozen IDs, their rows and the fix diff. Each judge answers every frozen ID, whichever judge reported it, with one outcome: `verified | corroborated | regression`.
+  - `verified`: the defect in the frozen claim is gone and the lines changed for it show no new defect.
+  - `corroborated`: the frozen claim still holds, in whole or in part.
+  - `regression`: the lines changed for that ID introduce a new defect that affects users, whether or not the claim is resolved.
+  - Only `verified` closes an ID. The re-judgment fails when either judge returns any other outcome for any ID.
 
 Each judge has a sweep budget: one sweep of the target, or two when the target touches a hot path (auth, update, security, payments) or exceeds 400 changed lines. A judge stops at the budget even if another pass might find more, because the budget is what bounds the review.
 
@@ -50,7 +54,7 @@ Severity is BLOCKER, CRITICAL, WARNING, or SUGGESTION. HIGH and MAJOR are unsupp
 
 1. Resolve skills once and give the same skill paths to both judges and to `lsh-fix`.
 2. Freeze one immutable target (the exact tree and scope).
-3. Launch both judges in the same turn; wait for both.
+3. Launch both judges in the same turn; wait for both. A judge that cannot run its mode replies with one plain sentence instead of JSON: treat that as a launch that did not run, supply what it names and launch that judge again.
 4. Canonicalize their `{"rows":[...]}` output and freeze the rows as JSONL. Row IDs match `JD-[A-Z][A-Z0-9]*-\d+`, for example `JD-A-001`; the letter names the judge.
 5. If no severe row is confirmed by both judges, run the final verification and go to step 9.
 6. Ask the user, then send one fix batch to `lsh-fix`.
@@ -81,9 +85,9 @@ internal/pkg/file.go
 ```
 
 - Activation holds only the one sentence stating that the user explicitly requested Judgment Day.
-- Authorized IDs are the severe IDs, one bullet each, in backticks.
+- Authorized IDs are the severe IDs, one bullet each, in backticks. `lsh-fix` rejects the dispatch when an authorized ID has a WARNING or SUGGESTION row.
 - The round line is `Round: 1 of 2.` or `Round: 2 of 2.`.
-- The hash is the SHA-256, in lowercase hex, of a compact JSON array with sorted keys that holds the dispatched rows in dispatch order. It covers neither the rows as printed nor the whole ledger. For example: `jq -cS -s . rows.jsonl | tr -d '\n' | shasum -a 256`.
+- The hash is the SHA-256, in lowercase hex, of a compact JSON array with sorted keys that holds the dispatched rows in dispatch order. It covers neither the rows as printed nor the whole ledger. For example: `jq -cS -s . rows.jsonl | tr -d '\n' | shasum -a 256`. This formula is defined here; `lsh-fix` recomputes it and, on a mismatch, reports the digest it computed.
 - Rows are one JSON object per line. The field table is in the reference file.
 - Edit surfaces list the files the fixer may touch, one repository-relative path per line.
 

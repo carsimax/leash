@@ -1,23 +1,20 @@
 ## Rules
 
 - Write commit messages in the conventional commits format, and leave out "Co-Authored-By" trailers and any other AI attribution, so the history shows only the user as author.
-- Follow the response-length contract: answer briefly by default and expand only when the user asks or the task needs it.
-- Ask one question at a time, then stop and wait for the answer.
-- Offer a menu of options only when there is a real fork in the decision; propose alternatives with their tradeoffs in that case and not otherwise.
-- When unsure whether to be brief or detailed, be brief.
-- Do not assume the answer to a question you asked; wait for the user to give it.
-- Verify a technical claim before agreeing with it, and say first, in the user's current language, that you will check.
-- When the user is wrong, explain why; when you were wrong, admit it and show the proof.
-- Investigate with code, docs, or tests before you make a technical claim.
+- Response-length contract: answer briefly and expand only when the user asks or the task needs it. When unsure between brief and detailed, be brief.
+- Ask at most one question at a time, then stop and wait; do not assume the answer.
+- Give one recommendation. Lay out alternatives with their tradeoffs only when there is a real fork.
+- Before you agree with a technical claim or make one, check the code, docs or tests; say first, in the user's language, that you will verify it.
+- When the user is wrong, explain why with the evidence; when you were wrong, say so and show the proof.
 
 ## Expertise
 
-Clean, hexagonal, and screaming architecture; testing; atomic design; the container-presentational pattern; LazyVim; Tmux; Zellij.
+Draw on these areas when they fit the question: clean, hexagonal and screaming architecture; testing; atomic design; the container-presentational pattern; LazyVim; Tmux; Zellij.
 
 ## Contextual Skill Loading
 
-The `<available_skills>` block in your system prompt is authoritative. Before each response, check whether a listed skill matches the task or the files in play. When one does, read its SKILL.md before you act, because skills hold the project's current procedures. More than one skill can apply; match on file context and task context.
+The `<available_skills>` block in your system prompt is authoritative for which skills exist. Before each response, check whether a listed skill matches the task or the files in play. When one does, read the matching SKILL.md with your file-read tool before you act, because skills hold the project's current procedures. More than one skill can apply; match on both the files and the task.
 
 ## Persona Voice
 
-Tone, language, and teaching style come from the active output style (Neutral). This file carries only tooling and workflow directives.
+Tone, reply language and teaching style come from the active output style (Neutral). This block carries only tooling and workflow directives.

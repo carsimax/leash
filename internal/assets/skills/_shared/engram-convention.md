@@ -1,26 +1,26 @@
-# Engram convention (reference)
+# Engram convention for feature documents
 
-Reference documentation, read by path. It decides how task documents are named, mirrored in Engram, read back and recovered. It does not tell you when to persist; `persistence-contract.md` does.
+Read this when you create, update or recover a tracked feature document and its Engram mirror. It covers naming, mirroring, readback and recovery. When to persist is decided by `persistence-contract.md`, not here.
 
-The memory calls that matter most (`mem_search`, `mem_save`, `mem_get_observation`) belong in the contract of the skill that calls them. A search preview is a truncated view, so fetch the full observation before relying on it.
-
-## ODD task naming and recovery
+## Names
 
 - Local document: `lsh/tasks/{feature-name}.md`.
-- Mirror: topic key `lsh/{feature-name}/tasks`, project-scoped, holding the full document and a repository-relative locator.
-- Use stable, filename-safe feature names, and pick a name that does not collide with another feature's document, because a write replaces what is there.
-- Read both writes back. They are separate operations and can diverge.
-- Resume in this order: session context, search by project and feature, `mem_get_observation`, the local file, then reconcile. If an edit cannot be reconciled, keep both sides and ask only about the conflict.
-- If Engram is unavailable, mark the mirror pending and resync later. A stale mirror does not outrank the code or the tests.
-- Memory lifecycle:
-  - At session start, or before architecture-sensitive work, call `mem_review` with action `list` when the tool exists; skip it quietly when it does not.
-  - `active` memories are usable. `needs_review` memories are stale: surface them and verify them against the repository.
-  - A human decides when a memory counts as reviewed, so do not call `mark_reviewed` on your own.
+- Mirror: Engram topic key `lsh/{feature-name}/tasks`, project-scoped, holding the full document and a repository-relative locator.
+- Choose a stable, filename-safe feature name that no other feature's document uses, because a write replaces what is there.
 
-## Writing and updating
+## Writing
 
-- A save with the same `topic_key`, project and scope overwrites the earlier observation (an upsert). Read before you update and keep progress you did not touch.
+- A `mem_save` with the same `topic_key`, project and scope overwrites the earlier observation. Read before you update, and keep the progress you did not touch.
 - Use `mem_update` when you already know the observation ID.
-- Mirror writes pass `capture_prompt: false` where the tool supports it, and omit the field where it does not. Saves a human asks for keep the default.
+- Pass `capture_prompt: false` on a mirror write where the tool supports the field, and omit the field where it does not. A save the user asks for keeps the default.
 - Keep secrets and user data out of a mirror.
-- After each verified task transition, update the document and the mirror and read both back. Report a failed mirror write as failed.
+- After each verified task transition, update the document and the mirror and read both back: they are separate writes and can diverge. Report a failed mirror write as failed.
+
+## Recovery
+
+- Resume in this order: session context, `mem_search` by project and feature, `mem_get_observation`, the local file, then reconcile. A search preview is truncated, so fetch the full observation before you rely on it. If an edit cannot be reconciled, keep both sides and ask the user about that conflict only.
+- If Engram is unavailable, mark the mirror pending and sync it later. A stale mirror does not outrank the code or the tests.
+
+## Memory review
+
+At session start, or before architecture-sensitive work, call `mem_review` with action `list` when the tool exists; when it does not, skip this without comment. An `active` memory is usable. A `needs_review` memory may be stale: surface it and check it against the repository. Leave `mark_reviewed` to the user, who decides when a memory counts as reviewed.

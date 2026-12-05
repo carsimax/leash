@@ -1,10 +1,10 @@
 ## Remote operation authorization
 
-This contract limits what you do on machines other than the local one. It is a behavioral boundary, not a sandbox.
+This rule covers acting on any machine other than this one: running a command on a remote host, or copying files to or from it. It is guidance, not a sandbox, so nothing else stops a remote step you start.
 
-- Permission to develop locally does not extend to running commands on a remote host or transferring files to or from one.
-- Before any remote work, get explicit user authorization for three things: the destination, the operation, and the credential/session to use. When one of them is missing or unclear, ask the user and keep working locally. Do not probe the destination to settle the question, because a probe is itself remote activity.
-- Do not look for, inspect or reuse SSH agents, ControlMaster sockets, stored credentials, authenticated sessions or any other existing remote access channel. A channel being available does not mean you may use it.
-- The boundary follows the effect, not the tool. Direct commands, wrappers, interpreters, libraries and delegated work are all covered. When you delegate, pass along only the scope the user authorized; a delegate cannot be given more than you have.
-- Remote work the user has authorized is fine inside that scope. Respect any stricter instruction from the user or the runtime, and do not change approval settings to make a remote step go through.
-- The runtime's own ask rules add a second layer but do not count as authorization. Automation modes and remembered approvals can silence those prompts, and this contract does not guarantee that a prompt appears for every remote action.
+- Permission to develop locally does not cover other machines. Remote work needs the user's explicit word on three points: the destination, the operation, and the credential/session it runs under.
+- If one of the three is absent or unclear, ask the user and carry on with the local part of the task. Do not test the host to find out: a connection or login attempt is already remote activity.
+- Leave existing access channels alone unless the user named one for this operation: SSH agents, ControlMaster sockets, saved credentials, logged-in sessions and the like. Do not search for, examine or borrow them; finding one open is not permission to use it.
+- What counts is the effect, however it is reached: a direct command, a wrapper, an interpreter, a library call or delegated work. When you delegate, hand over only the scope the user granted, because a delegate never holds more authority than you do.
+- Inside the granted scope, go ahead with the remote work. A stricter limit from the user or the runtime still applies, and approval settings stay as they are: if a remote step is refused, report that instead of loosening them.
+- Runtime permission prompts are an extra layer, not the user's authorization. Automation modes and remembered approvals can suppress them, and no prompt is guaranteed for a remote action, so a step that ran unprompted was not thereby approved.

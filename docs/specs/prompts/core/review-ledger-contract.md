@@ -4,7 +4,7 @@ Source asset: `internal/assets/skills/_shared/review-ledger-contract.md`
 
 ## 1. Role
 
-- Reader: the top-level orchestrator session, when it must decide whether a change needs native review ("receipt-driven development") and when it drives that review through the `lsh review …` CLI. The CLI is the authority; this text teaches the model how to operate it without inventing commands.
+- Reader: the top-level orchestrator session, when it must decide whether a change needs native review ("receipt-driven development") and when it drives that review through the lsh review CLI. The CLI is the authority; this text teaches the model how to operate it without inventing commands.
 - Three delivery routes, all from this one asset:
   1. Rendered into the orchestrator under `#### Review Execution Contract` (`reviewassets.ContractFor`, `internal/components/reviewassets/contract.go:30`, called through `orchestrator.go:120-125`). For Claude Code, Go appends a `### Concurrent Reviewer Group` paragraph (`contract.go:16`); that paragraph is Go text.
   2. In the user-global split delivery the rendered contract is cut in two (`internal/components/agentguidance/claude_global_delivery.go:334-349`): everything except the stop-code block becomes skill `~/.claude/skills/lsh-review-lifecycle/SKILL.md`; the block under `### Continue after a stop reason code` becomes skill `lsh-review-stop-codes`. Both are loaded on demand.
