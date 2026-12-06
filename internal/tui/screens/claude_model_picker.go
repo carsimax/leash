@@ -8,7 +8,24 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
 )
 
-// claudePhases is the ordered list of model-assignment keys shown by the picker.
+// ClaudePickerMode is the list the model picker currently shows.
+type ClaudePickerMode int
+
+const (
+	ClaudeModePhaseList ClaudePickerMode = iota
+	ClaudeModeModelSelect
+	ClaudeModeEffortSelect
+)
+
+// ClaudeModelPickerState is the model picker's state. Copies of a state share
+// one Assignments map.
+type ClaudeModelPickerState struct {
+	Assignments   map[string]model.ClaudePhaseAssignment
+	Mode          ClaudePickerMode
+	SelectedPhase string
+}
+
+// claudePhases lists the role keys in display order.
 var claudePhases = []string{
 	"lsh-explore",
 	"lsh-work",
@@ -24,8 +41,7 @@ var claudePhases = []string{
 	"validator",
 }
 
-// claudePhaseLabels are the human-readable labels for each configurable
-// agent role (ODD, JD, and review).
+// claudePhaseLabels maps a role key to its display label.
 var claudePhaseLabels = map[string]string{
 	"lsh-explore": "ODD Explorer",
 	"lsh-work":    "ODD Worker",
@@ -41,307 +57,267 @@ var claudePhaseLabels = map[string]string{
 	"validator":   "review Validator",
 }
 
-// claudeAliasOrder defines the display order in the model selection screen.
-var claudeAliasOrder = []model.ClaudeModelAlias{
+// claudePickerModels lists the models in the order the model list shows them.
+var claudePickerModels = []model.ClaudeModelAlias{
 	model.ClaudeModelFable,
 	model.ClaudeModelOpus,
 	model.ClaudeModelSonnet,
 	model.ClaudeModelHaiku,
 }
 
-// ClaudePickerMode identifies the current Claude picker sub-screen.
-type ClaudePickerMode int
-
 const (
-	ClaudeModePhaseList ClaudePickerMode = iota
-	ClaudeModeModelSelect
-	ClaudeModeEffortSelect
+	pickerConfirmLabel = "Confirm"
+	pickerBackLabel    = "← Back"
+	// pickerChromeRows is the number of rows around the role list: title,
+	// subtitle, key hints and the blank rows between them.
+	pickerChromeRows = 6
+	// pickerFullHeight is the smallest height that shows every role row.
+	pickerFullHeight = 20
 )
 
-// ClaudeModelPickerState holds navigation state for the Claude model picker screen.
-type ClaudeModelPickerState struct {
-	// Assignments holds the model+effort assignment of every role. It
-	// starts from model.ClaudeDefaultAssignments, so Confirm persists exactly
-	// what the role list shows.
-	Assignments map[string]model.ClaudePhaseAssignment
-
-	// Mode identifies which picker sub-screen is active.
-	Mode ClaudePickerMode
-
-	// SelectedPhase is the phase currently being edited in model/effort sub-screens.
-	SelectedPhase string
-}
-
-// NewClaudeModelPickerStateFromAssignments returns the picker state initialized
-// from previously persisted model-only Claude assignments.
+// NewClaudeModelPickerStateFromAssignments builds a picker state from
+// model-only assignments.
 func NewClaudeModelPickerStateFromAssignments(assignments map[string]model.ClaudeModelAlias) ClaudeModelPickerState {
 	return NewClaudeModelPickerStateFromPhaseAssignments(model.ClaudePhaseAssignmentsFromLegacy(assignments))
 }
 
-// NewClaudeModelPickerStateFromPhaseAssignments returns the picker state with
-// the built-in role defaults overlaid by the valid saved assignments. Keys the
-// picker does not show (for example the orchestrator) are kept unchanged.
+// NewClaudeModelPickerStateFromPhaseAssignments builds a picker state from the
+// built-in defaults overlaid with the saved assignments. An invalid saved
+// value never replaces a built-in role; saved entries under other keys are
+// kept as they are.
 func NewClaudeModelPickerStateFromPhaseAssignments(assignments map[string]model.ClaudePhaseAssignment) ClaudeModelPickerState {
-	merged := model.ClaudeDefaultAssignments()
-	for key, value := range assignments {
-		if _, role := merged[key]; !role || value.Valid() {
-			merged[key] = value
+	defaults := model.ClaudeDefaultAssignments()
+	merged := make(map[string]model.ClaudePhaseAssignment, len(defaults)+len(assignments))
+	for role, assignment := range defaults {
+		merged[role] = assignment
+	}
+	for role, assignment := range assignments {
+		if _, builtin := defaults[role]; builtin && !assignment.Valid() {
+			continue
 		}
+		merged[role] = assignment
 	}
 	return ClaudeModelPickerState{Assignments: merged, Mode: ClaudeModePhaseList}
 }
 
-func copyPhaseAssignments(m map[string]model.ClaudePhaseAssignment) map[string]model.ClaudePhaseAssignment {
-	out := make(map[string]model.ClaudePhaseAssignment, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
-	return out
-}
-
-// HandleClaudeModelPickerNav processes a key press on the Claude model picker screen.
-//
-// On the role list, Enter on a role opens model selection, then supported
-// effort selection; Enter on Confirm returns (true, assignments). Esc and the
-// Back row return (false, nil) so the caller leaves the screen.
-// Returns (true, nil) when handled but the screen should stay open.
-func HandleClaudeModelPickerNav(
-	key string,
-	state *ClaudeModelPickerState,
-	cursor int,
-) (handled bool, assignments map[string]model.ClaudePhaseAssignment) {
+// ClaudeModelPickerOptionCount returns the number of cursor positions of the
+// list the state shows.
+func ClaudeModelPickerOptionCount(state ClaudeModelPickerState) int {
 	switch state.Mode {
 	case ClaudeModeModelSelect:
-		return handleModelSelectNav(key, state, cursor)
+		return len(claudePickerModels) + 1
 	case ClaudeModeEffortSelect:
-		return handleEffortSelectNav(key, state, cursor)
+		return len(selectedEfforts(state)) + 1
 	default:
-		return handlePhaseNav(key, state, cursor)
+		return len(claudePhases) + 2
 	}
 }
 
-func handlePhaseNav(
-	key string,
-	state *ClaudeModelPickerState,
-	cursor int,
-) (bool, map[string]model.ClaudePhaseAssignment) {
-	if key != "enter" {
+// HandleClaudeModelPickerNav applies a key to the picker. It reports whether
+// the picker consumed the key; assignments is non-nil only when the user
+// confirmed.
+func HandleClaudeModelPickerNav(key string, state *ClaudeModelPickerState, cursor int) (handled bool, assignments map[string]model.ClaudePhaseAssignment) {
+	switch state.Mode {
+	case ClaudeModeModelSelect:
+		return modelListKey(key, state, cursor), nil
+	case ClaudeModeEffortSelect:
+		return effortListKey(key, state, cursor), nil
+	default:
+		return roleListKey(key, state, cursor)
+	}
+}
+
+func roleListKey(key string, state *ClaudeModelPickerState, cursor int) (bool, map[string]model.ClaudePhaseAssignment) {
+	if key != "enter" || cursor < 0 {
 		return false, nil
 	}
-	if cursor < len(claudePhases) {
+	switch {
+	case cursor < len(claudePhases):
 		state.SelectedPhase = claudePhases[cursor]
 		state.Mode = ClaudeModeModelSelect
 		return true, nil
+	case cursor == len(claudePhases):
+		confirmed := make(map[string]model.ClaudePhaseAssignment, len(state.Assignments))
+		for role, assignment := range state.Assignments {
+			confirmed[role] = assignment
+		}
+		return true, confirmed
+	default:
+		return false, nil
 	}
-	if cursor == len(claudePhases) { // Confirm
-		return true, copyPhaseAssignments(state.Assignments)
-	}
-	return false, nil // Back: the caller leaves the screen.
 }
 
-func handleModelSelectNav(
-	key string,
-	state *ClaudeModelPickerState,
-	cursor int,
-) (bool, map[string]model.ClaudePhaseAssignment) {
+func modelListKey(key string, state *ClaudeModelPickerState, cursor int) bool {
 	switch key {
 	case "esc":
 		state.Mode = ClaudeModePhaseList
-		return true, nil
+		return true
 	case "enter":
-		if cursor >= len(claudeAliasOrder) {
+		if cursor < 0 || cursor >= len(claudePickerModels) {
 			state.Mode = ClaudeModePhaseList
-			return true, nil
+			return true
 		}
-		phase := state.SelectedPhase
-		assignment := state.Assignments[phase]
-		assignment.Model = claudeAliasOrder[cursor]
+		assignment := state.Assignments[state.SelectedPhase]
+		assignment.Model = claudePickerModels[cursor]
 		if !model.ClaudeEffortAllowedForModel(assignment.Model, assignment.Effort) {
 			assignment.Effort = model.ClaudeEffortDefault
 		}
-		state.Assignments[phase] = assignment
+		storeAssignment(state, assignment)
+		state.Mode = ClaudeModePhaseList
 		if len(model.ClaudeEffortsForModel(assignment.Model)) > 1 {
 			state.Mode = ClaudeModeEffortSelect
-		} else {
-			state.Mode = ClaudeModePhaseList
 		}
-		return true, nil
+		return true
+	default:
+		return false
 	}
-	return false, nil
 }
 
-func handleEffortSelectNav(
-	key string,
-	state *ClaudeModelPickerState,
-	cursor int,
-) (bool, map[string]model.ClaudePhaseAssignment) {
-	phase := state.SelectedPhase
-	assignment := state.Assignments[phase]
-	levels := model.ClaudeEffortsForModel(assignment.Model)
+func effortListKey(key string, state *ClaudeModelPickerState, cursor int) bool {
 	switch key {
 	case "esc":
 		state.Mode = ClaudeModeModelSelect
-		return true, nil
+		return true
 	case "enter":
-		if cursor >= len(levels) {
+		efforts := selectedEfforts(*state)
+		if cursor < 0 || cursor >= len(efforts) {
 			state.Mode = ClaudeModeModelSelect
-			return true, nil
+			return true
 		}
-		assignment.Effort = levels[cursor]
-		state.Assignments[phase] = assignment
+		assignment := state.Assignments[state.SelectedPhase]
+		assignment.Effort = efforts[cursor]
+		storeAssignment(state, assignment)
 		state.Mode = ClaudeModePhaseList
-		return true, nil
+		return true
+	default:
+		return false
 	}
-	return false, nil
 }
 
-// RenderClaudeModelPicker renders the Claude model picker screen.
+// storeAssignment writes the selected role's assignment into the shared map.
+func storeAssignment(state *ClaudeModelPickerState, assignment model.ClaudePhaseAssignment) {
+	if state.Assignments == nil {
+		state.Assignments = map[string]model.ClaudePhaseAssignment{}
+	}
+	state.Assignments[state.SelectedPhase] = assignment
+}
+
+// selectedEfforts returns the efforts offered for the selected role's model.
+func selectedEfforts(state ClaudeModelPickerState) []model.ClaudeEffort {
+	return model.ClaudeEffortsForModel(state.Assignments[state.SelectedPhase].Model)
+}
+
+// RenderClaudeModelPicker renders the list the state shows. Only the first
+// height is read, and only the role list uses it.
 func RenderClaudeModelPicker(state ClaudeModelPickerState, cursor int, height ...int) string {
 	switch state.Mode {
 	case ClaudeModeModelSelect:
-		return renderModelSelect(state, cursor)
+		return renderModelList(state, cursor)
 	case ClaudeModeEffortSelect:
-		return renderEffortSelect(state, cursor)
+		return renderEffortList(state, cursor)
 	default:
-		availableHeight := 0
+		available := 0
 		if len(height) > 0 {
-			availableHeight = height[0]
+			available = height[0]
 		}
-		return renderPhaseList(state, cursor, availableHeight)
+		return renderRoleList(state, cursor, available)
 	}
 }
 
-func renderPhaseList(state ClaudeModelPickerState, cursor, height int) string {
-	// Keep the title, instruction, and help visible while following the cursor
-	// through the phase and action rows on short terminals.
-	start, end := 0, len(claudePhases)+2
-	if height > 0 && height < end+6 {
-		visible := height - 6
-		if visible < 1 {
-			visible = 1
-		}
-		start = cursor - visible + 1
-		if start < 0 {
-			start = 0
-		}
-		if start > end-visible {
-			start = end - visible
-		}
-		if start < 0 {
-			start = 0
-		}
-		end = start + visible
-		if end > len(claudePhases)+2 {
-			end = len(claudePhases) + 2
-		}
+func renderRoleList(state ClaudeModelPickerState, cursor, height int) string {
+	defaults := model.ClaudeDefaultAssignments()
+	list := make([]string, 0, len(claudePhases)+2)
+	for i, role := range claudePhases {
+		shown := shownAssignment(state.Assignments[role], defaults[role])
+		text := fmt.Sprintf("%-20s %s %s", claudePhaseLabels[role], modelTag(shown.Model), effortTag(shown.Effort))
+		list = append(list, optionRow(text, i == cursor))
 	}
-	var b strings.Builder
+	list = append(list, optionRows([]string{pickerConfirmLabel, pickerBackLabel}, cursor-len(claudePhases))...)
 
-	b.WriteString(styles.TitleStyle.Render("Claude Model Assignments"))
-	b.WriteString("\n\n")
-	b.WriteString(styles.SubtextStyle.Render("Select a role to choose its model, then choose a supported effort level."))
-	b.WriteString("\n\n")
-
-	for idx, phase := range claudePhases {
-		if idx < start || idx >= end {
-			continue
-		}
-		focused := idx == cursor
-		assignment := state.Assignments[phase]
-		if !assignment.Model.Valid() {
-			assignment = model.ClaudeDefaultAssignments()[phase]
-		}
-		if !model.ClaudeEffortAllowedForModel(assignment.Model, assignment.Effort) {
-			assignment.Effort = model.ClaudeEffortDefault
-		}
-
-		label := fmt.Sprintf("%-20s %s %s", claudePhaseLabels[phase], aliasTag(assignment.Model), effortTag(assignment.Effort))
-
-		if focused {
-			b.WriteString(styles.SelectedStyle.Render(styles.Cursor+label) + "\n")
-		} else {
-			b.WriteString(styles.UnselectedStyle.Render("  "+label) + "\n")
-		}
-	}
-
-	for idx, label := range []string{"Confirm", "← Back"} {
-		row := len(claudePhases) + idx
-		if row >= start && row < end {
-			b.WriteString(renderOptions([]string{label}, cursor-row))
-		}
-	}
-	b.WriteString("\n")
-	b.WriteString(styles.HelpStyle.Render("j/k: navigate • enter: edit role / confirm • esc: back"))
-
-	return b.String()
+	var view rows
+	view.add(
+		styles.TitleStyle.Render("Claude Model Assignments"),
+		"",
+		styles.SubtextStyle.Render("Select a role to choose its model, then choose a supported effort level."),
+		"",
+	)
+	view.add(roleWindow(list, cursor, height)...)
+	view.add("", styles.HelpStyle.Render("j/k: navigate • enter: edit role / confirm • esc: back"))
+	return view.String()
 }
 
-func renderModelSelect(state ClaudeModelPickerState, cursor int) string {
-	var b strings.Builder
-	phase := state.SelectedPhase
-	current := state.Assignments[phase]
-	b.WriteString(styles.TitleStyle.Render("Select Claude model"))
-	b.WriteString("\n")
-	b.WriteString(styles.SubtextStyle.Render(claudePhaseLabels[phase] + " — current " + string(current.Model)))
-	b.WriteString("\n\n")
-	for idx, alias := range claudeAliasOrder {
-		focused := idx == cursor
-		label := fmt.Sprintf("%-8s %s", alias, effortSummary(alias))
-		if focused {
-			b.WriteString(styles.SelectedStyle.Render(styles.Cursor+label) + "\n")
-		} else {
-			b.WriteString(styles.UnselectedStyle.Render("  "+label) + "\n")
+// shownAssignment is what a role row displays: the stored assignment, or the
+// built-in one when the stored model is not valid, with an effort the model
+// does not offer shown as the default.
+func shownAssignment(stored, builtin model.ClaudePhaseAssignment) model.ClaudePhaseAssignment {
+	shown := stored
+	if !shown.Model.Valid() {
+		shown = builtin
+	}
+	if !model.ClaudeEffortAllowedForModel(shown.Model, shown.Effort) {
+		shown.Effort = model.ClaudeEffortDefault
+	}
+	return shown
+}
+
+// roleWindow returns the rows that fit the height, scrolled so the cursor row
+// is visible.
+func roleWindow(list []string, cursor, height int) []string {
+	if height <= 0 || height >= pickerFullHeight {
+		return list
+	}
+	visible := min(max(1, height-pickerChromeRows), len(list))
+	start := min(max(cursor-visible+1, 0), len(list)-visible)
+	return list[start : start+visible]
+}
+
+func renderModelList(state ClaudeModelPickerState, cursor int) string {
+	current := string(state.Assignments[state.SelectedPhase].Model)
+	var view rows
+	view.add(
+		styles.TitleStyle.Render("Select Claude model"),
+		styles.SubtextStyle.Render(claudePhaseLabels[state.SelectedPhase]+" — current "+current),
+		"",
+	)
+	for i, alias := range claudePickerModels {
+		names := make([]string, 0, 6)
+		for _, effort := range model.ClaudeEffortsForModel(alias) {
+			names = append(names, effortName(effort))
 		}
+		view.add(optionRow(fmt.Sprintf("%-8s %s", alias, strings.Join(names, ", ")), i == cursor))
 	}
-	b.WriteString("\n")
-	b.WriteString(renderOptions([]string{"← Back"}, cursor-len(claudeAliasOrder)))
-	b.WriteString("\n")
-	b.WriteString(styles.HelpStyle.Render("j/k: navigate • enter: select model • esc: back"))
-	return b.String()
+	view.add("")
+	view.add(optionRows([]string{pickerBackLabel}, cursor-len(claudePickerModels))...)
+	view.add("", styles.HelpStyle.Render("j/k: navigate • enter: select model • esc: back"))
+	return view.String()
 }
 
-func renderEffortSelect(state ClaudeModelPickerState, cursor int) string {
-	var b strings.Builder
-	phase := state.SelectedPhase
-	assignment := state.Assignments[phase]
-	levels := model.ClaudeEffortsForModel(assignment.Model)
-	b.WriteString(styles.TitleStyle.Render("Select Claude effort"))
-	b.WriteString("\n")
-	b.WriteString(styles.SubtextStyle.Render(fmt.Sprintf("%s — model %s", claudePhaseLabels[phase], assignment.Model)))
-	b.WriteString("\n\n")
-	for idx, effort := range levels {
-		focused := idx == cursor
-		label := effortLabel(effort)
-		if focused {
-			b.WriteString(styles.SelectedStyle.Render(styles.Cursor+label) + "\n")
-		} else {
-			b.WriteString(styles.UnselectedStyle.Render("  "+label) + "\n")
-		}
+func renderEffortList(state ClaudeModelPickerState, cursor int) string {
+	current := string(state.Assignments[state.SelectedPhase].Model)
+	efforts := selectedEfforts(state)
+	var view rows
+	view.add(
+		styles.TitleStyle.Render("Select Claude effort"),
+		styles.SubtextStyle.Render(claudePhaseLabels[state.SelectedPhase]+" — model "+current),
+		"",
+	)
+	for i, effort := range efforts {
+		view.add(optionRow(effortName(effort), i == cursor))
 	}
-	b.WriteString("\n")
-	b.WriteString(renderOptions([]string{"← Back"}, cursor-len(levels)))
-	b.WriteString("\n")
-	b.WriteString(styles.HelpStyle.Render("j/k: navigate • enter: select effort • esc: back to model"))
-	return b.String()
+	view.add("")
+	view.add(optionRows([]string{pickerBackLabel}, cursor-len(efforts))...)
+	view.add("", styles.HelpStyle.Render("j/k: navigate • enter: select effort • esc: back to model"))
+	return view.String()
 }
 
-func effortSummary(alias model.ClaudeModelAlias) string {
-	levels := model.ClaudeEffortsForModel(alias)
-	labels := make([]string, 0, len(levels))
-	for _, level := range levels {
-		labels = append(labels, effortLabel(level))
-	}
-	return strings.Join(labels, ", ")
-}
-
-func effortLabel(effort model.ClaudeEffort) string {
+// effortName is the display name of an effort; the default one is empty.
+func effortName(effort model.ClaudeEffort) string {
 	if effort == model.ClaudeEffortDefault {
 		return "default"
 	}
 	return string(effort)
 }
 
-// aliasTag returns a styled badge for the alias value.
 func effortTag(effort model.ClaudeEffort) string {
 	if effort == model.ClaudeEffortDefault {
 		return styles.SubtextStyle.Render("[default]")
@@ -349,7 +325,7 @@ func effortTag(effort model.ClaudeEffort) string {
 	return styles.WarningStyle.Render("[" + string(effort) + "]")
 }
 
-func aliasTag(alias model.ClaudeModelAlias) string {
+func modelTag(alias model.ClaudeModelAlias) string {
 	switch alias {
 	case model.ClaudeModelFable:
 		return styles.TitleStyle.Render("[fable]")
@@ -359,19 +335,5 @@ func aliasTag(alias model.ClaudeModelAlias) string {
 		return styles.SubtextStyle.Render("[haiku]")
 	default:
 		return styles.SuccessStyle.Render("[sonnet]")
-	}
-}
-
-// ClaudeModelPickerOptionCount returns the number of navigable options for the screen.
-// Used by model.go's optionCount() method.
-func ClaudeModelPickerOptionCount(state ClaudeModelPickerState) int {
-	switch state.Mode {
-	case ClaudeModeModelSelect:
-		return len(claudeAliasOrder) + 1 // aliases + Back
-	case ClaudeModeEffortSelect:
-		assignment := state.Assignments[state.SelectedPhase]
-		return len(model.ClaudeEffortsForModel(assignment.Model)) + 1 // efforts + Back
-	default:
-		return len(claudePhases) + 2 // phases + Confirm + Back
 	}
 }

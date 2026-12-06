@@ -2,6 +2,7 @@ package screens
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
@@ -10,469 +11,370 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
 )
 
+// UninstallModeOption is one entry of the uninstall mode list.
 type UninstallModeOption struct {
 	Mode        model.UninstallMode
 	Label       string
 	Description string
 }
 
+// UninstallEngramScopeOption is one Engram cleanup scope.
 type UninstallEngramScopeOption struct {
 	Scope       model.EngramUninstallScope
 	Label       string
 	Description string
 }
 
+// UninstallModeOptions returns the uninstall modes in display order.
 func UninstallModeOptions() []UninstallModeOption {
 	return []UninstallModeOption{
-		{
-			Mode:        model.UninstallModePartial,
-			Label:       "Partial Uninstall",
-			Description: "Select specific agents and components to remove",
-		},
-		{
-			Mode:        model.UninstallModeFull,
-			Label:       "Full Uninstall",
-			Description: "Remove all lsh managed configuration from all agents",
-		},
-		{
-			Mode:        model.UninstallModeFullRemove,
-			Label:       "Full Uninstall & Remove Binary",
-			Description: "Remove all configuration AND delete the lsh binary itself",
-		},
-		{
-			Mode:        model.UninstallModeCleanInstall,
-			Label:       "Full Uninstall + Clean Install",
-			Description: "Remove all configuration, then re-sync all managed assets from scratch",
-		},
+		{model.UninstallModePartial, "Partial Uninstall", "Select specific agents and components to remove"},
+		{model.UninstallModeFull, "Full Uninstall", "Remove all lsh managed configuration from all agents"},
+		{model.UninstallModeFullRemove, "Full Uninstall & Remove Binary", "Remove all configuration AND delete the lsh binary itself"},
+		{model.UninstallModeCleanInstall, "Full Uninstall + Clean Install", "Remove all configuration, then re-sync all managed assets from scratch"},
 	}
 }
 
-func RenderUninstallMode(cursor int) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("Uninstall Mode Selection"))
-	b.WriteString("\n\n")
-	b.WriteString(styles.SubtextStyle.Render("Choose how you want to uninstall lsh:"))
-	b.WriteString("\n\n")
-
-	options := UninstallModeOptions()
-	for idx, opt := range options {
-		focused := idx == cursor
-		if focused {
-			b.WriteString(styles.SelectedStyle.Render("▸ " + opt.Label))
-		} else {
-			b.WriteString(styles.UnselectedStyle.Render("  " + opt.Label))
-		}
-		b.WriteString("\n")
-		b.WriteString(styles.SubtextStyle.Render("  " + opt.Description))
-		b.WriteString("\n")
-		if opt.Mode == model.UninstallModeFullRemove {
-			b.WriteString(styles.ErrorStyle.Render("  ⚠ WARNING: This cannot be undone without reinstalling"))
-			b.WriteString("\n")
-		}
-		b.WriteString("\n")
-	}
-
-	b.WriteString(renderOptions([]string{"Back"}, cursor-len(options)))
-	b.WriteString("\n")
-	b.WriteString(styles.HelpStyle.Render("j/k: navigate • enter: select • esc: back"))
-
-	return b.String()
-}
-
+// UninstallAgentOptions returns the agents an uninstall can target.
 func UninstallAgentOptions() []catalog.Agent {
 	return catalog.AllAgents()
 }
 
+// UninstallComponentOptions returns the components an uninstall can remove.
 func UninstallComponentOptions() []catalog.Component {
 	return catalog.MVPComponents()
 }
 
+// engramScopeChoices are the scope rows shown when a project scope exists.
+func engramScopeChoices() []UninstallEngramScopeOption {
+	return []UninstallEngramScopeOption{
+		{model.EngramUninstallScopeProject, "Project-only cleanup", "Delete only .engram/ in the current project"},
+		{model.EngramUninstallScopeGlobal, "Global cleanup", "Remove global Engram MCP/system prompt integration"},
+	}
+}
+
+// RenderUninstallMode renders the uninstall mode list.
+func RenderUninstallMode(cursor int) string {
+	modes := UninstallModeOptions()
+	var view rows
+	view.add(
+		styles.TitleStyle.Render("Uninstall Mode Selection"),
+		"",
+		styles.SubtextStyle.Render("Choose how you want to uninstall lsh:"),
+		"",
+	)
+	for i, option := range modes {
+		view.add(optionRow(option.Label, i == cursor), styles.SubtextStyle.Render("  "+option.Description))
+		if option.Mode == model.UninstallModeFullRemove {
+			view.add(styles.ErrorStyle.Render("  ⚠ WARNING: This cannot be undone without reinstalling"))
+		}
+		view.add("")
+	}
+	view.add(optionRows([]string{"Back"}, cursor-len(modes))...)
+	view.add("", styles.HelpStyle.Render(listKeys))
+	return view.String()
+}
+
+// RenderUninstall renders the agent checklist of a partial uninstall.
 func RenderUninstall(selected []model.AgentID, cursor int) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("Uninstall Managed Configs"))
-	b.WriteString("\n\n")
-	b.WriteString(styles.HelpStyle.Render("Use j/k to move, space to toggle, enter to continue."))
-	b.WriteString("\n\n")
-	b.WriteString(styles.SubtextStyle.Render("Select the agents whose lsh managed configuration should be removed."))
-	b.WriteString("\n\n")
-
-	selectedSet := make(map[model.AgentID]struct{}, len(selected))
-	for _, agent := range selected {
-		selectedSet[agent] = struct{}{}
+	agents := UninstallAgentOptions()
+	var view rows
+	view.add(uninstallChecklistHeader("Uninstall Managed Configs",
+		"Select the agents whose lsh managed configuration should be removed.")...)
+	for i, agent := range agents {
+		view.addBlock(renderCheckbox(agent.Name, slices.Contains(selected, agent.ID), i == cursor))
 	}
-
-	for idx, agent := range UninstallAgentOptions() {
-		_, checked := selectedSet[agent.ID]
-		focused := idx == cursor
-		b.WriteString(renderCheckbox(agent.Name, checked, focused))
-	}
-
-	b.WriteString("\n")
-	agentCount := len(UninstallAgentOptions())
-	relCursor := cursor - agentCount
-	if len(selected) == 0 {
-		// Render Continue as dimmed with an inline hint when nothing is selected.
-		if relCursor == 0 {
-			b.WriteString(styles.SelectedStyle.Render(styles.Cursor+styles.SubtextStyle.Render("Continue")+" "+styles.HelpStyle.Render("(select at least one agent)")) + "\n")
-		} else {
-			b.WriteString(styles.SubtextStyle.Render("  Continue") + "\n")
-		}
-		b.WriteString(renderOptions([]string{"Back"}, relCursor-1))
-	} else {
-		b.WriteString(renderOptions([]string{"Continue", "Back"}, relCursor))
-	}
-	b.WriteString("\n")
-	b.WriteString(styles.HelpStyle.Render("space: toggle • enter: confirm • esc: back"))
-
-	return b.String()
+	view.add("")
+	view.add(uninstallContinueRows(len(selected) > 0, "(select at least one agent)", cursor-len(agents))...)
+	view.add("", styles.HelpStyle.Render("space: toggle • enter: confirm • esc: back"))
+	return view.String()
 }
 
+// RenderUninstallComponents renders the component checklist of a partial
+// uninstall.
 func RenderUninstallComponents(selected []model.ComponentID, cursor int) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("Uninstall Managed Components"))
-	b.WriteString("\n\n")
-	b.WriteString(styles.HelpStyle.Render("Use j/k to move, space to toggle, enter to continue."))
-	b.WriteString("\n\n")
-	b.WriteString(styles.SubtextStyle.Render("Select which lsh managed components should be removed from the selected agents."))
-	b.WriteString("\n\n")
-
-	selectedSet := make(map[model.ComponentID]struct{}, len(selected))
-	for _, component := range selected {
-		selectedSet[component] = struct{}{}
+	components := UninstallComponentOptions()
+	var view rows
+	view.add(uninstallChecklistHeader("Uninstall Managed Components",
+		"Select which lsh managed components should be removed from the selected agents.")...)
+	for i, component := range components {
+		view.addBlock(renderCheckbox(component.Name, slices.Contains(selected, component.ID), i == cursor))
+		view.add(styles.SubtextStyle.Render("    " + component.Description))
 	}
-
-	for idx, component := range UninstallComponentOptions() {
-		_, checked := selectedSet[component.ID]
-		focused := idx == cursor
-		b.WriteString(renderCheckbox(component.Name, checked, focused))
-		b.WriteString(styles.SubtextStyle.Render("    "+component.Description) + "\n")
-	}
-
-	b.WriteString("\n")
-	compCount := len(UninstallComponentOptions())
-	relCursor := cursor - compCount
-	if len(selected) == 0 {
-		// Render Continue as dimmed with an inline hint when nothing is selected.
-		if relCursor == 0 {
-			b.WriteString(styles.SelectedStyle.Render(styles.Cursor+styles.SubtextStyle.Render("Continue")+" "+styles.HelpStyle.Render("(select at least one component)")) + "\n")
-		} else {
-			b.WriteString(styles.SubtextStyle.Render("  Continue") + "\n")
-		}
-		b.WriteString(renderOptions([]string{"Back"}, relCursor-1))
-	} else {
-		b.WriteString(renderOptions([]string{"Continue", "Back"}, relCursor))
-	}
-	b.WriteString("\n")
-	b.WriteString(styles.HelpStyle.Render("space: toggle • enter: continue • esc: back"))
-
-	return b.String()
+	view.add("")
+	view.add(uninstallContinueRows(len(selected) > 0, "(select at least one component)", cursor-len(components))...)
+	view.add("", styles.HelpStyle.Render("space: toggle • enter: continue • esc: back"))
+	return view.String()
 }
 
-func uninstallEngramScopeOptions(projectScopeAvailable bool) []UninstallEngramScopeOption {
-	options := make([]UninstallEngramScopeOption, 0, 2)
-	if projectScopeAvailable {
-		options = append(options, UninstallEngramScopeOption{
-			Scope:       model.EngramUninstallScopeProject,
-			Label:       "Project-only cleanup",
-			Description: "Delete only .engram/ in the current project",
-		})
+func uninstallChecklistHeader(title, instruction string) []string {
+	return []string{
+		styles.TitleStyle.Render(title),
+		"",
+		styles.HelpStyle.Render("Use j/k to move, space to toggle, enter to continue."),
+		"",
+		styles.SubtextStyle.Render(instruction),
+		"",
 	}
-	options = append(options, UninstallEngramScopeOption{
-		Scope:       model.EngramUninstallScopeGlobal,
-		Label:       "Global cleanup",
-		Description: "Remove global Engram MCP/system prompt integration",
-	})
-	return options
 }
 
+// uninstallContinueRows renders Continue and Back under a checklist. Without
+// a selection Continue is greyed out and, when focused, says what is missing.
+func uninstallContinueRows(hasSelection bool, hint string, cursor int) []string {
+	if hasSelection {
+		return optionRows([]string{"Continue", "Back"}, cursor)
+	}
+	disabled := styles.SubtextStyle.Render("  Continue")
+	if cursor == 0 {
+		disabled = styles.SelectedStyle.Render(styles.Cursor + styles.SubtextStyle.Render("Continue") + " " + styles.HelpStyle.Render(hint))
+	}
+	return append([]string{disabled}, optionRows([]string{"Back"}, cursor-1)...)
+}
+
+// RenderUninstallEngramScope renders the Engram cleanup scope choice. Without
+// a project scope there is nothing to choose and only the actions are shown.
 func RenderUninstallEngramScope(engramProjectScopeAvailable bool, selectedEngramScope model.EngramUninstallScope, cursor int) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("Uninstall Scope Selection"))
-	b.WriteString("\n\n")
-	b.WriteString(styles.HelpStyle.Render("Use j/k to move, space to toggle/select, enter to continue."))
-	b.WriteString("\n\n")
-
-	engramScopeOptions := uninstallEngramScopeOptions(engramProjectScopeAvailable)
-	engramScopeDisplayed := 0
-	if len(engramScopeOptions) > 1 {
-		engramScopeDisplayed = len(engramScopeOptions)
-		b.WriteString(styles.SubtextStyle.Render("Select Engram cleanup scope:"))
-		b.WriteString("\n")
-		for idx, option := range engramScopeOptions {
-			focused := idx == cursor
-			checked := selectedEngramScope == option.Scope
-			b.WriteString(renderCheckbox(option.Label, checked, focused))
-			b.WriteString(styles.SubtextStyle.Render("    " + option.Description))
-			b.WriteString("\n")
+	var view rows
+	view.add(
+		styles.TitleStyle.Render("Uninstall Scope Selection"),
+		"",
+		styles.HelpStyle.Render("Use j/k to move, space to toggle/select, enter to continue."),
+		"",
+	)
+	choices := 0
+	if engramProjectScopeAvailable {
+		view.add(styles.SubtextStyle.Render("Select Engram cleanup scope:"))
+		for i, choice := range engramScopeChoices() {
+			view.addBlock(renderCheckbox(choice.Label, selectedEngramScope == choice.Scope, i == cursor))
+			view.add(styles.SubtextStyle.Render("    " + choice.Description))
+			choices++
 		}
 	}
-
-	b.WriteString("\n")
-	relCursor := cursor - engramScopeDisplayed
-	b.WriteString(renderOptions([]string{"Continue", "Back"}, relCursor))
-	b.WriteString("\n")
-	b.WriteString(styles.HelpStyle.Render("space: toggle/select • enter: continue • esc: back"))
-
-	return b.String()
+	view.add("")
+	view.add(optionRows([]string{"Continue", "Back"}, cursor-choices)...)
+	view.add("", styles.HelpStyle.Render("space: toggle/select • enter: continue • esc: back"))
+	return view.String()
 }
 
-func RenderUninstallConfirm(mode model.UninstallMode, selected []model.AgentID, components []model.ComponentID, engramScope model.EngramUninstallScope, engramProjectScopeAvailable bool, cursor int, operationRunning bool, spinnerFrame int) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("Confirm Uninstall"))
-	b.WriteString("\n\n")
-
+// RenderUninstallConfirm renders what an uninstall will remove and asks
+// before running it.
+func RenderUninstallConfirm(mode model.UninstallMode, selected []model.AgentID, components []model.ComponentID,
+	engramScope model.EngramUninstallScope, engramProjectScopeAvailable bool, cursor int,
+	operationRunning bool, spinnerFrame int) string {
+	var view rows
+	view.add(styles.TitleStyle.Render("Confirm Uninstall"), "")
 	if operationRunning {
-		b.WriteString(styles.WarningStyle.Render(SpinnerChar(spinnerFrame) + "  Removing managed configuration..."))
-		b.WriteString("\n\n")
-		b.WriteString(styles.HelpStyle.Render("Please wait..."))
-		return b.String()
+		view.add(spinnerRow(spinnerFrame, "Removing managed configuration..."), "", styles.HelpStyle.Render("Please wait..."))
+		return view.String()
+	}
+	if mode == model.UninstallModePartial && len(selected) == 0 {
+		view.add(styles.WarningStyle.Render("No agents selected."), "", styles.HelpStyle.Render("enter: back • esc: back"))
+		return view.String()
 	}
 
-	// Render mode-specific information
+	view.add(uninstallModeRows(mode, selected, components)...)
+	if slices.Contains(components, model.ComponentEngram) {
+		view.add("", styles.SubtextStyle.Render("Engram cleanup scope:"))
+		if projectScope(engramScope, engramProjectScopeAvailable) {
+			view.add(
+				styles.UnselectedStyle.Render("  • Project-only"),
+				styles.SubtextStyle.Render("  • Deletes .engram/ in the current project only"),
+			)
+		} else {
+			view.add(
+				styles.UnselectedStyle.Render("  • Global"),
+				styles.SubtextStyle.Render("  • Removes global Engram MCP/system prompt configuration"),
+			)
+		}
+	}
+	view.add("")
+	if mode == model.UninstallModeFull || mode == model.UninstallModeFullRemove || slices.Contains(components, model.ComponentSkills) {
+		view.add(
+			styles.WarningStyle.Render("⚠ Workspace Assets Warning:"),
+			styles.SubtextStyle.Render("  Removing Skills will delete workspace-scoped files like:"),
+			styles.SubtextStyle.Render("  • .engram/ (persistent memory context)"),
+			styles.SubtextStyle.Render("  • Skills directories"),
+			"",
+			styles.ErrorStyle.Render("  If you commit these deletions, ALL collaborators will lose this context!"),
+			"",
+		)
+	}
+	view.add(styles.WarningStyle.Render("A backup snapshot will be created before any file is modified."), "")
+	view.add(optionRows([]string{"Uninstall", "Cancel"}, cursor)...)
+	view.add("", styles.HelpStyle.Render(listKeys))
+	return view.String()
+}
+
+// projectScope reports whether the Engram cleanup is limited to the project.
+func projectScope(scope model.EngramUninstallScope, projectScopeAvailable bool) bool {
+	return scope == model.EngramUninstallScopeProject && projectScopeAvailable
+}
+
+func uninstallModeRows(mode model.UninstallMode, selected []model.AgentID, components []model.ComponentID) []string {
+	everything := styles.UnselectedStyle.Render("This will remove all lsh managed configuration from all agents")
 	switch mode {
 	case model.UninstallModePartial:
-		if len(selected) == 0 {
-			b.WriteString(styles.WarningStyle.Render("No agents selected."))
-			b.WriteString("\n\n")
-			b.WriteString(styles.HelpStyle.Render("enter: back • esc: back"))
-			return b.String()
+		out := []string{styles.SubtextStyle.Render("Mode: Partial Uninstall"), "", styles.SubtextStyle.Render("Agents:")}
+		for _, id := range selected {
+			out = append(out, styles.UnselectedStyle.Render("  • "+agentName(id)))
 		}
-		b.WriteString(styles.SubtextStyle.Render("Mode: Partial Uninstall"))
-		b.WriteString("\n\n")
-		b.WriteString(styles.SubtextStyle.Render("Agents:"))
-		b.WriteString("\n")
-		for _, label := range uninstallAgentLabels(selected) {
-			b.WriteString(styles.UnselectedStyle.Render("  • " + label))
-			b.WriteString("\n")
+		out = append(out, "", styles.SubtextStyle.Render("Components:"))
+		for _, id := range components {
+			out = append(out, styles.UnselectedStyle.Render("  • "+componentName(id)))
 		}
-		b.WriteString("\n")
-		b.WriteString(styles.SubtextStyle.Render("Components:"))
-		b.WriteString("\n")
-		for _, label := range uninstallComponentLabels(components) {
-			b.WriteString(styles.UnselectedStyle.Render("  • " + label))
-			b.WriteString("\n")
-		}
+		return out
 	case model.UninstallModeFull:
-		b.WriteString(styles.SubtextStyle.Render("Mode: Full Uninstall"))
-		b.WriteString("\n\n")
-		b.WriteString(styles.UnselectedStyle.Render("This will remove all lsh managed configuration from all supported agents."))
-		b.WriteString("\n")
+		return []string{
+			styles.SubtextStyle.Render("Mode: Full Uninstall"),
+			"",
+			styles.UnselectedStyle.Render("This will remove all lsh managed configuration from all supported agents."),
+		}
 	case model.UninstallModeFullRemove:
-		b.WriteString(styles.ErrorStyle.Render("Mode: Full Uninstall & Remove Binary"))
-		b.WriteString("\n\n")
-		b.WriteString(styles.UnselectedStyle.Render("This will remove all lsh managed configuration from all agents"))
-		b.WriteString("\n")
-		b.WriteString(styles.ErrorStyle.Render("AND delete the lsh binary itself."))
-		b.WriteString("\n\n")
-		b.WriteString(styles.ErrorStyle.Render("⚠ WARNING: This action cannot be undone without reinstalling!"))
-		b.WriteString("\n")
+		return []string{
+			styles.ErrorStyle.Render("Mode: Full Uninstall & Remove Binary"),
+			"",
+			everything,
+			styles.ErrorStyle.Render("AND delete the lsh binary itself."),
+			"",
+			styles.ErrorStyle.Render("⚠ WARNING: This action cannot be undone without reinstalling!"),
+		}
 	case model.UninstallModeCleanInstall:
-		b.WriteString(styles.SuccessStyle.Render("Mode: Full Uninstall + Clean Install"))
-		b.WriteString("\n\n")
-		b.WriteString(styles.UnselectedStyle.Render("This will remove all lsh managed configuration from all agents"))
-		b.WriteString("\n")
-		b.WriteString(styles.SuccessStyle.Render("and immediately re-sync all managed assets from scratch."))
-		b.WriteString("\n\n")
-		b.WriteString(styles.SubtextStyle.Render("Use this to fix broken configurations or reset to a clean state."))
-		b.WriteString("\n")
-	}
-
-	if hasSelectedComponent(components, model.ComponentEngram) {
-		b.WriteString("\n")
-		b.WriteString(styles.SubtextStyle.Render("Engram cleanup scope:"))
-		b.WriteString("\n")
-		scopeLabel := "Global"
-		detail := "  • Removes global Engram MCP/system prompt configuration"
-		if engramScope == model.EngramUninstallScopeProject && engramProjectScopeAvailable {
-			scopeLabel = "Project-only"
-			detail = "  • Deletes .engram/ in the current project only"
+		return []string{
+			styles.SuccessStyle.Render("Mode: Full Uninstall + Clean Install"),
+			"",
+			everything,
+			styles.SuccessStyle.Render("and immediately re-sync all managed assets from scratch."),
+			"",
+			styles.SubtextStyle.Render("Use this to fix broken configurations or reset to a clean state."),
 		}
-		b.WriteString(styles.UnselectedStyle.Render("  • " + scopeLabel))
-		b.WriteString("\n")
-		b.WriteString(styles.SubtextStyle.Render(detail))
-		b.WriteString("\n")
-	}
-
-	b.WriteString("\n")
-
-	// Workspace-scoped assets warning
-	hasWorkspaceAssets := false
-	for _, comp := range components {
-		if comp == model.ComponentSkills {
-			hasWorkspaceAssets = true
-			break
-		}
-	}
-	if (mode == model.UninstallModeFull || mode == model.UninstallModeFullRemove) || hasWorkspaceAssets {
-		b.WriteString(styles.WarningStyle.Render("⚠ Workspace Assets Warning:"))
-		b.WriteString("\n")
-		b.WriteString(styles.SubtextStyle.Render("  Removing Skills will delete workspace-scoped files like:"))
-		b.WriteString("\n")
-		b.WriteString(styles.SubtextStyle.Render("  • .engram/ (persistent memory context)"))
-		b.WriteString("\n")
-		b.WriteString(styles.SubtextStyle.Render("  • Skills directories"))
-		b.WriteString("\n\n")
-		b.WriteString(styles.ErrorStyle.Render("  If you commit these deletions, ALL collaborators will lose this context!"))
-		b.WriteString("\n\n")
-	}
-
-	b.WriteString(styles.WarningStyle.Render("A backup snapshot will be created before any file is modified."))
-	b.WriteString("\n\n")
-	b.WriteString(renderOptions([]string{"Uninstall", "Cancel"}, cursor))
-	b.WriteString("\n")
-	b.WriteString(styles.HelpStyle.Render("j/k: navigate • enter: select • esc: back"))
-
-	return b.String()
-}
-
-func RenderUninstallResult(result componentuninstall.Result, err error, mode model.UninstallMode, engramScope model.EngramUninstallScope, engramProjectScopeAvailable bool, syncFiles []string, syncErr error) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("Uninstall Result"))
-	b.WriteString("\n\n")
-
-	if err != nil {
-		b.WriteString(styles.ErrorStyle.Render("✗ Uninstall failed"))
-		b.WriteString("\n\n")
-		b.WriteString(styles.HeadingStyle.Render("Error:"))
-		b.WriteString("\n")
-		b.WriteString(styles.ErrorStyle.Render("  " + err.Error()))
-		b.WriteString("\n\n")
-		if result.Manifest.ID != "" {
-			b.WriteString(styles.SubtextStyle.Render("Backup created before failure: "))
-			b.WriteString(styles.SelectedStyle.Render(result.Manifest.ID))
-			b.WriteString("\n")
-			b.WriteString(styles.SubtextStyle.Render(result.Manifest.DisplayLabel()))
-		}
-		// A failed uninstall can still leave files to inspect before a retry.
-		writeManualActions(&b, result.ManualActions)
-	} else {
-		b.WriteString(styles.SuccessStyle.Render("✓ Uninstall complete"))
-		b.WriteString("\n\n")
-		if result.Manifest.ID != "" {
-			b.WriteString(styles.SubtextStyle.Render("Backup: "))
-			b.WriteString(styles.SelectedStyle.Render(result.Manifest.ID))
-			b.WriteString("\n")
-			b.WriteString(styles.SubtextStyle.Render(result.Manifest.DisplayLabel()))
-			b.WriteString("\n\n")
-		}
-		b.WriteString(styles.UnselectedStyle.Render(fmt.Sprintf("Rewritten files: %d", len(result.ChangedFiles))))
-		b.WriteString("\n")
-		b.WriteString(styles.UnselectedStyle.Render(fmt.Sprintf("Deleted files: %d", len(result.RemovedFiles))))
-		b.WriteString("\n")
-		b.WriteString(styles.UnselectedStyle.Render(fmt.Sprintf("Deleted directories: %d", len(result.RemovedDirectories))))
-		if len(result.AgentsRemovedFromState) > 0 {
-			b.WriteString("\n")
-			b.WriteString(styles.UnselectedStyle.Render("Updated state.json: " + strings.Join(uninstallAgentLabels(result.AgentsRemovedFromState), ", ")))
-		}
-		writeManualActions(&b, result.ManualActions)
-
-		if hasEngramArtifacts(result) {
-			b.WriteString("\n\n")
-			if engramScope == model.EngramUninstallScopeProject && engramProjectScopeAvailable {
-				b.WriteString(styles.UnselectedStyle.Render("Engram scope: Project-only (.engram/ removed from current workspace)"))
-			} else {
-				b.WriteString(styles.UnselectedStyle.Render("Engram scope: Global (MCP/system prompt integration removed)"))
-			}
-		}
-
-		// Clean install: show sync results after uninstall stats.
-		if mode == model.UninstallModeCleanInstall {
-			b.WriteString("\n\n")
-			if syncErr != nil {
-				b.WriteString(styles.ErrorStyle.Render("✗ Clean install sync failed"))
-				b.WriteString("\n")
-				b.WriteString(styles.ErrorStyle.Render("  " + syncErr.Error()))
-				b.WriteString("\n\n")
-				b.WriteString(styles.WarningStyle.Render("You can run 'lsh sync' manually to retry."))
-			} else {
-				b.WriteString(styles.SuccessStyle.Render("✓ Clean install sync complete"))
-				b.WriteString("\n")
-				b.WriteString(styles.UnselectedStyle.Render(fmt.Sprintf("Synced files: %d", len(syncFiles))))
-			}
-		}
-	}
-
-	b.WriteString("\n\n")
-	b.WriteString(styles.HelpStyle.Render("enter: return • esc: back • q: quit"))
-	return b.String()
-}
-
-func writeManualActions(b *strings.Builder, actions []string) {
-	if len(actions) == 0 {
-		return
-	}
-	b.WriteString("\n\n")
-	b.WriteString(styles.WarningStyle.Render("Manual cleanup required:"))
-	for _, item := range actions {
-		b.WriteString("\n")
-		b.WriteString(styles.UnselectedStyle.Render("  • " + item))
+	default:
+		return nil
 	}
 }
 
-func hasEngramArtifacts(result componentuninstall.Result) bool {
-	for _, path := range result.ChangedFiles {
-		if strings.Contains(path, "engram") {
-			return true
-		}
-	}
-	for _, path := range result.RemovedFiles {
-		if strings.Contains(path, "engram") {
-			return true
-		}
-	}
-	for _, path := range result.RemovedDirectories {
-		if strings.Contains(path, ".engram") {
-			return true
-		}
-	}
-	return false
-}
-
-func uninstallAgentLabels(agentIDs []model.AgentID) []string {
-	labels := make([]string, 0, len(agentIDs))
-	for _, selected := range agentIDs {
-		labels = append(labels, uninstallAgentLabel(selected))
-	}
-	return labels
-}
-
-func uninstallAgentLabel(agentID model.AgentID) string {
-	for _, agent := range UninstallAgentOptions() {
-		if agent.ID == agentID {
+// agentName is the catalog name of an agent, or its ID when unknown.
+func agentName(id model.AgentID) string {
+	for _, agent := range catalog.AllAgents() {
+		if agent.ID == id {
 			return agent.Name
 		}
 	}
-	return string(agentID)
+	return string(id)
 }
 
-func uninstallComponentLabels(componentIDs []model.ComponentID) []string {
-	labels := make([]string, 0, len(componentIDs))
-	for _, selected := range componentIDs {
-		labels = append(labels, uninstallComponentLabel(selected))
-	}
-	return labels
-}
-
-func uninstallComponentLabel(componentID model.ComponentID) string {
-	for _, component := range UninstallComponentOptions() {
-		if component.ID == componentID {
+// componentName is the catalog name of a component, or its ID when unknown.
+func componentName(id model.ComponentID) string {
+	for _, component := range catalog.MVPComponents() {
+		if component.ID == id {
 			return component.Name
 		}
 	}
-	return string(componentID)
+	return string(id)
 }
 
-func hasSelectedComponent(components []model.ComponentID, target model.ComponentID) bool {
-	for _, component := range components {
-		if component == target {
-			return true
+// RenderUninstallResult renders the outcome of an uninstall.
+func RenderUninstallResult(result componentuninstall.Result, err error, mode model.UninstallMode,
+	engramScope model.EngramUninstallScope, engramProjectScopeAvailable bool, syncFiles []string, syncErr error) string {
+	var view rows
+	view.add(styles.TitleStyle.Render("Uninstall Result"), "")
+	if err != nil {
+		view.add(uninstallFailureRows(result, err)...)
+	} else {
+		view.add(uninstallSuccessRows(result)...)
+		view.add(manualCleanupRows(result.ManualActions)...)
+		if removedEngram(result) {
+			scope := "Engram scope: Global (MCP/system prompt integration removed)"
+			if projectScope(engramScope, engramProjectScopeAvailable) {
+				scope = "Engram scope: Project-only (.engram/ removed from current workspace)"
+			}
+			view.add("", styles.UnselectedStyle.Render(scope))
+		}
+		if mode == model.UninstallModeCleanInstall {
+			view.add(cleanInstallRows(syncFiles, syncErr)...)
 		}
 	}
-	return false
+	view.add("", styles.HelpStyle.Render(returnKeys))
+	return view.String()
+}
+
+func uninstallFailureRows(result componentuninstall.Result, err error) []string {
+	out := []string{
+		styles.ErrorStyle.Render("✗ Uninstall failed"),
+		"",
+		styles.HeadingStyle.Render("Error:"),
+		styles.ErrorStyle.Render("  " + err.Error()),
+		"",
+	}
+	if result.Manifest.ID != "" {
+		out = append(out,
+			styles.SubtextStyle.Render("Backup created before failure: ")+styles.SelectedStyle.Render(result.Manifest.ID),
+			styles.SubtextStyle.Render(result.Manifest.DisplayLabel()),
+		)
+	} else {
+		// Without a backup the screen has always kept an empty row here.
+		out = append(out, "")
+	}
+	return append(out, manualCleanupRows(result.ManualActions)...)
+}
+
+func uninstallSuccessRows(result componentuninstall.Result) []string {
+	out := []string{styles.SuccessStyle.Render("✓ Uninstall complete"), ""}
+	if result.Manifest.ID != "" {
+		out = append(out,
+			styles.SubtextStyle.Render("Backup: ")+styles.SelectedStyle.Render(result.Manifest.ID),
+			styles.SubtextStyle.Render(result.Manifest.DisplayLabel()),
+			"",
+		)
+	}
+	out = append(out,
+		styles.UnselectedStyle.Render(fmt.Sprintf("Rewritten files: %d", len(result.ChangedFiles))),
+		styles.UnselectedStyle.Render(fmt.Sprintf("Deleted files: %d", len(result.RemovedFiles))),
+		styles.UnselectedStyle.Render(fmt.Sprintf("Deleted directories: %d", len(result.RemovedDirectories))),
+	)
+	if len(result.AgentsRemovedFromState) > 0 {
+		names := make([]string, 0, len(result.AgentsRemovedFromState))
+		for _, id := range result.AgentsRemovedFromState {
+			names = append(names, agentName(id))
+		}
+		out = append(out, styles.UnselectedStyle.Render("Updated state.json: "+strings.Join(names, ", ")))
+	}
+	return out
+}
+
+func manualCleanupRows(actions []string) []string {
+	if len(actions) == 0 {
+		return nil
+	}
+	out := []string{"", styles.WarningStyle.Render("Manual cleanup required:")}
+	for _, action := range actions {
+		out = append(out, styles.UnselectedStyle.Render("  • "+action))
+	}
+	return out
+}
+
+// removedEngram reports whether the uninstall touched Engram files. The match
+// is a plain substring test on the paths.
+func removedEngram(result componentuninstall.Result) bool {
+	mentions := func(paths []string, part string) bool {
+		return slices.ContainsFunc(paths, func(path string) bool { return strings.Contains(path, part) })
+	}
+	return mentions(result.ChangedFiles, "engram") || mentions(result.RemovedFiles, "engram") ||
+		mentions(result.RemovedDirectories, ".engram")
+}
+
+func cleanInstallRows(syncFiles []string, syncErr error) []string {
+	if syncErr != nil {
+		return []string{
+			"",
+			styles.ErrorStyle.Render("✗ Clean install sync failed"),
+			styles.ErrorStyle.Render("  " + syncErr.Error()),
+			"",
+			styles.WarningStyle.Render("You can run 'lsh sync' manually to retry."),
+		}
+	}
+	return []string{
+		"",
+		styles.SuccessStyle.Render("✓ Clean install sync complete"),
+		styles.UnselectedStyle.Render(fmt.Sprintf("Synced files: %d", len(syncFiles))),
+	}
 }

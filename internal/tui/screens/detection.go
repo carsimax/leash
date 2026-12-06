@@ -1,7 +1,6 @@
 package screens
 
 import (
-	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -10,102 +9,107 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
 )
 
+// DetectionOptions returns the actions of the detection screen.
 func DetectionOptions() []string {
 	return []string{"Continue", "Back"}
 }
 
+// RenderDetection renders what system detection found.
 func RenderDetection(result system.DetectionResult, cursor int) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("System Detection"))
-	b.WriteString("\n\n")
-
-	supportedText := styles.ErrorStyle.Render("No")
-	if result.System.Supported {
-		supportedText = styles.SuccessStyle.Render("Yes")
+	info := result.System
+	supported := styles.ErrorStyle.Render("No")
+	if info.Supported {
+		supported = styles.SuccessStyle.Render("Yes")
 	}
 
-	shellName := filepath.Base(result.System.Shell)
+	var view rows
+	view.add(
+		styles.TitleStyle.Render("System Detection"),
+		"",
+		detectionFact("OS", styles.UnselectedStyle.Render(info.OS+" ("+info.Arch+")")),
+		detectionFact("Shell", styles.UnselectedStyle.Render(filepath.Base(info.Shell))),
+		detectionFact("Supported", supported),
+		"",
+	)
+	view.add(detectionTools(result.Tools)...)
+	view.add(detectionDependencies(result.Dependencies)...)
+	view.add(detectionConfigs(result.Configs)...)
+	view.add(optionRows(DetectionOptions(), cursor)...)
+	view.add("", styles.HelpStyle.Render(listKeys))
+	return view.String()
+}
 
-	b.WriteString(fmt.Sprintf("  %s  %s\n", styles.HeadingStyle.Render("OS"), styles.UnselectedStyle.Render(fmt.Sprintf("%s (%s)", result.System.OS, result.System.Arch))))
-	b.WriteString(fmt.Sprintf("  %s  %s\n", styles.HeadingStyle.Render("Shell"), styles.UnselectedStyle.Render(shellName)))
-	b.WriteString(fmt.Sprintf("  %s  %s\n", styles.HeadingStyle.Render("Supported"), supportedText))
-	b.WriteString("\n")
+func detectionFact(name, value string) string {
+	return "  " + styles.HeadingStyle.Render(name) + "  " + value
+}
 
-	if len(result.Tools) > 0 {
-		b.WriteString(styles.HeadingStyle.Render("Tools"))
-		b.WriteString("\n")
-		keys := make([]string, 0, len(result.Tools))
-		for key := range result.Tools {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-		for _, key := range keys {
-			status := result.Tools[key]
-			indicator := styles.ErrorStyle.Render("not found")
-			if status.Installed {
-				indicator = styles.SuccessStyle.Render("found")
-			}
-			b.WriteString(fmt.Sprintf("  %s: %s\n", styles.UnselectedStyle.Render(key), indicator))
-		}
-		b.WriteString("\n")
+// detectionState renders "name: state", green when ok and red otherwise.
+func detectionState(name string, ok bool, good, bad string) string {
+	state := styles.ErrorStyle.Render(bad)
+	if ok {
+		state = styles.SuccessStyle.Render(good)
 	}
+	return "  " + styles.UnselectedStyle.Render(name) + ": " + state
+}
 
-	if len(result.Dependencies.Dependencies) > 0 {
-		b.WriteString(styles.HeadingStyle.Render("Dependencies"))
-		b.WriteString("\n")
-		for _, dep := range result.Dependencies.Dependencies {
-			var indicator string
-			if dep.Installed {
-				version := dep.Version
-				if version == "" {
-					version = "found"
-				}
-				indicator = styles.SuccessStyle.Render(version)
-			} else {
-				label := "not found"
-				if dep.Required {
-					label = "NOT FOUND (required)"
-				}
-				indicator = styles.ErrorStyle.Render(label)
-			}
-
-			suffix := ""
-			if !dep.Required {
-				suffix = styles.SubtextStyle.Render(" (optional)")
-			}
-
-			b.WriteString(fmt.Sprintf("  %s: %s%s\n",
-				styles.UnselectedStyle.Render(dep.Name), indicator, suffix))
-		}
-
-		if len(result.Dependencies.MissingRequired) > 0 {
-			b.WriteString("\n")
-			b.WriteString(styles.WarningStyle.Render(
-				fmt.Sprintf("Missing required: %s",
-					strings.Join(result.Dependencies.MissingRequired, ", "))))
-			b.WriteString("\n")
-		}
-
-		b.WriteString("\n")
+func detectionTools(tools map[string]system.ToolStatus) []string {
+	if len(tools) == 0 {
+		return nil
 	}
-
-	if len(result.Configs) > 0 {
-		b.WriteString(styles.HeadingStyle.Render("Detected Configs"))
-		b.WriteString("\n")
-		for _, config := range result.Configs {
-			indicator := styles.ErrorStyle.Render("missing")
-			if config.Exists {
-				indicator = styles.SuccessStyle.Render("present")
-			}
-			b.WriteString(fmt.Sprintf("  %s: %s\n", styles.UnselectedStyle.Render(config.Agent), indicator))
-		}
-		b.WriteString("\n")
+	names := make([]string, 0, len(tools))
+	for name := range tools {
+		names = append(names, name)
 	}
+	sort.Strings(names)
 
-	b.WriteString(renderOptions(DetectionOptions(), cursor))
-	b.WriteString("\n")
-	b.WriteString(styles.HelpStyle.Render("j/k: navigate • enter: select • esc: back"))
+	section := []string{styles.HeadingStyle.Render("Tools")}
+	for _, name := range names {
+		section = append(section, detectionState(name, tools[name].Installed, "found", "not found"))
+	}
+	return append(section, "")
+}
 
-	return b.String()
+func detectionDependencies(report system.DependencyReport) []string {
+	if len(report.Dependencies) == 0 {
+		return nil
+	}
+	section := []string{styles.HeadingStyle.Render("Dependencies")}
+	for _, dep := range report.Dependencies {
+		section = append(section, detectionDependency(dep))
+	}
+	if len(report.MissingRequired) > 0 {
+		missing := "Missing required: " + strings.Join(report.MissingRequired, ", ")
+		section = append(section, "", styles.WarningStyle.Render(missing))
+	}
+	return append(section, "")
+}
+
+func detectionDependency(dep system.Dependency) string {
+	var indicator string
+	switch {
+	case dep.Installed && dep.Version != "":
+		indicator = styles.SuccessStyle.Render(dep.Version)
+	case dep.Installed:
+		indicator = styles.SuccessStyle.Render("found")
+	case dep.Required:
+		indicator = styles.ErrorStyle.Render("NOT FOUND (required)")
+	default:
+		indicator = styles.ErrorStyle.Render("not found")
+	}
+	row := "  " + styles.UnselectedStyle.Render(dep.Name) + ": " + indicator
+	if !dep.Required {
+		row += styles.SubtextStyle.Render(" (optional)")
+	}
+	return row
+}
+
+func detectionConfigs(configs []system.ConfigState) []string {
+	if len(configs) == 0 {
+		return nil
+	}
+	section := []string{styles.HeadingStyle.Render("Detected Configs")}
+	for _, config := range configs {
+		section = append(section, detectionState(config.Agent, config.Exists, "present", "missing"))
+	}
+	return append(section, "")
 }

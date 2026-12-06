@@ -2,7 +2,7 @@ package screens
 
 import (
 	"fmt"
-	"strings"
+	"slices"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -10,59 +10,45 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
 )
 
+// DependencyTreeOptions returns the actions of the install plan screen.
 func DependencyTreeOptions() []string {
 	return []string{"Continue", "Back"}
 }
 
-// RenderDependencyTree shows the install plan as a read-only ordered list.
-func RenderDependencyTree(plan planner.ResolvedPlan, selection model.Selection, cursor int) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("Install Plan"))
-	b.WriteString("\n\n")
-
+// RenderDependencyTree renders the ordered install plan. The selection is
+// part of the signature only.
+func RenderDependencyTree(plan planner.ResolvedPlan, _ model.Selection, cursor int) string {
+	var view rows
+	view.add(styles.TitleStyle.Render("Install Plan"), "")
 	if len(plan.OrderedComponents) == 0 {
-		b.WriteString(styles.WarningStyle.Render("No components selected yet."))
-		b.WriteString("\n")
-		b.WriteString("\n\n")
+		view.add(styles.WarningStyle.Render("No components selected yet."), "", "")
 	} else {
-		b.WriteString(styles.HeadingStyle.Render("Components to install"))
-		b.WriteString("\n")
-
-		autoSet := make(map[model.ComponentID]struct{}, len(plan.AddedDependencies))
-		for _, auto := range plan.AddedDependencies {
-			autoSet[auto] = struct{}{}
-		}
-
-		descMap := componentDescriptions()
-
-		for idx, component := range plan.OrderedComponents {
-			num := styles.SubtextStyle.Render(fmt.Sprintf("%d.", idx+1))
-			name := styles.UnselectedStyle.Render(string(component))
-			note := styles.SuccessStyle.Render("included")
-			if _, isAuto := autoSet[component]; isAuto {
-				note = styles.WarningStyle.Render("auto-dependency")
-			}
-			b.WriteString(fmt.Sprintf("  %s %s %s\n", num, name, note))
-			if desc, ok := descMap[component]; ok {
-				b.WriteString(styles.SubtextStyle.Render(fmt.Sprintf("     %s", desc)) + "\n")
-			}
-		}
-		b.WriteString("\n")
+		view.add(styles.HeadingStyle.Render("Components to install"))
+		view.add(planComponentRows(plan)...)
+		view.add("")
 	}
-
-	b.WriteString(renderOptions(DependencyTreeOptions(), cursor))
-	b.WriteString("\n")
-	b.WriteString(styles.HelpStyle.Render("j/k: navigate • enter: select • esc: back"))
-
-	return b.String()
+	view.add(optionRows(DependencyTreeOptions(), cursor)...)
+	view.add("", styles.HelpStyle.Render(listKeys))
+	return view.String()
 }
 
-func componentDescriptions() map[model.ComponentID]string {
-	comps := catalog.MVPComponents()
-	m := make(map[model.ComponentID]string, len(comps))
-	for _, c := range comps {
-		m[c.ID] = c.Description
+func planComponentRows(plan planner.ResolvedPlan) []string {
+	descriptions := map[model.ComponentID]string{}
+	for _, component := range catalog.MVPComponents() {
+		descriptions[component.ID] = component.Description
 	}
-	return m
+
+	var out []string
+	for i, id := range plan.OrderedComponents {
+		note := styles.SuccessStyle.Render("included")
+		if slices.Contains(plan.AddedDependencies, id) {
+			note = styles.WarningStyle.Render("auto-dependency")
+		}
+		number := styles.SubtextStyle.Render(fmt.Sprintf("%d.", i+1))
+		out = append(out, "  "+number+" "+styles.UnselectedStyle.Render(string(id))+" "+note)
+		if description, known := descriptions[id]; known {
+			out = append(out, styles.SubtextStyle.Render("     "+description))
+		}
+	}
+	return out
 }

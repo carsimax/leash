@@ -7,19 +7,22 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
 )
 
+// maxErrorLines is how many lines of one step's error are shown.
 const maxErrorLines = 15
 
+// FailedStep is an install step that failed, with its error text.
 type FailedStep struct {
 	ID    string
 	Error string
 }
 
+// MissingDep is a dependency the user still has to install.
 type MissingDep struct {
 	Name        string
 	InstallHint string
 }
 
-// UpdateInfo holds version update information for a single tool.
+// UpdateInfo is a tool with a newer version available.
 type UpdateInfo struct {
 	Name             string
 	InstalledVersion string
@@ -27,6 +30,7 @@ type UpdateInfo struct {
 	UpdateHint       string
 }
 
+// CompletePayload is everything the completion screen shows.
 type CompletePayload struct {
 	ConfiguredAgents    int
 	InstalledComponents int
@@ -38,131 +42,119 @@ type CompletePayload struct {
 	ManualActions       []string
 }
 
+// RenderComplete renders the install summary: the failure view when any step
+// failed, the success view otherwise.
 func RenderComplete(data CompletePayload) string {
 	if len(data.FailedSteps) > 0 {
-		return renderCompleteFailed(data)
+		return completeFailure(data)
 	}
-	return renderCompleteSuccess(data)
+	return completeSuccess(data)
 }
 
-func renderCompleteSuccess(data CompletePayload) string {
-	var b strings.Builder
-
-	b.WriteString(styles.SuccessStyle.Render("Done! Your AI agents are ready."))
-	b.WriteString("\n\n")
-
-	b.WriteString("  " + styles.HeadingStyle.Render("Configured agents") + "  " + styles.SuccessStyle.Render(fmt.Sprintf("%d", data.ConfiguredAgents)) + "\n")
-	b.WriteString("  " + styles.HeadingStyle.Render("Installed components") + "  " + styles.SuccessStyle.Render(fmt.Sprintf("%d", data.InstalledComponents)) + "\n")
-	b.WriteString("\n")
-
-	renderMissingDeps(&b, data.MissingDeps)
-	renderAvailableUpdates(&b, data.AvailableUpdates)
-	renderManualActions(&b, data.ManualActions)
-
-	b.WriteString(styles.HeadingStyle.Render("Next steps"))
-	b.WriteString("\n")
-	b.WriteString(styles.UnselectedStyle.Render("  1. Set your API keys"))
-	b.WriteString("\n")
-	b.WriteString(styles.UnselectedStyle.Render("  2. Run your selected agent"))
-	b.WriteString("\n")
-	b.WriteString(styles.UnselectedStyle.Render("  3. Describe a change; ODD keeps small work small"))
-	b.WriteString("\n\n")
-
-	b.WriteString(styles.HelpStyle.Render("Press Enter to exit."))
-
-	return b.String()
+func completeSuccess(data CompletePayload) string {
+	var view rows
+	view.add(
+		styles.SuccessStyle.Render("Done! Your AI agents are ready."),
+		"",
+		completeCount("Configured agents", data.ConfiguredAgents),
+		completeCount("Installed components", data.InstalledComponents),
+		"",
+	)
+	view.add(missingDepRows(data.MissingDeps)...)
+	view.add(availableUpdateRows(data.AvailableUpdates)...)
+	view.add(manualActionRows(data.ManualActions)...)
+	view.add(
+		styles.HeadingStyle.Render("Next steps"),
+		styles.UnselectedStyle.Render("  1. Set your API keys"),
+		styles.UnselectedStyle.Render("  2. Run your selected agent"),
+		styles.UnselectedStyle.Render("  3. Describe a change; ODD keeps small work small"),
+		"",
+		styles.HelpStyle.Render("Press Enter to exit."),
+	)
+	return view.String()
 }
 
-func renderManualActions(b *strings.Builder, actions []string) {
-	if len(actions) == 0 {
-		return
-	}
-	b.WriteString(styles.WarningStyle.Render("Manual actions required"))
-	b.WriteString("\n")
-	for _, action := range actions {
-		b.WriteString("  " + styles.WarningStyle.Render(action) + "\n")
-	}
-	b.WriteString("\n")
-}
-
-func renderMissingDeps(b *strings.Builder, deps []MissingDep) {
-	if len(deps) == 0 {
-		return
-	}
-
-	b.WriteString(styles.WarningStyle.Render(fmt.Sprintf("Missing %d dependency(ies):", len(deps))))
-	b.WriteString("\n")
-	for _, dep := range deps {
-		b.WriteString("  " + styles.WarningStyle.Render(dep.Name) + "  " + styles.SubtextStyle.Render(dep.InstallHint))
-		b.WriteString("\n")
-	}
-	b.WriteString("\n")
-}
-
-func renderAvailableUpdates(b *strings.Builder, updates []UpdateInfo) {
-	if len(updates) == 0 {
-		return
-	}
-
-	b.WriteString(styles.HeadingStyle.Render("Available Updates"))
-	b.WriteString("\n")
-	for _, u := range updates {
-		line := fmt.Sprintf("  %s %s -> %s", u.Name, u.InstalledVersion, u.LatestVersion)
-		b.WriteString(styles.WarningStyle.Render(line))
-		if u.UpdateHint != "" {
-			b.WriteString("  " + styles.SubtextStyle.Render(u.UpdateHint))
-		}
-		b.WriteString("\n")
-	}
-	b.WriteString("\n")
-}
-
-func renderCompleteFailed(data CompletePayload) string {
-	var b strings.Builder
-
-	b.WriteString(styles.ErrorStyle.Render("Installation completed with errors."))
-	b.WriteString("\n\n")
-
-	b.WriteString(styles.HeadingStyle.Render("Failed steps"))
-	b.WriteString("\n")
+func completeFailure(data CompletePayload) string {
+	var view rows
+	view.add(
+		styles.ErrorStyle.Render("Installation completed with errors."),
+		"",
+		styles.HeadingStyle.Render("Failed steps"),
+	)
 	for _, step := range data.FailedSteps {
-		b.WriteString("  " + styles.ErrorStyle.Render("✗ "+step.ID))
-		b.WriteString("\n")
-		lines := strings.Split(step.Error, "\n")
-		if len(lines) > maxErrorLines {
-			lines = lines[:maxErrorLines]
-			lines = append(lines, "... (truncated)")
-		}
-		for _, line := range lines {
-			b.WriteString("    " + styles.SubtextStyle.Render(line))
-			b.WriteString("\n")
-		}
+		view.add(failedStepRows(step)...)
 	}
-	b.WriteString("\n")
-
+	view.add("")
 	if data.RollbackPerformed {
-		message := "Rollback completed — previous configuration restored."
-		if !data.RollbackComplete {
-			message = "Rollback partially completed — manual recovery may be required."
+		rollback := "Rollback partially completed — manual recovery may be required."
+		if data.RollbackComplete {
+			rollback = "Rollback completed — previous configuration restored."
 		}
-		b.WriteString(styles.WarningStyle.Render(message))
-		b.WriteString("\n\n")
+		view.add(styles.WarningStyle.Render(rollback), "")
 	}
+	view.add(manualActionRows(data.ManualActions)...)
+	view.add(missingDepRows(data.MissingDeps)...)
+	view.add(availableUpdateRows(data.AvailableUpdates)...)
+	view.add(
+		styles.HeadingStyle.Render("What to do"),
+		styles.UnselectedStyle.Render("  1. Check the error messages above"),
+		styles.UnselectedStyle.Render("  2. Fix the underlying issue (missing deps, permissions, etc.)"),
+		styles.UnselectedStyle.Render("  3. Run lsh again to retry"),
+		"",
+		styles.HelpStyle.Render("Press Enter to exit."),
+	)
+	return view.String()
+}
 
-	renderManualActions(&b, data.ManualActions)
-	renderMissingDeps(&b, data.MissingDeps)
-	renderAvailableUpdates(&b, data.AvailableUpdates)
+func completeCount(name string, count int) string {
+	return "  " + styles.HeadingStyle.Render(name) + "  " + styles.SuccessStyle.Render(fmt.Sprintf("%d", count))
+}
 
-	b.WriteString(styles.HeadingStyle.Render("What to do"))
-	b.WriteString("\n")
-	b.WriteString(styles.UnselectedStyle.Render("  1. Check the error messages above"))
-	b.WriteString("\n")
-	b.WriteString(styles.UnselectedStyle.Render("  2. Fix the underlying issue (missing deps, permissions, etc.)"))
-	b.WriteString("\n")
-	b.WriteString(styles.UnselectedStyle.Render("  3. Run lsh again to retry"))
-	b.WriteString("\n\n")
+func failedStepRows(step FailedStep) []string {
+	out := []string{"  " + styles.ErrorStyle.Render("✗ "+step.ID)}
+	lines := strings.Split(step.Error, "\n")
+	for _, line := range lines[:min(len(lines), maxErrorLines)] {
+		out = append(out, "    "+styles.SubtextStyle.Render(line))
+	}
+	if len(lines) > maxErrorLines {
+		out = append(out, "    "+styles.SubtextStyle.Render("... (truncated)"))
+	}
+	return out
+}
 
-	b.WriteString(styles.HelpStyle.Render("Press Enter to exit."))
+func missingDepRows(deps []MissingDep) []string {
+	if len(deps) == 0 {
+		return nil
+	}
+	out := []string{styles.WarningStyle.Render(fmt.Sprintf("Missing %d dependency(ies):", len(deps)))}
+	for _, dep := range deps {
+		out = append(out, "  "+styles.WarningStyle.Render(dep.Name)+"  "+styles.SubtextStyle.Render(dep.InstallHint))
+	}
+	return append(out, "")
+}
 
-	return b.String()
+func availableUpdateRows(updates []UpdateInfo) []string {
+	if len(updates) == 0 {
+		return nil
+	}
+	out := []string{styles.HeadingStyle.Render("Available Updates")}
+	for _, info := range updates {
+		row := styles.WarningStyle.Render("  " + info.Name + " " + info.InstalledVersion + " -> " + info.LatestVersion)
+		if info.UpdateHint != "" {
+			row += "  " + styles.SubtextStyle.Render(info.UpdateHint)
+		}
+		out = append(out, row)
+	}
+	return append(out, "")
+}
+
+func manualActionRows(actions []string) []string {
+	if len(actions) == 0 {
+		return nil
+	}
+	out := []string{styles.WarningStyle.Render("Manual actions required")}
+	for _, action := range actions {
+		out = append(out, "  "+styles.WarningStyle.Render(action))
+	}
+	return append(out, "")
 }

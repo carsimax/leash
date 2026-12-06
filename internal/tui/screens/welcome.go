@@ -4,27 +4,31 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+
 	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
-	"github.com/rivo/uniseg"
 )
 
 const (
-	welcomeHelpText = "j/k: navigate • enter: select • q: quit"
+	welcomeKeys = "j/k: navigate • enter: select • q: quit"
+	// welcomeFrameColumns is what the frame adds to its text area: two border
+	// columns and four padding columns.
+	welcomeFrameColumns = 6
 )
 
-// WelcomeOptions returns the welcome menu options.
+// WelcomeOptions returns the labels of the welcome menu.
 func WelcomeOptions(updateResults []update.UpdateResult, updateCheckDone bool) []string {
-	upgradeLabel := "Upgrade tools"
-	if updateCheckDone && update.HasUpdates(updateResults) {
-		upgradeLabel = "Upgrade tools ★"
-	} else if updateCheckDone && !update.HasUpdates(updateResults) {
-		upgradeLabel = "Upgrade tools (up to date)"
+	upgrade := "Upgrade tools"
+	switch {
+	case !updateCheckDone:
+	case update.HasUpdates(updateResults):
+		upgrade += " ★"
+	default:
+		upgrade += " (up to date)"
 	}
-
-	opts := []string{
+	return []string{
 		"Start installation",
-		upgradeLabel,
+		upgrade,
 		"Sync configs",
 		"Upgrade + Sync",
 		"Configure models",
@@ -34,258 +38,141 @@ func WelcomeOptions(updateResults []update.UpdateResult, updateCheckDone bool) [
 		"Managed uninstall",
 		"Quit",
 	}
-	return opts
 }
 
-func RenderWelcome(cursor int, version string, updateBanner string, updateResults []update.UpdateResult, updateCheckDone bool) string {
+// RenderWelcome renders the welcome screen without a size limit.
+func RenderWelcome(cursor int, version string, updateBanner string,
+	updateResults []update.UpdateResult, updateCheckDone bool) string {
 	return RenderWelcomeWithWidth(cursor, version, updateBanner, updateResults, updateCheckDone, 0)
 }
 
-func RenderWelcomeWithWidth(cursor int, version string, updateBanner string, updateResults []update.UpdateResult, updateCheckDone bool, width int) string {
+// RenderWelcomeWithWidth renders the welcome screen for a terminal width.
+func RenderWelcomeWithWidth(cursor int, version string, updateBanner string,
+	updateResults []update.UpdateResult, updateCheckDone bool, width int) string {
 	return RenderWelcomeWithViewport(cursor, version, updateBanner, updateResults, updateCheckDone, width, 0)
 }
 
-func RenderWelcomeWithViewport(cursor int, version string, updateBanner string, updateResults []update.UpdateResult, updateCheckDone bool, width int, height int) string {
+// RenderWelcomeWithViewport renders the richest welcome view that fits the
+// terminal: framed menu, bare menu, or a single action with key hints. A
+// width or height of zero or less is unknown and limits nothing.
+func RenderWelcomeWithViewport(cursor int, version string, updateBanner string,
+	updateResults []update.UpdateResult, updateCheckDone bool, width int, height int) string {
+	if width == 1 || width == 2 {
+		return welcomeMinimum(cursor, width, height)
+	}
 	options := WelcomeOptions(updateResults, updateCheckDone)
-	menuCursor := cursor
-	minimum := func() string {
-		return renderWelcomeMinimum(width, height, cursor)
+	if full := welcomeFull(options, cursor, version, updateBanner, width); welcomeFits(full, width, height) {
+		return full
 	}
-	render := func(includeOptional, compact bool) string {
-		var b strings.Builder
-
-		if !compact {
-			b.WriteString(styles.SubtextStyle.Render(styles.Tagline(version)))
-			b.WriteString("\n")
-
-			if includeOptional {
-				if updateBanner != "" {
-					b.WriteString(styles.WarningStyle.Render(wrapWelcomeBanner(updateBanner, welcomeContentWidth(width))))
-					b.WriteString("\n")
-				}
-			}
-		}
-
-		if compact {
-			b.WriteString(renderWelcomeText(styles.HeadingStyle, "Menu", width))
-		} else {
-			b.WriteString(styles.HeadingStyle.Render("Menu"))
-		}
-		b.WriteString("\n")
-		if compact {
-			b.WriteString(renderWelcomeOptions(options, menuCursor, width))
-		} else {
-			b.WriteString(renderOptions(options, menuCursor))
-		}
-		if compact {
-			b.WriteString(renderWelcomeText(styles.HelpStyle, welcomeHelpText, width))
-		} else {
-			b.WriteString(styles.HelpStyle.Render(welcomeHelpText))
-		}
-
-		if compact {
-			return b.String()
-		}
-		return welcomeFrameStyle(width).Render(b.String())
+	if compact := welcomeCompact(options, cursor, width); welcomeFits(compact, width, height) {
+		return compact
 	}
-	if width > 0 && width <= styles.FrameStyle.GetHorizontalBorderSize() {
-		return minimum()
+	return welcomeMinimum(cursor, width, height)
+}
+
+func welcomeFits(view string, width, height int) bool {
+	if width > 0 && lipgloss.Width(view) > width {
+		return false
 	}
-	fitsViewport := func(view string) bool {
-		return (width <= 0 || lipgloss.Width(view) <= width) &&
-			(height <= 0 || lipgloss.Height(view) <= height)
+	return height <= 0 || lipgloss.Height(view) <= height
+}
+
+func welcomeFull(options []string, cursor int, version, updateBanner string, width int) string {
+	var content rows
+	content.add(styles.SubtextStyle.Render(styles.Tagline(version)))
+	if updateBanner != "" {
+		banner := updateBanner
+		if width > welcomeFrameColumns {
+			banner = wrapWelcomeBanner(banner, width-welcomeFrameColumns)
+		}
+		content.add(styles.WarningStyle.Render(banner))
+	}
+	content.add(styles.HeadingStyle.Render("Menu"))
+	content.add(optionRows(options, cursor)...)
+	content.add(styles.HelpStyle.Render(welcomeKeys))
+
+	if width <= 0 {
+		return styles.FrameStyle.Render(content.String())
+	}
+	return styles.FrameStyle.Width(width - 2).Render(content.String())
+}
+
+func welcomeCompact(options []string, cursor int, width int) string {
+	var view rows
+	if width <= 0 {
+		view.add(styles.HeadingStyle.Render("Menu"))
+		view.add(optionRows(options, cursor)...)
+		view.add(styles.HelpStyle.Render(welcomeKeys))
+		return view.String()
+	}
+	view.add(styles.HeadingStyle.Render(welcomeWrapped("Menu", width)))
+	for i, option := range options {
+		prefix, style := "  ", styles.UnselectedStyle
+		if i == cursor {
+			prefix, style = styles.Cursor, styles.SelectedStyle
+		}
+		for _, line := range wrapPlainLine(prefix+option, width) {
+			view.add(style.Render(line))
+		}
+	}
+	view.add(styles.HelpStyle.Render(welcomeWrapped(welcomeKeys, width)))
+	return view.String()
+}
+
+func welcomeMinimum(cursor, width, height int) string {
+	fitsWidth := func(text string) bool { return width <= 0 || lipgloss.Width(text) <= width }
+	wrap := func(text string) []string {
+		if width <= 0 {
+			return []string{text}
+		}
+		return wrapPlainLine(text, width)
 	}
 
-	view := render(true, false)
-	if !fitsViewport(view) {
-		// Drop optional chrome and the frame only after measuring the full view.
-		// The complete menu, primary action, and help line remain visible.
-		view = render(false, true)
+	label := "Start installation"
+	if !fitsWidth(label) {
+		label = "Go"
 	}
-	if !fitsViewport(view) {
-		// A viewport shorter than the compact menu still needs a safe, actionable
-		// state instead of allowing the terminal to clip the rendered content.
-		view = minimum()
+	if !fitsWidth(label) {
+		label = ">"
+	}
+	primary, hints := wrap(label), wrap(welcomeKeys)
+	if height > 0 && len(primary)+len(hints) > height {
+		short := "j/k, enter, q"
+		if !fitsWidth(short) {
+			short = "q"
+		}
+		hints = wrap(short)
+	}
+	if height > 0 {
+		primary = primary[:min(len(primary), height)]
+		hints = hints[:min(len(hints), height-len(primary))]
+	}
+
+	style := styles.UnselectedStyle
+	if cursor == 0 {
+		style = styles.SelectedStyle
+	}
+	view := style.Render(strings.Join(primary, "\n"))
+	if len(hints) > 0 {
+		view += "\n" + styles.HelpStyle.Render(strings.Join(hints, "\n"))
 	}
 	return view
 }
 
-func renderWelcomeText(style lipgloss.Style, text string, width int) string {
-	if width <= 0 {
-		return style.Render(text)
-	}
-	return style.Render(strings.Join(wrapPlainLine(text, width), "\n"))
+// welcomeWrapped wraps one line to width and joins the rows again.
+func welcomeWrapped(text string, width int) string {
+	return strings.Join(wrapPlainLine(text, width), "\n")
 }
 
-func renderWelcomeOptions(options []string, cursor int, width int) string {
-	if width <= 0 {
-		return renderOptions(options, cursor)
-	}
-
-	var b strings.Builder
-	for idx, option := range options {
-		prefix := "  "
-		style := styles.UnselectedStyle
-		if idx == cursor {
-			prefix = styles.Cursor
-			style = styles.SelectedStyle
-		}
-		for _, line := range wrapPlainLine(prefix+option, width) {
-			b.WriteString(style.Render(line))
-			b.WriteByte('\n')
-		}
-	}
-	return b.String()
-}
-
-func renderWelcomeMinimum(width int, height int, cursor int) string {
-	return renderWelcomeMinimumLabel(width, height, "Start installation", cursor == 0)
-}
-
-func renderWelcomeMinimumLabel(width int, height int, primaryAction string, selected bool) string {
-	const compactPrimaryAction = "Go"
-	const narrowPrimaryAction = ">"
-	const compactHelp = "j/k, enter, q"
-	const narrowHelp = "q"
-
-	primaryLabel := primaryAction
-	if width > 0 && lipgloss.Width(primaryLabel) > width {
-		primaryLabel = compactPrimaryAction
-		if lipgloss.Width(primaryLabel) > width {
-			primaryLabel = narrowPrimaryAction
-		}
-	}
-	primaryLines := wrapWelcomeLine(primaryLabel, width)
-	helpLines := wrapWelcomeLine(welcomeHelpText, width)
-	if height > 0 && len(primaryLines)+len(helpLines) > height {
-		helpLabel := compactHelp
-		if width > 0 && lipgloss.Width(helpLabel) > width {
-			helpLabel = narrowHelp
-		}
-		helpLines = wrapWelcomeLine(helpLabel, width)
-	}
-
-	lines := append(primaryLines, helpLines...)
-	if height > 0 && len(lines) > height {
-		lines = lines[:height]
-	}
-	if len(lines) == 0 {
-		return ""
-	}
-
-	primaryLineCount := len(primaryLines)
-	if primaryLineCount > len(lines) {
-		primaryLineCount = len(lines)
-	}
-	primaryStyle := styles.UnselectedStyle
-	if selected {
-		primaryStyle = styles.SelectedStyle
-	}
-	rendered := primaryStyle.Render(strings.Join(lines[:primaryLineCount], "\n"))
-	if primaryLineCount == len(lines) {
-		return rendered
-	}
-	return rendered + "\n" + styles.HelpStyle.Render(strings.Join(lines[primaryLineCount:], "\n"))
-}
-
-func wrapWelcomeLine(text string, width int) []string {
-	if width <= 0 {
-		return []string{text}
-	}
-	return wrapPlainLine(text, width)
-}
-
-func welcomeContentWidth(width int) int {
-	if width <= 0 {
-		return 0
-	}
-	return max(0, width-styles.FrameStyle.GetHorizontalFrameSize())
-}
-
-func welcomeFrameStyle(width int) lipgloss.Style {
-	if width <= 0 {
-		return styles.FrameStyle
-	}
-	borderWidth := styles.FrameStyle.GetHorizontalBorderSize()
-	if width <= borderWidth {
-		return styles.FrameStyle.MaxWidth(width)
-	}
-	return styles.FrameStyle.Width(width - borderWidth)
-}
-
+// wrapWelcomeBanner wraps every line of text to width. A width of zero or
+// less leaves the text as it is.
 func wrapWelcomeBanner(text string, width int) string {
 	if width <= 0 {
 		return text
 	}
-	lines := strings.Split(text, "\n")
-	wrapped := make([]string, 0, len(lines))
-	for _, line := range lines {
+	var wrapped []string
+	for _, line := range strings.Split(text, "\n") {
 		wrapped = append(wrapped, wrapPlainLine(line, width)...)
 	}
 	return strings.Join(wrapped, "\n")
-}
-
-func wrapPlainLine(line string, width int) []string {
-	if lipgloss.Width(line) <= width {
-		return []string{line}
-	}
-
-	words := strings.Fields(line)
-	if len(words) == 0 {
-		return []string{""}
-	}
-
-	var lines []string
-	var current strings.Builder
-	for _, word := range words {
-		wordWidth := lipgloss.Width(word)
-		currentWidth := lipgloss.Width(current.String())
-		if wordWidth > width {
-			if currentWidth > 0 {
-				lines = append(lines, current.String())
-				current.Reset()
-			}
-			lines = append(lines, hardWrapWord(word, width)...)
-			continue
-		}
-		if currentWidth == 0 {
-			current.WriteString(word)
-			continue
-		}
-		if currentWidth+1+wordWidth > width {
-			lines = append(lines, current.String())
-			current.Reset()
-			current.WriteString(word)
-			continue
-		}
-		current.WriteString(" ")
-		current.WriteString(word)
-	}
-	if current.Len() > 0 {
-		lines = append(lines, current.String())
-	}
-	return lines
-}
-
-func hardWrapWord(word string, width int) []string {
-	lines := make([]string, 0)
-	var current strings.Builder
-	currentWidth := 0
-
-	graphemes := uniseg.NewGraphemes(word)
-	for graphemes.Next() {
-		cluster := graphemes.Str()
-		clusterWidth := lipgloss.Width(cluster)
-		if currentWidth > 0 && currentWidth+clusterWidth > width {
-			lines = append(lines, current.String())
-			current.Reset()
-			currentWidth = 0
-		}
-		current.WriteString(cluster)
-		currentWidth += clusterWidth
-	}
-	if current.Len() > 0 {
-		lines = append(lines, current.String())
-	}
-	return lines
 }

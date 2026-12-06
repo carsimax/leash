@@ -2,201 +2,122 @@ package screens
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/update/upgrade"
 )
 
-// RenderUpgradeSync handles all states of the combined upgrade+sync screen.
-//
-// State logic:
-//  1. operationRunning && upgradeReport == nil && upgradeErr == nil → "Upgrading tools..." with spinner
-//  2. operationRunning && (upgradeReport != nil || upgradeErr != nil) → "Syncing configurations..." with spinner
-//  3. !operationRunning && (upgradeReport != nil || upgradeErr != nil) → show combined results
-//  4. Otherwise → show confirmation screen
-func RenderUpgradeSync(results []update.UpdateResult, upgradeReport *upgrade.UpgradeReport, syncFiles []string, upgradeErr error, syncErr error, operationRunning bool, updateCheckDone bool, cursor int, spinnerFrame int) string {
-	return RenderUpgradeSyncWithWidth(results, upgradeReport, syncFiles, upgradeErr, syncErr, operationRunning, updateCheckDone, cursor, spinnerFrame, 0)
+// RenderUpgradeSync renders the upgrade-and-sync screen without a width
+// limit.
+func RenderUpgradeSync(results []update.UpdateResult, upgradeReport *upgrade.UpgradeReport, syncFiles []string,
+	upgradeErr error, syncErr error, operationRunning bool, updateCheckDone bool, cursor int, spinnerFrame int) string {
+	return RenderUpgradeSyncWithWidth(results, upgradeReport, syncFiles, upgradeErr, syncErr,
+		operationRunning, updateCheckDone, cursor, spinnerFrame, 0)
 }
 
-// RenderUpgradeSyncWithWidth handles all states of the combined upgrade+sync
-// screen, constraining long manual hints to the terminal width when width is known.
-func RenderUpgradeSyncWithWidth(results []update.UpdateResult, upgradeReport *upgrade.UpgradeReport, syncFiles []string, upgradeErr error, syncErr error, operationRunning bool, updateCheckDone bool, cursor int, spinnerFrame int, width int) string {
-	var b strings.Builder
+// RenderUpgradeSyncWithWidth renders the upgrade-and-sync screen: progress of
+// either phase, the combined result, or the confirmation. The cursor is not
+// used.
+func RenderUpgradeSyncWithWidth(results []update.UpdateResult, upgradeReport *upgrade.UpgradeReport, syncFiles []string,
+	upgradeErr error, syncErr error, operationRunning bool, updateCheckDone bool, _ int, spinnerFrame int, width int) string {
+	upgradeEnded := upgradeReport != nil || upgradeErr != nil
+	wait := styles.HelpStyle.Render("Please wait...")
 
-	b.WriteString(styles.TitleStyle.Render("Upgrade + Sync"))
-	b.WriteString("\n\n")
-
-	// State 1: upgrade is running (report not yet available)
-	if operationRunning && upgradeReport == nil && upgradeErr == nil {
+	var view rows
+	view.add(styles.TitleStyle.Render("Upgrade + Sync"), "")
+	switch {
+	case operationRunning && !upgradeEnded:
+		detail := "Upgrading tools..."
 		if !updateCheckDone {
-			b.WriteString(styles.WarningStyle.Render(SpinnerChar(spinnerFrame) + "  Checking for updates..."))
-		} else {
-			b.WriteString(styles.WarningStyle.Render(SpinnerChar(spinnerFrame) + "  Upgrading tools..."))
+			detail = "Checking for updates..."
 		}
-		b.WriteString("\n\n")
-		b.WriteString(styles.HelpStyle.Render("Please wait..."))
-		return b.String()
-	}
-
-	// State 2: upgrade done, sync now running
-	if operationRunning && (upgradeReport != nil || upgradeErr != nil) {
+		view.add(spinnerRow(spinnerFrame, detail), "", wait)
+	case operationRunning:
+		outcome := styles.SuccessStyle.Render("✓ Upgrade complete")
 		if upgradeErr != nil {
-			b.WriteString(styles.ErrorStyle.Render("✗ Upgrade failed"))
-		} else {
-			b.WriteString(styles.SuccessStyle.Render("✓ Upgrade complete"))
+			outcome = styles.ErrorStyle.Render("✗ Upgrade failed")
 		}
-		b.WriteString("\n\n")
-		b.WriteString(styles.WarningStyle.Render(SpinnerChar(spinnerFrame) + "  Syncing configurations..."))
-		b.WriteString("\n\n")
-		b.WriteString(styles.HelpStyle.Render("Please wait..."))
-		return b.String()
+		view.add(outcome, "", spinnerRow(spinnerFrame, "Syncing configurations..."), "", wait)
+	case upgradeEnded:
+		view.add(styles.HeadingStyle.Render("Upgrade Results"), "")
+		view.add(combinedUpgradeRows(upgradeReport, upgradeErr, width)...)
+		view.add("", styles.HeadingStyle.Render("Sync Results"), "")
+		view.add(combinedSyncRows(syncFiles, syncErr)...)
+		view.add("", styles.HelpStyle.Render(returnKeys))
+	case !updateCheckDone:
+		view.add(
+			spinnerRow(spinnerFrame, "Checking for updates..."),
+			"",
+			styles.HelpStyle.Render("Waiting for version check to complete..."),
+		)
+	default:
+		view.add(upgradeSyncConfirmRows(results)...)
 	}
-
-	// State 3: both operations done — show combined results
-	// Triggered when not running and either upgrade report or upgrade error is present.
-	if !operationRunning && (upgradeReport != nil || upgradeErr != nil) {
-		b.WriteString(renderUpgradeSyncResult(upgradeReport, syncFiles, upgradeErr, syncErr, width))
-		return b.String()
-	}
-
-	// State 4: confirmation screen
-	b.WriteString(renderUpgradeSyncConfirm(results, updateCheckDone, spinnerFrame))
-	return b.String()
+	return view.String()
 }
 
-func renderUpgradeSyncConfirm(results []update.UpdateResult, updateCheckDone bool, spinnerFrame int) string {
-	var b strings.Builder
-
-	if !updateCheckDone {
-		b.WriteString(styles.WarningStyle.Render(SpinnerChar(spinnerFrame) + "  Checking for updates..."))
-		b.WriteString("\n\n")
-		b.WriteString(styles.HelpStyle.Render("Waiting for version check to complete..."))
-		return b.String()
+func upgradeSyncConfirmRows(results []update.UpdateResult) []string {
+	step := func(number, name, detail string) []string {
+		return []string{
+			"  " + styles.WarningStyle.Render(number) + " " + styles.HeadingStyle.Render(name),
+			"     " + styles.SubtextStyle.Render(detail),
+			"",
+		}
 	}
-
-	b.WriteString(styles.UnselectedStyle.Render("This will perform two operations in sequence:"))
-	b.WriteString("\n\n")
-
-	b.WriteString("  " + styles.WarningStyle.Render("1.") + " " + styles.HeadingStyle.Render("Upgrade tools"))
-	b.WriteString("\n")
-	b.WriteString("     " + styles.SubtextStyle.Render("Updates lsh and engram to latest versions"))
-	b.WriteString("\n\n")
-
-	b.WriteString("  " + styles.WarningStyle.Render("2.") + " " + styles.HeadingStyle.Render("Sync configurations"))
-	b.WriteString("\n")
-	b.WriteString("     " + styles.SubtextStyle.Render("Re-applies dotfile configs to all detected agents"))
-	b.WriteString("\n\n")
-
-	// Show tool update summary if available
+	out := []string{styles.UnselectedStyle.Render("This will perform two operations in sequence:"), ""}
+	out = append(out, step("1.", "Upgrade tools", "Updates lsh and engram to latest versions")...)
+	out = append(out, step("2.", "Sync configurations", "Re-applies dotfile configs to all detected agents")...)
 	if len(results) > 0 {
-		hasUpdates := false
-		for _, r := range results {
-			if r.Status == update.UpdateAvailable {
-				hasUpdates = true
-				break
-			}
+		note := styles.SubtextStyle.Render("All tools are already up to date (sync will still run)")
+		if update.HasUpdates(results) {
+			note = styles.WarningStyle.Render("Updates available — tools will be upgraded")
 		}
-		if hasUpdates {
-			b.WriteString(styles.WarningStyle.Render("Updates available — tools will be upgraded"))
-		} else {
-			b.WriteString(styles.SubtextStyle.Render("All tools are already up to date (sync will still run)"))
-		}
-		b.WriteString("\n\n")
+		out = append(out, note, "")
 	}
-
-	b.WriteString(styles.HeadingStyle.Render("Press enter to begin"))
-	b.WriteString("\n\n")
-	b.WriteString(styles.HelpStyle.Render("enter: confirm • esc: back • q: quit"))
-
-	return b.String()
+	return append(out,
+		styles.HeadingStyle.Render("Press enter to begin"),
+		"",
+		styles.HelpStyle.Render("enter: confirm • esc: back • q: quit"),
+	)
 }
 
-func renderUpgradeSyncResult(report *upgrade.UpgradeReport, syncFiles []string, upgradeErr error, syncErr error, width int) string {
-	var b strings.Builder
-
-	// --- Upgrade section ---
-	b.WriteString(styles.HeadingStyle.Render("Upgrade Results"))
-	b.WriteString("\n\n")
-
+// combinedUpgradeRows is the upgrade half of the combined result. An error
+// hides the report.
+func combinedUpgradeRows(report *upgrade.UpgradeReport, upgradeErr error, width int) []string {
 	if upgradeErr != nil {
-		b.WriteString(styles.ErrorStyle.Render("✗ Upgrade failed: " + upgradeErr.Error()))
-		b.WriteString("\n")
-	} else if report != nil {
-		if len(report.Results) == 0 {
-			b.WriteString("  " + styles.SuccessStyle.Render("✓ All tools are up to date"))
-			b.WriteString("\n")
-		}
-
-		upgradeSucceeded, upgradeFailed, upgradeSkipped := 0, 0, 0
-
-		for _, r := range report.Results {
-			switch r.Status {
-			case upgrade.UpgradeSucceeded:
-				upgradeSucceeded++
-				line := fmt.Sprintf("%s  %s → %s",
-					r.ToolName,
-					styles.SubtextStyle.Render(r.OldVersion),
-					styles.SuccessStyle.Render(r.NewVersion),
-				)
-				b.WriteString("  " + styles.SuccessStyle.Render("✓") + "  " + line)
-			case upgrade.UpgradeFailed:
-				upgradeFailed++
-				b.WriteString("  " + styles.ErrorStyle.Render("✗") + "  " + styles.ErrorStyle.Render(r.ToolName))
-				if r.Err != nil {
-					b.WriteString("\n     " + styles.SubtextStyle.Render(r.Err.Error()))
-				}
-			case upgrade.UpgradeSkipped:
-				upgradeSkipped++
-				b.WriteString("  " + styles.SubtextStyle.Render("-") + "  " + styles.SubtextStyle.Render(r.ToolName+" (skipped)"))
-				if r.ManualHint != "" {
-					writeManualHint(&b, r.ManualHint, width)
-				}
-			}
-			b.WriteString("\n")
-		}
-
-		// Upgrade summary
-		parts := []string{}
-		if upgradeSucceeded > 0 {
-			parts = append(parts, styles.SuccessStyle.Render(fmt.Sprintf("%d upgraded", upgradeSucceeded)))
-		}
-		if upgradeFailed > 0 {
-			parts = append(parts, styles.ErrorStyle.Render(fmt.Sprintf("%d failed", upgradeFailed)))
-		}
-		if upgradeSkipped > 0 {
-			parts = append(parts, styles.SubtextStyle.Render(fmt.Sprintf("%d skipped", upgradeSkipped)))
-		}
-		if len(parts) > 0 {
-			b.WriteString("  " + strings.Join(parts, "  "))
-			b.WriteString("\n")
-		}
-
-		if report.BackupWarning != "" {
-			b.WriteString("  " + styles.WarningStyle.Render("⚠ "+report.BackupWarning))
-			b.WriteString("\n")
-		}
+		return []string{styles.ErrorStyle.Render("✗ Upgrade failed: " + upgradeErr.Error())}
 	}
-
-	b.WriteString("\n")
-
-	// --- Sync section ---
-	b.WriteString(styles.HeadingStyle.Render("Sync Results"))
-	b.WriteString("\n\n")
-
-	if syncErr != nil {
-		b.WriteString("  " + styles.ErrorStyle.Render("✗ Sync failed: "+syncErr.Error()))
-	} else if len(syncFiles) == 0 {
-		b.WriteString("  " + styles.SubtextStyle.Render("No files needed updating"))
-	} else {
-		b.WriteString("  " + styles.SuccessStyle.Render("✓") + "  " + fmt.Sprintf("%s synchronized", styles.HeadingStyle.Render(fmt.Sprintf("%d file(s)", len(syncFiles)))))
-		b.WriteString("\n")
-		b.WriteString(renderChangedFiles(syncFiles))
+	var out []string
+	if len(report.Results) == 0 {
+		out = append(out, "  "+styles.SuccessStyle.Render(allUpToDate))
 	}
+	blocks, tally := upgradeResultRows(report.Results, width, func(name string) string {
+		return styles.SubtextStyle.Render(name + " (skipped)")
+	})
+	out = append(out, blocks...)
+	if tally.any() {
+		out = append(out, "  "+tally.summary())
+	}
+	if report.BackupWarning != "" {
+		out = append(out, "  "+styles.WarningStyle.Render("⚠ "+report.BackupWarning))
+	}
+	return out
+}
 
-	b.WriteString("\n\n")
-	b.WriteString(styles.HelpStyle.Render("enter: return • esc: back • q: quit"))
+// combinedSyncRows is the sync half of the combined result.
+func combinedSyncRows(files []string, syncErr error) []string {
+	switch {
+	case syncErr != nil:
+		return []string{"  " + styles.ErrorStyle.Render("✗ Sync failed: "+syncErr.Error())}
+	case len(files) == 0:
+		return []string{"  " + styles.SubtextStyle.Render("No files needed updating")}
+	}
+	out := []string{"  " + styles.SuccessStyle.Render("✓") + "  " + styles.HeadingStyle.Render(fileCount(files)) + " synchronized"}
+	out = append(out, changedFileRows(files)...)
+	return append(out, "")
+}
 
-	return b.String()
+func fileCount(files []string) string {
+	return fmt.Sprintf("%d file(s)", len(files))
 }

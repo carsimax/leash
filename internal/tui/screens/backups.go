@@ -1,247 +1,173 @@
 package screens
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
 )
 
-// BackupMaxVisible is the maximum number of backup items shown at once.
-// Exported so model.go can compute scroll adjustments.
+// BackupMaxVisible is how many backups the list shows at once.
 const BackupMaxVisible = 10
 
-// RenderBackups renders the backup selection screen with scroll support.
-// It uses manifest.DisplayLabel() to show source + timestamp for each backup.
-// pinErr, when non-nil, is shown as an inline error message below the list.
+const backupResultKeys = "enter: back to backups • esc: back"
+
+// RenderBackups renders the backup list. The caller owns scrolling: the
+// window starts at scrollOffset whatever the cursor.
 func RenderBackups(backups []backup.Manifest, cursor int, scrollOffset int, pinErr error) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("Backup Management"))
-	b.WriteString("\n\n")
-
+	title := styles.TitleStyle.Render("Backup Management")
 	if len(backups) == 0 {
-		b.WriteString(styles.WarningStyle.Render("No backups found yet."))
-		b.WriteString("\n\n")
-		b.WriteString(renderOptions([]string{"Back"}, 0))
-		return b.String()
+		return title + "\n\n" + styles.WarningStyle.Render("No backups found yet.") + "\n\n" +
+			renderOptions([]string{"Back"}, 0)
 	}
 
-	end := scrollOffset + BackupMaxVisible
-	if end > len(backups) {
-		end = len(backups)
-	}
+	first := max(scrollOffset, 0)
+	end := min(first+BackupMaxVisible, len(backups))
 
+	var view rows
+	view.add(title, "")
 	if scrollOffset > 0 {
-		b.WriteString(styles.SubtextStyle.Render("  ↑ more"))
-		b.WriteString("\n")
+		view.add(styles.SubtextStyle.Render("  ↑ more"))
 	}
-
-	for i := scrollOffset; i < end; i++ {
-		snapshot := backups[i]
-		// Use DisplayLabel for richer labels: "install — 2026-03-22 15:04 (5 files)"
-		// Falls back to "unknown source — 2026-03-22 15:04" for old manifests.
-		displayLabel := snapshot.DisplayLabel()
-		if snapshot.CreatedByVersion != "" {
-			displayLabel = fmt.Sprintf("%s  [v%s]", displayLabel, snapshot.CreatedByVersion)
-		}
-		if snapshot.Description != "" {
-			displayLabel = fmt.Sprintf("%s  — %s", displayLabel, snapshot.Description)
-		}
-		label := fmt.Sprintf("%s  (%s)", snapshot.ID, displayLabel)
-		focused := i == cursor
-		if focused {
-			b.WriteString(styles.SelectedStyle.Render(styles.Cursor + label))
-		} else {
-			b.WriteString(styles.UnselectedStyle.Render("  " + label))
-		}
-		b.WriteString("\n")
+	for i := first; i < end; i++ {
+		view.add(optionRow(backupListEntry(backups[i]), i == cursor))
 	}
-
 	if end < len(backups) {
-		b.WriteString(styles.SubtextStyle.Render("  ↓ more"))
-		b.WriteString("\n")
+		view.add(styles.SubtextStyle.Render("  ↓ more"))
 	}
-
-	b.WriteString("\n")
-	b.WriteString(renderOptions([]string{"Back"}, cursor-len(backups)))
-	b.WriteString("\n")
-	b.WriteString(styles.HelpStyle.Render("j/k: navigate • enter: restore • r: rename • d: delete • p: pin/unpin • esc: back"))
-
+	view.add("")
+	view.add(optionRows([]string{"Back"}, cursor-len(backups))...)
+	view.add("", styles.HelpStyle.Render("j/k: navigate • enter: restore • r: rename • d: delete • p: pin/unpin • esc: back"))
 	if pinErr != nil {
-		b.WriteString("\n")
-		b.WriteString(styles.ErrorStyle.Render("pin error: " + pinErr.Error()))
+		view.add(styles.ErrorStyle.Render("pin error: " + pinErr.Error()))
 	}
-
-	return b.String()
+	return view.String()
 }
 
-// RenderRestoreConfirm renders the restore confirmation screen.
-// It shows the backup identity and asks the user to confirm or cancel.
-// Cursor 0 = "Restore", Cursor 1 = "Cancel".
-func RenderRestoreConfirm(manifest backup.Manifest, cursor int) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("Restore Backup"))
-	b.WriteString("\n\n")
-
-	b.WriteString(styles.HeadingStyle.Render("Backup: "))
-	b.WriteString(styles.SelectedStyle.Render(manifest.ID))
-	b.WriteString("\n")
-	b.WriteString(styles.SubtextStyle.Render(manifest.DisplayLabel()))
-	b.WriteString("\n\n")
-
-	b.WriteString(styles.WarningStyle.Render("This will overwrite your current configuration."))
-	b.WriteString("\n\n")
-
-	b.WriteString(renderOptions([]string{"Restore", "Cancel"}, cursor))
-	b.WriteString("\n")
-	b.WriteString(styles.HelpStyle.Render("j/k: navigate • enter: select • esc: back"))
-
-	return b.String()
-}
-
-// RenderRestoreResult renders the restore result screen.
-// Shows a success message when err is nil, or an error message with details.
-func RenderRestoreResult(manifest backup.Manifest, err error) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("Restore Result"))
-	b.WriteString("\n\n")
-
-	if err == nil {
-		b.WriteString(styles.SuccessStyle.Render("✓ Restore complete"))
-		b.WriteString("\n\n")
-		b.WriteString(styles.SubtextStyle.Render("Restored: "))
-		b.WriteString(styles.SelectedStyle.Render(manifest.ID))
-		b.WriteString("\n")
-		b.WriteString(styles.SubtextStyle.Render(manifest.DisplayLabel()))
-		b.WriteString("\n\n")
-		b.WriteString(styles.UnselectedStyle.Render("Your configuration has been restored from this backup."))
-	} else {
-		b.WriteString(styles.ErrorStyle.Render("✗ Restore failed"))
-		b.WriteString("\n\n")
-		b.WriteString(styles.SubtextStyle.Render("Backup: "))
-		b.WriteString(styles.SelectedStyle.Render(manifest.ID))
-		b.WriteString("\n\n")
-		b.WriteString(styles.HeadingStyle.Render("Error:"))
-		b.WriteString("\n")
-		b.WriteString(styles.ErrorStyle.Render("  " + err.Error()))
-		b.WriteString("\n\n")
-		b.WriteString(styles.SubtextStyle.Render("Your files were not modified."))
+func backupListEntry(manifest backup.Manifest) string {
+	detail := manifest.DisplayLabel()
+	if manifest.CreatedByVersion != "" {
+		detail += "  [v" + manifest.CreatedByVersion + "]"
 	}
-
-	b.WriteString("\n\n")
-	b.WriteString(styles.HelpStyle.Render("enter: back to backups • esc: back"))
-
-	return b.String()
-}
-
-// RenderDeleteConfirm renders the delete confirmation screen.
-// Shows backup info and asks the user to confirm or cancel the deletion.
-// Cursor 0 = "Delete", Cursor 1 = "Cancel".
-func RenderDeleteConfirm(manifest backup.Manifest, cursor int) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("Delete Backup"))
-	b.WriteString("\n\n")
-
-	b.WriteString(styles.HeadingStyle.Render("Backup: "))
-	b.WriteString(styles.SelectedStyle.Render(manifest.ID))
-	b.WriteString("\n")
-	b.WriteString(styles.SubtextStyle.Render(manifest.DisplayLabel()))
-	b.WriteString("\n\n")
-
-	b.WriteString(styles.WarningStyle.Render("Are you sure you want to permanently delete this backup?"))
-	b.WriteString("\n")
-	b.WriteString(styles.WarningStyle.Render("This action cannot be undone."))
-	b.WriteString("\n\n")
-
-	b.WriteString(renderOptions([]string{"Delete", "Cancel"}, cursor))
-	b.WriteString("\n")
-	b.WriteString(styles.HelpStyle.Render("j/k: navigate • enter: select • esc: back"))
-
-	return b.String()
-}
-
-// RenderDeleteResult renders the delete result screen.
-// Shows a success message when err is nil, or an error message with details.
-func RenderDeleteResult(manifest backup.Manifest, err error) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("Delete Result"))
-	b.WriteString("\n\n")
-
-	if err == nil {
-		b.WriteString(styles.SuccessStyle.Render("✓ Backup deleted"))
-		b.WriteString("\n\n")
-		b.WriteString(styles.SubtextStyle.Render("Deleted: "))
-		b.WriteString(styles.SelectedStyle.Render(manifest.ID))
-		b.WriteString("\n")
-		b.WriteString(styles.SubtextStyle.Render(manifest.DisplayLabel()))
-		b.WriteString("\n\n")
-		b.WriteString(styles.UnselectedStyle.Render("The backup has been permanently removed."))
-	} else {
-		b.WriteString(styles.ErrorStyle.Render("✗ Delete failed"))
-		b.WriteString("\n\n")
-		b.WriteString(styles.SubtextStyle.Render("Backup: "))
-		b.WriteString(styles.SelectedStyle.Render(manifest.ID))
-		b.WriteString("\n\n")
-		b.WriteString(styles.HeadingStyle.Render("Error:"))
-		b.WriteString("\n")
-		b.WriteString(styles.ErrorStyle.Render("  " + err.Error()))
-		b.WriteString("\n\n")
-		b.WriteString(styles.SubtextStyle.Render("The backup directory may still exist."))
-	}
-
-	b.WriteString("\n\n")
-	b.WriteString(styles.HelpStyle.Render("enter: back to backups • esc: back"))
-
-	return b.String()
-}
-
-// RenderRenameBackup renders the rename backup screen with a text input field.
-// Shows current description and a text field for the new description.
-func RenderRenameBackup(manifest backup.Manifest, inputText string, cursorPos int) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("Rename Backup"))
-	b.WriteString("\n\n")
-
-	b.WriteString(styles.HeadingStyle.Render("Backup: "))
-	b.WriteString(styles.SelectedStyle.Render(manifest.ID))
-	b.WriteString("\n")
-	b.WriteString(styles.SubtextStyle.Render(manifest.DisplayLabel()))
-	b.WriteString("\n\n")
-
 	if manifest.Description != "" {
-		b.WriteString(styles.SubtextStyle.Render("Current description: "))
-		b.WriteString(styles.UnselectedStyle.Render(manifest.Description))
-		b.WriteString("\n\n")
+		detail += "  — " + manifest.Description
 	}
+	return manifest.ID + "  (" + detail + ")"
+}
 
-	b.WriteString(styles.HeadingStyle.Render("New description:"))
-	b.WriteString("\n")
-
-	// Render text input with cursor indicator.
-	runes := []rune(inputText)
-	var inputDisplay strings.Builder
-	for i, r := range runes {
-		if i == cursorPos {
-			inputDisplay.WriteString(styles.SelectedStyle.Render("|"))
-		}
-		inputDisplay.WriteRune(r)
+// backupIdentity is the two rows naming the backup an action applies to.
+func backupIdentity(manifest backup.Manifest) []string {
+	return []string{
+		styles.HeadingStyle.Render("Backup: ") + styles.SelectedStyle.Render(manifest.ID),
+		styles.SubtextStyle.Render(manifest.DisplayLabel()),
 	}
-	if cursorPos == len(runes) {
-		inputDisplay.WriteString(styles.SelectedStyle.Render("|"))
+}
+
+// RenderRestoreConfirm asks before restoring a backup.
+func RenderRestoreConfirm(manifest backup.Manifest, cursor int) string {
+	var view rows
+	view.add(styles.TitleStyle.Render("Restore Backup"), "")
+	view.add(backupIdentity(manifest)...)
+	view.add("", styles.WarningStyle.Render("This will overwrite your current configuration."), "")
+	view.add(optionRows([]string{"Restore", "Cancel"}, cursor)...)
+	view.add("", styles.HelpStyle.Render(listKeys))
+	return view.String()
+}
+
+// RenderDeleteConfirm asks before deleting a backup.
+func RenderDeleteConfirm(manifest backup.Manifest, cursor int) string {
+	var view rows
+	view.add(styles.TitleStyle.Render("Delete Backup"), "")
+	view.add(backupIdentity(manifest)...)
+	view.add(
+		"",
+		styles.WarningStyle.Render("Are you sure you want to permanently delete this backup?"),
+		styles.WarningStyle.Render("This action cannot be undone."),
+		"",
+	)
+	view.add(optionRows([]string{"Delete", "Cancel"}, cursor)...)
+	view.add("", styles.HelpStyle.Render(listKeys))
+	return view.String()
+}
+
+// backupResultText holds the wording of one backup action's result screen.
+type backupResultText struct {
+	title, done, doneLabel, doneNote, failed, failedNote string
+}
+
+// RenderRestoreResult renders the outcome of a restore.
+func RenderRestoreResult(manifest backup.Manifest, err error) string {
+	return backupResult(manifest, err, backupResultText{
+		title:      "Restore Result",
+		done:       "✓ Restore complete",
+		doneLabel:  "Restored: ",
+		doneNote:   "Your configuration has been restored from this backup.",
+		failed:     "✗ Restore failed",
+		failedNote: "Your files were not modified.",
+	})
+}
+
+// RenderDeleteResult renders the outcome of a delete.
+func RenderDeleteResult(manifest backup.Manifest, err error) string {
+	return backupResult(manifest, err, backupResultText{
+		title:      "Delete Result",
+		done:       "✓ Backup deleted",
+		doneLabel:  "Deleted: ",
+		doneNote:   "The backup has been permanently removed.",
+		failed:     "✗ Delete failed",
+		failedNote: "The backup directory may still exist.",
+	})
+}
+
+func backupResult(manifest backup.Manifest, err error, text backupResultText) string {
+	var view rows
+	view.add(styles.TitleStyle.Render(text.title), "")
+	if err != nil {
+		view.add(
+			styles.ErrorStyle.Render(text.failed),
+			"",
+			styles.SubtextStyle.Render("Backup: ")+styles.SelectedStyle.Render(manifest.ID),
+			"",
+			styles.HeadingStyle.Render("Error:"),
+			styles.ErrorStyle.Render("  "+err.Error()),
+			"",
+			styles.SubtextStyle.Render(text.failedNote),
+		)
+	} else {
+		view.add(
+			styles.SuccessStyle.Render(text.done),
+			"",
+			styles.SubtextStyle.Render(text.doneLabel)+styles.SelectedStyle.Render(manifest.ID),
+			styles.SubtextStyle.Render(manifest.DisplayLabel()),
+			"",
+			styles.UnselectedStyle.Render(text.doneNote),
+		)
 	}
+	view.add("", styles.HelpStyle.Render(backupResultKeys))
+	return view.String()
+}
 
-	b.WriteString(styles.UnselectedStyle.Render("  > "))
-	b.WriteString(inputDisplay.String())
-	b.WriteString("\n\n")
+// RenderRenameBackup renders the description editor of a backup. cursorPos
+// counts runes; a position outside the text draws no cursor marker.
+func RenderRenameBackup(manifest backup.Manifest, inputText string, cursorPos int) string {
+	var view rows
+	view.add(styles.TitleStyle.Render("Rename Backup"), "")
+	view.add(backupIdentity(manifest)...)
+	view.add("")
+	if manifest.Description != "" {
+		view.add(styles.SubtextStyle.Render("Current description: ")+styles.UnselectedStyle.Render(manifest.Description), "")
+	}
+	view.add(
+		styles.HeadingStyle.Render("New description:"),
+		styles.UnselectedStyle.Render("  > ")+inputWithCursor(inputText, cursorPos),
+		"",
+		styles.HelpStyle.Render("enter: save • esc: cancel • ←/→: move cursor • backspace: delete"),
+	)
+	return view.String()
+}
 
-	b.WriteString(styles.HelpStyle.Render("enter: save • esc: cancel • ←/→: move cursor • backspace: delete"))
-
-	return b.String()
+func inputWithCursor(text string, cursorPos int) string {
+	runes := []rune(text)
+	if cursorPos < 0 || cursorPos > len(runes) {
+		return text
+	}
+	return string(runes[:cursorPos]) + styles.SelectedStyle.Render("|") + string(runes[cursorPos:])
 }

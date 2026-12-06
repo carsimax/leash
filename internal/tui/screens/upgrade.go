@@ -10,210 +10,199 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/update/upgrade"
 )
 
-// spinnerFrames are the unicode spinner animation frames used across screens.
-var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+const (
+	allUpToDate = "✓ All tools are up to date"
+	// Indents of a manual hint: its text, and the command after its colon.
+	hintIndent        = 5
+	hintCommandIndent = 7
+)
 
-// SpinnerChar returns the spinner animation character for the given frame index.
-// Exported so model.go can use it without duplicating spinnerFrames.
+var spinnerGlyphs = [...]string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+// SpinnerChar returns the spinner glyph of an animation frame.
 func SpinnerChar(frame int) string {
-	return spinnerFrames[frame%len(spinnerFrames)]
+	n := len(spinnerGlyphs)
+	return spinnerGlyphs[(frame%n+n)%n]
 }
 
-// RenderUpgrade handles all states of the upgrade screen.
-//
-// State logic:
-//  1. operationRunning && upgradeReport == nil → "Upgrading tools..." with spinner
-//  2. !updateCheckDone → "Checking for updates..." with spinner
-//  3. upgradeReport != nil → show upgrade results (success/failure per tool)
-//  4. upgradeErr != nil (and report == nil) → show error with return prompt
-//  5. Otherwise → show list of tools with status, option to upgrade
-func RenderUpgrade(results []update.UpdateResult, report *upgrade.UpgradeReport, upgradeErr error, operationRunning bool, updateCheckDone bool, cursor int, spinnerFrame int) string {
+// RenderUpgrade renders the upgrade screen without a width limit.
+func RenderUpgrade(results []update.UpdateResult, report *upgrade.UpgradeReport, upgradeErr error,
+	operationRunning bool, updateCheckDone bool, cursor int, spinnerFrame int) string {
 	return RenderUpgradeWithWidth(results, report, upgradeErr, operationRunning, updateCheckDone, cursor, spinnerFrame, 0)
 }
 
-// RenderUpgradeWithWidth handles all states of the upgrade screen, constraining
-// long manual hints to the terminal width when width is known.
-func RenderUpgradeWithWidth(results []update.UpdateResult, report *upgrade.UpgradeReport, upgradeErr error, operationRunning bool, updateCheckDone bool, cursor int, spinnerFrame int, width int) string {
-	var b strings.Builder
-
-	b.WriteString(styles.TitleStyle.Render("Upgrade Tools"))
-	b.WriteString("\n\n")
-
-	// State 1: upgrade is running
-	if operationRunning && report == nil {
-		b.WriteString(styles.WarningStyle.Render(SpinnerChar(spinnerFrame) + "  Upgrading tools..."))
-		b.WriteString("\n\n")
-		b.WriteString(styles.HelpStyle.Render("Please wait..."))
-		return b.String()
+// RenderUpgradeWithWidth renders the upgrade screen: progress, the upgrade
+// report, an error, or the list of tools. The cursor is not used.
+func RenderUpgradeWithWidth(results []update.UpdateResult, report *upgrade.UpgradeReport, upgradeErr error,
+	operationRunning bool, updateCheckDone bool, _ int, spinnerFrame int, width int) string {
+	var view rows
+	view.add(styles.TitleStyle.Render("Upgrade Tools"), "")
+	switch {
+	case operationRunning && report == nil:
+		view.add(spinnerRow(spinnerFrame, "Upgrading tools..."), "", styles.HelpStyle.Render("Please wait..."))
+	case !updateCheckDone:
+		view.add(spinnerRow(spinnerFrame, "Checking for updates..."), "", styles.HelpStyle.Render("Fetching latest version info..."))
+	case report != nil:
+		view.add(upgradeReportRows(*report, width)...)
+	case upgradeErr != nil:
+		view.add(
+			styles.ErrorStyle.Render("✗ Upgrade failed: "+upgradeErr.Error()),
+			"",
+			styles.HelpStyle.Render(returnKeys),
+		)
+	default:
+		view.add(upgradeToolRows(results)...)
 	}
-
-	// State 2: update check still running
-	if !updateCheckDone {
-		b.WriteString(styles.WarningStyle.Render(SpinnerChar(spinnerFrame) + "  Checking for updates..."))
-		b.WriteString("\n\n")
-		b.WriteString(styles.HelpStyle.Render("Fetching latest version info..."))
-		return b.String()
-	}
-
-	// State 3: upgrade report is available — show results
-	if report != nil {
-		return renderUpgradeResult(&b, report, width)
-	}
-
-	// State 4: upgrade error — show error and allow returning
-	if upgradeErr != nil {
-		b.WriteString(styles.ErrorStyle.Render("✗ Upgrade failed: " + upgradeErr.Error()))
-		b.WriteString("\n\n")
-		b.WriteString(styles.HelpStyle.Render("enter: return • esc: back • q: quit"))
-		return b.String()
-	}
-
-	// State 5: ready state — show tool list and upgrade prompt
-	return renderUpgradeReady(&b, results)
+	return view.String()
 }
 
-func renderUpgradeReady(b *strings.Builder, results []update.UpdateResult) string {
-	hasUpdates := false
+func upgradeToolRows(results []update.UpdateResult) []string {
+	var out []string
+	for _, result := range results {
+		out = append(out, upgradeToolRow(result))
+	}
+	if update.HasUpdates(results) {
+		return append(out,
+			"",
+			styles.HeadingStyle.Render("Press enter to upgrade all"),
+			"",
+			styles.HelpStyle.Render("enter: upgrade • esc: back • q: quit"),
+		)
+	}
+	return append(out,
+		"",
+		styles.SuccessStyle.Render(allUpToDate),
+		"",
+		styles.HelpStyle.Render("esc: back • q: quit"),
+	)
+}
 
-	for _, r := range results {
-		switch r.Status {
-		case update.UpdateAvailable:
-			hasUpdates = true
-			line := fmt.Sprintf("%s  %s → %s",
-				r.Tool.Name,
-				styles.SubtextStyle.Render(r.InstalledVersion),
-				styles.SuccessStyle.Render(r.LatestVersion),
-			)
-			b.WriteString("  " + styles.WarningStyle.Render("↑") + "  " + line)
-		case update.UpToDate:
-			line := styles.SelectedStyle.Render(r.Tool.Name) + "  " + styles.SuccessStyle.Render("✓ up to date")
-			if r.InstalledVersion != "" {
-				line += "  " + styles.SubtextStyle.Render(r.InstalledVersion)
-			}
-			b.WriteString("  " + line)
-		case update.NotInstalled:
-			line := r.Tool.Name + "  " + styles.SubtextStyle.Render("(not installed)")
-			b.WriteString("  " + styles.SubtextStyle.Render(line))
-		case update.DevBuild:
-			line := r.Tool.Name + "  " + styles.SubtextStyle.Render("(dev build — skip)")
-			b.WriteString("  " + styles.SubtextStyle.Render(line))
-		default:
-			line := r.Tool.Name + "  " + styles.SubtextStyle.Render("(unknown)")
-			b.WriteString("  " + styles.SubtextStyle.Render(line))
+func upgradeToolRow(result update.UpdateResult) string {
+	name := result.Tool.Name
+	switch result.Status {
+	case update.UpdateAvailable:
+		return availableUpdateRow(result)
+	case update.UpToDate:
+		row := "  " + styles.SelectedStyle.Render(name) + "  " + styles.SuccessStyle.Render("✓ up to date")
+		if result.InstalledVersion != "" {
+			row += "  " + styles.SubtextStyle.Render(result.InstalledVersion)
 		}
-		b.WriteString("\n")
+		return row
+	case update.NotInstalled:
+		return mutedToolRow(name, "(not installed)")
+	case update.DevBuild:
+		return mutedToolRow(name, "(dev build — skip)")
+	default:
+		return mutedToolRow(name, "(unknown)")
 	}
-
-	b.WriteString("\n")
-
-	if hasUpdates {
-		b.WriteString(styles.HeadingStyle.Render("Press enter to upgrade all"))
-	} else {
-		b.WriteString(styles.SuccessStyle.Render("✓ All tools are up to date"))
-	}
-
-	b.WriteString("\n\n")
-	if hasUpdates {
-		b.WriteString(styles.HelpStyle.Render("enter: upgrade • esc: back • q: quit"))
-	} else {
-		b.WriteString(styles.HelpStyle.Render("esc: back • q: quit"))
-	}
-
-	return b.String()
 }
 
-func renderUpgradeResult(b *strings.Builder, report *upgrade.UpgradeReport, width int) string {
+// availableUpdateRow renders a tool with its installed and latest versions.
+func availableUpdateRow(result update.UpdateResult) string {
+	return "  " + styles.WarningStyle.Render("↑") + "  " + result.Tool.Name + "  " +
+		styles.SubtextStyle.Render(result.InstalledVersion) + " → " + styles.SuccessStyle.Render(result.LatestVersion)
+}
+
+func mutedToolRow(name, note string) string {
+	return "  " + styles.SubtextStyle.Render(name+"  "+styles.SubtextStyle.Render(note))
+}
+
+func upgradeReportRows(report upgrade.UpgradeReport, width int) []string {
 	if len(report.Results) == 0 {
-		b.WriteString("  " + styles.SuccessStyle.Render("✓ All tools are up to date"))
-		b.WriteString("\n\n")
-		b.WriteString(styles.HelpStyle.Render("enter: return • esc: back • q: quit"))
-		return b.String()
+		return []string{
+			"  " + styles.SuccessStyle.Render(allUpToDate),
+			"",
+			styles.HelpStyle.Render(returnKeys),
+		}
 	}
+	out, tally := upgradeResultRows(report.Results, width, func(name string) string {
+		return styles.SubtextStyle.Render(name + "  " + styles.SubtextStyle.Render("(skipped)"))
+	})
+	// The summary row is kept, empty, when no result was counted.
+	summary := ""
+	if tally.any() {
+		summary = styles.HeadingStyle.Render("Summary: ") + tally.summary()
+	}
+	out = append(out, "", summary)
+	if report.BackupWarning != "" {
+		out = append(out, styles.WarningStyle.Render("⚠ Backup warning: "+report.BackupWarning))
+	}
+	return append(out, "", styles.HelpStyle.Render(returnKeys))
+}
 
-	succeeded, failed, skipped := 0, 0, 0
+// upgradeTally counts the results of an upgrade by outcome.
+type upgradeTally struct {
+	upgraded, failed, skipped int
+}
 
-	for _, r := range report.Results {
-		switch r.Status {
+func (t upgradeTally) any() bool { return t.upgraded+t.failed+t.skipped > 0 }
+
+// summary lists the outcomes that occurred, separated by two spaces.
+func (t upgradeTally) summary() string {
+	var parts []string
+	if t.upgraded > 0 {
+		parts = append(parts, styles.SuccessStyle.Render(fmt.Sprintf("%d upgraded", t.upgraded)))
+	}
+	if t.failed > 0 {
+		parts = append(parts, styles.ErrorStyle.Render(fmt.Sprintf("%d failed", t.failed)))
+	}
+	if t.skipped > 0 {
+		parts = append(parts, styles.SubtextStyle.Render(fmt.Sprintf("%d skipped", t.skipped)))
+	}
+	return strings.Join(parts, "  ")
+}
+
+// upgradeResultRows renders one block per upgrade result and counts the
+// outcomes. A result with an unknown status is an empty row and is not
+// counted. skippedLabel renders the name part of a skipped tool's row.
+func upgradeResultRows(results []upgrade.ToolUpgradeResult, width int, skippedLabel func(name string) string) ([]string, upgradeTally) {
+	var out []string
+	var tally upgradeTally
+	for _, result := range results {
+		switch result.Status {
 		case upgrade.UpgradeSucceeded:
-			succeeded++
-			line := fmt.Sprintf("%s  %s → %s",
-				r.ToolName,
-				styles.SubtextStyle.Render(r.OldVersion),
-				styles.SuccessStyle.Render(r.NewVersion),
-			)
-			b.WriteString("  " + styles.SuccessStyle.Render("✓") + "  " + line)
+			tally.upgraded++
+			out = append(out, "  "+styles.SuccessStyle.Render("✓")+"  "+result.ToolName+"  "+
+				styles.SubtextStyle.Render(result.OldVersion)+" → "+styles.SuccessStyle.Render(result.NewVersion))
 		case upgrade.UpgradeFailed:
-			failed++
-			line := r.ToolName
-			b.WriteString("  " + styles.ErrorStyle.Render("✗") + "  " + styles.ErrorStyle.Render(line))
-			if r.Err != nil {
-				b.WriteString("\n     " + styles.SubtextStyle.Render(r.Err.Error()))
+			tally.failed++
+			out = append(out, "  "+styles.ErrorStyle.Render("✗")+"  "+styles.ErrorStyle.Render(result.ToolName))
+			if result.Err != nil {
+				out = append(out, "     "+styles.SubtextStyle.Render(result.Err.Error()))
 			}
 		case upgrade.UpgradeSkipped:
-			skipped++
-			line := r.ToolName + "  " + styles.SubtextStyle.Render("(skipped)")
-			b.WriteString("  " + styles.SubtextStyle.Render("-") + "  " + styles.SubtextStyle.Render(line))
-			if r.ManualHint != "" {
-				writeManualHint(b, r.ManualHint, width)
+			tally.skipped++
+			out = append(out, "  "+styles.SubtextStyle.Render("-")+"  "+skippedLabel(result.ToolName))
+			if result.ManualHint != "" {
+				out = append(out, manualHintRows(result.ManualHint, width)...)
 			}
+		default:
+			out = append(out, "")
 		}
-		b.WriteString("\n")
 	}
-
-	b.WriteString("\n")
-
-	// Summary line
-	parts := []string{}
-	if succeeded > 0 {
-		parts = append(parts, styles.SuccessStyle.Render(fmt.Sprintf("%d upgraded", succeeded)))
-	}
-	if failed > 0 {
-		parts = append(parts, styles.ErrorStyle.Render(fmt.Sprintf("%d failed", failed)))
-	}
-	if skipped > 0 {
-		parts = append(parts, styles.SubtextStyle.Render(fmt.Sprintf("%d skipped", skipped)))
-	}
-
-	if len(parts) > 0 {
-		b.WriteString(styles.HeadingStyle.Render("Summary: ") + strings.Join(parts, "  "))
-	}
-
-	if report.BackupWarning != "" {
-		b.WriteString("\n")
-		b.WriteString(styles.WarningStyle.Render("⚠ Backup warning: " + report.BackupWarning))
-	}
-
-	b.WriteString("\n\n")
-	b.WriteString(styles.HelpStyle.Render("enter: return • esc: back • q: quit"))
-
-	return b.String()
+	return out, tally
 }
 
-// writeManualHint renders a ManualHint to the builder.
-// Hints that exceed the available terminal width and contain ": " are split so
-// the command appears on its own wrapped block and remains visible on narrow terminals.
-func writeManualHint(b *strings.Builder, hint string, width int) {
-	const indent = "     "
-	const commandIndent = indent + "  "
-
-	availableWidth := width - utf8.RuneCountInString(indent)
-	if idx := strings.Index(hint, ": "); idx >= 0 && availableWidth > 0 && utf8.RuneCountInString(hint) > availableWidth {
-		writeWrappedManualHintLine(b, indent, hint[:idx+1], width)
-		writeWrappedManualHintLine(b, commandIndent, hint[idx+2:], width)
-		return
+// manualHintRows lays a manual hint out under its tool. A hint too long for
+// the width is split after its first ": " so the command starts its own,
+// deeper indented rows.
+func manualHintRows(hint string, width int) []string {
+	room := width - hintIndent
+	label, command, hasCommand := strings.Cut(hint, ": ")
+	if !hasCommand || room <= 0 || utf8.RuneCountInString(hint) <= room {
+		return indentedHintRows(hint, hintIndent, width)
 	}
-
-	writeWrappedManualHintLine(b, indent, hint, width)
+	return append(indentedHintRows(label+":", hintIndent, width), indentedHintRows(command, hintCommandIndent, width)...)
 }
 
-func writeWrappedManualHintLine(b *strings.Builder, indent string, text string, width int) {
-	availableWidth := width - len(indent)
-	if width <= 0 || availableWidth <= 0 {
-		b.WriteString("\n" + indent + styles.SubtextStyle.Render(text))
-		return
+func indentedHintRows(text string, indent, width int) []string {
+	prefix := strings.Repeat(" ", indent)
+	if width <= 0 || width-indent <= 0 {
+		return []string{prefix + styles.SubtextStyle.Render(text)}
 	}
-
-	for _, line := range wrapPlainLine(text, availableWidth) {
-		b.WriteString("\n" + indent + styles.SubtextStyle.Render(line))
+	var out []string
+	for _, line := range wrapPlainLine(text, width-indent) {
+		out = append(out, prefix+styles.SubtextStyle.Render(line))
 	}
+	return out
 }
