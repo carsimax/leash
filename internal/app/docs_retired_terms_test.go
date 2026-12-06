@@ -60,7 +60,8 @@ func TestLivingDocsDoNotAdvertiseRetiredTerms(t *testing.T) {
 }
 
 // livingDocs returns README.md and docs/**/*.md as
-// slash-separated repository paths, without the historical trees.
+// slash-separated repository paths, without the historical trees and without
+// docs/specs, which records identifiers and field names as they exist in code.
 func livingDocs(t *testing.T, root string) []string {
 	t.Helper()
 	docs := []string{"README.md"}
@@ -74,7 +75,7 @@ func livingDocs(t *testing.T, root string) []string {
 		}
 		rel = filepath.ToSlash(rel)
 		if entry.IsDir() {
-			if rel == "docs/audits" || rel == "docs/releases" {
+			if rel == "docs/audits" || rel == "docs/releases" || rel == "docs/specs" {
 				return filepath.SkipDir
 			}
 			return nil
