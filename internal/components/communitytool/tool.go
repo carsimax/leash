@@ -1,6 +1,11 @@
+// Package communitytool connects third-party "community tools" to the
+// supported agents. CodeGraph is the only tool: the package reports its
+// status, installs it through an injected command runner with a file-level
+// rollback, and delivers the lsh guidance that tells agents how to use it.
 package communitytool
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,6 +18,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
+// Availability says whether the tool's CLI can be found.
 type Availability string
 
 const (
@@ -20,6 +26,7 @@ const (
 	AvailabilityMissing   Availability = "missing"
 )
 
+// AgentStatusKind summarizes how one agent relates to the tool.
 type AgentStatusKind string
 
 const (
@@ -29,6 +36,7 @@ const (
 	AgentStatusPending     AgentStatusKind = "pending"
 )
 
+// Definition describes a community tool.
 type Definition struct {
 	ID          model.CommunityToolID
 	Name        string
@@ -38,6 +46,7 @@ type Definition struct {
 	Description string
 }
 
+// Result is what an install attempt did and found.
 type Result struct {
 	Tool          model.CommunityToolID
 	CommandsRun   []string
@@ -46,6 +55,7 @@ type Result struct {
 	StatusAfter   *Status
 }
 
+// Status is the detected state of a tool on this machine.
 type Status struct {
 	Tool      model.CommunityToolID
 	CLI       Availability
@@ -54,6 +64,7 @@ type Status struct {
 	FollowUps []string
 }
 
+// AgentStatus is the detected state of the tool for one agent.
 type AgentStatus struct {
 	Agent      model.AgentID
 	Name       string
@@ -64,412 +75,232 @@ type AgentStatus struct {
 	Reason     string
 }
 
+// Detector finds an executable by name.
 type Detector interface {
 	LookPath(name string) (string, error)
 }
 
+// DetectorFunc adapts a function to Detector.
 type DetectorFunc func(name string) (string, error)
 
+// LookPath calls fn.
 func (fn DetectorFunc) LookPath(name string) (string, error) { return fn(name) }
 
+// Runner runs an external command.
 type Runner interface {
 	Run(name string, args ...string) error
 }
 
+// RunnerFunc adapts a function to Runner.
 type RunnerFunc func(name string, args ...string) error
 
+// Run calls fn.
 func (fn RunnerFunc) Run(name string, args ...string) error { return fn(name, args...) }
 
-var (
-	codeGraphPackageLookPath = exec.LookPath
-	codeGraphPnpmGlobalBin   = defaultPnpmGlobalBin
-	codeGraphCLIUsable       = defaultCodeGraphCLIUsable
-)
-
-var definitions = []Definition{
-	{
-		ID:          model.CommunityToolCodeGraph,
-		Name:        "CodeGraph",
-		PackageName: "@colbymchenry/codegraph@latest",
-		CommandName: "codegraph",
-		RepoURL:     "https://github.com/colbymchenry/codegraph",
-		Description: "Code graph indexing and MCP wiring for supported coding agents",
-	},
+// InstallOptions parameterizes InstallWithOptions.
+type InstallOptions struct {
+	HomeDir string
+	// ForceCommunityTools reinstalls the package even when everything is
+	// already in place.
+	ForceCommunityTools bool
 }
 
+const (
+	codeGraphPackage = "@colbymchenry/codegraph@latest"
+	codeGraphCommand = "codegraph"
+
+	codeGraphFollowUp = "CodeGraph markers can vary by upstream version; detection currently checks conservative MCP entries and instruction markers containing codegraph."
+
+	reasonAgentAbsent    = "agent config directory was not detected"
+	reasonNoGuidance     = "detected agent but no CodeGraph guidance marker was found in the system prompt file"
+	reasonNoWiring       = "found CodeGraph guidance but no effective MCP/tool wiring"
+	reasonGuidanceWiring = "found CodeGraph guidance and MCP/tool wiring"
+	reasonToolWiring     = "found CodeGraph tool wiring marker"
+	reasonNoMarker       = "detected agent but no CodeGraph MCP or instruction marker was found"
+
+	actionNoChange        = "CodeGraph is already available and configured for all detected supported agents. No changes were needed."
+	actionGuidanceUpdated = "CodeGraph is already available and MCP-configured. Agent guidance was updated so enabled agents lazily initialize project indexes when needed."
+	actionInstalled       = "CodeGraph CLI was installed and supported agents were connected. Project indexes will be created automatically when an enabled agent opens inside a project."
+)
+
+// Seams the tests replace so that no real package manager is consulted.
+var (
+	// codeGraphPackageLookPath is how the installer looks for npm and pnpm.
+	codeGraphPackageLookPath = exec.LookPath
+
+	// codeGraphPnpmGlobalBin returns pnpm's global binary directory.
+	codeGraphPnpmGlobalBin = func() (string, error) {
+		cmd := exec.Command("pnpm", "bin", "-g")
+		system.EnsureCommandDir(cmd)
+		output, err := cmd.CombinedOutput()
+		text := strings.TrimSpace(string(output))
+		if err != nil {
+			if text == "" {
+				text = err.Error()
+			}
+			return "", fmt.Errorf("pnpm global binary directory is not usable: %s", text)
+		}
+		return text, nil
+	}
+
+	// codeGraphCLIUsable is an extra gate on the path the detector returns.
+	codeGraphCLIUsable = func(string) bool { return true }
+)
+
+var definitions = []Definition{{
+	ID:          model.CommunityToolCodeGraph,
+	Name:        "CodeGraph",
+	PackageName: codeGraphPackage,
+	CommandName: codeGraphCommand,
+	RepoURL:     "https://github.com/colbymchenry/codegraph",
+	Description: "Code graph indexing and MCP wiring for supported coding agents",
+}}
+
+// DefinitionFor returns the definition of a known tool.
 func DefinitionFor(id model.CommunityToolID) (Definition, bool) {
-	for _, def := range definitions {
-		if def.ID == id {
-			return def, true
+	for _, definition := range definitions {
+		if definition.ID == id {
+			return definition, true
 		}
 	}
 	return Definition{}, false
 }
 
-// InstallOptions carries the per-run knobs of a community-tool install.
-type InstallOptions struct {
-	// HomeDir is the user home that owns the agent configuration.
-	HomeDir string
-	// ForceCommunityTools is the user's opt-in to reinstall the tool at
-	// @latest and re-run the reconcile even when the installed CLI is
-	// available and already meets codeGraphUpstreamVersion. It is never
-	// derived: only `lsh install --force-community-tools` sets it.
-	ForceCommunityTools bool
+// --- command lists ---
+
+func packageInstallCommand(manager string) []string {
+	if manager == "pnpm" {
+		return []string{"pnpm", "add", "-g", codeGraphPackage}
+	}
+	return []string{"npm", "install", "-g", codeGraphPackage}
 }
 
-// Install is the legacy entry point: default home directory, no force opt-in.
-func Install(id model.CommunityToolID, workspaceDir string, runner Runner) (Result, error) {
-	return InstallWithOptions(id, workspaceDir, InstallOptions{HomeDir: defaultHomeDir()}, runner, DetectorFunc(exec.LookPath))
+func wiringCommand(targets []string) []string {
+	if len(targets) == 0 {
+		return []string{codeGraphCommand, "install", "--yes"}
+	}
+	return []string{codeGraphCommand, "install", "--target", strings.Join(targets, ","), "--location", "global", "--yes"}
 }
 
-// InstallWithHome keeps the unforced signature used by callers that have no
-// opt-in for --force-community-tools; it installs with the given home and
-// never forces.
-func InstallWithHome(id model.CommunityToolID, workspaceDir string, homeDir string, runner Runner, detector Detector) (Result, error) {
-	return InstallWithOptions(id, workspaceDir, InstallOptions{HomeDir: homeDir}, runner, detector)
+// CodeGraphCommands returns the npm package install followed by the wiring
+// command that lets CodeGraph pick the agents itself.
+func CodeGraphCommands() [][]string {
+	return [][]string{packageInstallCommand("npm"), wiringCommand(nil)}
 }
 
-// InstallWithOptions is the version-aware installer. An explicit
-// ForceCommunityTools opt-in bypasses the CodeGraphReconcileSatisfied() /
-// codeGraphCanRepairWithoutFullInstall short-circuit unconditionally and
-// re-installs the package at @latest before the reconcile commands run.
-func InstallWithOptions(id model.CommunityToolID, workspaceDir string, options InstallOptions, runner Runner, detector Detector) (Result, error) {
-	homeDir := options.HomeDir
-	if runner == nil {
-		return Result{}, fmt.Errorf("community tool runner is not configured")
-	}
-	def, ok := DefinitionFor(id)
-	if !ok {
-		return Result{}, fmt.Errorf("unknown community tool %q", id)
-	}
-	if def.ID != model.CommunityToolCodeGraph {
-		return Result{}, fmt.Errorf("community tool %q is not supported", id)
-	}
+// CodeGraphCommandsForDetector is CodeGraphCommandsForDetectorAndTargets
+// without targets.
+func CodeGraphCommandsForDetector(detector Detector) ([][]string, error) {
+	return CodeGraphCommandsForDetectorAndTargets(detector, nil)
+}
 
-	result := Result{Tool: id}
-	before := DetectStatus(id, homeDir, detector)
-	result.StatusBefore = &before
-	// Probe the installed CodeGraph version once. A single shared result feeds
-	// both the short-circuit gate (does the existing CLI need an upgrade to
-	// meet codeGraphUpstreamVersion?) and the drop-targets advisory (should
-	// we tell the user the detected version is older than the contract and
-	// avoid sending target ids the older binary would reject?). Probing once
-	// keeps `codeGraphInstalledVersion` cheap and preserves the existing
-	// invariant that a CLI whose version cannot be determined takes today's
-	// short-circuit, not a forced reinstall.
-	installedVersion, hasInstalledVersion := "", false
-	if before.CLI == AvailabilityAvailable && strings.TrimSpace(before.CLIPath) != "" {
-		installedVersion, hasInstalledVersion = codeGraphInstalledVersion(before.CLIPath)
-	}
-	installedVersionIsStale := hasInstalledVersion && codeGraphVersionLess(installedVersion, codeGraphUpstreamVersion)
-	snapshots, err := snapshotCodeGraphPaths(CodeGraphManagedPaths(homeDir))
+// CodeGraphCommandsForDetectorAndTargets returns the package install for the
+// package manager the detector finds (npm first, then pnpm) and the wiring
+// command for targets.
+func CodeGraphCommandsForDetectorAndTargets(detector Detector, targets []string) ([][]string, error) {
+	manager, err := packageManager(orPathDetector(detector))
 	if err != nil {
-		return result, err
+		return nil, err
 	}
-	// versionGapHint carries the stale-CLI install hint so it reaches the user
-	// only when the upgrade did not complete; a successful run reports the
-	// completed upgrade instead of asking for it again.
-	versionGapHint := ""
-	rollback := func(cause error) (Result, error) {
-		if versionGapHint != "" {
-			result.ManualActions = append(result.ManualActions, versionGapHint)
-		}
-		if restoreErr := restoreCodeGraphPaths(snapshots); restoreErr != nil {
-			return result, fmt.Errorf("%w; rollback CodeGraph configuration: %v", cause, restoreErr)
-		}
-		return result, cause
-	}
-	// An older CodeGraph CLI is a hidden staleness: status holds "reconciled"
-	// because every detected agent is wired, but the installed binary predates
-	// codeGraphUpstreamVersion and would receive targets written against the
-	// contract and reject them. Bypass the short-circuit in that one case so
-	// the upgrade command runs. A CLI whose version cannot be determined, or
-	// that is already at or above the contract, keeps today's no-reinstall
-	// behaviour. The explicit --force-community-tools opt-in bypasses the gate
-	// unconditionally: the user asked for a fresh @latest install even when the
-	// existing CLI is current and reconciled.
-	if (before.CodeGraphReconcileSatisfied() || codeGraphCanRepairWithoutFullInstall(homeDir, before)) && !installedVersionIsStale && !options.ForceCommunityTools {
-		guidanceResult, err := InjectCodeGraphGuidanceIfSelected(homeDir, []model.CommunityToolID{id})
-		if err != nil {
-			return rollback(err)
-		}
-		after := DetectStatus(id, homeDir, detector)
-		result.StatusAfter = &after
-		if err := validateCodeGraphInstallStatus(after); err != nil {
-			return rollback(err)
-		}
-		if guidanceResult.Changed {
-			result.ManualActions = append(result.ManualActions, "CodeGraph is already available and MCP-configured. Agent guidance was updated so enabled agents lazily initialize project indexes when needed.")
-		} else {
-			result.ManualActions = append(result.ManualActions, "CodeGraph is already available and configured for all detected supported agents. No changes were needed.")
-		}
-		return result, nil
-	}
-
-	targets := detectedCodeGraphTargets(homeDir)
-	// The target ids come from a compatibility table written against
-	// codeGraphUpstreamVersion. Upstream rejects the whole comma-separated
-	// list when it does not recognise a single id, so passing them to an
-	// older CodeGraph takes down the targets it does support along with the
-	// ones it does not. When the installed CLI is provably older, drop the
-	// ids and let CodeGraph select targets itself instead of guessing which
-	// of ours it understands. A CLI that is not installed yet is exempt: the
-	// install command below fetches @latest, which meets the contract.
-	droppedBlindTargets := false
-	if before.CLI == AvailabilityAvailable && len(targets) > 0 && installedVersionIsStale {
-		targets = nil
-		droppedBlindTargets = true
-		versionGapHint = fmt.Sprintf(
-			"CodeGraph %s is older than the %s target contract lsh is written against, so agent targets were left to CodeGraph's own detection. Run `npm install -g @colbymchenry/codegraph@latest` (or `pnpm add -g @colbymchenry/codegraph@latest`) and rerun lsh to get explicit target selection.",
-			installedVersion, codeGraphUpstreamVersion)
-	}
-	commands := make([][]string, 0, 2)
-	switch {
-	case len(targets) > 0:
-		commands = append(commands, []string{"codegraph", "install", "--target", strings.Join(targets, ","), "--location", "global", "--yes"})
-	case droppedBlindTargets:
-		commands = append(commands, []string{"codegraph", "install", "--yes"})
-	}
-	// Re-install path: when no CLI is present the upgrade starts with the
-	// package install; the same applies when the existing CLI is provably
-	// older than the contract — the short-circuit skipped us, but the binary
-	// still needs to be replaced with @latest before any `codegraph install`
-	// it forwards makes sense. A stale CLI therefore routes through the same
-	// CodeGraphCommandsForDetectorAndTargets helper that a missing CLI does,
-	// re-using its package-manager resolution (npm → pnpm) and target-keep
-	// behaviour. Today only `before.CLI == AvailabilityMissing` enters this
-	// branch; R1 makes the stale but available case also enter, and the
-	// --force-community-tools opt-in enters it for a current, available CLI so
-	// the package is reinstalled at @latest before the reconcile commands.
-	if before.CLI != AvailabilityAvailable || installedVersionIsStale || options.ForceCommunityTools {
-		var err error
-		commands, err = CodeGraphCommandsForDetectorAndTargets(DetectorFunc(codeGraphPackageLookPath), targets)
-		if err != nil {
-			if versionGapHint != "" {
-				result.ManualActions = append(result.ManualActions, versionGapHint)
-			}
-			return result, err
-		}
-		// Stale-but-available keeps both the package install AND
-		// `codegraph install` so the freshly-upgraded CLI re-resolves its
-		// agents. Truncating to the package install (the missing-CLI
-		// behaviour) would leave us upgraded but unwired. A forced run over a
-		// current CLI keeps the reconcile command the same way; with no
-		// detected target there is nothing to reconcile and the @latest
-		// package install stands alone.
-		staleButAvailable := before.CLI == AvailabilityAvailable && installedVersionIsStale
-		if !staleButAvailable && len(targets) == 0 {
-			commands = commands[:1]
-		}
-	}
-	for index, command := range commands {
-		if len(command) == 0 {
-			continue
-		}
-		result.CommandsRun = append(result.CommandsRun, strings.Join(command, " "))
-		if err := runner.Run(command[0], command[1:]...); err != nil {
-			return rollback(fmt.Errorf("run %q: %w", strings.Join(command, " "), err))
-		}
-		if before.CLI != AvailabilityAvailable && index == 0 {
-			afterPackageInstall := DetectStatus(id, homeDir, detector)
-			result.StatusAfter = &afterPackageInstall
-			if afterPackageInstall.CLI != AvailabilityAvailable {
-				return rollback(fmt.Errorf("CodeGraph package installation did not leave a runnable codegraph CLI available"))
-			}
-		}
-	}
-	if _, err := InjectCodeGraphGuidanceIfSelected(homeDir, []model.CommunityToolID{id}); err != nil {
-		return rollback(err)
-	}
-	after := DetectStatus(id, homeDir, detector)
-	result.StatusAfter = &after
-	if err := validateCodeGraphInstallStatus(after); err != nil {
-		return rollback(err)
-	}
-	if droppedBlindTargets {
-		result.ManualActions = append(result.ManualActions, fmt.Sprintf(
-			"CodeGraph was upgraded from %s, which is older than the %s target contract lsh is written against, so agent targets were left to CodeGraph's own detection on this run; rerun lsh to restore explicit target selection.",
-			installedVersion, codeGraphUpstreamVersion))
-	}
-	result.ManualActions = append(result.ManualActions, "CodeGraph CLI was installed and supported agents were connected. Project indexes will be created automatically when an enabled agent opens inside a project.")
-	return result, nil
+	return [][]string{packageInstallCommand(manager), wiringCommand(targets)}, nil
 }
 
-func codeGraphCanRepairWithoutFullInstall(homeDir string, status Status) bool {
-	if status.CLI != AvailabilityAvailable {
-		return false
+func packageManager(detector Detector) (string, error) {
+	if _, err := detector.LookPath("npm"); err == nil {
+		return "npm", nil
 	}
-	reg, err := agents.NewDefaultRegistry()
+	if _, err := detector.LookPath("pnpm"); err != nil {
+		return "", errors.New("CodeGraph installation requires either `npm` or `pnpm` in PATH")
+	}
+	dir, err := codeGraphPnpmGlobalBin()
 	if err != nil {
-		return false
+		return "", fmt.Errorf("CodeGraph installation found pnpm, but pnpm global installs are not ready. Run `pnpm setup`, restart your shell, then rerun lsh: %w", err)
 	}
-	foundMissing := false
-	for _, agent := range status.Agents {
-		if !agent.Detected || agent.Configured {
-			continue
-		}
-		foundMissing = true
-		adapter, ok := reg.Get(agent.Agent)
-		if !ok {
-			return false
-		}
-		if _, wired := hasCodeGraphToolWiring(homeDir, adapter); !wired {
-			return false
-		}
+	if dir == "" {
+		return "", errors.New("CodeGraph installation found pnpm, but `pnpm bin -g` returned an empty global binary directory. Run `pnpm setup`, restart your shell, then rerun lsh")
 	}
-	return foundMissing
+	return "pnpm", nil
 }
 
-func validateCodeGraphInstallStatus(status Status) error {
-	if status.Tool != model.CommunityToolCodeGraph {
-		return nil
-	}
-	if status.CLI != AvailabilityAvailable {
-		return fmt.Errorf("CodeGraph install did not leave the codegraph CLI available")
-	}
-	missing := make([]string, 0)
-	for _, agent := range status.Agents {
-		if agent.Detected && !agent.Configured {
-			missing = append(missing, agent.Name)
-		}
-	}
-	if len(missing) > 0 {
-		return fmt.Errorf("CodeGraph install did not configure detected supported agents: %s", strings.Join(missing, ", "))
-	}
-	return nil
-}
-
-func DetectStatus(id model.CommunityToolID, homeDir string, detector Detector) Status {
-	status := Status{Tool: id, CLI: AvailabilityMissing}
-	def, ok := DefinitionFor(id)
-	if !ok {
-		status.FollowUps = append(status.FollowUps, fmt.Sprintf("status detection for %q is not implemented", id))
-		return status
-	}
-	if id != model.CommunityToolCodeGraph {
-		status.FollowUps = append(status.FollowUps, fmt.Sprintf("status detection for %q is not implemented", id))
-		return status
-	}
+func orPathDetector(detector Detector) Detector {
 	if detector == nil {
-		detector = DetectorFunc(exec.LookPath)
+		return DetectorFunc(exec.LookPath)
 	}
-	if path, err := detector.LookPath(def.CommandName); err == nil && strings.TrimSpace(path) != "" && codeGraphCLIUsable(path) {
+	return detector
+}
+
+// --- status ---
+
+// DetectStatus reports whether the tool's CLI is present and how each
+// supported agent is set up for it. Nothing is executed.
+func DetectStatus(id model.CommunityToolID, homeDir string, detector Detector) Status {
+	if id != model.CommunityToolCodeGraph {
+		return Status{
+			Tool:      id,
+			CLI:       AvailabilityMissing,
+			FollowUps: []string{fmt.Sprintf("status detection for %q is not implemented", id)},
+		}
+	}
+	status := Status{Tool: id, CLI: AvailabilityMissing, FollowUps: []string{codeGraphFollowUp}}
+	path, err := orPathDetector(detector).LookPath(codeGraphCommand)
+	if err == nil && strings.TrimSpace(path) != "" && codeGraphCLIUsable(path) {
 		status.CLI = AvailabilityAvailable
 		status.CLIPath = path
 	}
-	status.Agents = detectCodeGraphAgents(homeDir)
-	status.FollowUps = append(status.FollowUps, "CodeGraph markers can vary by upstream version; detection currently checks conservative MCP entries and instruction markers containing codegraph.")
+	status.Agents = detectAgents(homeDir)
 	return status
 }
 
-// defaultCodeGraphCLIUsable admits every detected path: a status read must not
-// inspect or run the detector result, since callers may supply a valid injected
-// path that is absent on this machine and a status read must not run an
-// unbounded subprocess.
-func defaultCodeGraphCLIUsable(string) bool { return true }
-
-func (s Status) CodeGraphReconcileSatisfied() bool {
-	if s.Tool != model.CommunityToolCodeGraph || s.CLI != AvailabilityAvailable {
-		return false
-	}
-	for _, agent := range s.Agents {
-		if agent.Detected && !agent.Configured {
-			return false
-		}
-	}
-	return true
-}
-
-func detectCodeGraphAgents(homeDir string) []AgentStatus {
+func detectAgents(homeDir string) []AgentStatus {
 	reg, err := agents.NewDefaultRegistry()
 	if err != nil {
 		return nil
 	}
-	supported := codeGraphSupportedAgents()
-	installed := agents.DiscoverSelected(reg, homeDir)
-	installedByID := make(map[model.AgentID]string, len(installed))
-	for _, agent := range installed {
-		installedByID[agent.ID] = agent.ConfigDir
+	selected := map[model.AgentID]bool{}
+	for _, agent := range selectedCompatibleAgents(reg, homeDir) {
+		selected[agent.Agent()] = true
 	}
-
-	result := make([]AgentStatus, 0, len(supported))
-	for _, id := range supported {
-		adapter, ok := reg.Get(id)
-		if !ok {
-			continue
+	var statuses []AgentStatus
+	for _, id := range reg.SupportedAgents() {
+		status := AgentStatus{Agent: id, Name: agentName(id), Status: AgentStatusUnavailable, Reason: reasonAgentAbsent}
+		if adapter, ok := reg.Get(id); ok && selected[id] {
+			status = detectedAgentStatus(status, homeDir, adapter)
 		}
-		name := agentDisplayName(id)
-		configDir, detected := installedByID[id]
-		state := AgentStatus{
-			Agent:    id,
-			Name:     name,
-			Detected: detected,
-			Path:     configDir,
-			Status:   AgentStatusUnavailable,
-			Reason:   "agent config directory was not detected",
-		}
-		if detected {
-			configured, markerPath, reason := hasCodeGraphWiring(homeDir, adapter)
-			if configured {
-				state.Status = AgentStatusConfigured
-			} else {
-				state.Status = AgentStatusMissing
-			}
-			state.Configured = configured
-			state.Path = markerPath
-			state.Reason = reason
-		}
-		result = append(result, state)
+		statuses = append(statuses, status)
 	}
-	return result
+	return statuses
 }
 
-func codeGraphSupportedAgents() []model.AgentID {
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		return nil
+// detectedAgentStatus fills in the status of an agent that is selected.
+func detectedAgentStatus(status AgentStatus, homeDir string, adapter agents.Adapter) AgentStatus {
+	status.Detected = true
+	status.Status = AgentStatusMissing
+	wiringPath, wired := hasCodeGraphToolWiring(homeDir, adapter)
+
+	if !adapter.SupportsSystemPrompt() {
+		if wired {
+			status.Status, status.Configured = AgentStatusConfigured, true
+			status.Path, status.Reason = wiringPath, reasonToolWiring
+			return status
+		}
+		status.Path, status.Reason = adapter.GlobalConfigDir(homeDir), reasonNoMarker
+		return status
 	}
-	ids := reg.SupportedAgents()
-	ids = slices.DeleteFunc(ids, func(id model.AgentID) bool { return !isCodeGraphCompatibleAgent(id) })
-	return ids
+
+	status.Path = adapter.SystemPromptFile(homeDir)
+	switch {
+	case !hasCodeGraphGuidance(homeDir, adapter):
+		status.Reason = reasonNoGuidance
+	case !wired:
+		status.Reason = reasonNoWiring
+	default:
+		status.Status, status.Configured = AgentStatusConfigured, true
+		status.Path, status.Reason = wiringPath, reasonGuidanceWiring
+	}
+	return status
 }
 
-func hasCodeGraphWiring(homeDir string, adapter agents.Adapter) (bool, string, string) {
-	guidancePath := codeGraphGuidancePath(homeDir, adapter)
-	toolPath, hasToolWiring := hasCodeGraphToolWiring(homeDir, adapter)
-	if adapter.SupportsSystemPrompt() {
-		if !hasCodeGraphGuidanceFor(homeDir, adapter, guidancePath) {
-			return false, guidancePath, "detected agent but no CodeGraph guidance marker was found in the system prompt file"
-		}
-		if !hasToolWiring {
-			return false, guidancePath, "found CodeGraph guidance but no effective MCP/tool wiring"
-		}
-		return true, toolPath, "found CodeGraph guidance and MCP/tool wiring"
-	}
-	if hasToolWiring {
-		return true, toolPath, "found CodeGraph tool wiring marker"
-	}
-	return false, adapter.GlobalConfigDir(homeDir), "detected agent but no CodeGraph MCP or instruction marker was found"
-}
-
-func hasDetectedCodeGraphToolWiring(homeDir string) bool {
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		return false
-	}
-	for _, installedAgent := range agents.DiscoverSelected(reg, homeDir) {
-		adapter, ok := reg.Get(installedAgent.ID)
-		if !ok || !isCodeGraphCompatibleAgent(installedAgent.ID) {
-			continue
-		}
-		if _, ok := hasCodeGraphToolWiring(homeDir, adapter); ok {
-			return true
-		}
-	}
-	return false
-}
-
-func agentDisplayName(id model.AgentID) string {
+func agentName(id model.AgentID) string {
 	for _, agent := range catalog.AllAgents() {
 		if agent.ID == id {
 			return agent.Name
@@ -478,71 +309,289 @@ func agentDisplayName(id model.AgentID) string {
 	return string(id)
 }
 
-func defaultHomeDir() string {
-	if h, err := os.UserHomeDir(); err == nil && h != "" {
-		return h
+// CodeGraphReconcileSatisfied reports whether nothing is left to install:
+// the CLI is available and no detected agent lacks configuration.
+func (s Status) CodeGraphReconcileSatisfied() bool {
+	if s.Tool != model.CommunityToolCodeGraph || s.CLI != AvailabilityAvailable {
+		return false
 	}
-	return os.Getenv("HOME")
+	return len(unconfiguredAgents(s)) == 0
 }
 
-func CodeGraphCommands() [][]string {
-	return codeGraphCommands("npm", nil)
+func unconfiguredAgents(status Status) []AgentStatus {
+	var pending []AgentStatus
+	for _, agent := range status.Agents {
+		if agent.Detected && !agent.Configured {
+			pending = append(pending, agent)
+		}
+	}
+	return pending
 }
 
-func CodeGraphCommandsForDetector(detector Detector) ([][]string, error) {
-	return CodeGraphCommandsForDetectorAndTargets(detector, nil)
+// HasConfiguredCodeGraph reports whether the CLI is available and at least
+// one selected agent is wired to it, with or without guidance.
+func HasConfiguredCodeGraph(homeDir string, detector Detector) bool {
+	status := DetectStatus(model.CommunityToolCodeGraph, homeDir, detector)
+	if status.CLI != AvailabilityAvailable {
+		return false
+	}
+	for _, agent := range status.Agents {
+		if agent.Detected && agent.Configured {
+			return true
+		}
+	}
+	reg, err := agents.NewDefaultRegistry()
+	if err != nil {
+		return false
+	}
+	for _, adapter := range selectedCompatibleAgents(reg, homeDir) {
+		if _, wired := hasCodeGraphToolWiring(homeDir, adapter); wired {
+			return true
+		}
+	}
+	return false
 }
 
-func CodeGraphCommandsForDetectorAndTargets(detector Detector, targets []string) ([][]string, error) {
-	packageManager, err := detectCodeGraphPackageManager(detector)
+// --- install ---
+
+// Install installs the tool for the current user's home directory.
+func Install(id model.CommunityToolID, workspaceDir string, runner Runner) (Result, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = os.Getenv("HOME")
+	}
+	return InstallWithOptions(id, workspaceDir, InstallOptions{HomeDir: home}, runner, DetectorFunc(exec.LookPath))
+}
+
+// InstallWithHome installs the tool for homeDir.
+func InstallWithHome(id model.CommunityToolID, workspaceDir string, homeDir string, runner Runner, detector Detector) (Result, error) {
+	return InstallWithOptions(id, workspaceDir, InstallOptions{HomeDir: homeDir}, runner, detector)
+}
+
+// InstallWithOptions installs or upgrades the CodeGraph CLI, lets it wire
+// itself into the selected agents and delivers the guidance. When a step
+// fails after a command ran, the files the tool may have touched are put
+// back. The workspace directory is not used.
+func InstallWithOptions(id model.CommunityToolID, _ string, options InstallOptions, runner Runner, detector Detector) (Result, error) {
+	if runner == nil {
+		return Result{}, errors.New("community tool runner is not configured")
+	}
+	if _, ok := DefinitionFor(id); !ok {
+		return Result{}, fmt.Errorf("unknown community tool %q", id)
+	}
+	if id != model.CommunityToolCodeGraph {
+		return Result{}, fmt.Errorf("community tool %q is not supported", id)
+	}
+	run := &installRun{id: id, home: options.HomeDir, runner: runner, detector: detector}
+	err := run.install(options.ForceCommunityTools)
+	return run.result, err
+}
+
+// installRun carries one install attempt.
+type installRun struct {
+	id        model.CommunityToolID
+	home      string
+	runner    Runner
+	detector  Detector
+	result    Result
+	snapshots []codeGraphSnapshot
+	// gapHint tells the user how to close the version gap; it is reported
+	// only when the attempt fails.
+	gapHint string
+}
+
+func (r *installRun) detect() *Status {
+	status := DetectStatus(r.id, r.home, r.detector)
+	return &status
+}
+
+func (r *installRun) install(force bool) error {
+	before := r.detect()
+	r.result.Tool = r.id
+	r.result.StatusBefore = before
+
+	cliPresent := before.CLI == AvailabilityAvailable
+	installedVersion, stale := "", false
+	if cliPresent && strings.TrimSpace(before.CLIPath) != "" {
+		if version, ok := codeGraphInstalledVersion(before.CLIPath); ok && codeGraphVersionLess(version, codeGraphUpstreamVersion) {
+			installedVersion, stale = version, true
+		}
+	}
+
+	snapshots, err := snapshotCodeGraphPaths(CodeGraphManagedPaths(r.home))
+	if err != nil {
+		return err
+	}
+	r.snapshots = snapshots
+
+	if !stale && !force && (before.CodeGraphReconcileSatisfied() || r.onlyGuidanceMissing(*before)) {
+		return r.refreshGuidanceOnly()
+	}
+
+	targets := codeGraphTargets(r.home)
+	droppedTargets := stale && len(targets) > 0
+	if droppedTargets {
+		// An older binary may reject target names it does not know.
+		targets = nil
+		r.gapHint = fmt.Sprintf("CodeGraph %s is older than the %s target contract lsh is written against, so agent targets were left to CodeGraph's own detection. Run `npm install -g %s` (or `pnpm add -g %s`) and rerun lsh to get explicit target selection.",
+			installedVersion, codeGraphUpstreamVersion, codeGraphPackage, codeGraphPackage)
+	}
+
+	commands, err := planCommands(!cliPresent || stale || force, stale, targets)
+	if err != nil {
+		r.reportGapHint()
+		return err
+	}
+	if err := r.runCommands(commands, !cliPresent); err != nil {
+		return r.rollback(err)
+	}
+	if _, err := InjectCodeGraphGuidanceIfSelected(r.home, []model.CommunityToolID{r.id}); err != nil {
+		return r.rollback(err)
+	}
+	r.result.StatusAfter = r.detect()
+	if err := validateCodeGraphInstallStatus(*r.result.StatusAfter); err != nil {
+		return r.rollback(err)
+	}
+
+	if droppedTargets {
+		r.result.ManualActions = append(r.result.ManualActions, fmt.Sprintf("CodeGraph was upgraded from %s, which is older than the %s target contract lsh is written against, so agent targets were left to CodeGraph's own detection on this run; rerun lsh to restore explicit target selection.",
+			installedVersion, codeGraphUpstreamVersion))
+	}
+	r.result.ManualActions = append(r.result.ManualActions, actionInstalled)
+	return nil
+}
+
+// onlyGuidanceMissing reports whether every detected agent that is not
+// configured is already wired, so that writing the guidance is enough.
+func (r *installRun) onlyGuidanceMissing(status Status) bool {
+	pending := unconfiguredAgents(status)
+	if status.CLI != AvailabilityAvailable || len(pending) == 0 {
+		return false
+	}
+	reg, err := agents.NewDefaultRegistry()
+	if err != nil {
+		return false
+	}
+	for _, agent := range pending {
+		adapter, ok := reg.Get(agent.Agent)
+		if !ok {
+			return false
+		}
+		if _, wired := hasCodeGraphToolWiring(r.home, adapter); !wired {
+			return false
+		}
+	}
+	return true
+}
+
+// refreshGuidanceOnly is the route that runs no command.
+func (r *installRun) refreshGuidanceOnly() error {
+	guidance, err := InjectCodeGraphGuidanceIfSelected(r.home, []model.CommunityToolID{r.id})
+	if err != nil {
+		return err
+	}
+	r.result.StatusAfter = r.detect()
+	if err := validateCodeGraphInstallStatus(*r.result.StatusAfter); err != nil {
+		return err
+	}
+	action := actionNoChange
+	if guidance.Changed {
+		action = actionGuidanceUpdated
+	}
+	r.result.ManualActions = append(r.result.ManualActions, action)
+	return nil
+}
+
+// planCommands returns the commands to run. A stale CLI is always followed
+// by the blind wiring command; otherwise wiring runs only for known targets.
+func planCommands(installPackage, stale bool, targets []string) ([][]string, error) {
+	wire := stale || len(targets) > 0
+	if !installPackage {
+		if !wire {
+			return nil, nil
+		}
+		return [][]string{wiringCommand(targets)}, nil
+	}
+	commands, err := CodeGraphCommandsForDetectorAndTargets(DetectorFunc(func(name string) (string, error) {
+		return codeGraphPackageLookPath(name)
+	}), targets)
 	if err != nil {
 		return nil, err
 	}
-	return codeGraphCommands(packageManager, targets), nil
+	if !wire {
+		commands = commands[:1]
+	}
+	return commands, nil
 }
 
-func defaultPnpmGlobalBin() (string, error) {
-	command := exec.Command("pnpm", "bin", "-g")
-	system.EnsureCommandDir(command)
-	output, err := command.CombinedOutput()
+// runCommands runs the plan in order. When the CLI was missing, the first
+// command must leave it available.
+func (r *installRun) runCommands(commands [][]string, cliWasMissing bool) error {
+	for i, command := range commands {
+		text := strings.Join(command, " ")
+		r.result.CommandsRun = append(r.result.CommandsRun, text)
+		if err := r.runner.Run(command[0], command[1:]...); err != nil {
+			return fmt.Errorf("run %q: %w", text, err)
+		}
+		if i == 0 && cliWasMissing {
+			r.result.StatusAfter = r.detect()
+			if r.result.StatusAfter.CLI != AvailabilityAvailable {
+				return errors.New("CodeGraph package installation did not leave a runnable codegraph CLI available")
+			}
+		}
+	}
+	return nil
+}
+
+func (r *installRun) reportGapHint() {
+	if r.gapHint != "" {
+		r.result.ManualActions = append(r.result.ManualActions, r.gapHint)
+	}
+}
+
+// rollback restores the snapshotted files and returns cause, extended with
+// the restore failure when there is one.
+func (r *installRun) rollback(cause error) error {
+	r.reportGapHint()
+	if err := restoreCodeGraphPaths(r.snapshots); err != nil {
+		return fmt.Errorf("%w; rollback CodeGraph configuration: %v", cause, err)
+	}
+	return cause
+}
+
+// codeGraphTargets returns the target names of the selected compatible
+// agents, sorted and without duplicates.
+func codeGraphTargets(homeDir string) []string {
+	reg, err := agents.NewDefaultRegistry()
 	if err != nil {
-		message := strings.TrimSpace(string(output))
-		if message == "" {
-			message = err.Error()
-		}
-		return "", fmt.Errorf("pnpm global binary directory is not usable: %s", message)
+		return nil
 	}
-	return strings.TrimSpace(string(output)), nil
+	var targets []string
+	for _, adapter := range selectedCompatibleAgents(reg, homeDir) {
+		target := codeGraphCompatibilityTable[adapter.Agent()].Target
+		if target != "" && !slices.Contains(targets, target) {
+			targets = append(targets, target)
+		}
+	}
+	slices.Sort(targets)
+	return targets
 }
 
-func detectCodeGraphPackageManager(detector Detector) (string, error) {
-	if detector == nil {
-		detector = DetectorFunc(exec.LookPath)
+// validateCodeGraphInstallStatus is the post-condition of an install: the
+// CLI is available and every detected agent is configured.
+func validateCodeGraphInstallStatus(status Status) error {
+	if status.Tool != model.CommunityToolCodeGraph {
+		return nil
 	}
-	if _, err := detector.LookPath("npm"); err == nil {
-		return "npm", nil
+	if status.CLI != AvailabilityAvailable {
+		return errors.New("CodeGraph install did not leave the codegraph CLI available")
 	}
-	if _, err := detector.LookPath("pnpm"); err == nil {
-		globalBin, binErr := codeGraphPnpmGlobalBin()
-		if binErr != nil {
-			return "", fmt.Errorf("CodeGraph installation found pnpm, but pnpm global installs are not ready. Run `pnpm setup`, restart your shell, then rerun lsh: %w", binErr)
-		}
-		if globalBin == "" {
-			return "", fmt.Errorf("CodeGraph installation found pnpm, but `pnpm bin -g` returned an empty global binary directory. Run `pnpm setup`, restart your shell, then rerun lsh")
-		}
-		return "pnpm", nil
+	var names []string
+	for _, agent := range unconfiguredAgents(status) {
+		names = append(names, agent.Name)
 	}
-	return "", fmt.Errorf("CodeGraph installation requires either `npm` or `pnpm` in PATH")
-}
-
-func codeGraphCommands(packageManager string, targets []string) [][]string {
-	installCommand := []string{"npm", "install", "-g", "@colbymchenry/codegraph@latest"}
-	if packageManager == "pnpm" {
-		installCommand = []string{"pnpm", "add", "-g", "@colbymchenry/codegraph@latest"}
+	if len(names) > 0 {
+		return fmt.Errorf("CodeGraph install did not configure detected supported agents: %s", strings.Join(names, ", "))
 	}
-	install := []string{"codegraph", "install", "--yes"}
-	if len(targets) > 0 {
-		install = []string{"codegraph", "install", "--target", strings.Join(targets, ","), "--location", "global", "--yes"}
-	}
-	return [][]string{installCommand, install}
+	return nil
 }

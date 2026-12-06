@@ -10,75 +10,13 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// execCommandContext is a package-level seam over exec.CommandContext,
-// mirroring the execCommand (verify.go) convention. It exists so tests can
-// override the spawned process (e.g. substitute a short-lived real process
-// for "engram setup --help") while exercising the real, unfaked
-// runProtocolProbeCommand body under `go test -race` (JD-012).
-var execCommandContext = exec.CommandContext
-
-// protocolProbeTimeout is the hard deadline for ProbeProtocolFlag. It exists
-// so a menu-printing old engram binary (see design.md Decision 4 Open
-// Questions) can never hang the setup loop.
-const protocolProbeTimeout = 5 * time.Second
-
-// runProtocolProbeCommand executes `engram setup --help` with stdin detached
-// (no TTY attached, so a menu-printing binary reading from stdin gets
-// immediate EOF instead of blocking) and returns captured stdout. It is a
-// package-level seam (built on the execCommandContext precedent from
-// verify.go's execCommand) so tests can pin all four ProbeProtocolFlag
-// outcomes — supported, unsupported, timeout, non-zero exit — without
-// spawning a real process.
-//
-// Cancellation is delegated entirely to exec.CommandContext (design.md
-// Decision 4): the stdlib starts and synchronizes the kill-on-cancel
-// watcher internally, so there is no hand-rolled goroutine/select racing an
-// unsynchronized read of cmd.Process against cmd.Start() (JD-012 — the
-// prior hand-rolled version was reproducibly racy under `go test -race` and
-// could leak the child process if ctx fired before Process was set).
-//
-// The command argument is the already-resolved engram binary for install paths
-// that must avoid PATH shadowing; empty falls back to "engram".
-var runProtocolProbeCommand = func(ctx context.Context, command string) ([]byte, error) {
-	if strings.TrimSpace(command) == "" {
-		command = "engram"
-	}
-	cmd := execCommandContext(ctx, command, "setup", "--help")
-	cmd.Stdin = nil // explicit: never attach a TTY, avoids blocking on interactive input
-	return cmd.Output()
-}
-
-// ProbeProtocolFlag detects whether the installed engram binary supports the
-// --protocol verbosity flag by running a side-effect-free `engram setup
-// --help` probe with a hard 5-second deadline. It returns the captured
-// stdout on success. Any error (timeout, non-zero exit, binary not found)
-// MUST be treated by the caller as "flag unsupported" — omit the flag and
-// fall back to today's behavior (design.md Decision 4). Setup invocation
-// itself MUST NOT fail as a result of this detection.
-func ProbeProtocolFlag(ctx context.Context) (string, error) {
-	return ProbeProtocolFlagCommand(ctx, "engram")
-}
-
-// ProbeProtocolFlagCommand is like ProbeProtocolFlag but probes the provided
-// engram command path so beta installs use the
-// same binary for setup, protocol detection, and version gating.
-func ProbeProtocolFlagCommand(ctx context.Context, command string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, protocolProbeTimeout)
-	defer cancel()
-
-	out, err := runProtocolProbeCommand(ctx, command)
-	if err != nil {
-		return "", fmt.Errorf("probe engram setup --help: %w", err)
-	}
-
-	return string(out), nil
-}
-
+// Environment variables that steer `engram setup`.
 const (
 	SetupModeEnvVar   = "LSH_ENGRAM_SETUP_MODE"
 	SetupStrictEnvVar = "LSH_ENGRAM_SETUP_STRICT"
 )
 
+// SetupMode says whether `engram setup` is attempted.
 type SetupMode string
 
 const (
@@ -86,42 +24,73 @@ const (
 	SetupModeSupported SetupMode = "supported"
 )
 
+// commandProbeTimeout bounds the short informational engram commands.
+const commandProbeTimeout = 5 * time.Second
+
+// Process launchers. Tests replace them so that no real engram starts.
+var (
+	execCommand        = exec.Command
+	execCommandContext = exec.CommandContext
+)
+
+// runProtocolProbeCommand runs `<command> setup --help` and returns stdout.
+var runProtocolProbeCommand = func(ctx context.Context, command string) ([]byte, error) {
+	return runEngramCommand(ctx, command, "setup", "--help")
+}
+
+// runEngramCommand runs command (engram when blank) without stdin and
+// returns its stdout.
+func runEngramCommand(ctx context.Context, command string, args ...string) ([]byte, error) {
+	if strings.TrimSpace(command) == "" {
+		command = engramBinaryName
+	}
+	return execCommandContext(ctx, command, args...).Output()
+}
+
+// ParseSetupMode reads the setup mode; only "off" turns setup off.
 func ParseSetupMode(value string) SetupMode {
-	switch strings.TrimSpace(strings.ToLower(value)) {
-	case string(SetupModeOff):
+	if strings.EqualFold(strings.TrimSpace(value), string(SetupModeOff)) {
 		return SetupModeOff
-	case "", string(SetupModeSupported):
-		return SetupModeSupported
-	default:
-		return SetupModeSupported
 	}
+	return SetupModeSupported
 }
 
+// ParseSetupStrict reads a boolean switch: 1, true, yes or on.
 func ParseSetupStrict(value string) bool {
-	v := strings.TrimSpace(strings.ToLower(value))
-	return v == "1" || v == "true" || v == "yes" || v == "on"
-}
-
-func SetupAgentSlug(agent model.AgentID) (string, bool) {
-	switch agent {
-	case model.AgentClaudeCode:
-		return "claude-code", true
-	default:
-		return "", false
-	}
-}
-
-func ShouldAttemptSetup(mode SetupMode, agent model.AgentID) bool {
-	if _, ok := SetupAgentSlug(agent); !ok {
-		return false
-	}
-
-	switch mode {
-	case SetupModeOff:
-		return false
-	case SetupModeSupported:
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "1", "true", "yes", "on":
 		return true
-	default:
-		return false
 	}
+	return false
+}
+
+// SetupAgentSlug returns the name `engram setup` uses for agent.
+func SetupAgentSlug(agent model.AgentID) (string, bool) {
+	if agent == model.AgentClaudeCode {
+		return "claude-code", true
+	}
+	return "", false
+}
+
+// ShouldAttemptSetup reports whether `engram setup` runs for agent.
+func ShouldAttemptSetup(mode SetupMode, agent model.AgentID) bool {
+	_, known := SetupAgentSlug(agent)
+	return known && mode == SetupModeSupported
+}
+
+// ProbeProtocolFlag returns the help text of `engram setup`.
+func ProbeProtocolFlag(ctx context.Context) (string, error) {
+	return ProbeProtocolFlagCommand(ctx, engramBinaryName)
+}
+
+// ProbeProtocolFlagCommand returns the help text of `<command> setup`, so
+// the caller can see which flags the binary supports.
+func ProbeProtocolFlagCommand(ctx context.Context, command string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, commandProbeTimeout)
+	defer cancel()
+	output, err := runProtocolProbeCommand(ctx, command)
+	if err != nil {
+		return "", fmt.Errorf("probe engram setup --help: %w", err)
+	}
+	return string(output), nil
 }

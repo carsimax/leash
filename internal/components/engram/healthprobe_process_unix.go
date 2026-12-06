@@ -6,20 +6,31 @@ import (
 	"syscall"
 )
 
-// startProbeProcessTree isolates the probe in its own process group so a
-// child retaining stdout cannot outlive the bounded MCP handshake.
-func startProbeProcessTree(command *exec.Cmd) (func() error, error) {
-	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := command.Start(); err != nil {
-		return nil, err
+// startInOwnProcessGroup makes the command the leader of a new process
+// group, so that its descendants can be signalled together with it.
+func startInOwnProcessGroup(cmd *exec.Cmd) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
-	return func() error {
-		// The leader is never reaped before this kill, so its process group
-		// cannot be reused. Linux reports a group of only exited members as
-		// ESRCH; macOS reports EPERM. Both mean there is nothing left to stop.
-		if err := syscall.Kill(-command.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) && !errors.Is(err, syscall.EPERM) {
-			return err
-		}
-		return nil
-	}, nil
+	cmd.SysProcAttr.Setpgid = true
+}
+
+// killProcessGroup kills the started command and everything in its group.
+// It must not be called after the command was waited for.
+func killProcessGroup(cmd *exec.Cmd) {
+	if cmd.Process == nil {
+		return
+	}
+	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	_ = cmd.Process.Kill()
+}
+
+// endedByKill reports whether a wait error only says the process was killed.
+func endedByKill(err error) bool {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return false
+	}
+	status, ok := exit.Sys().(syscall.WaitStatus)
+	return ok && status.Signaled() && status.Signal() == syscall.SIGKILL
 }

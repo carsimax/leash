@@ -1,47 +1,51 @@
+// Package engram wires the Engram persistent-memory tool into an agent: it
+// registers the `engram` MCP server, delivers the memory protocol text,
+// probes and verifies the binary, and installs it.
 package engram
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-// CallerBinary returns the caller-supplied Engram executable named by
-// system.EngramBinEnv. When it is set, install uses it as is: no download,
-// no `go install` and no PATH change. Only an absolute value
-// counts; ValidateCallerBinary rejects anything else at startup.
+const engramBinaryName = "engram"
+
+// CallerBinary returns the Engram binary the caller named through
+// LSH_ENGRAM_BIN, cleaned. Only an absolute path counts; the file is not
+// inspected.
 func CallerBinary() (string, bool) {
-	bin := os.Getenv(system.EngramBinEnv)
-	if bin == "" || !filepath.IsAbs(bin) {
+	value := os.Getenv(system.EngramBinEnv)
+	if value == "" || !filepath.IsAbs(value) {
 		return "", false
 	}
-	return filepath.Clean(bin), true
+	return filepath.Clean(value), true
 }
 
-// ValidateCallerBinary checks that system.EngramBinEnv, when set, names an
-// absolute path to an existing executable file.
+// ValidateCallerBinary checks that LSH_ENGRAM_BIN, when set, names an
+// executable regular file by absolute path.
 func ValidateCallerBinary() error {
-	bin := os.Getenv(system.EngramBinEnv)
-	if bin == "" {
+	value := os.Getenv(system.EngramBinEnv)
+	if value == "" {
 		return nil
 	}
-	if !filepath.IsAbs(bin) {
-		return fmt.Errorf("%s must be an absolute path, got %q", system.EngramBinEnv, bin)
+	if !filepath.IsAbs(value) {
+		return fmt.Errorf("%s must be an absolute path, got %q", system.EngramBinEnv, value)
 	}
-	info, err := os.Stat(bin)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return fmt.Errorf("%s=%s: file is missing", system.EngramBinEnv, bin)
-		}
-		return fmt.Errorf("%s=%s: %w", system.EngramBinEnv, bin, err)
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("%s=%s: not a regular file", system.EngramBinEnv, bin)
-	}
-	if info.Mode().Perm()&0o111 == 0 {
-		return fmt.Errorf("%s=%s: file is not executable", system.EngramBinEnv, bin)
+	info, err := os.Stat(value)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("%s=%s: file is missing", system.EngramBinEnv, value)
+	case err != nil:
+		return fmt.Errorf("%s=%s: %w", system.EngramBinEnv, value, err)
+	case !info.Mode().IsRegular():
+		return fmt.Errorf("%s=%s: not a regular file", system.EngramBinEnv, value)
+	case info.Mode().Perm()&0o111 == 0:
+		return fmt.Errorf("%s=%s: file is not executable", system.EngramBinEnv, value)
 	}
 	return nil
 }

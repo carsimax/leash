@@ -2,51 +2,49 @@ package communitytool
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-const codeGraphUpstreamVersion = "1.4.1"
-
+// codeGraphStrategy says how CodeGraph reaches an agent.
 type codeGraphStrategy string
 
 const (
-	codeGraphNative   codeGraphStrategy = "native"
+	// codeGraphNative: `codegraph install --target` knows the agent.
+	codeGraphNative codeGraphStrategy = "native"
+	// codeGraphExcluded: the agent gets no CodeGraph integration.
 	codeGraphExcluded codeGraphStrategy = "excluded"
 )
 
+// codeGraphCompatibility is what lsh knows about CodeGraph for one agent.
 type codeGraphCompatibility struct {
-	Agent         model.AgentID
-	Strategy      codeGraphStrategy
-	Target        string
-	OwnedPaths    func(string, agents.Adapter) []string
-	Postcondition func(string, agents.Adapter) (string, bool)
+	Agent    model.AgentID
+	Strategy codeGraphStrategy
+	// Target is the agent's name for `codegraph install --target`.
+	Target string
+	// OwnedPaths lists the files the upstream installer may write.
+	OwnedPaths func(homeDir string, adapter agents.Adapter) []string
+	// Postcondition reports the file that proves the agent is wired.
+	Postcondition func(homeDir string, adapter agents.Adapter) (string, bool)
 }
 
-// codeGraphCompatibilityTable is deliberately exhaustive. Tests compare its
-// keys with the registry so a newly added agent cannot silently enter setup.
+// codeGraphCompatibilityTable has one entry per supported agent.
 var codeGraphCompatibilityTable = map[model.AgentID]codeGraphCompatibility{
-	model.AgentClaudeCode: nativeCompatibility(model.AgentClaudeCode, "claude"),
-}
-
-func nativeCompatibility(id model.AgentID, target string) codeGraphCompatibility {
-	return codeGraphCompatibility{Agent: id, Strategy: codeGraphNative, Target: target, OwnedPaths: codeGraphOwnedPaths, Postcondition: codeGraphPostcondition}
-}
-
-func codeGraphCompatibilityFor(id model.AgentID) (codeGraphCompatibility, bool) {
-	compatibility, ok := codeGraphCompatibilityTable[id]
-	return compatibility, ok
-}
-
-func isCodeGraphCompatibleAgent(id model.AgentID) bool {
-	compatibility, ok := codeGraphCompatibilityFor(id)
-	return ok && compatibility.Strategy != codeGraphExcluded
+	model.AgentClaudeCode: {
+		Agent:         model.AgentClaudeCode,
+		Strategy:      codeGraphNative,
+		Target:        "claude",
+		OwnedPaths:    codeGraphOwnedPaths,
+		Postcondition: hasCodeGraphToolWiring,
+	},
 }
 
 func codeGraphOwnedPaths(homeDir string, adapter agents.Adapter) []string {
@@ -57,59 +55,81 @@ func codeGraphOwnedPaths(homeDir string, adapter agents.Adapter) []string {
 	return paths
 }
 
-func codeGraphPostcondition(homeDir string, adapter agents.Adapter) (string, bool) {
-	return hasCodeGraphToolWiring(homeDir, adapter)
-}
-
-func codeGraphToolWiringPaths(homeDir string, adapter agents.Adapter) []string {
-	switch adapter.Agent() {
-	case model.AgentClaudeCode:
-		return []string{filepath.Join(homeDir, ".claude.json")}
-	default:
-		paths := []string{adapter.MCPConfigPath(homeDir, "codegraph"), adapter.SettingsPath(homeDir)}
-		if _, ok := adapter.(agents.EffectiveCodeGraphWiringDetector); ok && strings.HasSuffix(adapter.SettingsPath(homeDir), ".json") {
-			paths = append(paths, strings.TrimSuffix(adapter.SettingsPath(homeDir), ".json")+".jsonc")
+// compatibleAgents keeps the agents the table gives a CodeGraph strategy.
+func compatibleAgents(reg *agents.Registry, found []agents.InstalledAgent) []agents.Adapter {
+	var adapters []agents.Adapter
+	for _, agent := range found {
+		entry, known := codeGraphCompatibilityTable[agent.ID]
+		if !known || entry.Strategy == codeGraphExcluded {
+			continue
 		}
-		return paths
+		if adapter, ok := reg.Get(agent.ID); ok {
+			adapters = append(adapters, adapter)
+		}
 	}
+	return adapters
 }
 
-// userPinnedCodeGraphDetector reports CodeGraph wiring the user pinned to a
-// fixed project; it is configured by the user rather than managed wiring.
-type userPinnedCodeGraphDetector interface {
-	PinnedCodeGraphPath(homeDir string) (path string, pinned bool)
+func selectedCompatibleAgents(reg *agents.Registry, homeDir string) []agents.Adapter {
+	return compatibleAgents(reg, agents.DiscoverSelected(reg, homeDir))
 }
 
+// --- wiring ---
+
+// codeGraphToolWiringPaths returns the files in which the agent records its
+// CodeGraph MCP server.
+func codeGraphToolWiringPaths(homeDir string, adapter agents.Adapter) []string {
+	if adapter.Agent() == model.AgentClaudeCode {
+		return []string{claude.UserConfigPath(homeDir)}
+	}
+	var paths []string
+	for _, path := range []string{adapter.MCPConfigPath(homeDir, codeGraphCommand), adapter.SettingsPath(homeDir)} {
+		if strings.TrimSpace(path) != "" {
+			paths = append(paths, path)
+		}
+	}
+	return paths
+}
+
+// pinnedCodeGraphPathDetector is an optional adapter capability.
+type pinnedCodeGraphPathDetector interface {
+	PinnedCodeGraphPath(homeDir string) (string, bool)
+}
+
+// hasCodeGraphToolWiring reports whether the agent is wired to CodeGraph and
+// names the file that proves it.
 func hasCodeGraphToolWiring(homeDir string, adapter agents.Adapter) (string, bool) {
 	if adapter.Agent() == model.AgentClaudeCode {
-		path := filepath.Join(homeDir, ".claude.json")
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return "", false
+		path := claude.UserConfigPath(homeDir)
+		if claudeConfigWiresCodeGraph(path) {
+			return path, true
 		}
-		return path, hasCanonicalCodeGraphServer(data)
+		return "", false
 	}
 	if detector, ok := adapter.(agents.EffectiveCodeGraphWiringDetector); ok {
 		if path, configured := detector.EffectiveCodeGraphWiring(homeDir); configured {
 			return path, true
 		}
-		// A pinned project path is user configuration: count it as configured so
-		// install, status, guidance, and sync never repair or rewrite it.
-		if pinned, ok := adapter.(userPinnedCodeGraphDetector); ok {
+		if pinned, ok := adapter.(pinnedCodeGraphPathDetector); ok {
 			return pinned.PinnedCodeGraphPath(homeDir)
 		}
 		return "", false
 	}
 	for _, path := range codeGraphToolWiringPaths(homeDir, adapter) {
-		data, err := os.ReadFile(path)
-		if err == nil && strings.Contains(strings.ToLower(string(data)), "codegraph") {
+		if fileMentionsCodeGraph(path) {
 			return path, true
 		}
 	}
 	return "", false
 }
 
-func hasCanonicalCodeGraphServer(data []byte) bool {
+// claudeConfigWiresCodeGraph requires strict JSON with
+// mcpServers.codegraph.command set to exactly "codegraph".
+func claudeConfigWiresCodeGraph(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
 	var config struct {
 		MCPServers map[string]json.RawMessage `json:"mcpServers"`
 	}
@@ -117,78 +137,90 @@ func hasCanonicalCodeGraphServer(data []byte) bool {
 		return false
 	}
 	var server struct {
-		Command string `json:"command"`
+		Command any `json:"command"`
 	}
-	raw, ok := config.MCPServers["codegraph"]
-	return ok && json.Unmarshal(raw, &server) == nil && server.Command == "codegraph"
+	if json.Unmarshal(config.MCPServers[codeGraphCommand], &server) != nil {
+		return false
+	}
+	return server.Command == codeGraphCommand
 }
 
-func detectedCodeGraphTargets(homeDir string) []string {
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		return nil
-	}
-	targets := make([]string, 0)
-	for _, installed := range agents.DiscoverSelected(reg, homeDir) {
-		compatibility, ok := codeGraphCompatibilityFor(installed.ID)
-		if ok && compatibility.Strategy == codeGraphNative && compatibility.Target != "" {
-			targets = append(targets, compatibility.Target)
-		}
-	}
-	slices.Sort(targets)
-	return slices.Compact(targets)
+func fileMentionsCodeGraph(path string) bool {
+	data, err := os.ReadFile(path)
+	return err == nil && strings.Contains(strings.ToLower(string(data)), codeGraphCommand)
 }
 
+// --- rollback ---
+
+// codeGraphSnapshot is the state of one path before the install ran.
 type codeGraphSnapshot struct {
-	path   string
-	data   []byte
-	mode   os.FileMode
-	exists bool
+	path    string
+	existed bool
+	data    []byte
+	mode    fs.FileMode
 }
 
+// snapshotCodeGraphPaths records each path as absent or as a regular file
+// with its bytes and mode. Directories are not recorded.
 func snapshotCodeGraphPaths(paths []string) ([]codeGraphSnapshot, error) {
-	snapshots := make([]codeGraphSnapshot, 0, len(paths))
+	var snapshots []codeGraphSnapshot
 	for _, path := range paths {
-		info, err := os.Stat(path)
-		if os.IsNotExist(err) {
-			snapshots = append(snapshots, codeGraphSnapshot{path: path})
-			continue
-		}
+		snapshot, keep, err := snapshotCodeGraphPath(path)
 		if err != nil {
-			return nil, fmt.Errorf("snapshot CodeGraph path %q: %w", path, err)
+			return snapshots, fmt.Errorf("snapshot CodeGraph path %q: %w", path, err)
 		}
-		if info.IsDir() {
-			continue
+		if keep {
+			snapshots = append(snapshots, snapshot)
 		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return nil, fmt.Errorf("snapshot CodeGraph path %q: %w", path, err)
-		}
-		snapshots = append(snapshots, codeGraphSnapshot{path: path, data: data, mode: info.Mode(), exists: true})
 	}
 	return snapshots, nil
 }
 
+func snapshotCodeGraphPath(path string) (codeGraphSnapshot, bool, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return codeGraphSnapshot{path: path}, true, nil
+	}
+	if err != nil {
+		return codeGraphSnapshot{}, false, err
+	}
+	if info.IsDir() {
+		return codeGraphSnapshot{}, false, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return codeGraphSnapshot{}, false, err
+	}
+	return codeGraphSnapshot{path: path, existed: true, data: data, mode: info.Mode().Perm()}, true, nil
+}
+
+// restoreCodeGraphPaths puts every snapshotted path back. It tries all of
+// them and can be repeated.
 func restoreCodeGraphPaths(snapshots []codeGraphSnapshot) error {
-	var restoreErr error
+	var failures []error
 	for _, snapshot := range snapshots {
-		if !snapshot.exists {
-			if err := os.Remove(snapshot.path); err != nil && !os.IsNotExist(err) {
-				restoreErr = fmt.Errorf("remove candidate-created CodeGraph file %q: %w", snapshot.path, err)
-			}
-			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(snapshot.path), 0o755); err != nil {
-			restoreErr = err
-			continue
-		}
-		if err := os.WriteFile(snapshot.path, snapshot.data, snapshot.mode.Perm()); err != nil {
-			restoreErr = err
-			continue
-		}
-		if err := os.Chmod(snapshot.path, snapshot.mode); err != nil {
-			restoreErr = err
+		if err := restoreCodeGraphPath(snapshot); err != nil {
+			failures = append(failures, err)
 		}
 	}
-	return restoreErr
+	return errors.Join(failures...)
+}
+
+func restoreCodeGraphPath(snapshot codeGraphSnapshot) error {
+	if !snapshot.existed {
+		if err := os.Remove(snapshot.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("remove candidate-created CodeGraph file %q: %w", snapshot.path, err)
+		}
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(snapshot.path), 0o755); err != nil {
+		return fmt.Errorf("restore CodeGraph file %q: %w", snapshot.path, err)
+	}
+	if err := os.WriteFile(snapshot.path, snapshot.data, snapshot.mode); err != nil {
+		return fmt.Errorf("restore CodeGraph file %q: %w", snapshot.path, err)
+	}
+	if err := os.Chmod(snapshot.path, snapshot.mode); err != nil {
+		return fmt.Errorf("restore CodeGraph file %q: %w", snapshot.path, err)
+	}
+	return nil
 }

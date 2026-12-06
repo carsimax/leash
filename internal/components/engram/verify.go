@@ -2,105 +2,78 @@ package engram
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
 )
 
-var (
-	lookPath    = exec.LookPath
-	execCommand = exec.Command
-)
+// lookPath finds engram on PATH for VerifyInstalled.
+var lookPath = exec.LookPath
 
+// runVersionCommand runs `<command> version` and returns stdout.
+var runVersionCommand = func(ctx context.Context, command string) ([]byte, error) {
+	return runEngramCommand(ctx, command, "version")
+}
+
+// VerifyInstalled checks that an Engram binary is available: the caller's
+// binary when one is named, otherwise engram on PATH.
 func VerifyInstalled() error {
 	if _, ok := CallerBinary(); ok {
 		return ValidateCallerBinary()
 	}
-	if _, err := lookPath("engram"); err != nil {
+	if _, err := lookPath(engramBinaryName); err != nil {
 		return fmt.Errorf("engram binary not found in PATH: %w", err)
 	}
-
 	return nil
 }
 
-// runVersionCommand executes `engram version` and returns raw stdout. It is a
-// package-level seam (built on the execCommand precedent) so tests can pin
-// the parsed version deterministically — without spawning a real process —
-// feeding the Decision 1 version-gate boundary (see SetVersionForTest).
-const versionProbeTimeout = protocolProbeTimeout
-
-var runVersionCommand = func(ctx context.Context, command string) ([]byte, error) {
-	if strings.TrimSpace(command) == "" {
-		command = "engram"
-	}
-	cmd := execCommandContext(ctx, command, "version")
-	cmd.Stdin = nil
-	return cmd.Output()
-}
-
-// VerifyVersion runs "engram version" and returns the trimmed output.
-// Returns an error if the command fails or produces no output.
+// VerifyVersion returns the version line of the caller's binary, or of
+// engram on PATH.
 func VerifyVersion() (string, error) {
-	if bin, ok := CallerBinary(); ok {
-		return VerifyVersionCommand(bin)
+	if binary, ok := CallerBinary(); ok {
+		return VerifyVersionCommand(binary)
 	}
-	return VerifyVersionCommand("engram")
+	return VerifyVersionCommand(engramBinaryName)
 }
 
-// VerifyVersionCommand is like VerifyVersion but probes the provided engram
-// command path. It is used by install branches that just resolved or downloaded
-// a specific binary, so version gating cannot accidentally read a stale PATH
-// shadow.
+// VerifyVersionCommand returns the trimmed output of `<command> version`.
 func VerifyVersionCommand(command string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), versionProbeTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), commandProbeTimeout)
 	defer cancel()
-
-	out, err := runVersionCommand(ctx, command)
+	output, err := runVersionCommand(ctx, command)
 	if err != nil {
 		return "", fmt.Errorf("engram version command failed: %w", err)
 	}
-
-	version := strings.TrimSpace(string(out))
+	version := strings.TrimSpace(string(output))
 	if version == "" {
-		return "", fmt.Errorf("engram version returned empty output")
+		return "", errors.New("engram version returned empty output")
 	}
-
 	return version, nil
 }
 
-// SetVersionForTest replaces the underlying VerifyVersion() command with a
-// fake that returns the given raw version string, and restores the original
-// after the test completes. This lets golden/integration tests pin the
-// engram version result feeding the Decision 1 slim/full gate without
-// depending on a real installed engram binary.
+// SetVersionForTest makes the version command answer version for the test.
 func SetVersionForTest(t interface {
 	Helper()
 	Cleanup(func())
 }, version string) {
 	t.Helper()
-	orig := runVersionCommand
-	runVersionCommand = func(context.Context, string) ([]byte, error) {
-		return []byte(version), nil
-	}
-	t.Cleanup(func() { runVersionCommand = orig })
+	CountVersionCallsForTest(t, version)
 }
 
-// CountVersionCallsForTest behaves like SetVersionForTest but also
-// increments the returned counter on every underlying `engram version`
-// invocation. This lets cross-package integration tests (internal/cli)
-// assert the command is shelled out at most once per run (JD-016) without
-// depending on a real installed engram binary.
+// CountVersionCallsForTest makes the version command answer version for the
+// test and returns the number of times it was asked.
 func CountVersionCallsForTest(t interface {
 	Helper()
 	Cleanup(func())
 }, version string) *int {
 	t.Helper()
-	count := 0
-	orig := runVersionCommand
+	calls := new(int)
+	previous := runVersionCommand
 	runVersionCommand = func(context.Context, string) ([]byte, error) {
-		count++
+		*calls++
 		return []byte(version), nil
 	}
-	t.Cleanup(func() { runVersionCommand = orig })
-	return &count
+	t.Cleanup(func() { runVersionCommand = previous })
+	return calls
 }
