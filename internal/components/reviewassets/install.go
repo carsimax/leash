@@ -1,82 +1,79 @@
 package reviewassets
 
 import (
-	"encoding/json"
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mutationjournal"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/managedownership"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// NativeAgentManifest is an explicit allowlist: never enumerate the embedded agents directory.
-//
-// Review lenses and the refuter run as `claude -p` reviewers configured by the
-// saved review role assignments, so no review-* agent files ship.
+// NativeAgentManifest lists, per runtime, the agent files lsh ships, in the
+// order they are written. It is an explicit list: the embedded agents
+// directory is never enumerated.
 var NativeAgentManifest = map[model.AgentID][]string{
 	model.AgentClaudeCode: {"lsh-explore.md", "lsh-fix.md", "lsh-verify.md", "lsh-work.md", "lsh-judge-a.md", "lsh-judge-b.md"},
 }
 
-// retiredNativeAgents lists agent files an older install wrote and the
-// installer now removes when the ownership ledger proves they are unmodified.
+// retiredNativeAgents lists agent files earlier installs wrote and this one
+// removes while they are still the recorded, unmodified copies.
 var retiredNativeAgents = map[model.AgentID][]string{
 	model.AgentClaudeCode: {"review-readability.md", "review-refuter.md", "review-reliability.md", "review-resilience.md", "review-risk.md"},
 }
 
-// NativeAgentsSupported reports whether the native agent installer handles a
-// runtime.
-func NativeAgentsSupported(agent model.AgentID) bool {
-	_, installs := NativeAgentManifest[agent]
-	return installs
-}
-
-// NativeAgentFileNames lists every agent file the installer may write or
-// remove for a runtime (retired agents included), so a caller can snapshot all
-// of them before it runs.
-func NativeAgentFileNames(agent model.AgentID) []string {
-	return append(append([]string(nil), NativeAgentManifest[agent]...), retiredNativeAgents[agent]...)
-}
-
+// InstallOptions selects how the agents are rendered and whether the themes
+// are installed with them.
 type InstallOptions struct {
 	ClaudeModelAssignments    map[string]model.ClaudeModelAlias
 	ClaudePhaseAssignments    map[string]model.ClaudePhaseAssignment
 	CodeGraphGuidanceMarkdown string
-	// SkipThemes leaves custom themes alone: Claude Code loads them only from the global config.
-	SkipThemes bool
+	SkipThemes                bool
 }
+
+// InstallResult reports what an install did. Files holds the paths written
+// or removed, in order; Skipped holds the agent files left alone because
+// lsh does not own them.
 type InstallResult struct {
 	Changed bool
 	Files   []string
 	Skipped []string
 }
 
-var engramToolPlaceholder = regexp.MustCompile(`\{\{ENGRAM_TOOL_PREFIX\}\}([A-Za-z0-9_]+)`)
-
-type claudeModelResolver interface {
-	ClaudeModelID(model.ClaudeModelAlias) string
+// NativeAgentsSupported reports whether lsh ships agents for agent.
+func NativeAgentsSupported(agent model.AgentID) bool {
+	_, ok := NativeAgentManifest[agent]
+	return ok
 }
 
-// InstallNativeAgents installs the ODD worker and Judgment Day native agents and
-// retires the review agents older installs wrote.
-// It never removes legacy SDD files or user-owned agents.
+// NativeAgentFileNames returns a fresh list of every agent file name lsh may
+// have written for agent: the shipped ones, then the retired ones.
+func NativeAgentFileNames(agent model.AgentID) []string {
+	names := append([]string(nil), NativeAgentManifest[agent]...)
+	return append(names, retiredNativeAgents[agent]...)
+}
+
+// InstallNativeAgents renders the agents of the adapter's runtime into its
+// agents directory, then installs the themes unless opts says otherwise.
+//
+// A file is written only when it is absent or still the copy the ownership
+// ledger recorded; any other existing file is the user's and is reported in
+// Skipped. Once writing has started, a failure undoes every change of this
+// call.
 func InstallNativeAgents(home string, adapter agents.Adapter, opts InstallOptions) (InstallResult, error) {
-	if !NativeAgentsSupported(adapter.Agent()) {
-		return InstallResult{}, fmt.Errorf("unsupported native agent runtime: %s", adapter.Agent())
+	agent := adapter.Agent()
+	names, supported := NativeAgentManifest[agent]
+	if !supported {
+		return InstallResult{}, fmt.Errorf("unsupported native agent runtime: %s", agent)
 	}
-	names := NativeAgentManifest[adapter.Agent()]
 	dir := adapter.SubAgentsDir(home)
 	if dir == "" {
-		return InstallResult{}, fmt.Errorf("empty native agents directory")
+		return InstallResult{}, errors.New("empty native agents directory")
 	}
-	// Render all inputs before touching the target so missing embedded assets do not partially install.
 	rendered := make(map[string]string, len(names))
 	for _, name := range names {
 		content, err := renderNativeAgent(adapter, name, opts)
@@ -88,166 +85,194 @@ func InstallNativeAgents(home string, adapter agents.Adapter, opts InstallOption
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return InstallResult{}, fmt.Errorf("create native agents directory: %w", err)
 	}
-	ledgerFile := ledgerPath(dir)
-	journal := mutationjournal.New(dir)
-	// The ledger is captured first; no agent mutation may precede its snapshot.
-	if err := journal.Capture(ledgerFile); err != nil {
-		return InstallResult{}, fmt.Errorf("capture ownership ledger: %w", err)
-	}
-	retired := retiredNativeAgents[adapter.Agent()]
-	ledger, ledgerExists, err := readOwnership(ledgerFile, append(append([]string(nil), names...), retired...))
-	if err != nil {
+
+	run := &agentInstall{dir: dir, journal: mutationjournal.New(dir)}
+	if err := run.loadLedger(NativeAgentFileNames(agent)); err != nil {
 		return InstallResult{}, err
 	}
-	type candidate struct {
-		name, path    string
-		data          []byte
-		exists, owned bool
+	if err := run.examine(names); err != nil {
+		return InstallResult{Skipped: run.result.Skipped}, err
 	}
-	candidates := make([]candidate, 0, len(names))
-	result := InstallResult{}
+	if err := run.apply(names, rendered, retiredNativeAgents[agent], home, adapter, opts); err != nil {
+		if restoreErr := run.journal.Restore(); restoreErr != nil {
+			err = errors.Join(err, restoreErr)
+		}
+		return InstallResult{Skipped: run.result.Skipped}, err
+	}
+	return run.result, nil
+}
+
+// agentInstall is the state of one InstallNativeAgents call.
+type agentInstall struct {
+	dir     string
+	journal *mutationjournal.Journal
+
+	ledger        ownershipLedger
+	ledgerExisted bool
+	ledgerChanged bool
+
+	// current holds the bytes of each shipped agent file that exists and is
+	// owned; skipped marks the existing ones that are not.
+	current map[string][]byte
+	skipped map[string]bool
+
+	result InstallResult
+}
+
+func (run *agentInstall) path(name string) string {
+	return filepath.Join(run.dir, name)
+}
+
+// loadLedger captures and reads the ownership ledger. Nothing is examined or
+// written when it is invalid.
+func (run *agentInstall) loadLedger(allowed []string) error {
+	path := run.path(OwnershipLedgerFilename)
+	if err := run.journal.Capture(path); err != nil {
+		return fmt.Errorf("capture ownership ledger: %w", err)
+	}
+	ledger, existed, err := managedownership.Read[ownershipLedger](path, allowed)
+	if err != nil {
+		return err
+	}
+	run.ledger, run.ledgerExisted = ledger, existed
+	return nil
+}
+
+// examine captures every shipped agent path and sorts the existing files into
+// owned and skipped. It changes nothing on disk.
+func (run *agentInstall) examine(names []string) error {
+	run.current = make(map[string][]byte, len(names))
+	run.skipped = make(map[string]bool, len(names))
 	for _, name := range names {
-		path := filepath.Join(dir, name)
-		if err := journal.Validate(path); err != nil {
-			return result, err
-		}
-		if err := journal.Capture(path); err != nil {
-			return result, fmt.Errorf("capture native agent %s: %w", name, err)
-		}
-		data, exists, err := nativeFile(path)
+		data, exists, err := run.captureAndProbe(name, "capture native agent")
 		if err != nil {
-			return result, err
+			return err
 		}
-		expected, known := ledger.Files[name]
-		owned := exists && known && installedHash(data) == expected
-		if exists && !owned {
-			result.Skipped = append(result.Skipped, path)
+		switch {
+		case !exists:
+		case run.ledger.owns(name, data):
+			run.current[name] = data
+		default:
+			run.skipped[name] = true
+			run.result.Skipped = append(run.result.Skipped, run.path(name))
 		}
-		candidates = append(candidates, candidate{name: name, path: path, data: data, exists: exists, owned: owned})
 	}
-	rollback := func(err error) (InstallResult, error) {
-		return InstallResult{Skipped: result.Skipped}, errors.Join(err, journal.Restore())
+	return nil
+}
+
+func (run *agentInstall) captureAndProbe(name, captureLabel string) ([]byte, bool, error) {
+	path := run.path(name)
+	if err := run.journal.Validate(path); err != nil {
+		return nil, false, err
 	}
-	// A legacy installation with every candidate skipped has no owned bytes
-	// to record. Do not create a ledger merely because it was absent.
-	ledgerChanged := false
-	for _, c := range candidates {
-		if c.exists && !c.owned {
+	if err := run.journal.Capture(path); err != nil {
+		return nil, false, fmt.Errorf("%s %s: %w", captureLabel, name, err)
+	}
+	return probeFile(path)
+}
+
+// apply is the write phase. The caller restores the journal when it fails.
+func (run *agentInstall) apply(names []string, rendered map[string]string, retired []string, home string, adapter agents.Adapter, opts InstallOptions) error {
+	for _, name := range names {
+		if run.skipped[name] {
 			continue
 		}
-		desired := []byte(rendered[c.name])
-		if !c.exists || string(c.data) != string(desired) {
-			if _, err := journal.WriteWithMode(c.path, desired, 0o644); err != nil {
-				return rollback(fmt.Errorf("write native agent %s: %w", c.name, err))
-			}
-			result.Changed = true
-			result.Files = append(result.Files, c.path)
-		}
-		// Hash the bytes at the installed destination rather than the template.
-		actual, err := os.ReadFile(c.path)
-		if err != nil {
-			return rollback(fmt.Errorf("read installed agent %s: %w", c.name, err))
-		}
-		if string(actual) != string(desired) {
-			return rollback(fmt.Errorf("native agent changed after write: %s", c.path))
-		}
-		hash := installedHash(actual)
-		if ledger.Files[c.name] != hash {
-			ledger.Files[c.name] = hash
-			ledgerChanged = true
+		if err := run.writeAgent(name, []byte(rendered[name])); err != nil {
+			return err
 		}
 	}
-	// Retire agents the installer no longer ships: remove a file only while it
-	// still matches the hash this installer recorded, keep user-edited copies,
-	// and stop tracking the name either way.
 	for _, name := range retired {
-		path := filepath.Join(dir, name)
-		expected, known := ledger.Files[name]
-		if !known {
-			continue
+		if err := run.retireAgent(name); err != nil {
+			return err
 		}
-		if err := journal.Validate(path); err != nil {
-			return rollback(err)
-		}
-		if err := journal.Capture(path); err != nil {
-			return rollback(fmt.Errorf("capture retired native agent %s: %w", name, err))
-		}
-		data, exists, err := nativeFile(path)
-		if err != nil {
-			return rollback(err)
-		}
-		if exists && installedHash(data) == expected {
-			if _, err := journal.Remove(path); err != nil {
-				return rollback(fmt.Errorf("remove retired native agent %s: %w", name, err))
-			}
-			result.Changed = true
-			result.Files = append(result.Files, path)
-		}
-		delete(ledger.Files, name)
-		ledgerChanged = true
 	}
-	if ledgerChanged && len(ledger.Files) == 0 && ledgerExists {
-		// Every entry belonged to a retired agent: an empty ledger owns nothing.
-		if _, err := journal.Remove(ledgerFile); err != nil {
-			return rollback(fmt.Errorf("remove ownership ledger: %w", err))
-		}
-		result.Changed = true
-		result.Files = append(result.Files, ledgerFile)
-	} else if ledgerChanged {
-		encoded, err := json.MarshalIndent(ledger, "", "  ")
-		if err != nil {
-			return rollback(fmt.Errorf("encode ownership ledger: %w", err))
-		}
-		encoded = append(encoded, '\n')
-		if _, err := journal.WriteWithMode(ledgerFile, encoded, 0o644); err != nil {
-			return rollback(fmt.Errorf("write ownership ledger: %w", err))
-		}
-		result.Changed = true
-		result.Files = append(result.Files, ledgerFile)
+	if err := run.saveLedger(); err != nil {
+		return err
 	}
 	if opts.SkipThemes {
-		return result, nil
+		return nil
 	}
 	themes, err := InstallThemes(home, adapter)
 	if err != nil {
-		return rollback(err)
+		return err
 	}
-	result.Changed = result.Changed || themes.Changed
-	result.Files = append(result.Files, themes.Files...)
-	return result, nil
+	run.result.Changed = run.result.Changed || themes.Changed
+	run.result.Files = append(run.result.Files, themes.Files...)
+	return nil
 }
 
-// renderNativeAgent renders one embedded native agent for adapter exactly as
-// the installer writes it.
-func renderNativeAgent(adapter agents.Adapter, name string, opts InstallOptions) (string, error) {
-	path := adapter.EmbeddedSubAgentsDir() + "/" + name
-	source, err := assets.Read(path)
+// writeAgent brings an absent or owned agent file to content and records the
+// hash of what is then on disk.
+func (run *agentInstall) writeAgent(name string, content []byte) error {
+	path := run.path(name)
+	if current, exists := run.current[name]; !exists || !bytes.Equal(current, content) {
+		if _, err := run.journal.WriteWithMode(path, content, 0o644); err != nil {
+			return fmt.Errorf("write native agent %s: %w", name, err)
+		}
+		run.changed(path)
+	}
+	installed, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("read native agent %s: %w", path, err)
+		return fmt.Errorf("read installed agent %s: %w", name, err)
 	}
-	content := source
-	phase := strings.TrimSuffix(name, ".md")
-	if cmr, ok := adapter.(claudeModelResolver); ok {
-		assignment := model.ResolveClaudeAssignment(opts.ClaudeModelAssignments, opts.ClaudePhaseAssignments, phase)
-		content = strings.ReplaceAll(content, "{{CLAUDE_MODEL}}", cmr.ClaudeModelID(assignment.Model))
-		effort := ""
-		if assignment.Effort != model.ClaudeEffortDefault && model.ClaudeEffortAllowedForModel(assignment.Model, assignment.Effort) {
-			effort = "effort: " + string(assignment.Effort)
-		}
-		if effort == "" {
-			content = strings.ReplaceAll(content, "{{CLAUDE_EFFORT_FRONTMATTER}}\r\n", "")
-			content = strings.ReplaceAll(content, "{{CLAUDE_EFFORT_FRONTMATTER}}\n", "")
-		}
-		content = strings.ReplaceAll(content, "{{CLAUDE_EFFORT_FRONTMATTER}}", effort)
+	if !bytes.Equal(installed, content) {
+		return fmt.Errorf("native agent changed after write: %s", path)
 	}
-	content = engramToolPlaceholder.ReplaceAllString(content, "mcp__engram__$1, mcp__plugin_engram_engram__$1")
-	if filepath.Ext(name) == ".md" {
-		content = InjectCodeGraphToolGrant(content, adapter.Agent(), opts.CodeGraphGuidanceMarkdown)
-		if strings.TrimSpace(opts.CodeGraphGuidanceMarkdown) != "" {
-			content = filemerge.InjectMarkdownSection(content, "codegraph-guidance", opts.CodeGraphGuidanceMarkdown)
-		}
-		content = filemerge.InjectMarkdownSection(content, "agent-language-contract", strings.TrimSpace(assets.MustRead("generic/agent-language-contract.md")))
-		content = agentguidance.InjectRemoteAuthorization(content)
+	if hash := managedownership.Hash(installed); run.ledger.Files[name] != hash {
+		run.ledger.Files[name] = hash
+		run.ledgerChanged = true
 	}
-	return content, nil
+	return nil
+}
+
+// retireAgent forgets a retired agent the ledger records and removes its
+// file when that is still the recorded copy. An edited copy stays as a user
+// file; a retired name without an entry was never ours to remove.
+func (run *agentInstall) retireAgent(name string) error {
+	if _, recorded := run.ledger.Files[name]; !recorded {
+		return nil
+	}
+	data, exists, err := run.captureAndProbe(name, "capture retired native agent")
+	if err != nil {
+		return err
+	}
+	if exists && run.ledger.owns(name, data) {
+		if _, err := run.journal.Remove(run.path(name)); err != nil {
+			return fmt.Errorf("remove retired native agent %s: %w", name, err)
+		}
+		run.changed(run.path(name))
+	}
+	delete(run.ledger.Files, name)
+	run.ledgerChanged = true
+	return nil
+}
+
+// saveLedger writes the ledger back when an entry changed. A ledger left
+// without entries is removed instead of kept as an empty file.
+func (run *agentInstall) saveLedger() error {
+	if !run.ledgerChanged {
+		return nil
+	}
+	path := run.path(OwnershipLedgerFilename)
+	if len(run.ledger.Files) == 0 && run.ledgerExisted {
+		if _, err := run.journal.Remove(path); err != nil {
+			return fmt.Errorf("remove ownership ledger: %w", err)
+		}
+		run.changed(path)
+		return nil
+	}
+	data, err := run.ledger.encode()
+	if err != nil {
+		return fmt.Errorf("encode ownership ledger: %w", err)
+	}
+	if _, err := run.journal.WriteWithMode(path, data, 0o644); err != nil {
+		return fmt.Errorf("write ownership ledger: %w", err)
+	}
+	run.changed(path)
+	return nil
+}
+
+func (run *agentInstall) changed(path string) {
+	run.result.Changed = true
+	run.result.Files = append(run.result.Files, path)
 }

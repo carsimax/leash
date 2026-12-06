@@ -1,39 +1,42 @@
 package reviewassets
 
 import (
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"strings"
+
+	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// InjectCodeGraphToolGrant preserves native Markdown frontmatter and tool-free reviewers.
+const (
+	codeGraphToolGrant = "mcp__codegraph__codegraph_explore"
+	toolsKey           = "tools:"
+	frontmatterFence   = "\n---\n"
+)
+
+// InjectCodeGraphToolGrant adds the CodeGraph explore tool to the tools
+// allowlist in the frontmatter of a Claude Code agent, when there is guidance
+// telling the agent to use it. Everything before the first "---" line that
+// follows a newline counts as frontmatter, and only the first tools line is
+// considered. An agent with an empty allowlist stays tool-free.
 func InjectCodeGraphToolGrant(prompt string, agentID model.AgentID, guidance string) string {
-	if strings.TrimSpace(guidance) == "" {
+	if strings.TrimSpace(guidance) == "" || agentID != model.AgentClaudeCode {
 		return prompt
 	}
-	grant := ""
-	switch agentID {
-	case model.AgentClaudeCode:
-		grant = "mcp__codegraph__codegraph_explore"
-	default:
+	fence := strings.Index(prompt, frontmatterFence)
+	if fence < 0 {
 		return prompt
 	}
-	end := strings.Index(prompt, "\n---\n")
-	if end < 0 {
-		return prompt
-	}
-	lines := strings.Split(prompt[:end], "\n")
+	lines := strings.Split(prompt[:fence], "\n")
 	for i, line := range lines {
-		if !strings.HasPrefix(line, "tools:") {
+		value, isTools := strings.CutPrefix(line, toolsKey)
+		if !isTools {
 			continue
 		}
-		if strings.Contains(line, grant) {
+		value = strings.TrimSpace(value)
+		if value == "" || value == "[]" || strings.Contains(line, codeGraphToolGrant) {
 			return prompt
 		}
-		if value := strings.TrimSpace(strings.TrimPrefix(line, "tools:")); value == "" || value == "[]" {
-			return prompt
-		}
-		lines[i] = line + ", " + grant
-		return strings.Join(lines, "\n") + prompt[end:]
+		lines[i] = line + ", " + codeGraphToolGrant
+		return strings.Join(lines, "\n") + prompt[fence:]
 	}
 	return prompt
 }

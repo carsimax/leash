@@ -11,69 +11,71 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// themeManifest lists the Claude Code custom themes lsh installs. The
-// "theme" key of settings.json is never written: the user selects a theme.
-var themeManifest = map[model.AgentID][]string{
-	model.AgentClaudeCode: {"leash-dark.json", "leash-light.json"},
-}
+const (
+	themesDirName     = "themes"
+	embeddedThemesDir = "claude/themes/"
+)
 
-// ThemeFileNames lists the theme files the installer may write for a runtime.
+var claudeThemeFiles = []string{"leash-dark.json", "leash-light.json"}
+
+// ThemeFileNames returns a fresh list of the theme files installed for agent.
 func ThemeFileNames(agent model.AgentID) []string {
-	return append([]string(nil), themeManifest[agent]...)
+	if agent != model.AgentClaudeCode {
+		return nil
+	}
+	return append([]string(nil), claudeThemeFiles...)
 }
 
-// ThemesDir is the custom themes directory for a runtime under home.
+// ThemesDir returns the directory the theme files are installed into.
 func ThemesDir(adapter agents.Adapter, home string) string {
-	return filepath.Join(adapter.GlobalConfigDir(home), "themes")
+	return filepath.Join(adapter.GlobalConfigDir(home), themesDirName)
 }
 
-// InstallThemes writes the embedded theme files and reports only real changes.
+// InstallThemes copies the embedded themes into the themes directory. There
+// is no ownership record for themes: a file that differs from the embedded
+// one is overwritten. The theme setting is never written.
 func InstallThemes(home string, adapter agents.Adapter) (InstallResult, error) {
-	names := themeManifest[adapter.Agent()]
+	names := ThemeFileNames(adapter.Agent())
 	if len(names) == 0 {
 		return InstallResult{}, nil
 	}
-	dir := ThemesDir(adapter, home)
-	desired := make(map[string]string, len(names))
-	for _, name := range names {
-		content, err := assets.Read("claude/themes/" + name)
+	contents := make([]string, len(names))
+	for i, name := range names {
+		content, err := assets.Read(embeddedThemesDir + name)
 		if err != nil {
 			return InstallResult{}, fmt.Errorf("read theme %s: %w", name, err)
 		}
-		desired[name] = content
+		contents[i] = content
 	}
+
+	dir := ThemesDir(adapter, home)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return InstallResult{}, fmt.Errorf("create themes directory: %w", err)
 	}
 	journal := mutationjournal.New(dir)
-	result := InstallResult{}
-	for _, name := range names {
+	var result InstallResult
+	for i, name := range names {
 		path := filepath.Join(dir, name)
+		// A path that cannot be examined ends the install without undoing
+		// the themes already written by this call.
 		if err := journal.Validate(path); err != nil {
 			return InstallResult{}, err
 		}
 		if err := journal.Capture(path); err != nil {
 			return InstallResult{}, fmt.Errorf("capture theme %s: %w", name, err)
 		}
-		data, exists, err := nativeFile(path)
+		current, exists, err := probeFile(path)
 		if err != nil {
 			return InstallResult{}, err
 		}
-		if exists && string(data) == desired[name] {
+		if exists && string(current) == contents[i] {
 			continue
 		}
-		if _, err := journal.WriteWithMode(path, []byte(desired[name]), 0o644); err != nil {
-			return InstallResult{}, joinRestore(fmt.Errorf("write theme %s: %w", name, err), journal)
+		if _, err := journal.WriteWithMode(path, []byte(contents[i]), 0o644); err != nil {
+			return InstallResult{}, restoreAfter(fmt.Errorf("write theme %s: %w", name, err), journal.Restore)
 		}
 		result.Changed = true
 		result.Files = append(result.Files, path)
 	}
 	return result, nil
-}
-
-func joinRestore(err error, journal *mutationjournal.Journal) error {
-	if rerr := journal.Restore(); rerr != nil {
-		return fmt.Errorf("%w (restore failed: %v)", err, rerr)
-	}
-	return err
 }

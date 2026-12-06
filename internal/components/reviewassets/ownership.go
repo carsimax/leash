@@ -1,48 +1,35 @@
 package reviewassets
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
+	"encoding/json"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/managedownership"
 )
 
-// OwnershipLedgerFilename identifies the native rendered-agent ownership record.
+// OwnershipLedgerFilename is the ledger's name inside the agents directory.
 const OwnershipLedgerFilename = ".lsh-native-agent-ownership.json"
 
-// The shared managed-ownership ledger reads and validates the native-agent
-// ledger; these wrappers keep the installer reading as it did before the move.
-const ownershipVersion = managedownership.Version
-
-// ownershipLedger stays a reviewassets type so JSON decode errors keep naming it.
+// ownershipLedger maps each agent file lsh wrote to the SHA-256 of the bytes
+// it wrote. It is declared here, and not aliased, so JSON decode errors name
+// this package's type.
 type ownershipLedger struct {
 	Version int               `json:"version"`
 	Files   map[string]string `json:"files"`
 }
 
-func installedHash(data []byte) string { return managedownership.Hash(data) }
-
-func readOwnership(path string, names []string) (ownershipLedger, bool, error) {
-	return managedownership.Read[ownershipLedger](path, names)
+// owns reports whether data is the unmodified copy lsh recorded under name.
+// Matching bytes without an entry are a user's file, never adopted.
+func (l ownershipLedger) owns(name string, data []byte) bool {
+	recorded, ok := l.Files[name]
+	return ok && recorded == managedownership.Hash(data)
 }
 
-func nativeFile(path string) ([]byte, bool, error) {
-	info, err := os.Lstat(path)
-	if os.IsNotExist(err) {
-		return nil, false, nil
-	}
+// encode returns the ledger file: indented JSON with sorted names and one
+// trailing newline.
+func (l ownershipLedger) encode() ([]byte, error) {
+	data, err := json.MarshalIndent(l, "", "  ")
 	if err != nil {
-		return nil, false, fmt.Errorf("stat native agent %s: %w", path, err)
+		return nil, err
 	}
-	if !info.Mode().IsRegular() {
-		return nil, false, fmt.Errorf("native agent is not a regular file: %s", path)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, false, fmt.Errorf("read native agent %s: %w", path, err)
-	}
-	return data, true, nil
+	return append(data, '\n'), nil
 }
-
-func ledgerPath(dir string) string { return filepath.Join(dir, OwnershipLedgerFilename) }
