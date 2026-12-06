@@ -234,14 +234,14 @@ func TestGuardPostToolContextTierFromBridge(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("not JSON: %q", out)
 	}
-	if got.HookSpecificOutput.HookEventName != "PostToolUse" || !strings.Contains(got.HookSpecificOutput.AdditionalContext, "Context WARNING: 30% of the context window remains") {
+	if got.HookSpecificOutput.HookEventName != "PostToolUse" || !strings.Contains(got.HookSpecificOutput.AdditionalContext, "Context warning: 30% of the context window remains") {
 		t.Fatalf("%+v", got)
 	}
 	if out, _ := postTool(t, readEvent("t1", "")); out != "" {
 		t.Fatalf("debounce failed through the CLI: %q", out)
 	}
 	writeBridge(t, "t1", 20, time.Now())
-	if out, _ := postTool(t, readEvent("t1", "")); !strings.Contains(out, "Context CRITICAL: 20%") {
+	if out, _ := postTool(t, readEvent("t1", "")); !strings.Contains(out, "Context critical: 20%") {
 		t.Fatalf("escalation: %q", out)
 	}
 }
@@ -270,12 +270,12 @@ func TestPostToolContextTiersEndToEnd(t *testing.T) {
 	for i := 1; i <= 7; i++ {
 		out, _ := postTool(t, payload(""))
 		want := i == 1 || i == 6
-		if want != strings.Contains(out, "Context WARNING: 35%") || (!want && out != "") {
+		if want != strings.Contains(out, "Context warning: 35%") || (!want && out != "") {
 			t.Fatalf("call %d at 35: %q", i, out)
 		}
 	}
 	writeBridge(t, "t1", 25, time.Now())
-	if out, _ := postTool(t, payload("")); !strings.Contains(out, "Context CRITICAL: 25%") {
+	if out, _ := postTool(t, payload("")); !strings.Contains(out, "Context critical: 25%") {
 		t.Fatalf("escalation not immediate: %q", out)
 	}
 	writeBridge(t, "t1", 10, time.Now().Add(-61*time.Second))

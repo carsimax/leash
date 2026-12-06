@@ -277,7 +277,9 @@ func TestVerifierAdmissionRisk(t *testing.T) {
 	}
 	for _, want := range []string{
 		"independent verifier runs only for a change that declares a named high-risk item",
-		"focused test and suite inline",
+		"(`Risk: item N` from the high-risk list)",
+		"with a Spec line naming a task of an existing feature document (`Spec: lsh/tasks/<feature>.md, T2`)",
+		"the writer's focused test and suite stand, and you re-run one reported command as the spot check",
 		"do not retry the launch",
 		"never add a Risk line or create a feature document only to get a verifier admitted",
 		"A supported `Risk: item N` declaration starts a line",

@@ -70,7 +70,7 @@ func tier(in Input, st *State, d Deps) string {
 	// Round up so the shown number never contradicts the tier (<=35, <=25).
 	shown := math.Ceil(r.RemainingPercentage)
 	if level == 2 {
-		return fmt.Sprintf("Context CRITICAL: %.0f%% of the context window remains. Finish the current unit or hand it off, write the next step into the feature document `## Log` and its Engram mirror now, and expect compaction. This is runtime context, not a new user request.", shown)
+		return fmt.Sprintf("Context critical: %.0f%% of the context window remains. Finish the current unit or hand it off, write the next step into the feature document `## Log` and its Engram mirror now, and expect compaction. This is runtime context, not a new user request.", shown)
 	}
-	return fmt.Sprintf("Context WARNING: %.0f%% of the context window remains. Keep this thread thin: delegate the next multi-step unit to a bounded writer, and refresh the feature document and its Engram mirror at the next task transition. This is runtime context, not a new user request.", shown)
+	return fmt.Sprintf("Context warning: %.0f%% of the context window remains. Keep this thread thin: delegate the next multi-step unit to a writer (`lsh-work`), and refresh the feature document and its Engram mirror at the next task transition. This is runtime context, not a new user request.", shown)
 }

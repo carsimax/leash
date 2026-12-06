@@ -54,41 +54,41 @@ func TestTierWarningBoundary(t *testing.T) {
 	r.remaining = 35.5
 	r.expect(t, "35.5", "")
 	r.remaining = 35
-	r.expect(t, "35", "Context WARNING: 35% of the context window remains")
+	r.expect(t, "35", "Context warning: 35% of the context window remains. Keep this thread thin: delegate the next multi-step unit to a writer (`lsh-work`),")
 }
 
-// Break: a critical threshold other than 25 (e.g. < 25) keeps 25 at WARNING.
+// Break: a critical threshold other than 25 (e.g. < 25) keeps 25 at warning.
 func TestTierCriticalBoundary(t *testing.T) {
 	r := newTierRig()
 	r.remaining = 25.5
-	r.expect(t, "25.5", "Context WARNING")
+	r.expect(t, "25.5", "Context warning")
 	r2 := newTierRig()
 	r2.remaining = 25
-	r2.expect(t, "25", "Context CRITICAL: 25% of the context window remains")
+	r2.expect(t, "25", "Context critical: 25% of the context window remains")
 }
 
 // Break: debounce off by one (4 or 6 calls) or no debounce at all.
 func TestTierDebounceRepeatsOnSixthCall(t *testing.T) {
 	r := newTierRig()
 	r.remaining = 35
-	r.expect(t, "first", "WARNING")
+	r.expect(t, "first", "Context warning:")
 	for i := 2; i <= 5; i++ {
 		r.expect(t, "debounced", "")
 	}
-	r.expect(t, "sixth", "WARNING")
+	r.expect(t, "sixth", "Context warning:")
 	for i := 2; i <= 5; i++ {
 		r.expect(t, "debounced again", "")
 	}
-	r.expect(t, "eleventh", "WARNING")
+	r.expect(t, "eleventh", "Context warning:")
 }
 
 // Break: escalation obeying the debounce.
 func TestTierEscalationBypassesDebounce(t *testing.T) {
 	r := newTierRig()
 	r.remaining = 35
-	r.expect(t, "warn", "WARNING")
+	r.expect(t, "warn", "Context warning:")
 	r.remaining = 25
-	r.expect(t, "escalate", "Context CRITICAL")
+	r.expect(t, "escalate", "Context critical")
 	r.expect(t, "debounced", "")
 }
 
@@ -96,12 +96,12 @@ func TestTierEscalationBypassesDebounce(t *testing.T) {
 func TestTierClearsWhenRemainingRecovers(t *testing.T) {
 	r := newTierRig()
 	r.remaining = 35
-	r.expect(t, "warn", "WARNING")
+	r.expect(t, "warn", "Context warning:")
 	r.expect(t, "debounced", "")
 	r.remaining = 50
 	r.expect(t, "recovered", "")
 	r.remaining = 34
-	r.expect(t, "again", "Context WARNING: 34%")
+	r.expect(t, "again", "Context warning: 34%")
 }
 
 // Break: emitting a tier notice without a fresh bridge reading.
@@ -128,7 +128,7 @@ func TestTierSubagentIsSilent(t *testing.T) {
 func TestTierSurvivesResetTurn(t *testing.T) {
 	r := newTierRig()
 	r.remaining = 30
-	r.expect(t, "warn", "WARNING")
+	r.expect(t, "warn", "Context warning:")
 	r.st.ResetTurn()
 	r.expect(t, "same level after new turn", "")
 }
@@ -153,7 +153,7 @@ func TestTierAndBackstopAreIndependent(t *testing.T) {
 		return contextbridge.Reading{RemainingPercentage: 30, Timestamp: tierT0}, true
 	}
 	n = PostTool(in, r.st, d)
-	if len(n) != 1 || !strings.Contains(n[0], "Context WARNING") {
+	if len(n) != 1 || !strings.Contains(n[0], "Context warning") {
 		t.Fatalf("tier only expected (backstop latched): %v", n)
 	}
 }
@@ -168,32 +168,32 @@ func TestTierIgnoresReadingsNotAfterCompactionPlusGrace(t *testing.T) {
 	r.stamp = tierT0.Add(60 * time.Second)
 	r.expect(t, "exactly compaction+60s", "")
 	r.stamp = tierT0.Add(61 * time.Second)
-	r.expect(t, "after grace", "Context CRITICAL")
+	r.expect(t, "after grace", "Context critical")
 }
 
 // Break: Compacted not clearing level and counter.
 func TestCompactedClearsTierState(t *testing.T) {
 	r := newTierRig()
 	r.remaining = 30
-	r.expect(t, "warn", "WARNING")
+	r.expect(t, "warn", "Context warning:")
 	r.st.Compacted(tierT0)
 	if r.st.TierLevel != 0 || r.st.TierCalls != 0 || r.st.CompactedAt != tierT0.Unix() {
 		t.Fatalf("state = %+v", r.st)
 	}
 	r.stamp = tierT0.Add(120 * time.Second)
-	r.expect(t, "re-notified after compaction", "WARNING")
+	r.expect(t, "re-notified after compaction", "Context warning:")
 }
 
 // Break: rounding the shown remaining to nearest instead of up shows "25%" under
-// WARNING (25.4) or "35%" for 34.6, so the number disagrees with the tier.
+// warning (25.4) or "35%" for 34.6, so the number disagrees with the tier.
 func TestTierShownRemainingRoundsUp(t *testing.T) {
 	r := newTierRig()
 	r.remaining = 25.4
-	r.expect(t, "25.4", "Context WARNING: 26% of the context window remains")
+	r.expect(t, "25.4", "Context warning: 26% of the context window remains")
 	r2 := newTierRig()
 	r2.remaining = 25
-	r2.expect(t, "25.0", "Context CRITICAL: 25% of the context window remains")
+	r2.expect(t, "25.0", "Context critical: 25% of the context window remains")
 	r3 := newTierRig()
 	r3.remaining = 24.2
-	r3.expect(t, "24.2", "Context CRITICAL: 25% of the context window remains")
+	r3.expect(t, "24.2", "Context critical: 25% of the context window remains")
 }

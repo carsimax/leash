@@ -19,7 +19,7 @@ scripts/deadcode-ratchet.sh               # fails on NEW unreachable functions (
 lsh install --dry-run                                        # smoke test
 ```
 
-Other regeneration flags: `-update` in `internal/components/agentguidance` (orchestrator module baseline), `-update-journey-manifest` in `bench`. `internal/gofmtcheck` is a test that enforces gofmt on tracked files, and `internal/cli/refusal_resolution_ratchet_test.go` ratchets against `.refusal-ratchet-baseline.txt`.
+Other regeneration flags: `-update` in `internal/components/agentguidance` (skill-routing eval baseline in `testdata/routing/`), `-update-journey-manifest` in `bench`. `internal/gofmtcheck` is a test that enforces gofmt on tracked files, and `internal/cli/refusal_resolution_ratchet_test.go` ratchets against `.refusal-ratchet-baseline.txt`.
 
 Some tests read docs directly (for example `docs/testing/organic-review-testing-guide.md`), so grep for a markdown path before you delete or move it.
 
@@ -32,6 +32,7 @@ Flow: CLI flags or Bubbletea TUI → detection and flag normalization → `plann
 - `internal/agents/<agent>`: adapters own every agent-specific path and config strategy. **Golden rule: agent-specific paths belong in adapters; reusable behavior belongs in `internal/components/<component>/` or shared orchestration packages.**
 - `internal/components/*`: per-component install/inject logic. `filemerge` does marker-based merging so user content is never clobbered; `mutationjournal` and `internal/backup` keep before-images so every managed write can be rolled back. Any new user-config write needs a recovery story.
 - `internal/assets`: embedded skills, guidance and templates (`go:embed`), which is what gets installed. Root `skills/` holds repo-maintainer skills and is not installed.
+- `internal/assets/claude/orchestrator/{rules,skills}/*.md`: the orchestrator prompt, one markdown asset per installed rule or skill, each the whole installed file with `{{LSH_*}}` placeholders. `internal/components/agentguidance/render.go` renders them (placeholders only, no Go-held prose) and `inject.go` delivers them; the behavior checklist (`behavior_checklist_test.go`, `<!-- b:ID -->` anchors) and the installed-contract tests (`installed_contract_test.go`, `installed_code_contract_test.go`) check them. Hook notices (`internal/oddsignal`) and deny reasons (`internal/guard`) share their vocabulary, so reword them together.
 - `internal/reviewtransaction`, `reviewerprovider`, `consentenvelope`, `contracts/review-integration/`: the review engine (receipts, authority, transport, schemas).
 - `internal/update` (+ `upgrade/`): version checks and upgrades for `engram` only, without Homebrew (release download plus sha256).
 - `internal/state`: install state in `~/.lsh/state.json`. `internal/tui`: Bubbletea screens.

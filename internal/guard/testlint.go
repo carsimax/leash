@@ -109,5 +109,5 @@ func checkDeliveredTest(in Input) Decision {
 		return Decision{}
 	}
 	return Decision{Action: Deny, Reason: "lsh safety policy blocked this test write: " + path + " " + violation +
-		". Delivered tests must pass in any clone: build the previous behavior from a fixture instead of git history, and create scratch with mktemp outside the repository. Run differential checks against a scratch copy of the base and do not commit them as tests. Ask the user for an explicit safer plan."}
+		". Delivered tests must pass in any clone: build the previous behavior from a fixture instead of git history, and create scratch with mktemp outside the repository. Run differential checks against a scratch copy of the base and do not commit them as tests."}
 }

@@ -25,7 +25,7 @@ internal/
   components/              Per-component install/inject logic
     engram/  skills/  persona/  permissions/
     retired/               One-shot removal of files and config entries of components leash no longer installs
-    agentguidance/         Always-installed routing guidance projected into every agent
+    agentguidance/         Renders and delivers the orchestrator rules and skills (assets/claude/orchestrator)
     agenthooks/            Runtime hook installation independent of optional components
     reviewassets/          Runtime review contract rendering for each agent
     communitytool/         Community tool install/guidance/config orchestration

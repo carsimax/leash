@@ -5,7 +5,7 @@
 
 <- [Back to README](../README.md)
 
-Ask for the outcome. lsh™ sends every change to a bounded writer, keeps the
+Ask for the outcome. lsh™ sends every change to an `lsh-work` writer, keeps the
 coordinating session thin, and uses [Organic Driven Development
 (ODD)](usage.md#organic-driven-development-odd) for every implementation request.
 Native providers own verification, review mechanics, and lifecycle authority; ordinary repository policy owns delivery.

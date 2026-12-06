@@ -73,7 +73,7 @@ func SetOrchestratorMode(home, mode string) (bool, error) {
 func RunOrchestratorMode(args []string, stdout io.Writer) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		_, _ = fmt.Fprintln(stdout, "Usage: lsh orchestrator mode <full-delegation|status> [--json]")
-		_, _ = fmt.Fprintln(stdout, "Shows or confirms the Claude orchestrator workflow. Full delegation is the only mode: the coordinator never implements and every repository edit goes to a bounded writer. A mode the state holds from an older release is read as full delegation. Setting the mode replaces any such stored value and runs 'lsh sync' so the installed guidance is re-rendered; status is read-only.")
+		_, _ = fmt.Fprintln(stdout, "Shows or confirms the Claude orchestrator workflow. Full delegation is the only mode: the parent session never implements and every repository edit goes to an lsh-work writer. A mode the state holds from an older release is read as full delegation. Setting the mode replaces any such stored value and runs 'lsh sync' so the installed guidance is re-rendered; status is read-only.")
 		return nil
 	}
 	operation := args[0]

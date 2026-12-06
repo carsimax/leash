@@ -138,7 +138,7 @@ func CommitSliceReport(cwd string, git GitFunc) string {
 	}
 	head := fmt.Sprintf("Commit slice: %d authored changed lines in %d commit%s on %s since %s (lock files excluded).", lines, commits, plural, branch, target)
 	if lines > SliceLines {
-		return head + fmt.Sprintf(" Past the ~%d-line slice: note the slice boundary in the feature document and pick the delivery shape when publishing.", SliceLines)
+		return head + fmt.Sprintf(" Past the ~%d-line slice: note the slice boundary in the feature document and apply the delivery strategy when publishing.", SliceLines)
 	}
 	return head + fmt.Sprintf(" %d lines left before the ~%d-line slice.", SliceLines-lines, SliceLines)
 }

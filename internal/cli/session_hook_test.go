@@ -254,7 +254,7 @@ func TestCompactThenGraceThenImmediateWarning(t *testing.T) {
 		}
 	}
 	writeBridge(t, "g1", 35, time.Unix(c+61, 0))
-	if out, _ := postTool(t, ev); !strings.Contains(out, "Context WARNING: 35%") {
+	if out, _ := postTool(t, ev); !strings.Contains(out, "Context warning: 35%") {
 		t.Fatalf("reading at C+61 produced %q", out)
 	}
 }

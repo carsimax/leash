@@ -97,7 +97,8 @@ func TestDeliveredTestToolMapping(t *testing.T) {
 	for _, in := range []Input{edit, multi, writeInput("tests/ledger.test.ts", bad)} {
 		got := Evaluate(in)
 		if got.Action != Deny || !strings.HasPrefix(got.Reason, "lsh safety policy blocked") ||
-			!strings.HasSuffix(got.Reason, "Ask the user for an explicit safer plan.") ||
+			!strings.HasSuffix(got.Reason, "Run differential checks against a scratch copy of the base and do not commit them as tests.") ||
+			strings.Contains(got.Reason, "Ask the user") ||
 			!strings.Contains(got.Reason, "tests/ledger.test.ts") || !strings.Contains(got.Reason, "mktemp") {
 			t.Errorf("%s: %+v", in.ToolName, got)
 		}

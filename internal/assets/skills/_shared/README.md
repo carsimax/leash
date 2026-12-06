@@ -11,6 +11,5 @@ This directory holds references shared by several skills and by the orchestrator
 | `research-lifecycle.md` | Optional research and product discovery. |
 | `review-ledger-contract.md` | The native review execution contract and its stop codes. |
 | `verify-method.md` | The method an independent verifier follows. |
-| `lsh-orchestrator-sections.md` | Section bodies the orchestrator template pulls in by name. Source for the renderer only: present in the repository, never installed. |
 
 Install and sync copy every installed reference into each compatible skill root. Sync removes only references that lsh itself retired, and leaves any file the user added.

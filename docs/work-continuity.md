@@ -5,34 +5,34 @@ reported blocker never converts authorized work into a question for the human:
 the agent continues the runnable in-scope work and reports what is actually
 outstanding.
 
-This page describes the rule the ODD Close of every runtime states. Close only
-when no runnable authorized step remains, then report the outcome. Each capable
-orchestrator states the continue rule under Authorized work continuity; its
-Native Checking Contract points at the Close instead of
-restating it, because the close is installed beside it. It is shipped
-policy text, not a claim about model behavior; the rule is not enforced by a
-runtime watchdog.
+This page describes a rule the installed Claude Code prompt states in two
+places. Step 7 (Close) of `lsh-odd.md` says to close only when no runnable
+authorized step is left, then report the outcome. `### Finishing` in
+`lsh-orchestrator.md` says what continues and what ends a turn; step 7 points
+at Finishing instead of restating it. It is shipped policy text, not a claim
+about model behavior; the rule is not enforced by a runtime watchdog.
 
 ## The rule
 
-> Run authorized in-scope steps. Work through failures with a permitted
-> route. A pending child is a wait: completion resumes the turn without
-> asking. Only a real human decision, explicit user stop, denial,
-> missing consent, exhausted limit, or failure without a permitted route
-> stops only affected work.
+From `### Finishing` in `lsh-orchestrator.md`:
+
+> Keep going; a failure takes a permitted route and a pending subagent is a
+> wait. The turn ends, for the affected work only, on a user decision,
+> explicit stop, denial, missing consent, exhausted limit, missing tool, no
+> permitted route, or a risky or destructive action awaiting confirmation,
+> which continuing never cancels.
 >
-> A tracked task ends the turn pending only for launched work still running,
-> a real human decision, denial, missing consent, explicit stop, or exhausted
-> limit. Report failures without a permitted route as incomplete. Continue
-> independent authorized work; never abandon runnable work or present an
-> unverified outcome as final.
->
-> Missing, partial, unavailable, or declined proof bars claiming completion
-> of affected work, not independent authorized work or required authorized
-> checks in budget. Stop checks only at an exhausted or denied boundary or
-> with no permitted route. Report the exact blocker and any genuine human
-> decision; never invent a pass. Never turn a report into a blind
-> self-reprompt loop.
+> Take the next step instead of ending on a summary announcing it, an offer
+> to continue, a non-blocking decision list or a milestone report.
+
+From step 7 of `### Steps` in `lsh-odd.md`:
+
+> Close only when no runnable authorized step is left, reporting once the
+> verified outcome, every failed, skipped or pending check, and the next
+> step. Missing, partial or declined proof blocks the completion claim for
+> that work only: name the exact blocker and report only passes you observed.
+
+The sections below spell out what those sentences mean in practice.
 
 ## Quick path
 
@@ -73,12 +73,10 @@ abandoning runnable work or presenting an unverified outcome as final.
 
 | Surface | Carrier |
 |---------|---------|
-| ODD close, Pi | `internal/components/agentguidance/routing.go` (rendered as the provider contract bundle's `routing/pi.md`) |
-| ODD close, every other runtime | The shared close gate in the same file, rendered into each runtime's routing block |
-| Authorized work continuity (first sentence of the rule) | `internal/assets/skills/_shared/lsh-orchestrator-sections.md`, `Orchestrator Identity and Role` |
-| Native Checking Contract pointer to the close, runtimes with receipt-driven development | The inline section of each `internal/assets/<runtime>/orchestrator.md` |
-| Native Checking Contract pointer to the close, every other runtime | `internal/assets/skills/_shared/lsh-orchestrator-sections.md`, `Native Checking Contract (ODD only)` |
-| Installed orchestrator carriers, compact variants | Generated from the same sources; never hand-edited copies |
+| ODD close (step 7) | `internal/assets/claude/orchestrator/rules/lsh-odd.md`, `### Steps` |
+| What continues and what ends a turn | `internal/assets/claude/orchestrator/rules/lsh-orchestrator.md`, `### Finishing` |
+| Unavailable verifier, proof that cannot be obtained, correction bounds | `internal/assets/claude/orchestrator/skills/lsh-verification.md` |
+| Installed rules and skills | Each asset is the whole installed file; `internal/components/agentguidance/render.go` only fills its placeholders, and the behavior checklist and installed-contract tests of that package check the result. Installed copies are never hand-edited |
 
 ## Boundaries
 
@@ -93,8 +91,7 @@ abandoning runnable work or presenting an unverified outcome as final.
 - Genuinely exhausted limits, denied actions, and consent boundaries keep their
   existing authority; the continuity rule never reopens them.
 - The generic "Needs your decision" terminal phrase is retired from the close
-  gate, from Native Checking, and from the Delegated Verification Gate's
-  correction bounds: blockers still open after the bounded correction leave the
+  step, from native checking, and from the verifier's correction bounds: blockers still open after the bounded correction leave the
   unit `status: partial`, naming any genuine human decision, while independent
   authorized work continues.
 - Worker, setup, recheck, native, and user budgets stay separate; changed state
@@ -106,7 +103,7 @@ abandoning runnable work or presenting an unverified outcome as final.
   when the fix crosses an edit surface or an explicit limit. It returns the
   failing command and output, remaining work, missing proof, and diagnosed cause.
 - That worker-local stop ends the cycle, not the unit. The orchestrator owns
-  the next step: give a new bounded writer the diagnosis and a new
+  the next step: give a new `lsh-work` writer the diagnosis and a new
   hypothesis, because every change goes to a writer.
   Never repeat the attempt or reset the cycle in a new session. If no route
   remains, the unit is blocked while independent work continues. Ask the user

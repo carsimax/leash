@@ -25,7 +25,7 @@ func TestFullDelegationEdits(t *testing.T) {
 	}
 	for _, in := range deny {
 		d := Evaluate(in)
-		if d.Action != Deny || !strings.Contains(d.Reason, "lsh-work") || strings.Contains(d.Reason, "lsh orchestrator mode") || !strings.Contains(d.Reason, "Only the user can change the orchestrator mode") {
+		if d.Action != Deny || !strings.Contains(d.Reason, "Full-delegation mode is on: the parent session does not edit repository files") || !strings.Contains(d.Reason, "lsh-work") || strings.Contains(d.Reason, "lsh orchestrator mode") || !strings.Contains(d.Reason, "Only the user can change the orchestrator mode") {
 			t.Errorf("%v: got %+v", in.ToolInput, d)
 		}
 	}

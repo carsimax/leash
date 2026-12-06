@@ -40,7 +40,7 @@ This appendix maps main docs and source files to responsibilities. Use it to mak
 | `internal/planner/resolver.go` | Dependency expansion and ordering. |
 | `internal/pipeline/` | Staged execution and rollback. |
 | `internal/components/engram/` | Engram install, setup, MCP injection, and verification wiring. |
-| `internal/components/agentguidance/` | Shared ODD guidance and runtime-specific policy injection. |
+| `internal/components/agentguidance/` | Renders (`render.go`) and delivers the orchestrator rules and skills authored under `internal/assets/claude/orchestrator/`, one markdown asset per installed file; its behavior checklist and installed-contract tests check them. |
 | `internal/components/reviewassets/` | Managed reviewer contracts and native ODD and Judgment Day agents (retired `review-*` agents are removed on sync). |
 | `internal/components/communitytool/` | Community tool installation orchestration plus managed guidance/config/MCP reconciliation, including CodeGraph. |
 | `internal/components/uninstall/` | Managed component cleanup services for uninstall flows. |

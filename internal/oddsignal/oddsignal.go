@@ -124,7 +124,7 @@ func PostTool(in Input, st *State, d Deps) []string {
 		st.Bytes += ResultBytes(in.ToolResponse)
 		if !st.ExploreNotified && (st.Lookups > lookupLimit || st.Bytes > byteLimit) {
 			st.ExploreNotified = true
-			notices = append(notices, fmt.Sprintf("Exploration budget: %s tracked lookups and %s UTF-8 text bytes (an approximate evidence budget). Ongoing discovery needs one `lsh-explore` subagent, even if read-only or initially small. Preparation for an already-understood authorized inline write remains exempt. This is runtime context for the original task, not a new user request. This notice grants no mutation or guard bypass authority.", commas(st.Lookups), commas(st.Bytes)))
+			notices = append(notices, fmt.Sprintf("Exploration budget: %s tracked lookups and %s UTF-8 text bytes (an approximate evidence budget). Ongoing discovery needs one `lsh-explore` subagent, even if read-only or initially small. Reading to compose the handoff of an understood, authorized change is not discovery. This is runtime context for the original task, not a new user request. This notice grants no mutation or guard bypass authority.", commas(st.Lookups), commas(st.Bytes)))
 		}
 	}
 	if n := backstop(in, st, d); n != "" {

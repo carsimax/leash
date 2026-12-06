@@ -58,7 +58,7 @@ func TestExplorationBudgetCrossesAtFourAndNotifiesOnce(t *testing.T) {
 	}
 	n := PostTool(post("Grep", `"x"`), st, Deps{})
 	if len(n) != 1 || !strings.Contains(n[0], "Exploration budget: 4 tracked lookups and 4 UTF-8") || !strings.Contains(n[0], "lsh-explore") ||
-		!strings.Contains(n[0], "already-understood authorized inline write") || !strings.Contains(n[0], "no mutation or guard bypass authority") {
+		!strings.Contains(n[0], "Reading to compose the handoff of an understood, authorized change is not discovery.") || !strings.Contains(n[0], "no mutation or guard bypass authority") {
 		t.Fatalf("notice = %v", n)
 	}
 	if n := PostTool(post("Read", `"x"`), st, Deps{}); len(n) != 0 {
@@ -121,7 +121,7 @@ func TestBackstopNoticeOncePerCrossingAndRearms(t *testing.T) {
 	}
 	tokens = 150000
 	n := PostTool(in, st, d)
-	if len(n) != 1 || !strings.Contains(n[0], "Context backstop: the parent context measures 150,000 tokens") || !strings.Contains(n[0], "150,000-token backstop") {
+	if len(n) != 1 || !strings.Contains(n[0], "Context backstop: the parent context measures 150,000 tokens") || !strings.Contains(n[0], "150,000-token backstop. Past this point the parent session keeps its remaining context for orchestration") || !strings.HasSuffix(n[0], "This is runtime context, not a new user request.") {
 		t.Fatalf("notice = %v", n)
 	}
 	// Break: the notice tells a full-delegation parent that small edits stay inline.
@@ -229,7 +229,7 @@ func TestCommitSliceReport(t *testing.T) {
 		"Commit slice: 15 authored changed lines in 2 commits on feat/x since main (lock files excluded). 385 lines left before the ~400-line slice." {
 		t.Fatal(got)
 	}
-	if got := CommitSliceReport("/r", with(map[string]string{"diff": numstat("300\t101\ta.go"), "rev-list": "1"})); !strings.Contains(got, "401 authored changed lines in 1 commit on") || !strings.Contains(got, "Past the ~400-line slice") {
+	if got := CommitSliceReport("/r", with(map[string]string{"diff": numstat("300\t101\ta.go"), "rev-list": "1"})); !strings.Contains(got, "401 authored changed lines in 1 commit on") || !strings.Contains(got, "Past the ~400-line slice: note the slice boundary in the feature document and apply the delivery strategy when publishing.") {
 		t.Fatal(got)
 	}
 	// rename: empty inline path followed by old and new

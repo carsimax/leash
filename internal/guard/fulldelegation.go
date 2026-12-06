@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-const fullDelegationReason = "Full delegation mode is on: the coordinator does not edit repository files. " +
+const fullDelegationReason = "Full-delegation mode is on: the parent session does not edit repository files. " +
 	"Launch an lsh-work writer (Agent tool, subagent_type: lsh-work) with an `## Allowed edit surfaces` section naming this path. " +
 	"Only the user can change the orchestrator mode."
 

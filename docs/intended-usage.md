@@ -21,7 +21,7 @@ Receipt-Driven Development checks an exact change candidate when enabled. The us
 
 ## Delegation and skills
 
-Every change to repository content goes to a bounded writer, one per unit of behavior, and the parent session never implements. The parent also delegates an exploration map it needs to decide or route, parallel writers on disjoint edit surfaces, the long-session context backstop, and independent verification of a high-risk change. File count never decides who writes. Workers receive a bounded mission and relevant exact skill paths; the parent verifies outcomes rather than treating self-report as proof. Native delegation capabilities differ by agent; see [Supported Agents](agents.md).
+Every change to repository content goes to an `lsh-work` writer, one per unit of behavior, and the parent session never implements. The parent also delegates an exploration map it needs to decide or route, parallel writers on disjoint edit surfaces, the long-session context backstop, and independent verification of a high-risk change. File count never decides who writes. Workers receive a bounded mission and relevant exact skill paths; the parent verifies outcomes rather than treating self-report as proof. Native delegation capabilities differ by agent; see [Supported Agents](agents.md).
 
 The skill registry catalogs project and installed skills. On supported clients, startup hooks refresh it with a cache; to refresh manually from a project use `lsh skill-registry refresh --force`. See [Usage](usage.md#skill-registry-refresh).
 
