@@ -1,1 +1,6 @@
-PLACEHOLDER: this file is awaiting a rewrite from its specification.
+---
+name: lsh-review-stop-codes
+description: "What each stop reason code of a native review allows next. Use when a review transition returned stop with a reason code."
+---
+
+{{LSH_REVIEW_STOP_CODES}}

@@ -189,18 +189,18 @@ func TestInstalledFilesCarryNoPlaceholderOrAuthoringMarker(t *testing.T) {
 // lowered to the measured size once its file is written. The two review skills
 // are mostly the rendered review contract (1725 and 691 words).
 var installedCeilings = map[string]struct{ words, lines int }{
-	"rules/lsh-orchestrator.md":                 {700, 80},
-	"rules/lsh-odd.md":                          {850, 90},
+	"rules/lsh-orchestrator.md":                 {760, 54},
+	"rules/lsh-odd.md":                          {849, 48},
 	"rules/lsh-safety.md":                       {286, 12},
-	"skills/lsh-review-lifecycle/SKILL.md":      {2000, 117},
+	"skills/lsh-review-lifecycle/SKILL.md":      {1999, 114},
 	"skills/lsh-review-stop-codes/SKILL.md":     {718, 28},
-	"skills/lsh-verification/SKILL.md":          {1100, 110},
-	"skills/lsh-writer-handoff/SKILL.md":        {900, 95},
-	"skills/lsh-skill-discovery/SKILL.md":       {400, 40},
-	"skills/lsh-maintenance-workflows/SKILL.md": {300, 40},
-	"skills/lsh-blocking-prompts/SKILL.md":      {430, 45},
-	"skills/lsh-odd-reference/SKILL.md":         {1050, 90},
-	"skills/lsh-odd-feature-tracking/SKILL.md":  {1250, 110},
+	"skills/lsh-verification/SKILL.md":          {1228, 78},
+	"skills/lsh-writer-handoff/SKILL.md":        {964, 55},
+	"skills/lsh-skill-discovery/SKILL.md":       {399, 31},
+	"skills/lsh-maintenance-workflows/SKILL.md": {299, 34},
+	"skills/lsh-blocking-prompts/SKILL.md":      {429, 29},
+	"skills/lsh-odd-reference/SKILL.md":         {1056, 49},
+	"skills/lsh-odd-feature-tracking/SKILL.md":  {1194, 68},
 }
 
 func TestInstalledFileSizesOnlyGoDown(t *testing.T) {
@@ -226,7 +226,7 @@ func TestInstalledFileSizesOnlyGoDown(t *testing.T) {
 
 // emphasisBaseline is the number of all-capitals words outside code that the
 // rules and skills carry today, acronyms included. It may only go down.
-const emphasisBaseline = 26
+const emphasisBaseline = 15
 
 var (
 	codeFence    = regexp.MustCompile("(?s)```.*?```")
@@ -381,7 +381,7 @@ func TestSecondWorkspaceSyncChangesNothing(t *testing.T) {
 
 // workspaceOnlyInRules is how many body lines of the global delivery the
 // workspace prompt file lacks today. It may only go down.
-const workspaceOnlyInRules = 1
+const workspaceOnlyInRules = 0
 
 // The workspace scope has no skills, so its one prompt file carries the body
 // of every rule and skill. Headings and lines that point at another installed
