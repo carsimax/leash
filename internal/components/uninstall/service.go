@@ -1,13 +1,15 @@
+// Package uninstall removes what lsh installed into an agent's
+// configuration, keeping the user's own content next to it.
 package uninstall
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -16,7 +18,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -24,1381 +25,682 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/statecoord"
 )
 
+const (
+	snapshotStampLayout = "20060102150405.000000000"
+	executableHint      = "To completely remove lsh from your system, delete the executable (e.g., rm -f $(which lsh))"
+)
+
+// Manager is the uninstall behavior callers depend on.
 type Manager interface {
 	PartialUninstall(agentIDs []model.AgentID, componentIDs []model.ComponentID) (Result, error)
 	CompleteUninstall() (Result, error)
 }
 
+// Snapshotter takes the backup that precedes every uninstall.
 type Snapshotter interface {
 	Create(snapshotDir string, paths []string) (backup.Manifest, error)
 }
 
+// Result reports what an uninstall did.
 type Result struct {
-	Manifest   backup.Manifest
-	BackupPath string
-	// RestoreRoots lists the directories a restore of Manifest legitimately
-	// spans: the home root, plus the workspace root when this uninstall
-	// actually snapshotted something there. RestoreService refuses manifest
-	// entries outside its Roots, so a home-only fallback rejects the
-	// workspace .mcp.json and settings a workspace-scoped uninstall backs up
-	// (issue #2213). The values come from the plan's own inputs and backup
-	// targets, never from the manifest, so a tampered manifest cannot widen
-	// them.
+	Manifest               backup.Manifest
+	BackupPath             string
 	RestoreRoots           []string
 	ChangedFiles           []string
 	RemovedFiles           []string
 	RemovedDirectories     []string
 	ManualActions          []string
 	AgentsRemovedFromState []model.AgentID
-	// FailedAgents lists the agents whose cleanup did not complete. They are
-	// deliberately left in state.json so the recorded state keeps matching the
-	// disk, and each one is named in ManualActions with the command that
-	// retries it.
-	FailedAgents []model.AgentID
+	FailedAgents           []model.AgentID
 }
 
+// Service plans and runs uninstalls for one home and workspace.
 type Service struct {
 	homeDir      string
 	workspaceDir string
-	backupRoot   string
 	appVersion   string
-	snapshotter  Snapshotter
 	registry     *agents.Registry
+	snapshotter  Snapshotter
 	now          func() time.Time
-
-	// engramUninstallScope controls whether Engram cleanup removes global
-	// integration files/config (global) or project-local .engram data only.
-	engramUninstallScope model.EngramUninstallScope
+	engramScope  model.EngramUninstallScope
 }
 
-type opType int
-
-const (
-	opRewriteFile opType = iota
-	opRemoveFile
-	opRemoveTree
-	opRemoveIfEmpty
-)
-
-var (
-	allManagedComponents = []model.ComponentID{
-		model.ComponentPersona,
-		model.ComponentEngram,
-		model.ComponentPermission,
-		model.ComponentSkills,
-	}
-	fullAgentRemovalComponents = []model.ComponentID{
-		model.ComponentPersona,
-		model.ComponentEngram,
-		model.ComponentPermission,
-		model.ComponentSkills,
-	}
-)
-
-type operation struct {
-	typeID opType
-	path   string
-	// agents records which agents' cleanup contributed this operation. It is
-	// what turns a flat operation list into a per-agent commit boundary: an
-	// operation that fails only blocks the agents that own it. An operation
-	// nobody owns blocks the whole batch, because nothing distinguishes whose
-	// cleanup it was.
-	agents []model.AgentID
-	apply  func(path string) (changed bool, removed bool, err error)
-	// report, when set, adds to the result what an operation changed
-	// beyond its own path. It runs after apply, even when apply failed.
-	report func(result *Result)
-	// notes, when set, names what a successful apply kept for the user to
-	// decide on.
-	notes func() []string
-}
-
-// operationFailure records one operation that did not complete, so the run can
-// keep going and still report exactly what was left undone.
-type operationFailure struct {
-	path   string
-	agents []model.AgentID
-	err    error
-}
-
-func NewService(homeDir, workspaceDir, appVersion string) (*Service, error) {
-	registry, err := agents.NewDefaultRegistry()
-	if err != nil {
-		return nil, fmt.Errorf("create adapter registry: %w", err)
-	}
-
-	backupRoot := filepath.Join(homeDir, ".lsh", "backups")
-	if err := os.MkdirAll(backupRoot, 0o755); err != nil {
-		return nil, fmt.Errorf("create backup root %q: %w", backupRoot, err)
-	}
-
-	return &Service{
-		homeDir:              homeDir,
-		workspaceDir:         workspaceDir,
-		backupRoot:           backupRoot,
-		appVersion:           appVersion,
-		snapshotter:          backup.NewSnapshotter(),
-		registry:             registry,
-		now:                  time.Now,
-		engramUninstallScope: model.EngramUninstallScopeGlobal,
-	}, nil
-}
-
-func PartialUninstall(homeDir, workspaceDir, appVersion string, agentIDs []string, componentIDs []string) (Result, error) {
-	svc, err := NewService(homeDir, workspaceDir, appVersion)
-	if err != nil {
-		return Result{}, err
-	}
-
-	agentsTyped := make([]model.AgentID, 0, len(agentIDs))
-	for _, agentID := range agentIDs {
-		agentsTyped = append(agentsTyped, model.AgentID(agentID))
-	}
-
-	componentsTyped := make([]model.ComponentID, 0, len(componentIDs))
-	for _, componentID := range componentIDs {
-		componentsTyped = append(componentsTyped, model.ComponentID(componentID))
-	}
-
-	return svc.PartialUninstall(agentsTyped, componentsTyped)
-}
-
-func PartialUninstallWithEngramScopeSelection(homeDir, workspaceDir, appVersion string, agentIDs []string, componentIDs []string, engramScope model.EngramUninstallScope) (Result, error) {
-	svc, err := NewService(homeDir, workspaceDir, appVersion)
-	if err != nil {
-		return Result{}, err
-	}
-
-	agentsTyped := make([]model.AgentID, 0, len(agentIDs))
-	for _, agentID := range agentIDs {
-		agentsTyped = append(agentsTyped, model.AgentID(agentID))
-	}
-
-	componentsTyped := make([]model.ComponentID, 0, len(componentIDs))
-	for _, componentID := range componentIDs {
-		componentsTyped = append(componentsTyped, model.ComponentID(componentID))
-	}
-
-	return svc.PartialUninstallWithEngramScope(agentsTyped, componentsTyped, engramScope)
-}
-
-func CompleteUninstall(homeDir, workspaceDir, appVersion string) (Result, error) {
-	svc, err := NewService(homeDir, workspaceDir, appVersion)
-	if err != nil {
-		return Result{}, err
-	}
-	return svc.CompleteUninstall()
-}
-
-func (s *Service) PartialUninstall(agentIDs []model.AgentID, componentIDs []model.ComponentID) (Result, error) {
-	s.engramUninstallScope = model.EngramUninstallScopeGlobal
-
-	return s.partialUninstall(agentIDs, componentIDs)
-}
-
-func (s *Service) PartialUninstallWithEngramScope(agentIDs []model.AgentID, componentIDs []model.ComponentID, engramScope model.EngramUninstallScope) (Result, error) {
-	s.SetEngramUninstallScope(engramScope)
-	defer func() {
-		s.engramUninstallScope = model.EngramUninstallScopeGlobal
-	}()
-
-	return s.partialUninstall(agentIDs, componentIDs)
-}
-
-// partialUninstall is the shared body of PartialUninstall and
-// PartialUninstallWithEngramScope. It resolves the requested components,
-// downgrades any that are still shared with an agent this run is not
-// removing, and executes the resulting plan.
-func (s *Service) partialUninstall(agentIDs []model.AgentID, componentIDs []model.ComponentID) (Result, error) {
-	if slices.Contains(componentIDs, model.ComponentSDD) {
-		return Result{}, fmt.Errorf("component %q is retired and cannot be uninstalled; existing files and settings were preserved", model.ComponentSDD)
-	}
-	if len(agentIDs) == 0 {
-		return Result{}, fmt.Errorf("partial uninstall requires at least one agent")
-	}
-
-	components := componentIDs
-	if len(components) == 0 {
-		components = slices.Clone(allManagedComponents)
-	}
-
-	plan, err := s.buildPlan(agentIDs, components)
-	if err != nil {
-		return Result{}, err
-	}
-
-	stateRemovals := stateAgentsToRemove(agentIDs, components)
-	result, err := s.executePlan(plan, stateRemovals)
-	if err != nil {
-		return result, err
-	}
-	return result, nil
-}
-
-func (s *Service) SetEngramUninstallScope(scope model.EngramUninstallScope) {
-	if scope == model.EngramUninstallScopeProject {
-		s.engramUninstallScope = model.EngramUninstallScopeProject
-		return
-	}
-	s.engramUninstallScope = model.EngramUninstallScopeGlobal
-}
-
-func (s *Service) CompleteUninstall() (Result, error) {
-	s.engramUninstallScope = model.EngramUninstallScopeGlobal
-
-	allAgents := s.registry.SupportedAgents()
-	plan, err := s.buildPlan(allAgents, allManagedComponents)
-	if err != nil {
-		return Result{}, err
-	}
-	result, err := s.executePlan(plan, allAgents)
-	if err != nil {
-		return result, err
-	}
-
-	result.ManualActions = append(result.ManualActions, "To completely remove lsh from your system, delete the executable (e.g., rm -f $(which lsh))")
-	return result, nil
-}
-
+// plan is the work of one uninstall.
 type plan struct {
 	backupTargets []string
 	operations    []operation
 }
 
-func (s *Service) buildPlan(agentIDs []model.AgentID, componentIDs []model.ComponentID) (plan, error) {
-	if slices.Contains(componentIDs, model.ComponentSDD) {
-		return plan{}, fmt.Errorf("component %q is retired and cannot be uninstalled; existing files and settings were preserved", model.ComponentSDD)
-	}
-	backupTargets := map[string]struct{}{}
-	operationsByKey := map[string]operation{}
-
-	for _, agentID := range agentIDs {
-		adapter, ok := s.registry.Get(agentID)
-		if !ok {
-			return plan{}, fmt.Errorf("unsupported agent %q", agentID)
-		}
-
-		for _, componentID := range componentIDs {
-			ops, targets, err := s.componentOperations(adapter, componentID)
-			if err != nil {
-				return plan{}, fmt.Errorf("plan uninstall for %q/%q: %w", agentID, componentID, err)
-			}
-			for _, target := range targets {
-				files, err := expandBackupTarget(target)
-				if err != nil {
-					return plan{}, fmt.Errorf("expand backup target %q: %w", target, err)
-				}
-				for _, file := range files {
-					backupTargets[file] = struct{}{}
-				}
-			}
-			for _, op := range ops {
-				op.agents = []model.AgentID{agentID}
-				key := operationKey(op)
-				existing, ok := operationsByKey[key]
-				if !ok {
-					operationsByKey[key] = op
-					continue
-				}
-				if op.typeID == opRewriteFile {
-					// Merge rewrite operations on the same file so both
-					// mutations apply (e.g. persona + engram on system prompt).
-					operationsByKey[key] = mergeRewriteOps(existing, op)
-					continue
-				}
-				// Deduplicated non-rewrite operation: one apply still stands
-				// for every agent that asked for it, so ownership widens.
-				existing.agents = appendUniqueAgents(existing.agents, op.agents...)
-				operationsByKey[key] = existing
-			}
-		}
-	}
-
-	backupTargets[state.Path(s.homeDir)] = struct{}{}
-	if removesAllAgentComponents(componentIDs) {
-		for _, agentID := range agentIDs {
-			adapter, _ := s.registry.Get(agentID)
-			var path string
-			switch agentID {
-			case model.AgentClaudeCode:
-				path = adapter.SettingsPath(s.homeDir)
-			}
-			if path != "" {
-				backupTargets[path] = struct{}{}
-				op := rewriteSkillRegistryHook(path)
-				op.agents = []model.AgentID{agentID}
-				key := operationKey(op)
-				if existing, ok := operationsByKey[key]; ok {
-					op = mergeRewriteOps(existing, op)
-				}
-				operationsByKey[key] = op
-			}
-		}
-	}
-	if slices.Contains(agentIDs, model.AgentClaudeCode) && removesAllAgentComponents(componentIDs) {
-		// Only a complete Claude removal retires the module pilot (see
-		// retireClaudeGlobalModules); snapshot every file it may change. An
-		// unreadable ledger path fails the plan before any write.
-		paths, err := agentguidance.ClaudeGlobalModulePaths(s.homeDir)
-		if err != nil {
-			return plan{}, err
-		}
-		for _, path := range paths {
-			backupTargets[path] = struct{}{}
-		}
-		// The leash themes are managed assets of the same complete removal.
-		adapter, _ := s.registry.Get(model.AgentClaudeCode)
-		themesDir := reviewassets.ThemesDir(adapter, s.homeDir)
-		for _, name := range reviewassets.ThemeFileNames(model.AgentClaudeCode) {
-			path := filepath.Join(themesDir, name)
-			backupTargets[path] = struct{}{}
-			op := removeFile(path)
-			op.agents = []model.AgentID{model.AgentClaudeCode}
-			operationsByKey[operationKey(op)] = op
-		}
-		dirOp := removeDirIfEmpty(themesDir)
-		dirOp.agents = []model.AgentID{model.AgentClaudeCode}
-		operationsByKey[operationKey(dirOp)] = dirOp
-		// The CodeGraph guidance rule (and any marker block an older release left
-		// in CLAUDE.md) belongs to the same complete removal.
-		ruleOps, ruleTargets := claudeRuleOperations(s.homeDir, claude.RuleCodeGraph)
-		promptPath := adapter.SystemPromptFile(s.homeDir)
-		ruleOps = append(ruleOps, rewriteMarkdownFile(promptPath, func(content string) (string, bool) {
-			return removeMarkdownSections(content, "codegraph-guidance")
-		}))
-		ruleTargets = append(ruleTargets, promptPath)
-		// The orchestrator and routing rules and the lsh skills that replaced
-		// their blocks in CLAUDE.md belong to the same complete removal.
-		for _, name := range agentguidance.ClaudeGlobalRuleNames() {
-			moreOps, moreTargets := claudeRuleOperations(s.homeDir, name)
-			ruleOps = append(ruleOps, moreOps...)
-			ruleTargets = append(ruleTargets, moreTargets...)
-		}
-		skillsDir := adapter.SkillsDir(s.homeDir)
-		for _, name := range agentguidance.ClaudeGlobalSkillNames() {
-			skillDir := filepath.Join(skillsDir, name)
-			ruleOps = append(ruleOps, removeTree(skillDir))
-			ruleTargets = append(ruleTargets, filepath.Join(skillDir, "SKILL.md"))
-		}
-		ruleOps = append(ruleOps, removeDirIfEmpty(skillsDir))
-		for _, target := range ruleTargets {
-			backupTargets[target] = struct{}{}
-		}
-		for _, op := range ruleOps {
-			op.agents = []model.AgentID{model.AgentClaudeCode}
-			key := operationKey(op)
-			if existing, ok := operationsByKey[key]; ok && op.typeID == opRewriteFile {
-				op = mergeRewriteOps(existing, op)
-			}
-			operationsByKey[key] = op
-		}
-		// The managed status line script and its statusLine setting go too; a
-		// statusLine the user pointed elsewhere is kept.
-		scriptPath := reviewassets.StatusLineScriptPath(adapter, s.homeDir)
-		backupTargets[scriptPath] = struct{}{}
-		scriptOp := removeFile(scriptPath)
-		scriptOp.agents = []model.AgentID{model.AgentClaudeCode}
-		operationsByKey[operationKey(scriptOp)] = scriptOp
-		settingsPath := adapter.SettingsPath(s.homeDir)
-		backupTargets[settingsPath] = struct{}{}
-		lineOp := rewriteStatusLineSetting(settingsPath)
-		lineOp.agents = []model.AgentID{model.AgentClaudeCode}
-		lineKey := operationKey(lineOp)
-		if existing, ok := operationsByKey[lineKey]; ok {
-			lineOp = mergeRewriteOps(existing, lineOp)
-		}
-		operationsByKey[lineKey] = lineOp
-	}
-
-	orderedTargets := make([]string, 0, len(backupTargets))
-	for target := range backupTargets {
-		orderedTargets = append(orderedTargets, target)
-	}
-	slices.Sort(orderedTargets)
-
-	operations := make([]operation, 0, len(operationsByKey))
-	for _, op := range operationsByKey {
-		operations = append(operations, op)
-	}
-	slices.SortFunc(operations, compareOperations)
-
-	return plan{backupTargets: orderedTargets, operations: operations}, nil
+// operation is one change to one path. report false hides a successful
+// operation from the result lists; notes become manual actions when the
+// operation leaves its target in place.
+type operation struct {
+	typeID opType
+	path   string
+	agents []model.AgentID
+	apply  func(path string) (changed, removed bool, err error)
+	report bool
+	notes  []string
 }
 
-func (s *Service) executePlan(p plan, agentsToRemove []model.AgentID) (Result, error) {
-	snapshotDir := filepath.Join(s.backupRoot, s.now().UTC().Format("20060102150405.000000000"))
-	manifest, err := s.snapshotter.Create(snapshotDir, p.backupTargets)
+type opType int
+
+// The operation types, in execution order.
+const (
+	opRewriteFile opType = iota
+	opRemoveFile
+	opRemoveTree
+	opRemoveDirIfEmpty
+)
+
+// fullAgentRemovalComponents are the components that together make a
+// removal a full one.
+var fullAgentRemovalComponents = []model.ComponentID{
+	model.ComponentPersona, model.ComponentEngram, model.ComponentPermission, model.ComponentSkills,
+}
+
+// NewService returns a service that snapshots into <homeDir>/.lsh/backups.
+func NewService(homeDir, workspaceDir, appVersion string) (*Service, error) {
+	registry, err := agents.NewDefaultRegistry()
 	if err != nil {
-		return Result{}, fmt.Errorf("create uninstall snapshot: %w", err)
+		return nil, fmt.Errorf("create adapter registry: %w", err)
 	}
+	backupRoot := backupRootDir(homeDir)
+	if err := os.MkdirAll(backupRoot, 0o755); err != nil {
+		return nil, fmt.Errorf("create backup root %q: %w", backupRoot, err)
+	}
+	return &Service{
+		homeDir:      homeDir,
+		workspaceDir: workspaceDir,
+		appVersion:   appVersion,
+		registry:     registry,
+		snapshotter:  backup.NewSnapshotter(),
+		now:          time.Now,
+		engramScope:  model.EngramUninstallScopeGlobal,
+	}, nil
+}
 
-	manifest.Source = backup.BackupSourceUninstall
-	manifest.Description = "pre-uninstall snapshot"
-	manifest.CreatedByVersion = s.appVersion
-	if err := backup.WriteManifest(filepath.Join(snapshotDir, backup.ManifestFilename), manifest); err != nil {
-		return Result{}, fmt.Errorf("write uninstall manifest metadata: %w", err)
-	}
+// backupRootDir is always under the home argument, whatever LSH_HOME says.
+func backupRootDir(homeDir string) string {
+	return filepath.Join(homeDir, ".lsh", "backups")
+}
 
-	result := Result{
-		Manifest:     manifest,
-		BackupPath:   snapshotDir,
-		RestoreRoots: restoreRootsForPlan(s.homeDir, s.workspaceDir, p.backupTargets),
-	}
-	// A batch has no per-agent transaction, so aborting at the first failure
-	// left later agents untouched, state.json stale, and no record of how far
-	// the run got. Every operation is attempted, failures are attributed to the
-	// agents that own them, and only agents with no failed operation commit
-	// their state removal.
-	failures := make([]operationFailure, 0)
+// PartialUninstall removes the components from the agents; no components
+// means all of them. The Engram scope is global.
+func (s *Service) PartialUninstall(agentIDs []model.AgentID, componentIDs []model.ComponentID) (Result, error) {
+	return s.PartialUninstallWithEngramScope(agentIDs, componentIDs, model.EngramUninstallScopeGlobal)
+}
 
-	for _, op := range p.operations {
-		changed, removed, err := op.apply(op.path)
-		if op.report != nil {
-			op.report(&result)
-		}
-		if err != nil {
-			failures = append(failures, operationFailure{path: op.path, agents: op.agents, err: err})
-			continue
-		}
-		if op.notes != nil {
-			result.ManualActions = append(result.ManualActions, op.notes()...)
-		}
-		if op.typeID == opRemoveIfEmpty && !removed {
-			if note, ok := manualActionForNonEmptyDirectory(op.path); ok {
-				result.ManualActions = append(result.ManualActions, note)
-			}
-		}
-		if !changed {
-			continue
-		}
-		switch op.typeID {
-		case opRewriteFile:
-			result.ChangedFiles = append(result.ChangedFiles, op.path)
-		case opRemoveFile:
-			if removed {
-				result.RemovedFiles = append(result.RemovedFiles, op.path)
-			}
-		case opRemoveTree, opRemoveIfEmpty:
-			if removed {
-				result.RemovedDirectories = append(result.RemovedDirectories, op.path)
-			}
-		}
-	}
+// PartialUninstallWithEngramScope is PartialUninstall with an Engram scope
+// that holds for this call only.
+func (s *Service) PartialUninstallWithEngramScope(agentIDs []model.AgentID, componentIDs []model.ComponentID, engramScope model.EngramUninstallScope) (Result, error) {
+	s.engramScope = engramScope
+	defer s.SetEngramUninstallScope(model.EngramUninstallScopeGlobal)
+	return s.uninstall(agentIDs, componentIDs)
+}
 
-	if slices.Contains(agentsToRemove, model.AgentClaudeCode) {
-		if err := s.retireClaudeGlobalModules(&result); err != nil {
-			failures = append(failures, operationFailure{
-				path:   claude.NewAdapter().GlobalConfigDir(s.homeDir),
-				agents: []model.AgentID{model.AgentClaudeCode},
-				err:    fmt.Errorf("retire Claude orchestrator modules: %w", err),
-			})
-		}
-	}
+// SetEngramUninstallScope sets the Engram scope the next plan uses.
+func (s *Service) SetEngramUninstallScope(scope model.EngramUninstallScope) {
+	s.engramScope = scope
+}
 
-	result.FailedAgents = failedAgents(failures, agentsToRemove)
-	result.ManualActions = append(result.ManualActions, failureManualActions(failures, agentsToRemove, s.homeDir)...)
-
-	committable := make([]model.AgentID, 0, len(agentsToRemove))
-	for _, agentID := range agentsToRemove {
-		if !slices.Contains(result.FailedAgents, agentID) {
-			committable = append(committable, agentID)
-		}
+// CompleteUninstall removes every component from every supported agent.
+func (s *Service) CompleteUninstall() (Result, error) {
+	result, err := s.PartialUninstall(s.registry.SupportedAgents(), fullAgentRemovalComponents)
+	if err != nil {
+		return result, err
 	}
-
-	removed, stateErr := updateStateAfterUninstall(s.homeDir, committable)
-	result.AgentsRemovedFromState = removed
-	result.ManualActions = dedupeSortedStrings(result.ManualActions)
-
-	errs := make([]error, 0, len(failures)+1)
-	for _, failure := range failures {
-		errs = append(errs, failure.err)
-	}
-	if stateErr != nil {
-		errs = append(errs, stateErr)
-	}
-	if len(errs) > 0 {
-		return result, errors.Join(errs...)
-	}
+	result.ManualActions = append(result.ManualActions, executableHint)
 	return result, nil
 }
 
-// restoreRootsForPlan returns the caller-known directories a restore of this
-// plan's snapshot may legitimately write under: the home root, plus the
-// workspace root only when a backup target really lives there.
-//
-// The workspace root is added so the workspace files a workspace-scoped
-// uninstall rewrites (<workspace>/.mcp.json and .claude/settings.json, issue
-// #2213) validate on restore, and it is skipped whenever the workspace is
-// unset or is the home directory itself. Everything is
-// derived from the plan's inputs and targets rather than from the manifest, so
-// the restore guard keeps refusing arbitrary paths.
-func restoreRootsForPlan(homeDir, workspaceDir string, backupTargets []string) []string {
-	roots := []string{homeDir}
-	if workspaceDir != "" && filepath.Clean(workspaceDir) != filepath.Clean(homeDir) {
-		for _, target := range backupTargets {
-			if isPathWithinDir(workspaceDir, target) {
-				roots = append(roots, workspaceDir)
-				break
-			}
-		}
-	}
-	return roots
+// PartialUninstall runs Service.PartialUninstall on a new service.
+func PartialUninstall(homeDir, workspaceDir, appVersion string, agentIDs []string, componentIDs []string) (Result, error) {
+	return PartialUninstallWithEngramScopeSelection(homeDir, workspaceDir, appVersion, agentIDs, componentIDs, model.EngramUninstallScopeGlobal)
 }
 
-// isPathWithinDir reports lexical containment: path must sit strictly inside
-// dir. It is deliberately lexical, because a backup target records where this
-// plan would write even when the file does not exist yet.
-func isPathWithinDir(dir, path string) bool {
-	rel, err := filepath.Rel(filepath.Clean(dir), filepath.Clean(path))
-	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
-}
-
-// retireClaudeGlobalModules returns a complete Claude removal from the module
-// pilot to the monolithic orchestrator, and does nothing without a module
-// ledger. Each known path is reported as it is on disk afterwards: removed or
-// changed when retirement touched it, and kept for manual review otherwise.
-// Nothing else in the module directory is enumerated.
-func (s *Service) retireClaudeGlobalModules(result *Result) error {
-	paths, err := agentguidance.ClaudeGlobalModulePaths(s.homeDir)
-	if err != nil || paths == nil {
-		return err
-	}
-	retired, err := agentguidance.RetireClaudeGlobalModules(s.homeDir, reviewassets.ReviewContractFor)
-	return reportClaudeModuleRetirement(result, paths, retired, err)
-}
-
-// reportClaudeModuleRetirement records in result what retiring the module
-// pilot did to paths, the files ClaudeGlobalModulePaths planned. A failed
-// retirement that still reports Changed did not finish its rollback, so which
-// files it left changed is unknown: none is reported as removed or changed,
-// and the user is asked to inspect the core and the module directory.
-func reportClaudeModuleRetirement(result *Result, paths []string, retired agentguidance.Result, err error) error {
-	return reportOrchestratorModuleRetirement(result, model.AgentClaudeCode, paths, retired, err)
-}
-
-func reportOrchestratorModuleRetirement(result *Result, agent model.AgentID, paths []string, retired agentguidance.Result, err error) error {
+// PartialUninstallWithEngramScopeSelection runs
+// Service.PartialUninstallWithEngramScope on a new service.
+func PartialUninstallWithEngramScopeSelection(homeDir, workspaceDir, appVersion string, agentIDs []string, componentIDs []string, engramScope model.EngramUninstallScope) (Result, error) {
+	service, err := NewService(homeDir, workspaceDir, appVersion)
 	if err != nil {
-		if retired.Changed {
-			label := string(agent)
-			switch agent {
-			case model.AgentClaudeCode:
-				label = "Claude"
-			}
-			result.ManualActions = append(result.ManualActions, fmt.Sprintf(
-				"Inspect %s and %s before rerunning the uninstall: the failed %s orchestrator module retirement did not finish its rollback, so they may be partially changed",
-				paths[0], filepath.Dir(paths[len(paths)-1]), label))
-		}
-		return err
+		return Result{}, err
 	}
-	for _, path := range paths {
-		_, statErr := os.Lstat(path)
-		switch {
-		case slices.Contains(retired.Files, path) && os.IsNotExist(statErr):
-			result.RemovedFiles = append(result.RemovedFiles, path)
-		case slices.Contains(retired.Files, path):
-			if !slices.Contains(result.ChangedFiles, path) {
-				result.ChangedFiles = append(result.ChangedFiles, path)
-			}
-		case statErr == nil:
-			result.ManualActions = append(result.ManualActions, fmt.Sprintf(
-				"Remove manually if no longer needed: %s (orchestrator module modified or not owned by lsh, kept)", path))
-		}
-	}
-	return nil
+	return service.PartialUninstallWithEngramScope(typedIDs[model.AgentID](agentIDs), typedIDs[model.ComponentID](componentIDs), engramScope)
 }
 
-// failedAgents reports which agents cannot claim a completed uninstall. A
-// failure that no agent owns blocks every agent in the batch: nothing
-// distinguishes whose cleanup it belonged to, so none of them may be recorded
-// as removed.
-func failedAgents(failures []operationFailure, batch []model.AgentID) []model.AgentID {
-	if len(failures) == 0 {
-		return nil
-	}
-	blocked := make([]model.AgentID, 0, len(batch))
-	for _, failure := range failures {
-		if len(failure.agents) == 0 {
-			blocked = appendUniqueAgents(blocked, batch...)
-			continue
-		}
-		blocked = appendUniqueAgents(blocked, failure.agents...)
-	}
-	if len(blocked) == 0 {
-		return nil
-	}
-
-	// Report in the order the caller named the agents so the summary reads in
-	// the same order as the invocation, with any agent outside the batch last.
-	ordered := make([]model.AgentID, 0, len(blocked))
-	for _, agentID := range batch {
-		if slices.Contains(blocked, agentID) {
-			ordered = append(ordered, agentID)
-		}
-	}
-	return appendUniqueAgents(ordered, blocked...)
-}
-
-func failureManualActions(failures []operationFailure, batch []model.AgentID, homeDir string) []string {
-	actions := make([]string, 0, len(failures))
-	for _, failure := range failures {
-		owners := failure.agents
-		if len(owners) == 0 {
-			owners = batch
-		}
-		labels := make([]string, 0, len(owners))
-		retry := make([]string, 0, len(owners))
-		for _, agentID := range owners {
-			labels = append(labels, string(agentID))
-			retry = append(retry, "--agent "+string(agentID))
-		}
-		scope := strings.Join(labels, ", ")
-		if scope == "" {
-			scope = "this uninstall"
-		}
-		location := failure.path
-		if location == "" {
-			location = homeDir
-		}
-		command := "lsh uninstall --all --yes"
-		if len(retry) > 0 {
-			command = "lsh uninstall " + strings.Join(retry, " ") + " --yes"
-		}
-		actions = append(actions, fmt.Sprintf(
-			"Uninstall did not complete for %s at %s: %v. Those agents are still recorded in %s. Resolve the file, then rerun `%s`.",
-			scope, location, failure.err, state.Path(homeDir), command))
-	}
-	return actions
-}
-
-func appendUniqueAgents(existing []model.AgentID, additions ...model.AgentID) []model.AgentID {
-	for _, agentID := range additions {
-		if !slices.Contains(existing, agentID) {
-			existing = append(existing, agentID)
-		}
-	}
-	return existing
-}
-
-func manualActionForNonEmptyDirectory(path string) (string, bool) {
-	if path == "" {
-		return "", false
-	}
-	entries, err := os.ReadDir(path)
+// CompleteUninstall runs Service.CompleteUninstall on a new service.
+func CompleteUninstall(homeDir, workspaceDir, appVersion string) (Result, error) {
+	service, err := NewService(homeDir, workspaceDir, appVersion)
 	if err != nil {
-		return "", false
+		return Result{}, err
 	}
-	if len(entries) == 0 {
-		return "", false
-	}
-	return fmt.Sprintf("Remove manually if no longer needed: %s (directory still contains non-managed files)", path), true
+	return service.CompleteUninstall()
 }
 
-func dedupeSortedStrings(items []string) []string {
-	if len(items) == 0 {
-		return nil
+func typedIDs[T ~string](ids []string) []T {
+	typed := make([]T, 0, len(ids))
+	for _, id := range ids {
+		typed = append(typed, T(id))
 	}
-	cloned := slices.Clone(items)
-	slices.Sort(cloned)
-	return slices.Compact(cloned)
+	return typed
 }
 
-// settingsTargets returns the JSON settings files generic cleaners may rewrite.
-func settingsTargets(homeDir string, adapter agents.Adapter) []string {
-	path := agents.JSONSettingsPath(homeDir, adapter)
-	if path == "" {
-		return nil
-	}
-	return []string{path}
-}
-
-func (s *Service) componentOperations(adapter agents.Adapter, componentID model.ComponentID) ([]operation, []string, error) {
-	ops := make([]operation, 0)
-	targets := make([]string, 0)
-	homeDir := s.homeDir
-
-	switch componentID {
-	case model.ComponentPersona:
-		if adapter.SupportsSystemPrompt() {
-			path := adapter.SystemPromptFile(homeDir)
-			targets = append(targets, path)
-			ops = append(ops, rewriteMarkdownFile(path, func(content string) (string, bool) {
-				updated, sectionsChanged := removeMarkdownSections(content, "persona")
-				updated, personaChanged := removeManagedPersonaPreamble(updated)
-				return updated, sectionsChanged || personaChanged
-			}))
-		}
-		if adapter.SupportsOutputStyles() {
-			ops = append(ops, removeDirIfEmpty(adapter.OutputStyleDir(homeDir)))
-		}
-		if adapter.Agent() == model.AgentClaudeCode {
-			ruleOps, ruleTargets := claudeRuleOperations(homeDir, claude.RuleCommits)
-			ops = append(ops, ruleOps...)
-			targets = append(targets, ruleTargets...)
-		}
-		for _, path := range settingsTargets(homeDir, adapter) {
-			targets = append(targets, path)
-			jsonPaths := []jsonPath{{"outputStyle"}}
-			ops = append(ops, rewriteJSONFile(path, jsonPaths...))
-		}
-	case model.ComponentEngram:
-		if s.engramUninstallScope == model.EngramUninstallScopeProject {
-			projectDataPath := filepath.Join(s.workspaceDir, ".engram")
-			if strings.TrimSpace(s.workspaceDir) != "" {
-				targets = append(targets, projectDataPath)
-				ops = append(ops, removeTree(projectDataPath))
-			}
-			break
-		}
-
-		targets = append(targets, engramTargets(adapter, homeDir)...)
-		ops = append(ops, engramOperations(adapter, homeDir)...)
-		if adapter.SupportsSystemPrompt() {
-			path := adapter.SystemPromptFile(homeDir)
-			targets = append(targets, path)
-			ops = append(ops, rewriteMarkdownFile(path, func(content string) (string, bool) {
-				return removeMarkdownSections(content, "engram-protocol")
-			}))
-		}
-		if adapter.Agent() == model.AgentClaudeCode {
-			ruleOps, ruleTargets := claudeRuleOperations(homeDir, claude.RuleEngram)
-			ops = append(ops, ruleOps...)
-			targets = append(targets, ruleTargets...)
-		}
-	case model.ComponentPermission:
-		for _, path := range settingsTargets(homeDir, adapter) {
-			targets = append(targets, path)
-			if adapter.Agent() == model.AgentClaudeCode {
-				ops = append(ops, rewriteJSONFile(path, jsonPath{"permissions"}))
-			}
-		}
-	case model.ComponentSkills:
-		if !adapter.SupportsSkills() {
-			break
-		}
-		skillDir := adapter.SkillsDir(homeDir)
-		if skillDir == "" {
-			break
-		}
-		skillOps, skillTargets, err := skillDirOperations(skillDir)
-		if err != nil {
-			return nil, nil, err
-		}
-		ops = append(ops, skillOps...)
-		targets = append(targets, skillTargets...)
-	default:
-		return nil, nil, fmt.Errorf("unsupported component ID %q", componentID)
-	}
-
-	return ops, targets, nil
-}
-
-// claudeRuleOperations removes one lsh-owned rule file under ~/.claude/rules
-// and then the rules directory when that leaves it empty. User-authored rule
-// files are never touched: only the exact lsh-* name is removed.
-func claudeRuleOperations(homeDir, name string) ([]operation, []string) {
-	rulePath := claude.RulePath(homeDir, name)
-	return []operation{removeFile(rulePath), removeDirIfEmpty(claude.RulesDir(homeDir))}, []string{rulePath}
-}
-
-// skillDirOperations removes the embedded skills and shared references the
-// skills component writes into skillDir, leaving user-authored skills alone.
-func skillDirOperations(skillDir string) ([]operation, []string, error) {
-	var ops []operation
-	var targets []string
-	entries, err := fs.ReadDir(assets.FS, "skills")
+func (s *Service) uninstall(agentIDs []model.AgentID, componentIDs []model.ComponentID) (Result, error) {
+	built, err := s.buildPlan(agentIDs, componentIDs)
 	if err != nil {
-		return nil, nil, fmt.Errorf("read embedded skills: %w", err)
+		return Result{}, err
 	}
-	for _, entry := range entries {
-		if !entry.IsDir() || strings.HasPrefix(entry.Name(), "sdd-") || entry.Name() == "_shared" {
-			continue
-		}
-		dirPath := filepath.Join(skillDir, entry.Name())
-		targets = append(targets, dirPath)
-		ops = append(ops, removeTree(dirPath), removeDirIfEmpty(skillDir))
+	var agentsToRemove []model.AgentID
+	if isFullRemoval(componentIDs) {
+		agentsToRemove = unique(agentIDs)
 	}
-	// _shared may hold user-authored notes, so only the embedded references
-	// the skills component writes are removed, never the whole directory.
-	shared, err := skills.SharedReferencePaths(skillDir)
-	if err != nil {
-		return nil, nil, err
-	}
-	// Retired references earlier releases installed are removed with the rest.
-	shared = append(shared, skills.RetiredSharedReferencePaths(skillDir)...)
-	for _, path := range shared {
-		targets = append(targets, path)
-		ops = append(ops, removeFile(path))
-	}
-	ops = append(ops, removeDirIfEmpty(filepath.Join(skillDir, "_shared")))
-	return ops, targets, nil
+	return s.executePlan(built, agentsToRemove)
 }
 
-func engramTargets(adapter agents.Adapter, homeDir string) []string {
-	targets := make([]string, 0, 3)
-	switch adapter.MCPStrategy() {
-	case model.StrategySeparateMCPFiles:
-		if adapter.Agent() == model.AgentClaudeCode {
-			return []string{claude.UserConfigPath(homeDir)}
-		}
-		targets = append(targets, adapter.MCPConfigPath(homeDir, "engram"))
-	}
-	return targets
+// --- planning ---
+
+func isRetiredComponent(id model.ComponentID) bool {
+	return id == model.ComponentSDD || state.IsRetiredComponent(id)
 }
 
-func engramOperations(adapter agents.Adapter, homeDir string) []operation {
-	switch adapter.MCPStrategy() {
-	case model.StrategySeparateMCPFiles:
-		if adapter.Agent() == model.AgentClaudeCode {
-			return []operation{rewriteClaudeUserConfig(homeDir, jsonPath{"mcpServers", "engram"})}
-		}
-		path := adapter.MCPConfigPath(homeDir, "engram")
-		return []operation{removeFile(path), removeDirIfEmpty(filepath.Dir(path))}
-	default:
-		return nil
-	}
-}
-
-func rewriteMarkdownFile(path string, mutate func(content string) (string, bool)) operation {
-	return operation{
-		typeID: opRewriteFile,
-		path:   path,
-		apply: func(path string) (bool, bool, error) {
-			content, err := readFileOrEmpty(path)
-			if err != nil {
-				return false, false, err
-			}
-			eol := detectEOL(content)
-			updated, changed := mutate(content)
-			if !changed {
-				return false, false, nil
-			}
-			updated = restoreEOL(updated, eol)
-			if strings.TrimSpace(updated) == "" {
-				if err := removeFileIfExists(path); err != nil {
-					return false, false, err
-				}
-				return true, true, nil
-			}
-			_, err = filemerge.WriteFileAtomic(path, []byte(updated), 0o644)
-			if err != nil {
-				return false, false, err
-			}
-			return true, false, nil
-		},
-	}
-}
-
-func rewriteJSONFile(path string, jsonPaths ...jsonPath) operation {
-	return operation{
-		typeID: opRewriteFile,
-		path:   path,
-		apply: func(path string) (bool, bool, error) {
-			raw, err := readManagedFile(path)
-			if err != nil {
-				if os.IsNotExist(err) {
-					return false, false, nil
-				}
-				return false, false, fmt.Errorf("read json file %q: %w", path, err)
-			}
-			updated, changed, err := removeJSONPaths(raw, jsonPaths...)
-			if err != nil {
-				return false, false, fmt.Errorf("clean json file %q: %w", path, err)
-			}
-			if !changed {
-				return false, false, nil
-			}
-			if jsonIsEmptyObject(updated) {
-				if err := removeFileIfExists(path); err != nil {
-					return false, false, err
-				}
-				return true, true, nil
-			}
-			// Preserve the file's existing mode: an uninstall rewrite must
-			// not widen permissions on a file the user or agent restricted.
-			perm := os.FileMode(0o644)
-			if info, statErr := os.Lstat(path); statErr == nil {
-				perm = info.Mode().Perm()
-			}
-			_, err = filemerge.WriteFileAtomic(path, updated, perm)
-			if err != nil {
-				return false, false, err
-			}
-			return true, false, nil
-		},
-	}
-}
-
-// rewriteClaudeUserConfig removes managed entries from ~/.claude.json. Unlike
-// rewriteJSONFile it never deletes the file when the result is empty: the
-// registry belongs to Claude Code, so uninstall only ever writes the emptied
-// object back with the file's mode preserved.
-func rewriteClaudeUserConfig(homeDir string, jsonPaths ...jsonPath) operation {
-	path := claude.UserConfigPath(homeDir)
-	return operation{
-		typeID: opRewriteFile,
-		path:   path,
-		apply: func(path string) (bool, bool, error) {
-			raw, err := readManagedFile(path)
-			if err != nil {
-				if os.IsNotExist(err) {
-					return false, false, nil
-				}
-				return false, false, fmt.Errorf("read json file %q: %w", path, err)
-			}
-			updated, changed, err := removeJSONPaths(raw, jsonPaths...)
-			if err != nil {
-				return false, false, fmt.Errorf("clean json file %q: %w", path, err)
-			}
-			if !changed {
-				return false, false, nil
-			}
-			perm := os.FileMode(0o600)
-			if info, statErr := os.Lstat(path); statErr == nil {
-				perm = info.Mode().Perm()
-			}
-			if _, err := filemerge.WriteFileAtomic(path, updated, perm); err != nil {
-				return false, false, err
-			}
-			return true, false, nil
-		},
-	}
-}
-
-// rewriteStatusLineSetting removes the statusLine member while it still runs
-// the lsh script. The settings file itself is always kept.
-func rewriteStatusLineSetting(path string) operation {
-	return operation{
-		typeID: opRewriteFile,
-		path:   path,
-		apply: func(path string) (bool, bool, error) {
-			raw, err := readManagedFile(path)
-			if err != nil {
-				if os.IsNotExist(err) {
-					return false, false, nil
-				}
-				return false, false, fmt.Errorf("read settings %q: %w", path, err)
-			}
-			updated, changed, err := reviewassets.RemoveStatusLineSetting(raw)
-			if err != nil {
-				return false, false, fmt.Errorf("clean statusLine %q: %w", path, err)
-			}
-			if !changed {
-				return false, false, nil
-			}
-			perm := os.FileMode(0o644)
-			if info, statErr := os.Lstat(path); statErr == nil {
-				perm = info.Mode().Perm()
-			}
-			if _, err := filemerge.WriteFileAtomic(path, updated, perm); err != nil {
-				return false, false, err
-			}
-			return true, false, nil
-		},
-	}
-}
-
-func rewriteSkillRegistryHook(path string) operation {
-	return operation{
-		typeID: opRewriteFile,
-		path:   path,
-		apply: func(path string) (bool, bool, error) {
-			raw, err := readManagedFile(path)
-			if err != nil {
-				if os.IsNotExist(err) {
-					return false, false, nil
-				}
-				return false, false, fmt.Errorf("read skill-registry hook config %q: %w", path, err)
-			}
-			updated, changed, err := removeSkillRegistryHook(raw)
-			if err != nil {
-				return false, false, fmt.Errorf("clean skill-registry hook %q: %w", path, err)
-			}
-			if !changed {
-				return false, false, nil
-			}
-			// An emptied object that still holds JSONC comments is user text.
-			if jsonIsEmptyObject(updated) && json.Valid(updated) {
-				if err := removeFileIfExists(path); err != nil {
-					return false, false, err
-				}
-				return true, true, nil
-			}
-			_, err = filemerge.WriteFileAtomic(path, updated, 0o644)
-			if err != nil {
-				return false, false, err
-			}
-			return true, false, nil
-		},
-	}
-}
-
-// Only exact installed commands are removed; arbitrary user commands remain intact.
-func managedRetainedHookCommand(cmd string) bool {
-	return cmd == `lsh skill-registry refresh --quiet --no-gitignore --cwd "${CLAUDE_PROJECT_DIR:-$PWD}" || true` ||
-		cmd == `lsh skill-registry refresh --quiet --no-gitignore --cwd "$PWD" || true` ||
-		cmd == "lsh review stop-hook --agent "+string(model.AgentClaudeCode) ||
-		cmd == "lsh guard pre-tool" ||
-		cmd == "lsh guard post-tool" ||
-		cmd == "lsh guard prompt" ||
-		cmd == "lsh session start" ||
-		cmd == "lsh session end"
-}
-
-// removeSkillRegistryHook removes the managed hook commands. Strict JSON is
-// re-encoded; JSONC keeps every byte outside the hooks value and refuses,
-// rather than normalizes, hooks spelled with escapes or holding comments.
-func removeSkillRegistryHook(raw []byte) ([]byte, bool, error) {
-	strict := json.Valid(raw)
-	root := map[string]any{}
-	if strict {
-		if err := json.Unmarshal(raw, &root); err != nil {
-			return nil, false, err
-		}
-	} else {
-		decoded, err := filemerge.UnmarshalJSONObject(raw)
-		if err != nil {
-			return nil, false, err
-		}
-		root = decoded
-	}
-	hooksMap, ok := root["hooks"].(map[string]any)
-	if !ok {
-		return raw, false, nil
-	}
-	events := make([]string, 0, len(hooksMap))
-	for event := range hooksMap {
-		events = append(events, event)
-	}
-	changed := false
-	for _, hookKey := range []string{"UserPromptSubmit", "SessionStart", "Stop", "SubagentStop", "PreToolUse", "PostToolUse", "SessionEnd"} {
-		entries, ok := hooksMap[hookKey].([]any)
-		if !ok {
-			continue
-		}
-		keptEntries := make([]any, 0, len(entries))
-		for _, entry := range entries {
-			entryMap, ok := entry.(map[string]any)
-			if !ok {
-				keptEntries = append(keptEntries, entry)
-				continue
-			}
-			hooks, ok := entryMap["hooks"].([]any)
-			if !ok {
-				keptEntries = append(keptEntries, entry)
-				continue
-			}
-			keptHooks := make([]any, 0, len(hooks))
-			for _, hook := range hooks {
-				hookMap, ok := hook.(map[string]any)
-				cmd, _ := hookMap["command"].(string)
-				if ok && managedRetainedHookCommand(cmd) {
-					changed = true
-					continue
-				}
-				keptHooks = append(keptHooks, hook)
-			}
-			if len(keptHooks) == 0 {
-				changed = true
-				continue
-			}
-			entryMap["hooks"] = keptHooks
-			keptEntries = append(keptEntries, entryMap)
-		}
-		if len(keptEntries) == 0 {
-			delete(hooksMap, hookKey)
-		} else {
-			hooksMap[hookKey] = keptEntries
-		}
-	}
-	if !changed {
-		return raw, false, nil
-	}
-	if !strict && len(hooksMap) == 0 {
-		updated, kept, err := filemerge.RemoveJSONCMembers(raw, []string{"hooks"}, events, true)
-		if err != nil {
-			return nil, false, err
-		}
-		if len(kept) > 0 {
-			return nil, false, fmt.Errorf("refuse to remove hooks %v spelled with escapes or holding comments; remove the lsh hooks yourself", kept)
-		}
-		return updated, true, nil
-	}
-	if !strict {
-		overlay, err := json.Marshal(map[string]any{"hooks": map[string]any{"__replace__": hooksMap}})
-		if err != nil {
-			return nil, false, err
-		}
-		updated, err := filemerge.MergeJSONCObjects(raw, overlay)
-		if err != nil {
-			return nil, false, err
-		}
-		return updated, true, nil
-	}
-	if len(hooksMap) == 0 {
-		delete(root, "hooks")
-	}
-	out, err := json.MarshalIndent(root, "", "  ")
-	if err != nil {
-		return nil, false, err
-	}
-	return append(out, '\n'), true, nil
-}
-
-func removeFile(path string) operation {
-	return operation{
-		typeID: opRemoveFile,
-		path:   path,
-		apply: func(path string) (bool, bool, error) {
-			_, statErr := os.Stat(path)
-			if statErr != nil {
-				if os.IsNotExist(statErr) {
-					return false, false, nil
-				}
-				return false, false, statErr
-			}
-			if err := removeFileIfExists(path); err != nil {
-				return false, false, err
-			}
-			return true, true, nil
-		},
-	}
-}
-
-func removeTree(path string) operation {
-	return operation{
-		typeID: opRemoveTree,
-		path:   path,
-		apply: func(path string) (bool, bool, error) {
-			if _, err := os.Stat(path); err != nil {
-				if os.IsNotExist(err) {
-					return false, false, nil
-				}
-				return false, false, err
-			}
-			if err := os.RemoveAll(path); err != nil {
-				return false, false, fmt.Errorf("remove directory tree %q: %w", path, err)
-			}
-			return true, true, nil
-		},
-	}
-}
-
-func removeDirIfEmpty(path string) operation {
-	return operation{
-		typeID: opRemoveIfEmpty,
-		path:   path,
-		apply: func(path string) (bool, bool, error) {
-			if path == "" {
-				return false, false, nil
-			}
-			removed, err := removeDirIfEmptyRecursive(path)
-			return removed, removed, err
-		},
-	}
-}
-
-func removeDirIfEmptyRecursive(path string) (bool, error) {
-	entries, err := os.ReadDir(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return false, nil
-		}
-		return false, err
-	}
-	if len(entries) != 0 {
-		return false, nil
-	}
-	if err := os.Remove(path); err != nil {
-		if os.IsNotExist(err) {
-			return false, nil
-		}
-		return false, fmt.Errorf("remove empty directory %q: %w", path, err)
-	}
-	return true, nil
-}
-
-func readFileOrEmpty(path string) (string, error) {
-	data, err := readManagedFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", nil
-		}
-		return "", fmt.Errorf("read file %q: %w", path, err)
-	}
-	return string(data), nil
-}
-
-func removeFileIfExists(path string) error {
-	err := os.Remove(path)
-	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("remove file %q: %w", path, err)
-	}
-	return nil
-}
-
-func expandBackupTarget(path string) ([]string, error) {
-	if path == "" {
-		return nil, nil
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return []string{path}, nil
-		}
-		return nil, err
-	}
-	if !info.IsDir() {
-		return []string{path}, nil
-	}
-
-	files := make([]string, 0)
-	err = filepath.WalkDir(path, func(current string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
-		files = append(files, current)
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	if len(files) == 0 {
-		// Directory exists but contains no files; return no backup targets.
-		// The snapshotter expects file paths, not empty directories.
-		return []string{}, nil
-	}
-	return files, nil
-}
-
-func operationKey(op operation) string {
-	return fmt.Sprintf("%d:%s", op.typeID, op.path)
-}
-
-// mergeRewriteOps composes two rewrite operations on the same file path.
-// Both apply functions run sequentially: 'a' writes first, then 'b' reads
-// the updated file from disk and applies its own mutation. This works because
-// rewriteMarkdownFile and rewriteJSONFile always read fresh from disk.
-func mergeRewriteOps(a, b operation) operation {
-	return operation{
-		typeID: opRewriteFile,
-		path:   a.path,
-		agents: appendUniqueAgents(slices.Clone(a.agents), b.agents...),
-		apply: func(path string) (bool, bool, error) {
-			changed1, removed1, err1 := a.apply(path)
-			if err1 != nil {
-				return changed1, removed1, err1
-			}
-			// If the first op removed the file entirely, the second op
-			// has nothing left to rewrite.
-			if removed1 {
-				return changed1, removed1, nil
-			}
-			changed2, removed2, err2 := b.apply(path)
-			return changed1 || changed2, removed2, err2
-		},
-		notes: func() []string {
-			var notes []string
-			for _, op := range []operation{a, b} {
-				if op.notes != nil {
-					notes = append(notes, op.notes()...)
-				}
-			}
-			return notes
-		},
-	}
-}
-
-func compareOperations(a, b operation) int {
-	if a.typeID != b.typeID {
-		return int(a.typeID) - int(b.typeID)
-	}
-	if a.typeID == opRemoveIfEmpty {
-		// Deepest path first: a child directory such as skills/_shared must be
-		// evaluated before its parent, or the parent is still non-empty when
-		// checked and survives an uninstall that emptied it.
-		return strings.Compare(b.path, a.path)
-	}
-	return strings.Compare(a.path, b.path)
-}
-
-func removesAllAgentComponents(componentIDs []model.ComponentID) bool {
+// isFullRemoval reports whether the request covers every component; an
+// empty request does.
+func isFullRemoval(componentIDs []model.ComponentID) bool {
 	if len(componentIDs) == 0 {
 		return true
 	}
-	for _, componentID := range fullAgentRemovalComponents {
-		if !slices.Contains(componentIDs, componentID) {
+	for _, id := range fullAgentRemovalComponents {
+		if !slices.Contains(componentIDs, id) {
 			return false
 		}
 	}
 	return true
 }
 
-func stateAgentsToRemove(agentIDs []model.AgentID, componentIDs []model.ComponentID) []model.AgentID {
-	selected := make(map[model.ComponentID]struct{}, len(componentIDs))
-	for _, componentID := range componentIDs {
-		selected[componentID] = struct{}{}
+// requestedComponents returns the request in a fixed order: the four
+// components first, then whatever else was asked for, each once.
+func requestedComponents(componentIDs []model.ComponentID) []model.ComponentID {
+	if len(componentIDs) == 0 {
+		return fullAgentRemovalComponents
 	}
-	for _, required := range fullAgentRemovalComponents {
-		if required == model.ComponentSDD {
-			continue
-		}
-		if _, ok := selected[required]; !ok {
-			return nil
+	var ordered []model.ComponentID
+	for _, id := range fullAgentRemovalComponents {
+		if slices.Contains(componentIDs, id) {
+			ordered = append(ordered, id)
 		}
 	}
-	return slices.Clone(agentIDs)
+	for _, id := range unique(componentIDs) {
+		if !slices.Contains(fullAgentRemovalComponents, id) {
+			ordered = append(ordered, id)
+		}
+	}
+	return ordered
 }
 
-func updateStateAfterUninstall(homeDir string, toRemove []model.AgentID) ([]model.AgentID, error) {
-	if len(toRemove) == 0 {
-		return nil, nil
+// buildPlan validates the request and lists its operations and the files a
+// snapshot has to hold first.
+func (s *Service) buildPlan(agentIDs []model.AgentID, componentIDs []model.ComponentID) (plan, error) {
+	for _, id := range componentIDs {
+		if isRetiredComponent(id) {
+			return plan{}, fmt.Errorf("component %q is retired and cannot be uninstalled; existing files and settings were preserved", id)
+		}
+	}
+	if len(agentIDs) == 0 {
+		return plan{}, errors.New("partial uninstall requires at least one agent")
+	}
+	adapters := make([]agents.Adapter, 0, len(agentIDs))
+	for _, id := range unique(agentIDs) {
+		adapter, ok := s.registry.Get(id)
+		if !ok {
+			return plan{}, fmt.Errorf("unsupported agent %q", id)
+		}
+		adapters = append(adapters, adapter)
 	}
 
-	// removed must be declared outside the closure so it survives the lock;
-	// it is only assigned once the corresponding write has succeeded.
+	built := plan{backupTargets: []string{state.Path(s.homeDir)}}
+	full := isFullRemoval(componentIDs)
+	for _, adapter := range adapters {
+		for _, id := range requestedComponents(componentIDs) {
+			operations, targets, err := s.componentOperations(adapter, id)
+			if err != nil {
+				return plan{}, fmt.Errorf("plan uninstall for %q/%q: %w", adapter.Agent(), id, err)
+			}
+			built.add(operations, targets)
+		}
+		if full {
+			operations, targets, err := s.fullRemovalOperations(adapter)
+			if err != nil {
+				return plan{}, fmt.Errorf("plan full uninstall for %q: %w", adapter.Agent(), err)
+			}
+			built.add(operations, targets)
+		}
+	}
+
+	for i, target := range built.backupTargets {
+		absolute, err := filepath.Abs(target)
+		if err != nil {
+			return plan{}, fmt.Errorf("expand backup target %q: %w", target, err)
+		}
+		built.backupTargets[i] = absolute
+	}
+	built.backupTargets = sortedUnique(built.backupTargets)
+	return built, nil
+}
+
+func (p *plan) add(operations []operation, targets []string) {
+	p.operations = append(p.operations, operations...)
+	p.backupTargets = append(p.backupTargets, targets...)
+}
+
+// componentOperations returns the operations that remove one component from
+// one agent, and the paths to snapshot before running them.
+func (s *Service) componentOperations(adapter agents.Adapter, componentID model.ComponentID) ([]operation, []string, error) {
+	var operations []operation
+	var targets []string
+	var err error
+	switch componentID {
+	case model.ComponentPersona:
+		operations, targets = s.personaOperations(adapter)
+	case model.ComponentEngram:
+		operations, targets = s.engramOperations(adapter)
+	case model.ComponentPermission:
+		settings := adapter.SettingsPath(s.homeDir)
+		operations = []operation{rewriteJSON(settings, true, jsonPath{"permissions"})}
+		targets = []string{settings}
+	case model.ComponentSkills:
+		operations, targets, err = skillDirOperations(adapter.SkillsDir(s.homeDir))
+	default:
+		err = fmt.Errorf("unsupported component ID %q", componentID)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return ownedBy(adapter, operations), targets, nil
+}
+
+// ownedBy records the agent that fails when one of the operations fails.
+func ownedBy(adapter agents.Adapter, operations []operation) []operation {
+	for i := range operations {
+		operations[i].agents = []model.AgentID{adapter.Agent()}
+	}
+	return operations
+}
+
+func (s *Service) personaOperations(adapter agents.Adapter) ([]operation, []string) {
+	prompt := adapter.SystemPromptFile(s.homeDir)
+	settings := adapter.SettingsPath(s.homeDir)
+	rule := claude.RulePath(s.homeDir, claude.RuleCommits)
+	operations := []operation{
+		rewriteMarkdown(prompt, func(content string) (string, bool) {
+			withoutBlock, blockRemoved := removeMarkdownSections(content, "persona")
+			withoutPreamble, preambleRemoved := removeManagedPersonaPreamble(withoutBlock)
+			return withoutPreamble, blockRemoved || preambleRemoved
+		}),
+		rewriteJSON(settings, true, jsonPath{"outputStyle"}),
+		removeFile(rule),
+		// Pinned: the installed style file itself stays.
+		removeDirIfEmpty(adapter.OutputStyleDir(s.homeDir)),
+		removeDirIfEmpty(claude.RulesDir(s.homeDir)),
+	}
+	return operations, []string{prompt, settings, rule}
+}
+
+func (s *Service) engramOperations(adapter agents.Adapter) ([]operation, []string) {
+	if s.engramScope == model.EngramUninstallScopeProject {
+		if strings.TrimSpace(s.workspaceDir) == "" {
+			return nil, nil
+		}
+		data := filepath.Join(s.workspaceDir, ".engram")
+		return []operation{removeTree(data)}, treeTargets(data)
+	}
+	registry := claude.UserConfigPath(s.homeDir)
+	prompt := adapter.SystemPromptFile(s.homeDir)
+	rule := claude.RulePath(s.homeDir, claude.RuleEngram)
+	operations := []operation{
+		rewriteJSON(registry, false, jsonPath{"mcpServers", "engram"}),
+		removeSections(prompt, "engram-protocol"),
+		removeFile(rule),
+		removeDirIfEmpty(claude.RulesDir(s.homeDir)),
+	}
+	return operations, []string{registry, prompt, rule}
+}
+
+func removeSections(prompt string, ids ...string) operation {
+	return rewriteMarkdown(prompt, func(content string) (string, bool) {
+		return removeMarkdownSections(content, ids...)
+	})
+}
+
+// skillDirOperations returns the operations that remove the embedded skills
+// and the shared references from a skills directory.
+func skillDirOperations(skillDir string) ([]operation, []string, error) {
+	entries, err := fs.ReadDir(assets.FS, "skills")
+	if err != nil {
+		return nil, nil, fmt.Errorf("read embedded skills: %w", err)
+	}
+	shared := filepath.Join(skillDir, "_shared")
+	var operations []operation
+	var targets []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() || name == "_shared" || strings.HasPrefix(name, "sdd-") {
+			continue
+		}
+		dir := filepath.Join(skillDir, name)
+		operations = append(operations, removeTree(dir))
+		targets = append(targets, treeTargets(dir)...)
+	}
+	references, err := skills.SharedReferencePaths(skillDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, reference := range append(references, skills.RetiredSharedReferencePaths(skillDir)...) {
+		operations = append(operations, removeFile(reference))
+		targets = append(targets, reference)
+	}
+	operations = append(operations, removeDirIfEmpty(shared), removeDirIfEmpty(skillDir))
+	return operations, targets, nil
+}
+
+// fullRemovalOperations returns what only a removal of every component
+// takes away: hooks, status line, themes, CodeGraph guidance and the
+// orchestrator rules and skills.
+func (s *Service) fullRemovalOperations(adapter agents.Adapter) ([]operation, []string, error) {
+	prompt := adapter.SystemPromptFile(s.homeDir)
+	script := reviewassets.StatusLineScriptPath(adapter, s.homeDir)
+	themes := reviewassets.ThemesDir(adapter, s.homeDir)
+
+	operations := []operation{removeFile(script), removeSections(prompt, "codegraph-guidance")}
+	targets := []string{prompt, script}
+	// The hook and status line cleaners edit JSON text. The status line
+	// rewrite stays last: it never deletes the settings file.
+	if settings := agents.JSONSettingsPath(s.homeDir, adapter); settings != "" {
+		operations = append(operations, rewriteManagedHooks(settings), rewriteStatusLine(settings))
+		targets = append(targets, settings)
+	}
+
+	for _, name := range reviewassets.ThemeFileNames(adapter.Agent()) {
+		theme := filepath.Join(themes, name)
+		operations = append(operations, removeFile(theme))
+		targets = append(targets, theme)
+	}
+	for _, name := range append([]string{claude.RuleCodeGraph}, agentguidance.ClaudeGlobalRuleNames()...) {
+		rule := claude.RulePath(s.homeDir, name)
+		operations = append(operations, removeFile(rule))
+		targets = append(targets, rule)
+	}
+	for _, name := range agentguidance.ClaudeGlobalSkillNames() {
+		dir := filepath.Join(adapter.SkillsDir(s.homeDir), name)
+		operations = append(operations, removeTree(dir))
+		targets = append(targets, treeTargets(dir)...)
+	}
+	operations = append(operations, removeDirIfEmpty(themes), removeDirIfEmpty(claude.RulesDir(s.homeDir)))
+
+	modules, err := agentguidance.ClaudeGlobalModulePaths(s.homeDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	return ownedBy(adapter, operations), append(targets, modules...), nil
+}
+
+// treeTargets lists a directory tree for the snapshot: the root, which need
+// not exist, and every entry below it, because a snapshot records a
+// directory without its content.
+func treeTargets(root string) []string {
+	targets := []string{root}
+	_ = filepath.WalkDir(root, func(path string, _ fs.DirEntry, err error) error {
+		if err == nil && path != root {
+			targets = append(targets, path)
+		}
+		return nil
+	})
+	return targets
+}
+
+// --- execution ---
+
+// executePlan snapshots the plan's targets, applies its operations and, for
+// a full removal, drops agentsToRemove from the install state.
+func (s *Service) executePlan(p plan, agentsToRemove []model.AgentID) (Result, error) {
+	var result Result
+	if err := s.snapshot(&result, p.backupTargets); err != nil {
+		return Result{}, err
+	}
+	result.RestoreRoots = restoreRootsForPlan(s.homeDir, s.workspaceDir, p.backupTargets)
+
+	run := &planRun{service: s, result: &result}
+	for _, op := range executionOrder(p.operations) {
+		run.apply(op)
+	}
+	if slices.Contains(agentsToRemove, model.AgentClaudeCode) {
+		run.retireClaudeModules()
+	}
+
+	result.FailedAgents = sortedUnique(run.failedAgents)
+	var recordable []model.AgentID
+	for _, agent := range agentsToRemove {
+		if !slices.Contains(result.FailedAgents, agent) {
+			recordable = append(recordable, agent)
+		}
+	}
+	if len(recordable) > 0 {
+		removed, err := updateStateAfterUninstall(s.homeDir, recordable)
+		if err != nil {
+			run.errs = append(run.errs, err)
+		}
+		if len(removed) > 0 {
+			result.AgentsRemovedFromState = removed
+		}
+	}
+
+	result.ChangedFiles = sortedUnique(result.ChangedFiles)
+	result.RemovedFiles = sortedUnique(result.RemovedFiles)
+	result.RemovedDirectories = unique(result.RemovedDirectories)
+	result.ManualActions = sortedUnique(result.ManualActions)
+	return result, errors.Join(run.errs...)
+}
+
+// snapshot backs the targets up and records the snapshot in the result.
+func (s *Service) snapshot(result *Result, targets []string) error {
+	dir := filepath.Join(backupRootDir(s.homeDir), s.now().UTC().Format(snapshotStampLayout))
+	manifest, err := s.snapshotter.Create(dir, targets)
+	if err != nil {
+		return fmt.Errorf("create uninstall snapshot: %w", err)
+	}
+	manifest.Source = backup.BackupSourceUninstall
+	manifest.Description = "pre-uninstall snapshot"
+	manifest.CreatedByVersion = s.appVersion
+	if err := backup.WriteManifest(filepath.Join(dir, backup.ManifestFilename), manifest); err != nil {
+		return fmt.Errorf("write uninstall manifest metadata: %w", err)
+	}
+	result.Manifest = manifest
+	result.BackupPath = dir
+	return nil
+}
+
+// executionOrder sorts operations by type, and by path within a type:
+// ascending, except that directories to remove when empty go children
+// first. Rewrites of one file keep their plan order; a repeated removal is
+// dropped.
+func executionOrder(operations []operation) []operation {
+	ordered := slices.Clone(operations)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		a, b := ordered[i], ordered[j]
+		if a.typeID != b.typeID {
+			return a.typeID < b.typeID
+		}
+		if a.typeID == opRemoveDirIfEmpty {
+			return a.path > b.path
+		}
+		return a.path < b.path
+	})
+	return slices.CompactFunc(ordered, func(a, b operation) bool {
+		return a.typeID != opRewriteFile && a.typeID == b.typeID && a.path == b.path
+	})
+}
+
+// planRun collects the outcome of the operations of one uninstall.
+type planRun struct {
+	service      *Service
+	result       *Result
+	failedAgents []model.AgentID
+	errs         []error
+}
+
+func (r *planRun) apply(op operation) {
+	changed, removed, err := op.apply(op.path)
+	if err != nil {
+		r.fail(op.agents, op.path, err)
+		return
+	}
+	if op.report {
+		switch {
+		case op.typeID == opRewriteFile && (changed || removed):
+			// Pinned: a file a rewrite deleted is listed as changed.
+			r.result.ChangedFiles = append(r.result.ChangedFiles, op.path)
+		case op.typeID == opRemoveFile && removed:
+			r.result.RemovedFiles = append(r.result.RemovedFiles, op.path)
+		case removed:
+			r.result.RemovedDirectories = append(r.result.RemovedDirectories, op.path)
+		}
+	}
+	if len(op.notes) > 0 && !removed {
+		if _, err := os.Lstat(op.path); err == nil {
+			r.result.ManualActions = append(r.result.ManualActions, op.notes...)
+		}
+	}
+}
+
+// fail records a failed step: its agents stay in the install state and the
+// user is told what to resolve.
+func (r *planRun) fail(failed []model.AgentID, path string, err error) {
+	names := make([]string, 0, len(failed))
+	flags := make([]string, 0, len(failed))
+	for _, agent := range failed {
+		names = append(names, string(agent))
+		flags = append(flags, "--agent "+string(agent))
+	}
+	r.errs = append(r.errs, err)
+	r.failedAgents = append(r.failedAgents, failed...)
+	r.result.ManualActions = append(r.result.ManualActions, fmt.Sprintf(
+		"Uninstall did not complete for %s at %s: %v. Those agents are still recorded in %s. Resolve the file, then rerun `lsh uninstall %s --yes`.",
+		strings.Join(names, ", "), path, err, state.Path(r.service.homeDir), strings.Join(flags, " ")))
+}
+
+// retireClaudeModules returns an install made by the module pilot to the
+// monolithic orchestrator. Without a pilot ledger it does nothing.
+func (r *planRun) retireClaudeModules() {
+	home := r.service.homeDir
+	paths, err := agentguidance.ClaudeGlobalModulePaths(home)
+	var retired agentguidance.Result
+	if err == nil {
+		retired, err = agentguidance.RetireClaudeGlobalModules(home, reviewassets.ReviewContractFor)
+	}
+	if err := reportClaudeModuleRetirement(r.result, paths, retired, err); err != nil {
+		r.fail([]model.AgentID{model.AgentClaudeCode}, claude.NewAdapter().SystemPromptFile(home), err)
+	}
+}
+
+// reportClaudeModuleRetirement folds the outcome of a module retirement
+// into the result. paths are the core file, the module files and the
+// ledger, in that order. It returns err unchanged.
+func reportClaudeModuleRetirement(result *Result, paths []string, retired agentguidance.Result, err error) error {
+	if err != nil {
+		if retired.Changed && len(paths) > 0 {
+			result.ManualActions = append(result.ManualActions, fmt.Sprintf(
+				"Inspect %s and %s before rerunning the uninstall: the failed Claude orchestrator module retirement did not finish its rollback, so they may be partially changed",
+				paths[0], filepath.Dir(paths[len(paths)-1])))
+		}
+		return err
+	}
+	if len(paths) < 2 {
+		return nil
+	}
+	for _, path := range paths[1:] {
+		_, statErr := os.Lstat(path)
+		switch {
+		case statErr == nil:
+			result.ManualActions = append(result.ManualActions,
+				"Remove manually if no longer needed: "+path+" (orchestrator module modified or not owned by lsh, kept)")
+		case errors.Is(statErr, fs.ErrNotExist) && slices.Contains(retired.Files, path):
+			result.RemovedFiles = append(result.RemovedFiles, path)
+		}
+	}
+	return nil
+}
+
+// restoreRootsForPlan returns the directories a restore of the snapshot may
+// write under: the home, and the workspace when a target lies inside it.
+func restoreRootsForPlan(homeDir, workspaceDir string, targets []string) []string {
+	roots := []string{homeDir}
+	if strings.TrimSpace(workspaceDir) == "" {
+		return roots
+	}
+	workspace := filepath.Clean(workspaceDir)
+	if workspace == filepath.Clean(homeDir) {
+		return roots
+	}
+	inside := workspace + string(filepath.Separator)
+	for _, target := range targets {
+		target = filepath.Clean(target)
+		if target == workspace || strings.HasPrefix(target, inside) {
+			return append(roots, workspace)
+		}
+	}
+	return roots
+}
+
+// updateStateAfterUninstall drops the agents from the install state and
+// returns the ones it dropped. A missing state file is left missing.
+func updateStateAfterUninstall(homeDir string, toRemove []model.AgentID) ([]model.AgentID, error) {
 	var removed []model.AgentID
 	err := statecoord.WithLock(homeDir, func() error {
-		// Re-read the latest state inside the lock so a concurrent writer's
-		// change is not clobbered by a stale snapshot taken before the lock.
 		current, err := state.Read(homeDir)
-		if err != nil {
-			if os.IsNotExist(err) {
-				return nil
-			}
-			return fmt.Errorf("read install state: %w", err)
-		}
-
-		removeSet := make(map[string]struct{}, len(toRemove))
-		for _, agentID := range toRemove {
-			removeSet[string(agentID)] = struct{}{}
-		}
-
-		kept := make([]string, 0, len(current.InstalledAgents))
-		removedHere := make([]model.AgentID, 0, len(toRemove))
-		for _, installed := range current.InstalledAgents {
-			if _, ok := removeSet[installed]; ok {
-				removedHere = append(removedHere, model.AgentID(installed))
-				continue
-			}
-			kept = append(kept, installed)
-		}
-		if len(removedHere) == 0 {
+		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
-
-		updated := current
-		updated.InstalledAgents = kept
-		if err := state.Write(homeDir, updated); err != nil {
+		if err != nil {
+			return fmt.Errorf("read install state: %w", err)
+		}
+		kept := make([]string, 0, len(current.InstalledAgents))
+		for _, agent := range current.InstalledAgents {
+			if slices.Contains(toRemove, model.AgentID(agent)) {
+				removed = append(removed, model.AgentID(agent))
+			} else {
+				kept = append(kept, agent)
+			}
+		}
+		if len(removed) == 0 {
+			return nil
+		}
+		current.InstalledAgents = kept
+		if err := state.Write(homeDir, current); err != nil {
+			removed = nil
 			return fmt.Errorf("write install state: %w", err)
 		}
-		removed = removedHere
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	return removed, nil
+}
+
+// unique returns the values without repetitions, in their first order; nil
+// when there are none.
+func unique[T comparable](values []T) []T {
+	var out []T
+	for _, value := range values {
+		if !slices.Contains(out, value) {
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
+func sortedUnique[T ~string](values []T) []T {
+	out := unique(values)
+	slices.Sort(out)
+	return out
 }

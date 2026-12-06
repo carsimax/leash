@@ -2,62 +2,63 @@ package retired
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 )
 
-// Context7ConfigPath is the file the retired Context7 component registered its
-// MCP server in (the user-scope file Claude Code reads MCP servers from).
+// managedContext7Entries are the canonical encodings of the two context7
+// server entries lsh wrote.
+var managedContext7Entries = map[string]bool{
+	`{"args":["-y","@upstash/context7-mcp"],"command":"npx"}`:                                     true,
+	`{"args":["-y","--package=@upstash/context7-mcp@2.2.5","--","context7-mcp"],"command":"npx"}`: true,
+}
+
+// Context7ConfigPath returns the file that held the context7 server entry.
 func Context7ConfigPath(homeDir string) string {
 	return filepath.Join(homeDir, ".claude.json")
 }
 
-// releasedContext7Entries holds the complete entries leash ever shipped, in
-// canonical JSON key order. Extra fields or other pins never match, so an entry
-// the user edited stays.
-var releasedContext7Entries = []string{
-	`{"args":["-y","@upstash/context7-mcp"],"command":"npx"}`,
-	`{"args":["-y","--package=@upstash/context7-mcp@2.2.5","--","context7-mcp"],"command":"npx"}`,
-}
-
-func isManagedContext7Entry(entry any) bool {
-	canonical, err := json.Marshal(entry)
-	return err == nil && slices.Contains(releasedContext7Entries, string(canonical))
-}
-
-// RemoveContext7 deletes mcpServers.context7 from ~/.claude.json when it is
-// exactly an entry leash shipped, leaving every other key in place. It reports
-// the file when it rewrote it. A missing or unparsable file, or a user-edited
-// entry, is left untouched.
+// RemoveContext7 deletes the context7 MCP server entry when it is one lsh
+// wrote. It returns the file it rewrote.
 func RemoveContext7(homeDir string) ([]string, error) {
 	path := Context7ConfigPath(homeDir)
-	raw, err := os.ReadFile(path)
+	original, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
 		return nil, fmt.Errorf("read %q: %w", path, err)
 	}
-	root, err := filemerge.UnmarshalJSONObject(raw)
+	root, err := filemerge.UnmarshalJSONObject(original)
 	if err != nil {
-		return nil, nil // never touch a file Claude Code owns that we cannot parse
+		return nil, nil
 	}
-	servers, _ := root["mcpServers"].(map[string]any)
-	entry, ok := servers["context7"]
-	if !ok || !isManagedContext7Entry(entry) {
+	servers, ok := root["mcpServers"].(map[string]any)
+	if !ok {
+		return nil, nil
+	}
+	entry, present := servers["context7"]
+	if !present || !isManagedContext7(entry) {
 		return nil, nil
 	}
 	delete(servers, "context7")
-	encoded, err := filemerge.MarshalJSONPreservingPermissions(raw, root)
+
+	content, err := filemerge.MarshalJSONPreservingPermissions(original, root)
 	if err != nil {
 		return nil, fmt.Errorf("marshal %q after context7 cleanup: %w", path, err)
 	}
-	if _, err := filemerge.WriteFileAtomicMode(path, append(encoded, '\n'), 0o600); err != nil {
+	if _, err := filemerge.WriteFileAtomicMode(path, append(content, '\n'), 0o600); err != nil {
 		return nil, err
 	}
 	return []string{path}, nil
+}
+
+func isManagedContext7(entry any) bool {
+	canonical, err := json.Marshal(entry)
+	return err == nil && managedContext7Entries[string(canonical)]
 }
