@@ -1,3 +1,5 @@
+// Package skillregistry builds a project's skill registry: a Markdown index
+// of the skills found in the project's and the user's skill directories.
 package skillregistry
 
 import (
@@ -15,33 +17,30 @@ import (
 const (
 	RegistryRelPath = ".atl/skill-registry.md"
 	CacheRelPath    = ".atl/.skill-registry.cache.json"
-	sectionMarker   = "## Skills"
-	atlIgnoreEntry  = ".atl/"
 )
 
-// Excluded skills never appear in the registry. This policy is intentionally
-// hardcoded and applied silently: `_shared` and `skill-registry` are internal
-// plumbing, and `sdd-*` skills belong to the SDD workflow retired in v4.0.0.
-// Install and sync retire the copies lsh can prove it wrote, in the
-// global skill roots and, for a workspace-scoped run, in the workspace ones
-// (<workspace>/.claude/skills, for example). They keep edited copies, copies
-// behind symlinked directories, and everything in roots lsh does not
-// manage (Pi, other project skill directories), so the exclusion keeps those
-// leftovers, which call removed commands, out of delegation. NOTE: a user skill whose name collides with these
-// (e.g. any name starting with `sdd-`) is dropped without warning. Revisit as
-// configuration if that collision ever becomes a real constraint.
-var (
-	excludeNames    = map[string]bool{"_shared": true, "skill-registry": true}
-	excludePrefixes = []string{"sdd-"}
-	frontmatterLine = regexp.MustCompile(`^(\w+):\s*(.*)$`)
+const (
+	atlDirName    = ".atl"
+	skillFileName = "SKILL.md"
+	projectScope  = "project"
+	userScope     = "user"
+	emptyCell     = "—"
+
+	gitignoreName      = ".gitignore"
+	gitignoreEntry     = ".atl/"
+	gitignoreHeading   = "# Local AI runtime state"
+	gitignorePiHeading = "# Local Pi runtime state"
 )
 
+// SkillEntry is one discovered skill: its name, the path of its SKILL.md and
+// the description from its frontmatter.
 type SkillEntry struct {
 	Name        string
 	Path        string
 	Description string
 }
 
+// Result reports what Regenerate wrote.
 type Result struct {
 	Regenerated bool
 	SkillCount  int
@@ -50,35 +49,33 @@ type Result struct {
 	Cache       string
 }
 
-// Keep these source roots in sync with the gentle-pi skill-registry extension.
+// UserSkillDirs returns the user-level skill directories under home, in
+// precedence order.
 func UserSkillDirs(home string) []string {
 	return []string{
-		// lsh/Pi and generic Agent Skills locations.
 		filepath.Join(home, ".pi", "agent", "skills"),
 		filepath.Join(home, ".config", "agents", "skills"),
 		filepath.Join(home, ".agents", "skills"),
-
-		// Agent-specific global skill locations supported by lsh adapters.
 		filepath.Join(home, ".claude", "skills"),
 	}
 }
 
+// ProjectSkillDirs returns the project-level skill directories under cwd, in
+// precedence order.
 func ProjectSkillDirs(cwd string) []string {
 	return []string{
-		// Generic project skills first: repo-local intent beats user/global skills.
 		filepath.Join(cwd, "skills"),
-
-		// Agent-native workspace skill locations.
 		filepath.Join(cwd, ".claude", "skills"),
-
-		// lsh/Pi and generic Agent Skills workspace locations.
 		filepath.Join(cwd, ".pi", "skills"),
 		filepath.Join(cwd, ".agent", "skills"),
 		filepath.Join(cwd, ".agents", "skills"),
-		filepath.Join(cwd, ".atl", "skills"),
+		filepath.Join(cwd, atlDirName, "skills"),
 	}
 }
 
+// Regenerate scans the skill directories and writes the registry and its
+// cache file under cwd/.atl. Every call scans and compares bytes; force
+// changes nothing.
 func Regenerate(cwd, home string, force bool) (Result, error) {
 	cwd, err := filepath.Abs(cwd)
 	if err != nil {
@@ -88,45 +85,55 @@ func Regenerate(cwd, home string, force bool) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("resolve home: %w", err)
 	}
-	// Force remains an accepted deliberate refresh; every refresh now scans and
-	// compares rendered bytes, so it does not rewrite an identical registry.
-	_ = force
-	dirs, entries := discover(cwd, home)
-	sources := make([]string, 0, len(dirs))
-	for _, dir := range dirs {
-		if rel, ok := relativeWithin(cwd, dir); ok {
-			sources = append(sources, rel)
-		} else {
-			sources = append(sources, dir)
-		}
-	}
 
-	registryPath := filepath.Join(cwd, RegistryRelPath)
-	cachePath := filepath.Join(cwd, CacheRelPath)
-	if err := os.MkdirAll(filepath.Join(cwd, ".atl"), 0o755); err != nil {
+	roots := skillRoots(cwd, home)
+	entries := discover(cwd, roots)
+	registry := RenderRegistry(cwd, displaySources(cwd, roots), entries)
+
+	if err := os.MkdirAll(filepath.Join(cwd, atlDirName), 0o755); err != nil {
 		return Result{}, fmt.Errorf("create .atl directory: %w", err)
 	}
-	registryBytes := []byte(RenderRegistry(cwd, sources, entries))
-	written, err := filemerge.WriteFileAtomic(registryPath, registryBytes, 0o644)
+	registryPath := filepath.Join(cwd, RegistryRelPath)
+	written, err := filemerge.WriteFileAtomic(registryPath, []byte(registry), 0o644)
 	if err != nil {
 		return Result{}, fmt.Errorf("write registry: %w", err)
 	}
-	// This is a derived hint, never an authority for skipping a disk scan or
-	// registry comparison. Publish it only after the registry; the pair is not
-	// atomic, and the next refresh repairs any mismatch.
-	sum := sha256.Sum256(registryBytes)
-	cacheBytes := []byte(fmt.Sprintf("{\"schema\":1,\"registry_sha256\":\"%x\"}\n", sum))
-	if _, err := filemerge.WriteFileAtomic(cachePath, cacheBytes, 0o644); err != nil {
+	cachePath := filepath.Join(cwd, CacheRelPath)
+	if _, err := filemerge.WriteFileAtomic(cachePath, []byte(cacheDocument(registry)), 0o644); err != nil {
 		return Result{}, fmt.Errorf("write registry cache: %w", err)
 	}
+
 	reason := "unchanged"
 	if written.Changed {
 		reason = "content-changed"
 	}
-	return Result{Regenerated: written.Changed, SkillCount: len(entries), Reason: reason, Registry: registryPath, Cache: cachePath}, nil
+	return Result{
+		Regenerated: written.Changed,
+		SkillCount:  len(entries),
+		Reason:      reason,
+		Registry:    registryPath,
+		Cache:       cachePath,
+	}, nil
 }
 
-// List resolves the same disk winners as Regenerate without writing files.
+// cacheDocument records the digest of the registry text.
+func cacheDocument(registry string) string {
+	return fmt.Sprintf("{\"schema\":1,\"registry_sha256\":\"%x\"}\n", sha256.Sum256([]byte(registry)))
+}
+
+// displaySources shows each root relative to cwd when it lies inside cwd.
+func displaySources(cwd string, roots []string) []string {
+	sources := make([]string, 0, len(roots))
+	for _, root := range roots {
+		if rel, err := filepath.Rel(cwd, root); err == nil && ScopeForPath(cwd, root) == projectScope {
+			root = rel
+		}
+		sources = append(sources, root)
+	}
+	return sources
+}
+
+// List returns the skills visible from cwd, one per name, sorted by name.
 func List(cwd, home string) []SkillEntry {
 	cwd, err := filepath.Abs(cwd)
 	if err != nil {
@@ -136,201 +143,189 @@ func List(cwd, home string) []SkillEntry {
 	if err != nil {
 		return nil
 	}
-	_, entries := discover(cwd, home)
+	return discover(cwd, skillRoots(cwd, home))
+}
+
+// skillRoots returns the existing skill directories, project ones first,
+// each listed once.
+func skillRoots(cwd, home string) []string {
+	var roots []string
+	seen := map[string]bool{}
+	for _, dir := range append(ProjectSkillDirs(cwd), UserSkillDirs(home)...) {
+		dir = filepath.Clean(dir)
+		if seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		if !isDir(dir) {
+			continue
+		}
+		if _, err := os.ReadDir(dir); err != nil {
+			continue
+		}
+		roots = append(roots, dir)
+	}
+	return roots
+}
+
+// discover loads the skills below roots, keeps one entry per name and sorts
+// the result by name.
+func discover(cwd string, roots []string) []SkillEntry {
+	var entries []SkillEntry
+	for _, root := range roots {
+		for _, file := range skillFilesIn(root) {
+			if entry, ok := LoadSkill(file); ok {
+				entries = append(entries, entry)
+			}
+		}
+	}
+	entries = onePerName(cwd, entries)
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
 	return entries
 }
 
-func discover(cwd, home string) ([]string, []SkillEntry) {
-	dirs := uniqueExistingDirs(append(ProjectSkillDirs(cwd), UserSkillDirs(home)...))
-	files := findAllSkillFiles(dirs)
-	entries := make([]SkillEntry, 0, len(files))
-	for _, file := range files {
-		if entry, ok := LoadSkill(file); ok {
-			entries = append(entries, entry)
+// skillFilesIn returns the SKILL.md files of root: those of its skill
+// directories, then those one level below a category directory. Each group
+// is sorted by path.
+func skillFilesIn(root string) []string {
+	children, err := os.ReadDir(root)
+	if err != nil {
+		return nil
+	}
+	var direct, nested []string
+	for _, child := range children {
+		dir := filepath.Join(root, child.Name())
+		if isExcluded(child.Name()) || !isDir(dir) {
+			continue
+		}
+		if file, ok := skillFileIn(dir); ok {
+			direct = append(direct, file)
+			continue
+		}
+		if child.IsDir() {
+			nested = append(nested, categorySkillFiles(dir)...)
 		}
 	}
-	return dirs, dedupeBySkillName(entries, cwd)
+	sort.Strings(direct)
+	sort.Strings(nested)
+	return append(direct, nested...)
 }
 
-func EnsureATLIgnored(cwd string) error {
-	gitignorePath := filepath.Join(cwd, ".gitignore")
-	existingBytes, err := os.ReadFile(gitignorePath)
-	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("read .gitignore: %w", err)
+// categorySkillFiles returns the SKILL.md files of the real directories
+// directly inside category. Symlinks are not followed here.
+func categorySkillFiles(category string) []string {
+	children, err := os.ReadDir(category)
+	if err != nil {
+		return nil
 	}
-	existing := string(existingBytes)
-	for _, line := range strings.Split(existing, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == ".atl" || trimmed == atlIgnoreEntry {
-			return nil
+	var files []string
+	for _, child := range children {
+		if !child.IsDir() || isExcluded(child.Name()) {
+			continue
+		}
+		if file, ok := skillFileIn(filepath.Join(category, child.Name())); ok {
+			files = append(files, file)
 		}
 	}
-	prefix := ""
-	if len(existing) > 0 && !strings.HasSuffix(existing, "\n") {
-		prefix = "\n"
-	}
-	header := ""
-	if !strings.Contains(existing, "# Local AI runtime state") && !strings.Contains(existing, "# Local Pi runtime state") {
-		header = "# Local AI runtime state\n"
-	}
-	// Atomic write guards against concurrent startup hooks
-	// racing on .gitignore, matching how the registry file is written.
-	if _, err := filemerge.WriteFileAtomic(gitignorePath, []byte(existing+prefix+header+atlIgnoreEntry+"\n"), 0o644); err != nil {
-		return fmt.Errorf("write .gitignore: %w", err)
-	}
-	return nil
+	return files
 }
 
+// skillFileIn returns dir's SKILL.md when dir has such an entry that is not
+// a directory.
+func skillFileIn(dir string) (string, bool) {
+	file := filepath.Join(dir, skillFileName)
+	info, err := os.Stat(file)
+	if err != nil || info.IsDir() {
+		return "", false
+	}
+	return file, true
+}
+
+// onePerName keeps, for each name, the first project entry, or the first
+// entry when no project entry has that name. Order of first appearance is
+// kept.
+func onePerName(cwd string, entries []SkillEntry) []SkillEntry {
+	position := map[string]int{}
+	var winners []SkillEntry
+	for _, entry := range entries {
+		at, seen := position[entry.Name]
+		if !seen {
+			position[entry.Name] = len(winners)
+			winners = append(winners, entry)
+			continue
+		}
+		if ScopeForPath(cwd, winners[at].Path) != projectScope && ScopeForPath(cwd, entry.Path) == projectScope {
+			winners[at] = entry
+		}
+	}
+	return winners
+}
+
+// isExcluded reports whether a directory or skill name is left out of the
+// registry: the shared references, the registry skill itself and the retired
+// sdd-* family.
+func isExcluded(name string) bool {
+	return name == "_shared" || name == "skill-registry" || strings.HasPrefix(name, "sdd-")
+}
+
+// ScopeForPath returns "project" when path lies strictly inside cwd and
+// "user" otherwise. The comparison is lexical.
+func ScopeForPath(cwd, path string) string {
+	rel, err := filepath.Rel(filepath.Clean(cwd), filepath.Clean(path))
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return userScope
+	}
+	return projectScope
+}
+
+// LoadSkill reads the SKILL.md at file. A skill without a frontmatter name
+// takes the name of its directory. It reports false for an unreadable file
+// and for an excluded name.
 func LoadSkill(file string) (SkillEntry, bool) {
-	data, err := os.ReadFile(file)
+	content, err := os.ReadFile(file)
 	if err != nil {
 		return SkillEntry{}, false
 	}
-	name, desc := parseFrontmatter(string(data))
+	name, description := parseFrontmatter(string(content))
 	if strings.TrimSpace(name) == "" {
 		name = filepath.Base(filepath.Dir(file))
 	}
 	if isExcluded(name) {
 		return SkillEntry{}, false
 	}
-	return SkillEntry{Name: name, Path: file, Description: desc}, true
+	return SkillEntry{Name: name, Path: file, Description: description}, true
 }
 
-func RenderRegistry(cwd string, sources []string, entries []SkillEntry) string {
-	projectName := filepath.Base(cwd)
-	var lines []string
-	lines = append(lines, "# Skill Registry — "+projectName, "")
-	lines = append(lines, "<!-- Shared disk skill registry; generated by lsh. -->", "")
-	lines = append(lines, "## Sources scanned", "")
-	for _, src := range sources {
-		lines = append(lines, "- "+src)
-	}
-	lines = append(lines, "", "## Contract", "")
-	lines = append(lines, "**Delegator use only.** This disk index is not a summary. Pass exact `SKILL.md` paths to subagents.", "")
-	lines = append(lines, "`SKILL.md` remains the source of truth. Do not inject generated summaries or compact rules by default; pass paths so subagents load the full runtime contract and preserve author intent.", "")
-	lines = append(lines, sectionMarker, "")
-	lines = append(lines, "| Skill | Trigger / description | Scope | Path |")
-	lines = append(lines, "| --- | --- | --- | --- |")
-	for _, entry := range entries {
-		scope := ScopeForPath(cwd, entry.Path)
-		lines = append(lines, fmt.Sprintf("| `%s` | %s | %s | `%s` |", markdownCell(entry.Name), markdownCell(entry.Description), markdownCell(scope), markdownCell(entry.Path)))
-	}
-	lines = append(lines, "", "## Loading protocol", "")
-	lines = append(lines, "1. Match task context and target files against the index's `Trigger / description` column.")
-	lines = append(lines, "2. Pass only the matching `Path` values to the subagent under `## Skills to load before work`.")
-	lines = append(lines, "3. Instruct the subagent to read those exact `SKILL.md` files before reading, writing, reviewing, testing, or creating artifacts.")
-	lines = append(lines, "4. If no matching skill exists, proceed without project skill injection and report `skill_resolution: none`.")
-	return strings.TrimRight(strings.Join(lines, "\n"), "\n") + "\n"
-}
+var (
+	frontmatterMember = regexp.MustCompile(`^([A-Za-z0-9_]+):(.*)$`)
+	lineEndings       = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+)
 
-// Direct skills precede all one-level category skills within each root.
-// Direct symlinks are followed, but categories and nested directories must be
-// real directories; never descend under a child with its own SKILL.md.
-func findAllSkillFiles(dirs []string) []string {
-	var out []string
-	for _, root := range dirs {
-		children, err := os.ReadDir(root)
-		if err != nil {
-			continue
-		}
-		var direct, nested, categories []string
-		for _, child := range children {
-			if isExcluded(child.Name()) {
-				continue
-			}
-			dir := filepath.Join(root, child.Name())
-			if !dirExists(dir) {
-				continue
-			}
-			candidate := filepath.Join(dir, "SKILL.md")
-			if fileExists(candidate) {
-				direct = append(direct, candidate)
-			} else if child.IsDir() {
-				categories = append(categories, dir)
-			}
-		}
-		for _, category := range categories {
-			children, err := os.ReadDir(category)
-			if err != nil {
-				continue
-			}
-			for _, child := range children {
-				if !child.IsDir() || isExcluded(child.Name()) {
-					continue
-				}
-				candidate := filepath.Join(category, child.Name(), "SKILL.md")
-				if fileExists(candidate) {
-					nested = append(nested, candidate)
-				}
-			}
-		}
-		// Directory-name order is not necessarily full-path order: for
-		// example, foo-bar/SKILL.md precedes foo/SKILL.md by byte value.
-		sort.Strings(direct)
-		sort.Strings(nested)
-		out = append(out, direct...)
-		out = append(out, nested...)
-	}
-	return out
-}
+const frontmatterFence = "---"
 
-func uniqueExistingDirs(dirs []string) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, dir := range dirs {
-		clean := filepath.Clean(dir)
-		if seen[clean] || !dirExists(clean) {
-			continue
-		}
-		seen[clean] = true
-		if _, err := os.ReadDir(clean); err != nil {
-			continue
-		}
-		out = append(out, clean)
-	}
-	return out
-}
-
+// parseFrontmatter returns the name and description members of the leading
+// frontmatter block of source. This is a reduced reading, not YAML: only
+// top-level "key: value" lines, folded or literal blocks and one pair of
+// surrounding quotes are understood.
 func parseFrontmatter(source string) (name, description string) {
-	source = strings.ReplaceAll(source, "\r\n", "\n")
-	source = strings.ReplaceAll(source, "\r", "\n")
-	if !strings.HasPrefix(source, "---\n") {
+	lines, ok := frontmatterLines(source)
+	if !ok {
 		return "", ""
 	}
-	end := strings.Index(source[4:], "\n---")
-	if end == -1 {
-		return "", ""
-	}
-	end += 4
-	fm := source[4:end]
-	lines := strings.Split(fm, "\n")
 	for i := 0; i < len(lines); i++ {
-		line := lines[i]
-		m := frontmatterLine.FindStringSubmatch(line)
-		if len(m) != 3 {
+		member := frontmatterMember.FindStringSubmatch(lines[i])
+		if member == nil {
 			continue
 		}
-		value := strings.TrimSpace(m[2])
-		if value == ">" || value == "|-" || value == "|" || value == ">-" {
-			var block []string
-			for i+1 < len(lines) {
-				next := lines[i+1]
-				if strings.TrimSpace(next) == "" {
-					block = append(block, "")
-					i++
-					continue
-				}
-				if !strings.HasPrefix(next, " ") && !strings.HasPrefix(next, "\t") {
-					break
-				}
-				block = append(block, strings.TrimSpace(next))
-				i++
-			}
-			value = strings.Join(block, " ")
-		} else if len(value) >= 2 && (value[0] == '\'' || value[0] == '"') && value[len(value)-1] == value[0] {
-			value = value[1 : len(value)-1]
+		value := strings.TrimSpace(member[2])
+		if isBlockIndicator(value) {
+			var consumed int
+			value, consumed = blockValue(lines[i+1:])
+			i += consumed
+		} else {
+			value = unquote(value)
 		}
-		switch m[1] {
+		switch member[1] {
 		case "name":
 			name = value
 		case "description":
@@ -340,71 +335,121 @@ func parseFrontmatter(source string) (name, description string) {
 	return name, strings.Join(strings.Fields(description), " ")
 }
 
-func dedupeBySkillName(entries []SkillEntry, cwd string) []SkillEntry {
-	buckets := map[string][]SkillEntry{}
-	for _, entry := range entries {
-		buckets[entry.Name] = append(buckets[entry.Name], entry)
+// frontmatterLines returns the lines between the opening fence at the start
+// of source and the first later line that starts with a fence.
+func frontmatterLines(source string) ([]string, bool) {
+	text := lineEndings.Replace(source)
+	opening := frontmatterFence + "\n"
+	if !strings.HasPrefix(text, opening) {
+		return nil, false
 	}
-	out := make([]SkillEntry, 0, len(buckets))
-	for _, list := range buckets {
-		chosen := list[0]
-		for _, entry := range list {
-			if ScopeForPath(cwd, entry.Path) == "project" {
-				chosen = entry
-				break
-			}
-		}
-		out = append(out, chosen)
+	body := text[len(opening):]
+	end := strings.Index(body, "\n"+frontmatterFence)
+	if end < 0 {
+		return nil, false
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out
+	return strings.Split(body[:end], "\n"), true
 }
 
-// ScopeForPath reports whether a skill path is project-local or user-global,
-// relative to cwd.
-func ScopeForPath(cwd, path string) string {
-	if rel, ok := relativeWithin(cwd, path); ok && rel != "." {
-		return "project"
-	}
-	return "user"
-}
-
-func relativeWithin(cwd, path string) (string, bool) {
-	rel, err := filepath.Rel(filepath.Clean(cwd), filepath.Clean(path))
-	if err != nil || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-		return "", false
-	}
-	return rel, true
-}
-
-func markdownCell(value string) string {
-	value = strings.ReplaceAll(value, "\n", " ")
-	value = strings.ReplaceAll(value, "|", "\\|")
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return "—"
-	}
-	return trimmed
-}
-
-func isExcluded(name string) bool {
-	if excludeNames[name] {
+func isBlockIndicator(value string) bool {
+	switch value {
+	case ">", "|", ">-", "|-":
 		return true
-	}
-	for _, prefix := range excludePrefixes {
-		if strings.HasPrefix(name, prefix) {
-			return true
-		}
 	}
 	return false
 }
 
-func fileExists(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && !info.IsDir()
+// blockValue joins the blank and indented lines at the start of lines with
+// single spaces and returns how many lines it took.
+func blockValue(lines []string) (value string, consumed int) {
+	var pieces []string
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed != "" && !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
+			break
+		}
+		pieces = append(pieces, trimmed)
+	}
+	return strings.Join(pieces, " "), len(pieces)
 }
 
-func dirExists(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
+// unquote removes one pair of matching quotes around value.
+func unquote(value string) string {
+	if len(value) < 2 {
+		return value
+	}
+	first, last := value[0], value[len(value)-1]
+	if first == last && (first == '"' || first == '\'') {
+		return value[1 : len(value)-1]
+	}
+	return value
+}
+
+// RenderRegistry returns the registry text for the given sources and
+// entries, in the order given.
+func RenderRegistry(cwd string, sources []string, entries []SkillEntry) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# Skill Registry — %s\n\n", filepath.Base(cwd))
+	b.WriteString("<!-- Shared disk skill registry; generated by lsh. -->\n\n")
+	b.WriteString("## Sources scanned\n\n")
+	for _, source := range sources {
+		fmt.Fprintf(&b, "- %s\n", source)
+	}
+	b.WriteString("\n## Contract\n\n")
+	b.WriteString("**Delegator use only.** This disk index is not a summary. Pass exact `SKILL.md` paths to subagents.\n\n")
+	b.WriteString("`SKILL.md` remains the source of truth. Do not inject generated summaries or compact rules by default; pass paths so subagents load the full runtime contract and preserve author intent.\n\n")
+	b.WriteString("## Skills\n\n")
+	b.WriteString("| Skill | Trigger / description | Scope | Path |\n")
+	b.WriteString("| --- | --- | --- | --- |\n")
+	for _, entry := range entries {
+		fmt.Fprintf(&b, "| `%s` | %s | %s | `%s` |\n",
+			tableCell(entry.Name), tableCell(entry.Description), tableCell(ScopeForPath(cwd, entry.Path)), tableCell(entry.Path))
+	}
+	b.WriteString("\n## Loading protocol\n\n")
+	b.WriteString("1. Match task context and target files against the index's `Trigger / description` column.\n")
+	b.WriteString("2. Pass only the matching `Path` values to the subagent under `## Skills to load before work`.\n")
+	b.WriteString("3. Instruct the subagent to read those exact `SKILL.md` files before reading, writing, reviewing, testing, or creating artifacts.\n")
+	b.WriteString("4. If no matching skill exists, proceed without project skill injection and report `skill_resolution: none`.\n")
+	return b.String()
+}
+
+// tableCell makes value safe for one Markdown table cell.
+func tableCell(value string) string {
+	value = strings.ReplaceAll(value, "\n", " ")
+	value = strings.ReplaceAll(value, "|", `\|`)
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return emptyCell
+	}
+	return value
+}
+
+// EnsureATLIgnored adds .atl/ to cwd's .gitignore unless a line already
+// names it.
+func EnsureATLIgnored(cwd string) error {
+	path := filepath.Join(cwd, gitignoreName)
+	content, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("read .gitignore: %w", err)
+	}
+	existing := string(content)
+	for _, line := range strings.Split(existing, "\n") {
+		if line = strings.TrimSpace(line); line == ".atl" || line == gitignoreEntry {
+			return nil
+		}
+	}
+
+	var b strings.Builder
+	b.WriteString(existing)
+	if existing != "" && !strings.HasSuffix(existing, "\n") {
+		b.WriteString("\n")
+	}
+	if !strings.Contains(existing, gitignoreHeading) && !strings.Contains(existing, gitignorePiHeading) {
+		b.WriteString(gitignoreHeading + "\n")
+	}
+	b.WriteString(gitignoreEntry + "\n")
+	if _, err := filemerge.WriteFileAtomic(path, []byte(b.String()), 0o644); err != nil {
+		return fmt.Errorf("write .gitignore: %w", err)
+	}
+	return nil
 }

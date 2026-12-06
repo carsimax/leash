@@ -1,6 +1,10 @@
+// Package persona installs the tone and working-rules guidance an agent
+// loads every session: the commit rule (or a persona block in the prompt
+// file), the output-style file and the setting that selects it.
 package persona
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -12,194 +16,223 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
+const (
+	sectionID           = "persona"
+	commitRuleAsset     = "claude/rule-commits.md"
+	residualBodyAsset   = "claude/persona-neutral-residual.md"
+	genericBodyAsset    = "generic/persona-neutral.md"
+	managedFileMode     = 0o644
+	outputStyleSetting  = "outputStyle"
+	malformedCharacter  = "invalid character"
+	malformedTruncation = "unexpected end of JSON"
+)
+
+// InjectionResult reports the files a call handled and whether any changed.
 type InjectionResult struct {
-	Changed bool
-	Files   []string
-	// Warnings lists non-fatal conditions the caller should surface once, such
-	// as a settings file whose comments could not be preserved.
+	Changed  bool
+	Files    []string
 	Warnings []string
 }
 
-// outputStyleOverlayJSON is the settings.json overlay to enable the selected
-// managed Claude Code output style.
-func outputStyleOverlayJSON(name string) []byte {
-	return []byte(fmt.Sprintf("{\n  \"outputStyle\": %q\n}\n", name))
-}
+type scope int
 
-// Inject writes the marker-bound persona block in the agent's prompt file and
-// the Claude Code output-style file plus its settings overlay.
+const (
+	userScope scope = iota
+	workspaceScope
+)
+
+// Inject installs the persona under the home directory homeDir.
 func Inject(homeDir string, adapter agents.Adapter, persona model.PersonaID) (InjectionResult, error) {
-	return injectInternal(homeDir, adapter, persona, true)
+	return inject(homeDir, adapter, persona, userScope)
 }
 
-// InjectWorkspace is Inject for workspace scope: the persona block stays in
-// the workspace prompt file for every agent, because the Claude global
-// always-on rules live under the user's home, not the workspace.
-func InjectWorkspace(workspaceDir string, adapter agents.Adapter, persona model.PersonaID) (InjectionResult, error) {
-	return injectInternal(workspaceDir, adapter, persona, false)
-}
-
-// InjectForSync regenerates the persona assets that `lsh sync` manages;
-// it is the same write as Inject.
+// InjectForSync is Inject, kept as its own entry point for the sync command.
 func InjectForSync(homeDir string, adapter agents.Adapter, persona model.PersonaID) (InjectionResult, error) {
-	return injectInternal(homeDir, adapter, persona, true)
+	return inject(homeDir, adapter, persona, userScope)
 }
 
-// InjectForSyncWorkspace is InjectForSync for workspace scope (see InjectWorkspace).
+// InjectWorkspace installs the persona under the workspace workspaceDir.
+func InjectWorkspace(workspaceDir string, adapter agents.Adapter, persona model.PersonaID) (InjectionResult, error) {
+	return inject(workspaceDir, adapter, persona, workspaceScope)
+}
+
+// InjectForSyncWorkspace is InjectWorkspace, kept as its own entry point for
+// the sync command.
 func InjectForSyncWorkspace(workspaceDir string, adapter agents.Adapter, persona model.PersonaID) (InjectionResult, error) {
-	return injectInternal(workspaceDir, adapter, persona, false)
+	return inject(workspaceDir, adapter, persona, workspaceScope)
 }
 
-func injectInternal(homeDir string, adapter agents.Adapter, persona model.PersonaID, userScope bool) (InjectionResult, error) {
+// inject runs the prompt, output-style and settings steps in order. A failed
+// step returns the zero result; earlier steps stay on disk.
+func inject(dir string, adapter agents.Adapter, persona model.PersonaID, at scope) (InjectionResult, error) {
 	if !adapter.SupportsSystemPrompt() {
 		return InjectionResult{}, nil
 	}
-	files := make([]string, 0, 3)
-	changed := false
-	var warnings []string
 
-	content := personaContent(adapter.Agent(), residualChannel(adapter))
-
-	// 1. Inject persona content based on system prompt strategy.
-	//
-	// Claude Code user scope covers tone, length and verification discipline
-	// through the managed output style, so the CLAUDE.md persona block is
-	// retired: the legacy block is migrated out and the only directive the
-	// style does not carry (the commit attribution rule) lands in the
-	// lsh-owned rule file ~/.claude/rules/lsh-commits.md.
-	switch {
-	case userScope && adapter.Agent() == model.AgentClaudeCode && adapter.SupportsOutputStyles():
-		ruleWrite, rulePath, err := claude.WriteRule(homeDir, claude.RuleCommits, assets.MustRead("claude/rule-commits.md"))
-		if err != nil {
-			return InjectionResult{}, err
-		}
-		changed = changed || ruleWrite.Changed
-		files = append(files, rulePath)
-
-		stripped, promptPath, err := claude.RemovePromptSections(homeDir, "persona")
-		if err != nil {
-			return InjectionResult{}, err
-		}
-		if stripped {
-			changed = true
-			files = append(files, promptPath)
-		}
-	case adapter.SystemPromptStrategy() == model.StrategyMarkdownSections:
-		promptPath := adapter.SystemPromptFile(homeDir)
-		existing, err := readFileOrEmpty(promptPath)
-		if err != nil {
-			return InjectionResult{}, err
-		}
-
-		updated := filemerge.InjectMarkdownSection(existing, "persona", content)
-
-		writeResult, err := filemerge.WriteFileAtomic(promptPath, []byte(updated), 0o644)
-		if err != nil {
-			return InjectionResult{}, err
-		}
-		changed = changed || writeResult.Changed
-		files = append(files, promptPath)
+	var result InjectionResult
+	if err := result.writePrompt(dir, adapter, at); err != nil {
+		return InjectionResult{}, err
 	}
-
-	// 3. Write the selected managed output style. The backup/verify callers
-	// derive their paths from this same plan.
-	plan := ResourcePlanFor(persona)
-	style, selectedStyle := plan.OutputStyle()
-	if adapter.SupportsOutputStyles() {
-		stylePaths := plan.OutputStylePaths(adapter.OutputStyleDir(homeDir))
-		if selectedStyle && stylePaths.Write != "" {
-			styleResult, err := filemerge.WriteFileAtomic(stylePaths.Write, []byte(assets.MustRead(style.AssetPath)), 0o644)
-			if err != nil {
-				return InjectionResult{}, err
-			}
-			changed = changed || styleResult.Changed
-			files = append(files, stylePaths.Write)
-		}
-
-		settingsPath := adapter.SettingsPath(homeDir)
-		if selectedStyle && settingsPath != "" {
-			var fallback error
-			settingsResult, err := mergeJSONFileToleratingMalformed(settingsPath, outputStyleOverlayJSON(style.Name), &fallback)
-			if err != nil {
-				return InjectionResult{}, err
-			}
-			if fallback != nil {
-				warnings = append(warnings, filemerge.CommentsNotPreservedWarning(settingsPath, fallback))
-			}
-			changed = changed || settingsResult.Changed
-			files = append(files, settingsPath)
-		}
-
+	if !adapter.SupportsOutputStyles() {
+		return result, nil
 	}
-
-	return InjectionResult{Changed: changed, Files: files, Warnings: warnings}, nil
+	style, ok := ResourcePlanFor(persona).OutputStyle()
+	if !ok {
+		return result, nil
+	}
+	if err := result.writeOutputStyle(dir, adapter, persona, style); err != nil {
+		return InjectionResult{}, err
+	}
+	if err := result.selectOutputStyle(dir, adapter, style); err != nil {
+		return InjectionResult{}, err
+	}
+	return result, nil
 }
 
-// residualChannel reports whether the adapter already delivers tone/language/
-// philosophy content through an active output-style channel that loads every
-// session, making the system-prompt persona section redundant for that content.
+// record notes that path was handled and whether its bytes changed.
+func (r *InjectionResult) record(path string, changed bool) {
+	r.Files = append(r.Files, path)
+	r.Changed = r.Changed || changed
+}
+
+func (r *InjectionResult) writePrompt(dir string, adapter agents.Adapter, at scope) error {
+	switch {
+	case at == userScope && adapter.Agent() == model.AgentClaudeCode && residualChannel(adapter):
+		return r.writeCommitRule(dir)
+	case adapter.SystemPromptStrategy() == model.StrategyMarkdownSections:
+		return r.writePersonaBlock(dir, adapter)
+	default:
+		return nil
+	}
+}
+
+// writeCommitRule writes the commit rule file and retires the persona block
+// earlier releases kept in the prompt file.
+func (r *InjectionResult) writeCommitRule(dir string) error {
+	written, rulePath, err := claude.WriteRule(dir, claude.RuleCommits, assets.MustRead(commitRuleAsset))
+	if err != nil {
+		return err
+	}
+	r.record(rulePath, written.Changed)
+
+	removed, promptPath, err := claude.RemovePromptSections(dir, sectionID)
+	if err != nil {
+		return err
+	}
+	if removed {
+		r.record(promptPath, true)
+	}
+	return nil
+}
+
+// writePersonaBlock replaces or appends the persona block in the prompt file.
+func (r *InjectionResult) writePersonaBlock(dir string, adapter agents.Adapter) error {
+	path := adapter.SystemPromptFile(dir)
+	existing, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("read file %q: %w", path, err)
+	}
+	body := personaContent(adapter.Agent(), residualChannel(adapter))
+	updated := filemerge.InjectMarkdownSection(string(existing), sectionID, body)
+	written, err := filemerge.WriteFileAtomic(path, []byte(updated), managedFileMode)
+	if err != nil {
+		return err
+	}
+	r.record(path, written.Changed)
+	return nil
+}
+
+func (r *InjectionResult) writeOutputStyle(dir string, adapter agents.Adapter, persona model.PersonaID, style OutputStyle) error {
+	styleDir := adapter.OutputStyleDir(dir)
+	if styleDir == "" {
+		return nil
+	}
+	path := ResourcePlanFor(persona).OutputStylePaths(styleDir).Write
+	written, err := filemerge.WriteFileAtomic(path, []byte(assets.MustRead(style.AssetPath)), managedFileMode)
+	if err != nil {
+		return err
+	}
+	r.record(path, written.Changed)
+	return nil
+}
+
+// selectOutputStyle sets the outputStyle member of the settings file.
+func (r *InjectionResult) selectOutputStyle(dir string, adapter agents.Adapter, style OutputStyle) error {
+	path := adapter.SettingsPath(dir)
+	if path == "" {
+		return nil
+	}
+	overlay, err := json.MarshalIndent(map[string]string{outputStyleSetting: style.Name}, "", "  ")
+	if err != nil {
+		return err
+	}
+	var fallbackCause error
+	written, err := mergeJSONFileToleratingMalformed(path, overlay, &fallbackCause)
+	if err != nil {
+		return err
+	}
+	if fallbackCause != nil {
+		r.Warnings = append(r.Warnings, filemerge.CommentsNotPreservedWarning(path, fallbackCause))
+	}
+	r.record(path, written.Changed)
+	return nil
+}
+
+// personaContent returns the persona block body: the residual text for
+// Claude Code when the tone lives in an output style, the generic text
+// otherwise.
+func personaContent(agent model.AgentID, residualContentAvailable bool) string {
+	if residualContentAvailable && agent == model.AgentClaudeCode {
+		return assets.MustRead(residualBodyAsset)
+	}
+	return assets.MustRead(genericBodyAsset)
+}
+
+// residualChannel reports whether the adapter carries the tone in an output
+// style, which leaves only the residual rules for the prompt.
 func residualChannel(adapter agents.Adapter) bool {
 	return adapter.SupportsOutputStyles()
 }
 
-// personaContent returns the neutral persona asset for the given agent.
-func personaContent(agent model.AgentID, residualContentAvailable bool) string {
-	if residualContentAvailable && agent == model.AgentClaudeCode {
-		return assets.MustRead("claude/persona-neutral-residual.md")
-	}
-	return assets.MustRead("generic/persona-neutral.md")
-}
-
-// mergeJSONFile merges overlay into the settings at path, normalizing the
-// document to strict JSON.
-func mergeJSONFile(path string, overlay []byte, fallback *error) (filemerge.WriteResult, error) {
-	baseJSON, err := osReadFile(path)
-	if err != nil {
-		return filemerge.WriteResult{}, err
-	}
-	// Prefer the comment-preserving merge so a JSONC settings file keeps its
-	// other members byte-for-byte; documents it refuses fall back to the strict merge.
-	merged, err := filemerge.MergeJSONCObjects(baseJSON, overlay)
-	if err != nil {
-		*fallback = err
-		merged, err = filemerge.MergeJSONObjectsForPath(path, baseJSON, overlay)
-	}
-	if err != nil {
-		return filemerge.WriteResult{}, err
-	}
-	return filemerge.WriteFileAtomic(path, merged, filemerge.ExistingFileMode(path, 0o644))
-}
-
-func mergeJSONFileToleratingMalformed(path string, overlay []byte, fallback *error) (filemerge.WriteResult, error) {
-	result, err := mergeJSONFile(path, overlay, fallback)
-	if err == nil {
-		return result, nil
-	}
-	if strings.Contains(err.Error(), "invalid character") || strings.Contains(err.Error(), "unexpected end of JSON") {
-		return filemerge.WriteResult{}, nil
-	}
-	return filemerge.WriteResult{}, err
-}
-
+// osReadFile reads a settings file; a missing file is an empty document.
 var osReadFile = func(path string) ([]byte, error) {
 	content, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("read json file %q: %w", path, err)
+	if err == nil || os.IsNotExist(err) {
+		return content, nil
 	}
-
-	return content, nil
+	return nil, fmt.Errorf("read json file %q: %w", path, err)
 }
 
-func readFileOrEmpty(path string) (string, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", nil
-		}
-		return "", fmt.Errorf("read file %q: %w", path, err)
+// mergeJSONFileToleratingMalformed merges overlay into the settings file at
+// path. A document the merge reports as malformed JSON is left untouched and
+// the call succeeds with no change. When the comment-preserving merge
+// refuses, its error is stored in *fallback and the merge for the path's
+// extension is tried instead.
+func mergeJSONFileToleratingMalformed(path string, overlay []byte, fallback *error) (filemerge.WriteResult, error) {
+	written, err := mergeJSONFile(path, overlay, fallback)
+	if err != nil && isMalformedJSON(err) {
+		return filemerge.WriteResult{}, nil
 	}
-	return string(data), nil
+	return written, err
+}
+
+func mergeJSONFile(path string, overlay []byte, fallback *error) (filemerge.WriteResult, error) {
+	base, err := osReadFile(path)
+	if err != nil {
+		return filemerge.WriteResult{}, err
+	}
+	merged, err := filemerge.MergeJSONCObjects(base, overlay)
+	if err != nil {
+		*fallback = err
+		merged, err = filemerge.MergeJSONObjectsForPath(path, base, overlay)
+		if err != nil {
+			return filemerge.WriteResult{}, err
+		}
+	}
+	return filemerge.WriteFileAtomic(path, merged, filemerge.ExistingFileMode(path, managedFileMode))
+}
+
+func isMalformedJSON(err error) bool {
+	text := err.Error()
+	return strings.Contains(text, malformedCharacter) || strings.Contains(text, malformedTruncation)
 }

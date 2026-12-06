@@ -6,52 +6,58 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// OutputStylePaths describes the output-style resources owned for one persona.
-// Write is also the post-apply verification target.
-type OutputStylePaths struct {
-	Write  string
-	Backup []string
-}
-
-// OutputStyle describes the selected managed output style.
+// OutputStyle names one output style a persona owns: the value written to
+// the settings file, the installed file name and the embedded asset.
 type OutputStyle struct {
 	Name      string
 	File      string
 	AssetPath string
 }
 
-// ResourcePlan is the ephemeral managed-resource definition for one persona.
-// It derives write, backup, verification, and removal paths without storing state.
+// OutputStylePaths holds the file an output style is written to and the
+// files a caller snapshots before that write.
+type OutputStylePaths struct {
+	Write  string
+	Backup []string
+}
+
+// ResourcePlan lists the managed resources of one persona. The zero value
+// owns nothing.
 type ResourcePlan struct {
-	outputStyle *OutputStyle
+	style *OutputStyle
 }
 
-var neutralOutputStyle = OutputStyle{Name: "Neutral", File: "neutral.md", AssetPath: "claude/output-style-neutral.md"}
+var neutralOutputStyle = OutputStyle{
+	Name:      "Neutral",
+	File:      "neutral.md",
+	AssetPath: "claude/output-style-neutral.md",
+}
 
-// ResourcePlanFor returns the managed resources selected by persona.
+// ResourcePlanFor returns the plan of persona. Only the neutral persona owns
+// an output style.
 func ResourcePlanFor(persona model.PersonaID) ResourcePlan {
-	if persona == model.PersonaNeutral {
-		return ResourcePlan{outputStyle: &neutralOutputStyle}
+	if persona != model.PersonaNeutral {
+		return ResourcePlan{}
 	}
-	return ResourcePlan{}
+	style := neutralOutputStyle
+	return ResourcePlan{style: &style}
 }
 
-// OutputStyle returns the selected output-style definition, if this persona owns one.
+// OutputStyle returns the output style the plan owns, if any.
 func (p ResourcePlan) OutputStyle() (OutputStyle, bool) {
-	if p.outputStyle == nil {
+	if p.style == nil {
 		return OutputStyle{}, false
 	}
-	return *p.outputStyle, true
+	return *p.style, true
 }
 
-// OutputStylePaths derives all output-style paths for a delivery directory.
+// OutputStylePaths returns where the plan's output style lives inside dir.
+// It is the zero value for an empty dir or a plan without a style.
 func (p ResourcePlan) OutputStylePaths(dir string) OutputStylePaths {
-	if dir == "" || p.outputStyle == nil {
+	style, ok := p.OutputStyle()
+	if !ok || dir == "" {
 		return OutputStylePaths{}
 	}
-
-	return OutputStylePaths{
-		Write:  filepath.Join(dir, p.outputStyle.File),
-		Backup: []string{filepath.Join(dir, p.outputStyle.File)},
-	}
+	path := filepath.Join(dir, style.File)
+	return OutputStylePaths{Write: path, Backup: []string{path}}
 }

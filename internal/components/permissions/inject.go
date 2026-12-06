@@ -1,3 +1,6 @@
+// Package permissions seeds a safe permission policy into Claude Code's
+// settings file and repairs what earlier releases wrote there. Lists and
+// modes the user already has stay the user's.
 package permissions
 
 import (
@@ -10,46 +13,17 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-type InjectionResult struct {
-	Changed bool
-	Files   []string
-	// Warnings lists non-fatal conditions the caller should surface once, such
-	// as a settings file whose comments could not be preserved.
-	Warnings []string
-}
+const (
+	permissionsKey = "permissions"
+	modeKey        = "defaultMode"
+	denyKey        = "deny"
+	askKey         = "ask"
 
-// settingsMerge merges overlay into base for path. It sets *fallback to the
-// refusal of the comment-preserving merge when it had to use the strict one.
-type settingsMerge func(path string, base, overlay []byte, fallback *error) ([]byte, error)
+	legacyMode       = "bypassPermissions"
+	settingsFileMode = 0o644
+)
 
-// mergeSettingsPreservingComments prefers the comment-preserving JSONC merge for
-// every path and falls back to the strict path merge when it refuses, recording
-// the refusal in *fallback.
-func mergeSettingsPreservingComments(path string, base, overlay []byte, fallback *error) ([]byte, error) {
-	merged, err := filemerge.MergeJSONCObjects(base, overlay)
-	if err == nil {
-		return merged, nil
-	}
-	*fallback = err
-	return filemerge.MergeJSONObjectsForPath(path, base, overlay)
-}
-
-// TargetPath returns the file path that permission injection creates or updates
-// for the adapter, or an empty string when the agent has no supported
-// permission injection target.
-func TargetPath(homeDir string, adapter agents.Adapter) string {
-	if agentOverlay(adapter.Agent()) == nil {
-		return ""
-	}
-	return adapter.SettingsPath(homeDir)
-}
-
-// claudeCodeOverlayJSON sets Claude Code to auto mode, where a classifier model
-// reviews actions before they run. Auto mode only works in user or managed
-// settings (Claude Code ignores it in project settings); the permissions
-// component only ever writes the user settings file, never a project one.
-// Valid modes: "default" (alias "manual"), "acceptEdits", "plan", "auto",
-// "dontAsk", "bypassPermissions".
+// claudeCodeOverlayJSON is the default policy document.
 var claudeCodeOverlayJSON = []byte(`{
   "permissions": {
     "defaultMode": "auto",
@@ -85,56 +59,9 @@ var claudeCodeOverlayJSON = []byte(`{
 }
 `)
 
-// agentOverlay returns the correct permission overlay for the given agent,
-// or nil if the agent does not support permission injection via settings.json.
-func agentOverlay(id model.AgentID) []byte {
-	switch id {
-	case model.AgentClaudeCode:
-		return claudeCodeOverlayJSON
-	default:
-		return nil
-	}
-}
-
-func Inject(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
-	return InjectAtPath(TargetPath(homeDir, adapter), adapter)
-}
-
-// InjectAtPath writes the permission overlay to the caller-selected settings
-// path while preserving each adapter's permission capability check.
-func InjectAtPath(settingsPath string, adapter agents.Adapter) (InjectionResult, error) {
-	if settingsPath == "" {
-		return InjectionResult{}, nil
-	}
-
-	overlay := agentOverlay(adapter.Agent())
-	if overlay == nil {
-		return InjectionResult{}, nil
-	}
-	merge := settingsMerge(mergeSettingsPreservingComments)
-	if adapter.Agent() == model.AgentClaudeCode {
-		merge = mergeClaudeCodePermissionsForPath
-	}
-	var fallback error
-	writeResult, err := mergeJSONFile(settingsPath, overlay, merge, &fallback)
-	if err != nil {
-		return InjectionResult{}, err
-	}
-
-	result := InjectionResult{Changed: writeResult.Changed, Files: []string{settingsPath}}
-	if fallback != nil {
-		result.Warnings = []string{filemerge.CommentsNotPreservedWarning(settingsPath, fallback)}
-	}
-	return result, nil
-}
-
-// legacyClaudeCodeDefaultMode is the defaultMode earlier releases installed; it
-// is the only existing value a sync may replace.
-const legacyClaudeCodeDefaultMode = "bypassPermissions"
-
-// staleClaudeCodeDenyRules maps the cwd-relative home rules earlier releases
-// wrote to their home-anchored replacements (#5280).
-var staleClaudeCodeDenyRules = map[string]string{
+// anchoredRules maps each rule spelling earlier releases wrote relative to
+// the working directory to its home-anchored replacement.
+var anchoredRules = map[string]string{
 	"Read(.ssh/*)":               "Read(~/.ssh/**)",
 	"Edit(.ssh/*)":               "Edit(~/.ssh/**)",
 	"Read(.credentials/*)":       "Read(~/.credentials/**)",
@@ -147,164 +74,214 @@ var staleClaudeCodeDenyRules = map[string]string{
 	"Edit(.config/gh/hosts.yml)": "Edit(~/.config/gh/hosts.yml)",
 }
 
-// mergeClaudeCodePermissionsForPath seeds deny and ask only when absent. Existing
-// lists, including an explicit empty list, belong to the user; reinjection must
-// neither replace them nor append defaults that undo a deliberately narrowed
-// policy. It anchors stale package rules in place, dropping any duplicate.
-//
-// Earlier releases denied the sensitive Read/Edit rules outright. When deny
-// holds that whole legacy default set, those rules are moved to ask (a human
-// confirms) and every other deny entry stays where it is; any other deny list is
-// left as the user wrote it.
-//
-// defaultMode follows the same rule: leash replaces only a missing key or the
-// "bypassPermissions" value earlier releases installed; any other mode the user
-// chose by hand is kept.
-func mergeClaudeCodePermissionsForPath(path string, base, overlay []byte, fallback *error) ([]byte, error) {
-	existing, err := filemerge.UnmarshalJSONObject(base)
+// InjectionResult reports the settings file a call handled, whether it
+// changed and any warning about lost comments.
+type InjectionResult struct {
+	Changed  bool
+	Files    []string
+	Warnings []string
+}
+
+// TargetPath returns the settings file Inject writes for the adapter, or ""
+// when the agent has no permission policy.
+func TargetPath(homeDir string, adapter agents.Adapter) string {
+	if adapter.Agent() != model.AgentClaudeCode {
+		return ""
+	}
+	return adapter.SettingsPath(homeDir)
+}
+
+// Inject merges the permission policy into the adapter's settings file.
+func Inject(homeDir string, adapter agents.Adapter) (InjectionResult, error) {
+	return InjectAtPath(TargetPath(homeDir, adapter), adapter)
+}
+
+// InjectAtPath merges the permission policy into the settings file at
+// settingsPath. It does nothing for an empty path or another agent.
+func InjectAtPath(settingsPath string, adapter agents.Adapter) (InjectionResult, error) {
+	if settingsPath == "" || adapter.Agent() != model.AgentClaudeCode {
+		return InjectionResult{}, nil
+	}
+	base, err := readSettings(settingsPath)
 	if err != nil {
-		return mergeSettingsPreservingComments(path, base, overlay, fallback)
+		return InjectionResult{}, err
 	}
-	permissions, _ := existing["permissions"].(map[string]any)
-	mode, hasMode := permissions["defaultMode"]
-	keepMode := hasMode && mode != legacyClaudeCodeDefaultMode
-	_, hasDeny := permissions["deny"]
-	_, hasAsk := permissions["ask"]
-	if !hasDeny && !hasAsk && !keepMode {
-		return mergeSettingsPreservingComments(path, base, overlay, fallback)
+	policy, err := policyFor(base)
+	if err != nil {
+		return InjectionResult{}, err
 	}
-	defaults, err := filemerge.UnmarshalJSONObject(overlay)
+	merged, warnings, err := mergePolicy(settingsPath, base, policy)
+	if err != nil {
+		return InjectionResult{}, err
+	}
+	written, err := filemerge.WriteFileAtomic(settingsPath, merged, filemerge.ExistingFileMode(settingsPath, settingsFileMode))
+	if err != nil {
+		return InjectionResult{}, err
+	}
+	return InjectionResult{Changed: written.Changed, Files: []string{settingsPath}, Warnings: warnings}, nil
+}
+
+// readSettings returns the file's bytes; a missing file is an empty document.
+func readSettings(path string) ([]byte, error) {
+	content, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("read json file %q: %w", path, err)
+	}
+	return content, nil
+}
+
+// mergePolicy merges policy into base, keeping comments when it can. When
+// the comment-preserving merge refuses, the merge for the path's extension
+// runs instead and the refusal becomes a warning.
+func mergePolicy(path string, base, policy []byte) ([]byte, []string, error) {
+	merged, refusal := filemerge.MergeJSONCObjects(base, policy)
+	if refusal == nil {
+		return merged, nil, nil
+	}
+	merged, err := filemerge.MergeJSONObjectsForPath(path, base, policy)
+	if err != nil {
+		return nil, nil, err
+	}
+	return merged, []string{filemerge.CommentsNotPreservedWarning(path, refusal)}, nil
+}
+
+// policyFor returns the policy document to merge into base: the default
+// policy when the user owns no mode and no list, otherwise the default
+// adjusted around what the user owns.
+func policyFor(base []byte) ([]byte, error) {
+	existing, ok := existingPermissions(base)
+	if !ok {
+		return claudeCodeOverlayJSON, nil
+	}
+	_, hasDeny := existing[denyKey]
+	_, hasAsk := existing[askKey]
+	keepMode := ownsMode(existing)
+	if !keepMode && !hasDeny && !hasAsk {
+		return claudeCodeOverlayJSON, nil
+	}
+
+	policy, err := defaultPermissions()
 	if err != nil {
 		return nil, err
 	}
-	if defaultPermissions, ok := defaults["permissions"].(map[string]any); ok {
-		if keepMode {
-			delete(defaultPermissions, "defaultMode")
-		}
-		defaultAsk, _ := defaultPermissions["ask"].([]any)
-		deny, denyIsList := permissions["deny"].([]any)
-		ask, askIsList := permissions["ask"].([]any)
-		if hasDeny {
-			delete(defaultPermissions, "deny")
-		}
-		if hasAsk {
-			delete(defaultPermissions, "ask")
-		}
-		var moved []any
-		if denyIsList {
-			var kept []any
-			kept, moved = moveDefaultAskRulesOutOfDeny(anchorStaleClaudeCodeDenyRules(deny), defaultAsk)
-			defaultPermissions["deny"] = kept
-		}
-		if askIsList {
-			defaultPermissions["ask"] = appendMissingRules(ask, moved)
-		}
+	if keepMode {
+		delete(policy, modeKey)
 	}
-	overlay, err = json.Marshal(defaults)
+	var moved []any
+	if hasDeny {
+		moved = adjustDeny(policy, existing[denyKey])
+	}
+	if hasAsk {
+		adjustAsk(policy, existing[askKey], moved)
+	}
+	return json.Marshal(map[string]any{permissionsKey: policy})
+}
+
+// existingPermissions returns the permissions object of the settings
+// document, if the document has one.
+func existingPermissions(base []byte) (map[string]any, bool) {
+	document, err := filemerge.UnmarshalJSONObject(base)
 	if err != nil {
-		return nil, err
+		return nil, false
 	}
-	return mergeSettingsPreservingComments(path, base, overlay, fallback)
+	existing, ok := document[permissionsKey].(map[string]any)
+	return existing, ok
 }
 
-// moveDefaultAskRulesOutOfDeny is the one-time migration of the legacy leash
-// default, which denied every default ask rule. It splits deny into the entries
-// to keep and the entries that exactly equal one of the default ask rules, but
-// only when deny holds ALL of them. A deny list missing any default rule was
-// written or narrowed by the user, so it is returned untouched; this keeps a
-// rule the user deliberately put back in deny from being moved on every sync.
-func moveDefaultAskRulesOutOfDeny(deny, defaultAsk []any) (kept, moved []any) {
-	isDefault := map[string]bool{}
-	for _, rule := range defaultAsk {
-		if name, ok := rule.(string); ok {
-			isDefault[name] = true
-		}
-	}
-	inDeny := map[string]bool{}
-	for _, rule := range deny {
-		if name, ok := rule.(string); ok {
-			inDeny[name] = true
-		}
-	}
-	for name := range isDefault {
-		if !inDeny[name] {
-			return deny, nil
-		}
-	}
-	kept = make([]any, 0, len(deny))
-	for _, rule := range deny {
-		if name, ok := rule.(string); ok && isDefault[name] {
-			moved = append(moved, rule)
-			continue
-		}
-		kept = append(kept, rule)
-	}
-	return kept, moved
+// ownsMode reports whether the user set a mode other than the legacy one.
+func ownsMode(existing map[string]any) bool {
+	mode, present := existing[modeKey]
+	return present && mode != any(legacyMode)
 }
 
-// appendMissingRules returns list followed by each extra rule it does not
-// already hold, keeping list's own entries and order.
-func appendMissingRules(list, extra []any) []any {
-	present := map[string]bool{}
-	for _, rule := range list {
-		if name, ok := rule.(string); ok {
-			present[name] = true
-		}
+func defaultPermissions() (map[string]any, error) {
+	var document map[string]map[string]any
+	if err := json.Unmarshal(claudeCodeOverlayJSON, &document); err != nil {
+		return nil, fmt.Errorf("decode default permissions: %w", err)
 	}
-	out := append(make([]any, 0, len(list)+len(extra)), list...)
-	for _, rule := range extra {
-		if name, ok := rule.(string); ok && present[name] {
-			continue
-		}
-		out = append(out, rule)
-	}
-	return out
+	return document[permissionsKey], nil
 }
 
-func anchorStaleClaudeCodeDenyRules(deny []any) []any {
-	present := map[string]bool{}
-	for _, rule := range deny {
-		if name, ok := rule.(string); ok {
-			present[name] = true
+// adjustDeny puts the user's deny list into the policy, anchored and with
+// the legacy default set taken out, and returns the rules taken out. A deny
+// value that is not a list is left to the user.
+func adjustDeny(policy map[string]any, existing any) (moved []any) {
+	list, isList := existing.([]any)
+	if !isList {
+		delete(policy, denyKey)
+		return nil
+	}
+	askRules, _ := policy[askKey].([]any)
+	kept, moved := splitLegacyDefaults(anchorRules(list), askRules)
+	policy[denyKey] = kept
+	return moved
+}
+
+// adjustAsk puts the user's ask list into the policy, followed by the moved
+// rules it lacks. An ask value that is not a list is left to the user.
+func adjustAsk(policy map[string]any, existing any, moved []any) {
+	list, isList := existing.([]any)
+	if !isList {
+		delete(policy, askKey)
+		return
+	}
+	owned := ruleSet(list)
+	ask := append([]any{}, list...)
+	for _, rule := range moved {
+		if !owned[rule.(string)] {
+			ask = append(ask, rule)
 		}
 	}
-	anchored := make([]any, 0, len(deny))
-	for _, rule := range deny {
-		name, _ := rule.(string)
-		if replacement, stale := staleClaudeCodeDenyRules[name]; stale {
-			if present[replacement] {
-				continue
-			}
+	policy[askKey] = ask
+}
+
+// anchorRules rewrites each stale rule to its anchored spelling, in place,
+// and drops it when that spelling is already in the list.
+func anchorRules(list []any) []any {
+	present := ruleSet(list)
+	anchored := make([]any, 0, len(list))
+	for _, entry := range list {
+		rule, _ := entry.(string)
+		replacement, stale := anchoredRules[rule]
+		switch {
+		case !stale:
+			anchored = append(anchored, entry)
+		case !present[replacement]:
 			present[replacement] = true
-			rule = replacement
+			anchored = append(anchored, replacement)
 		}
-		anchored = append(anchored, rule)
 	}
 	return anchored
 }
 
-func mergeJSONFile(path string, overlay []byte, merge settingsMerge, fallback *error) (filemerge.WriteResult, error) {
-	baseJSON, err := osReadFile(path)
-	if err != nil {
-		return filemerge.WriteResult{}, err
+// splitLegacyDefaults separates the default ask rules from list when list
+// holds every one of them. Otherwise nothing moves.
+func splitLegacyDefaults(list, askRules []any) (kept, moved []any) {
+	present := ruleSet(list)
+	for _, rule := range askRules {
+		if !present[rule.(string)] {
+			return list, nil
+		}
 	}
-
-	merged, err := merge(path, baseJSON, overlay, fallback)
-	if err != nil {
-		return filemerge.WriteResult{}, err
+	defaults := ruleSet(askRules)
+	kept = make([]any, 0, len(list))
+	for _, entry := range list {
+		if rule, isString := entry.(string); isString && defaults[rule] {
+			moved = append(moved, entry)
+			continue
+		}
+		kept = append(kept, entry)
 	}
-
-	return filemerge.WriteFileAtomic(path, merged, filemerge.ExistingFileMode(path, 0o644))
+	return kept, moved
 }
 
-var osReadFile = func(path string) ([]byte, error) {
-	content, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
+// ruleSet returns the string entries of list as a set.
+func ruleSet(list []any) map[string]bool {
+	set := make(map[string]bool, len(list))
+	for _, entry := range list {
+		if rule, isString := entry.(string); isString {
+			set[rule] = true
 		}
-		return nil, fmt.Errorf("read json file %q: %w", path, err)
 	}
-
-	return content, nil
+	return set
 }

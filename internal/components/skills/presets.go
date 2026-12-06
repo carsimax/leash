@@ -1,66 +1,47 @@
 package skills
 
-import "github.com/gentleman-programming/gentle-ai/v5/internal/model"
+import (
+	"strings"
 
-// Retained orchestration skill installed by default.
-var orchestrationSkills = []model.SkillID{model.SkillJudgmentDay}
+	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+)
 
-// contributorSkills are this repository's own workflow skills. They stay
-// selectable through explicit `--skills` resolution,
-// but no default preset installs them.
-var contributorSkills = []model.SkillID{
-	model.SkillLshBench,
-	model.SkillRDDDefectWorkflow,
+const retiredSDDPrefix = "sdd-"
+
+// IsSDDSkill reports whether id belongs to the retired sdd-* family, which
+// is never installed.
+func IsSDDSkill(id model.SkillID) bool {
+	return strings.HasPrefix(string(id), retiredSDDPrefix)
 }
 
-// selectableFoundationSkills is the canonical display order of the retained
-// general skills. Contributor skills keep their historical positions.
-var selectableFoundationSkills = []model.SkillID{
-	model.SkillGoTesting,
-	model.SkillDebugging,
-	model.SkillDiagnose,
-	model.SkillLshBench,
-	model.SkillCreator,
-	model.SkillImprover,
-	model.SkillSkillRegistry,
-	model.SkillChainedPR,
-	model.SkillCognitiveDoc,
-	model.SkillTUIDesign,
-	model.SkillWorkUnitCommits,
-	model.SkillRDDDefectWorkflow,
-}
-
-var foundationSkills = excludeSkills(selectableFoundationSkills, contributorSkills)
-
-func excludeSkills(src, exclude []model.SkillID) []model.SkillID {
-	excluded := make(map[model.SkillID]struct{}, len(exclude))
-	for _, id := range exclude {
-		excluded[id] = struct{}{}
+// AllSkillIDs returns every skill the binary can install, in install order.
+func AllSkillIDs() []model.SkillID {
+	return []model.SkillID{
+		model.SkillJudgmentDay,
+		model.SkillGoTesting,
+		model.SkillDebugging,
+		model.SkillDiagnose,
+		model.SkillLshBench,
+		model.SkillCreator,
+		model.SkillImprover,
+		model.SkillSkillRegistry,
+		model.SkillChainedPR,
+		model.SkillCognitiveDoc,
+		model.SkillTUIDesign,
+		model.SkillWorkUnitCommits,
+		model.SkillRDDDefectWorkflow,
 	}
-	out := make([]model.SkillID, 0, len(src))
-	for _, id := range src {
-		if _, ok := excluded[id]; !ok {
-			out = append(out, id)
+}
+
+// DefaultSkills returns the skills installed by default: every skill except
+// the ones meant for contributors to this repository.
+func DefaultSkills() []model.SkillID {
+	all := AllSkillIDs()
+	defaults := make([]model.SkillID, 0, len(all))
+	for _, id := range all {
+		if id != model.SkillLshBench && id != model.SkillRDDDefectWorkflow {
+			defaults = append(defaults, id)
 		}
 	}
-	return out
-}
-
-// DefaultSkills returns the retained product skills every install selects
-// unless --skill overrides them.
-func DefaultSkills() []model.SkillID {
-	all := copySkills(orchestrationSkills)
-	return append(all, foundationSkills...)
-}
-
-// AllSkillIDs returns every selectable retained skill, including contributors.
-func AllSkillIDs() []model.SkillID {
-	all := copySkills(orchestrationSkills)
-	return append(all, selectableFoundationSkills...)
-}
-
-func copySkills(src []model.SkillID) []model.SkillID {
-	dst := make([]model.SkillID, len(src))
-	copy(dst, src)
-	return dst
+	return defaults
 }

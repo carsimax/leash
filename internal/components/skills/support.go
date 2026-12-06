@@ -1,146 +1,128 @@
 package skills
 
 import (
+	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// Support assets are the non-skill files that installed skills depend on:
-// the skills/_shared references (skill-resolver, review-ledger-contract, ...)
-// Up to v3.7.0 the SDD component installed them; its
-// retirement dropped them by accident while the installed skills still point
-// at them (#4471). The skills component now owns them.
-
 const (
-	// runtimeAgentIDPlaceholder is the identity slot the shared review ledger
-	// contract carries; it is bound to the runtime that receives the bytes.
+	// sharedDirName is the directory, inside a skills directory, that holds
+	// the references several skills share.
+	sharedDirName = "_shared"
+	// runtimeAgentIDPlaceholder is replaced in shared references by the
+	// runtime that reads them.
 	runtimeAgentIDPlaceholder = "{{LSH_RUNTIME_AGENT_ID}}"
-	sharedDirName             = "_shared"
-	// compatibilityRuntimeSlot binds the shared ~/.agents/skills root, which
-	// every runtime reads, to a generic slot instead of one runtime identity.
+	// compatibilityRuntimeSlot stands for the runtime in the compatibility
+	// root, which no single runtime owns.
 	compatibilityRuntimeSlot = "<runtime>"
 )
 
-// retiredSharedReferences names skills/_shared files that earlier releases
-// installed and no embedded asset replaces. Sync removes them and uninstall
-// lists them, so a retired reference never lingers in an existing install.
-var retiredSharedReferences = []string{"provider-defect-report.md"}
+// retiredSharedReferenceNames are shared references earlier releases
+// installed and this one removes.
+var retiredSharedReferenceNames = []string{"provider-defect-report.md"}
 
-// RetiredSharedReferencePaths returns the retired skills/_shared files the
-// skills component removes from skillDir. Backup targets and uninstall add
-// them to SharedReferencePaths, which lists only files that are written.
-func RetiredSharedReferencePaths(skillDir string) []string {
-	paths := make([]string, 0, len(retiredSharedReferences))
-	for _, name := range retiredSharedReferences {
-		paths = append(paths, filepath.Join(skillDir, sharedDirName, name))
-	}
-	return paths
-}
-
-// SharedReferencePaths returns every skills/_shared file the skills
-// component writes into skillDir.
+// SharedReferencePaths returns where the shared references are installed
+// inside skillDir, sorted by name.
 func SharedReferencePaths(skillDir string) ([]string, error) {
-	references, err := sharedReferences(skillDir)
+	names, err := sharedReferenceNames()
 	if err != nil {
 		return nil, err
 	}
-	paths := make([]string, 0, len(references))
-	for _, reference := range references {
-		paths = append(paths, reference.destination)
+	paths := make([]string, 0, len(names))
+	for _, name := range names {
+		paths = append(paths, sharedReferencePath(skillDir, name))
 	}
 	return paths, nil
 }
 
-func sharedReferences(skillDir string) ([]directoryAsset, error) {
-	names, err := assets.SharedSkillFileNames()
-	if err != nil {
-		return nil, fmt.Errorf("resolve shared skill references: %w", err)
+// RetiredSharedReferencePaths returns the shared references inside skillDir
+// that an injection removes.
+func RetiredSharedReferencePaths(skillDir string) []string {
+	paths := make([]string, 0, len(retiredSharedReferenceNames))
+	for _, name := range retiredSharedReferenceNames {
+		paths = append(paths, sharedReferencePath(skillDir, name))
 	}
-	if len(names) == 0 {
-		return nil, fmt.Errorf("resolve shared skill references: embedded %s listing is empty", assets.SharedSkillDir)
-	}
-	references := make([]directoryAsset, 0, len(names))
-	for _, name := range names {
-		references = append(references, directoryAsset{
-			source:      assets.SharedSkillDir + "/" + name,
-			destination: filepath.Join(skillDir, sharedDirName, filepath.FromSlash(name)),
-		})
-	}
-	return references, nil
+	return paths
 }
 
-// SupportFilePaths returns every support file InjectWithCapability writes for
-// the adapter: the shared references.
+// SupportFilePaths returns the shared references Inject writes for the
+// adapter, whatever the skills requested; nil when it has no skills
+// directory.
 func SupportFilePaths(homeDir string, adapter agents.Adapter, skillIDs []model.SkillID) ([]string, error) {
-	if !adapter.SupportsSkills() {
-		return nil, nil
-	}
-	skillDir := adapter.SkillsDir(homeDir)
+	skillDir := adapterSkillsDir(homeDir, adapter)
 	if skillDir == "" {
 		return nil, nil
 	}
 	return SharedReferencePaths(skillDir)
 }
 
-// injectSupportFiles writes the shared references for one runtime, binding the runtime identity the shared review contract states.
-func injectSupportFiles(adapter agents.Adapter, skillDir string, skillIDs []model.SkillID) (InjectionResult, error) {
-	result, err := injectSharedReferences(skillDir, string(adapter.Agent()), filemerge.WriteFileAtomic)
+func sharedReferencePath(skillDir, name string) string {
+	return filepath.Join(skillDir, sharedDirName, filepath.FromSlash(name))
+}
+
+func sharedReferenceNames() ([]string, error) {
+	names, err := assets.SharedSkillFileNames()
 	if err != nil {
+		return nil, fmt.Errorf("resolve shared skill references: %w", err)
+	}
+	if len(names) == 0 {
+		return nil, errors.New("resolve shared skill references: embedded skills/_shared listing is empty")
+	}
+	return names, nil
+}
+
+// withSharedReferences adds the shared references to an injection into
+// skillDir. Any error discards the whole result.
+func withSharedReferences(result InjectionResult, skillDir, runtime string, writeFile fileWriter) (InjectionResult, error) {
+	if err := injectSharedReferences(&result, skillDir, runtime, writeFile); err != nil {
 		return InjectionResult{}, err
 	}
 	return result, nil
 }
 
-// injectSharedReferences writes every installable skills/_shared reference
-// through writeFile, binding the review contract's runtime placeholder.
-func injectSharedReferences(skillDir, runtime string, writeFile func(string, []byte, fs.FileMode) (filemerge.WriteResult, error)) (InjectionResult, error) {
-	result := InjectionResult{}
-	references, err := sharedReferences(skillDir)
+// injectSharedReferences writes the shared references into skillDir with the
+// runtime placeholder bound to runtime, then removes the retired ones.
+func injectSharedReferences(result *InjectionResult, skillDir, runtime string, writeFile fileWriter) error {
+	names, err := sharedReferenceNames()
 	if err != nil {
-		return InjectionResult{}, err
+		return err
 	}
-	for _, reference := range references {
-		content, err := assets.Read(reference.source)
+	for _, name := range names {
+		content, err := readEmbedded(assets.SharedSkillDir + "/" + name)
 		if err != nil {
-			return InjectionResult{}, fmt.Errorf("read %q: %w", reference.source, err)
-		}
-		if len(content) == 0 {
-			return InjectionResult{}, fmt.Errorf("embedded asset %q is empty", reference.source)
+			return err
 		}
 		content = strings.ReplaceAll(content, runtimeAgentIDPlaceholder, runtime)
-		if err := result.write(writeFile, reference.destination, content); err != nil {
-			return InjectionResult{}, err
+		if err := result.write(writeFile, sharedReferencePath(skillDir, name), content); err != nil {
+			return err
 		}
 	}
-	// A retired reference is removed only as a regular file; a directory or
-	// symlink a user placed there is left alone.
 	for _, path := range RetiredSharedReferencePaths(skillDir) {
-		info, err := os.Lstat(path)
-		if err != nil || !info.Mode().IsRegular() {
-			continue
+		removed, err := removeRegularFile(path)
+		if err != nil {
+			return fmt.Errorf("remove retired shared reference %q: %w", path, err)
 		}
-		if err := os.Remove(path); err != nil {
-			return InjectionResult{}, fmt.Errorf("remove retired shared reference %q: %w", path, err)
-		}
-		result.Changed = true
+		result.Changed = result.Changed || removed
 	}
-	return result, nil
+	return nil
 }
 
-func (r *InjectionResult) write(writeFile func(string, []byte, fs.FileMode) (filemerge.WriteResult, error), path, content string) error {
-	written, err := writeFile(path, []byte(content), 0o644)
-	if err != nil {
-		return fmt.Errorf("write %q: %w", path, err)
+// removeRegularFile removes path when it is a regular file and reports
+// whether it did. Anything else, a missing path included, is left alone.
+func removeRegularFile(path string) (bool, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false, nil
 	}
-	r.Changed = r.Changed || written.Changed
-	r.Files = append(r.Files, path)
-	return nil
+	if err := os.Remove(path); err != nil {
+		return false, err
+	}
+	return true, nil
 }

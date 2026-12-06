@@ -1,3 +1,5 @@
+// Package skills copies the embedded skills, and the references they share,
+// into a skills directory.
 package skills
 
 import (
@@ -13,25 +15,40 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// IsSDDSkill identifies retired SDD skill IDs retained for compatibility.
-// They are never installed, regardless of the requested capability.
-func IsSDDSkill(id model.SkillID) bool {
-	return strings.HasPrefix(string(id), "sdd-")
-}
+const (
+	embeddedSkillsRoot = "skills"
+	skillFileName      = "SKILL.md"
+	installedFileMode  = 0o644
+)
 
+// InjectionResult reports the files a call handled, whether any changed and
+// the requested skills that have no embedded directory.
 type InjectionResult struct {
 	Changed bool
 	Files   []string
 	Skipped []model.SkillID
 }
 
-// InjectWithCapability writes retained skill files for the given capability.
-func InjectWithCapability(homeDir string, adapter agents.Adapter, skillIDs []model.SkillID, capability string) (InjectionResult, error) {
-	if !adapter.SupportsSkills() {
-		return InjectionResult{Skipped: skillIDs}, nil
-	}
+// fileWriter has the signature of filemerge.WriteFileAtomic.
+type fileWriter = func(string, []byte, fs.FileMode) (filemerge.WriteResult, error)
 
-	skillDir := adapter.SkillsDir(homeDir)
+// embeddedFile pairs an embedded asset with the path it is installed at.
+type embeddedFile struct {
+	asset       string
+	destination string
+}
+
+// Inject installs the skills and the shared references into the adapter's
+// skills directory.
+func Inject(homeDir string, adapter agents.Adapter, skillIDs []model.SkillID) (InjectionResult, error) {
+	return InjectWithCapability(homeDir, adapter, skillIDs, "")
+}
+
+// InjectWithCapability is Inject with skill files reduced to their section
+// for the model capability, where they have one. An adapter without a skills
+// directory reports every requested skill as skipped.
+func InjectWithCapability(homeDir string, adapter agents.Adapter, skillIDs []model.SkillID, capability string) (InjectionResult, error) {
+	skillDir := adapterSkillsDir(homeDir, adapter)
 	if skillDir == "" {
 		return InjectionResult{Skipped: skillIDs}, nil
 	}
@@ -39,42 +56,115 @@ func InjectWithCapability(homeDir string, adapter agents.Adapter, skillIDs []mod
 	if err != nil {
 		return InjectionResult{}, err
 	}
-	support, err := injectSupportFiles(adapter, skillDir, skillIDs)
+	return withSharedReferences(result, skillDir, string(adapter.Agent()), filemerge.WriteFileAtomic)
+}
+
+// InjectDirectoryWithWriter installs the skills and the shared references
+// into the compatibility root skillDir, which every runtime reads.
+func InjectDirectoryWithWriter(skillDir string, skillIDs []model.SkillID, writeFile func(string, []byte, fs.FileMode) (filemerge.WriteResult, error)) (InjectionResult, error) {
+	result, err := InjectDirectoryWithCapabilityWithWriter(skillDir, skillIDs, "", writeFile)
 	if err != nil {
 		return InjectionResult{}, err
 	}
-	result.Changed = result.Changed || support.Changed
-	result.Files = append(result.Files, support.Files...)
+	return withSharedReferences(result, skillDir, compatibilityRuntimeSlot, writeFile)
+}
+
+// InjectDirectoryWithCapability installs the skills into skillDir with the
+// atomic file writer. It writes no shared reference.
+func InjectDirectoryWithCapability(skillDir string, skillIDs []model.SkillID, capability string) (InjectionResult, error) {
+	return InjectDirectoryWithCapabilityWithWriter(skillDir, skillIDs, capability, filemerge.WriteFileAtomic)
+}
+
+// InjectDirectoryWithCapabilityWithWriter installs the skills into skillDir
+// through writeFile. It writes no shared reference.
+func InjectDirectoryWithCapabilityWithWriter(skillDir string, skillIDs []model.SkillID, capability string, writeFile func(string, []byte, fs.FileMode) (filemerge.WriteResult, error)) (InjectionResult, error) {
+	files, skipped, err := resolveSkillFiles(skillDir, skillIDs)
+	if err != nil {
+		return InjectionResult{}, err
+	}
+	result := InjectionResult{Skipped: skipped}
+	for _, file := range files {
+		content, err := readEmbedded(file.asset)
+		if err != nil {
+			return InjectionResult{}, err
+		}
+		if capability != "" {
+			content = filemerge.ExtractHTMLCommentSection(content, "model-"+capability)
+		}
+		if err := result.write(writeFile, file.destination, content); err != nil {
+			return InjectionResult{}, err
+		}
+	}
 	return result, nil
 }
 
-type directoryAsset struct {
-	source      string
-	destination string
-}
-
-// DirectoryPaths returns every file that directory injection may write.
+// DirectoryPaths returns the paths an injection of skillIDs into skillDir
+// would write, without the shared references. The capability does not change
+// which files exist.
 func DirectoryPaths(skillDir string, skillIDs []model.SkillID, capability string) ([]string, error) {
-	entries, _, err := directoryAssets(skillDir, skillIDs, capability)
+	files, _, err := resolveSkillFiles(skillDir, skillIDs)
 	if err != nil {
 		return nil, err
 	}
-	paths := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		paths = append(paths, entry.destination)
+	paths := make([]string, 0, len(files))
+	for _, file := range files {
+		paths = append(paths, file.destination)
 	}
 	return paths, nil
 }
 
-func directoryAssets(skillDir string, skillIDs []model.SkillID, capability string) ([]directoryAsset, []model.SkillID, error) {
-	var result []directoryAsset
-	var skipped []model.SkillID
+// SkillPathForAgent returns where the adapter keeps the SKILL.md of id, or
+// "" when the adapter has no skills directory.
+func SkillPathForAgent(homeDir string, adapter agents.Adapter, id model.SkillID) string {
+	skillDir := adapter.SkillsDir(homeDir)
+	if skillDir == "" {
+		return ""
+	}
+	return filepath.Join(skillDir, string(id), skillFileName)
+}
+
+// adapterSkillsDir returns the adapter's skills directory, or "" when the
+// adapter does not support skills.
+func adapterSkillsDir(homeDir string, adapter agents.Adapter) string {
+	if !adapter.SupportsSkills() {
+		return ""
+	}
+	return adapter.SkillsDir(homeDir)
+}
+
+// write hands one file to the writer and records it.
+func (r *InjectionResult) write(writeFile fileWriter, destination, content string) error {
+	written, err := writeFile(destination, []byte(content), installedFileMode)
+	if err != nil {
+		return fmt.Errorf("write %q: %w", destination, err)
+	}
+	r.Files = append(r.Files, destination)
+	r.Changed = r.Changed || written.Changed
+	return nil
+}
+
+// readEmbedded returns an embedded file's content, which must not be empty.
+func readEmbedded(asset string) (string, error) {
+	content, err := assets.Read(asset)
+	if err != nil {
+		return "", fmt.Errorf("read %q: %w", asset, err)
+	}
+	if content == "" {
+		return "", fmt.Errorf("embedded asset %q is empty", asset)
+	}
+	return content, nil
+}
+
+// resolveSkillFiles lists the embedded files of each skill, in the order of
+// skillIDs, with their destinations under skillDir. Retired IDs are ignored
+// and IDs without an embedded directory are returned as skipped.
+func resolveSkillFiles(skillDir string, skillIDs []model.SkillID) (files []embeddedFile, skipped []model.SkillID, err error) {
 	for _, id := range skillIDs {
 		if IsSDDSkill(id) {
 			continue
 		}
-		embedDir := "skills/" + string(id)
-		entries, err := fs.ReadDir(assets.FS, embedDir)
+		root := embeddedSkillsRoot + "/" + string(id)
+		entries, err := fs.ReadDir(assets.FS, root)
 		if err != nil {
 			log.Printf("skills: skipping %q — embedded asset not found: %v", id, err)
 			skipped = append(skipped, id)
@@ -83,108 +173,32 @@ func directoryAssets(skillDir string, skillIDs []model.SkillID, capability strin
 		if len(entries) == 0 {
 			return nil, nil, fmt.Errorf("skill %q: embedded directory exists but is empty — build may be corrupt", id)
 		}
-		err = fs.WalkDir(assets.FS, embedDir, func(source string, entry fs.DirEntry, walkErr error) error {
-			if walkErr != nil {
-				return walkErr
-			}
-			if entry.IsDir() {
-				return nil
-			}
-			relative, err := filepath.Rel(filepath.FromSlash(embedDir), filepath.FromSlash(source))
-			if err != nil {
-				return fmt.Errorf("resolve relative path for %q: %w", source, err)
-			}
-			result = append(result, directoryAsset{source: source, destination: filepath.Join(skillDir, string(id), relative)})
-			return nil
-		})
+		names, err := embeddedFileNames(root)
 		if err != nil {
 			return nil, nil, fmt.Errorf("skill %q: enumerate embedded directory: %w", id, err)
 		}
-	}
-	return result, skipped, nil
-}
-
-// InjectDirectoryWithCapability writes skills directly to an already-selected
-// skills directory. Operation-level compatibility refreshes use this to avoid
-// routing the shared directory through every selected agent adapter.
-func InjectDirectoryWithCapability(skillDir string, skillIDs []model.SkillID, capability string) (InjectionResult, error) {
-	return InjectDirectoryWithCapabilityWithWriter(skillDir, skillIDs, capability, filemerge.WriteFileAtomic)
-}
-
-// InjectDirectoryWithWriter refreshes the shared ~/.agents/skills
-// compatibility root with a caller-selected writer, keeping its
-// physical-directory contract. Besides the selected skills it writes the
-// skills/_shared references bound to the generic runtime slot, because every
-// runtime reads this root (v3.7.0 behavior, #4471).
-func InjectDirectoryWithWriter(skillDir string, skillIDs []model.SkillID, writeFile func(string, []byte, fs.FileMode) (filemerge.WriteResult, error)) (InjectionResult, error) {
-	result, err := InjectDirectoryWithCapabilityWithWriter(skillDir, skillIDs, "", writeFile)
-	if err != nil {
-		return InjectionResult{}, err
-	}
-	shared, err := injectSharedReferences(skillDir, compatibilityRuntimeSlot, writeFile)
-	if err != nil {
-		return InjectionResult{}, err
-	}
-	result.Changed = result.Changed || shared.Changed
-	result.Files = append(result.Files, shared.Files...)
-	return result, nil
-}
-
-// InjectDirectoryWithCapabilityWithWriter writes skills with a caller-selected writer.
-func InjectDirectoryWithCapabilityWithWriter(skillDir string, skillIDs []model.SkillID, capability string, writeFile func(string, []byte, fs.FileMode) (filemerge.WriteResult, error)) (InjectionResult, error) {
-	entries, skipped, err := directoryAssets(skillDir, skillIDs, capability)
-	if err != nil {
-		return InjectionResult{}, err
-	}
-	result := InjectionResult{Files: make([]string, 0, len(entries)), Skipped: skipped}
-	for _, entry := range entries {
-		content, err := assets.Read(entry.source)
-		if err != nil {
-			return InjectionResult{}, fmt.Errorf("read %q: %w", entry.source, err)
+		for _, name := range names {
+			files = append(files, embeddedFile{
+				asset:       root + "/" + name,
+				destination: filepath.Join(skillDir, string(id), filepath.FromSlash(name)),
+			})
 		}
-		if len(content) == 0 {
-			return InjectionResult{}, fmt.Errorf("embedded asset %q is empty", entry.source)
-		}
-		if capability != "" {
-			content = extractModelSection(content, capability)
-		}
-		writeResult, err := writeFile(entry.destination, []byte(content), 0o644)
-		if err != nil {
-			return InjectionResult{}, fmt.Errorf("write %q: %w", entry.destination, err)
-		}
-		result.Changed = result.Changed || writeResult.Changed
-		result.Files = append(result.Files, entry.destination)
 	}
-	return result, nil
+	return files, skipped, nil
 }
 
-// Inject writes the embedded SKILL.md files for each requested skill
-// to the correct directory for the given agent adapter.
-//
-// The skills directory is determined by adapter.SkillsDir(), removing
-// the need for any agent-specific switch statements.
-//
-// Retired SDD skill IDs are skipped; they cannot be restored by explicit selection.
-//
-// Individual skill failures (e.g., missing embedded asset) are logged
-// and skipped rather than aborting the entire operation.
-func Inject(homeDir string, adapter agents.Adapter, skillIDs []model.SkillID) (InjectionResult, error) {
-	return InjectWithCapability(homeDir, adapter, skillIDs, "")
-}
-
-// SkillPathForAgent returns the filesystem path where a skill file would be written.
-func SkillPathForAgent(homeDir string, adapter agents.Adapter, id model.SkillID) string {
-	skillDir := adapter.SkillsDir(homeDir)
-	if skillDir == "" {
-		return ""
-	}
-	return filepath.Join(skillDir, string(id), "SKILL.md")
-}
-
-// extractModelSection extracts the section matching the given capability
-// ("capable" or "small") from content containing <!-- section:model-capable -->
-// and <!-- section:model-small --> markers. If no matching section is found,
-// the full content is returned.
-func extractModelSection(content, capability string) string {
-	return filemerge.ExtractHTMLCommentSection(content, "model-"+capability)
+// embeddedFileNames returns every regular file below root, recursively and
+// in walk order, as slash-separated names relative to root.
+func embeddedFileNames(root string) ([]string, error) {
+	var names []string
+	err := fs.WalkDir(assets.FS, root, func(assetPath string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.Type().IsRegular() {
+			names = append(names, strings.TrimPrefix(assetPath, root+"/"))
+		}
+		return nil
+	})
+	return names, err
 }
