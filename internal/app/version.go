@@ -5,33 +5,33 @@ import (
 	"strings"
 )
 
-// buildInfoReader is swappable for testing — prevents reading real BuildInfo in tests.
-var buildInfoReader = debug.ReadBuildInfo
-
-// DefaultVersion is the leash release version reported by a plain build.
+// DefaultVersion is the release version a plain build reports.
 const DefaultVersion = "1.0.2"
 
-// ResolveVersion determines the effective version string.
-// Priority: ldflags override > debug.BuildInfo.Main.Version > "dev".
-//
-// Any ldflagsVersion other than "dev" (including DefaultVersion, which main
-// uses when no ldflags override is given) is returned as is and BuildInfo is
-// never consulted. The "dev" sentinel falls back to BuildInfo.Main.Version
-// (e.g. "v1.8.3", or "(devel)" for untagged builds).
+// devVersion is the placeholder that asks ResolveVersion to consult the build
+// information.
+const devVersion = "dev"
+
+// Version is the running version. cmd/lsh assigns it before Run.
+var Version = devVersion
+
+// buildInfoReader is replaced by tests.
+var buildInfoReader = debug.ReadBuildInfo
+
+// ResolveVersion returns the version given at build time, or, for the "dev"
+// placeholder, the main module version recorded in the binary when there is
+// one.
 func ResolveVersion(ldflagsVersion string) string {
-	if ldflagsVersion != "dev" {
+	if ldflagsVersion != devVersion {
 		return ldflagsVersion
 	}
-
 	info, ok := buildInfoReader()
-	if !ok {
-		return "dev"
+	if !ok || info == nil {
+		return devVersion
 	}
-
-	v := info.Main.Version
-	if v == "" || v == "(devel)" {
-		return "dev"
+	moduleVersion := info.Main.Version
+	if moduleVersion == "" || moduleVersion == "(devel)" {
+		return devVersion
 	}
-
-	return strings.TrimPrefix(v, "v")
+	return strings.TrimPrefix(moduleVersion, "v")
 }

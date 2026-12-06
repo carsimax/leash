@@ -1,56 +1,45 @@
+// Package app decides which lsh command runs and in which order the startup
+// checks happen. The commands themselves live in other packages.
 package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
-	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
+	"github.com/mattn/go-isatty"
+
 	"github.com/gentleman-programming/gentle-ai/v5/internal/cli"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/retired"
-	componentuninstall "github.com/gentleman-programming/gentle-ai/v5/internal/components/uninstall"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/planner"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/skillregistry"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/statecoord"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/tui"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/update/upgrade"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/verify"
-	"github.com/mattn/go-isatty"
 )
 
-// Version is set from main via ldflags at build time.
-var Version = "dev"
-
+// Seams that tests replace.
 var (
-	updateCheckAll            = update.CheckAll
-	updateCheckFiltered       = update.CheckFiltered
-	upgradeExecute            = upgrade.Execute
-	upgradeExecuteWithOptions = upgrade.ExecuteWithOptions
-	ensureCurrentOSSupported  = system.EnsureCurrentOSSupported
-	detectSystem              = system.Detect
-	runTUI                    = func(m tea.Model, opts ...tea.ProgramOption) (tea.Model, error) {
-		p := tea.NewProgram(m, opts...)
-		return p.Run()
+	ensureCurrentOSSupported = system.EnsureCurrentOSSupported
+	detectSystem             = system.Detect
+	isattyFn                 = func(fd uintptr) bool {
+		return isatty.IsTerminal(fd) || isatty.IsCygwinTerminal(fd)
 	}
 )
 
+const (
+	errNoTerminal       = "lsh requires both stdin and stdout to be terminals (TTYs); use --version, lsh update, or --help for non-interactive use"
+	orchestratorUsage   = "usage: lsh orchestrator mode <full-delegation|status> [--json]"
+	migrationNoticeText = "lsh: migrated the legacy gentle-ai install (%d paths); run `lsh sync` to refresh managed assets\n"
+)
+
+// Run executes the command line of the process. A command that asks for a
+// specific exit status ends the process here; any other error is returned for
+// the caller to print.
 func Run() error {
 	err := RunArgs(os.Args[1:], os.Stdout)
 	var exit *cli.ExitError
 	if errors.As(err, &exit) {
-		// The command already printed its report; only its exit code remains.
 		if exit.Message != "" {
 			fmt.Fprintln(os.Stderr, exit.Message)
 		}
@@ -59,882 +48,198 @@ func Run() error {
 	return err
 }
 
-const nonInteractiveTUIError = "lsh requires both stdin and stdout to be terminals (TTYs); use --version, lsh update, or --help for non-interactive use"
-
+// RunArgs runs one lsh invocation, writing command output to stdout. With no
+// arguments it starts the interactive TUI.
 func RunArgs(args []string, stdout io.Writer) error {
-	if len(args) == 0 && (!isattyFn(os.Stdin.Fd()) || !isattyFn(os.Stdout.Fd())) {
-		return errors.New(nonInteractiveTUIError)
+	if len(args) == 0 && !(isattyFn(os.Stdin.Fd()) && isattyFn(os.Stdout.Fd())) {
+		return errors.New(errNoTerminal)
 	}
 
-	// Propagate the build-time version to the CLI and upgrade layers so backup
-	// manifests record which version of lsh created them.
 	cli.AppVersion = Version
 	upgrade.AppVersion = Version
 
-	if home, err := os.UserHomeDir(); err == nil {
-		changed, err := retired.MigrateLegacyPrefix(home)
-		if err != nil {
-			return fmt.Errorf("migrate legacy gentle-ai install to lsh: %w", err)
-		}
-		if len(changed) > 0 {
-			fmt.Fprintf(os.Stderr, "lsh: migrated the legacy gentle-ai install (%d paths); run `lsh sync` to refresh managed assets\n", len(changed))
-		}
+	if err := migrateLegacyInstall(); err != nil {
+		return err
 	}
 
-	// --yes flags (e.g. restore --yes) are parsed by each subcommand.
-
-	// Platform-independent commands: no system detection or
-	// platform validation.
 	if len(args) > 0 {
+		rest := args[1:]
+
+		// Platform-independent commands: they need neither the isolation
+		// variables, the platform gate nor system detection. Tests read the
+		// case labels of this switch and the text of its review arm, so only
+		// those verbs may appear here and the review routing stays inline.
 		switch args[0] {
 		case "version", "--version", "-v":
-			_, _ = fmt.Fprintf(stdout, "lsh %s\n", Version)
+			fmt.Fprintf(stdout, "lsh %s\n", Version)
 			return nil
 		case "help", "--help", "-h":
 			printHelp(stdout, Version)
 			return nil
 		case "uninstall":
-			return runUninstall(args[1:], stdout)
+			return runUninstall(rest, stdout)
 		case "skill-registry":
-			return runSkillRegistry(args[1:], stdout)
+			return runSkillRegistry(rest, stdout)
 		case "codegraph":
-			return cli.RunCodeGraph(args[1:], stdout)
+			return cli.RunCodeGraph(rest, stdout)
 		case "guard":
-			return cli.RunGuard(args[1:], stdout)
+			return cli.RunGuard(rest, stdout)
 		case "statusline":
-			return cli.RunStatusline(args[1:], stdout)
+			return cli.RunStatusline(rest, stdout)
 		case "session":
-			return cli.RunSession(args[1:], stdout)
+			return cli.RunSession(rest, stdout)
 		case "orchestrator":
-			if len(args) >= 2 && args[1] == "mode" {
-				return cli.RunOrchestratorMode(args[2:], stdout)
-			}
-			return fmt.Errorf("usage: lsh orchestrator mode <full-delegation|status> [--json]")
+			return runOrchestrator(rest, stdout)
 		case "review":
-			// The kill switch must stay reachable even when review authority
-			// itself is disabled, so it is dispatched ahead of the facade.
-			if len(args) >= 2 && args[1] == "mode" {
+			// mode and consent are routed here so both stay reachable when
+			// review itself is switched off.
+			if len(args) > 1 && args[1] == "mode" {
 				return cli.RunReviewMode(args[2:], stdout)
 			}
-			// Revoking a remembered session permission must stay reachable even
-			// when review authority itself is disabled.
-			if len(args) >= 2 && args[1] == "consent" {
+			if len(args) > 1 && args[1] == "consent" {
 				return cli.RunReviewConsent(args[2:], stdout)
 			}
-			return cli.RunReview(args[1:], stdout)
+			return cli.RunReview(rest, stdout)
 		case "install":
-			if hasHelpFlag(args[1:]) {
+			if hasHelpFlag(rest) {
 				cli.PrintInstallHelp(stdout)
 				return nil
 			}
 		case "sync":
-			if hasHelpFlag(args[1:]) {
+			if hasHelpFlag(rest) {
 				cli.PrintSyncHelp(stdout)
 				return nil
 			}
 		case "restore":
-			// Answer an explicit help request before system detection: a host
-			// with no resolvable home directory must still be able to read the
-			// restore usage, and cli.RunRestore answers --help before it
-			// resolves the home directory itself.
-			if hasHelpFlag(args[1:]) {
+			if hasHelpFlag(rest) {
 				return cli.RunRestore([]string{"--help"}, stdout)
 			}
 		}
 	}
+	return runWithDetection(args, stdout)
+}
 
-	// Issue #535: parse the upgrade command's arguments exactly once, before
-	// any platform validation, system detection, update check,
-	// backup, or execution effect. Unsupported pre-delimiter dash arguments
-	// are rejected here with zero effects. The parsed value is forwarded to
-	// runUpgrade below so the executor never reparses raw CLI args. The
-	// help selection branch is added in the follow-up help-behavior change.
-	var parsedUpgrade *upgradeArgs
-	if len(args) > 0 && args[0] == "upgrade" {
+// migrateLegacyInstall renames an install made under the gentle-ai names. It
+// runs on every invocation and its failure stops every command.
+func migrateLegacyInstall() error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	changed, err := retired.MigrateLegacyPrefix(home)
+	if err != nil {
+		return fmt.Errorf("migrate legacy gentle-ai install to lsh: %w", err)
+	}
+	if len(changed) > 0 {
+		fmt.Fprintf(os.Stderr, migrationNoticeText, len(changed))
+	}
+	return nil
+}
+
+// runWithDetection validates the environment and the platform, detects the
+// system and then dispatches the remaining commands or starts the TUI.
+func runWithDetection(args []string, stdout io.Writer) error {
+	command := ""
+	if len(args) > 0 {
+		command = args[0]
+	}
+
+	var parsedUpgrade upgradeArgs
+	if command == "upgrade" {
 		parsed, err := parseUpgradeArgs(args[1:])
 		if err != nil {
 			return err
 		}
-		parsedUpgrade = &parsed
+		parsedUpgrade = parsed
 	}
 
 	if err := validateIsolationEnv(); err != nil {
 		return err
 	}
-
 	if err := ensureCurrentOSSupported(); err != nil {
 		return err
 	}
 
-	result, err := detectSystem(context.Background())
+	detection, err := detectSystem(context.Background())
 	if err != nil {
 		return fmt.Errorf("detect system: %w", err)
 	}
-
-	if !result.System.Supported {
-		return system.EnsureSupportedPlatform(result.System.Profile)
+	if !detection.System.Supported {
+		return system.EnsureSupportedPlatform(detection.System.Profile)
 	}
 
-	// Reject invalid install plans before any effect. Dispatch reuses this plan without reparsing flags.
-	var preparedInstall cli.PreparedInstall
-	if len(args) > 0 && args[0] == "install" {
-		preparedInstall, err = cli.PrepareInstall(args[1:], result)
+	var prepared cli.PreparedInstall
+	if command == "install" {
+		prepared, err = cli.PrepareInstall(args[1:], detection)
 		if err != nil {
 			return err
 		}
-	}
-
-	var (
-		profile         system.PlatformProfile
-		profileResolved bool
-	)
-	resolveProfile := func() system.PlatformProfile {
-		if !profileResolved {
-			profile = cli.ResolveInstallProfile(result)
-			profileResolved = true
-		}
-		return profile
 	}
 
 	if len(args) == 0 {
-		homeDir, err := os.UserHomeDir()
-		if err != nil {
-			return fmt.Errorf("resolve user home directory: %w", err)
-		}
-
-		// Load persisted state so the TUI pre-selects the agents the user
-		// previously chose instead of re-selecting every detected config dir.
-		// Missing state preserves the first-time filesystem fallback; unreadable
-		// state cannot safely be treated as an empty selection.
-		installedState, err := state.Read(homeDir)
-		if err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("read install state: %w", err)
-		}
-
-		m := tui.NewModel(result, Version, installedState)
-		m.ExecuteFn = tuiExecute
-		m.RestoreFn = tuiRestore
-		m.DeleteBackupFn = func(manifest backup.Manifest) error {
-			return backup.DeleteBackup(manifest)
-		}
-		m.RenameBackupFn = func(manifest backup.Manifest, newDesc string) error {
-			return backup.RenameBackup(manifest, newDesc)
-		}
-		m.TogglePinFn = func(manifest backup.Manifest) error {
-			return backup.TogglePin(manifest)
-		}
-		m.ListBackupsFn = ListBackups
-		m.Backups = ListBackups()
-		m.UpgradeFn = tuiUpgrade(resolveProfile(), homeDir)
-		m.SyncFn = tuiSync(homeDir)
-		m.SyncDetailedFn = tuiSyncDetailed(homeDir)
-		m.UninstallFn = tuiUninstall(homeDir)
-		m.UninstallWithEngramScopeFn = tuiUninstallWithEngramScope(homeDir)
-		// The review store is clone-scoped, so the TUI acts on the repository
-		// the user launched it from. Both closures resolve the working
-		// directory at call time rather than at wiring time, so a survey and
-		// the reset it authorized can never disagree about which clone they
-		// mean.
-		m.ReviewStoreResetSurveyFn = tuiReviewStoreSurvey
-		m.ReviewStoreResetFn = tuiReviewStoreReset
-		_, err = runTUI(m, tea.WithAltScreen())
-		if err != nil {
-			return err
-		}
-		return nil
+		return startTUI(detection)
 	}
 
-	switch args[0] {
-	case "update":
-		return runUpdate(context.Background(), Version, resolveProfile(), stdout)
-	case "upgrade":
-		return runUpgrade(context.Background(), *parsedUpgrade, result, stdout)
-	case "install":
-		installResult, err := cli.RunPreparedInstall(preparedInstall, result)
-		if err != nil {
-			return err
-		}
-
-		if installResult.DryRun {
-			_, _ = fmt.Fprintln(stdout, cli.RenderDryRun(installResult))
-		} else {
-			_, _ = fmt.Fprint(stdout, verify.RenderReport(installResult.Verify))
-			_, _ = fmt.Fprint(stdout, cli.RenderInstallManualActions(installResult))
-		}
-
-		return nil
-	case "sync":
-		syncResult, err := cli.RunSync(args[1:])
-		var partial *cli.PartialSyncError
-		if err != nil && !errors.As(err, &partial) {
-			return err
-		}
-
-		// A partial sync applied the other agents: print what changed, then
-		// fail so automation notices the skipped agent.
-		_, _ = fmt.Fprintln(stdout, cli.RenderSyncReport(syncResult))
-		return err
-	case "restore":
+	if command == "update" {
+		return runUpdate(context.Background(), Version, cli.ResolveInstallProfile(detection), stdout)
+	}
+	if command == "upgrade" {
+		return runUpgrade(context.Background(), parsedUpgrade, detection, stdout)
+	}
+	if command == "install" {
+		return runInstall(prepared, detection, stdout)
+	}
+	if command == "sync" {
+		return runSync(args[1:], stdout)
+	}
+	if command == "restore" {
 		return cli.RunRestore(args[1:], stdout)
-	case "doctor":
-		return cli.RunDoctor(context.Background(), stdout)
-	default:
-		return fmt.Errorf("unknown command %q — run 'lsh help' for available commands", args[0])
 	}
+	if command == "doctor" {
+		return cli.RunDoctor(context.Background(), stdout)
+	}
+	return fmt.Errorf("unknown command %q — run 'lsh help' for available commands", command)
 }
 
+// runUninstall prints the report whenever a backup was taken, including when
+// the uninstall itself failed.
 func runUninstall(args []string, stdout io.Writer) error {
 	result, err := cli.RunUninstall(args, stdout)
 	if result.Manifest.ID != "" {
-		_, _ = fmt.Fprintln(stdout, cli.RenderUninstallReport(result))
+		fmt.Fprintln(stdout, cli.RenderUninstallReport(result))
 	}
 	return err
 }
 
-func hasHelpFlag(args []string) bool {
-	for _, arg := range args {
-		// The flag package treats one and two leading dashes as equivalent,
-		// and both "help" and "h" trigger flag.ErrHelp, so the pre-dispatch
-		// must match every spelling the parser accepts.
-		if arg == "--help" || arg == "-help" || arg == "-h" || arg == "--h" {
-			return true
-		}
+func runOrchestrator(args []string, stdout io.Writer) error {
+	if len(args) == 0 || args[0] != "mode" {
+		return errors.New(orchestratorUsage)
 	}
-
-	return false
+	return cli.RunOrchestratorMode(args[1:], stdout)
 }
 
-func runSkillRegistry(args []string, stdout io.Writer) error {
-	if len(args) == 0 {
-		return fmt.Errorf("usage: lsh skill-registry <refresh|list> [flags]")
-	}
-	switch args[0] {
-	case "refresh":
-		return runSkillRegistryRefresh(args[1:], stdout)
-	case "list":
-		return runSkillRegistryList(args[1:], stdout)
-	default:
-		return fmt.Errorf("unknown skill-registry command %q (want refresh or list)", args[0])
-	}
-}
-
-// resolveSkillRegistryDirs resolves the working directory (defaulting to the
-// process cwd) and the user home directory used to locate skills.
-func resolveSkillRegistryDirs(cwd string) (string, string, error) {
-	if cwd == "" {
-		var err error
-		cwd, err = os.Getwd()
-		if err != nil {
-			return "", "", fmt.Errorf("resolve cwd: %w", err)
-		}
-	}
-	// Canonicalize cwd before project-identity decisions so explicit relative
-	// values such as --cwd . compare against the same project root as default cwd.
-	absCWD, err := filepath.Abs(cwd)
-	if err != nil {
-		return "", "", fmt.Errorf("resolve cwd: %w", err)
-	}
-	cwd = absCWD
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", "", fmt.Errorf("resolve home directory: %w", err)
-	}
-	return cwd, home, nil
-}
-
-func runSkillRegistryRefresh(args []string, stdout io.Writer) error {
-	cwd := ""
-	force := false
-	quiet := false
-	ensureGitignore := true
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--force", "-f":
-			force = true
-		case "--quiet", "-q":
-			quiet = true
-		case "--no-gitignore":
-			ensureGitignore = false
-		case "--cwd":
-			if i+1 >= len(args) {
-				return fmt.Errorf("--cwd requires a value")
-			}
-			cwd = args[i+1]
-			i++
-		default:
-			return fmt.Errorf("unknown skill-registry refresh argument %q", args[i])
-		}
-	}
-	cwd, home, err := resolveSkillRegistryDirs(cwd)
+func runInstall(prepared cli.PreparedInstall, detection system.DetectionResult, stdout io.Writer) error {
+	result, err := cli.RunPreparedInstall(prepared, detection)
 	if err != nil {
 		return err
 	}
-	// Startup hooks run refresh from whatever directory the host resolved; a
-	// brand-new non-project directory can resolve to "/", $HOME, or a
-	// markerless folder. Never initialize there: skip silently under --quiet
-	// (a startup hook must not scream) and with a one-line notice otherwise.
-	if reason := skillregistry.RefreshSkip(cwd, home); reason != skillregistry.SkipNone {
-		if !quiet {
-			_, _ = fmt.Fprintf(stdout, "Skill registry refresh skipped (%s): %s is not a project root; run it from a project directory (one containing .git or .atl), or create the project first.\n", reason, cwd)
-		}
+	if result.DryRun {
+		fmt.Fprintln(stdout, cli.RenderDryRun(result))
 		return nil
 	}
-	if ensureGitignore {
-		if err := skillregistry.EnsureATLIgnored(cwd); err != nil {
-			return err
-		}
-	}
-	result, err := skillregistry.Regenerate(cwd, home, force)
-	if err != nil {
-		return err
-	}
-	if !quiet {
-		if result.Regenerated {
-			_, _ = fmt.Fprintf(stdout, "Skill registry refreshed (%d skills): %s\n", result.SkillCount, result.Registry)
-		} else {
-			_, _ = fmt.Fprintf(stdout, "Skill registry up to date (%s): %s\n", result.Reason, result.Registry)
-		}
-	}
+	fmt.Fprint(stdout, verify.RenderReport(result.Verify))
+	fmt.Fprint(stdout, cli.RenderInstallManualActions(result))
 	return nil
 }
 
-func runSkillRegistryList(args []string, stdout io.Writer) error {
-	cwd := ""
-	asJSON := false
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--json":
-			asJSON = true
-		case "--cwd":
-			if i+1 >= len(args) {
-				return fmt.Errorf("--cwd requires a value")
-			}
-			cwd = args[i+1]
-			i++
-		default:
-			return fmt.Errorf("unknown skill-registry list argument %q", args[i])
-		}
-	}
-	cwd, home, err := resolveSkillRegistryDirs(cwd)
-	if err != nil {
-		return err
-	}
-	entries := skillregistry.List(cwd, home)
-
-	if asJSON {
-		type row struct {
-			Name        string `json:"name"`
-			Scope       string `json:"scope"`
-			Description string `json:"description"`
-			Path        string `json:"path"`
-		}
-		rows := make([]row, 0, len(entries))
-		for _, e := range entries {
-			rows = append(rows, row{
-				Name:        e.Name,
-				Scope:       skillregistry.ScopeForPath(cwd, e.Path),
-				Description: e.Description,
-				Path:        e.Path,
-			})
-		}
-		data, err := json.MarshalIndent(rows, "", "  ")
-		if err != nil {
-			return err
-		}
-		_, _ = fmt.Fprintln(stdout, string(data))
-		return nil
-	}
-
-	if len(entries) == 0 {
-		_, _ = fmt.Fprintln(stdout, "No skills found.")
-		return nil
-	}
-	for _, e := range entries {
-		_, _ = fmt.Fprintf(stdout, "%s\t%s\t%s\n", e.Name, skillregistry.ScopeForPath(cwd, e.Path), e.Path)
-	}
-	return nil
-}
-
-func runUpdate(ctx context.Context, currentVersion string, profile system.PlatformProfile, stdout io.Writer) error {
-	results := updateCheckAll(ctx, currentVersion, profile)
-	_, _ = fmt.Fprint(stdout, update.RenderCLI(results))
-	if err := updateCheckError(results); err != nil {
-		return err
-	}
-	return nil
-}
-
-// runUpgrade handles the `lsh upgrade [--dry-run] [tool...]` command.
-//
-// This command:
-//   - Checks for available updates for managed tools (engram; lsh is updated by hand)
-//   - Snapshots agent config paths before execution (config preservation by design)
-//   - Executes binary-only upgrades; does NOT invoke install or sync pipelines
-//
-// Issue #535: runUpgrade consumes a structured upgradeArgs value parsed once
-// in RunArgs. It forwards the parsed flags and tool filters to the update
-// check and executor exactly once and never reparses raw CLI arguments.
-func runUpgrade(ctx context.Context, args upgradeArgs, detection system.DetectionResult, stdout io.Writer) error {
-	dryRun := args.dryRun
-	noBackup := args.noBackup
-	toolFilter := args.toolFilter
-
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf("resolve home directory: %w", err)
-	}
-
-	profile := cli.ResolveInstallProfile(detection)
-
-	// Check for available updates (filtered to requested tools if specified).
-	sp := upgrade.NewSpinner(stdout, "Checking for updates")
-	checkResults := updateCheckFiltered(ctx, Version, profile, toolFilter)
-	checkErr := updateCheckError(checkResults)
-	sp.Finish(!update.HasCheckFailures(checkResults))
-	if update.HasCheckFailures(checkResults) {
-		// Preserve partial-check diagnostics even when healthy tools can upgrade.
-		_, _ = fmt.Fprint(stdout, update.RenderCLI(checkResults))
-	}
-	if checkErr != nil {
-		return checkErr
-	}
-
-	// Execute upgrades (no-op if nothing is UpdateAvailable). Use the options
-	// seam so CLI-only flags (e.g. --no-backup) remain testable without invoking
-	// real package-manager strategies.
-	report := upgradeExecuteWithOptions(ctx, checkResults, profile, homeDir, dryRun, upgrade.ExecuteOptions{
-		Progress:          stdout,
-		BackupDiagnostics: stdout,
-		SkipBackup:        noBackup,
-	})
-
-	_, _ = fmt.Fprint(stdout, upgrade.RenderUpgradeReport(report))
-
-	// Return error only if any tool failed (not for skipped/manual).
-	var errs []error
-	for _, r := range report.Results {
-		if r.Status == upgrade.UpgradeFailed && r.Err != nil {
-			errs = append(errs, fmt.Errorf("upgrade failed for %q: %w", r.ToolName, r.Err))
-		}
-	}
-
-	if err := errors.Join(errs...); err != nil {
-		return err
-	}
-	return nil
-}
-
-func updateCheckError(results []update.UpdateResult) error {
-	failed := update.CheckFailures(results)
-	// A failed tool must not invalidate the usable results of other tools.
-	// Non-failed statuses retain their existing semantics, including unknown
-	// versions, absent tools, and development builds; none implies up-to-date.
-	if len(failed) == 0 || len(failed) < len(results) {
-		return nil
-	}
-
-	return fmt.Errorf("update check failed for: %s", strings.Join(failed, ", "))
-}
-
-// tuiExecute creates a real install runtime and runs the pipeline with progress reporting.
-var appUserHomeDir = os.UserHomeDir
-var appStateWriteReconciled = state.WriteReconciled
-
-func tuiExecute(
-	selection model.Selection,
-	resolved planner.ResolvedPlan,
-	detection system.DetectionResult,
-	onProgress pipeline.ProgressFunc,
-) pipeline.ExecutionResult {
-	restoreCommandOutput := cli.SetCommandOutputStreaming(false)
-	defer restoreCommandOutput()
-
-	homeDir, err := appUserHomeDir()
-	if err != nil {
-		return pipeline.ExecutionResult{Err: fmt.Errorf("resolve user home directory: %w", err)}
-	}
-
-	profile := cli.ResolveInstallProfile(detection)
-	resolved.PlatformDecision = planner.PlatformDecisionFromProfile(profile)
-
-	execResult, orchestrator := cli.ExecuteTUIInstall(homeDir, selection, resolved, profile, onProgress)
-	// The TUI settles asynchronously: keep its deduplicated rollback snapshot
-	// until state persistence succeeds or the failure has been compensated.
-	if orchestrator != nil {
-		defer orchestrator.Finish()
-	}
-	if execResult.Err == nil {
-		// Persist the user's agent selection and model assignments so that future
-		// `sync` runs target only the installed agents and preserve model choices.
-		persistErr := statecoord.WithLock(homeDir, func() error {
-			agentIDs := make([]string, 0, len(selection.Agents))
-			for _, a := range selection.Agents {
-				agentIDs = append(agentIDs, string(a))
-			}
-			claudePhaseState := claudePhaseAssignmentsToState(selection.ClaudePhaseAssignments)
-			installState, readErr := state.Read(homeDir)
-			if errors.Is(readErr, os.ErrNotExist) {
-				installState = state.InstallState{}
-			} else if readErr != nil {
-				return fmt.Errorf("read persisted install state: %w", readErr)
-			}
-			installState.InstalledAgents = agentIDs
-			installState.CommunityTools = appCommunityToolIDsToStrings(selection.CommunityTools)
-			installState.CommunityToolsConfigured = true
-			installState.ClaudeModelAssignments = claudeLegacyAssignmentsForState(selection.ClaudeModelAssignments, claudePhaseState)
-			installState.ClaudePhaseAssignments = claudePhaseState
-			installState.Persona = string(selection.Persona)
-			installState.SetSelection(selection)
-			if writeErr := appStateWriteReconciled(homeDir, installState); writeErr != nil {
-				return fmt.Errorf("persist install state: %w", writeErr)
-			}
-			return nil
-		})
-		if persistErr != nil {
-			execResult.Err = persistErr
-			if orchestrator != nil {
-				rollback := orchestrator.Rollback(execResult)
-				if rollback.Err != nil {
-					execResult.Err = errors.Join(execResult.Err, rollback.Err)
-				}
-			}
-		}
-	}
-
-	return execResult
-}
-
-func appCommunityToolIDsToStrings(tools []model.CommunityToolID) []string {
-	if tools == nil {
-		return nil
-	}
-	result := make([]string, 0, len(tools))
-	for _, tool := range tools {
-		result = append(result, string(tool))
-	}
-	return result
-}
-
-// tuiRestore restores a backup from its manifest.
-//
-// The roots come from the same place the CLI restore command takes them: the
-// home root plus this process's working directory when an entry resolves inside
-// it. Without that, a snapshot an uninstall took in a workspace outside the home
-// root could not be restored from the TUI either.
-func tuiRestore(manifest backup.Manifest) error {
-	roots, err := cli.StandaloneRestoreRoots(manifest)
-	if err != nil {
-		return err
-	}
-	return backup.RestoreService{Roots: roots}.Restore(manifest)
-}
-
-// tuiUpgrade returns a tui.UpgradeFunc that wraps upgrade.Execute.
-// The profile and homeDir are captured from the call site so the closure
-// is self-contained and requires no extra parameters at call time.
-func tuiUpgrade(profile system.PlatformProfile, homeDir string) tui.UpgradeFunc {
-	return func(ctx context.Context, results []update.UpdateResult) upgrade.UpgradeReport {
-		return upgradeExecute(ctx, results, profile, homeDir, false)
-	}
-}
-
-// tuiSync returns a tui.SyncFunc that performs a full managed-asset sync.
-// It mirrors the RunSync CLI path: discovers installed agents from persisted
-// state (or filesystem fallback), builds the default sync selection, and
-// delegates to RunSyncWithSelection.
-//
-// When overrides is non-nil, model assignments are merged into the selection
-// so that the "Configure Models" TUI flow persists its choices to disk.
-// A partial sync is its error here: this plain seam has no manual actions.
-func tuiSync(homeDir string) tui.SyncFunc {
-	return func(overrides *model.SyncOverrides) ([]string, error) {
-		files, _, err := runTUISync(homeDir, overrides)
-		return files, err
-	}
-}
-
-// tuiSyncDetailed reports a skipped agent as a manual action next to the
-// files that were synced, the same channel as other non-fatal sync notes.
-func tuiSyncDetailed(homeDir string) tui.SyncDetailedFunc {
-	return func(overrides *model.SyncOverrides) ([]string, []string, error) {
-		files, actions, err := runTUISync(homeDir, overrides)
-		var partial *cli.PartialSyncError
-		if errors.As(err, &partial) {
-			for _, skipped := range partial.Skipped {
-				actions = append(actions, skipped.Action())
-			}
-			return files, actions, nil
-		}
-		return files, actions, err
-	}
-}
-
-// runTUISync returns a *cli.PartialSyncError together with the synced files
-// when some selected agent was skipped.
-func runTUISync(homeDir string, overrides *model.SyncOverrides) ([]string, []string, error) {
-	agentIDs := syncAgentIDs(homeDir, overrides)
-	syncFlags := cli.SyncFlags{}
-	selection := cli.BuildSyncSelection(syncFlags, agentIDs)
-
-	// Load persisted model assignments so a plain sync (no overrides)
-	// preserves the user's previous choices instead of falling back
-	// to the "balanced" preset.
-	loadPersistedAssignments(homeDir, &selection)
-
-	applyOverrides(&selection, overrides)
-
-	result, err := cli.RunSyncWithSelection(homeDir, selection)
+// runSync prints the report for a complete or a partial sync; a partial sync
+// still returns its error so the exit status is not zero.
+func runSync(args []string, stdout io.Writer) error {
+	result, err := cli.RunSync(args)
 	var partial *cli.PartialSyncError
 	if err != nil && !errors.As(err, &partial) {
-		return nil, nil, err
+		return err
 	}
-
-	// Persist model assignments that were actually used (from overrides
-	// or loaded from state) so the next sync preserves them too.
-	if err := persistAssignments(homeDir, selection); err != nil {
-		return nil, nil, fmt.Errorf("persist model assignments: %w", err)
-	}
-
-	return result.ChangedFiles, result.ManualActions, err
+	fmt.Fprintln(stdout, cli.RenderSyncReport(result))
+	return err
 }
-
-// tuiUninstall returns a tui.UninstallFunc that mirrors the CLI uninstall path
-// for selected agents/components, but without interactive flag parsing.
-func tuiUninstall(homeDir string) tui.UninstallFunc {
-	return func(agentIDs []model.AgentID, componentIDs []model.ComponentID) (componentuninstall.Result, error) {
-		workspaceDir, err := os.Getwd()
-		if err != nil {
-			return componentuninstall.Result{}, fmt.Errorf("resolve workspace directory: %w", err)
-		}
-		return cli.RunUninstallWithSelection(homeDir, workspaceDir, agentIDs, componentIDs)
-	}
-}
-
-func tuiUninstallWithEngramScope(homeDir string) tui.UninstallWithEngramScopeFunc {
-	return func(agentIDs []model.AgentID, componentIDs []model.ComponentID, engramScope model.EngramUninstallScope) (componentuninstall.Result, error) {
-		workspaceDir, err := os.Getwd()
-		if err != nil {
-			return componentuninstall.Result{}, fmt.Errorf("resolve workspace directory: %w", err)
-		}
-		return cli.RunUninstallWithSelectionAndEngramScope(homeDir, workspaceDir, agentIDs, componentIDs, engramScope)
-	}
-}
-
-func syncAgentIDs(homeDir string, overrides *model.SyncOverrides) []model.AgentID {
-	if overrides == nil || len(overrides.TargetAgents) == 0 {
-		return cli.DiscoverAgents(homeDir)
-	}
-
-	seen := make(map[model.AgentID]bool, len(overrides.TargetAgents))
-	ids := make([]model.AgentID, 0, len(overrides.TargetAgents))
-	for _, id := range overrides.TargetAgents {
-		if id == "" || seen[id] {
-			continue
-		}
-		seen[id] = true
-		ids = append(ids, id)
-	}
-	return ids
-}
-
-// applyOverrides merges non-nil fields from overrides into selection.
-// A nil overrides pointer is a no-op.
-func applyOverrides(selection *model.Selection, overrides *model.SyncOverrides) {
-	if overrides == nil {
-		return
-	}
-	if overrides.ClaudeModelAssignments != nil {
-		selection.ClaudeModelAssignments = overrides.ClaudeModelAssignments
-	}
-	if overrides.ClaudePhaseAssignments != nil {
-		selection.ClaudePhaseAssignments = overrides.ClaudePhaseAssignments
-		selection.ClaudeModelAssignments = nil
-	}
-	if overrides.SDDMode != "" {
-		selection.SDDMode = overrides.SDDMode
-	}
-	if overrides.StrictTDD != nil {
-		selection.StrictTDD = *overrides.StrictTDD
-	}
-}
-
-// loadPersistedAssignments reads previously-saved model assignments from
-// state.json and populates the selection when the corresponding maps are empty.
-// This ensures a plain `sync` (no TUI overrides, no CLI flags) preserves the
-// user's last-known model choices.
-func loadPersistedAssignments(homeDir string, selection *model.Selection) {
-	s, err := state.Read(homeDir)
-	if err != nil {
-		return
-	}
-	cli.RestorePersistedSelection(selection, s, cli.SyncFlags{})
-	if len(selection.ClaudePhaseAssignments) == 0 && len(s.ClaudePhaseAssignments) > 0 {
-		m := make(map[string]model.ClaudePhaseAssignment, len(s.ClaudePhaseAssignments))
-		for k, v := range s.ClaudePhaseAssignments {
-			a := model.ClaudePhaseAssignment{Model: model.ClaudeModelAlias(v.Model), Effort: model.ClaudeEffort(v.Effort)}
-			if a.Valid() {
-				m[k] = a
-			}
-		}
-		selection.ClaudePhaseAssignments = m
-	}
-	if len(selection.ClaudeModelAssignments) == 0 && len(selection.ClaudePhaseAssignments) == 0 && len(s.ClaudeModelAssignments) > 0 {
-		m := make(map[string]model.ClaudeModelAlias, len(s.ClaudeModelAssignments))
-		for k, v := range s.ClaudeModelAssignments {
-			m[k] = model.ClaudeModelAlias(v)
-		}
-		selection.ClaudeModelAssignments = m
-	}
-}
-
-// persistAssignments writes the model assignments from selection back to
-// state.json using a read-merge-write pattern so that other fields
-// (InstalledAgents) are not lost.
-func persistAssignments(homeDir string, selection model.Selection) error {
-	hasAssignmentSignal := selection.ClaudeModelAssignments != nil ||
-		selection.ClaudePhaseAssignments != nil
-	if len(selection.ClaudeModelAssignments) == 0 && len(selection.ClaudePhaseAssignments) == 0 && !hasAssignmentSignal {
-		return nil
-	}
-	// The whole read-modify-write runs under the canonical install-state lock:
-	// the written value derives from the read below, so the read must happen
-	// inside the lock or a concurrent writer's changes would be lost.
-	return statecoord.WithLock(homeDir, func() error {
-		current, err := state.Read(homeDir)
-		if err != nil {
-			// State file may not exist yet (e.g. pre-state users). Other read
-			// failures, such as invalid JSON, must not overwrite existing state.
-			if !errors.Is(err, os.ErrNotExist) {
-				return nil
-			}
-			current = state.InstallState{}
-		}
-		if selection.ClaudeModelAssignments != nil {
-			if len(selection.ClaudeModelAssignments) > 0 {
-				current.ClaudeModelAssignments = claudeAliasesToStrings(selection.ClaudeModelAssignments)
-			} else {
-				current.ClaudeModelAssignments = nil
-			}
-		}
-		if selection.ClaudePhaseAssignments != nil {
-			if len(selection.ClaudePhaseAssignments) > 0 {
-				current.ClaudePhaseAssignments = claudePhaseAssignmentsToState(selection.ClaudePhaseAssignments)
-			} else {
-				current.ClaudePhaseAssignments = nil
-			}
-			current.ClaudeModelAssignments = nil
-		}
-		return state.Write(homeDir, current)
-	})
-}
-
-// claudeAliasesToStrings converts a typed ClaudeModelAlias map to plain strings
-// for JSON serialisation in state.json.
-func claudeAliasesToStrings(m map[string]model.ClaudeModelAlias) map[string]string {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make(map[string]string, len(m))
-	for k, v := range m {
-		out[k] = string(v)
-	}
-	return out
-}
-
-func claudeLegacyAssignmentsForState(
-	legacy map[string]model.ClaudeModelAlias,
-	phase map[string]state.ClaudePhaseAssignmentState,
-) map[string]string {
-	if len(phase) > 0 {
-		return nil
-	}
-	return claudeAliasesToStrings(legacy)
-}
-
-// Keep orchestrator metadata so the picker can recognize persisted presets.
-// Persisting a choice does not configure Claude Code's main session model.
-func claudePhaseAssignmentsToState(m map[string]model.ClaudePhaseAssignment) map[string]state.ClaudePhaseAssignmentState {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make(map[string]state.ClaudePhaseAssignmentState, len(m))
-	for k, v := range m {
-		if !v.Valid() {
-			continue
-		}
-		out[k] = state.ClaudePhaseAssignmentState{Model: string(v.Model), Effort: string(v.Effort)}
-	}
-	return out
-}
-
-// ListBackups returns all backup manifests from the backup directory.
-func ListBackups() []backup.Manifest {
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		return nil
-	}
-
-	backupRoot := state.BackupsDir(homeDir)
-	entries, err := os.ReadDir(backupRoot)
-	if err != nil {
-		return nil
-	}
-
-	manifests := make([]backup.Manifest, 0, len(entries))
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-
-		manifestPath := filepath.Join(backupRoot, entry.Name(), backup.ManifestFilename)
-		manifest, err := backup.ReadManifest(manifestPath)
-		if err != nil {
-			continue
-		}
-		manifests = append(manifests, manifest)
-	}
-
-	// Sort by creation time (newest first) — the IDs are timestamps.
-	for i := 0; i < len(manifests); i++ {
-		for j := i + 1; j < len(manifests); j++ {
-			if manifests[j].CreatedAt.After(manifests[i].CreatedAt) {
-				manifests[i], manifests[j] = manifests[j], manifests[i]
-			}
-		}
-	}
-
-	return manifests
-}
-
-// tuiReviewStoreSurvey reports what a review store reset would remove for the
-// clone the TUI was launched from. It is read-only.
-func tuiReviewStoreSurvey() (reviewtransaction.StoreResetReport, error) {
-	cwd, err := os.Getwd()
-	if err != nil {
-		return reviewtransaction.StoreResetReport{}, err
-	}
-	return reviewtransaction.SurveyReviewStore(context.Background(), cwd, reviewtransaction.StoreResetRequest{})
-}
-
-// tuiReviewStoreReset applies the reset for that same clone.
-//
-// It never sets IncludeInFlight, and never sets IncludeAdapterReviews either.
-// The TUI has no keystroke that destroys a review somebody is in the middle of,
-// nor one that destroys a store this command cannot classify: the confirmation
-// screen refuses outright and prints the CLI invocation that overrides it, so
-// every override stays an act the user has to type out.
-func tuiReviewStoreReset() (reviewtransaction.StoreResetReport, error) {
-	cwd, err := os.Getwd()
-	if err != nil {
-		return reviewtransaction.StoreResetReport{}, err
-	}
-	return reviewtransaction.ResetReviewStore(context.Background(), cwd, reviewtransaction.StoreResetRequest{})
-}
-
-// isTerminal reports whether fd belongs to a native or Cygwin/MSYS2 terminal.
-func isTerminal(fd uintptr) bool {
-	return isatty.IsTerminal(fd) || isatty.IsCygwinTerminal(fd)
-}
-
-// isattyFn is a package-level var for TTY detection, injectable for tests.
-var isattyFn = isTerminal

@@ -1,12 +1,15 @@
 package app
 
 import (
-	"fmt"
 	"io"
+	"strings"
 )
 
-func printHelp(w io.Writer, version string) {
-	fmt.Fprintf(w, `lsh — leash: a managed Claude Code setup (%s)
+// versionPlaceholder marks where printHelp puts the running version.
+const versionPlaceholder = "<version>"
+
+// helpText is the global help, verbatim; only the placeholder is replaced.
+const helpText = `lsh — leash: a managed Claude Code setup (<version>)
 
 USAGE
   lsh                     Launch interactive TUI
@@ -28,7 +31,7 @@ COMMANDS
                that guts a feature document in lsh/tasks or odd/tasks); installed by 'install' and 'sync'
   guard post-tool
                Claude Code PostToolUse hook: exploration budget, context backstop, context-tier warnings
-               (35%% and 25%% remaining, from the statusline bridge) and
+               (35% and 25% remaining, from the statusline bridge) and
                commit-slice notices as additional context (primary session only), plus an advisory
                injection scan of Read, WebFetch and WebSearch content (all sessions, never blocks)
   guard prompt
@@ -93,5 +96,20 @@ FLAGS
 
 Run 'lsh help' for this message.
 Documentation: https://github.com/Gentleman-Programming/gentle-ai
-`, version)
+`
+
+// printHelp writes the global help for the given version.
+func printHelp(w io.Writer, version string) {
+	_, _ = io.WriteString(w, strings.Replace(helpText, versionPlaceholder, version, 1))
+}
+
+// hasHelpFlag reports whether any argument is one of the accepted help spellings.
+func hasHelpFlag(args []string) bool {
+	for _, arg := range args {
+		switch arg {
+		case "--help", "-help", "-h", "--h":
+			return true
+		}
+	}
+	return false
 }

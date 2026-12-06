@@ -8,24 +8,26 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 )
 
-// validateIsolationEnv rejects an invalid LSH_HOME or
-// LSH_ENGRAM_BIN before detection or any write, then
-// applies LSH_HOME to backup checks.
+// validateIsolationEnv rejects unusable isolation variables and then points
+// the backup root at the isolated state folder.
 func validateIsolationEnv() error {
-	for _, validate := range []func() error{state.ValidateHomeEnv, engram.ValidateCallerBinary} {
-		if err := validate(); err != nil {
-			return err
-		}
+	if err := state.ValidateHomeEnv(); err != nil {
+		return err
+	}
+	if err := engram.ValidateCallerBinary(); err != nil {
+		return err
 	}
 	applyStateHome()
 	return nil
 }
 
-// applyStateHome points backup deletion checks at LSH_HOME/backups,
-// where install and sync write backups when that variable is set.
+// applyStateHome makes backup deletion checks follow LSH_HOME when it is set.
+// The assignment lasts for the rest of the process.
 func applyStateHome() {
 	if os.Getenv(state.HomeEnv) == "" {
 		return
 	}
-	backup.BackupRootFn = func() (string, error) { return state.BackupsDir(""), nil }
+	backup.BackupRootFn = func() (string, error) {
+		return state.BackupsDir(""), nil
+	}
 }
