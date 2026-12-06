@@ -3,6 +3,7 @@ package agentguidance
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -11,78 +12,89 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// #5256 U2c: retiring the user-global Claude module pilot back to the
-// monolithic orchestrator. The uninstall service calls it only when Claude is
-// removed completely. The explicit global install opt-in enables the pilot.
-
-// ClaudeGlobalModulePaths reports every file RetireClaudeGlobalModules may
-// change under homeDir: CLAUDE.md, each known module name and the module
-// ledger. It returns nil when no ledger exists, because retirement then
-// changes nothing. Callers snapshot these paths before retiring.
-func ClaudeGlobalModulePaths(homeDir string) ([]string, error) {
-	return globalModulePaths(homeDir, model.AgentClaudeCode)
+// claudeModuleLayout is where the module layout of one Claude config lives.
+type claudeModuleLayout struct {
+	configDir, corePath, moduleDir, ledgerPath string
 }
 
-func globalModulePaths(homeDir string, agent model.AgentID) ([]string, error) {
-	configDir, corePath, present, err := globalModuleLedger(homeDir, agent)
+// resolveClaudeModuleLayout checks that the adapter gives an absolute config
+// directory with the prompt file directly in it, which a relative home does
+// not.
+func resolveClaudeModuleLayout(adapter agents.Adapter, homeDir string) (claudeModuleLayout, error) {
+	configDir := adapter.GlobalConfigDir(homeDir)
+	if !filepath.IsAbs(configDir) {
+		return claudeModuleLayout{}, fmt.Errorf("%w: %s global modules need an absolute config dir, got %q", ErrInvalidTarget, model.AgentClaudeCode, configDir)
+	}
+	corePath := adapter.SystemPromptFile(homeDir)
+	if !filepath.IsAbs(corePath) || filepath.Dir(filepath.Clean(corePath)) != filepath.Clean(configDir) {
+		return claudeModuleLayout{}, fmt.Errorf("%w: %s global module core %q is outside config dir %q", ErrInvalidTarget, model.AgentClaudeCode, corePath, configDir)
+	}
+	moduleDir := orchestratorModuleDir(configDir)
+	return claudeModuleLayout{
+		configDir:  configDir,
+		corePath:   corePath,
+		moduleDir:  moduleDir,
+		ledgerPath: filepath.Join(moduleDir, orchestratorModuleLedgerName),
+	}, nil
+}
+
+// paths lists the core, every known module file and the ledger.
+func (l claudeModuleLayout) paths() []string {
+	paths := []string{l.corePath}
+	for _, file := range orchestratorModuleFiles() {
+		paths = append(paths, filepath.Join(l.moduleDir, file))
+	}
+	return append(paths, l.ledgerPath)
+}
+
+// probeClaudeModuleLedger reports whether homeDir holds a module ledger. Only
+// its presence counts; the content is validated when the modules are retired.
+// A user file where a module directory would be means there is none.
+func probeClaudeModuleLedger(homeDir string) (claudeModuleLayout, bool, error) {
+	adapter, err := agents.NewAdapter(model.AgentClaudeCode)
+	if err != nil {
+		return claudeModuleLayout{}, false, err
+	}
+	layout, err := resolveClaudeModuleLayout(adapter, homeDir)
+	if err != nil {
+		return claudeModuleLayout{}, false, err
+	}
+	switch _, err := os.Lstat(layout.ledgerPath); {
+	case err == nil:
+		return layout, true, nil
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+		return layout, false, nil
+	default:
+		return claudeModuleLayout{}, false, fmt.Errorf("stat orchestrator module ledger: %w", err)
+	}
+}
+
+// ClaudeGlobalModulePaths returns the paths retiring the module layout under
+// homeDir may change, or nil when there is no ledger and so nothing to retire.
+func ClaudeGlobalModulePaths(homeDir string) ([]string, error) {
+	layout, present, err := probeClaudeModuleLedger(homeDir)
 	if err != nil || !present {
 		return nil, err
 	}
-	return orchestratorCorePathsFor(configDir, filepath.Base(corePath)), nil
+	return layout.paths(), nil
 }
 
-// RetireClaudeGlobalModules replaces the module core in the user-global
-// CLAUDE.md with the monolithic orchestrator rendered from contract, then
-// removes the modules the ledger still owns and the ledger itself.
-//
-// Without a ledger it changes nothing and claims nothing: the install never
-// used modules. An invalid ledger, an unsafe module directory or a non-regular
-// known module path fails before any write. Modified, unowned and unknown
-// files stay, and so does the directory. Only the orchestrator section of
-// CLAUDE.md changes; routing and user text around it are preserved.
-//
-// It runs the install transaction with nothing referenced, so the monolith is
-// published before any module is removed and a failure restores the core
-// before any module; the same limits apply (see commitPreparedOrchestratorCoreAt).
+// RetireClaudeGlobalModules takes a Claude config back from the module layout
+// to the single-file one: the orchestrator section of CLAUDE.md gets the whole
+// orchestrator again, and the module files the ledger owns go, with the
+// ledger. Without a ledger it does nothing and does not call contract.
 func RetireClaudeGlobalModules(homeDir string, contract ReviewContractSource) (Result, error) {
-	return retireGlobalModules(homeDir, model.AgentClaudeCode, contract)
-}
-
-func retireGlobalModules(homeDir string, agent model.AgentID, contract ReviewContractSource) (Result, error) {
-	configDir, corePath, present, err := globalModuleLedger(homeDir, agent)
+	layout, present, err := probeClaudeModuleLedger(homeDir)
 	if err != nil || !present {
 		return Result{}, err
 	}
-	monolith, err := RenderOrchestratorWithSource(agent, contract)
+	monolith, err := RenderOrchestratorWithSource(model.AgentClaudeCode, contract)
 	if err != nil {
 		return Result{}, err
 	}
 	merge := func(existing string) string { return injectOrchestratorSection(existing, monolith) }
-	return commitPreparedOrchestratorCoreAt(configDir, corePath, merge, func() (*orchestratorModuleInstall, error) {
-		return prepareOrchestratorModuleRemoval(configDir)
-	}, func() error { return nil })
-}
-
-func globalModuleLedger(homeDir string, agent model.AgentID) (configDir, corePath string, present bool, err error) {
-	adapter, err := agents.NewAdapter(agent)
-	if err != nil {
-		return "", "", false, err
+	prepare := func() (*orchestratorModuleInstall, error) {
+		return prepareOrchestratorModuleRemoval(layout.configDir)
 	}
-	configDir = adapter.GlobalConfigDir(homeDir)
-	if !filepath.IsAbs(configDir) {
-		return "", "", false, fmt.Errorf("%w: %s global modules need an absolute config dir, got %q", ErrInvalidTarget, agent, configDir)
-	}
-	corePath = adapter.SystemPromptFile(homeDir)
-	if !filepath.IsAbs(corePath) || filepath.Dir(corePath) != configDir {
-		return "", "", false, fmt.Errorf("%w: %s global module core %q is outside config dir %q", ErrInvalidTarget, agent, corePath, configDir)
-	}
-	_, err = os.Lstat(filepath.Join(configDir, "lsh", "orchestrator", orchestratorModuleLedgerName))
-	// ENOTDIR: a user file sits where a module directory would be, so no ledger.
-	if os.IsNotExist(err) || errors.Is(err, syscall.ENOTDIR) {
-		return configDir, corePath, false, nil
-	}
-	if err != nil {
-		return "", "", false, fmt.Errorf("stat orchestrator module ledger: %w", err)
-	}
-	return configDir, corePath, true, nil
+	return commitPreparedOrchestratorCoreAt(layout.configDir, layout.corePath, merge, prepare, func() error { return nil })
 }

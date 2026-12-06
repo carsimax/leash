@@ -1,9 +1,7 @@
-// Package legacypilot lays down, for tests only, the user-global Claude layout
-// that releases before the rules and skills delivery installed: a CLAUDE.md
-// with the managed orchestrator and routing blocks, five on-demand module files
-// under ~/.claude/lsh/orchestrator and their ownership ledger. Sync and
-// uninstall still have to migrate or retire it, so their tests need it. Nothing
-// outside tests imports this package.
+// Package legacypilot lays down the Claude layout an install made before the
+// rules and skills delivery: the single-file CLAUDE.md, five orchestrator
+// module files and their ownership ledger. Tests of sync and uninstall use it
+// to have something to migrate.
 package legacypilot
 
 import (
@@ -17,36 +15,36 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// ModuleFiles are the module file names the old install wrote.
+// ModuleFiles are the module files Install writes.
 var ModuleFiles = []string{
 	"orchestrator-delegation.md", "orchestrator-verification.md", "orchestrator-maintenance.md",
 	"orchestrator-writer.md", "orchestrator-skills.md",
 }
 
-// LedgerName is the ownership ledger file name next to the modules.
+// LedgerName is the ownership ledger beside the module files.
 const LedgerName = ".lsh-orchestrator-module-ownership.json"
 
-// Install writes the legacy layout under home. Text already in
-// ~/.claude/CLAUDE.md outside the managed blocks is kept.
+// Install writes the legacy layout under home, keeping the text CLAUDE.md
+// already holds. Calling it again repairs edited modules and a damaged ledger.
 func Install(home string) error {
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, agentguidance.RoutingOptions{
-		ReviewContract: reviewassets.ReviewContractFor,
-	}); err != nil {
+	options := agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewContractFor}
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentClaudeCode, options); err != nil {
 		return err
 	}
 	dir := filepath.Join(home, ".claude", "lsh", "orchestrator")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	owned := map[string]string{}
+	hashes := map[string]string{}
 	for _, name := range ModuleFiles {
 		content := []byte("# legacy " + name + "\n")
 		if err := os.WriteFile(filepath.Join(dir, name), content, 0o644); err != nil {
 			return err
 		}
-		owned[name] = managedownership.Hash(content)
+		hashes[name] = managedownership.Hash(content)
 	}
-	ledger, err := json.MarshalIndent(map[string]any{"version": managedownership.Version, "files": owned}, "", "  ")
+	// Encoded from a map, so "files" comes before "version".
+	ledger, err := json.MarshalIndent(map[string]any{"version": managedownership.Version, "files": hashes}, "", "  ")
 	if err != nil {
 		return err
 	}

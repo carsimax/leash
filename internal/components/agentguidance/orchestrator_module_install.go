@@ -5,223 +5,249 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
-	"slices"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/mutationjournal"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/managedownership"
 )
 
-// #5256 U1a: the private installer for user-global orchestrator modules,
-// driven only by the core transaction for global delivery and uninstall. It
-// owns only the module files and their ledger under
-// <runtime config dir>/lsh/orchestrator; the
-// core that points at them, its ownership and the cross-file ordering belong
-// to that transaction.
-//
-// The steps are ordered for that caller:
-//
-//  1. prepareOrchestratorModuleInstall classifies the ledger and every known
-//     module name without writing anything, and rejects the whole plan on any
-//     unsafe path, modified or unowned referenced file, or invalid ledger.
-//  2. stage writes only the referenced module files. Old module names and the
-//     ledger stay untouched, so the currently published core keeps resolving.
-//  3. finalize MUST run only after the new core is published: it retires
-//     hash-owned unused modules and writes the ledger once.
-//  4. restore reinstates every before-image this plan changed. A caller
-//     rolling back MUST restore the core first and restore modules only when
-//     that succeeded; if the core restore fails, keep old and new modules.
-//
-// Nothing here is atomic across files: each write is atomic on its own, and
-// restore is compare-and-swap protected and best-effort.
-//
-// prepareOrchestratorModuleRemoval reuses the same plan with nothing
-// referenced, to retire the pilot on uninstall (U2c).
+// The module layout is what an install made before the rules and skills
+// delivery wrote: one file per module under <config>/lsh/orchestrator and a
+// ledger with the hash of each file it wrote. Production only ever retires it.
 
-// orchestratorModuleNames is the module layout earlier releases installed; the
-// names stay known so their files can be retired.
+const orchestratorModuleLedgerName = ".lsh-orchestrator-module-ownership.json"
+
+// orchestratorModuleNames lists every module name any release wrote, so the
+// files of all of them can be recognized and retired.
 var orchestratorModuleNames = []string{"delegation", "verification", "maintenance", "tracking", "memory", "writer", "prompts", "skills"}
 
 func orchestratorModuleFile(module string) string { return "orchestrator-" + module + ".md" }
 
-// orchestratorModuleLedgerName records the bytes lsh installed for each
-// module file, next to the modules.
-const orchestratorModuleLedgerName = ".lsh-orchestrator-module-ownership.json"
+func orchestratorModuleFiles() []string {
+	files := make([]string, 0, len(orchestratorModuleNames))
+	for _, name := range orchestratorModuleNames {
+		files = append(files, orchestratorModuleFile(name))
+	}
+	return files
+}
 
-// orchestratorModuleLedger is the module ledger's own type, so JSON decode
-// errors name it; its layout is the shared managedownership ledger.
+func orchestratorModuleDir(configDir string) string {
+	return filepath.Join(configDir, "lsh", "orchestrator")
+}
+
+// orchestratorModuleLedger is the ledger file. Field order and tags are its
+// format.
 type orchestratorModuleLedger struct {
 	Version int               `json:"version"`
 	Files   map[string]string `json:"files"`
 }
 
-type orchestratorModuleWrite struct {
+// moduleWrite is one module file and the bytes it should hold.
+type moduleWrite struct {
 	path string
 	data []byte
 }
 
-// orchestratorModuleInstall is a preflighted module mutation. Its journal is
-// rooted at the runtime config directory and holds the before-image of the
-// ledger and of every known module path.
+// orchestratorModuleInstall is a checked plan over the module directory. It is
+// built without writing anything, applied in two steps (stage, then finalize)
+// and undone by restore. Every change goes through one journal, so a file the
+// user edited after the plan was made is reported and left alone.
 type orchestratorModuleInstall struct {
-	dir, ledgerPath   string
-	journal           *mutationjournal.Journal
-	writes            []orchestratorModuleWrite // referenced modules whose bytes change
-	adopted           []orchestratorModuleWrite // referenced modules already holding their bytes
-	retire            []string                  // hash-owned module paths no longer referenced
-	ledger            orchestratorModuleLedger  // referenced modules only
-	writeLedger       bool
-	removal           bool // finalize removes the ledger instead of writing it
+	journal    *mutationjournal.Journal
+	ledgerPath string
+	// ledgerExisted says a ledger file was there when the plan captured it.
+	ledgerExisted bool
+	// removal makes finalize remove the ledger instead of writing one.
+	removal bool
+	// entries is the content of the ledger finalize writes.
+	entries map[string]string
+
+	writes      []moduleWrite // absent or outdated files
+	adoptions   []moduleWrite // files that already hold the wanted bytes
+	retire      []string      // owned files nothing wants any more
+	writeLedger bool
+
 	staged, finalized bool
 }
 
-// prepareOrchestratorModuleRemoval plans retiring every module: with nothing
-// referenced, hash-owned modules are retired, every other file is kept, and
-// finalize removes an existing ledger instead of writing an empty one.
-func prepareOrchestratorModuleRemoval(configDir string) (*orchestratorModuleInstall, error) {
-	p, err := prepareDesiredOrchestratorModules(configDir, map[string][]byte{}, func(string) {})
-	if err != nil {
-		return nil, err
-	}
-	p.removal = true
-	p.writeLedger = p.journal.OwnedFile(p.ledgerPath, "", false, false).Before != nil
-	return p, nil
-}
-
-// prepareDesiredOrchestratorModules is the shared preflight; desired maps each
-// referenced module file to its bytes and may be empty only for removal.
+// prepareDesiredOrchestratorModules plans making the module directory under
+// configDir hold desired, keyed by module file name. Known module files that
+// desired does not name are retired when the ledger proves they are unedited
+// copies. observed is called for each path after it was checked and before
+// its content is captured; ownership is decided on the captured bytes.
 func prepareDesiredOrchestratorModules(configDir string, desired map[string][]byte, observed func(path string)) (*orchestratorModuleInstall, error) {
 	if !filepath.IsAbs(configDir) {
 		return nil, fmt.Errorf("orchestrator module config directory %q is not absolute", configDir)
 	}
-	dir := filepath.Join(configDir, "lsh", "orchestrator")
-	for _, path := range []string{filepath.Dir(dir), dir} {
-		info, err := os.Lstat(path)
-		if os.IsNotExist(err) {
-			break
-		}
-		if err != nil {
-			return nil, fmt.Errorf("stat orchestrator module directory: %w", err)
-		}
-		if !info.IsDir() {
-			return nil, fmt.Errorf("orchestrator module directory %s is not a real directory", path)
-		}
+	dir := orchestratorModuleDir(configDir)
+	if err := requireRealDirectories(filepath.Dir(dir), dir); err != nil {
+		return nil, err
 	}
 
-	names := make([]string, 0, len(orchestratorModuleNames))
-	for _, name := range orchestratorModuleNames {
-		names = append(names, orchestratorModuleFile(name))
-	}
-	p := &orchestratorModuleInstall{
-		dir:        dir,
-		ledgerPath: filepath.Join(dir, orchestratorModuleLedgerName),
+	plan := &orchestratorModuleInstall{
 		journal:    mutationjournal.New(configDir),
-		ledger:     orchestratorModuleLedger{Version: managedownership.Version, Files: map[string]string{}},
+		ledgerPath: filepath.Join(dir, orchestratorModuleLedgerName),
+		entries:    map[string]string{},
 	}
-	old, exists, err := managedownership.Read[orchestratorModuleLedger](p.ledgerPath, names)
+	owned, err := plan.captureLedger(observed)
 	if err != nil {
 		return nil, err
 	}
-	observed(p.ledgerPath)
-	if err := p.journal.Capture(p.ledgerPath); err != nil {
-		return nil, fmt.Errorf("capture orchestrator module ledger: %w", err)
-	}
-	// The shared Read validated the ledger from its own read; ownership holds
-	// only if the captured before-image decodes to that same ledger.
-	if !p.capturedLedgerMatches(old, exists) {
-		return nil, fmt.Errorf("orchestrator module ledger %s changed during preflight", p.ledgerPath)
-	}
-	for _, file := range names {
+	for _, file := range orchestratorModuleFiles() {
 		path := filepath.Join(dir, file)
-		if err := checkOrchestratorModuleFile(path); err != nil {
+		content, err := plan.captureModule(path, file, observed)
+		if err != nil {
 			return nil, err
 		}
-		observed(path)
-		if err := p.journal.Capture(path); err != nil {
-			return nil, fmt.Errorf("capture orchestrator module %s: %w", file, err)
-		}
-		before := p.journal.OwnedFile(path, "", false, false).Before
-		present := before != nil
-		var data []byte
-		if present {
-			data = []byte(*before)
-		}
-		recorded, known := old.Files[file]
-		owned := present && known && managedownership.Hash(data) == recorded
-		want, referenced := desired[file]
-		switch {
-		case referenced && present && !owned && !bytes.Equal(data, want):
-			return nil, fmt.Errorf("orchestrator module %s is modified or not owned by lsh", path)
-		case referenced:
-			p.ledger.Files[file] = managedownership.Hash(want)
-			if !present || !bytes.Equal(data, want) {
-				p.writes = append(p.writes, orchestratorModuleWrite{path: path, data: want})
-			} else {
-				p.adopted = append(p.adopted, orchestratorModuleWrite{path: path, data: want})
-			}
-		case owned:
-			p.retire = append(p.retire, path)
+		hash, inLedger := owned[file]
+		isOwned := content != nil && inLedger && managedownership.Hash(content) == hash
+		want, wanted := desired[file]
+		if err := plan.classify(path, file, content, isOwned, want, wanted); err != nil {
+			return nil, err
 		}
 	}
-	p.writeLedger = !exists || !maps.Equal(old.Files, p.ledger.Files)
-	return p, nil
+	plan.writeLedger = !plan.ledgerExisted || !maps.Equal(plan.entries, owned)
+	return plan, nil
 }
 
-// capturedLedgerMatches reports whether the ledger's captured before-image is
-// absent exactly when Read found no ledger, and otherwise decodes to the
-// ledger Read validated.
-func (p *orchestratorModuleInstall) capturedLedgerMatches(old orchestratorModuleLedger, exists bool) bool {
-	before := p.journal.OwnedFile(p.ledgerPath, "", false, false).Before
-	if before == nil {
-		return !exists
-	}
-	var captured orchestratorModuleLedger
-	return exists && json.Unmarshal([]byte(*before), &captured) == nil && reflect.DeepEqual(captured, old)
-}
-
-// checkOrchestratorModuleFile rejects a known module path that exists as a
-// symlink, directory or other non-regular file, even for an unused name,
-// because retiring or replacing it is never ours.
-func checkOrchestratorModuleFile(path string) error {
-	info, err := os.Lstat(path)
-	if os.IsNotExist(err) {
-		return nil
-	}
+// prepareOrchestratorModuleRemoval plans retiring every module file the ledger
+// owns, and the ledger with them.
+func prepareOrchestratorModuleRemoval(configDir string) (*orchestratorModuleInstall, error) {
+	plan, err := prepareDesiredOrchestratorModules(configDir, nil, func(string) {})
 	if err != nil {
-		return fmt.Errorf("stat orchestrator module: %w", err)
+		return nil, err
 	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("orchestrator module %s is not a regular file", path)
+	plan.removal = true
+	plan.writeLedger = plan.ledgerExisted
+	return plan, nil
+}
+
+// requireRealDirectories checks the directories from the outermost in, and
+// stops at the first that does not exist: nothing below it can exist either.
+// A symlink is refused even when it points at a directory.
+func requireRealDirectories(dirs ...string) error {
+	for _, dir := range dirs {
+		info, err := os.Lstat(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("stat orchestrator module directory: %w", err)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("orchestrator module directory %s is not a real directory", dir)
+		}
 	}
 	return nil
 }
 
-// stage writes the referenced modules the plan changes: 0644 when new, the
-// existing mode otherwise; the atomic writer creates missing directories
-// 0700. Adopted modules go through the same compare-and-swap with their
-// identical bytes, a no-op that still rejects an edit made after prepare. It
-// neither retires old names nor writes the ledger. On error the caller
-// restores, core first, as described above.
+// captureLedger reads and validates the ledger, captures it in the journal and
+// returns its entries. The captured bytes must say what the read said, or
+// ownership would be judged against a ledger the journal does not hold.
+func (p *orchestratorModuleInstall) captureLedger(observed func(path string)) (map[string]string, error) {
+	ledger, existed, err := managedownership.Read[orchestratorModuleLedger](p.ledgerPath, orchestratorModuleFiles())
+	if err != nil {
+		return nil, err
+	}
+	observed(p.ledgerPath)
+	captured, err := captureFile(p.journal, p.ledgerPath)
+	if err != nil {
+		return nil, fmt.Errorf("capture orchestrator module ledger: %w", err)
+	}
+	if !sameLedger(captured, existed, ledger) {
+		return nil, fmt.Errorf("orchestrator module ledger %s changed during preflight", p.ledgerPath)
+	}
+	p.ledgerExisted = existed
+	return ledger.Files, nil
+}
+
+func sameLedger(captured []byte, existed bool, read orchestratorModuleLedger) bool {
+	if captured == nil || !existed {
+		return captured == nil && !existed
+	}
+	var held orchestratorModuleLedger
+	if err := json.Unmarshal(captured, &held); err != nil {
+		return false
+	}
+	return held.Version == read.Version && maps.Equal(held.Files, read.Files)
+}
+
+// captureModule checks that a module path is absent or a regular file and
+// returns its captured content, nil when absent.
+func (p *orchestratorModuleInstall) captureModule(path, file string, observed func(path string)) ([]byte, error) {
+	info, err := os.Lstat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return nil, fmt.Errorf("stat orchestrator module: %w", err)
+	case !info.Mode().IsRegular():
+		return nil, fmt.Errorf("orchestrator module %s is not a regular file", path)
+	}
+	observed(path)
+	content, err := captureFile(p.journal, path)
+	if err != nil {
+		return nil, fmt.Errorf("capture orchestrator module %s: %w", file, err)
+	}
+	return content, nil
+}
+
+// classify records what the plan does with one module file. content is nil
+// for an absent file.
+func (p *orchestratorModuleInstall) classify(path, file string, content []byte, owned bool, want []byte, wanted bool) error {
+	if !wanted {
+		if owned {
+			p.retire = append(p.retire, path)
+		}
+		return nil
+	}
+	identical := content != nil && bytes.Equal(content, want)
+	if content != nil && !owned && !identical {
+		return fmt.Errorf("orchestrator module %s is modified or not owned by lsh", path)
+	}
+	p.entries[file] = managedownership.Hash(want)
+	if identical {
+		p.adoptions = append(p.adoptions, moduleWrite{path: path, data: want})
+	} else {
+		p.writes = append(p.writes, moduleWrite{path: path, data: want})
+	}
+	return nil
+}
+
+// captureFile records the before-image of path in journal and returns it: nil
+// for an absent file, a non-nil slice otherwise.
+func captureFile(journal *mutationjournal.Journal, path string) ([]byte, error) {
+	if err := journal.Capture(path); err != nil {
+		return nil, err
+	}
+	before := journal.OwnedFile(path, "", false, false).Before
+	if before == nil {
+		return nil, nil
+	}
+	return append([]byte{}, *before...), nil
+}
+
+// stage writes the module files. Adopted files are written again with their
+// own bytes, which changes nothing and makes the journal refuse one that was
+// edited since the plan. Retired files and the ledger wait for finalize.
 func (p *orchestratorModuleInstall) stage() error {
 	if p.staged {
 		return errors.New("orchestrator modules already staged")
 	}
 	p.staged = true
-	for _, write := range append(slices.Clone(p.writes), p.adopted...) {
-		if _, err := p.journal.WriteWithMode(write.path, write.data, 0o644); err != nil {
-			return fmt.Errorf("stage orchestrator module: %w", err)
+	for _, group := range [][]moduleWrite{p.writes, p.adoptions} {
+		for _, module := range group {
+			if _, err := p.journal.WriteWithMode(module.path, module.data, promptFileMode); err != nil {
+				return fmt.Errorf("stage orchestrator module: %w", err)
+			}
 		}
 	}
 	return nil
 }
 
-// finalize MUST run only after the core that references the staged modules is
-// published. It removes the hash-owned unused modules and writes the ledger
-// once, recording only the referenced modules; a removal plan removes the
-// ledger through the same compare-and-swap instead.
+// finalize removes the retired files and then settles the ledger.
 func (p *orchestratorModuleInstall) finalize() error {
 	if !p.staged || p.finalized {
 		return errors.New("orchestrator modules finalize requires one prior stage")
@@ -241,17 +267,44 @@ func (p *orchestratorModuleInstall) finalize() error {
 		}
 		return nil
 	}
-	encoded, err := json.MarshalIndent(p.ledger, "", "  ")
+	data, err := json.MarshalIndent(orchestratorModuleLedger{Version: managedownership.Version, Files: p.entries}, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode orchestrator module ledger: %w", err)
 	}
-	if _, err := p.journal.WriteWithMode(p.ledgerPath, append(encoded, '\n'), 0o644); err != nil {
+	if _, err := p.journal.WriteWithMode(p.ledgerPath, append(data, '\n'), promptFileMode); err != nil {
 		return fmt.Errorf("write orchestrator module ledger: %w", err)
 	}
 	return nil
 }
 
-// restore reinstates every before-image stage and finalize changed, refusing
-// files changed since. It removes files the plan created but not the
-// directories the atomic writer created, which may remain empty.
-func (p *orchestratorModuleInstall) restore() error { return p.journal.Restore() }
+// restore puts back everything stage and finalize changed.
+func (p *orchestratorModuleInstall) restore() error {
+	return p.journal.Restore()
+}
+
+// changes reports whether applying the plan alters the disk.
+func (p *orchestratorModuleInstall) changes() bool {
+	return len(p.writes) > 0 || len(p.retire) > 0 || p.writeLedger
+}
+
+// plannedFiles lists every path the plan covers, changed or not: writes,
+// adoptions, retirements and the ledger.
+func (p *orchestratorModuleInstall) plannedFiles() []string {
+	var files []string
+	for _, group := range [][]moduleWrite{p.writes, p.adoptions} {
+		for _, module := range group {
+			files = append(files, module.path)
+		}
+	}
+	files = append(files, p.retire...)
+	return append(files, p.ledgerPath)
+}
+
+// removedFiles lists what a finished removal plan deleted.
+func (p *orchestratorModuleInstall) removedFiles() []string {
+	files := append([]string{}, p.retire...)
+	if p.writeLedger {
+		files = append(files, p.ledgerPath)
+	}
+	return files
+}
