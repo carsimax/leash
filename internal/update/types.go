@@ -1,6 +1,9 @@
+// Package update checks, read-only, whether the external tools lsh manages
+// have a newer release than the installed one. lsh itself is never checked:
+// it is built from source and updated by hand.
 package update
 
-// UpdateStatus represents the outcome of a single tool version check.
+// UpdateStatus is the outcome of one tool's check.
 type UpdateStatus string
 
 const (
@@ -9,40 +12,33 @@ const (
 	NotInstalled    UpdateStatus = "not-installed"
 	VersionUnknown  UpdateStatus = "version-unknown"
 	CheckFailed     UpdateStatus = "check-failed"
-	// DevBuild is used when the installed version is the sentinel "dev" string,
-	// indicating a source-built binary. Such builds are not auto-targeted for upgrade.
-	DevBuild UpdateStatus = "dev-build"
+	DevBuild        UpdateStatus = "dev-build"
 )
 
-// InstallMethod describes how a managed tool is installed on the current platform.
-// Used by the upgrade executor to choose the correct upgrade strategy.
+// InstallMethod names how a tool is installed and upgraded.
 type InstallMethod string
 
-const (
-	InstallBinary InstallMethod = "binary"
-)
+// InstallBinary is a pre-built release binary downloaded by lsh.
+const InstallBinary InstallMethod = "binary"
 
-// ToolInfo describes a managed tool that can be checked for updates.
+// ToolInfo describes one managed tool.
 type ToolInfo struct {
-	Name              string        // human-readable name (e.g., "lsh")
-	Owner             string        // GitHub repository owner
-	Repo              string        // GitHub repository name
-	DetectCmd         []string      // command to detect installed version; nil = use build var
-	VersionPrefix     string        // prefix to strip from version output (e.g., "v")
-	ReleaseTagPattern string        // optional regexp for selecting the correct GitHub release channel
-	InstallMethod     InstallMethod // how this tool is installed (used by upgrade executor)
-
-	// FallbackPaths returns a list of absolute paths to check when exec.LookPath
-	// fails. This covers a running process PATH that is stale after install. When a path
-	// is found on disk, detectInstalledVersion runs the detect command using that
-	// full path rather than the bare binary name.
-	//
-	// The function receives the user home directory. May be nil when no fallback
-	// is needed.
+	Name  string
+	Owner string
+	Repo  string
+	// DetectCmd prints the installed version. Nil means the tool is built in
+	// and its version is the caller's build version.
+	DetectCmd     []string
+	VersionPrefix string
+	// ReleaseTagPattern selects the release channel by tag; blank means the
+	// repository's latest release.
+	ReleaseTagPattern string
+	InstallMethod     InstallMethod
+	// FallbackPaths lists where the binary may live when it is not on PATH.
 	FallbackPaths func(homeDir string) []string
 }
 
-// UpdateResult holds the result of checking a single tool for updates.
+// UpdateResult is the check of one tool. Err is set only for CheckFailed.
 type UpdateResult struct {
 	Tool             ToolInfo
 	InstalledVersion string

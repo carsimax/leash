@@ -1,74 +1,67 @@
+// Package upgrade installs the newer tool binaries that internal/update
+// found, after snapshotting the configuration files lsh manages. It never
+// installs or syncs agent configuration and never upgrades lsh itself.
 package upgrade
 
 import (
 	"errors"
+	"io"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
 )
 
-// ToolUpgradeStatus describes the outcome of a single tool upgrade attempt.
+// ToolUpgradeStatus is the outcome of one tool's upgrade.
 type ToolUpgradeStatus string
 
 const (
-	// UpgradeSucceeded means the selected strategy completed successfully.
 	UpgradeSucceeded ToolUpgradeStatus = "succeeded"
 	UpgradeFailed    ToolUpgradeStatus = "failed"
-	UpgradeSkipped   ToolUpgradeStatus = "skipped" // dry-run, dev build, or unsupported platform
+	UpgradeSkipped   ToolUpgradeStatus = "skipped"
 )
 
-// ManualFallbackError signals that a tool requires manual intervention rather
-// than automated upgrade. Callers (e.g. executeOne) must treat this as
-// UpgradeSkipped with ManualHint populated — NOT as UpgradeFailed.
-type ManualFallbackError struct {
-	Hint string
-}
+// ManualFallbackError says lsh will not upgrade a tool itself; Hint tells
+// the user what to do instead.
+type ManualFallbackError struct{ Hint string }
 
-func (e *ManualFallbackError) Error() string {
-	return e.Hint
-}
+func (e *ManualFallbackError) Error() string { return e.Hint }
 
-// AsManualFallback unwraps err to check if it is a ManualFallbackError.
-// Returns (hint, true) when it is, ("", false) otherwise.
+// AsManualFallback returns the hint of a ManualFallbackError found anywhere
+// in err's chain.
 func AsManualFallback(err error) (string, bool) {
-	var mfe *ManualFallbackError
-	if errors.As(err, &mfe) {
-		return mfe.Hint, true
+	var fallback *ManualFallbackError
+	if errors.As(err, &fallback) {
+		return fallback.Hint, true
 	}
 	return "", false
 }
 
-// ToolUpgradeResult holds the outcome of upgrading a single tool.
+// ToolUpgradeResult is what happened to one tool.
 type ToolUpgradeResult struct {
 	ToolName   string
 	OldVersion string
 	NewVersion string
 	Method     update.InstallMethod
 	Status     ToolUpgradeStatus
-	Err        error
-	// ManualHint is set when the tool requires manual intervention instead of
-	// automated upgrade (e.g. a disabled or unsupported binary path).
-	ManualHint string
-
-	// ExitRequested is reserved for strategies that require the parent process to
-	// exit immediately after success.
+	// Err is set only when Status is UpgradeFailed.
+	Err error
+	// ManualHint is set when the tool was skipped for the user to handle.
+	ManualHint    string
 	ExitRequested bool
 }
 
-// UpgradeReport is the top-level result returned by Execute.
+// UpgradeReport is the outcome of one upgrade run.
 type UpgradeReport struct {
-	// BackupID is the snapshot ID created before upgrade execution.
-	// Empty when no upgrades were executed (nothing to back up).
-	BackupID string
-
-	// BackupWarning is set when backup creation was attempted but failed.
-	// A non-empty value means the upgrade ran without a pre-execution backup.
-	// This surfaces the G6 gap: backup failures are no longer silently skipped.
+	// BackupID names the pre-upgrade snapshot, when one was taken.
+	BackupID      string
 	BackupWarning string
-
-	Results []ToolUpgradeResult
-	DryRun  bool
-
-	// ExitRequested is true if any executed tool requested an immediate exit. The
-	// caller is responsible for exiting.
+	Results       []ToolUpgradeResult
+	DryRun        bool
 	ExitRequested bool
+}
+
+// ExecuteOptions tunes ExecuteWithOptions. Nil writers mean no output.
+type ExecuteOptions struct {
+	Progress          io.Writer
+	BackupDiagnostics io.Writer
+	SkipBackup        bool
 }

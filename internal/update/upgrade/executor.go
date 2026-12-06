@@ -1,11 +1,3 @@
-// Package upgrade provides the upgrade executor for managed tools.
-// It sits ON TOP of the read-only internal/update package and is deliberately
-// isolated from install, pipeline, planner, and config-sync code paths.
-//
-// Import boundary: this package MUST NOT import:
-//   - github.com/gentleman-programming/gentle-ai/v5/internal/pipeline
-//   - github.com/gentleman-programming/gentle-ai/v5/internal/planner
-//   - github.com/gentleman-programming/gentle-ai/v5/internal/cli
 package upgrade
 
 import (
@@ -15,7 +7,7 @@ import (
 	"io/fs"
 	"log"
 	"os"
-	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -32,542 +24,362 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
 )
 
-// Package-level vars for testability — same pattern as internal/update/detect.go.
-// execCommand is used as: execCommand(name, args...) — identical signature to exec.Command.
-// Swapping this var in tests controls which commands are actually run.
-var execCommand = exec.Command
+// AppVersion is the lsh version recorded in the snapshot manifest; the app
+// sets it at startup.
+var AppVersion = "dev"
 
-// snapshotCreator is the function used to create a backup snapshot before
-// upgrade execution. Swapping this var in tests allows forcing snapshot
-// failures to verify end-to-end warning surfacing in UpgradeReport.
+// snapshotCreator takes the pre-upgrade snapshot; tests replace it.
 var snapshotCreator = func(snapshotDir string, paths []string) (backup.Manifest, error) {
 	return backup.NewSnapshotter().Create(snapshotDir, paths)
 }
 
-// AppVersion is the lsh version written into backup manifests created by
-// the upgrade executor. Set by app.go before calling Execute so that upgrade
-// backups record the version that created them.
-// Default "dev" matches the ldflags default in app.Version.
-var AppVersion = "dev"
-
-// ExecuteOptions controls optional upgrade executor behavior.
-//
-// Progress is for user-visible spinner/status output. BackupDiagnostics is for
-// verbose backup walk diagnostics; nil keeps backup enumeration silent, which
-// prevents background TUI jobs from writing over the Bubble Tea screen.
-//
-// SkipBackup, when true, skips both creating a pre-upgrade backup snapshot
-// AND retention pruning of the backup directory. Use this when the user
-// explicitly opts out of backup behavior for a single run (CLI: --no-backup).
-// The default (false) preserves the original safe-by-default behavior.
-type ExecuteOptions struct {
-	Progress          io.Writer
-	BackupDiagnostics io.Writer
-	SkipBackup        bool
-}
-
-type executableUpdate struct {
-	result update.UpdateResult
-}
-
-// backupExcludeSubdirs lists subdirectory base names that should be skipped
-// when walking agent config root directories for backup. These directories
-// contain runtime state, caches, or session data that is not configuration
-// and can be extremely large (e.g. ~/.claude/projects/ can exceed 1 GB).
-//
-// Only the base name is matched — e.g. "projects" skips any directory named
-// "projects" at any depth within the walked tree.
-//
-// Known limitation: some names are generic (e.g. "tasks", "debug", "cache",
-// "plans") and could theoretically match legitimate config subdirectories in
-// future agent versions. This is an accepted tradeoff — the risk of hanging
-// the upgrade on multi-GB runtime dirs outweighs the risk of missing a
-// niche config subdir. Skipped directories can be written to an injected
-// diagnostic writer for auditability.
-//
-// Must not be mutated after init. Tests must not modify this map; use a local
-// copy or pass a separate map to enumerateFilesInDir instead.
-var backupExcludeSubdirs = map[string]bool{
-	// === Shared across agents ===
-	"backups":      true, // backup snapshots themselves — never recurse into backups
-	"cache":        true, // cached data
-	"debug":        true, // debug logs
-	"downloads":    true, // downloaded files
-	"plugins":      true, // MCP plugin binaries (can be 60+ MB)
-	"sessions":     true, // conversation session data
-	"tasks":        true, // task tracking state
-	"telemetry":    true, // telemetry data
-	"node_modules": true, // npm dependencies (any Node-based agent)
-
-	// === Claude Code (~/.claude/) ===
-	"file-history":    true, // file change tracking
-	"ide":             true, // IDE integration state
-	"paste-cache":     true, // clipboard cache
-	"plans":           true, // conversation plans
-	"projects":        true, // per-project conversation state (can be 1+ GB)
-	"session-env":     true, // session environment snapshots
-	"shell-snapshots": true, // shell state snapshots
-	"troubleshooting": true, // troubleshooting artifacts
-}
-
-// configPathsForBackup returns the explicit lsh-managed file paths that
-// the backup snapshot must include before any upgrade execution.
-//
-// This is intentionally NOT a recursive backup of agent config directories.
-// Upgrade backups are rollback artifacts for files lsh may create or
-// modify, not general-purpose backups of conversations, sessions, caches,
-// sockets, package installs, or other runtime state.
-//
-// Agent scope: persisted installation selection is authoritative, including a
-// deliberately configured empty selection. Filesystem detection is used only for
-// missing or incidental pre-install state; unreadable state contributes no agent
-// paths. This prevents snapshot bloat from agent config dirs that the user never
-// actually installed via lsh (issue #354: snapshots could reach ~25 GiB
-// from unmanaged config dirs).
-func configPathsForBackup(homeDir string, diagnostics ...io.Writer) []string {
-	dw := firstWriter(diagnostics...)
-	reg, err := agents.NewDefaultRegistry()
-	if err != nil {
-		writeBackupDiagnostic(dw, "backup: default agent registry unavailable: %v", err)
-		return managedGlobalBackupPaths(homeDir)
-	}
-
-	// Determine the canonical agent set to back up from the shared persisted
-	// selection contract. Only legacy or incidental state may widen to filesystem
-	// detection; unreadable state remains intentionally empty.
-	var managedAgentIDs []model.AgentID
-	scope := agents.ReadSelectionScope(homeDir)
-	switch scope.Mode {
-	case agents.SelectionScopeConfigured:
-		managedAgentIDs = scope.AgentIDs
-		writeBackupDiagnostic(dw, "backup: using configured state.json agent scope (%d agents)", len(managedAgentIDs))
-	case agents.SelectionScopeFilesystemFallback:
-		for _, installed := range agents.DiscoverInstalled(reg, homeDir) {
-			managedAgentIDs = append(managedAgentIDs, installed.ID)
-		}
-		writeBackupDiagnostic(dw, "backup: state.json does not define agent scope, falling back to filesystem detection (%d agents)", len(managedAgentIDs))
-	case agents.SelectionScopeUnavailable:
-		writeBackupDiagnostic(dw, "backup: state.json unreadable; skipping agent-specific backup paths")
-	}
-
-	paths := make(map[string]struct{})
-	addPath := func(path string) {
-		if strings.TrimSpace(path) == "" {
-			return
-		}
-		paths[filepath.Clean(path)] = struct{}{}
-	}
-	addPaths := func(values ...string) {
-		for _, value := range values {
-			addPath(value)
-		}
-	}
-
-	for _, agentID := range managedAgentIDs {
-		adapter, ok := reg.Get(agentID)
-		if !ok {
-			continue
-		}
-		for _, path := range managedAgentBackupPaths(homeDir, adapter, dw) {
-			addPath(path)
-		}
-	}
-
-	addPaths(managedGlobalBackupPaths(homeDir)...)
-
-	out := make([]string, 0, len(paths))
-	for path := range paths {
-		out = append(out, path)
-	}
-	return out
-}
-
-func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics io.Writer) []string {
-	paths := make([]string, 0)
-	add := func(values ...string) {
-		for _, value := range values {
-			if strings.TrimSpace(value) != "" {
-				paths = append(paths, value)
-			}
-		}
-	}
-
-	if adapter.SupportsSystemPrompt() {
-		add(adapter.SystemPromptFile(homeDir))
-	}
-	add(adapter.SettingsPath(homeDir))
-
-	if adapter.SupportsSubAgents() {
-		for _, name := range embeddedFileNames(adapter.EmbeddedSubAgentsDir(), diagnostics) {
-			add(filepath.Join(adapter.SubAgentsDir(homeDir), name))
-		}
-	}
-
-	if adapter.SupportsSkills() {
-		add(managedSkillBackupPaths(homeDir, adapter, diagnostics)...)
-	}
-
-	switch adapter.Agent() {
-	case model.AgentClaudeCode:
-		add(claude.UserConfigPath(homeDir))
-		// The opt-in global module pilot rewrites the core and may write any
-		// known module name plus its ledger, which records only the modules it
-		// installed. Plan all of these paths, present or not, so a
-		// manual restore of a pre-pilot snapshot brings back the monolithic core
-		// without leaving the pilot behind. That restore deletes whatever exists
-		// at those paths, including module files the user created or edited
-		// after the snapshot; it is not atomic, and snapshots taken before this
-		// list existed stay partial (#5256 S27).
-		modulePaths, err := agentguidance.RoutingPathsWithOptions(homeDir, model.AgentClaudeCode, agentguidance.RoutingOptions{ClaudeGlobalModules: true})
-		if err != nil {
-			writeBackupDiagnostic(diagnostics, "backup: skipping Claude module paths: %v", err)
-		}
-		add(modulePaths...)
-	}
-
-	return paths
-}
-
-func managedGlobalBackupPaths(homeDir string) []string {
-	return []string{
-		state.Path(homeDir),
-	}
-}
-
-func managedSkillBackupPaths(homeDir string, adapter agents.Adapter, diagnostics io.Writer) []string {
-	skillDir := adapter.SkillsDir(homeDir)
-	if skillDir == "" {
-		return nil
-	}
-
-	paths := make([]string, 0)
-	for _, id := range skills.AllSkillIDs() {
-		embedDir := filepath.ToSlash(filepath.Join("skills", string(id)))
-		walkEmbeddedFiles(embedDir, diagnostics, func(relPath string) {
-			paths = append(paths, filepath.Join(skillDir, string(id), relPath))
-		})
-	}
-
-	// The embedded skills/_shared listing is the single source of truth for the
-	// shared inventory; deriving it here keeps a newly added shared file from
-	// silently missing the upgrade backup.
-	sharedFiles, sharedErr := assets.SharedSkillFileNames()
-	if sharedErr != nil {
-		writeBackupDiagnostic(diagnostics, "backup: skipping embedded path %s: %v", assets.SharedSkillDir, sharedErr)
-	}
-	for _, relPath := range sharedFiles {
-		paths = append(paths, filepath.Join(skillDir, "_shared", filepath.FromSlash(relPath)))
-	}
-
-	return paths
-}
-
-func embeddedFileNames(embedDir string, diagnostics io.Writer) []string {
-	var names []string
-	walkEmbeddedFiles(embedDir, diagnostics, func(relPath string) {
-		names = append(names, relPath)
-	})
-	return names
-}
-
-func walkEmbeddedFiles(embedDir string, diagnostics io.Writer, visit func(relPath string)) {
-	if strings.TrimSpace(embedDir) == "" {
-		return
-	}
-	cleanEmbedDir := filepath.ToSlash(filepath.Clean(embedDir))
-	err := fs.WalkDir(assets.FS, cleanEmbedDir, func(assetPath string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
-		relPath, relErr := filepath.Rel(filepath.FromSlash(cleanEmbedDir), filepath.FromSlash(assetPath))
-		if relErr != nil {
-			return relErr
-		}
-		visit(relPath)
-		return nil
-	})
-	if err != nil {
-		writeBackupDiagnostic(diagnostics, "backup: skipping embedded path %s: %v", cleanEmbedDir, err)
-	}
-}
-
-// enumerateFilesInDir returns the paths of all regular files (recursively) in dir.
-// Returns an error if dir cannot be read (e.g. it doesn't exist).
-//
-// excludeDirNames is a set of directory base names to skip entirely at ANY depth.
-// When a directory's base name matches, the entire subtree is pruned via
-// filepath.SkipDir. The names in this set are chosen to be unambiguously
-// runtime/cache directories (e.g. "projects", "browser_recordings", "node_modules")
-// that would never be confused with legitimate config directories.
-// Skipped directories can be written to an injected diagnostic writer for
-// auditability. By default, enumeration is silent so TUI callers are safe.
-//
-// Symlink handling:
-//   - Symlinks to directories (including Windows junctions/reparse points) are
-//     skipped entirely — their targets are not traversed. This prevents backup
-//     failures when agent config directories contain junctioned skill directories
-//     (e.g. ~/.claude/skills → some other directory).
-//   - Symlinks to regular files ARE included — this supports dotfile managers
-//     (stow, chezmoi, bare git) where config files like CLAUDE.md may be symlinks
-//     to files in a dotfiles repository.
-func enumerateFilesInDir(dir string, excludeDirNames map[string]bool, diagnostics ...io.Writer) ([]string, error) {
-	var files []string
-	cleanDir := filepath.Clean(dir)
-	dw := firstWriter(diagnostics...)
-
-	err := filepath.WalkDir(cleanDir, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			// Log unreadable entries but don't abort the walk — partial backup
-			// is better than no backup.
-			writeBackupDiagnostic(dw, "backup: skipping unreadable path %s: %v", path, err)
-			return nil
-		}
-		// Symlink handling: skip directory symlinks, include file symlinks.
-		if d.Type()&os.ModeSymlink != 0 {
-			// Resolve the symlink to determine if it points to a file or directory.
-			resolved, statErr := os.Stat(path)
-			if statErr != nil {
-				// Broken symlink — skip silently.
-				return nil
-			}
-			if resolved.IsDir() {
-				// Symlink to directory — skip to avoid traversing into external trees.
-				return nil
-			}
-			// Symlink to regular file — include it (supports dotfile managers).
-			files = append(files, path)
-			return nil
-		}
-		// Skip excluded directories at any depth. The root dir itself is never
-		// excluded (path == cleanDir on the first callback invocation).
-		if d.IsDir() && path != cleanDir && excludeDirNames[strings.ToLower(d.Name())] {
-			writeBackupDiagnostic(dw, "backup: excluding directory %s (matched exclude list)", path)
-			return filepath.SkipDir
-		}
-		if !d.IsDir() {
-			files = append(files, path)
-		}
-		return nil
-	})
-
-	return files, err
-}
-
-func firstWriter(writers ...io.Writer) io.Writer {
-	for _, w := range writers {
-		if w != nil {
-			return w
-		}
-	}
-	return io.Discard
-}
-
-func writeBackupDiagnostic(w io.Writer, format string, args ...any) {
-	if w == nil || w == io.Discard {
-		return
-	}
-	_, _ = fmt.Fprintf(w, format+"\n", args...)
-}
-
-// Execute evaluates UpdateResults, snapshots config before execution, then runs
-// the appropriate upgrade strategy for each eligible tool.
-//
-// Reporting rules:
-//   - Status UpdateAvailable → attempt upgrade; report Succeeded/Failed/Skipped(manual)
-//   - Status DevBuild → report as UpgradeSkipped with ManualHint (dev/source build)
-//   - Status VersionUnknown → report as UpgradeSkipped with ManualHint (manual attention required)
-//   - Status UpToDate, NotInstalled, CheckFailed → omitted from report
-//   - dryRun=true → no exec; eligible tools reported as UpgradeSkipped
-//
-// The backup snapshot is created before any executable upgrade — this is the
-// architectural guarantee that config is safe even if an upgrade fails mid-way.
-func Execute(ctx context.Context, results []update.UpdateResult, profile system.PlatformProfile, homeDir string, dryRun bool, progress ...io.Writer) UpgradeReport {
-	options := ExecuteOptions{}
+// Execute is ExecuteWithOptions with only a progress writer; writers after
+// the first are ignored.
+func Execute(ctx context.Context, results []update.UpdateResult, profile system.PlatformProfile,
+	homeDir string, dryRun bool, progress ...io.Writer) UpgradeReport {
+	var options ExecuteOptions
 	if len(progress) > 0 && progress[0] != nil {
 		options.Progress = progress[0]
 	}
 	return ExecuteWithOptions(ctx, results, profile, homeDir, dryRun, options)
 }
 
-func ExecuteWithOptions(ctx context.Context, results []update.UpdateResult, profile system.PlatformProfile, homeDir string, dryRun bool, options ExecuteOptions) UpgradeReport {
-	// progress writer for real-time status output (optional, defaults to no-op).
-	pw := firstWriter(options.Progress)
-	// Separate tools into executable (UpdateAvailable),
-	// dev-build (DevBuild), and version-unknown tools. Non-actionable but user-visible
-	// states are included in the report as UpgradeSkipped so the upgrade flow never
-	// fails silently.
-	var executable []executableUpdate
-	var devBuilds []update.UpdateResult
-	var versionUnknowns []update.UpdateResult
-	for _, r := range results {
-		switch r.Status {
-		case update.UpdateAvailable:
-			executable = append(executable, executableUpdate{result: r})
-		case update.DevBuild:
-			devBuilds = append(devBuilds, r)
-		case update.VersionUnknown:
-			versionUnknowns = append(versionUnknowns, r)
-			// UpToDate, NotInstalled, CheckFailed → omit from report
-		}
+// ExecuteWithOptions upgrades every tool with an update available, one after
+// another, after snapshotting the managed configuration. Dev builds and
+// tools of unknown version are reported as skipped with a hint. A failed
+// backup or a failed tool does not stop the run.
+func ExecuteWithOptions(ctx context.Context, results []update.UpdateResult, profile system.PlatformProfile,
+	homeDir string, dryRun bool, options ExecuteOptions) UpgradeReport {
+	report := UpgradeReport{DryRun: dryRun}
+	executable := withStatus(results, update.UpdateAvailable)
+	devBuilds := withStatus(results, update.DevBuild)
+	unknowns := withStatus(results, update.VersionUnknown)
+	if len(executable)+len(devBuilds)+len(unknowns) == 0 {
+		return report
 	}
 
-	// If nothing is executable, dev-built, or version-unknown, return empty report.
-	if len(executable) == 0 && len(devBuilds) == 0 && len(versionUnknowns) == 0 {
-		return UpgradeReport{DryRun: dryRun}
+	progress := options.Progress
+	if progress == nil {
+		progress = io.Discard
+	}
+	if !dryRun && !options.SkipBackup && len(executable) > 0 {
+		report.BackupID, report.BackupWarning = backUpConfig(homeDir, progress, options.BackupDiagnostics)
 	}
 
-	// Create backup snapshot BEFORE any execution (only when there are executables).
-	// When SkipBackup is set the entire backup subsystem is bypassed for this run:
-	// no snapshot, no retention pruning, the backups directory is left untouched.
-	backupID := ""
-	backupWarning := ""
-	if !dryRun && len(executable) > 0 && !options.SkipBackup {
-		sp := NewSpinner(pw, "Creating pre-upgrade backup")
-		snapshotDir := filepath.Join(homeDir, ".lsh", "backups",
-			fmt.Sprintf("upgrade-%s", time.Now().UTC().Format("20060102T150405Z")))
-		manifest, err := snapshotCreator(snapshotDir, configPathsForBackup(homeDir, options.BackupDiagnostics))
-		if err != nil {
-			sp.Finish(false)
-			backupWarning = fmt.Sprintf("pre-upgrade backup failed — upgrade will run without a backup: %s", err)
-		} else {
-			manifest.Source = backup.BackupSourceUpgrade
-			manifest.Description = "pre-upgrade snapshot"
-			manifest.CreatedByVersion = AppVersion
-			manifestPath := filepath.Join(snapshotDir, backup.ManifestFilename)
-			if wErr := backup.WriteManifest(manifestPath, manifest); wErr != nil {
-				writeBackupDiagnostic(options.BackupDiagnostics, "backup: failed to write upgrade metadata to manifest: %v", wErr)
-				backupWarning = fmt.Sprintf("backup created but metadata update failed: %s", wErr)
-				sp.FinishSkipped()
-			} else {
-				sp.Finish(true)
-			}
-			backupID = manifest.ID
-		}
-
-		// Retention pruning: remove oldest unpinned backups beyond the limit.
-		// This runs whether or not the snapshot itself succeeded — when the
-		// snapshot fails due to disk pressure caused by prior accumulated
-		// backups, pruning is the recovery path. Non-fatal: a prune failure
-		// must not prevent the upgrade from completing.
-		backupRoot := filepath.Join(homeDir, ".lsh", "backups")
-		if _, pruneErr := backup.Prune(backupRoot, backup.DefaultRetentionCount); pruneErr != nil {
-			log.Printf("backup: prune: %v", pruneErr)
-		}
-	}
-
-	// Build results slice: dev-build skips first (no exec), then executable tools.
-	toolResults := make([]ToolUpgradeResult, 0, len(executable)+len(devBuilds)+len(versionUnknowns))
-
-	// Dev-build tools: always UpgradeSkipped with a source-build hint.
 	for _, r := range devBuilds {
-		toolResults = append(toolResults, ToolUpgradeResult{
-			ToolName:   r.Tool.Name,
-			OldVersion: r.InstalledVersion,
-			NewVersion: r.LatestVersion,
-			Method:     r.Tool.InstallMethod,
-			Status:     UpgradeSkipped,
-			ManualHint: fmt.Sprintf("source build — upgrade manually or install a release binary from https://github.com/Gentleman-Programming/%s/releases", r.Tool.Repo),
-		})
+		report.Results = append(report.Results, manualSkip(r, devBuildHint(r.Tool)))
 	}
-
-	// VersionUnknown tools: surface them as skipped so the user gets a clear hint
-	// instead of a silent omission from the upgrade report.
-	for _, r := range versionUnknowns {
-		hint := fmt.Sprintf("installed binary was found but its version could not be determined — check `%s` and reinstall if it is a stale source/dev build", detectCommandHint(r.Tool))
-		toolResults = append(toolResults, ToolUpgradeResult{
-			ToolName:   r.Tool.Name,
-			OldVersion: r.InstalledVersion,
-			NewVersion: r.LatestVersion,
-			Method:     r.Tool.InstallMethod,
-			Status:     UpgradeSkipped,
-			ManualHint: hint,
-		})
+	for _, r := range unknowns {
+		report.Results = append(report.Results, manualSkip(r, unknownVersionHint(r.Tool)))
 	}
-
-	// Executable tools: run upgrade strategy.
-	for _, candidate := range executable {
-		r := candidate.result
-		method := r.Tool.InstallMethod
-		msg := fmt.Sprintf("Upgrading %s via %s (%s → %s)", r.Tool.Name, method, r.InstalledVersion, r.LatestVersion)
-		sp := NewSpinner(pw, msg)
-		toolResult := executeOne(ctx, r, profile, dryRun)
-
-		// Check if the upgrade succeeded but requires immediate exit.
-		// This must be handled BEFORE calling sp.Finish() so the spinner can terminate properly.
-		if toolResult.Status == UpgradeSucceeded && toolResult.ExitRequested {
-			// Finish the spinner with success before exiting.
-			sp.Finish(true)
-			toolResults = append(toolResults, toolResult)
-			return UpgradeReport{
-				BackupID:      backupID,
-				BackupWarning: backupWarning,
-				Results:       toolResults,
-				DryRun:        dryRun,
-				ExitRequested: true,
-			}
+	for _, r := range executable {
+		result := upgradeTool(ctx, r, profile, dryRun, progress)
+		report.Results = append(report.Results, result)
+		if result.Status == UpgradeSucceeded && result.ExitRequested {
+			report.ExitRequested = true
+			break
 		}
-
-		switch toolResult.Status {
-		case UpgradeSucceeded:
-			sp.Finish(true)
-		case UpgradeSkipped:
-			// Intentional skip (manual fallback, dry-run, dev-build) — NOT a failure.
-			// Render with skip marker (--) instead of failure marker (✗).
-			sp.FinishSkipped()
-		default:
-			sp.Finish(false)
-		}
-		toolResults = append(toolResults, toolResult)
 	}
-
-	return UpgradeReport{
-		BackupID:      backupID,
-		BackupWarning: backupWarning,
-		Results:       toolResults,
-		DryRun:        dryRun,
-	}
+	return report
 }
 
-func detectCommandHint(tool update.ToolInfo) string {
-	if len(tool.DetectCmd) == 0 {
-		return tool.Name
+func withStatus(results []update.UpdateResult, status update.UpdateStatus) []update.UpdateResult {
+	var matching []update.UpdateResult
+	for _, r := range results {
+		if r.Status == status {
+			matching = append(matching, r)
+		}
 	}
-
-	return strings.Join(tool.DetectCmd, " ")
+	return matching
 }
 
-// executeOne runs the upgrade for a single tool.
-func executeOne(ctx context.Context, r update.UpdateResult, profile system.PlatformProfile, dryRun bool) ToolUpgradeResult {
-	base := ToolUpgradeResult{
+func baseResult(r update.UpdateResult, status ToolUpgradeStatus) ToolUpgradeResult {
+	return ToolUpgradeResult{
 		ToolName:   r.Tool.Name,
 		OldVersion: r.InstalledVersion,
 		NewVersion: r.LatestVersion,
 		Method:     r.Tool.InstallMethod,
+		Status:     status,
 	}
+}
 
+func manualSkip(r update.UpdateResult, hint string) ToolUpgradeResult {
+	result := baseResult(r, UpgradeSkipped)
+	result.ManualHint = hint
+	return result
+}
+
+func devBuildHint(tool update.ToolInfo) string {
+	return "source build — upgrade manually or install a release binary from https://github.com/Gentleman-Programming/" +
+		tool.Repo + "/releases"
+}
+
+func unknownVersionHint(tool update.ToolInfo) string {
+	detect := tool.Name
+	if len(tool.DetectCmd) > 0 {
+		detect = strings.Join(tool.DetectCmd, " ")
+	}
+	return "installed binary was found but its version could not be determined — check `" + detect +
+		"` and reinstall if it is a stale source/dev build"
+}
+
+// upgradeTool runs one tool's strategy behind a spinner. A dry run consults
+// nothing and reports the tool as skipped.
+func upgradeTool(ctx context.Context, r update.UpdateResult, profile system.PlatformProfile, dryRun bool, progress io.Writer) ToolUpgradeResult {
+	spinner := NewSpinner(progress, fmt.Sprintf("Upgrading %s via %s (%s → %s)",
+		r.Tool.Name, r.Tool.InstallMethod, r.InstalledVersion, r.LatestVersion))
 	if dryRun {
-		base.Status = UpgradeSkipped
-		return base
-	}
-	outcome, err := runStrategyWithOutcome(ctx, r, profile)
-	if err != nil {
-		// Distinguish manual fallback (informational skip) from real failures.
-		if hint, ok := AsManualFallback(err); ok {
-			base.Status = UpgradeSkipped
-			base.ManualHint = hint
-			// Err is intentionally nil: a manual skip is not an error condition.
-		} else {
-			base.Status = UpgradeFailed
-			base.Err = err
-		}
-	} else {
-		base.NewVersion = r.LatestVersion
-		base.Status = UpgradeSucceeded
-		base.ExitRequested = outcome.exitRequested
+		spinner.FinishSkipped()
+		return baseResult(r, UpgradeSkipped)
 	}
 
-	return base
+	exitRequested, err := runStrategy(ctx, r, profile)
+	if hint, manual := AsManualFallback(err); manual {
+		spinner.FinishSkipped()
+		return manualSkip(r, hint)
+	}
+	if err != nil {
+		spinner.Finish(false)
+		result := baseResult(r, UpgradeFailed)
+		result.Err = err
+		return result
+	}
+	spinner.Finish(true)
+	result := baseResult(r, UpgradeSucceeded)
+	result.ExitRequested = exitRequested
+	return result
+}
+
+// backUpConfig snapshots the managed configuration files and prunes old
+// backups. It returns the snapshot ID and a warning; either may be empty.
+// Pruning runs whether or not the snapshot succeeded.
+func backUpConfig(homeDir string, progress, diagnostics io.Writer) (id, warning string) {
+	backupRoot := filepath.Join(homeDir, ".lsh", "backups")
+	spinner := NewSpinner(progress, "Creating pre-upgrade backup")
+	id, warning = takeSnapshot(backupRoot, configPathsForBackup(homeDir, diagnostics), spinner, diagnostics)
+	if _, err := backup.Prune(backupRoot, backup.DefaultRetentionCount); err != nil {
+		log.Printf("backup: prune: %v", err)
+	}
+	return id, warning
+}
+
+// takeSnapshot creates the snapshot, stamps its manifest as an upgrade
+// backup and finishes the spinner. A snapshot whose manifest could not be
+// stamped still reports its ID, next to a warning.
+func takeSnapshot(backupRoot string, paths []string, spinner *CLISpinner, diagnostics io.Writer) (id, warning string) {
+	snapshotDir := filepath.Join(backupRoot, "upgrade-"+time.Now().UTC().Format("20060102T150405Z"))
+	manifest, err := snapshotCreator(snapshotDir, paths)
+	if err != nil {
+		spinner.Finish(false)
+		return "", fmt.Sprintf("pre-upgrade backup failed — upgrade will run without a backup: %v", err)
+	}
+
+	manifest.Source = backup.BackupSourceUpgrade
+	manifest.Description = "pre-upgrade snapshot"
+	manifest.CreatedByVersion = AppVersion
+	if err := backup.WriteManifest(filepath.Join(snapshotDir, backup.ManifestFilename), manifest); err != nil {
+		diagf(diagnostics, "backup: failed to write upgrade metadata to manifest: %v", err)
+		spinner.FinishSkipped()
+		return manifest.ID, fmt.Sprintf("backup created but metadata update failed: %v", err)
+	}
+	spinner.Finish(true)
+	return manifest.ID, ""
+}
+
+// diagf writes one diagnostics line; a nil writer drops it.
+func diagf(w io.Writer, format string, args ...any) {
+	if w == nil {
+		return
+	}
+	fmt.Fprintf(w, format+"\n", args...)
+}
+
+func firstWriter(writers []io.Writer) io.Writer {
+	for _, w := range writers {
+		if w != nil {
+			return w
+		}
+	}
+	return nil
+}
+
+// configPathsForBackup returns the files lsh may write for the agents in
+// scope, existing or not: the install state plus each agent's managed
+// files. The result is cleaned, deduplicated and unordered.
+func configPathsForBackup(homeDir string, diagnostics ...io.Writer) []string {
+	diag := firstWriter(diagnostics)
+	paths := []string{state.Path(homeDir)}
+
+	registry, err := agents.NewDefaultRegistry()
+	if err != nil {
+		diagf(diag, "backup: default agent registry unavailable: %v", err)
+		return cleanPathSet(paths)
+	}
+	for _, id := range agentsInBackupScope(homeDir, registry, diag) {
+		if adapter, ok := registry.Get(id); ok {
+			paths = append(paths, managedAgentBackupPaths(homeDir, adapter, diag)...)
+		}
+	}
+	return cleanPathSet(paths)
+}
+
+// agentsInBackupScope returns the agents whose files are backed up: the
+// stored selection when there is one, the agents found on disk when the
+// state stores none, and nothing when the state cannot be read.
+func agentsInBackupScope(homeDir string, registry *agents.Registry, diag io.Writer) []model.AgentID {
+	scope := agents.ReadSelectionScope(homeDir)
+	switch scope.Mode {
+	case agents.SelectionScopeConfigured:
+		diagf(diag, "backup: using configured state.json agent scope (%d agents)", len(scope.AgentIDs))
+		return scope.AgentIDs
+	case agents.SelectionScopeUnavailable:
+		diagf(diag, "backup: state.json unreadable; skipping agent-specific backup paths")
+		return nil
+	default:
+		var ids []model.AgentID
+		for _, installed := range agents.DiscoverInstalled(registry, homeDir) {
+			ids = append(ids, installed.ID)
+		}
+		diagf(diag, "backup: state.json does not define agent scope, falling back to filesystem detection (%d agents)", len(ids))
+		return ids
+	}
+}
+
+// cleanPathSet cleans paths and drops blanks and duplicates.
+func cleanPathSet(paths []string) []string {
+	seen := make(map[string]bool, len(paths))
+	unique := make([]string, 0, len(paths))
+	for _, p := range paths {
+		if strings.TrimSpace(p) == "" {
+			continue
+		}
+		p = filepath.Clean(p)
+		if !seen[p] {
+			seen[p] = true
+			unique = append(unique, p)
+		}
+	}
+	return unique
+}
+
+// managedAgentBackupPaths lists the files lsh manages for one agent: the
+// prompt file, the settings, the embedded sub-agents, the embedded skills
+// and, for Claude Code, the user registry and the rule modules.
+func managedAgentBackupPaths(homeDir string, adapter agents.Adapter, diagnostics io.Writer) []string {
+	var paths []string
+	if adapter.SupportsSystemPrompt() {
+		paths = append(paths, adapter.SystemPromptFile(homeDir))
+	}
+	paths = append(paths, adapter.SettingsPath(homeDir))
+	if adapter.SupportsSubAgents() {
+		paths = append(paths, embeddedFilesUnder(adapter.EmbeddedSubAgentsDir(), adapter.SubAgentsDir(homeDir), diagnostics)...)
+	}
+	paths = append(paths, managedSkillBackupPaths(homeDir, adapter, diagnostics)...)
+	if adapter.Agent() == model.AgentClaudeCode {
+		paths = append(paths, claudeOnlyBackupPaths(homeDir, diagnostics)...)
+	}
+	return dropBlank(paths)
+}
+
+func claudeOnlyBackupPaths(homeDir string, diagnostics io.Writer) []string {
+	paths := []string{claude.UserConfigPath(homeDir)}
+	modules, err := agentguidance.RoutingPathsWithOptions(homeDir, model.AgentClaudeCode,
+		agentguidance.RoutingOptions{ClaudeGlobalModules: true})
+	if err != nil {
+		diagf(diagnostics, "backup: skipping Claude module paths: %v", err)
+		return paths
+	}
+	return append(paths, modules...)
+}
+
+// managedSkillBackupPaths lists where every embedded skill file and shared
+// skill file is installed for the agent; nil when it has no skills
+// directory.
+func managedSkillBackupPaths(homeDir string, adapter agents.Adapter, diagnostics io.Writer) []string {
+	if !adapter.SupportsSkills() {
+		return nil
+	}
+	skillsDir := adapter.SkillsDir(homeDir)
+	if skillsDir == "" {
+		return nil
+	}
+
+	var paths []string
+	for _, id := range skills.AllSkillIDs() {
+		embedded := path.Join("skills", string(id))
+		paths = append(paths, embeddedFilesUnder(embedded, filepath.Join(skillsDir, string(id)), diagnostics)...)
+	}
+	shared, err := assets.SharedSkillFileNames()
+	if err != nil {
+		diagf(diagnostics, "backup: skipping embedded path %s: %v", assets.SharedSkillDir, err)
+		return paths
+	}
+	for _, name := range shared {
+		paths = append(paths, filepath.Join(skillsDir, "_shared", filepath.FromSlash(name)))
+	}
+	return paths
+}
+
+// embeddedFilesUnder maps every file embedded below embeddedDir to the same
+// relative path below targetDir. An embedded directory that cannot be
+// walked contributes nothing.
+func embeddedFilesUnder(embeddedDir, targetDir string, diagnostics io.Writer) []string {
+	var paths []string
+	err := fs.WalkDir(assets.FS, embeddedDir, func(assetPath string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		rel := strings.TrimPrefix(assetPath, embeddedDir+"/")
+		paths = append(paths, filepath.Join(targetDir, filepath.FromSlash(rel)))
+		return nil
+	})
+	if err != nil {
+		diagf(diagnostics, "backup: skipping embedded path %s: %v", embeddedDir, err)
+		return nil
+	}
+	return paths
+}
+
+func dropBlank(paths []string) []string {
+	kept := paths[:0]
+	for _, p := range paths {
+		if strings.TrimSpace(p) != "" {
+			kept = append(kept, p)
+		}
+	}
+	return kept
+}
+
+// enumerateFilesInDir lists the files below dir in lexical order: regular
+// files and symlinks to files. Symlinks to directories and broken symlinks
+// are skipped. Directories whose lower-cased name is set in excludeDirNames
+// are skipped with their subtree, except dir itself. Unreadable entries are
+// reported to the first non-nil diagnostics writer and skipped, so the error
+// is always nil.
+func enumerateFilesInDir(dir string, excludeDirNames map[string]bool, diagnostics ...io.Writer) ([]string, error) {
+	diag := firstWriter(diagnostics)
+	root := filepath.Clean(dir)
+	var files []string
+	_ = filepath.WalkDir(root, func(entryPath string, entry fs.DirEntry, walkErr error) error {
+		switch {
+		case walkErr != nil:
+			diagf(diag, "backup: skipping unreadable path %s: %v", entryPath, walkErr)
+		case entry.IsDir():
+			if entryPath != root && excludeDirNames[strings.ToLower(entry.Name())] {
+				diagf(diag, "backup: excluding directory %s (matched exclude list)", entryPath)
+				return filepath.SkipDir
+			}
+		case entry.Type().IsRegular():
+			files = append(files, entryPath)
+		case entry.Type()&fs.ModeSymlink != 0:
+			if target, err := os.Stat(entryPath); err == nil && !target.IsDir() {
+				files = append(files, entryPath)
+			}
+		}
+		return nil
+	})
+	return files, nil
 }

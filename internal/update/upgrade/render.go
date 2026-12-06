@@ -7,59 +7,25 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
 )
 
-// RenderUpgradeReport produces a plain-text report of upgrade results.
-// Designed for the CLI path — no lipgloss, no color.
+// RenderUpgradeReport formats the report as the plain text of `lsh upgrade`.
 func RenderUpgradeReport(report UpgradeReport) string {
 	var b strings.Builder
-
+	title := "Upgrade"
 	if report.DryRun {
-		b.WriteString("Upgrade (dry-run)\n")
-	} else {
-		b.WriteString("Upgrade\n")
+		title = "Upgrade (dry-run)"
 	}
-	b.WriteString("=======\n\n")
-
-	// Preamble: explain what upgrade does (binary-only, no install/sync).
+	b.WriteString(title + "\n=======\n\n")
 	b.WriteString("  Upgrades managed tool binaries only.\n")
 	b.WriteString("  Agent configs are preserved — no install or sync is performed.\n")
-	fmt.Fprintf(&b, "  lsh is updated manually: %s\n\n", update.LshManualUpdateHint)
+	b.WriteString("  lsh is updated manually: " + update.LshManualUpdateHint + "\n\n")
 
 	if len(report.Results) == 0 {
 		b.WriteString("  No upgrades available. All managed tools are up to date.\n")
 		return b.String()
 	}
-
-	succeeded := 0
-	failed := 0
-	skipped := 0
-
-	for _, r := range report.Results {
-		icon := upgradeIcon(r.Status)
-		fmt.Fprintf(&b, "  %s %-12s", icon, r.ToolName)
-
-		switch r.Status {
-		case UpgradeSucceeded:
-			fmt.Fprintf(&b, "  %s → %s\n", r.OldVersion, r.NewVersion)
-			succeeded++
-		case UpgradeFailed:
-			errMsg := ""
-			if r.Err != nil {
-				errMsg = r.Err.Error()
-			}
-			fmt.Fprintf(&b, "  FAILED: %s\n", errMsg)
-			failed++
-		case UpgradeSkipped:
-			if r.ManualHint != "" {
-				fmt.Fprintf(&b, "  manual update required: %s\n", r.ManualHint)
-			} else if report.DryRun {
-				fmt.Fprintf(&b, "  %s → %s  (dry-run)\n", r.OldVersion, r.NewVersion)
-			} else {
-				fmt.Fprintf(&b, "  skipped\n")
-			}
-			skipped++
-		}
+	for _, result := range report.Results {
+		b.WriteString(renderResultRow(result, report.DryRun))
 	}
-
 	b.WriteString("\n")
 
 	if report.BackupID != "" {
@@ -68,35 +34,43 @@ func RenderUpgradeReport(report UpgradeReport) string {
 	if report.BackupWarning != "" {
 		fmt.Fprintf(&b, "  WARNING: %s\n", report.BackupWarning)
 	}
-
 	if report.DryRun {
-		// Count only actionable upgrades (no ManualHint) as pending.
-		// Manual-hint items (DevBuild, VersionUnknown) will not run even
-		// without --dry-run, so counting them as "pending" is misleading.
-		actionable := 0
-		for _, r := range report.Results {
-			if r.Status == UpgradeSkipped && r.ManualHint == "" {
-				actionable++
-			}
-		}
-		if actionable > 0 {
-			fmt.Fprintf(&b, "  %d upgrade(s) pending. Run without --dry-run to apply.\n", actionable)
-		}
-		if skipped-actionable > 0 {
-			fmt.Fprintf(&b, "  %d tool(s) require manual attention (see hints above).\n", skipped-actionable)
-		}
-		if actionable == 0 && skipped == 0 {
-			b.WriteString("  No actionable upgrades found.\n")
-		}
+		b.WriteString(dryRunSummary(report.Results))
 	} else {
-		fmt.Fprintf(&b, "  %d succeeded, %d failed, %d skipped.\n", succeeded, failed, skipped)
+		b.WriteString(appliedSummary(report.Results))
 	}
-
 	return b.String()
 }
 
-// upgradeIcon returns a status indicator for upgrade CLI output.
-func upgradeIcon(status ToolUpgradeStatus) string {
+// renderResultRow formats one result. A status this package does not know
+// gets no detail and, as pinned behavior, no line break.
+func renderResultRow(result ToolUpgradeResult, dryRun bool) string {
+	row := fmt.Sprintf("  %s %-12s", resultIcon(result.Status), result.ToolName)
+	transition := fmt.Sprintf("%s → %s", result.OldVersion, result.NewVersion)
+	switch result.Status {
+	case UpgradeSucceeded:
+		return row + "  " + transition + "\n"
+	case UpgradeFailed:
+		detail := ""
+		if result.Err != nil {
+			detail = result.Err.Error()
+		}
+		return row + "  FAILED: " + detail + "\n"
+	case UpgradeSkipped:
+		switch {
+		case result.ManualHint != "":
+			return row + "  manual update required: " + result.ManualHint + "\n"
+		case dryRun:
+			return row + "  " + transition + "  (dry-run)\n"
+		default:
+			return row + "  skipped\n"
+		}
+	default:
+		return row
+	}
+}
+
+func resultIcon(status ToolUpgradeStatus) string {
 	switch status {
 	case UpgradeSucceeded:
 		return "[ok]"
@@ -107,4 +81,39 @@ func upgradeIcon(status ToolUpgradeStatus) string {
 	default:
 		return "[  ]"
 	}
+}
+
+func appliedSummary(results []ToolUpgradeResult) string {
+	counts := map[ToolUpgradeStatus]int{}
+	for _, result := range results {
+		counts[result.Status]++
+	}
+	return fmt.Sprintf("  %d succeeded, %d failed, %d skipped.\n",
+		counts[UpgradeSucceeded], counts[UpgradeFailed], counts[UpgradeSkipped])
+}
+
+// dryRunSummary separates the skipped tools a real run would upgrade from
+// the ones the user has to handle.
+func dryRunSummary(results []ToolUpgradeResult) string {
+	pending, manual := 0, 0
+	for _, result := range results {
+		switch {
+		case result.Status != UpgradeSkipped:
+		case result.ManualHint != "":
+			manual++
+		default:
+			pending++
+		}
+	}
+	var b strings.Builder
+	if pending > 0 {
+		fmt.Fprintf(&b, "  %d upgrade(s) pending. Run without --dry-run to apply.\n", pending)
+	}
+	if manual > 0 {
+		fmt.Fprintf(&b, "  %d tool(s) require manual attention (see hints above).\n", manual)
+	}
+	if pending+manual == 0 {
+		b.WriteString("  No actionable upgrades found.\n")
+	}
+	return b.String()
 }

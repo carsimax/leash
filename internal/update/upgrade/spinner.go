@@ -4,70 +4,67 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"sync"
 	"time"
 )
 
+const spinnerInterval = 80 * time.Millisecond
+
 var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
+// CLISpinner animates one progress line until it is finished. It must be
+// finished exactly once.
 type CLISpinner struct {
 	w       io.Writer
 	message string
 	stop    chan struct{}
-	done    sync.WaitGroup
+	stopped chan struct{}
 }
 
+// NewSpinner writes the first frame and keeps animating in the background.
 func NewSpinner(w io.Writer, message string) *CLISpinner {
-	s := &CLISpinner{
-		w:       w,
-		message: message,
-		stop:    make(chan struct{}),
-	}
-	s.done.Add(1)
-	go s.run()
+	s := &CLISpinner{w: w, message: message, stop: make(chan struct{}), stopped: make(chan struct{})}
+	s.writeFrame("", 0)
+	go s.animate()
 	return s
 }
 
-func (s *CLISpinner) run() {
-	defer s.done.Done()
-	ticker := time.NewTicker(80 * time.Millisecond)
+func (s *CLISpinner) animate() {
+	defer close(s.stopped)
+	ticker := time.NewTicker(spinnerInterval)
 	defer ticker.Stop()
-
-	frame := 0
-	line := fmt.Sprintf("  %s %s...", spinnerFrames[frame], s.message)
-	fmt.Fprint(s.w, line)
-
-	for {
+	for frame := 1; ; frame++ {
 		select {
 		case <-s.stop:
 			return
 		case <-ticker.C:
-			frame = (frame + 1) % len(spinnerFrames)
-			line = fmt.Sprintf("  %s %s...", spinnerFrames[frame], s.message)
-			fmt.Fprintf(s.w, "\r%s", line)
+			s.writeFrame("\r", frame)
 		}
 	}
 }
 
-func (s *CLISpinner) Finish(success bool) {
-	close(s.stop)
-	s.done.Wait()
-
-	icon := "✓"
-	if !success {
-		icon = "✗"
-	}
-	clearLine := "\r" + strings.Repeat(" ", len(s.message)+20) + "\r"
-	fmt.Fprintf(s.w, "%s  %s %s\n", clearLine, icon, s.message)
+func (s *CLISpinner) writeFrame(prefix string, frame int) {
+	fmt.Fprintf(s.w, "%s  %s %s...", prefix, spinnerFrames[frame%len(spinnerFrames)], s.message)
 }
 
-// FinishSkipped stops the spinner and renders a skip marker (--) instead of
-// the failure marker (✗). Use this for intentional skips such as manual-update
-// fallbacks on Windows — these are NOT failures and must not be displayed as such.
-func (s *CLISpinner) FinishSkipped() {
-	close(s.stop)
-	s.done.Wait()
+// Finish replaces the animation with a success or failure line.
+func (s *CLISpinner) Finish(success bool) {
+	if success {
+		s.finish("✓")
+		return
+	}
+	s.finish("✗")
+}
 
-	clearLine := "\r" + strings.Repeat(" ", len(s.message)+20) + "\r"
-	fmt.Fprintf(s.w, "%s  -- %s\n", clearLine, s.message)
+// FinishSkipped replaces the animation with a skipped line.
+func (s *CLISpinner) FinishSkipped() {
+	s.finish("--")
+}
+
+// finish stops the animation before writing, so the final line is the last
+// thing written and no two writes overlap.
+func (s *CLISpinner) finish(mark string) {
+	close(s.stop)
+	<-s.stopped
+	blank := strings.Repeat(" ", len(s.message)+20)
+	fmt.Fprintf(s.w, "\r%s\r  %s %s\n", blank, mark, s.message)
 }

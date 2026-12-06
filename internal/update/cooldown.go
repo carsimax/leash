@@ -11,103 +11,94 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-// UpdateCheckTTL is the minimum time between automatic remote update checks.
-// Launches within this window skip the GitHub API call; results are not cached.
+// UpdateCheckTTL is how long a successful check stays fresh.
 const UpdateCheckTTL = 6 * time.Hour
 
-// checkAllFn is the function type that matches CheckAll's signature, used to
-// allow injection of a stub in tests.
-type checkAllFn func(ctx context.Context, currentVersion string, profile system.PlatformProfile) []UpdateResult
-
-type installStateWriter func(string, state.InstallState) error
-
-// CheckState distinguishes verified results from omitted or failed checks.
+// CheckState says what the cooldown gate did.
 type CheckState int
 
 const (
+	// CheckCompleted: the check ran and no tool failed.
 	CheckCompleted CheckState = iota
+	// CheckSkipped: the last successful check is still fresh.
 	CheckSkipped
+	// CheckUnsuccessful: the check ran and at least one tool failed.
 	CheckUnsuccessful
 )
 
-// CheckReport preserves the provenance of an update result set.
+// CheckReport is the outcome of a gated check. A skipped report has no
+// results.
 type CheckReport struct {
 	Results []UpdateResult
 	State   CheckState
 }
 
-// CheckAllWithCooldownReport gates a check behind a TTL-based cooldown read from
-// LastUpdateCheck in state.json. A zero ttl forces a fresh check, while retaining
-// successful-check persistence. When homeDir is "" no state is read or written.
-func CheckAllWithCooldownReport(ctx context.Context, currentVersion string, profile system.PlatformProfile, homeDir string, ttl time.Duration, nowFn func() time.Time, checkFn checkAllFn) CheckReport {
+type checkAllFn func(ctx context.Context, currentVersion string, profile system.PlatformProfile) []UpdateResult
+
+// CheckAllWithCooldownReport runs checkFn unless a successful check was
+// recorded under homeDir less than ttl ago, and records a successful run.
+// An empty homeDir disables the gate.
+func CheckAllWithCooldownReport(ctx context.Context, currentVersion string, profile system.PlatformProfile,
+	homeDir string, ttl time.Duration, nowFn func() time.Time, checkFn checkAllFn) CheckReport {
 	return checkAllWithCooldownReport(ctx, currentVersion, profile, homeDir, ttl, nowFn, checkFn, persistLastUpdateCheck)
 }
 
-func checkAllWithCooldownReport(ctx context.Context, currentVersion string, profile system.PlatformProfile, homeDir string, ttl time.Duration, nowFn func() time.Time, checkFn checkAllFn, persistTimestamp func(string, time.Time) error) CheckReport {
+func checkAllWithCooldownReport(ctx context.Context, currentVersion string, profile system.PlatformProfile,
+	homeDir string, ttl time.Duration, nowFn func() time.Time, checkFn checkAllFn,
+	persistTimestamp func(string, time.Time) error) CheckReport {
 	now := nowFn()
-
-	// When homeDir is empty (home resolution failed), skip both state read and
-	// write: always run the check and never touch any state.json.
-	if homeDir != "" {
-		// Read existing state to inspect LastUpdateCheck.
-		s, err := state.Read(homeDir)
-		if err == nil && s.LastUpdateCheck != nil {
-			elapsed := now.Sub(*s.LastUpdateCheck)
-			// Only skip when elapsed is non-negative AND within the TTL window.
-			// A future LastUpdateCheck (negative elapsed from clock skew) must
-			// not suppress the check.
-			if elapsed >= 0 && elapsed < ttl {
-				// Only the timestamp is fresh; no verified results are cached.
-				return CheckReport{State: CheckSkipped}
-			}
-		}
-		// err != nil means no state file (first run) → always check.
+	if homeDir != "" && checkedWithin(homeDir, now, ttl) {
+		return CheckReport{State: CheckSkipped}
 	}
 
-	// Perform the remote check.
 	results := checkFn(ctx, currentVersion, profile)
-
-	// Update LastUpdateCheck only when the check succeeded (at least one
-	// non-failed result, or empty-but-no-error; never if all are CheckFailed).
-	// Also skip write when homeDir is empty.
-	if homeDir != "" && checkSucceeded(results) {
-		// Ignore persistence errors — non-fatal; next launch will retry.
+	if !checkSucceeded(results) {
+		return CheckReport{Results: results, State: CheckUnsuccessful}
+	}
+	if homeDir != "" {
+		// Best effort: a lost timestamp only means the next launch checks again.
 		_ = persistTimestamp(homeDir, now)
 	}
+	return CheckReport{Results: results, State: CheckCompleted}
+}
 
-	status := CheckCompleted
-	if !checkSucceeded(results) {
-		status = CheckUnsuccessful
+// checkedWithin reports whether the recorded last check is less than ttl old.
+// Unreadable state, no timestamp or a timestamp in the future all say no.
+func checkedWithin(homeDir string, now time.Time, ttl time.Duration) bool {
+	installState, err := state.Read(homeDir)
+	if err != nil || installState.LastUpdateCheck == nil {
+		return false
 	}
-	return CheckReport{Results: results, State: status}
+	elapsed := now.Sub(*installState.LastUpdateCheck)
+	return elapsed >= 0 && elapsed < ttl
 }
 
-func persistLastUpdateCheck(homeDir string, timestamp time.Time) error {
-	return persistLastUpdateCheckWithWriter(homeDir, timestamp, state.WriteReconciled)
-}
-
-func persistLastUpdateCheckWithWriter(homeDir string, timestamp time.Time, write installStateWriter) error {
-	return statecoord.WithLock(homeDir, func() error {
-		current, err := state.Read(homeDir)
-		if err != nil {
-			if !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-			current = state.InstallState{}
-		}
-		current.LastUpdateCheck = &timestamp
-		return write(homeDir, current)
-	})
-}
-
-// checkSucceeded returns true when the result set should be considered a
-// successful check. A check is successful when every result is non-failed, or
-// there are no results at all (empty slice = no tools to check = trivially ok).
+// checkSucceeded reports whether no tool failed its check.
 func checkSucceeded(results []UpdateResult) bool {
-	for _, r := range results {
-		if r.Status == CheckFailed {
+	for _, result := range results {
+		if result.Status == CheckFailed {
 			return false
 		}
 	}
 	return true
+}
+
+// persistLastUpdateCheck records timestamp as the last successful check.
+func persistLastUpdateCheck(homeDir string, timestamp time.Time) error {
+	return persistLastUpdateCheckWithWriter(homeDir, timestamp, state.WriteReconciled)
+}
+
+// persistLastUpdateCheckWithWriter rereads the install state under its lock
+// so that concurrent changes to other members survive, sets the timestamp
+// and hands the state to write. A state that exists but cannot be read is
+// left alone.
+func persistLastUpdateCheckWithWriter(homeDir string, timestamp time.Time, write func(string, state.InstallState) error) error {
+	return statecoord.WithLock(homeDir, func() error {
+		current, err := state.Read(homeDir)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		current.LastUpdateCheck = &timestamp
+		return write(homeDir, current)
+	})
 }

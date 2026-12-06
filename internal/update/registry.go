@@ -1,18 +1,8 @@
 package update
 
-import (
-	"path/filepath"
-)
+import "path/filepath"
 
-// Tools is the static registry of managed tools that can be checked for updates.
-// lsh itself is deliberately absent: it is a source build updated with
-// LshManualUpdateHint.
-//
-// InstallMethod controls which upgrade strategy the executor uses:
-//   - InstallBinary: downloaded binary from GitHub Releases
-//
-// A tool resolving to a Homebrew-managed binary is never upgraded: the
-// executor reports a `brew uninstall` warning instead.
+// Tools is the registry of managed tools, in check order.
 var Tools = []ToolInfo{
 	{
 		Name:              "engram",
@@ -21,16 +11,16 @@ var Tools = []ToolInfo{
 		DetectCmd:         []string{"engram", "version"},
 		VersionPrefix:     "v",
 		ReleaseTagPattern: `^v[0-9]+\.[0-9]+\.[0-9]+$`,
-		// engram: release binary download on every platform.
-		InstallMethod: InstallBinary,
-		// FallbackPaths covers ~/.local/bin when it is not yet in PATH: the binary
-		// installer places engram there when /usr/local/bin is not writable, and
-		// the current process does not see PATH changes until a new shell starts.
-		FallbackPaths: func(homeDir string) []string {
-			if homeDir == "" {
-				return nil
-			}
-			return []string{filepath.Join(homeDir, ".local", "bin", "engram")}
-		},
+		InstallMethod:     InstallBinary,
+		FallbackPaths:     engramFallbackPaths,
 	},
+}
+
+// engramFallbackPaths is where lsh installs engram, for a PATH that has not
+// picked the directory up yet.
+func engramFallbackPaths(homeDir string) []string {
+	if homeDir == "" {
+		return nil
+	}
+	return []string{filepath.Join(homeDir, ".local", "bin", "engram")}
 }
