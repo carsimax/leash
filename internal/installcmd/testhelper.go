@@ -1,29 +1,29 @@
-// testhelper.go — test setup helpers for the installcmd package.
-// These functions are exported so that integration tests in other packages (e.g. internal/cli)
-// can override the package-level vars that normally call real system binaries.
-// They must NOT be used in production code paths.
 package installcmd
 
-// OverrideGoVersion replaces cmdGoVersion with fn and returns a restore function.
-// Intended for tests in external packages that exercise the Go >= 1.24 preflight
-// without shelling out to the real `go` binary.
+// The hooks below live in a non-test file because tests of other packages
+// call them. Each one replaces a package variable and returns a function that
+// puts back the value held when the hook was called. Nothing is synchronized:
+// tests that use them must not run in parallel with other users of the same
+// variable.
+
+// OverrideGoVersion replaces the function that reports the Go toolchain
+// version.
 func OverrideGoVersion(fn func() ([]byte, error)) (restore func()) {
-	prev := cmdGoVersion
+	previous := cmdGoVersion
 	cmdGoVersion = fn
-	return func() { cmdGoVersion = prev }
+	return func() { cmdGoVersion = previous }
 }
 
-// OverrideLookPath replaces cmdLookPath (installcmd's internal lookup, independent from
-// cli.cmdLookPath) with fn and returns a restore function.
+// OverrideLookPath replaces the function that finds a binary on PATH.
 func OverrideLookPath(fn func(string) (string, error)) (restore func()) {
-	prev := cmdLookPath
+	previous := cmdLookPath
 	cmdLookPath = fn
-	return func() { cmdLookPath = prev }
+	return func() { cmdLookPath = previous }
 }
 
-// OverrideGetenv replaces osGetenv with fn and returns a restore function.
+// OverrideGetenv replaces the function that reads an environment variable.
 func OverrideGetenv(fn func(string) string) (restore func()) {
-	prev := osGetenv
+	previous := osGetenv
 	osGetenv = fn
-	return func() { osGetenv = prev }
+	return func() { osGetenv = previous }
 }

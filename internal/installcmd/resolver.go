@@ -1,10 +1,12 @@
+// Package installcmd answers which commands install a tool. In this build the
+// only command is the npm one for Claude Code, which is shown to the user and
+// never executed here; every other question resolves to a descriptive error.
 package installcmd
 
 import (
 	"fmt"
 	"os"
 	"os/exec"
-
 	"strconv"
 	"strings"
 
@@ -12,155 +14,110 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-// cmdLookPath, osGetenv, and cmdGoVersion are package-level vars for testability.
-var cmdLookPath = exec.LookPath
-var osGetenv = os.Getenv
-
-var cmdGoVersion = func() ([]byte, error) {
-	return exec.Command("go", "version").Output()
-}
-
-// CommandSequence represents an ordered list of commands to run in sequence.
-// Each inner slice is a single command with its arguments (e.g., ["git", "clone", "..."]).
-// Multi-step installs (e.g., fetch + install.sh) are expressed as multiple entries.
+// CommandSequence is an ordered list of commands, each one an argv.
 type CommandSequence = [][]string
 
+// Resolver maps an agent, component or dependency to its install commands.
 type Resolver interface {
 	ResolveAgentInstall(profile system.PlatformProfile, agent model.AgentID) (CommandSequence, error)
 	ResolveComponentInstall(profile system.PlatformProfile, component model.ComponentID) (CommandSequence, error)
 	ResolveDependencyInstall(profile system.PlatformProfile, dependency string) (CommandSequence, error)
 }
 
-type profileResolver struct{}
+// The preflight checks reach outside the process only through these three
+// variables, which the hooks in testhelper.go replace.
+var (
+	cmdLookPath  = exec.LookPath
+	cmdGoVersion = func() ([]byte, error) { return exec.Command("go", "version").Output() }
+	osGetenv     = os.Getenv
+)
 
+// Minimum Go toolchain accepted by the Go preflight.
+const (
+	minGoMajor = 1
+	minGoMinor = 24
+)
+
+type resolver struct{}
+
+// NewResolver returns the stateless resolver.
 func NewResolver() Resolver {
-	return profileResolver{}
+	return resolver{}
 }
 
-func (profileResolver) ResolveAgentInstall(profile system.PlatformProfile, agent model.AgentID) (CommandSequence, error) {
-	switch agent {
-	case model.AgentClaudeCode:
-		return resolveClaudeCodeInstall(profile), nil
-	default:
+// ResolveAgentInstall returns the command that installs agent. The profile
+// does not change the answer. Package install scripts are always disabled and
+// the command never uses sudo.
+func (resolver) ResolveAgentInstall(_ system.PlatformProfile, agent model.AgentID) (CommandSequence, error) {
+	if agent != model.AgentClaudeCode {
 		return nil, fmt.Errorf("install command is not supported for agent %q", agent)
 	}
+	return CommandSequence{
+		{"npm", "install", "-g", "--ignore-scripts", "@anthropic-ai/claude-code@latest"},
+	}, nil
 }
 
-// resolveClaudeCodeInstall returns the npm install command sequence lsh
-// shows for Claude Code — display text only, never executed by lsh
-// (see agentInstallStep in internal/cli/run.go). On macOS sudo is never needed.
-//
-// --ignore-scripts blocks postinstall hooks, the primary supply-chain attack
-// vector for npm packages. The version advises "latest" rather than a pin:
-// a pin only guarded against a tampered "latest" tag when lsh itself
-// ran the command unattended. Now a human reads and runs it, and a stale
-// hardcoded version goes wrong the moment a newer release ships.
-func resolveClaudeCodeInstall(_ system.PlatformProfile) CommandSequence {
-	const pkg = "@anthropic-ai/claude-code@latest"
-	return CommandSequence{{"npm", "install", "-g", "--ignore-scripts", pkg}}
-}
-
-// npmBasedAgents is the set of agents whose auto-install runs npm commands.
-// When any of these agents is selected, npm (and therefore Node.js) must be
-// present before the pipeline reaches the agent install step.
-var npmBasedAgents = map[model.AgentID]struct{}{
-	model.AgentClaudeCode: {},
-}
-
-// ValidateAgentInstallPreflight validates agent-specific prerequisites that must
-// exist before running installation commands.
-func ValidateAgentInstallPreflight(profile system.PlatformProfile, agent model.AgentID) error {
-	if _, ok := npmBasedAgents[agent]; ok {
-		if err := validateNpmInstallPreflight(profile); err != nil {
-			return err
-		}
+// ResolveComponentInstall always fails: no component is installed through a
+// command sequence. Engram is installed by a release download elsewhere.
+func (resolver) ResolveComponentInstall(profile system.PlatformProfile, component model.ComponentID) (CommandSequence, error) {
+	if component == model.ComponentEngram {
+		return nil, fmt.Errorf("engram on %q uses direct binary download — use engram.DownloadLatestBinary() instead of CommandSequence", profile.OS)
 	}
-	return nil
+	return nil, fmt.Errorf("install command is not supported for component %q", component)
 }
 
-// validateNpmInstallPreflight ensures npm (and therefore Node.js) is available
-// before attempting any npm-based agent install. Called for all agents in
-// npmBasedAgents so the user gets a clear, actionable error instead of a
-// cryptic "exec: npm: executable file not found in PATH" mid-pipeline.
-func validateNpmInstallPreflight(profile system.PlatformProfile) error {
+// ResolveDependencyInstall always fails: system dependencies are never
+// installed from here.
+func (resolver) ResolveDependencyInstall(profile system.PlatformProfile, dependency string) (CommandSequence, error) {
+	if dependency == "" {
+		return nil, fmt.Errorf("dependency name is required")
+	}
+	return nil, fmt.Errorf("unsupported package manager for os=%q", profile.OS)
+}
+
+// ValidateAgentInstallPreflight checks that the tool needed to install agent
+// is present. Agents that are not installed with npm need nothing.
+func ValidateAgentInstallPreflight(profile system.PlatformProfile, agent model.AgentID) error {
+	if agent != model.AgentClaudeCode {
+		return nil
+	}
 	if _, err := cmdLookPath("npm"); err != nil {
-		hint := system.InstallHintForDep("node", profile)
 		return fmt.Errorf(
-			"Node.js / npm is required but `npm` was not found in PATH.\n"+
-				"Install Node.js (npm is included) and retry:\n"+
-				"  %s",
-			hint,
+			"Node.js / npm is required but `npm` was not found in PATH.\nInstall Node.js (npm is included) and retry:\n  %s",
+			system.InstallHintForDep("node", profile),
 		)
 	}
 	return nil
 }
 
-func (profileResolver) ResolveComponentInstall(profile system.PlatformProfile, component model.ComponentID) (CommandSequence, error) {
-	switch component {
-	case model.ComponentEngram:
-		return resolveEngramInstall(profile)
-	default:
-		return nil, fmt.Errorf("install command is not supported for component %q", component)
-	}
-}
-
-func (profileResolver) ResolveDependencyInstall(profile system.PlatformProfile, dependency string) (CommandSequence, error) {
-	if dependency == "" {
-		return nil, fmt.Errorf("dependency name is required")
-	}
-
-	// lsh never installs system dependencies on macOS: hints only.
-	return nil, fmt.Errorf("unsupported package manager for os=%q", profile.OS)
-}
-
-// validateGoForModuleInstall checks that Go ≥1.24 is installed and GO111MODULE is not
-// disabled before attempting `go install`. Returns an actionable error if any check fails.
+// validateGoForModuleInstall checks that a recent enough Go toolchain with
+// modules enabled is available. Version output it cannot read is accepted.
 func validateGoForModuleInstall(_ system.PlatformProfile) error {
 	if _, err := cmdLookPath("go"); err != nil {
-		return fmt.Errorf(
-			"Go 1.24+ is required to install Engram but was not found in PATH.\n" +
-				"Please install Go from https://go.dev/dl/ and restart your terminal.")
+		return fmt.Errorf("Go 1.24+ is required to install Engram but was not found in PATH.\nPlease install Go from https://go.dev/dl/ and restart your terminal.")
 	}
 
-	out, err := cmdGoVersion()
+	output, err := cmdGoVersion()
 	if err != nil {
-		return fmt.Errorf(
-			"Go 1.24+ is required but could not verify the installed version.\n" +
-				"Please ensure Go is properly installed: https://go.dev/dl/")
+		return fmt.Errorf("Go 1.24+ is required but could not verify the installed version.\nPlease ensure Go is properly installed: https://go.dev/dl/")
 	}
 
-	// Parse "go version go1.XX.Y platform/arch"
-	parts := strings.Fields(string(out))
-	if len(parts) >= 3 {
-		versionStr := strings.TrimPrefix(parts[2], "go")
-		versionParts := strings.SplitN(versionStr, ".", 3)
-		if len(versionParts) >= 2 {
-			major, _ := strconv.Atoi(versionParts[0])
-			minor, _ := strconv.Atoi(versionParts[1])
-			if major < 1 || (major == 1 && minor < 24) {
-				return fmt.Errorf(
-					"Go 1.24+ is required to install Engram, but found go%s.\n"+
-						"Please update Go: https://go.dev/dl/", versionStr)
+	// Expected shape: "go version go1.24.0 os/arch". Output without a third
+	// word or without a minor part is not judged, and a number that is not a
+	// plain integer counts as zero.
+	if words := strings.Fields(string(output)); len(words) >= 3 {
+		version := strings.TrimPrefix(words[2], "go")
+		if parts := strings.SplitN(version, ".", 3); len(parts) >= 2 {
+			major, _ := strconv.Atoi(parts[0])
+			minor, _ := strconv.Atoi(parts[1])
+			if major < minGoMajor || (major == minGoMajor && minor < minGoMinor) {
+				return fmt.Errorf("Go 1.24+ is required to install Engram, but found go%s.\nPlease update Go: https://go.dev/dl/", version)
 			}
 		}
 	}
 
 	if osGetenv("GO111MODULE") == "off" {
-		return fmt.Errorf("Go modules are disabled (GO111MODULE=off).\nRun: %s", "export GO111MODULE=on  # then retry")
+		return fmt.Errorf("Go modules are disabled (GO111MODULE=off).\nRun: export GO111MODULE=on  # then retry")
 	}
-
 	return nil
-}
-
-// resolveEngramInstall returns the correct install command sequence for Engram per platform.
-// It returns an error — callers must use engram.DownloadLatestBinary() instead.
-//
-// The go install method has been removed because it required Go 1.24+. Pre-built
-// binaries are available at:
-// https://github.com/Gentleman-Programming/engram/releases
-func resolveEngramInstall(profile system.PlatformProfile) (CommandSequence, error) {
-	return nil, fmt.Errorf(
-		"engram on %q uses direct binary download — use engram.DownloadLatestBinary() instead of CommandSequence",
-		profile.OS,
-	)
 }

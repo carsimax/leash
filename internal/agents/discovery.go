@@ -3,30 +3,24 @@ package agents
 import (
 	"context"
 	"os"
+	"slices"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 )
 
-// InstalledAgent pairs an agent ID with its resolved config root directory.
-// Both fields are guaranteed non-empty when returned from DiscoverInstalled.
+// InstalledAgent is a registered agent found on this machine with its
+// existing config directory.
 type InstalledAgent struct {
 	ID        model.AgentID
-	ConfigDir string // GlobalConfigDir value (non-empty, exists on disk)
+	ConfigDir string
 }
 
-// DiscoverInstalled returns agents whose GlobalConfigDir exists on disk.
-//
-// It iterates over all adapters registered in reg and calls GlobalConfigDir
-// for each. Adapters that return an empty string or a path that does not exist
-// as a directory on disk are silently excluded.
-//
-// This is a pure FS check — no subprocess spawning occurs.
-// The registry parameter is explicit (not a package global) to keep the
-// function TDD-pure: callers and tests inject the exact registry they want.
+// DiscoverInstalled returns the registered agents that are detected and
+// whose config directory exists, in identifier order. It returns nil when
+// none qualifies, and it never creates anything.
 func DiscoverInstalled(reg *Registry, homeDir string) []InstalledAgent {
-	var out []InstalledAgent
-
+	var found []InstalledAgent
 	for _, id := range reg.SupportedAgents() {
 		adapter, ok := reg.Get(id)
 		if !ok {
@@ -36,133 +30,100 @@ func DiscoverInstalled(reg *Registry, homeDir string) []InstalledAgent {
 		if err != nil || (!installed && !configFound) {
 			continue
 		}
-
 		dir := adapter.GlobalConfigDir(homeDir)
 		if dir == "" {
 			continue
 		}
-
-		info, err := os.Stat(dir)
-		if err != nil || !info.IsDir() {
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 			continue
 		}
-
-		out = append(out, InstalledAgent{ID: id, ConfigDir: dir})
+		found = append(found, InstalledAgent{ID: id, ConfigDir: dir})
 	}
-
-	return out
+	return found
 }
 
-// ConfigRootsForBackup returns deduplicated config root directories for all
-// agents in reg whose GlobalConfigDir exists on disk.
-//
-// The returned slice is never nil (may be empty). Directories are deduplicated
-// so that agents sharing a config root contribute only one entry.
+// ConfigRootsForBackup returns the config directory of every discovered
+// agent, each listed once. The result is never nil.
 func ConfigRootsForBackup(reg *Registry, homeDir string) []string {
-	installed := DiscoverInstalled(reg, homeDir)
-
-	seen := make(map[string]struct{}, len(installed))
-	dirs := make([]string, 0, len(installed))
-
-	for _, a := range installed {
-		if _, ok := seen[a.ConfigDir]; ok {
-			continue
+	roots := []string{}
+	for _, agent := range DiscoverInstalled(reg, homeDir) {
+		if !slices.Contains(roots, agent.ConfigDir) {
+			roots = append(roots, agent.ConfigDir)
 		}
-		seen[a.ConfigDir] = struct{}{}
-		dirs = append(dirs, a.ConfigDir)
 	}
-
-	return dirs
+	return roots
 }
 
-// SelectionScopeMode describes whether persisted installation state defines the
-// managed agent scope or whether callers may use filesystem discovery instead.
+// SelectionScopeMode says where the set of agents to manage comes from.
 type SelectionScopeMode uint8
 
 const (
-	// SelectionScopeFilesystemFallback preserves behavior for missing state and
-	// incidental state written before installation, such as the update cooldown.
+	// SelectionScopeFilesystemFallback: no selection was stored, so the
+	// agents found on disk are used.
 	SelectionScopeFilesystemFallback SelectionScopeMode = iota
-	// SelectionScopeConfigured means AgentIDs is authoritative, including when it
-	// is empty because the user deliberately saved an empty selection.
+	// SelectionScopeConfigured: the stored selection is authoritative, even
+	// when it names no supported agent.
 	SelectionScopeConfigured
-	// SelectionScopeUnavailable means state could not be read and callers must not
-	// widen scope through filesystem discovery.
+	// SelectionScopeUnavailable: the install state could not be read, so
+	// nothing may be assumed selected.
 	SelectionScopeUnavailable
 )
 
-// SelectionScope is the persisted installation-selection contract shared by
-// managed-file writers, backup, and TUI preselection.
+// SelectionScope is the user's agent selection as stored at install time.
 type SelectionScope struct {
 	Mode     SelectionScopeMode
 	AgentIDs []model.AgentID
 }
 
-// SelectionScopeFromInstallState classifies a readable install state. A
-// non-empty installed_agents list is always authoritative for backward
-// compatibility. An empty list becomes authoritative only after installation
-// recorded SelectionConfigured; otherwise it may be incidental state created by
-// non-install flows such as the update cooldown. Agent IDs this build does not
-// support, such as the agents older versions managed, are ignored.
+// SelectionScopeFromInstallState derives the selection from an install
+// state. Stored names without an adapter are dropped; order and duplicates
+// are kept. Any stored name, supported or not, makes the selection
+// configured.
 func SelectionScopeFromInstallState(s state.InstallState) SelectionScope {
-	ids := make([]model.AgentID, 0, len(s.InstalledAgents))
-	for _, id := range s.InstalledAgents {
-		if _, err := NewAdapter(model.AgentID(id)); err != nil {
-			continue
+	if len(s.InstalledAgents) == 0 && !s.SelectionConfigured {
+		return SelectionScope{Mode: SelectionScopeFilesystemFallback}
+	}
+	var selected []model.AgentID
+	for _, name := range s.InstalledAgents {
+		if id := model.AgentID(name); hasAdapter(id) {
+			selected = append(selected, id)
 		}
-		ids = append(ids, model.AgentID(id))
 	}
-	if len(s.InstalledAgents) > 0 || s.SelectionConfigured {
-		return SelectionScope{Mode: SelectionScopeConfigured, AgentIDs: ids}
-	}
-	return SelectionScope{Mode: SelectionScopeFilesystemFallback}
+	return SelectionScope{Mode: SelectionScopeConfigured, AgentIDs: selected}
 }
 
-// ReadSelectionScope reads and classifies the persisted installation selection.
-// Missing state is a legacy filesystem-fallback case. Any other read error leaves
-// the scope unavailable so callers fail closed instead of managing detected
-// agents that were never selected.
+// ReadSelectionScope reads the selection from the install state under
+// homeDir. A missing state file means filesystem fallback; a state that
+// cannot be read means the selection is unavailable.
 func ReadSelectionScope(homeDir string) SelectionScope {
-	s, err := state.Read(homeDir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return SelectionScope{Mode: SelectionScopeFilesystemFallback}
-		}
+	installState, err := state.Read(homeDir)
+	switch {
+	case err == nil:
+		return SelectionScopeFromInstallState(installState)
+	case os.IsNotExist(err):
+		return SelectionScope{Mode: SelectionScopeFilesystemFallback}
+	default:
 		return SelectionScope{Mode: SelectionScopeUnavailable}
 	}
-	return SelectionScopeFromInstallState(s)
 }
 
-// DiscoverSelected returns the installed agents the user actually selected, and
-// is the discovery entry point for every code path that WRITES managed files.
-//
-// DiscoverInstalled alone answers "what exists on this machine" — a different
-// question: an IDE the user never chose still has a config directory, and
-// writing into it violates the install-time selection.
-// Intersecting the two keeps both guarantees: never touch an unselected agent,
-// never create a config directory for an agent that is not installed. Legacy or
-// incidental state falls back to the filesystem; unreadable state fails closed.
+// DiscoverSelected returns the discovered agents the user selected. It fails
+// closed: with an unreadable install state it returns nil without probing
+// anything, and a configured selection never widens to unselected agents.
 func DiscoverSelected(reg *Registry, homeDir string) []InstalledAgent {
 	scope := ReadSelectionScope(homeDir)
-	if scope.Mode == SelectionScopeUnavailable {
+	switch scope.Mode {
+	case SelectionScopeFilesystemFallback:
+		return DiscoverInstalled(reg, homeDir)
+	case SelectionScopeConfigured:
+		var selected []InstalledAgent
+		for _, agent := range DiscoverInstalled(reg, homeDir) {
+			if slices.Contains(scope.AgentIDs, agent.ID) {
+				selected = append(selected, agent)
+			}
+		}
+		return selected
+	default:
 		return nil
 	}
-
-	installed := DiscoverInstalled(reg, homeDir)
-	if scope.Mode == SelectionScopeFilesystemFallback {
-		return installed
-	}
-
-	allowed := make(map[model.AgentID]struct{}, len(scope.AgentIDs))
-	for _, id := range scope.AgentIDs {
-		allowed[id] = struct{}{}
-	}
-
-	var out []InstalledAgent
-	for _, agent := range installed {
-		if _, ok := allowed[agent.ID]; ok {
-			out = append(out, agent)
-		}
-	}
-	return out
 }

@@ -1,94 +1,135 @@
 package claude
 
 import (
+	"bytes"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 )
 
-// Names of the lsh-owned always-on rule files under ~/.claude/rules. Claude
-// Code loads every rules/*.md without a `paths:` frontmatter at launch, like
-// CLAUDE.md, so each file carries guidance that used to live in a marker block.
 const (
-	RuleEngram    = "lsh-engram.md"
-	RuleCodeGraph = "lsh-codegraph.md"
-	RuleCommits   = "lsh-commits.md"
-	// The orchestrator and routing guidance: coordinator role, ODD protocol
-	// and the remote authorization boundary.
-	RuleOrchestrator = "lsh-orchestrator.md"
-	RuleODD          = "lsh-odd.md"
-	RuleSafety       = "lsh-safety.md"
+	// ruleFileMode is the mode of a newly created rule or prompt file; an
+	// existing file keeps its own.
+	ruleFileMode = 0o644
+	// userConfigMode is forced on the user config file on every merge,
+	// because it holds the login session.
+	userConfigMode = 0o600
+	// userConfigMergeAttempts bounds the retries when the user config file
+	// changes between the read and the write.
+	userConfigMergeAttempts = 4
 )
 
-// RulesDir returns ~/.claude/rules.
-func (a *Adapter) RulesDir(homeDir string) string {
-	return RulesDir(homeDir)
-}
-
-// RulesDir returns the Claude Code user rules directory for homeDir.
-func RulesDir(homeDir string) string {
-	return filepath.Join(homeDir, ".claude", "rules")
-}
-
-// RulePath returns the path of the named lsh-owned rule file.
-func RulePath(homeDir, name string) string {
-	return filepath.Join(RulesDir(homeDir), name)
-}
-
-// RuleBody renders content as a rule file body: exactly what a marker block
-// holds between its markers (content plus one trailing newline).
+// RuleBody returns content as rule file bytes: the text with one newline
+// appended when it does not already end in one.
 func RuleBody(content string) []byte {
-	if content == "" || content[len(content)-1] != '\n' {
-		content += "\n"
+	body := []byte(content)
+	if !bytes.HasSuffix(body, []byte("\n")) {
+		body = append(body, '\n')
 	}
-	return []byte(content)
+	return body
 }
 
-// WriteRule writes the named lsh-owned rule file atomically. Callers declare
-// RulePath as a backup target so the write is covered by the install/sync
-// snapshot and rollback.
+// WriteRule writes RuleBody(content) to the rule file name and returns the
+// write result with the path. The path is returned on failure too.
 func WriteRule(homeDir, name, content string) (filemerge.WriteResult, string, error) {
 	path := RulePath(homeDir, name)
-	result, err := filemerge.WriteFileAtomic(path, RuleBody(content), 0o644)
+	result, err := filemerge.WriteFileAtomic(path, RuleBody(content), ruleFileMode)
 	return result, path, err
 }
 
-// RemoveRule deletes the named rule file when it exists, then removes the
-// rules directory only if that left it empty.
+// RemoveRule removes the rule file name and then the rules directory when
+// that leaves it empty. It reports whether the rule file was removed. A rules
+// directory that still holds other files stays, and so does the config root.
 func RemoveRule(homeDir, name string) (changed bool, err error) {
 	path := RulePath(homeDir, name)
-	if rmErr := os.Remove(path); rmErr == nil {
+	switch err := os.Remove(path); {
+	case err == nil:
 		changed = true
-	} else if !os.IsNotExist(rmErr) {
-		return false, fmt.Errorf("remove rule %q: %w", path, rmErr)
+	case os.IsNotExist(err):
+	default:
+		return false, fmt.Errorf("remove rule %q: %w", path, err)
 	}
-	// os.Remove refuses a non-empty directory, which is the intended guard.
+	// A non-recursive remove only succeeds on an empty directory; any other
+	// outcome means the directory stays, which is what is wanted.
 	_ = os.Remove(RulesDir(homeDir))
 	return changed, nil
 }
 
-// RemovePromptSections migrates marker blocks out of CLAUDE.md: it removes the
-// named lsh marker sections through the shared filemerge helper, leaving all
-// other bytes untouched. A missing CLAUDE.md is never created. changed reports
-// whether the file was rewritten.
+// RemovePromptSections removes the named lsh marker sections from CLAUDE.md
+// and reports whether the file changed. A missing file is never created, and
+// a file with none of the sections is not rewritten.
 func RemovePromptSections(homeDir string, sectionIDs ...string) (changed bool, path string, err error) {
-	path = (&Adapter{}).SystemPromptFile(homeDir)
-	raw, readErr := os.ReadFile(path)
-	if readErr != nil {
-		if os.IsNotExist(readErr) {
+	path = promptFilePath(homeDir)
+	original, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
 			return false, path, nil
 		}
-		return false, path, fmt.Errorf("read file %q: %w", path, readErr)
+		return false, path, fmt.Errorf("read file %q: %w", path, err)
 	}
-	updated := string(raw)
+
+	text := string(original)
 	for _, id := range sectionIDs {
-		updated = filemerge.InjectMarkdownSection(updated, id, "")
+		text = filemerge.InjectMarkdownSection(text, id, "")
 	}
-	if updated == string(raw) {
+	if text == string(original) {
 		return false, path, nil
 	}
-	res, err := filemerge.WriteFileAtomic(path, []byte(updated), 0o644)
-	return res.Changed, path, err
+
+	result, err := filemerge.WriteFileAtomic(path, []byte(text), ruleFileMode)
+	return result.Changed, path, err
+}
+
+// MergeUserConfig merges the JSON object overlayJSON into the user config
+// file and leaves that file with mode 0600. The file holds the login session,
+// so content that cannot be parsed is refused and never replaced. The path is
+// returned in every outcome.
+func MergeUserConfig(homeDir string, overlayJSON []byte) (filemerge.WriteResult, string, error) {
+	path := UserConfigPath(homeDir)
+	for attempt := 0; attempt < userConfigMergeAttempts; attempt++ {
+		base, err := readUserConfig(path)
+		if err != nil {
+			return filemerge.WriteResult{}, path, err
+		}
+		if _, err := filemerge.UnmarshalJSONObject(base); err != nil {
+			return filemerge.WriteResult{}, path, fmt.Errorf(
+				"refusing to modify %q: it holds the Claude Code session and could not be parsed as JSON: %w", path, err)
+		}
+		merged, err := filemerge.MergeJSONObjects(base, overlayJSON)
+		if err != nil {
+			return filemerge.WriteResult{}, path, err
+		}
+
+		// Another process may have written the file since it was read; the
+		// merge is only valid for the bytes it was computed from.
+		current, err := readUserConfig(path)
+		if err != nil {
+			return filemerge.WriteResult{}, path, err
+		}
+		if !bytes.Equal(base, current) {
+			continue
+		}
+
+		result, err := filemerge.WriteFileAtomicMode(path, merged, userConfigMode)
+		if err != nil {
+			return filemerge.WriteResult{}, path, err
+		}
+		return result, path, nil
+	}
+	return filemerge.WriteResult{}, path, fmt.Errorf(
+		"gave up merging into %q after %d attempts: the file kept changing underneath the merge", path, userConfigMergeAttempts)
+}
+
+// readUserConfig returns the bytes of the user config file; a missing file
+// counts as empty content.
+func readUserConfig(path string) ([]byte, error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("read %q: %w", path, err)
+	}
+	return content, nil
 }

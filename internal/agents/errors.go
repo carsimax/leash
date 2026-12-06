@@ -8,11 +8,15 @@ import (
 )
 
 var (
-	ErrCapabilityNotSupported = errors.New("capability not supported")
-	ErrAgentNotSupported      = errors.New("agent not supported")
-	ErrDuplicateAdapter       = errors.New("adapter already registered")
+	ErrCapabilityNotSupported        = errors.New("capability not supported")
+	ErrAgentNotSupported             = errors.New("agent not supported")
+	ErrDuplicateAdapter              = errors.New("adapter already registered")
+	ErrCapabilityManifestUnavailable = errors.New("agent capability manifest unavailable")
+	ErrCapabilityManifestMismatch    = errors.New("agent capability manifest mismatch")
 )
 
+// CapabilityNotSupportedError says that an agent lacks a capability. It
+// matches ErrCapabilityNotSupported.
 type CapabilityNotSupportedError struct {
 	Agent      model.AgentID
 	Capability Capability
@@ -26,6 +30,8 @@ func (e CapabilityNotSupportedError) Is(target error) bool {
 	return target == ErrCapabilityNotSupported
 }
 
+// AgentNotSupportedError says that no adapter exists for an agent. It
+// matches ErrAgentNotSupported.
 type AgentNotSupportedError struct {
 	Agent model.AgentID
 }

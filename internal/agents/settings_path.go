@@ -5,10 +5,8 @@ import (
 	"strings"
 )
 
-// JSONSettingsPath returns the adapter's native SettingsPath only when it is a
-// JSON or JSONC file, and "" otherwise. Generic JSON settings writers and
-// cleaners use it so native non-JSON settings stay with their
-// owners; SettingsPath itself keeps reporting the native file.
+// JSONSettingsPath returns adapter's native settings path when its extension
+// is .json or .jsonc in any letter case, and the empty string otherwise.
 func JSONSettingsPath(homeDir string, adapter Adapter) string {
 	path := adapter.SettingsPath(homeDir)
 	switch strings.ToLower(filepath.Ext(path)) {
