@@ -26,7 +26,6 @@ internal/components/filemerge/writer.go	RefuseLockedSettingsFile
 internal/components/mutationjournal/journal.go	Journal.Write
 internal/installcmd/resolver.go	ValidateAgentInstallPreflight
 internal/installcmd/resolver.go	validateGoForModuleInstall
-internal/installcmd/resolver.go	validateNpmInstallPreflight
 internal/installcmd/testhelper.go	OverrideGetenv
 internal/installcmd/testhelper.go	OverrideGoVersion
 internal/installcmd/testhelper.go	OverrideLookPath
