@@ -1,29 +1,34 @@
 package reviewerprovider
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
-// reviewerTransportFailureExcerptLimit bounds the stdout excerpt a failing
-// child contributes to its transport error.
-const reviewerTransportFailureExcerptLimit = 512
+// failureExcerptLimit bounds, in bytes, the standard output excerpt quoted
+// in a transport failure.
+const failureExcerptLimit = 512
 
-// reviewerTransportFailureDetail names why a reviewer child failed. stderr is
-// the conventional channel and is returned unchanged when it carries anything.
-// A child that explains itself on stdout instead (claude prints `Not logged
-// in` there and exits 1) contributes its first line, bounded to
-// reviewerTransportFailureExcerptLimit bytes, so the operator never reads an
-// exit status followed by nothing (issue #3289). The excerpt is the child's
-// own output and nothing else: the provider prompt never flows through here,
-// and nothing is parsed, classified, or retried.
-func reviewerTransportFailureDetail(stderr, stdout string) string {
-	if strings.TrimSpace(stderr) != "" {
-		return stderr
+// transportFailureDetail picks the text that explains a failed reviewer
+// process: standard error as written when it says anything, otherwise a
+// bounded single-line excerpt of standard output.
+func transportFailureDetail(stderr, stdout []byte) string {
+	if strings.TrimSpace(string(stderr)) != "" {
+		return string(stderr)
 	}
-	excerpt := strings.TrimSpace(stdout)
-	if newline := strings.IndexByte(excerpt, '\n'); newline >= 0 {
-		excerpt = excerpt[:newline]
+	return firstLineExcerpt(string(stdout))
+}
+
+// firstLineExcerpt returns the first line of text, cut to the excerpt limit
+// without splitting a character, with whitespace runs collapsed.
+func firstLineExcerpt(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	if len(line) > failureExcerptLimit {
+		cut := failureExcerptLimit
+		for cut > 0 && !utf8.RuneStart(line[cut]) {
+			cut--
+		}
+		line = line[:cut]
 	}
-	if len(excerpt) > reviewerTransportFailureExcerptLimit {
-		excerpt = strings.ToValidUTF8(excerpt[:reviewerTransportFailureExcerptLimit], "")
-	}
-	return strings.Join(strings.Fields(excerpt), " ")
+	return strings.Join(strings.Fields(line), " ")
 }

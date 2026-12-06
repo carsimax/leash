@@ -1,8 +1,10 @@
+// Package styles holds the colour palette and the shared text and box styles
+// of the TUI screens.
 package styles
 
 import "github.com/charmbracelet/lipgloss"
 
-// Claude palette, adaptive to light and dark terminal backgrounds.
+// Palette. The names are historical slots, not colour descriptions.
 var (
 	ColorBase     = lipgloss.AdaptiveColor{Dark: "#6B675E", Light: "#B1ADA1"}
 	ColorSurface  = lipgloss.AdaptiveColor{Dark: "#6B675E", Light: "#B1ADA1"}
@@ -19,11 +21,11 @@ var (
 	ColorTeal     = lipgloss.AdaptiveColor{Dark: "#8FB573", Light: "#4E7A3A"}
 )
 
-// Cursor is the prefix used for the currently focused item.
+// Cursor prefixes the focused list item.
 const Cursor = "▸ "
 
-// Tagline returns the welcome screen title: the version, prefixed with "v"
-// when it is a bare number (e.g. "1.2.3" -> "v1.2.3"; "dev" stays "dev").
+// Tagline returns the welcome title for a version: numeric versions get a
+// "v" prefix, anything else is shown as given.
 func Tagline(version string) string {
 	if version != "" && version[0] >= '0' && version[0] <= '9' {
 		return "v" + version
@@ -31,55 +33,38 @@ func Tagline(version string) string {
 	return version
 }
 
-// Pre-built reusable styles.
+// Text styles.
 var (
-	TitleStyle = lipgloss.NewStyle().
-			Foreground(ColorLavender).
-			Bold(true)
+	TitleStyle      = bold(ColorLavender)
+	HeadingStyle    = bold(ColorMauve)
+	HelpStyle       = plain(ColorSubtext)
+	SubtextStyle    = plain(ColorSubtext)
+	SelectedStyle   = bold(ColorLavender)
+	UnselectedStyle = plain(ColorText)
+	SuccessStyle    = plain(ColorGreen)
+	ErrorStyle      = plain(ColorRed)
+	WarningStyle    = plain(ColorYellow)
+	ProgressFilled  = plain(ColorGreen)
+	ProgressEmpty   = plain(ColorOverlay)
+	PercentStyle    = bold(ColorPeach)
+)
 
-	HeadingStyle = lipgloss.NewStyle().
-			Foreground(ColorMauve).
-			Bold(true)
-
-	HelpStyle = lipgloss.NewStyle().
-			Foreground(ColorSubtext)
-
-	SubtextStyle = lipgloss.NewStyle().
-			Foreground(ColorSubtext)
-
-	SelectedStyle = lipgloss.NewStyle().
-			Foreground(ColorLavender).
-			Bold(true)
-
-	UnselectedStyle = lipgloss.NewStyle().
-			Foreground(ColorText)
-
-	SuccessStyle = lipgloss.NewStyle().
-			Foreground(ColorGreen)
-
-	ErrorStyle = lipgloss.NewStyle().
-			Foreground(ColorRed)
-
-	WarningStyle = lipgloss.NewStyle().
-			Foreground(ColorYellow)
-
+// Box styles.
+var (
 	FrameStyle = lipgloss.NewStyle().
 			Border(lipgloss.DoubleBorder()).
 			BorderForeground(ColorLavender).
 			Padding(1, 2)
-
 	PanelStyle = lipgloss.NewStyle().
 			Border(lipgloss.NormalBorder()).
 			BorderForeground(ColorOverlay).
 			Padding(0, 1)
-
-	ProgressFilled = lipgloss.NewStyle().
-			Foreground(ColorGreen)
-
-	ProgressEmpty = lipgloss.NewStyle().
-			Foreground(ColorOverlay)
-
-	PercentStyle = lipgloss.NewStyle().
-			Foreground(ColorPeach).
-			Bold(true)
 )
+
+func plain(color lipgloss.AdaptiveColor) lipgloss.Style {
+	return lipgloss.NewStyle().Foreground(color)
+}
+
+func bold(color lipgloss.AdaptiveColor) lipgloss.Style {
+	return plain(color).Bold(true)
+}

@@ -10,40 +10,31 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// ClaudeAdapter invokes Claude Code with an opaque provider invocation and
-// returns its stdout bytes without interpreting them.
+// claudeSystemPrompt replaces the client's default system prompt so the
+// reviewer follows the invocation prompt and nothing else.
+const claudeSystemPrompt = "You are an isolated code reviewer. Your only instructions are the ones in the user message."
+
+// ClaudeAdapter runs the claude binary as a one-shot process with no tools,
+// no settings and no saved session. The prompt goes in on standard input and
+// standard output comes back untouched.
 type ClaudeAdapter struct {
+	// LookPath resolves the binary; nil means exec.LookPath.
 	LookPath func(string) (string, error)
-	// Model is optional; an absent or invalid assignment preserves Claude's default.
-	Model model.ClaudeModelAlias
-	// Effort is optional and must be supported by Model.
-	Effort         model.ClaudeEffort
+	// Model and Effort are passed to the client only when valid.
+	Model  model.ClaudeModelAlias
+	Effort model.ClaudeEffort
+
+	// commandContext builds the process; nil means exec.CommandContext.
 	commandContext func(context.Context, string, ...string) *exec.Cmd
 }
 
-// NewClaudeAdapter returns an adapter using the Claude Code binary from PATH.
+// NewClaudeAdapter returns an adapter that finds claude on PATH.
 func NewClaudeAdapter() *ClaudeAdapter {
 	return &ClaudeAdapter{LookPath: exec.LookPath, commandContext: exec.CommandContext}
 }
 
-// claudeReviewerArguments locks the fresh-reviewer boundary without `--bare`:
-// bare mode reads auth strictly from ANTHROPIC_API_KEY or an apiKeyHelper and
-// never reads OAuth or keychain credentials, so every capture on a
-// subscription-authenticated machine failed with "Not logged in". The same
-// boundary is rebuilt from flags that keep ordinary credential resolution:
-// `--setting-sources ""` drops user/project settings (hooks, plugins,
-// permissions), the explicit `--system-prompt` replaces default context
-// assembly including CLAUDE.md memory, `--tools ""` leaves no live tools, and
-// the empty scratch working directory carries no project state.
-var claudeReviewerArguments = []string{
-	"--print", "--output-format", "text", "--tools", "",
-	"--permission-mode", "dontAsk", "--no-session-persistence",
-	"--setting-sources", "",
-	"--system-prompt", "You are an isolated code reviewer process. Your only instructions are those delivered in the user message.",
-}
-
-// Review runs Claude Code in an empty temporary directory. The provider
-// material is delivered through stdin so command arguments stay opaque.
+// Review runs one reviewer process in an empty scratch directory and returns
+// its standard output, or a transport error and no bytes.
 func (adapter *ClaudeAdapter) Review(ctx context.Context, invocation Invocation) ([]byte, error) {
 	lookPath := adapter.LookPath
 	if lookPath == nil {
@@ -60,26 +51,41 @@ func (adapter *ClaudeAdapter) Review(ctx context.Context, invocation Invocation)
 	}
 	defer os.RemoveAll(scratch)
 
-	commandContext := adapter.commandContext
-	if commandContext == nil {
-		commandContext = exec.CommandContext
+	newCommand := adapter.commandContext
+	if newCommand == nil {
+		newCommand = exec.CommandContext
 	}
-	arguments := append([]string(nil), claudeReviewerArguments...)
-	if adapter.Model.Valid() {
-		arguments = append(arguments, "--model", adapter.Model.String())
-		// Match generated Claude subagents: default effort inherits, and
-		// unsupported model/effort combinations never reach the CLI.
-		if adapter.Effort != model.ClaudeEffortDefault && model.ClaudeEffortAllowedForModel(adapter.Model, adapter.Effort) {
-			arguments = append(arguments, "--effort", string(adapter.Effort))
-		}
-	}
-	command := commandContext(ctx, binary, arguments...)
+	var stdout, stderr bytes.Buffer
+	command := newCommand(ctx, binary, adapter.arguments()...)
 	command.Dir = scratch
 	command.Stdin = bytes.NewReader(invocation.Prompt())
-	var stdout, stderr bytes.Buffer
-	command.Stdout, command.Stderr = &stdout, &stderr
+	command.Stdout = &stdout
+	command.Stderr = &stderr
 	if err := command.Run(); err != nil {
-		return nil, fmt.Errorf("claude reviewer transport failed: %w: %s", err, reviewerTransportFailureDetail(stderr.String(), stdout.String()))
+		return nil, fmt.Errorf("claude reviewer transport failed: %w: %s", err, transportFailureDetail(stderr.Bytes(), stdout.Bytes()))
 	}
 	return stdout.Bytes(), nil
+}
+
+// arguments returns the client flags: print mode, plain text, no tools, no
+// permission prompts, no saved session, no settings, a fixed system prompt,
+// and the configured model and effort when they are valid.
+func (adapter *ClaudeAdapter) arguments() []string {
+	arguments := []string{
+		"--print",
+		"--output-format", "text",
+		"--tools", "",
+		"--permission-mode", "dontAsk",
+		"--no-session-persistence",
+		"--setting-sources", "",
+		"--system-prompt", claudeSystemPrompt,
+	}
+	if !adapter.Model.Valid() {
+		return arguments
+	}
+	arguments = append(arguments, "--model", adapter.Model.String())
+	if adapter.Effort != model.ClaudeEffortDefault && model.ClaudeEffortAllowedForModel(adapter.Model, adapter.Effort) {
+		arguments = append(arguments, "--effort", string(adapter.Effort))
+	}
+	return arguments
 }

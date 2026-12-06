@@ -1,30 +1,42 @@
 package reviewerprovider
 
-import "github.com/gentleman-programming/gentle-ai/v5/internal/model"
+import (
+	"slices"
 
-// registeredRuntimeIdentities is deliberately closed. A runtime appears here
-// only after the compiled review boundary admits it: Claude's prompt-carried
-// generated reviewer. Consumers of the
-// published contract bundle verify this list offline before trusting a runtime identity; prompt
-// prose never expands it.
-var registeredRuntimeIdentities = []string{
-	"claude-code",
+	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+)
+
+// ApprovedRuntimeContextBudget is the largest prompt, in bytes, a runtime is
+// handed for one reviewer invocation.
+const ApprovedRuntimeContextBudget = 200 << 10
+
+// registeredRuntimes is the closed list of runtime identities the review
+// boundary admits.
+var registeredRuntimes = []string{string(model.AgentClaudeCode)}
+
+// RuntimeContextBudget returns the context budget of a runtime. Every
+// identity, registered or not, gets the approved budget, so an unknown
+// runtime never receives more than a registered one.
+func RuntimeContextBudget(model.AgentID) int {
+	return ApprovedRuntimeContextBudget
 }
 
-// RegisteredRuntimeIdentities returns a copy of every runtime identity the
-// provider contract admits, in stable lexical order.
+// CapturesInProcess reports whether the capture command itself runs the
+// reviewer for this runtime.
+func CapturesInProcess(agent model.AgentID) bool {
+	return agent == model.AgentClaudeCode
+}
+
+// RegisteredRuntimeIdentities returns a sorted copy of the registered
+// runtime identities.
 func RegisteredRuntimeIdentities() []string {
-	return append([]string(nil), registeredRuntimeIdentities...)
+	identities := slices.Clone(registeredRuntimes)
+	slices.Sort(identities)
+	return identities
 }
 
-// RegisteredRuntime reports whether the agent is one of the closed runtime
-// identities above, so consumers can gate runtime-wide contract prose on the
-// same list the compiled review boundary admits instead of restating it.
+// RegisteredRuntime reports whether agent is a registered runtime identity,
+// compared byte for byte.
 func RegisteredRuntime(agent model.AgentID) bool {
-	for _, identity := range registeredRuntimeIdentities {
-		if identity == string(agent) {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(registeredRuntimes, string(agent))
 }

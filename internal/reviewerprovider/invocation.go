@@ -1,36 +1,35 @@
-// Package reviewerprovider defines the opaque boundary between Go-owned review
-// authority and host-specific reviewer invocation.
 package reviewerprovider
 
-import "context"
+import (
+	"bytes"
+	"context"
+)
 
-// Invocation is fully materialized by the Go-owned provider. Adapters may
-// deliver its opaque prompt bytes, then return the reviewer's raw output.
+// Invocation carries the prompt bytes of one reviewer run. The bytes are
+// opaque and copied at every boundary, so neither the caller nor an adapter
+// can change what the other sees.
 type Invocation struct {
 	prompt []byte
 }
 
-// NewInvocation copies prompt so callers cannot alter an invocation after the
-// provider has accepted the frozen request.
+// NewInvocation returns an invocation holding a copy of prompt.
 func NewInvocation(prompt []byte) Invocation {
-	return Invocation{prompt: append([]byte(nil), prompt...)}
+	return Invocation{prompt: bytes.Clone(prompt)}
 }
 
-// WithPrompt returns the same invocation delivering prompt instead, so a
-// corrective re-invocation reuses the first attempt.
+// WithPrompt returns a new invocation holding a copy of prompt. The receiver
+// is unchanged.
 func (invocation Invocation) WithPrompt(prompt []byte) Invocation {
-	invocation.prompt = append([]byte(nil), prompt...)
-	return invocation
+	return NewInvocation(prompt)
 }
 
-// Prompt returns a copy so one adapter cannot mutate bytes another invocation
-// would deliver.
+// Prompt returns a copy of the prompt bytes.
 func (invocation Invocation) Prompt() []byte {
-	return append([]byte(nil), invocation.prompt...)
+	return bytes.Clone(invocation.prompt)
 }
 
-// Adapter is the entire host boundary. It may invoke a reviewer and return its
-// untouched raw final output, or return a transport error.
+// Adapter runs one reviewer invocation on a host and returns the raw output.
+// It does not parse, validate or retry: that belongs to the caller.
 type Adapter interface {
 	Review(context.Context, Invocation) ([]byte, error)
 }

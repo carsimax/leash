@@ -1,24 +1,29 @@
+// Package assets compiles the files lsh installs into the binary.
 package assets
 
 import "embed"
 
-//go:embed all:claude all:generic all:skills all:engram
+// FS holds the embedded asset trees. The all: prefix keeps names that start
+// with "_" or ".", such as skills/_shared.
+//
+//go:embed all:claude all:engram all:generic all:skills
 var FS embed.FS
 
-// MustRead returns the content of an embedded file or panics.
-func MustRead(path string) string {
-	data, err := FS.ReadFile(path)
-	if err != nil {
-		panic("assets: " + err.Error())
-	}
-	return string(data)
-}
-
-// Read returns the content of an embedded file.
+// Read returns one embedded file as a string.
 func Read(path string) (string, error) {
-	data, err := FS.ReadFile(path)
+	content, err := FS.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
-	return string(data), nil
+	return string(content), nil
+}
+
+// MustRead is Read for paths known at build time; it panics when the file
+// cannot be read.
+func MustRead(path string) string {
+	content, err := Read(path)
+	if err != nil {
+		panic("assets: " + err.Error())
+	}
+	return content
 }
