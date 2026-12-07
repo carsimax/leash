@@ -265,15 +265,3 @@ func workspaceCurrentChangesSnapshot(t *testing.T, repo string) reviewtransactio
 	}
 	return snapshot
 }
-
-// assertNoReviewAuthority requires that no compact authority exists in repo.
-func assertNoReviewAuthority(t *testing.T, repo string) {
-	t.Helper()
-	stores, err := reviewtransaction.DiscoverCompactStores(context.Background(), repo)
-	if err != nil {
-		t.Fatalf("discover compact stores: %v", err)
-	}
-	if len(stores) != 0 {
-		t.Fatalf("expected no authority, found %d compact stores", len(stores))
-	}
-}
