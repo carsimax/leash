@@ -1,5 +1,14 @@
 package main
 
+// Wave-one journeys: corrected current-changes delivery, the final
+// verification retry, negotiated staged recovery, full-scope recovery,
+// candidate decline and the selector-less committed correction. The journeys
+// themselves are retired from the live corpus, but the result types,
+// decoders, fixtures and composites below are shared by later journey files.
+//
+// The former j51 journey and the earlier j50 drift fixtures were removed; the
+// evidence they produced now lives in journeys_wave5.go.
+
 import (
 	"crypto/sha256"
 	"encoding/hex"
@@ -26,15 +35,33 @@ const (
 	reviewContractV2           = "lsh.review-integration/v2"
 )
 
-var startNamedCapability = &Capability{Verb: []string{"review", "start"}, Flags: []string{"--cwd", "--lineage"}}
-var captureOutcomeEvidenceCapability = &Capability{Verb: []string{"review", "capture-evidence"},
-	Flags: []string{"--cwd", "--lineage", "--target", "--expected-revision", "--outcome", "--input"}}
-var finalizeValidationCapability = &Capability{Verb: []string{"review", "finalize"},
-	Flags: []string{"--cwd", "--lineage", "--validation", "--captured-evidence"}}
-var finalizeProceduralFailureCapability = &Capability{Verb: []string{"review", "finalize"},
-	Flags: []string{"--cwd", "--lineage", "--captured-evidence", "--failed"}}
-var retryFinalVerificationCapability = &Capability{Verb: []string{"review", "retry-final-verification"},
-	Flags: []string{"--cwd", "--contract", "--predecessor-lineage", "--expected-predecessor-revision", "--successor-lineage", "--incident", "--actor", "--reason", "--maintainer-authorization"}}
+var (
+	startNamedCapability = &Capability{
+		Verb:  []string{"review", "start"},
+		Flags: []string{"--cwd", "--lineage"},
+	}
+	captureOutcomeEvidenceCapability = &Capability{
+		Verb:  []string{"review", "capture-evidence"},
+		Flags: []string{"--cwd", "--lineage", "--target", "--expected-revision", "--outcome", "--input"},
+	}
+	finalizeValidationCapability = &Capability{
+		Verb:  []string{"review", "finalize"},
+		Flags: []string{"--cwd", "--lineage", "--validation", "--captured-evidence"},
+	}
+	finalizeProceduralFailureCapability = &Capability{
+		Verb:  []string{"review", "finalize"},
+		Flags: []string{"--cwd", "--lineage", "--captured-evidence", "--failed"},
+	}
+	retryFinalVerificationCapability = &Capability{
+		Verb: []string{"review", "retry-final-verification"},
+		Flags: []string{"--cwd", "--contract", "--predecessor-lineage", "--expected-predecessor-revision",
+			"--successor-lineage", "--incident", "--actor", "--reason", "--maintainer-authorization"},
+	}
+)
+
+// ---------------------------------------------------------------------------
+// Result types (JSON subsets of product output)
+// ---------------------------------------------------------------------------
 
 type waveOperationResult struct {
 	Operation            string `json:"operation"`
@@ -209,6 +236,12 @@ type waveDeclinedStart struct {
 	TargetIdentity string `json:"target_identity"`
 }
 
+// ---------------------------------------------------------------------------
+// Decoders
+// ---------------------------------------------------------------------------
+
+// decodeWaveObservation refuses a failed invocation, then decodes its trimmed
+// stdout into target.
 func decodeWaveObservation(observation Observation, target any, label string) error {
 	if observation.ExitCode != 0 {
 		return fmt.Errorf("%s exited %d: %s", label, observation.ExitCode, firstLine(observation.Stderr))
@@ -219,78 +252,50 @@ func decodeWaveObservation(observation Observation, target any, label string) er
 	return nil
 }
 
-// waveReviewInvocationArgs is printedCommandArguments narrowed to the `review`
-// family. It delegates rather than re-splitting on whitespace: an emitted
-// invocation can carry a single-quoted value holding spaces or newlines (a
-// recovery authorization is six LF-joined lines), and strings.Fields shatters
-// exactly those into stray positional arguments the product then refuses.
-func waveReviewInvocationArgs(invocation string) ([]string, error) {
-	args, err := printedCommandArguments(invocation)
-	if err != nil {
-		return nil, fmt.Errorf("invalid emitted review invocation: %w", err)
-	}
-	if len(args) < 2 || args[0] != "review" {
-		return nil, fmt.Errorf("invalid emitted review invocation %q", invocation)
-	}
-	return args, nil
-}
-
-// requireCandidateDeclineGateDeniesGenerically is Wave 5 Slice 6's
-// downgrade (design decision 6): a declined candidate no longer resolves
-// to a decline-specific unmanaged delivery at the gate at all -- nothing is
-// ever recorded (RecordCandidateDecline is deleted), so a later gate call
-// reaches the SAME generic denial any never-reviewed candidate reaches.
-// Supersedes requireCandidateDeclinedGate (deleted along with j50), which
-// asserted the OLD decline-specific unmanaged shape
-// (Delivery: "candidate_declined/unmanaged", Denial.Stage:
-// "candidate-decline") this function's own name would now contradict.
-func requireCandidateDeclineGateDeniesGenerically(_ *Sandbox, observation Observation) error {
-	var gate waveGateResult
-	if err := json.Unmarshal([]byte(strings.TrimSpace(observation.Stdout)), &gate); err != nil {
-		return fmt.Errorf("parse candidate-declined gate denial: %w (stderr: %s)", err, firstLine(observation.Stderr))
-	}
-	if observation.ExitCode == 0 || gate.Allowed || gate.Result != "invalidated" || gate.Delivery != "" {
-		return fmt.Errorf("candidate-declined gate = exit=%d gate=%+v, want a plain (non-unmanaged) denial", observation.ExitCode, gate)
-	}
-	if gate.Context.Denial == nil || gate.Context.Denial.Stage != "receipt-discovery" || gate.Context.Denial.Code != "receipt_missing" {
-		return fmt.Errorf("candidate-declined gate denial = %+v, want the generic receipt-discovery/receipt_missing denial any never-reviewed candidate reaches", gate.Context.Denial)
-	}
-	return nil
-}
-
-// requireDisabledUnmanagedGate asserts the kill-switch-off gate shape:
-// exits 0, reports Delivery "disabled/unmanaged", never an allow. Mirrors
-// internal/cli's assertDisabledUnmanagedGate at the bench black-box layer.
-func requireDisabledUnmanagedGate(_ *Sandbox, observation Observation) error {
-	var gate waveGateResult
-	if err := decodeWaveObservation(observation, &gate, "disabled-unmanaged gate"); err != nil {
-		return err
-	}
-	if gate.Allowed || gate.Result == "allow" || gate.Delivery != "disabled/unmanaged" {
-		return fmt.Errorf("disabled-unmanaged gate = %+v, want Delivery disabled/unmanaged, never an allow", gate)
-	}
-	return nil
-}
-
+// decodeWaveOperation decodes an operation result, unwrapping an object-valued
+// "result" envelope when the product prints one.
 func decodeWaveOperation(observation Observation, label string) (waveOperationResult, error) {
+	var result waveOperationResult
 	if observation.ExitCode != 0 {
-		return waveOperationResult{}, fmt.Errorf("%s exited %d: %s", label, observation.ExitCode, firstLine(observation.Stderr))
+		return result, fmt.Errorf("%s exited %d: %s", label, observation.ExitCode, firstLine(observation.Stderr))
 	}
-	payload := json.RawMessage(strings.TrimSpace(observation.Stdout))
+	body := []byte(strings.TrimSpace(observation.Stdout))
 	var envelope struct {
 		Result json.RawMessage `json:"result"`
 	}
-	if err := json.Unmarshal(payload, &envelope); err != nil {
-		return waveOperationResult{}, fmt.Errorf("parse %s: %w", label, err)
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return result, fmt.Errorf("parse %s: %w", label, err)
 	}
+	payload := body
 	if len(envelope.Result) > 0 && envelope.Result[0] == '{' {
 		payload = envelope.Result
 	}
-	var result waveOperationResult
 	if err := json.Unmarshal(payload, &result); err != nil {
 		return result, fmt.Errorf("parse %s result: %w", label, err)
 	}
 	return result, nil
+}
+
+// waveReviewInvocationArgs turns an invocation the product printed (a START,
+// consent relay, decline or recovery with a multi-line authorization) into
+// the argv after "lsh", insisting that it is a review command.
+func waveReviewInvocationArgs(invocation string) ([]string, error) {
+	words, err := printedCommandArguments(invocation)
+	if err != nil {
+		return nil, fmt.Errorf("invalid emitted review invocation: %w", err)
+	}
+	if len(words) < 2 || words[0] != "review" {
+		return nil, fmt.Errorf("invalid emitted review invocation %q", invocation)
+	}
+	return words, nil
+}
+
+// ---------------------------------------------------------------------------
+// Fixtures
+// ---------------------------------------------------------------------------
+
+func b5WriteRepoFile(sandbox *Sandbox, name, content string) error {
+	return sandbox.write(filepath.Join(sandbox.Repo, name), content)
 }
 
 func linkedWorktreeWithRemote(sandbox *Sandbox) error {
@@ -316,8 +321,8 @@ func linkedWorktreeWithRemote(sandbox *Sandbox) error {
 }
 
 func stageWaveCandidate(sandbox *Sandbox) error {
-	const candidate = "package candidate\n\nfunc value() int { return 1 }\n"
-	if err := sandbox.write(filepath.Join(sandbox.Repo, "candidate.go"), candidate); err != nil {
+	const content = "package candidate\n\nfunc value() int { return 1 }\n"
+	if err := b5WriteRepoFile(sandbox, "candidate.go", content); err != nil {
 		return err
 	}
 	if err := sandbox.git(sandbox.Repo, "add", "candidate.go"); err != nil {
@@ -331,7 +336,7 @@ func stageWaveCandidate(sandbox *Sandbox) error {
 	if err != nil {
 		return err
 	}
-	if paths != "candidate.go" || staged+"\n" != candidate {
+	if paths != "candidate.go" || staged+"\n" != content {
 		return fmt.Errorf("fixture did not stage only the exact candidate: paths %q, content %q", paths, staged)
 	}
 	return nil
@@ -341,7 +346,7 @@ func stageFullScopeCandidate(sandbox *Sandbox) error {
 	if err := stageWaveCandidate(sandbox); err != nil {
 		return err
 	}
-	if err := sandbox.write(filepath.Join(sandbox.Repo, "companion.txt"), "reviewed companion\n"); err != nil {
+	if err := b5WriteRepoFile(sandbox, "companion.txt", "reviewed companion\n"); err != nil {
 		return err
 	}
 	if err := sandbox.git(sandbox.Repo, "add", "companion.txt"); err != nil {
@@ -360,7 +365,7 @@ func commitStagedRecoveryCandidate(sandbox *Sandbox) error {
 		return err
 	}
 	sandbox.Scratch["staged-recovery-base"] = base
-	if err := sandbox.write(filepath.Join(sandbox.Repo, "candidate.go"), "package candidate\n\nfunc value() int {\n\treturn 1\n}\n"); err != nil {
+	if err := b5WriteRepoFile(sandbox, "candidate.go", "package candidate\n\nfunc value() int {\n\treturn 1\n}\n"); err != nil {
 		return err
 	}
 	if err := sandbox.git(sandbox.Repo, "add", "candidate.go"); err != nil {
@@ -368,68 +373,27 @@ func commitStagedRecoveryCandidate(sandbox *Sandbox) error {
 	}
 	return sandbox.git(sandbox.Repo, "commit", "-qm", "feat: add reviewed candidate")
 }
-func stagedPredecessorSelectors(sandbox *Sandbox) []string {
-	return []string{"--lineage", stagedRecoveryLineage, "--base-ref", sandbox.Scratch["staged-recovery-base"]}
-}
-func stagedRecoverySelectors(sandbox *Sandbox) []string {
-	return []string{"--lineage", stagedSuccessorLineage, "--base-ref", sandbox.Scratch["staged-recovery-base"], "--projection", "staged", "--workspace-overlay"}
-}
+
 func stageExpandedCorrection(sandbox *Sandbox) error {
-	if err := sandbox.write(filepath.Join(sandbox.Repo, "candidate.go"), "package candidate\n\nfunc value() int {\n\treturn 2\n}\n"); err != nil {
+	if err := b5WriteRepoFile(sandbox, "candidate.go", "package candidate\n\nfunc value() int {\n\treturn 2\n}\n"); err != nil {
 		return err
 	}
-	if err := sandbox.write(filepath.Join(sandbox.Repo, "migration.sql"), "CREATE TABLE recovered (id INTEGER);\n"); err != nil {
+	if err := b5WriteRepoFile(sandbox, "migration.sql", "CREATE TABLE recovered (id INTEGER);\n"); err != nil {
 		return err
 	}
 	if err := sandbox.git(sandbox.Repo, "add", "candidate.go", "migration.sql"); err != nil {
 		return err
 	}
-	if err := sandbox.write(filepath.Join(sandbox.Repo, "README.md"), "# unstaged noise\n"); err != nil {
+	// Noise outside the index: one unstaged edit and one untracked file.
+	if err := b5WriteRepoFile(sandbox, "README.md", "# unstaged noise\n"); err != nil {
 		return err
 	}
-	if err := sandbox.write(filepath.Join(sandbox.Repo, "scratch.txt"), "untracked noise\n"); err != nil {
+	if err := b5WriteRepoFile(sandbox, "scratch.txt", "untracked noise\n"); err != nil {
 		return err
 	}
 	tree, err := gitOut(sandbox, sandbox.Repo, "write-tree")
 	sandbox.Scratch["staged-recovery-tree"] = tree
 	return err
-}
-
-func recoverStagedCorrection(r *journeyRun) error {
-	selectors := stagedRecoverySelectors(r.sandbox)
-	selectors[1] = stagedRecoveryLineage
-	probeObservation := r.run(productArgsFor(r, append([]string{"review", "status", "--contract", reviewContractV2, "--next-transition", "--action-eligibility"}, selectors...)...), false)
-	var probe waveCorrectionStatus
-	if err := decodeWaveObservation(probeObservation, &probe, "staged recovery probe"); err != nil {
-		return err
-	}
-	if probe.Authority == nil || probe.Action != "recover" || probe.ActionDisposition != "scope_changed" || probe.NextTransition == nil || probe.NextTransition.Kind != "collect" {
-		return fmt.Errorf("staged recovery was not negotiated: %+v", probe)
-	}
-	const actor, reason = "bench-maintainer", "authorize staged correction scope expansion"
-	authorization := "lsh.review-recovery-authorization/v1\npredecessor_lineage=" + stagedRecoveryLineage +
-		"\npredecessor_revision=" + probe.Authority.Revision + "\ntarget_identity=" + probe.TargetIdentity +
-		"\nsuccessor_lineage=" + stagedSuccessorLineage + "\nactor=" + actor + "\nreason=" + reason
-	authorized := append(selectors, "--recovery-successor-lineage", stagedSuccessorLineage, "--recovery-reason", reason,
-		"--recovery-actor", actor, "--recovery-authorization", authorization)
-	envelope, err := readStatusFor(r, authorized...)
-	if err != nil || envelope.NextTransition.Kind != "execute" || envelope.NextTransition.Execute.Operation != "review.recover" {
-		return fmt.Errorf("authorized staged recovery is not executable: %+v, %v", envelope.NextTransition, err)
-	}
-	recovered, err := runPrintedTransition(r, envelope)
-	if err != nil {
-		return err
-	}
-	result, err := decodeWaveOperation(recovered, "staged correction recovery")
-	if err != nil || result.LineageID != stagedSuccessorLineage || result.State != "reviewing" {
-		return fmt.Errorf("staged correction successor = %+v, %v", result, err)
-	}
-	fresh, err := readStatusFor(r, stagedRecoverySelectors(r.sandbox)...)
-	if err != nil || fresh.Authority.LineageID != stagedSuccessorLineage || fresh.Authority.State != "reviewing" ||
-		fresh.NextTransition.Kind != "collect" || strings.Join(fresh.paths(), "\x00") != "candidate.go\x00migration.sql" {
-		return fmt.Errorf("successor did not start a fresh exact-overlay review: %+v, %v", fresh, err)
-	}
-	return nil
 }
 
 func commitRecoveredStagedOverlay(sandbox *Sandbox) error {
@@ -442,258 +406,16 @@ func commitRecoveredStagedOverlay(sandbox *Sandbox) error {
 	return os.Remove(filepath.Join(sandbox.Repo, "scratch.txt"))
 }
 
-func captureCorrectableFinding(r *journeyRun) error {
-	return captureCorrectableFindingFor(r)
-}
-
-func captureCorrectableFindingFor(r *journeyRun, selectors ...string) error {
-	envelope, err := readStatusFor(r, selectors...)
-	if err != nil {
-		return err
-	}
-	if envelope.NextTransition.Kind != "collect" || len(envelope.NextTransition.Collect.Inputs) != 1 ||
-		envelope.NextTransition.Collect.Inputs[0].Name != "reviewer_result" {
-		return fmt.Errorf("expected one reviewer-result transition, got %+v", envelope.NextTransition)
-	}
-	input := envelope.NextTransition.Collect.Inputs[0]
-	payload, err := json.Marshal(map[string]any{
-		"subject_hash": input.ArtifactSubject.SubjectHash,
-		"inspection":   map[string]any{"status": "completed", "paths": envelope.paths()},
-		"findings": []any{map[string]any{
-			"location": "candidate.go:3", "severity": "CRITICAL", "claim": "candidate returns the wrong value",
-			"proof_refs":     []string{"candidate.go:3 changed hunk fails the focused check"},
-			"evidence_class": "deterministic", "causal_disposition": "introduced",
-		}},
-		"evidence": []string{"focused differential check failed on the frozen candidate"},
-	})
-	if err != nil {
-		return err
-	}
-	path, err := writeScratch(r.sandbox, "blocking-reviewer.json", payload)
-	if err != nil {
-		return err
-	}
-	observation := r.run([]string{
-		"review", "capture-result", "--cwd", r.sandbox.Repo,
-		"--lineage", envelope.argument("lineage"), "--target", envelope.argument("target"),
-		"--expected-revision", envelope.argument("expected-revision"), "--lens", envelope.argument("lens"),
-		"--order", envelope.argument("order"), "--input", path,
-	}, true)
-	if status, terminal, err := correctionStatusFromLastEventCapture(r, observation); err != nil {
-		return err
-	} else if terminal {
-		return rememberCorrectionStatusContinuation(r, status.Authority.LineageID, status)
-	}
-	last, err := captureAllLensesWithLastCaptureFor(r, selectors...)
-	if err != nil {
-		return err
-	}
-	if status, terminal, err := correctionStatusFromLastEventCapture(r, last); err != nil {
-		return err
-	} else if !terminal {
-		return errors.New("last reviewer capture did not open correction-required status continuation")
-	} else {
-		return rememberCorrectionStatusContinuation(r, status.Authority.LineageID, status)
-	}
-}
-
 func writeCorrectedCandidate(sandbox *Sandbox) error {
-	const corrected = "package candidate\n\nfunc value() int { return 2 }\n"
-	if err := sandbox.write(filepath.Join(sandbox.Repo, "candidate.go"), corrected); err != nil {
+	if err := b5WriteRepoFile(sandbox, "candidate.go", "package candidate\n\nfunc value() int { return 2 }\n"); err != nil {
 		return err
 	}
-	paths, err := gitOut(sandbox, sandbox.Repo, "diff", "--name-only")
+	changed, err := gitOut(sandbox, sandbox.Repo, "diff", "--name-only")
 	if err != nil {
 		return err
 	}
-	if paths != "candidate.go" {
-		return fmt.Errorf("correction fixture changed %q, want candidate.go", paths)
-	}
-	return nil
-}
-
-func readCorrectionStatusForContract(r *journeyRun, lineage, contract string) (waveCorrectionStatus, error) {
-	if lineage != "" {
-		if payload, found, err := readCorrectionPlanStatusContinuation(r, lineage); err != nil {
-			return waveCorrectionStatus{}, err
-		} else if found {
-			var status waveCorrectionStatus
-			if err := json.Unmarshal([]byte(payload), &status); err != nil {
-				return waveCorrectionStatus{}, fmt.Errorf("decode carried correction-plan STATUS: %w", err)
-			}
-			return status, nil
-		}
-	}
-	// These journeys create their authority through the manual compatibility
-	// path, so they must not invent a runtime identity for a later STATUS read.
-	arguments := []string{"review", "status", "--contract", contract, "--next-transition"}
-	if lineage != "" {
-		arguments = append(arguments, "--lineage", lineage)
-	}
-	observation := r.run(productArgsFor(r, arguments...), false)
-	var status waveCorrectionStatus
-	return status, decodeWaveObservation(observation, &status, "corrected review status")
-}
-
-func correctionSubmissionArguments(r *journeyRun, status waveCorrectionStatus, reason, slot, value string) ([]string, error) {
-	if status.Authority == nil || status.NextTransition == nil || status.NextTransition.Kind != "collect" ||
-		status.NextTransition.ReasonCode != reason || status.NextTransition.Collect == nil || len(status.NextTransition.Collect.Inputs) != 1 {
-		return nil, fmt.Errorf("submission descriptor transition = %+v", status.NextTransition)
-	}
-	descriptor := status.NextTransition.Collect.Inputs[0].Submission
-	if descriptor == nil || descriptor.OperationToken != "finalize" || descriptor.Value == nil || descriptor.Value.Slot != slot ||
-		descriptor.Value.SubstitutionLocation < 0 || descriptor.Value.SubstitutionLocation >= len(descriptor.ArgumentTokens) {
-		return nil, fmt.Errorf("submission descriptor = %+v", descriptor)
-	}
-	placeholders := 0
-	for index, token := range descriptor.ArgumentTokens {
-		if !strings.HasPrefix(token, "--") || strings.ContainsAny(token, " \t\r\n") || strings.HasPrefix(token, "--cwd=") || strings.Contains(token, r.sandbox.Root) {
-			return nil, fmt.Errorf("submission descriptor leaked a path or shell token: %q", token)
-		}
-		if strings.Contains(token, "{{value}}") {
-			placeholders++
-			if index != descriptor.Value.SubstitutionLocation || strings.Count(token, "{{value}}") != 1 {
-				return nil, fmt.Errorf("submission descriptor slot = %q at %d", token, index)
-			}
-		}
-	}
-	if len(descriptor.ArgumentTokens) < 5 {
-		return nil, fmt.Errorf("submission descriptor argv has %d tokens, need at least 5: %v", len(descriptor.ArgumentTokens), descriptor.ArgumentTokens)
-	}
-	if placeholders != 1 || !strings.HasPrefix(descriptor.ArgumentTokens[4], "--request-hash=") {
-		return nil, fmt.Errorf("submission descriptor argv = %v", descriptor.ArgumentTokens)
-	}
-	arguments := append([]string{"review", descriptor.OperationToken}, descriptor.ArgumentTokens...)
-	arguments[descriptor.Value.SubstitutionLocation+2] = strings.Replace(arguments[descriptor.Value.SubstitutionLocation+2], "{{value}}", value, 1)
-	if strings.Contains(arguments[descriptor.Value.SubstitutionLocation+2], "{{value}}") {
-		return nil, errors.New("submission descriptor did not replace its only value slot")
-	}
-	return arguments, nil
-}
-
-func submitCorrectionPlan(r *journeyRun) error {
-	status, err := readCorrectionStatusForContract(r, correctedDeliveryLineage, reviewContractV2)
-	if err != nil {
-		return err
-	}
-	arguments, err := correctionSubmissionArguments(r, status, "correction_plan_required", "correction_lines", "2")
-	if err != nil {
-		return err
-	}
-	result, err := decodeWaveOperation(r.runAt(r.sandbox.Root, arguments, false), "correction submission descriptor")
-	if err != nil || result.State != "correction_required" || result.LineageID != correctedDeliveryLineage {
-		return fmt.Errorf("correction submission descriptor result = %+v, %v", result, err)
-	}
-	return nil
-}
-
-func capturePassedCorrectionEvidence(r *journeyRun) error {
-	return capturePassedCorrectionEvidenceFor(r, correctedDeliveryLineage)
-}
-
-func capturePassedCorrectionEvidenceFor(r *journeyRun, lineage string) error {
-	return capturePassedCorrectionEvidenceForContract(r, lineage, reviewContractV2)
-}
-
-func capturePassedCorrectionEvidenceForContract(r *journeyRun, lineage, contract string) error {
-	status, err := readCorrectionStatusForContract(r, lineage, contract)
-	if err != nil {
-		return err
-	}
-	if status.Authority == nil || status.Authority.State != "correction_required" || status.ValidationRequest == nil ||
-		status.NextTransition == nil || status.NextTransition.Kind != "collect" || status.NextTransition.ReasonCode != "correction_repository_verification_required" {
-		return fmt.Errorf("correction is not waiting on repository verification: %+v", status)
-	}
-	path, err := writeScratch(r.sandbox, "correction-evidence.txt", []byte("focused and full repository verification passed\n"))
-	if err != nil {
-		return err
-	}
-	observation := r.run(productArgsFor(r, "review", "capture-evidence",
-		"--lineage", status.Authority.LineageID, "--target", status.ValidationRequest.CorrectionTargetIdentity,
-		"--expected-revision", status.Authority.Revision, "--outcome", "passed", "--input", path), false)
-	if observation.ExitCode != 0 {
-		return fmt.Errorf("capture correction evidence: %s", firstLine(observation.Stderr))
-	}
-	r.sandbox.Scratch["validation-request"] = status.ValidationRequest.RequestHash
-	r.sandbox.Scratch["correction-target"] = status.ValidationRequest.CorrectionTargetIdentity
-	r.sandbox.Scratch["correction-paths"] = status.ValidationRequest.CorrectionPathsDigest
-	return nil
-}
-
-func completeCorrectedReview(r *journeyRun) error {
-	return completeCorrectedReviewForContract(r, correctedDeliveryLineage, reviewContractV2)
-}
-
-func completeCorrectedReviewFor(r *journeyRun, lineage string) error {
-	return completeCorrectedReviewForContract(r, lineage, reviewContractV2)
-}
-
-func completeCorrectedReviewForContract(r *journeyRun, lineage, contract string) error {
-	status, err := readCorrectionStatusForContract(r, lineage, contract)
-	if err != nil {
-		return err
-	}
-	if status.ValidationRequest == nil || status.NextTransition == nil || status.NextTransition.ReasonCode != "targeted_validation_required" ||
-		status.ValidationRequest.RequestHash != r.sandbox.Scratch["validation-request"] ||
-		status.ValidationRequest.CorrectionTargetIdentity != r.sandbox.Scratch["correction-target"] {
-		return fmt.Errorf("provider validation request changed after evidence capture: %+v", status)
-	}
-	validation, err := json.MarshalIndent(map[string]any{
-		"targeted_validation_request_hash": status.ValidationRequest.RequestHash,
-		"correction_target_identity":       status.ValidationRequest.CorrectionTargetIdentity,
-		"original_criteria":                map[string]any{"passed": true, "evidence": []string{"original acceptance check passed"}},
-		"correction_regression":            map[string]any{"passed": true, "evidence": []string{"targeted regression check passed"}},
-		"follow_ups":                       []any{},
-	}, "", "  ")
-	if err != nil {
-		return err
-	}
-	path, err := writeScratch(r.sandbox, "targeted-validation.json", append(validation, '\n'))
-	if err != nil {
-		return err
-	}
-	if contract == reviewContractV2 {
-		arguments, err := correctionSubmissionArguments(r, status, "targeted_validation_required", "validation", path)
-		if err != nil {
-			return err
-		}
-		result, err := decodeWaveOperation(r.runAt(r.sandbox.Root, arguments, false), "corrected review finalize")
-		if err != nil {
-			return err
-		}
-		if result.State != "approved" || result.LineageID != lineage {
-			return fmt.Errorf("corrected review finalized as %+v", result)
-		}
-		return nil
-	}
-	arguments := []string{"review", "finalize"}
-	if lineage != "" {
-		arguments = append(arguments, "--lineage", lineage)
-	}
-	arguments = append(arguments, "--validation", path, "--captured-evidence=true")
-	observation := r.run(productArgsFor(r, arguments...), false)
-	result, err := decodeWaveOperation(observation, "corrected review finalize")
-	if err != nil {
-		return err
-	}
-	if result.State != "approved" || lineage != "" && result.LineageID != lineage {
-		return fmt.Errorf("corrected review finalized as %+v", result)
-	}
-	return nil
-}
-
-func startCommittedCorrection(r *journeyRun) error {
-	status, err := readStatusFor(r, "--lineage", committedCorrectionLineage, "--base-ref", r.sandbox.Scratch["staged-recovery-base"])
-	if err != nil || status.NextTransition.Kind != "execute" {
-		return fmt.Errorf("committed correction start = %+v, %v", status.NextTransition, err)
-	}
-	result, err := runPrintedTransition(r, status)
-	if err != nil {
-		return err
-	}
-	operation, err := decodeWaveOperation(result, "committed correction start")
-	if err != nil || operation.LineageID != committedCorrectionLineage || operation.State != "reviewing" {
-		return fmt.Errorf("committed correction start result = %+v, %v", operation, err)
+	if changed != "candidate.go" {
+		return fmt.Errorf("correction fixture changed %q, want candidate.go", changed)
 	}
 	return nil
 }
@@ -704,7 +426,7 @@ func commitSelectorlessCorrectionCandidate(sandbox *Sandbox) error {
 		return err
 	}
 	sandbox.Scratch["staged-recovery-base"] = base
-	if err := sandbox.write(filepath.Join(sandbox.Repo, "candidate.go"), "package candidate\nfunc value() int {\n\treturn 1\n}\n"); err != nil {
+	if err := b5WriteRepoFile(sandbox, "candidate.go", "package candidate\nfunc value() int {\n\treturn 1\n}\n"); err != nil {
 		return err
 	}
 	if err := sandbox.git(sandbox.Repo, "add", "candidate.go"); err != nil {
@@ -714,28 +436,13 @@ func commitSelectorlessCorrectionCandidate(sandbox *Sandbox) error {
 }
 
 func commitSelectorlessCorrectedCandidate(sandbox *Sandbox) error {
-	if err := sandbox.write(filepath.Join(sandbox.Repo, "candidate.go"), "package candidate\nfunc value() int {\n\treturn 2\n}\n"); err != nil {
+	if err := b5WriteRepoFile(sandbox, "candidate.go", "package candidate\nfunc value() int {\n\treturn 2\n}\n"); err != nil {
 		return err
 	}
 	if err := sandbox.git(sandbox.Repo, "add", "candidate.go"); err != nil {
 		return err
 	}
 	return sandbox.git(sandbox.Repo, "commit", "-qm", "fix: correct selectorless candidate")
-}
-
-func proveCorrectedReceipt(sandbox *Sandbox, observation Observation) error {
-	var status waveCorrectionStatus
-	if err := decodeWaveObservation(observation, &status, "corrected receipt status"); err != nil {
-		return err
-	}
-	if status.Authority == nil || status.Authority.LineageID != correctedDeliveryLineage || status.Authority.State != "approved" ||
-		status.Receipt.Status != "present" || status.Receipt.Identity == "" ||
-		status.Projection.Kind != "current-changes" ||
-		status.Projection.InitialSnapshotIdentity == status.Projection.CurrentSnapshotIdentity || status.Projection.CurrentCandidateTree == "" {
-		return fmt.Errorf("corrected receipt was not proven: %+v", status)
-	}
-	sandbox.Scratch["corrected-tree"] = status.Projection.CurrentCandidateTree
-	return nil
 }
 
 func stageCorrectedTree(sandbox *Sandbox) error {
@@ -746,8 +453,8 @@ func stageCorrectedTree(sandbox *Sandbox) error {
 	if err != nil {
 		return err
 	}
-	if tree != sandbox.Scratch["corrected-tree"] {
-		return fmt.Errorf("staged corrected tree %s does not match receipt tree %s", tree, sandbox.Scratch["corrected-tree"])
+	if want := sandbox.Scratch["corrected-tree"]; tree != want {
+		return fmt.Errorf("staged corrected tree %s does not match receipt tree %s", tree, want)
 	}
 	return nil
 }
@@ -757,106 +464,129 @@ func stageFullCorrectedTree(sandbox *Sandbox) error {
 		return err
 	}
 	tree, err := gitOut(sandbox, sandbox.Repo, "write-tree")
-	if err == nil {
-		sandbox.Scratch["full-scope-tree"] = tree
+	if err != nil {
+		return err
 	}
-	return err
-}
-
-func proveFullScopeStatus(lineage, treeKey string) func(*Sandbox, Observation) error {
-	return func(sandbox *Sandbox, observation Observation) error {
-		var status waveCorrectionStatus
-		if err := decodeWaveObservation(observation, &status, "full-scope status"); err != nil {
-			return err
-		}
-		if status.Authority == nil || status.Authority.LineageID != lineage || status.Authority.State != "approved" ||
-			status.Receipt.Status != "present" || status.Projection.CurrentCandidateTree != sandbox.Scratch[treeKey] ||
-			strings.Join(status.Projection.Paths, "\x00") != "candidate.go\x00companion.txt" || status.Projection.PathsDigest == "" ||
-			status.Projection.PathsDigest == sandbox.Scratch["correction-paths"] {
-			return fmt.Errorf("full-scope authority was narrowed: %+v", status)
-		}
-		return nil
-	}
+	sandbox.Scratch["full-scope-tree"] = tree
+	return nil
 }
 
 func driftFullScopeCandidate(sandbox *Sandbox) error {
-	if err := sandbox.write(filepath.Join(sandbox.Repo, "companion.txt"), "reviewed companion after recovery\n"); err != nil {
+	if err := b5WriteRepoFile(sandbox, "companion.txt", "reviewed companion after recovery\n"); err != nil {
 		return err
 	}
 	if err := sandbox.git(sandbox.Repo, "add", "companion.txt"); err != nil {
 		return err
 	}
 	tree, err := gitOut(sandbox, sandbox.Repo, "write-tree")
-	if err == nil {
-		sandbox.Scratch["recovered-tree"] = tree
+	if err != nil {
+		return err
 	}
-	return err
-}
-
-func recoverFullScopeCandidate(r *journeyRun) error {
-	observation := r.run(productArgsFor(r, "review", "validate", "--lineage", fullScopeLineage, "--gate", "pre-commit"), false)
-	var denial gateDenial
-	if err := json.Unmarshal([]byte(strings.TrimSpace(observation.Stdout)), &denial); err != nil {
-		return fmt.Errorf("parse full-scope denial: %w", err)
-	}
-	change := denial.Context.ScopeChange
-	if denial.Result != "scope-changed" || change.PredecessorLineageID != fullScopeLineage || change.PredecessorRevision == "" {
-		return fmt.Errorf("full-scope drift did not negotiate recovery: %+v", denial)
-	}
-	result, err := decodeWaveOperation(r.run(productArgsFor(r, "review", "recover",
-		"--predecessor-lineage", change.PredecessorLineageID, "--expected-predecessor-revision", change.PredecessorRevision,
-		"--successor-lineage", fullScopeSuccessor, "--disposition", "scope_changed"), false), "full-scope recovery")
-	if err != nil || result.LineageID != fullScopeSuccessor || result.State != "reviewing" {
-		return fmt.Errorf("full-scope successor = %+v, %v", result, err)
-	}
+	sandbox.Scratch["recovered-tree"] = tree
 	return nil
 }
 
 func addFullScopePathDrift(sandbox *Sandbox) error {
-	if err := sandbox.write(filepath.Join(sandbox.Repo, "outside.txt"), "outside reviewed scope\n"); err != nil {
+	if err := b5WriteRepoFile(sandbox, "outside.txt", "outside reviewed scope\n"); err != nil {
 		return err
 	}
 	return sandbox.git(sandbox.Repo, "add", "outside.txt")
-}
-
-func requireFullScopeDrift(_ *Sandbox, observation Observation) error {
-	var gate waveGateResult
-	if err := json.Unmarshal([]byte(strings.TrimSpace(observation.Stdout)), &gate); err != nil {
-		return fmt.Errorf("parse full-scope path drift: %w", err)
-	}
-	if gate.Allowed || gate.Result != "scope-changed" || gate.Context.Denial == nil ||
-		gate.Context.Denial.Stage != "receipt-binding" || gate.Context.Denial.Code != "candidate-or-paths-mismatch" {
-		return fmt.Errorf("path drift did not fail closed: %+v", gate)
-	}
-	return nil
 }
 
 func commitExactCorrectedDelivery(sandbox *Sandbox) error {
 	if err := sandbox.git(sandbox.Repo, "commit", "-qm", "fix: correct candidate"); err != nil {
 		return err
 	}
-	upstream, err := gitOut(sandbox, sandbox.Repo, "rev-parse", "@{upstream}")
+	read := func(args ...string) (string, error) { return gitOut(sandbox, sandbox.Repo, args...) }
+	upstream, err := read("rev-parse", "@{upstream}")
 	if err != nil {
 		return err
 	}
-	parent, err := gitOut(sandbox, sandbox.Repo, "rev-parse", "HEAD^")
+	parent, err := read("rev-parse", "HEAD^")
 	if err != nil {
 		return err
 	}
-	tree, err := gitOut(sandbox, sandbox.Repo, "rev-parse", "HEAD^{tree}")
+	tree, err := read("rev-parse", "HEAD^{tree}")
 	if err != nil {
 		return err
 	}
-	count, err := gitOut(sandbox, sandbox.Repo, "rev-list", "--count", upstream+"..HEAD")
+	commits, err := read("rev-list", "--count", upstream+"..HEAD")
 	if err != nil {
 		return err
 	}
-	status, err := gitOut(sandbox, sandbox.Repo, "status", "--porcelain")
+	status, err := read("status", "--porcelain")
 	if err != nil {
 		return err
 	}
-	if upstream != sandbox.Scratch["delivery-base"] || parent != upstream || tree != sandbox.Scratch["corrected-tree"] || count != "1" || status != "" {
-		return fmt.Errorf("delivery proof failed: upstream=%s parent=%s tree=%s commits=%s status=%q", upstream, parent, tree, count, status)
+	proven := upstream == sandbox.Scratch["delivery-base"] && parent == upstream &&
+		tree == sandbox.Scratch["corrected-tree"] && commits == "1" && status == ""
+	if !proven {
+		return fmt.Errorf("delivery proof failed: upstream=%s parent=%s tree=%s commits=%s status=%q", upstream, parent, tree, commits, status)
+	}
+	return nil
+}
+
+func prepareDeclinedCandidate(sandbox *Sandbox) error {
+	if err := b5WriteRepoFile(sandbox, declineCandidatePath, declineCandidateContents); err != nil {
+		return err
+	}
+	if err := sandbox.git(sandbox.Repo, "add", declineCandidatePath); err != nil {
+		return err
+	}
+	paths, err := gitOut(sandbox, sandbox.Repo, "diff", "--cached", "--name-only")
+	if err != nil || paths != declineCandidatePath {
+		return fmt.Errorf("decline fixture declared paths = %q, %v", paths, err)
+	}
+	return nil
+}
+
+func proveDeclinedCandidateStaged(sandbox *Sandbox) error {
+	tree, err := gitOut(sandbox, sandbox.Repo, "write-tree")
+	if want := sandbox.Scratch["decline-tree"]; err != nil || tree != want {
+		return fmt.Errorf("staged decline tree = %q, want %q: %v", tree, want, err)
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------------------
+// Selectors
+// ---------------------------------------------------------------------------
+
+func stagedPredecessorSelectors(sandbox *Sandbox) []string {
+	return []string{"--lineage", stagedRecoveryLineage, "--base-ref", sandbox.Scratch["staged-recovery-base"]}
+}
+
+func stagedRecoverySelectors(sandbox *Sandbox) []string {
+	return []string{"--lineage", stagedSuccessorLineage, "--base-ref", sandbox.Scratch["staged-recovery-base"],
+		"--projection", "staged", "--workspace-overlay"}
+}
+
+// ---------------------------------------------------------------------------
+// After checks
+// ---------------------------------------------------------------------------
+
+func requireCandidateDeclineGateDeniesGenerically(_ *Sandbox, observation Observation) error {
+	var gate waveGateResult
+	if err := json.Unmarshal([]byte(strings.TrimSpace(observation.Stdout)), &gate); err != nil {
+		return fmt.Errorf("parse candidate-declined gate denial: %w (stderr: %s)", err, firstLine(observation.Stderr))
+	}
+	if observation.ExitCode == 0 || gate.Allowed || gate.Result != "invalidated" || gate.Delivery != "" {
+		return fmt.Errorf("candidate-declined gate = exit=%d gate=%+v, want a plain (non-unmanaged) denial", observation.ExitCode, gate)
+	}
+	denial := gate.Context.Denial
+	if denial == nil || denial.Stage != "receipt-discovery" || denial.Code != "receipt_missing" {
+		return fmt.Errorf("candidate-declined gate denial = %+v, want the generic receipt-discovery/receipt_missing denial any never-reviewed candidate reaches", denial)
+	}
+	return nil
+}
+
+func requireDisabledUnmanagedGate(_ *Sandbox, observation Observation) error {
+	var gate waveGateResult
+	if err := decodeWaveObservation(observation, &gate, "disabled-unmanaged gate"); err != nil {
+		return err
+	}
+	if gate.Allowed || gate.Result == "allow" || gate.Delivery != "disabled/unmanaged" {
+		return fmt.Errorf("disabled-unmanaged gate = %+v, want Delivery disabled/unmanaged, never an allow", gate)
 	}
 	return nil
 }
@@ -866,49 +596,27 @@ func requireGateForLineage(observation Observation, lineage string, baseRelation
 	if err := decodeWaveObservation(observation, &gate, "review gate"); err != nil {
 		return err
 	}
-	if !gate.Allowed || gate.Result != "allow" || gate.Context.LineageID != lineage || baseRelationship && !gate.Context.BaseRelationshipValid {
+	bound := !baseRelationship || gate.Context.BaseRelationshipValid
+	if !gate.Allowed || gate.Result != "allow" || gate.Context.LineageID != lineage || !bound {
 		return fmt.Errorf("gate did not allow lineage %q with the required binding: %+v", lineage, gate)
 	}
 	return nil
 }
+
 func requireStagedSuccessorGate(_ *Sandbox, observation Observation) error {
 	return requireGateForLineage(observation, stagedSuccessorLineage, false)
 }
 
-func proveCorrectedPrePush(sandbox *Sandbox, observation Observation) error {
-	if err := requireGateForLineage(observation, correctedDeliveryLineage, true); err != nil {
-		return err
+func requireFullScopeDrift(_ *Sandbox, observation Observation) error {
+	var gate waveGateResult
+	if err := json.Unmarshal([]byte(strings.TrimSpace(observation.Stdout)), &gate); err != nil {
+		return fmt.Errorf("parse full-scope path drift: %w", err)
 	}
-	var inventory waveInventory
-	proof := sandbox.readBack("review", "status", "--cwd", sandbox.Repo)
-	if err := decodeWaveObservation(proof, &inventory, "post-delivery inventory"); err != nil {
-		return err
-	}
-	if !inventory.Complete || !inventory.Authoritative || len(inventory.Entries) != 1 ||
-		inventory.Entries[0].LineageID != correctedDeliveryLineage || inventory.Entries[0].Status != "approved" || inventory.Entries[0].State != "approved" {
-		return fmt.Errorf("pre-push required another review or recovery: %+v", inventory)
-	}
-	return nil
-}
-
-func captureProceduralFinalVerification(r *journeyRun) error {
-	envelope, err := readStatus(r)
-	if err != nil {
-		return err
-	}
-	if envelope.Authority.LineageID != retrySourceLineage || envelope.Authority.State != "validating" ||
-		len(envelope.NextTransition.Collect.Inputs) != 1 || envelope.NextTransition.Collect.Inputs[0].CaptureOperation != "review.capture-evidence" {
-		return fmt.Errorf("source is not waiting on final verification evidence: %+v", envelope)
-	}
-	path, err := writeScratch(r.sandbox, "procedural-failure.txt", []byte("provider verification runner failed before it could execute tests\n"))
-	if err != nil {
-		return err
-	}
-	observation := r.run(productArgsFor(r, "review", "capture-evidence",
-		"--lineage", envelope.Authority.LineageID, "--target", envelope.argument("target"),
-		"--expected-revision", envelope.argument("expected-revision"), "--outcome", "procedural_tooling_failed", "--input", path), false)
-	if observation.ExitCode != 0 {
-		return fmt.Errorf("capture procedural evidence: %s", firstLine(observation.Stderr))
+	denial := gate.Context.Denial
+	closed := !gate.Allowed && gate.Result == "scope-changed" && denial != nil &&
+		denial.Stage == "receipt-binding" && denial.Code == "candidate-or-paths-mismatch"
+	if !closed {
+		return fmt.Errorf("path drift did not fail closed: %+v", gate)
 	}
 	return nil
 }
@@ -924,93 +632,6 @@ func requireReviewState(state, lineage string) func(*Sandbox, Observation) error
 		}
 		return nil
 	}
-}
-
-func retryFinalVerification(r *journeyRun) error {
-	statusObservation := r.run(productArgsFor(r, "review", "status", "--contract", reviewContractV2,
-		"--action-eligibility", "--next-transition", "--lineage", retrySourceLineage), false)
-	var status waveRetryStatus
-	if err := decodeWaveObservation(statusObservation, &status, "failed final-verification status"); err != nil {
-		return err
-	}
-	retry := status.FinalVerificationRetry
-	if status.Authority == nil || status.Authority.State != "escalated" || status.Action != "retry_final_verification" ||
-		status.ActionDisposition != "final_verification_retry" || retry == nil || status.NextTransition == nil ||
-		status.NextTransition.Kind != "collect" || status.NextTransition.ReasonCode != "final_verification_retry_authorization_required" ||
-		status.NextTransition.Collect == nil || len(status.NextTransition.Collect.Inputs) != 1 ||
-		status.NextTransition.Collect.Inputs[0].CaptureOperation != "external.authorize_final_verification_retry" {
-		return fmt.Errorf("status did not publish the provider retry boundary: %+v", status)
-	}
-	incident := waveFinalVerificationIncident{
-		Schema: retry.IncidentSchema, Class: retry.IncidentClass,
-		LineageID: status.Authority.LineageID, TerminalRevision: status.Authority.Revision,
-		ValidatingRevision: retry.ValidatingRevision, TargetIdentity: retry.TargetIdentity,
-		FailedEvidenceHash: retry.FailedEvidenceHash, FinalizeRequestDigest: retry.FinalizeRequestDigest,
-	}
-	payload, err := json.Marshal(incident)
-	if err != nil {
-		return err
-	}
-	payload = append(payload, '\n')
-	incidentPath, err := writeScratch(r.sandbox, "final-verification-incident.json", payload)
-	if err != nil {
-		return err
-	}
-	digest := sha256.Sum256(payload)
-	const actor = "bench-maintainer"
-	const reason = "retry after provider tooling failure"
-	authorization := strings.Join([]string{
-		"lsh.review-final-verification-retry-authorization/v1",
-		"predecessor_lineage=" + status.Authority.LineageID,
-		"predecessor_revision=" + status.Authority.Revision,
-		"successor_lineage=" + retrySuccessorLineage,
-		"validating_revision=" + retry.ValidatingRevision,
-		"target_identity=" + retry.TargetIdentity,
-		"failed_evidence_hash=" + retry.FailedEvidenceHash,
-		"finalize_request_digest=" + retry.FinalizeRequestDigest,
-		"incident_class=" + retry.IncidentClass,
-		"incident_digest=sha256:" + hex.EncodeToString(digest[:]),
-		"actor=" + actor,
-		"reason=" + reason,
-	}, "\n")
-	observation := r.run(productArgsFor(r, "review", "retry-final-verification", "--contract", reviewContractV2,
-		"--predecessor-lineage", status.Authority.LineageID, "--expected-predecessor-revision", status.Authority.Revision,
-		"--successor-lineage", retrySuccessorLineage, "--incident", incidentPath,
-		"--actor", actor, "--reason", reason, "--maintainer-authorization", authorization), false)
-	result, err := decodeWaveOperation(observation, "retry final verification")
-	if err != nil {
-		return err
-	}
-	if result.Operation != "review.retry_final_verification" || result.LineageID != retrySuccessorLineage ||
-		result.PredecessorLineageID != retrySourceLineage || result.State != "validating" || result.TargetIdentity != retry.TargetIdentity {
-		return fmt.Errorf("provider-derived retry result = %+v", result)
-	}
-	r.sandbox.Scratch["retry-target"] = retry.TargetIdentity
-	return nil
-}
-
-func captureSuccessfulRetryEvidence(r *journeyRun) error {
-	observation := r.run(productArgsFor(r, "review", "status", "--contract", reviewContractV2,
-		"--next-transition", "--lineage", retrySuccessorLineage), false)
-	var envelope statusEnvelope
-	if err := decodeWaveObservation(observation, &envelope, "retry successor status"); err != nil {
-		return err
-	}
-	if envelope.Authority.LineageID != retrySuccessorLineage || envelope.Authority.State != "validating" ||
-		envelope.argument("target") != r.sandbox.Scratch["retry-target"] {
-		return fmt.Errorf("retry successor changed the provider target: %+v", envelope)
-	}
-	path, err := writeScratch(r.sandbox, "retry-passed.txt", []byte("retry verification completed successfully\n"))
-	if err != nil {
-		return err
-	}
-	captured := r.run(productArgsFor(r, "review", "capture-evidence",
-		"--lineage", retrySuccessorLineage, "--target", envelope.argument("target"),
-		"--expected-revision", envelope.argument("expected-revision"), "--outcome", "passed", "--input", path), false)
-	if captured.ExitCode != 0 {
-		return fmt.Errorf("capture retry evidence: %s", firstLine(captured.Stderr))
-	}
-	return nil
 }
 
 func proveCompletedRetryInventory(_ *Sandbox, observation Observation) error {
@@ -1034,31 +655,581 @@ func proveCompletedRetryInventory(_ *Sandbox, observation Observation) error {
 	return nil
 }
 
-func prepareDeclinedCandidate(sandbox *Sandbox) error {
-	if err := sandbox.write(filepath.Join(sandbox.Repo, declineCandidatePath), declineCandidateContents); err != nil {
+func proveCorrectedReceipt(sandbox *Sandbox, observation Observation) error {
+	var status waveCorrectionStatus
+	if err := decodeWaveObservation(observation, &status, "corrected receipt status"); err != nil {
 		return err
 	}
-	if err := sandbox.git(sandbox.Repo, "add", declineCandidatePath); err != nil {
+	authority := status.Authority
+	projection := status.Projection
+	proven := authority != nil && authority.LineageID == correctedDeliveryLineage && authority.State == "approved" &&
+		status.Receipt.Status == "present" && status.Receipt.Identity != "" &&
+		projection.Kind == "current-changes" &&
+		projection.InitialSnapshotIdentity != projection.CurrentSnapshotIdentity &&
+		projection.CurrentCandidateTree != ""
+	if !proven {
+		return fmt.Errorf("corrected receipt was not proven: %+v", status)
+	}
+	sandbox.Scratch["corrected-tree"] = projection.CurrentCandidateTree
+	return nil
+}
+
+func proveFullScopeStatus(lineage, treeKey string) func(*Sandbox, Observation) error {
+	return func(sandbox *Sandbox, observation Observation) error {
+		var status waveCorrectionStatus
+		if err := decodeWaveObservation(observation, &status, "full-scope status"); err != nil {
+			return err
+		}
+		authority := status.Authority
+		projection := status.Projection
+		paths := projection.Paths
+		preserved := authority != nil && authority.LineageID == lineage && authority.State == "approved" &&
+			status.Receipt.Status == "present" &&
+			projection.CurrentCandidateTree == sandbox.Scratch[treeKey] &&
+			len(paths) == 2 && paths[0] == "candidate.go" && paths[1] == "companion.txt" &&
+			projection.PathsDigest != "" && projection.PathsDigest != sandbox.Scratch["correction-paths"]
+		if !preserved {
+			return fmt.Errorf("full-scope authority was narrowed: %+v", status)
+		}
+		return nil
+	}
+}
+
+func proveCorrectedPrePush(sandbox *Sandbox, observation Observation) error {
+	if err := requireGateForLineage(observation, correctedDeliveryLineage, true); err != nil {
 		return err
 	}
-	paths, err := gitOut(sandbox, sandbox.Repo, "diff", "--cached", "--name-only")
-	if err != nil || paths != declineCandidatePath {
-		return fmt.Errorf("decline fixture declared paths = %q, %v", paths, err)
+	readBack := sandbox.readBack("review", "status", "--cwd", sandbox.Repo)
+	var inventory waveInventory
+	if err := decodeWaveObservation(readBack, &inventory, "post-delivery inventory"); err != nil {
+		return err
+	}
+	ok := inventory.Complete && inventory.Authoritative && len(inventory.Entries) == 1
+	if ok {
+		entry := inventory.Entries[0]
+		ok = entry.LineageID == correctedDeliveryLineage && entry.Status == "approved" && entry.State == "approved"
+	}
+	if !ok {
+		return fmt.Errorf("pre-push required another review or recovery: %+v", inventory)
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------------------
+// Correction descriptors
+// ---------------------------------------------------------------------------
+
+// b5BlockingReviewerPayload is the single CRITICAL finding the correction
+// journeys feed to a reviewer slot.
+func b5BlockingReviewerPayload(subjectHash string, paths []string) ([]byte, error) {
+	finding := map[string]any{
+		"causal_disposition": "introduced",
+		"claim":              "candidate returns the wrong value",
+		"evidence_class":     "deterministic",
+		"location":           "candidate.go:3",
+		"proof_refs":         []string{"candidate.go:3 changed hunk fails the focused check"},
+		"severity":           "CRITICAL",
+	}
+	return json.Marshal(map[string]any{
+		"evidence":     []string{"focused differential check failed on the frozen candidate"},
+		"findings":     []any{finding},
+		"inspection":   map[string]any{"paths": paths, "status": "completed"},
+		"subject_hash": subjectHash,
+	})
+}
+
+// b5CaptureResultArgs is the capture-result argv for one reviewer binding.
+func b5CaptureResultArgs(r *journeyRun, lineage, target, revision, lens, order, input string) []string {
+	return []string{"review", "capture-result", "--cwd", r.sandbox.Repo, "--lineage", lineage, "--target", target,
+		"--expected-revision", revision, "--lens", lens, "--order", order, "--input", input}
+}
+
+func captureCorrectableFinding(r *journeyRun) error {
+	return captureCorrectableFindingFor(r)
+}
+
+func captureCorrectableFindingFor(r *journeyRun, selectors ...string) error {
+	status, err := readStatusFor(r, selectors...)
+	if err != nil {
+		return err
+	}
+	transition := status.NextTransition
+	inputs := transition.Collect.Inputs
+	if transition.Kind != "collect" || len(inputs) != 1 || inputs[0].Name != "reviewer_result" {
+		return fmt.Errorf("expected one reviewer-result transition, got %+v", transition)
+	}
+	payload, err := b5BlockingReviewerPayload(inputs[0].ArtifactSubject.SubjectHash, status.paths())
+	if err != nil {
+		return err
+	}
+	path, err := writeScratch(r.sandbox, "blocking-reviewer.json", payload)
+	if err != nil {
+		return err
+	}
+	capture := r.run(b5CaptureResultArgs(r, status.argument("lineage"), status.argument("target"),
+		status.argument("expected-revision"), status.argument("lens"), status.argument("order"), path), true)
+	continued, ok, err := correctionStatusFromLastEventCapture(r, capture)
+	if err != nil {
+		return err
+	}
+	if ok {
+		return rememberCorrectionStatusContinuation(r, continued.Authority.LineageID, continued)
+	}
+	last, err := captureAllLensesWithLastCaptureFor(r, selectors...)
+	if err != nil {
+		return err
+	}
+	continued, ok, err = correctionStatusFromLastEventCapture(r, last)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("last reviewer capture did not open correction-required status continuation")
+	}
+	return rememberCorrectionStatusContinuation(r, continued.Authority.LineageID, continued)
+}
+
+// readCorrectionStatusForContract prefers the STATUS a correction capture
+// carried for the lineage (left in place) over a fresh product read.
+func readCorrectionStatusForContract(r *journeyRun, lineage, contract string) (waveCorrectionStatus, error) {
+	var status waveCorrectionStatus
+	if lineage != "" {
+		raw, carried, err := readCorrectionPlanStatusContinuation(r, lineage)
+		if err != nil {
+			return status, err
+		}
+		if carried {
+			if err := json.Unmarshal([]byte(raw), &status); err != nil {
+				return status, fmt.Errorf("decode carried correction-plan STATUS: %w", err)
+			}
+			return status, nil
+		}
+	}
+	parts := []string{"review", "status", "--contract", contract, "--next-transition"}
+	if lineage != "" {
+		parts = append(parts, "--lineage", lineage)
+	}
+	observation := r.run(productArgsFor(r, parts...), false)
+	err := decodeWaveObservation(observation, &status, "corrected review status")
+	return status, err
+}
+
+const b5ValuePlaceholder = "{{value}}"
+
+// correctionSubmissionArguments validates the submission descriptor a
+// correction STATUS publishes and fills its single value slot.
+func correctionSubmissionArguments(r *journeyRun, status waveCorrectionStatus, reason, slot, value string) ([]string, error) {
+	transition := status.NextTransition
+	if status.Authority == nil || transition == nil || transition.Kind != "collect" || transition.ReasonCode != reason ||
+		transition.Collect == nil || len(transition.Collect.Inputs) != 1 {
+		return nil, fmt.Errorf("submission descriptor transition = %+v", transition)
+	}
+	descriptor := transition.Collect.Inputs[0].Submission
+	if descriptor == nil || descriptor.OperationToken != "finalize" || descriptor.Value == nil || descriptor.Value.Slot != slot ||
+		descriptor.Value.SubstitutionLocation < 0 || descriptor.Value.SubstitutionLocation >= len(descriptor.ArgumentTokens) {
+		return nil, fmt.Errorf("submission descriptor = %+v", descriptor)
+	}
+	tokens := descriptor.ArgumentTokens
+	location := descriptor.Value.SubstitutionLocation
+	placeholders := 0
+	for index, token := range tokens {
+		if !strings.HasPrefix(token, "--") || strings.ContainsAny(token, " \t\r\n") ||
+			strings.HasPrefix(token, "--cwd=") || strings.Contains(token, r.sandbox.Root) {
+			return nil, fmt.Errorf("submission descriptor leaked a path or shell token: %q", token)
+		}
+		if count := strings.Count(token, b5ValuePlaceholder); count > 0 {
+			if index != location || count > 1 {
+				return nil, fmt.Errorf("submission descriptor slot = %q at %d", token, index)
+			}
+			placeholders++
+		}
+	}
+	if len(tokens) < 5 {
+		return nil, fmt.Errorf("submission descriptor argv has %d tokens, need at least 5: %v", len(tokens), tokens)
+	}
+	if placeholders != 1 || !strings.HasPrefix(tokens[4], "--request-hash=") {
+		return nil, fmt.Errorf("submission descriptor argv = %v", tokens)
+	}
+	args := make([]string, 0, len(tokens)+2)
+	args = append(args, "review", descriptor.OperationToken)
+	args = append(args, tokens...)
+	filled := strings.Replace(tokens[location], b5ValuePlaceholder, value, 1)
+	if strings.Contains(filled, b5ValuePlaceholder) {
+		return nil, errors.New("submission descriptor did not replace its only value slot")
+	}
+	args[2+location] = filled
+	return args, nil
+}
+
+// ---------------------------------------------------------------------------
+// Wave-one composites
+// ---------------------------------------------------------------------------
+
+func submitCorrectionPlan(r *journeyRun) error {
+	status, err := readCorrectionStatusForContract(r, correctedDeliveryLineage, reviewContractV2)
+	if err != nil {
+		return err
+	}
+	args, err := correctionSubmissionArguments(r, status, "correction_plan_required", "correction_lines", "2")
+	if err != nil {
+		return err
+	}
+	result, err := decodeWaveOperation(r.runAt(r.sandbox.Root, args, false), "correction submission descriptor")
+	if err != nil || result.State != "correction_required" || result.LineageID != correctedDeliveryLineage {
+		return fmt.Errorf("correction submission descriptor result = %+v, %v", result, err)
+	}
+	return nil
+}
+
+func capturePassedCorrectionEvidence(r *journeyRun) error {
+	return capturePassedCorrectionEvidenceForContract(r, correctedDeliveryLineage, reviewContractV2)
+}
+
+func capturePassedCorrectionEvidenceFor(r *journeyRun, lineage string) error {
+	return capturePassedCorrectionEvidenceForContract(r, lineage, reviewContractV2)
+}
+
+func capturePassedCorrectionEvidenceForContract(r *journeyRun, lineage, contract string) error {
+	status, err := readCorrectionStatusForContract(r, lineage, contract)
+	if err != nil {
+		return err
+	}
+	transition := status.NextTransition
+	waiting := status.Authority != nil && status.Authority.State == "correction_required" &&
+		status.ValidationRequest != nil && transition != nil && transition.Kind == "collect" &&
+		transition.ReasonCode == "correction_repository_verification_required"
+	if !waiting {
+		return fmt.Errorf("correction is not waiting on repository verification: %+v", status)
+	}
+	path, err := writeScratch(r.sandbox, "correction-evidence.txt", []byte("focused and full repository verification passed\n"))
+	if err != nil {
+		return err
+	}
+	request := status.ValidationRequest
+	capture := r.run(productArgsFor(r, "review", "capture-evidence",
+		"--lineage", status.Authority.LineageID,
+		"--target", request.CorrectionTargetIdentity,
+		"--expected-revision", status.Authority.Revision,
+		"--outcome", "passed",
+		"--input", path), false)
+	if capture.ExitCode != 0 {
+		return fmt.Errorf("capture correction evidence: %s", firstLine(capture.Stderr))
+	}
+	r.sandbox.Scratch["validation-request"] = request.RequestHash
+	r.sandbox.Scratch["correction-target"] = request.CorrectionTargetIdentity
+	r.sandbox.Scratch["correction-paths"] = request.CorrectionPathsDigest
+	return nil
+}
+
+func completeCorrectedReview(r *journeyRun) error {
+	return completeCorrectedReviewForContract(r, correctedDeliveryLineage, reviewContractV2)
+}
+
+func completeCorrectedReviewFor(r *journeyRun, lineage string) error {
+	return completeCorrectedReviewForContract(r, lineage, reviewContractV2)
+}
+
+// b5TargetedValidation is the passing targeted-validation document bound to a
+// correction validation request.
+func b5TargetedValidation(requestHash, correctionTarget string) ([]byte, error) {
+	passed := func(evidence string) map[string]any {
+		return map[string]any{"evidence": []string{evidence}, "passed": true}
+	}
+	body, err := json.MarshalIndent(map[string]any{
+		"correction_regression":            passed("targeted regression check passed"),
+		"correction_target_identity":       correctionTarget,
+		"follow_ups":                       []any{},
+		"original_criteria":                passed("original acceptance check passed"),
+		"targeted_validation_request_hash": requestHash,
+	}, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(body, '\n'), nil
+}
+
+func completeCorrectedReviewForContract(r *journeyRun, lineage, contract string) error {
+	status, err := readCorrectionStatusForContract(r, lineage, contract)
+	if err != nil {
+		return err
+	}
+	request := status.ValidationRequest
+	unchanged := request != nil && status.NextTransition != nil &&
+		status.NextTransition.ReasonCode == "targeted_validation_required" &&
+		request.RequestHash == r.sandbox.Scratch["validation-request"] &&
+		request.CorrectionTargetIdentity == r.sandbox.Scratch["correction-target"]
+	if !unchanged {
+		return fmt.Errorf("provider validation request changed after evidence capture: %+v", status)
+	}
+	document, err := b5TargetedValidation(request.RequestHash, request.CorrectionTargetIdentity)
+	if err != nil {
+		return err
+	}
+	path, err := writeScratch(r.sandbox, "targeted-validation.json", document)
+	if err != nil {
+		return err
+	}
+	if contract == reviewContractV2 {
+		args, err := correctionSubmissionArguments(r, status, "targeted_validation_required", "validation", path)
+		if err != nil {
+			return err
+		}
+		result, err := decodeWaveOperation(r.runAt(r.sandbox.Root, args, false), "corrected review finalize")
+		if err != nil {
+			return err
+		}
+		if result.State != "approved" || result.LineageID != lineage {
+			return fmt.Errorf("corrected review finalized as %+v", result)
+		}
+		return nil
+	}
+	parts := []string{"review", "finalize"}
+	if lineage != "" {
+		parts = append(parts, "--lineage", lineage)
+	}
+	parts = append(parts, "--validation", path, "--captured-evidence=true")
+	result, err := decodeWaveOperation(r.run(productArgsFor(r, parts...), false), "corrected review finalize")
+	if err != nil {
+		return err
+	}
+	if result.State != "approved" || (lineage != "" && result.LineageID != lineage) {
+		return fmt.Errorf("corrected review finalized as %+v", result)
+	}
+	return nil
+}
+
+func recoverStagedCorrection(r *journeyRun) error {
+	selectors := stagedRecoverySelectors(r.sandbox)
+	selectors[1] = stagedRecoveryLineage
+	probeArgs := append([]string{"review", "status", "--contract", reviewContractV2, "--next-transition", "--action-eligibility"}, selectors...)
+	var probe waveCorrectionStatus
+	if err := decodeWaveObservation(r.run(productArgsFor(r, probeArgs...), false), &probe, "staged recovery probe"); err != nil {
+		return err
+	}
+	negotiated := probe.Authority != nil && probe.Action == "recover" && probe.ActionDisposition == "scope_changed" &&
+		probe.NextTransition != nil && probe.NextTransition.Kind == "collect"
+	if !negotiated {
+		return fmt.Errorf("staged recovery was not negotiated: %+v", probe)
+	}
+	const reason = "authorize staged correction scope expansion"
+	authorization := strings.Join([]string{
+		"lsh.review-recovery-authorization/v1",
+		"predecessor_lineage=" + stagedRecoveryLineage,
+		"predecessor_revision=" + probe.Authority.Revision,
+		"target_identity=" + probe.TargetIdentity,
+		"successor_lineage=" + stagedSuccessorLineage,
+		"actor=bench-maintainer",
+		"reason=" + reason,
+	}, "\n")
+	authorized := append(append([]string{}, selectors...),
+		"--recovery-successor-lineage", stagedSuccessorLineage,
+		"--recovery-reason", reason,
+		"--recovery-actor", "bench-maintainer",
+		"--recovery-authorization", authorization)
+	envelope, err := readStatusFor(r, authorized...)
+	if err != nil || envelope.NextTransition.Kind != "execute" || envelope.NextTransition.Execute.Operation != "review.recover" {
+		return fmt.Errorf("authorized staged recovery is not executable: %+v, %v", envelope.NextTransition, err)
+	}
+	recovered, err := runPrintedTransition(r, envelope)
+	if err != nil {
+		return err
+	}
+	result, err := decodeWaveOperation(recovered, "staged correction recovery")
+	if err != nil || result.LineageID != stagedSuccessorLineage || result.State != "reviewing" {
+		return fmt.Errorf("staged correction successor = %+v, %v", result, err)
+	}
+	fresh, err := readStatusFor(r, stagedRecoverySelectors(r.sandbox)...)
+	paths := fresh.paths()
+	ok := err == nil && fresh.Authority.LineageID == stagedSuccessorLineage && fresh.Authority.State == "reviewing" &&
+		fresh.NextTransition.Kind == "collect" &&
+		len(paths) == 2 && paths[0] == "candidate.go" && paths[1] == "migration.sql"
+	if !ok {
+		return fmt.Errorf("successor did not start a fresh exact-overlay review: %+v, %v", fresh, err)
+	}
+	return nil
+}
+
+func startCommittedCorrection(r *journeyRun) error {
+	status, err := readStatusFor(r, "--lineage", committedCorrectionLineage, "--base-ref", r.sandbox.Scratch["staged-recovery-base"])
+	if err != nil || status.NextTransition.Kind != "execute" {
+		return fmt.Errorf("committed correction start = %+v, %v", status.NextTransition, err)
+	}
+	started, err := runPrintedTransition(r, status)
+	if err != nil {
+		return err
+	}
+	result, err := decodeWaveOperation(started, "committed correction start")
+	if err != nil || result.LineageID != committedCorrectionLineage || result.State != "reviewing" {
+		return fmt.Errorf("committed correction start result = %+v, %v", result, err)
+	}
+	return nil
+}
+
+func recoverFullScopeCandidate(r *journeyRun) error {
+	validation := r.run(productArgsFor(r, "review", "validate", "--lineage", fullScopeLineage, "--gate", "pre-commit"), false)
+	var denial gateDenial
+	if err := json.Unmarshal([]byte(strings.TrimSpace(validation.Stdout)), &denial); err != nil {
+		return fmt.Errorf("parse full-scope denial: %w", err)
+	}
+	change := denial.Context.ScopeChange
+	if denial.Result != "scope-changed" || change.PredecessorLineageID != fullScopeLineage || change.PredecessorRevision == "" {
+		return fmt.Errorf("full-scope drift did not negotiate recovery: %+v", denial)
+	}
+	recovery := r.run(productArgsFor(r, "review", "recover",
+		"--predecessor-lineage", change.PredecessorLineageID,
+		"--expected-predecessor-revision", change.PredecessorRevision,
+		"--successor-lineage", fullScopeSuccessor,
+		"--disposition", "scope_changed"), false)
+	result, err := decodeWaveOperation(recovery, "full-scope recovery")
+	if err != nil || result.LineageID != fullScopeSuccessor || result.State != "reviewing" {
+		return fmt.Errorf("full-scope successor = %+v, %v", result, err)
+	}
+	return nil
+}
+
+func captureProceduralFinalVerification(r *journeyRun) error {
+	status, err := readStatus(r)
+	if err != nil {
+		return err
+	}
+	inputs := status.NextTransition.Collect.Inputs
+	waiting := status.Authority.LineageID == retrySourceLineage && status.Authority.State == "validating" &&
+		len(inputs) == 1 && inputs[0].CaptureOperation == "review.capture-evidence"
+	if !waiting {
+		return fmt.Errorf("source is not waiting on final verification evidence: %+v", status)
+	}
+	path, err := writeScratch(r.sandbox, "procedural-failure.txt", []byte("provider verification runner failed before it could execute tests\n"))
+	if err != nil {
+		return err
+	}
+	capture := r.run(productArgsFor(r, "review", "capture-evidence",
+		"--lineage", status.Authority.LineageID,
+		"--target", status.argument("target"),
+		"--expected-revision", status.argument("expected-revision"),
+		"--outcome", "procedural_tooling_failed",
+		"--input", path), false)
+	if capture.ExitCode != 0 {
+		return fmt.Errorf("capture procedural evidence: %s", firstLine(capture.Stderr))
+	}
+	return nil
+}
+
+func retryFinalVerification(r *journeyRun) error {
+	var status waveRetryStatus
+	statusArgs := productArgsFor(r, "review", "status", "--contract", reviewContractV2, "--action-eligibility",
+		"--next-transition", "--lineage", retrySourceLineage)
+	if err := decodeWaveObservation(r.run(statusArgs, false), &status, "failed final-verification status"); err != nil {
+		return err
+	}
+	transition := status.NextTransition
+	published := status.Authority != nil && status.Authority.State == "escalated" &&
+		status.Action == "retry_final_verification" && status.ActionDisposition == "final_verification_retry" &&
+		status.FinalVerificationRetry != nil && transition != nil && transition.Kind == "collect" &&
+		transition.ReasonCode == "final_verification_retry_authorization_required" &&
+		transition.Collect != nil && len(transition.Collect.Inputs) == 1 &&
+		transition.Collect.Inputs[0].CaptureOperation == "external.authorize_final_verification_retry"
+	if !published {
+		return fmt.Errorf("status did not publish the provider retry boundary: %+v", status)
+	}
+	retry := status.FinalVerificationRetry
+	authority := status.Authority
+	incident := waveFinalVerificationIncident{
+		Schema:                retry.IncidentSchema,
+		Class:                 retry.IncidentClass,
+		LineageID:             authority.LineageID,
+		TerminalRevision:      authority.Revision,
+		ValidatingRevision:    retry.ValidatingRevision,
+		TargetIdentity:        retry.TargetIdentity,
+		FailedEvidenceHash:    retry.FailedEvidenceHash,
+		FinalizeRequestDigest: retry.FinalizeRequestDigest,
+	}
+	encoded, err := json.Marshal(incident)
+	if err != nil {
+		return err
+	}
+	encoded = append(encoded, '\n')
+	path, err := writeScratch(r.sandbox, "final-verification-incident.json", encoded)
+	if err != nil {
+		return err
+	}
+	digest := sha256.Sum256(encoded)
+	const reason = "retry after provider tooling failure"
+	authorization := strings.Join([]string{
+		"lsh.review-final-verification-retry-authorization/v1",
+		"predecessor_lineage=" + authority.LineageID,
+		"predecessor_revision=" + authority.Revision,
+		"successor_lineage=" + retrySuccessorLineage,
+		"validating_revision=" + retry.ValidatingRevision,
+		"target_identity=" + retry.TargetIdentity,
+		"failed_evidence_hash=" + retry.FailedEvidenceHash,
+		"finalize_request_digest=" + retry.FinalizeRequestDigest,
+		"incident_class=" + retry.IncidentClass,
+		"incident_digest=sha256:" + hex.EncodeToString(digest[:]),
+		"actor=bench-maintainer",
+		"reason=" + reason,
+	}, "\n")
+	retried := r.run(productArgsFor(r, "review", "retry-final-verification",
+		"--contract", reviewContractV2,
+		"--predecessor-lineage", authority.LineageID,
+		"--expected-predecessor-revision", authority.Revision,
+		"--successor-lineage", retrySuccessorLineage,
+		"--incident", path,
+		"--actor", "bench-maintainer",
+		"--reason", reason,
+		"--maintainer-authorization", authorization), false)
+	result, err := decodeWaveOperation(retried, "retry final verification")
+	if err != nil {
+		return err
+	}
+	derived := result.Operation == "review.retry_final_verification" && result.LineageID == retrySuccessorLineage &&
+		result.PredecessorLineageID == retrySourceLineage && result.State == "validating" &&
+		result.TargetIdentity == retry.TargetIdentity
+	if !derived {
+		return fmt.Errorf("provider-derived retry result = %+v", result)
+	}
+	r.sandbox.Scratch["retry-target"] = retry.TargetIdentity
+	return nil
+}
+
+func captureSuccessfulRetryEvidence(r *journeyRun) error {
+	var status statusEnvelope
+	statusArgs := productArgsFor(r, "review", "status", "--contract", reviewContractV2, "--next-transition", "--lineage", retrySuccessorLineage)
+	if err := decodeWaveObservation(r.run(statusArgs, false), &status, "retry successor status"); err != nil {
+		return err
+	}
+	if status.Authority.LineageID != retrySuccessorLineage || status.Authority.State != "validating" ||
+		status.argument("target") != r.sandbox.Scratch["retry-target"] {
+		return fmt.Errorf("retry successor changed the provider target: %+v", status)
+	}
+	path, err := writeScratch(r.sandbox, "retry-passed.txt", []byte("retry verification completed successfully\n"))
+	if err != nil {
+		return err
+	}
+	capture := r.run(productArgsFor(r, "review", "capture-evidence",
+		"--lineage", retrySuccessorLineage,
+		"--target", status.argument("target"),
+		"--expected-revision", status.argument("expected-revision"),
+		"--outcome", "passed",
+		"--input", path), false)
+	if capture.ExitCode != 0 {
+		return fmt.Errorf("capture retry evidence: %s", firstLine(capture.Stderr))
 	}
 	return nil
 }
 
 func declineCandidateFromStatus(r *journeyRun) error {
-	statusObservation := r.run(productArgsFor(r, "review", "status", "--contract", reviewContractV2,
-		"--next-transition", "--lineage", declineCandidateLineage), false)
 	var status statusEnvelope
-	if err := decodeWaveObservation(statusObservation, &status, "candidate decline status"); err != nil {
+	statusArgs := productArgsFor(r, "review", "status", "--contract", reviewContractV2, "--next-transition", "--lineage", declineCandidateLineage)
+	if err := decodeWaveObservation(r.run(statusArgs, false), &status, "candidate decline status"); err != nil {
 		return err
 	}
 	projection := status.Projection
-	if status.TargetIdentity == "" || projection.BaseTree == "" || projection.CurrentCandidateTree == "" ||
-		projection.PathsDigest == "" || strings.Join(projection.Paths, "\x00") != declineCandidatePath ||
-		status.NextTransition.Kind != "execute" || status.NextTransition.Execute.Operation != "review.start" || status.NextTransition.Execute.Command == "" {
+	paths := status.paths()
+	execute := status.NextTransition.Execute
+	derived := status.TargetIdentity != "" && projection.BaseTree != "" && projection.CurrentCandidateTree != "" &&
+		projection.PathsDigest != "" && len(paths) == 1 && paths[0] == declineCandidatePath &&
+		status.NextTransition.Kind == "execute" && execute.Operation == "review.start" && execute.Command != ""
+	if !derived {
 		return fmt.Errorf("status did not derive an exact v2 START: %+v", status)
 	}
 	r.sandbox.Scratch["decline-target"] = status.TargetIdentity
@@ -1066,24 +1237,24 @@ func declineCandidateFromStatus(r *journeyRun) error {
 	r.sandbox.Scratch["decline-tree"] = projection.CurrentCandidateTree
 	r.sandbox.Scratch["decline-paths"] = projection.PathsDigest
 
-	relayArgs, err := waveReviewInvocationArgs(status.NextTransition.Execute.Command)
+	startArgs, err := waveReviewInvocationArgs(execute.Command)
 	if err != nil {
 		return err
 	}
-	var consent waveConsentResult
-	if err := decodeWaveObservation(r.run(relayArgs, false), &consent, "candidate consent relay"); err != nil {
+	var relay waveConsentResult
+	if err := decodeWaveObservation(r.run(startArgs, false), &relay, "candidate consent relay"); err != nil {
 		return err
 	}
-	declineInvocation := ""
-	for _, choice := range consent.Choices {
+	decline := ""
+	for _, choice := range relay.Choices {
 		if choice.Answer == "declined" {
-			declineInvocation = choice.Invocation
+			decline = choice.Invocation
 		}
 	}
-	if consent.Action != "consent_required" || consent.TargetIdentity != status.TargetIdentity || declineInvocation == "" {
-		return fmt.Errorf("consent relay did not preserve the status target: %+v", consent)
+	if relay.Action != "consent_required" || relay.TargetIdentity != status.TargetIdentity || decline == "" {
+		return fmt.Errorf("consent relay did not preserve the status target: %+v", relay)
 	}
-	declineArgs, err := waveReviewInvocationArgs(declineInvocation)
+	declineArgs, err := waveReviewInvocationArgs(decline)
 	if err != nil {
 		return err
 	}
@@ -1091,7 +1262,8 @@ func declineCandidateFromStatus(r *journeyRun) error {
 	if err := decodeWaveObservation(r.run(declineArgs, false), &declined, "candidate decline"); err != nil {
 		return err
 	}
-	if declined.Action != "declined" || declined.Consent != "declined_this_candidate" || declined.LineageID != "" || declined.TargetIdentity != status.TargetIdentity {
+	if declined.Action != "declined" || declined.Consent != "declined_this_candidate" || declined.LineageID != "" ||
+		declined.TargetIdentity != status.TargetIdentity {
 		return fmt.Errorf("decline result created or changed authority: %+v", declined)
 	}
 	var inventory waveInventory
@@ -1104,230 +1276,263 @@ func declineCandidateFromStatus(r *journeyRun) error {
 	return nil
 }
 
-func proveDeclinedCandidateStaged(sandbox *Sandbox) error {
-	tree, err := gitOut(sandbox, sandbox.Repo, "write-tree")
-	if err != nil || tree != sandbox.Scratch["decline-tree"] {
-		return fmt.Errorf("staged decline tree = %q, want %q: %v", tree, sandbox.Scratch["decline-tree"], err)
+// ---------------------------------------------------------------------------
+// Journeys
+// ---------------------------------------------------------------------------
+
+func b5Fixture(name string, fixture func(*Sandbox) error) Step {
+	return Step{Name: name, Fixture: fixture}
+}
+
+func b5Composite(name string, requires *Capability, composite func(*journeyRun) error) Step {
+	return Step{Name: name, Requires: requires, Composite: composite}
+}
+
+func b5Invoke(name string, requires *Capability, after func(*Sandbox, Observation) error, parts ...string) Step {
+	return Step{Name: name, Requires: requires, Args: productArgs(parts...), After: after}
+}
+
+func b5GateFor(lineage string) func(*Sandbox, Observation) error {
+	return func(_ *Sandbox, observation Observation) error {
+		return requireGateForLineage(observation, lineage, false)
 	}
-	return nil
 }
 
 func waveOneJourneys() []Journey {
 	return []Journey{
-		{
-			ID:     "j44-corrected-current-changes-delivery",
-			Review: reviewOptedIn,
-			Title:  "Corrected current-changes receipt: one exact linked-worktree delivery is discovered selector-free",
-			Source: "issue #1819 + shape 3 (the squashed-delivery proof was hidden behind the wrong binding condition)",
-			Steps: []Step{
-				{Name: "fixture: linked worktree and local remote topology proven", Fixture: linkedWorktreeWithRemote},
-				{Name: "fixture: one exact code candidate proven staged", Fixture: stageWaveCandidate},
-				{Name: "review start in the linked worktree", Requires: startNamedCapability,
-					Args: productArgs("review", "start", "--lineage", correctedDeliveryLineage), After: rememberLineage},
-				{Name: "capture one blocking finding and finish the lens set", Requires: captureResultCapability, Composite: captureCorrectableFinding},
-				{Name: "finalize reviewer results into correction-required", Requires: finalizeResultsCapability,
-					Args:  productArgs("review", "finalize", "--lineage", correctedDeliveryLineage, "--captured-results=true"),
-					After: requireReviewState("correction_required", correctedDeliveryLineage)},
-				{Name: "derive and execute the correction submission descriptor", Requires: finalizeCorrectionCapability, Composite: submitCorrectionPlan},
-				{Name: "fixture: corrected candidate proven to change only the reviewed path", Fixture: writeCorrectedCandidate},
-				{Name: "capture passed repository evidence for the provider correction target", Requires: captureOutcomeEvidenceCapability, Composite: capturePassedCorrectionEvidence},
-				{Name: "execute the targeted validation submission descriptor and approve the corrected receipt", Requires: finalizeValidationCapability, Composite: completeCorrectedReview},
-				{Name: "corrected receipt and advanced current snapshot are proven", Requires: statusCapability,
-					Args: productArgs("review", "status", "--contract", reviewContractV2, "--lineage", correctedDeliveryLineage), After: proveCorrectedReceipt},
-				{Name: "fixture: corrected candidate staged tree matches the receipt", Fixture: stageCorrectedTree},
-				{Name: "gate pre-commit on the corrected receipt", Requires: validateCapability,
-					Args: productArgs("review", "validate", "--gate", "pre-commit"),
-					After: func(_ *Sandbox, observation Observation) error {
-						return requireGateForLineage(observation, correctedDeliveryLineage, false)
-					}},
-				{Name: "fixture: exactly one clean delivery commit proven against upstream", Fixture: commitExactCorrectedDelivery},
-				{Name: "selector-free pre-push discovers the corrected receipt without recovery or another review", Requires: validateCapability,
-					Args: productArgs("review", "validate", "--gate", "pre-push"), After: proveCorrectedPrePush},
-			},
-		},
-		{
-			ID:     "j45-completed-final-verification-retry",
-			Review: reviewOptedIn,
-			Title:  "Completed final-verification retry: provider successor remains authoritative in inventory and post-apply",
-			Source: "issue #1915 + shape 3 (retry edge validation was gated on a validating-only successor)",
-			Steps: []Step{
-				{Name: "fixture: repo", Fixture: baseRepo},
-				{Name: "fixture: one exact code candidate proven staged", Fixture: stageWaveCandidate},
-				{Name: "review start", Requires: startNamedCapability,
-					Args: productArgs("review", "start", "--lineage", retrySourceLineage), After: rememberLineage},
-				{Name: "capture every lens", Requires: captureResultCapability, Composite: captureAllLenses},
-				{Name: "finalize reviewer results into final verification", Requires: finalizeResultsCapability,
-					Args:  productArgs("review", "finalize", "--lineage", retrySourceLineage, "--captured-results=true"),
-					After: requireReviewState("validating", retrySourceLineage)},
-				{Name: "capture procedural final-verification failure", Requires: captureOutcomeEvidenceCapability, Composite: captureProceduralFinalVerification},
-				{Name: "complete failed final verification", Requires: finalizeProceduralFailureCapability,
-					Args:  productArgs("review", "finalize", "--lineage", retrySourceLineage, "--captured-evidence=true", "--failed=true"),
-					After: requireReviewState("escalated", retrySourceLineage)},
-				{Name: "derive provider retry binding and create its validating successor", Requires: retryFinalVerificationCapability, Composite: retryFinalVerification},
-				{Name: "capture successful evidence against the frozen retry target", Requires: captureOutcomeEvidenceCapability, Composite: captureSuccessfulRetryEvidence},
-				{Name: "complete the retry successor", Requires: finalizeValidationCapability,
-					Args:  productArgs("review", "finalize", "--lineage", retrySuccessorLineage, "--captured-evidence=true"),
-					After: requireReviewState("approved", retrySuccessorLineage)},
-				{Name: "whole inventory remains complete and authoritative", Requires: statusOnlyCapability,
-					Args: productArgs("review", "status"), After: proveCompletedRetryInventory},
-				{Name: "selector-free post-apply remains owned by the completed retry successor", Requires: validateCapability,
-					Args: productArgs("review", "validate", "--gate", "post-apply"),
-					After: func(_ *Sandbox, observation Observation) error {
-						return requireGateForLineage(observation, retrySuccessorLineage, false)
-					}},
-			},
-		},
-		{
-			ID:     "j46-correction-required-staged-recovery",
-			Review: reviewOptedIn,
-			Title:  "Correction-required base diff: negotiated staged recovery receives a fresh review and delivers",
-			Source: "issue #1921",
-			Steps: []Step{
-				{Name: "fixture: linked worktree and remote", Fixture: linkedWorktreeWithRemote},
-				{Name: "fixture: commit base-diff candidate", Fixture: commitStagedRecoveryCandidate},
-				// Issue #2447: a direct (non-negotiated) `review start` over a
-				// base-diff candidate that selects a lens now refuses up
-				// front, so this step goes through the negotiated form
-				// instead. `--lineage` on `review status` pins the exact
-				// derived lineage name into the printed execute transition,
-				// so stagedRecoveryLineage still names the review every
-				// later step in this journey references.
-				{Name: "start workspace-projected base-diff review", Requires: statusCapability, Composite: func(r *journeyRun) error {
-					envelope, err := readStatusFor(r, "--lineage", stagedRecoveryLineage, "--base-ref", r.sandbox.Scratch["staged-recovery-base"])
-					if err != nil {
-						return err
-					}
-					if envelope.NextTransition.Kind != "execute" {
-						return fmt.Errorf("expected an execute review.start transition for the staged recovery base-diff candidate, got %q", envelope.NextTransition.Kind)
-					}
-					started, err := runPrintedTransition(r, envelope)
-					if err != nil {
-						return err
-					}
-					if started.ExitCode != 0 {
-						return fmt.Errorf("negotiated staged base-diff start failed: exit=%d stderr=%s", started.ExitCode, started.Stderr)
-					}
-					return nil
-				}},
-				{Name: "capture blocker on predecessor", Requires: captureResultCapability, Composite: func(r *journeyRun) error {
-					return captureCorrectableFindingFor(r, stagedPredecessorSelectors(r.sandbox)...)
-				}},
-				{Name: "enter correction-required", Requires: finalizeResultsCapability, Args: productArgs("review", "finalize", "--lineage", stagedRecoveryLineage, "--captured-results=true")},
-				{Name: "forecast correction", Requires: finalizeCorrectionCapability, Args: productArgs("review", "finalize", "--lineage", stagedRecoveryLineage, "--correction-lines", "3")},
-				{Name: "fixture: exact correction and migration staged with noise outside index", Fixture: stageExpandedCorrection},
-				{Name: "negotiate and execute staged recovery", Requires: recoverCapability, Composite: recoverStagedCorrection},
-				{Name: "fresh successor reviewer pass", Requires: captureResultCapability, Composite: func(r *journeyRun) error { return captureAllLensesFor(r, stagedRecoverySelectors(r.sandbox)...) }},
-				{Name: "finish successor review", Requires: finalizeResultsCapability, Args: productArgs("review", "finalize", "--lineage", stagedSuccessorLineage, "--captured-results=true")},
-				{Name: "capture successor verification", Requires: captureOutcomeEvidenceCapability, Composite: func(r *journeyRun) error { return captureFinalEvidenceFor(r, stagedRecoverySelectors(r.sandbox)...) }},
-				{Name: "approve fresh successor", Requires: finalizeEvidenceCapability, Args: productArgs("review", "finalize", "--lineage", stagedSuccessorLineage, "--captured-evidence=true")},
-				{Name: "gate exact staged candidate at pre-commit", Requires: validateCapability, Args: productArgs("review", "validate", "--lineage", stagedSuccessorLineage, "--gate", "pre-commit"), After: requireStagedSuccessorGate},
-				{Name: "fixture: commit reviewed overlay and remove unstaged noise", Fixture: commitRecoveredStagedOverlay},
-				{Name: "gate recovered delivery at pre-push", Requires: validateCapability, Args: productArgs("review", "validate", "--lineage", stagedSuccessorLineage, "--gate", "pre-push"), After: requireStagedSuccessorGate},
-				{Name: "gate recovered delivery at pre-pr", Requires: validateCapability, Args: productArgs("review", "validate", "--lineage", stagedSuccessorLineage, "--gate", "pre-pr", "--base-ref", "origin/feature"), After: requireStagedSuccessorGate},
-			},
-		},
-		{
-			ID:     "j48-recovered-workspace-preserves-full-candidate-scope",
-			Review: reviewOptedIn,
-			Title:  "Recovered workspace correction: terminal authorities preserve the complete candidate scope",
-			Source: "issue #2090",
-			Steps: []Step{
-				{Name: "fixture: repository", Fixture: baseRepo},
-				{Name: "fixture: two-path candidate staged", Fixture: stageFullScopeCandidate},
-				{Name: "start two-path review", Requires: startNamedCapability, Args: productArgs("review", "start", "--lineage", fullScopeLineage)},
-				{Name: "capture blocker and complete lenses", Requires: captureResultCapability, Composite: captureCorrectableFinding},
-				{Name: "enter correction-required", Requires: finalizeResultsCapability, Args: productArgs("review", "finalize", "--lineage", fullScopeLineage, "--captured-results=true")},
-				{Name: "forecast strict-subset correction", Requires: finalizeCorrectionCapability, Args: productArgs("review", "finalize", "--lineage", fullScopeLineage, "--correction-lines", "2")},
-				{Name: "fixture: correction touches only candidate.go", Fixture: writeCorrectedCandidate},
-				{Name: "capture correction-local repository evidence", Requires: captureOutcomeEvidenceCapability, Composite: func(r *journeyRun) error { return capturePassedCorrectionEvidenceFor(r, fullScopeLineage) }},
-				{Name: "approve corrected full candidate", Requires: finalizeValidationCapability, Composite: func(r *journeyRun) error { return completeCorrectedReviewFor(r, fullScopeLineage) }},
-				{Name: "fixture: stage exact corrected candidate", Fixture: stageFullCorrectedTree},
-				{Name: "corrected authority preserves full tree and paths", Requires: statusCapability, Args: productArgs("review", "status", "--contract", reviewContractV2, "--lineage", fullScopeLineage), After: proveFullScopeStatus(fullScopeLineage, "full-scope-tree")},
-				{Name: "immediate corrected pre-commit allows", Requires: validateCapability, Args: productArgs("review", "validate", "--lineage", fullScopeLineage, "--gate", "pre-commit"), After: func(_ *Sandbox, observation Observation) error {
-					return requireGateForLineage(observation, fullScopeLineage, false)
-				}},
-				{Name: "fixture: reviewed companion bytes drift", Fixture: driftFullScopeCandidate},
-				{Name: "follow scope denial into recovered successor", Requires: recoverCapability, Composite: recoverFullScopeCandidate},
-				{Name: "complete successor lenses", Requires: captureResultCapability, Composite: func(r *journeyRun) error { return captureAllLensesFor(r, "--lineage", fullScopeSuccessor) }},
-				{Name: "finish successor review", Requires: finalizeResultsCapability, Args: productArgs("review", "finalize", "--lineage", fullScopeSuccessor, "--captured-results=true")},
-				{Name: "capture successor verification", Requires: captureOutcomeEvidenceCapability, Composite: func(r *journeyRun) error { return captureFinalEvidenceFor(r, "--lineage", fullScopeSuccessor) }},
-				{Name: "approve recovered successor", Requires: finalizeEvidenceCapability, Args: productArgs("review", "finalize", "--lineage", fullScopeSuccessor, "--captured-evidence=true")},
-				{Name: "successor preserves full tree and paths", Requires: statusCapability, Args: productArgs("review", "status", "--contract", reviewContractV2, "--lineage", fullScopeSuccessor), After: proveFullScopeStatus(fullScopeSuccessor, "recovered-tree")},
-				{Name: "immediate successor pre-commit allows", Requires: validateCapability, Args: productArgs("review", "validate", "--lineage", fullScopeSuccessor, "--gate", "pre-commit"), After: func(_ *Sandbox, observation Observation) error {
-					return requireGateForLineage(observation, fullScopeSuccessor, false)
-				}},
-				{Name: "fixture: add path outside recovered scope", Fixture: addFullScopePathDrift},
-				{Name: "path drift still fails closed", Requires: validateCapability, Args: productArgs("review", "validate", "--lineage", fullScopeSuccessor, "--gate", "pre-commit"), After: requireFullScopeDrift},
-			},
-		},
-		{
-			// j50-candidate-decline-preserves-frozen-delivery-identity
-			// (issue #2045) is RENAMED and its Steps rewritten, not deleted
-			// (Wave 5 Slice 6, design decision 6): decline no longer
-			// preserves ANY frozen delivery identity at the gate --
-			// RecordCandidateDecline is deleted, so nothing is left to
-			// compare a later gate call against. The exact-candidate and
-			// drifted-candidate scenarios that USED to diverge (one
-			// unmanaged, the others rejected) now converge on the SAME
-			// generic denial, so the drift-specific fixtures
-			// (driftDeclinedCandidate, addDeclinedPathDrift,
-			// requireCandidateDeclineRejected) added no remaining
-			// differentiating value and are deleted along with them.
-			// prepareDeclinedCandidate, declineCandidateFromStatus, and
-			// proveDeclinedCandidateStaged survive unchanged: their own
-			// assertions (empty post-decline authority inventory, staged
-			// tree matches the frozen target) were never gate-side and
-			// stay exactly as true as before.
-			ID:     "j50-candidate-decline-denies-generically-then-disabled",
-			Review: reviewOptedIn,
-			Title:  "Candidate decline creates no review authority; a later gate denies generically, or reaches ordinary unmanaged delivery once reviews are disabled",
-			Source: "issue #2045 (Wave 5 Slice 6 downgrade)",
-			Steps: []Step{
-				{Name: "fixture: repository", Fixture: baseRepo},
-				{Name: "fixture: high-risk candidate declared in the index", Fixture: prepareDeclinedCandidate},
-				{Name: "derive v2 START and execute emitted relay and decline", Requires: statusCapability, Composite: declineCandidateFromStatus},
-				{Name: "fixture: exact declared candidate remains unchanged", Fixture: proveDeclinedCandidateStaged},
-				{Name: "reviews still on: the declined candidate denies exactly like any never-reviewed candidate", Requires: validateCapability,
-					Args: productArgs("review", "validate", "--gate", "pre-commit"), After: requireCandidateDeclineGateDeniesGenerically},
-				{Name: "disable reviews for the clone", Requires: modeCapability,
-					Args: productArgs("review", "mode", "disable", "--scope", "clone", "--json")},
-				{Name: "reviews off: the identical declined candidate reaches ordinary unmanaged delivery", Requires: validateCapability,
-					Args: productArgs("review", "validate", "--gate", "pre-commit"), After: requireDisabledUnmanagedGate},
-			},
-		},
-		{
-			ID:     "j65-selectorless-committed-correction-continuation",
-			Review: reviewOptedIn,
-			Title:  "Committed-only correction: selector-less status and finalize rebuild the frozen base boundary",
-			Source: "issue #1925",
-			Steps: []Step{
-				{Name: "fixture: repository", Fixture: baseRepo},
-				{Name: "fixture: committed four-line base-diff candidate", Fixture: commitSelectorlessCorrectionCandidate},
-				{Name: "start committed-only review", Requires: statusCapability, Composite: startCommittedCorrection},
-				{Name: "capture one blocking finding and finish the lens set", Requires: captureResultCapability, Composite: func(r *journeyRun) error {
-					return captureCorrectableFindingFor(r, "--lineage", committedCorrectionLineage, "--base-ref", r.sandbox.Scratch["staged-recovery-base"])
-				}},
-				{Name: "enter correction-required", Requires: finalizeResultsCapability, Args: productArgs("review", "finalize", "--lineage", committedCorrectionLineage, "--captured-results=true")},
-				{Name: "forecast the bounded correction", Requires: finalizeCorrectionCapability, Args: productArgs("review", "finalize", "--lineage", committedCorrectionLineage, "--correction-lines", "2")},
-				{Name: "fixture: commit the two-line in-budget correction", Fixture: commitSelectorlessCorrectedCandidate},
-				{Name: "selector-less status requests and captures repository evidence", Requires: captureOutcomeEvidenceCapability, Composite: func(r *journeyRun) error { return capturePassedCorrectionEvidenceFor(r, "") }},
-				{Name: "selector-less status submits targeted validation and mints receipt", Requires: finalizeValidationCapability, Composite: func(r *journeyRun) error { return completeCorrectedReviewFor(r, "") }},
-			},
+		b5CorrectedDeliveryJourney(),
+		b5FinalVerificationRetryJourney(),
+		b5StagedRecoveryJourney(),
+		b5FullScopeJourney(),
+		b5CandidateDeclineJourney(),
+		b5SelectorlessCorrectionJourney(),
+	}
+}
+
+func b5CorrectedDeliveryJourney() Journey {
+	const lineage = correctedDeliveryLineage
+	return Journey{
+		ID:     "j44-corrected-current-changes-delivery",
+		Title:  "Corrected current-changes receipt: one exact linked-worktree delivery is discovered selector-free",
+		Source: "issue #1819 + shape 3 (the squashed-delivery proof was hidden behind the wrong binding condition)",
+		Review: reviewOptedIn,
+		Steps: []Step{
+			b5Fixture("fixture: linked worktree and local remote topology proven", linkedWorktreeWithRemote),
+			b5Fixture("fixture: one exact code candidate proven staged", stageWaveCandidate),
+			b5Invoke("review start in the linked worktree", startNamedCapability, rememberLineage,
+				"review", "start", "--lineage", lineage),
+			b5Composite("capture one blocking finding and finish the lens set", captureResultCapability, captureCorrectableFinding),
+			b5Invoke("finalize reviewer results into correction-required", finalizeResultsCapability,
+				requireReviewState("correction_required", lineage),
+				"review", "finalize", "--lineage", lineage, "--captured-results=true"),
+			b5Composite("derive and execute the correction submission descriptor", finalizeCorrectionCapability, submitCorrectionPlan),
+			b5Fixture("fixture: corrected candidate proven to change only the reviewed path", writeCorrectedCandidate),
+			b5Composite("capture passed repository evidence for the provider correction target", captureOutcomeEvidenceCapability,
+				capturePassedCorrectionEvidence),
+			b5Composite("execute the targeted validation submission descriptor and approve the corrected receipt",
+				finalizeValidationCapability, completeCorrectedReview),
+			b5Invoke("corrected receipt and advanced current snapshot are proven", statusCapability, proveCorrectedReceipt,
+				"review", "status", "--contract", reviewContractV2, "--lineage", lineage),
+			b5Fixture("fixture: corrected candidate staged tree matches the receipt", stageCorrectedTree),
+			b5Invoke("gate pre-commit on the corrected receipt", validateCapability, b5GateFor(lineage),
+				"review", "validate", "--gate", "pre-commit"),
+			b5Fixture("fixture: exactly one clean delivery commit proven against upstream", commitExactCorrectedDelivery),
+			b5Invoke("selector-free pre-push discovers the corrected receipt without recovery or another review",
+				validateCapability, proveCorrectedPrePush, "review", "validate", "--gate", "pre-push"),
 		},
 	}
 }
 
-// j51-unrelated-noop-authority-keeps-composed-delivery (issue #2125) is
-// DELETED, not superseded (Wave 5 Slice 5, pre-PR chain composition
-// deletion): its regression was a cycle-detection bug inside
-// EvaluateCompactPrePRChain's own composition graph -- an unrelated clean
-// no-op authority's self-loop receipt edge tripped cycle detection and
-// wrongly denied composition for every unrelated lineage. That composition
-// graph, and everything that could enter a cycle in it, no longer exists
-// (TestPrePRComposition_ZeroCallers, internal/cli, proves it by
-// call-absence); there is no analogous "after" behavior to pin. The
-// replacement bench evidence for this slice -- a multi-segment delivery
-// that composition used to rescue now denying, with a runnable next step
-// -- lives in bench/journeys_wave5.go
-// (j61-pre-pr-multi-segment-delivery-denies-without-composition), per task
-// 6.7.
+func b5FinalVerificationRetryJourney() Journey {
+	const source, successor = retrySourceLineage, retrySuccessorLineage
+	return Journey{
+		ID:     "j45-completed-final-verification-retry",
+		Title:  "Completed final-verification retry: provider successor remains authoritative in inventory and post-apply",
+		Source: "issue #1915 + shape 3 (retry edge validation was gated on a validating-only successor)",
+		Review: reviewOptedIn,
+		Steps: []Step{
+			b5Fixture("fixture: repo", baseRepo),
+			b5Fixture("fixture: one exact code candidate proven staged", stageWaveCandidate),
+			b5Invoke("review start", startNamedCapability, rememberLineage, "review", "start", "--lineage", source),
+			b5Composite("capture every lens", captureResultCapability, captureAllLenses),
+			b5Invoke("finalize reviewer results into final verification", finalizeResultsCapability,
+				requireReviewState("validating", source),
+				"review", "finalize", "--lineage", source, "--captured-results=true"),
+			b5Composite("capture procedural final-verification failure", captureOutcomeEvidenceCapability,
+				captureProceduralFinalVerification),
+			b5Invoke("complete failed final verification", finalizeProceduralFailureCapability,
+				requireReviewState("escalated", source),
+				"review", "finalize", "--lineage", source, "--captured-evidence=true", "--failed=true"),
+			b5Composite("derive provider retry binding and create its validating successor", retryFinalVerificationCapability,
+				retryFinalVerification),
+			b5Composite("capture successful evidence against the frozen retry target", captureOutcomeEvidenceCapability,
+				captureSuccessfulRetryEvidence),
+			b5Invoke("complete the retry successor", finalizeValidationCapability,
+				requireReviewState("approved", successor),
+				"review", "finalize", "--lineage", successor, "--captured-evidence=true"),
+			b5Invoke("whole inventory remains complete and authoritative", statusOnlyCapability, proveCompletedRetryInventory,
+				"review", "status"),
+			b5Invoke("selector-free post-apply remains owned by the completed retry successor", validateCapability,
+				b5GateFor(successor), "review", "validate", "--gate", "post-apply"),
+		},
+	}
+}
+
+func b5StagedRecoveryJourney() Journey {
+	const source, successor = stagedRecoveryLineage, stagedSuccessorLineage
+	startBaseDiff := func(r *journeyRun) error {
+		status, err := readStatusFor(r, "--lineage", source, "--base-ref", r.sandbox.Scratch["staged-recovery-base"])
+		if err != nil {
+			return err
+		}
+		if status.NextTransition.Kind != "execute" {
+			return fmt.Errorf("expected an execute review.start transition for the staged recovery base-diff candidate, got %q", status.NextTransition.Kind)
+		}
+		started, err := runPrintedTransition(r, status)
+		if err != nil {
+			return err
+		}
+		if started.ExitCode != 0 {
+			return fmt.Errorf("negotiated staged base-diff start failed: exit=%d stderr=%s", started.ExitCode, started.Stderr)
+		}
+		return nil
+	}
+	return Journey{
+		ID:     "j46-correction-required-staged-recovery",
+		Title:  "Correction-required base diff: negotiated staged recovery receives a fresh review and delivers",
+		Source: "issue #1921",
+		Review: reviewOptedIn,
+		Steps: []Step{
+			b5Fixture("fixture: linked worktree and remote", linkedWorktreeWithRemote),
+			b5Fixture("fixture: commit base-diff candidate", commitStagedRecoveryCandidate),
+			b5Composite("start workspace-projected base-diff review", statusCapability, startBaseDiff),
+			b5Composite("capture blocker on predecessor", captureResultCapability, func(r *journeyRun) error {
+				return captureCorrectableFindingFor(r, stagedPredecessorSelectors(r.sandbox)...)
+			}),
+			b5Invoke("enter correction-required", finalizeResultsCapability, nil,
+				"review", "finalize", "--lineage", source, "--captured-results=true"),
+			b5Invoke("forecast correction", finalizeCorrectionCapability, nil,
+				"review", "finalize", "--lineage", source, "--correction-lines", "3"),
+			b5Fixture("fixture: exact correction and migration staged with noise outside index", stageExpandedCorrection),
+			b5Composite("negotiate and execute staged recovery", recoverCapability, recoverStagedCorrection),
+			b5Composite("fresh successor reviewer pass", captureResultCapability, func(r *journeyRun) error {
+				return captureAllLensesFor(r, stagedRecoverySelectors(r.sandbox)...)
+			}),
+			b5Invoke("finish successor review", finalizeResultsCapability, nil,
+				"review", "finalize", "--lineage", successor, "--captured-results=true"),
+			b5Composite("capture successor verification", captureOutcomeEvidenceCapability, func(r *journeyRun) error {
+				return captureFinalEvidenceFor(r, stagedRecoverySelectors(r.sandbox)...)
+			}),
+			b5Invoke("approve fresh successor", finalizeEvidenceCapability, nil,
+				"review", "finalize", "--lineage", successor, "--captured-evidence=true"),
+			b5Invoke("gate exact staged candidate at pre-commit", validateCapability, requireStagedSuccessorGate,
+				"review", "validate", "--lineage", successor, "--gate", "pre-commit"),
+			b5Fixture("fixture: commit reviewed overlay and remove unstaged noise", commitRecoveredStagedOverlay),
+			b5Invoke("gate recovered delivery at pre-push", validateCapability, requireStagedSuccessorGate,
+				"review", "validate", "--lineage", successor, "--gate", "pre-push"),
+			b5Invoke("gate recovered delivery at pre-pr", validateCapability, requireStagedSuccessorGate,
+				"review", "validate", "--lineage", successor, "--gate", "pre-pr", "--base-ref", "origin/feature"),
+		},
+	}
+}
+
+func b5FullScopeJourney() Journey {
+	const source, successor = fullScopeLineage, fullScopeSuccessor
+	return Journey{
+		ID:     "j48-recovered-workspace-preserves-full-candidate-scope",
+		Title:  "Recovered workspace correction: terminal authorities preserve the complete candidate scope",
+		Source: "issue #2090",
+		Review: reviewOptedIn,
+		Steps: []Step{
+			b5Fixture("fixture: repository", baseRepo),
+			b5Fixture("fixture: two-path candidate staged", stageFullScopeCandidate),
+			b5Invoke("start two-path review", startNamedCapability, nil, "review", "start", "--lineage", source),
+			b5Composite("capture blocker and complete lenses", captureResultCapability, captureCorrectableFinding),
+			b5Invoke("enter correction-required", finalizeResultsCapability, nil,
+				"review", "finalize", "--lineage", source, "--captured-results=true"),
+			b5Invoke("forecast strict-subset correction", finalizeCorrectionCapability, nil,
+				"review", "finalize", "--lineage", source, "--correction-lines", "2"),
+			b5Fixture("fixture: correction touches only candidate.go", writeCorrectedCandidate),
+			b5Composite("capture correction-local repository evidence", captureOutcomeEvidenceCapability, func(r *journeyRun) error {
+				return capturePassedCorrectionEvidenceFor(r, source)
+			}),
+			b5Composite("approve corrected full candidate", finalizeValidationCapability, func(r *journeyRun) error {
+				return completeCorrectedReviewFor(r, source)
+			}),
+			b5Fixture("fixture: stage exact corrected candidate", stageFullCorrectedTree),
+			b5Invoke("corrected authority preserves full tree and paths", statusCapability,
+				proveFullScopeStatus(source, "full-scope-tree"),
+				"review", "status", "--contract", reviewContractV2, "--lineage", source),
+			b5Invoke("immediate corrected pre-commit allows", validateCapability, b5GateFor(source),
+				"review", "validate", "--lineage", source, "--gate", "pre-commit"),
+			b5Fixture("fixture: reviewed companion bytes drift", driftFullScopeCandidate),
+			b5Composite("follow scope denial into recovered successor", recoverCapability, recoverFullScopeCandidate),
+			b5Composite("complete successor lenses", captureResultCapability, func(r *journeyRun) error {
+				return captureAllLensesFor(r, "--lineage", successor)
+			}),
+			b5Invoke("finish successor review", finalizeResultsCapability, nil,
+				"review", "finalize", "--lineage", successor, "--captured-results=true"),
+			b5Composite("capture successor verification", captureOutcomeEvidenceCapability, func(r *journeyRun) error {
+				return captureFinalEvidenceFor(r, "--lineage", successor)
+			}),
+			b5Invoke("approve recovered successor", finalizeEvidenceCapability, nil,
+				"review", "finalize", "--lineage", successor, "--captured-evidence=true"),
+			b5Invoke("successor preserves full tree and paths", statusCapability,
+				proveFullScopeStatus(successor, "recovered-tree"),
+				"review", "status", "--contract", reviewContractV2, "--lineage", successor),
+			b5Invoke("immediate successor pre-commit allows", validateCapability, b5GateFor(successor),
+				"review", "validate", "--lineage", successor, "--gate", "pre-commit"),
+			b5Fixture("fixture: add path outside recovered scope", addFullScopePathDrift),
+			b5Invoke("path drift still fails closed", validateCapability, requireFullScopeDrift,
+				"review", "validate", "--lineage", successor, "--gate", "pre-commit"),
+		},
+	}
+}
+
+func b5CandidateDeclineJourney() Journey {
+	return Journey{
+		ID:     "j50-candidate-decline-denies-generically-then-disabled",
+		Title:  "Candidate decline creates no review authority; a later gate denies generically, or reaches ordinary unmanaged delivery once reviews are disabled",
+		Source: "issue #2045 (Wave 5 Slice 6 downgrade)",
+		Review: reviewOptedIn,
+		Steps: []Step{
+			b5Fixture("fixture: repository", baseRepo),
+			b5Fixture("fixture: high-risk candidate declared in the index", prepareDeclinedCandidate),
+			b5Composite("derive v2 START and execute emitted relay and decline", statusCapability, declineCandidateFromStatus),
+			b5Fixture("fixture: exact declared candidate remains unchanged", proveDeclinedCandidateStaged),
+			b5Invoke("reviews still on: the declined candidate denies exactly like any never-reviewed candidate", validateCapability,
+				requireCandidateDeclineGateDeniesGenerically, "review", "validate", "--gate", "pre-commit"),
+			b5Invoke("disable reviews for the clone", modeCapability, nil,
+				"review", "mode", "disable", "--scope", "clone", "--json"),
+			b5Invoke("reviews off: the identical declined candidate reaches ordinary unmanaged delivery", validateCapability,
+				requireDisabledUnmanagedGate, "review", "validate", "--gate", "pre-commit"),
+		},
+	}
+}
+
+func b5SelectorlessCorrectionJourney() Journey {
+	const lineage = committedCorrectionLineage
+	return Journey{
+		ID:     "j65-selectorless-committed-correction-continuation",
+		Title:  "Committed-only correction: selector-less status and finalize rebuild the frozen base boundary",
+		Source: "issue #1925",
+		Review: reviewOptedIn,
+		Steps: []Step{
+			b5Fixture("fixture: repository", baseRepo),
+			b5Fixture("fixture: committed four-line base-diff candidate", commitSelectorlessCorrectionCandidate),
+			b5Composite("start committed-only review", statusCapability, startCommittedCorrection),
+			b5Composite("capture one blocking finding and finish the lens set", captureResultCapability, func(r *journeyRun) error {
+				return captureCorrectableFindingFor(r, "--lineage", lineage, "--base-ref", r.sandbox.Scratch["staged-recovery-base"])
+			}),
+			b5Invoke("enter correction-required", finalizeResultsCapability, nil,
+				"review", "finalize", "--lineage", lineage, "--captured-results=true"),
+			b5Invoke("forecast the bounded correction", finalizeCorrectionCapability, nil,
+				"review", "finalize", "--lineage", lineage, "--correction-lines", "2"),
+			b5Fixture("fixture: commit the two-line in-budget correction", commitSelectorlessCorrectedCandidate),
+			b5Composite("selector-less status requests and captures repository evidence", captureOutcomeEvidenceCapability,
+				func(r *journeyRun) error { return capturePassedCorrectionEvidenceFor(r, "") }),
+			b5Composite("selector-less status submits targeted validation and mints receipt", finalizeValidationCapability,
+				func(r *journeyRun) error { return completeCorrectedReviewFor(r, "") }),
+		},
+	}
+}

@@ -1,10 +1,16 @@
 package main
 
+// Wave-three journey (a selectorless STATUS and START in one worktree must
+// ignore a sibling worktree's transaction) and the compact atomic review
+// helpers that the atomic review journeys reuse: STATUS reads, printed START
+// with consent, reviewer slot captures and approved acknowledgement.
+
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -13,14 +19,11 @@ const (
 	atomicBurnInitialKey    = "atomic-burn-initial-binding"
 )
 
-var atomicReviewStatusCapability = &Capability{Verb: []string{"review", "status"}, Flags: []string{
-	"--cwd", "--contract", "--lineage", "--next-transition",
-}}
+var atomicReviewStatusCapability = &Capability{
+	Verb:  []string{"review", "status"},
+	Flags: []string{"--cwd", "--contract", "--lineage", "--next-transition"},
+}
 
-// Wave 3 now ratifies #3417's compact atomic boundary. The former environment
-// activation and receipt-governed gate journeys belonged to the removed lineage
-// implementation; these journeys exercise only the shipped worktree/candidate
-// binding and the active transaction's compact continuation.
 type atomicReviewStartResult struct {
 	Action         string   `json:"action"`
 	LineageID      string   `json:"lineage_id"`
@@ -28,35 +31,14 @@ type atomicReviewStartResult struct {
 	SelectedLenses []string `json:"selected_lenses"`
 }
 
-func stageAtomicSiblingWorktrees(sandbox *Sandbox) error {
-	linked := filepath.Join(sandbox.Root, "atomic-sibling-worktree")
-	if err := sandbox.git(sandbox.Repo, "worktree", "add", "--detach", linked, "HEAD"); err != nil {
-		return err
-	}
-	for _, root := range []string{sandbox.Repo, linked} {
-		path := filepath.Join(root, "internal", "auth", "session.go")
-		content := "package auth\n\nfunc CheckToken(token string) bool { return token != \"\" }\n"
-		if err := sandbox.write(path, content); err != nil {
-			return err
-		}
-		if err := sandbox.git(root, "add", "--", "internal/auth/session.go"); err != nil {
-			return err
-		}
-	}
-	sandbox.Scratch["atomic-sibling-worktree"] = linked
-	return nil
-}
+// b5CanonicalLenses is the selected lens set, in capture order.
+var b5CanonicalLenses = []string{"review-risk", "review-resilience", "review-readability", "review-reliability"}
 
-func stageAtomicHighRiskCorrectionCandidate(sandbox *Sandbox) error {
-	if err := stageCaptureEvidenceDescriptorCorrection(sandbox); err != nil {
-		return err
-	}
-	path := filepath.Join(sandbox.Repo, "scripts", "atomic-review.sh")
-	if err := sandbox.write(path, "#!/bin/sh\nprintf '%s\\n' atomic-review\n"); err != nil {
-		return err
-	}
-	return sandbox.git(sandbox.Repo, "add", "--", "scripts/atomic-review.sh")
-}
+const b5CanonicalReviewerEvidence = "inspected the complete frozen candidate scope named by the capture binding"
+
+// ---------------------------------------------------------------------------
+// STATUS and START
+// ---------------------------------------------------------------------------
 
 func readAtomicReviewStatus(r *journeyRun, lineage string) (statusEnvelope, error) {
 	return readAtomicReviewStatusAt(r, r.sandbox.Repo, lineage)
@@ -69,12 +51,12 @@ func readAtomicReviewStatusAt(r *journeyRun, cwd, lineage string, selectors ...s
 	}
 	args = append(args, selectors...)
 	observation := r.runAt(cwd, args, false)
-	if observation.ExitCode != 0 {
-		return statusEnvelope{}, fmt.Errorf("atomic STATUS exited %d: %s", observation.ExitCode, firstLine(observation.Stderr))
-	}
 	var status statusEnvelope
+	if observation.ExitCode != 0 {
+		return status, fmt.Errorf("atomic STATUS exited %d: %s", observation.ExitCode, firstLine(observation.Stderr))
+	}
 	if err := json.Unmarshal([]byte(observation.Stdout), &status); err != nil {
-		return statusEnvelope{}, fmt.Errorf("parse atomic STATUS: %w", err)
+		return status, fmt.Errorf("parse atomic STATUS: %w", err)
 	}
 	return status, nil
 }
@@ -90,69 +72,73 @@ func decodeAtomicReviewStart(observation Observation, wantLineage string) (atomi
 	return started, nil
 }
 
-// resolveAtomicStartConsentAt executes the granted invocation emitted by the
-// product only after the exact rendered START has returned its consent envelope.
-// The benchmark never substitutes --consent itself or hand-assembles a START.
+// resolveAtomicStartConsentAt passes a created START through, and answers a
+// consent relay by running its first granted invocation as printed.
 func resolveAtomicStartConsentAt(r *journeyRun, cwd string, status statusEnvelope, relay Observation) (Observation, error) {
-	var response struct {
+	var head struct {
 		Action string `json:"action"`
 	}
-	if err := json.Unmarshal([]byte(relay.Stdout), &response); err != nil {
+	if err := json.Unmarshal([]byte(relay.Stdout), &head); err != nil {
 		return Observation{}, fmt.Errorf("parse printed START response: %w", err)
 	}
-	if response.Action == "created" {
+	switch head.Action {
+	case "created":
 		return relay, nil
-	}
-	if response.Action != "consent_required" {
-		return Observation{}, fmt.Errorf("printed START action = %q, want created or consent_required", response.Action)
+	case "consent_required":
+	default:
+		return Observation{}, fmt.Errorf("printed START action = %q, want created or consent_required", head.Action)
 	}
 	var consent waveConsentResult
 	if err := json.Unmarshal([]byte(relay.Stdout), &consent); err != nil {
 		return Observation{}, fmt.Errorf("parse START consent relay: %w", err)
 	}
-	grantInvocation := ""
+	grant := ""
 	for _, choice := range consent.Choices {
 		if choice.Answer == "granted" {
-			grantInvocation = choice.Invocation
+			grant = choice.Invocation
 			break
 		}
 	}
-	if consent.TargetIdentity != status.TargetIdentity || grantInvocation == "" {
+	if consent.TargetIdentity != status.TargetIdentity || grant == "" {
 		return Observation{}, fmt.Errorf("START consent did not bind the selectorless target: %+v", consent)
 	}
-	grantArgs, err := waveReviewInvocationArgs(grantInvocation)
+	args, err := waveReviewInvocationArgs(grant)
 	if err != nil {
 		return Observation{}, err
 	}
-	granted := r.runAt(cwd, grantArgs, false)
+	granted := r.runAt(cwd, args, false)
 	if granted.ExitCode != 0 {
 		return Observation{}, fmt.Errorf("emitted START consent grant exited %d: %s", granted.ExitCode, firstLine(granted.Stderr))
 	}
 	return granted, nil
 }
 
-// startAtomicTransactionFromSelectorlessStatusAt executes only the START command
-// rendered by selectorless STATUS for cwd. It never reconstructs the legacy START
-// flags, so a changed negotiated binding cannot be hidden by bench-owned arguments.
+func startAtomicTransactionFromSelectorlessStatus(r *journeyRun, forbiddenLineages ...string) (string, error) {
+	return startAtomicTransactionFromSelectorlessStatusAt(r, r.sandbox.Repo, forbiddenLineages...)
+}
+
+// startAtomicTransactionFromSelectorlessStatusAt derives a fresh compact
+// transaction from a selectorless STATUS in cwd and starts it as printed.
 func startAtomicTransactionFromSelectorlessStatusAt(r *journeyRun, cwd string, forbiddenLineages ...string) (string, error) {
 	status, err := readAtomicReviewStatusAt(r, cwd, "")
 	if err != nil {
 		return "", err
 	}
+	transition := status.NextTransition
 	lineage := status.executeArgument("lineage")
-	if status.NextTransition.Kind != "execute" || status.NextTransition.Execute.Operation != "review.start" || lineage == "" {
-		return "", fmt.Errorf("selectorless STATUS = %+v, want a runnable START with a derived lineage", status.NextTransition)
+	if transition.Kind != "execute" || transition.Execute.Operation != "review.start" || lineage == "" {
+		return "", fmt.Errorf("selectorless STATUS = %+v, want a runnable START with a derived lineage", transition)
 	}
 	if status.Authority.LineageID != "" || status.Authority.State != "" {
 		return "", fmt.Errorf("selectorless STATUS reused active authority instead of deriving a fresh compact transaction: %+v", status.Authority)
 	}
 	for _, forbidden := range forbiddenLineages {
-		if forbidden != "" && (status.Authority.LineageID == forbidden || lineage == forbidden) {
-			return "", fmt.Errorf("selectorless STATUS reused forbidden lineage %q: authority=%+v transition=%+v", forbidden, status.Authority, status.NextTransition)
+		if forbidden != "" && (forbidden == status.Authority.LineageID || forbidden == lineage) {
+			return "", fmt.Errorf("selectorless STATUS reused forbidden lineage %q: authority=%+v transition=%+v", forbidden, status.Authority, transition)
 		}
 	}
 	if status.executeArgument("expected-untracked-inventory") != "" || status.executeArgument("intended-untracked") != "" {
-		return "", fmt.Errorf("selectorless STATUS unexpectedly reused untracked selection inventory: %+v", status.NextTransition.Execute.Arguments)
+		return "", fmt.Errorf("selectorless STATUS unexpectedly reused untracked selection inventory: %+v", transition.Execute.Arguments)
 	}
 	started, err := runPrintedTransitionAt(r, cwd, status)
 	if err != nil {
@@ -161,120 +147,132 @@ func startAtomicTransactionFromSelectorlessStatusAt(r *journeyRun, cwd string, f
 	if started.ExitCode != 0 {
 		return "", fmt.Errorf("printed selectorless START exited %d: %s", started.ExitCode, firstLine(started.Stderr))
 	}
-	started, err = resolveAtomicStartConsentAt(r, cwd, status, started)
+	result, err := resolveAtomicStartConsentAt(r, cwd, status, started)
 	if err != nil {
 		return "", err
 	}
-	if _, err := decodeAtomicReviewStart(started, lineage); err != nil {
+	if _, err := decodeAtomicReviewStart(result, lineage); err != nil {
 		return "", err
 	}
 	return lineage, nil
 }
 
-func startAtomicTransactionFromSelectorlessStatus(r *journeyRun, forbiddenLineages ...string) (string, error) {
-	return startAtomicTransactionFromSelectorlessStatusAt(r, r.sandbox.Repo, forbiddenLineages...)
-}
-
 func proveCurrentStatusAndStartIgnoreSiblingWorktree(r *journeyRun) error {
 	linked := r.sandbox.Scratch["atomic-sibling-worktree"]
 	if linked == "" {
-		return fmt.Errorf("atomic sibling worktree fixture did not record its path")
+		return errors.New("atomic sibling worktree fixture did not record its path")
 	}
-	siblingLineage, err := startAtomicTransactionFromSelectorlessStatusAt(r, linked)
+	sibling, err := startAtomicTransactionFromSelectorlessStatusAt(r, linked)
 	if err != nil {
 		return fmt.Errorf("start sibling transaction from its selectorless STATUS: %w", err)
 	}
-	r.sandbox.Scratch[atomicSiblingBindingKey] = siblingLineage
-
-	currentLineage, err := startAtomicTransactionFromSelectorlessStatus(r, siblingLineage)
+	r.sandbox.Scratch[atomicSiblingBindingKey] = sibling
+	current, err := startAtomicTransactionFromSelectorlessStatus(r, sibling)
 	if err != nil {
 		return fmt.Errorf("start current worktree from its selectorless STATUS: %w", err)
 	}
-	selected, err := readAtomicReviewStatus(r, currentLineage)
+	status, err := readAtomicReviewStatus(r, current)
 	if err != nil {
 		return err
 	}
-	if selected.Authority.LineageID != currentLineage || selected.Authority.State != "reviewing" {
-		return fmt.Errorf("explicit current-worktree STATUS = authority=%+v, want independent current reviewing transaction", selected.Authority)
+	if status.Authority.LineageID != current || status.Authority.State != "reviewing" {
+		return fmt.Errorf("explicit current-worktree STATUS = authority=%+v, want independent current reviewing transaction", status.Authority)
 	}
 	return nil
 }
 
+// ---------------------------------------------------------------------------
+// Fixtures
+// ---------------------------------------------------------------------------
+
+func stageAtomicSiblingWorktrees(sandbox *Sandbox) error {
+	linked := filepath.Join(sandbox.Root, "atomic-sibling-worktree")
+	if err := sandbox.git(sandbox.Repo, "worktree", "add", "--detach", linked, "HEAD"); err != nil {
+		return err
+	}
+	const session = "internal/auth/session.go"
+	for _, tree := range []string{sandbox.Repo, linked} {
+		if err := sandbox.write(filepath.Join(tree, session), "package auth\n\nfunc CheckToken(token string) bool { return token != \"\" }\n"); err != nil {
+			return err
+		}
+		if err := sandbox.git(tree, "add", "--", session); err != nil {
+			return err
+		}
+	}
+	sandbox.Scratch["atomic-sibling-worktree"] = linked
+	return nil
+}
+
+func stageAtomicHighRiskCorrectionCandidate(sandbox *Sandbox) error {
+	if err := stageCaptureEvidenceDescriptorCorrection(sandbox); err != nil {
+		return err
+	}
+	const script = "scripts/atomic-review.sh"
+	if err := sandbox.write(filepath.Join(sandbox.Repo, script), "#!/bin/sh\nprintf '%s\\n' atomic-review\n"); err != nil {
+		return err
+	}
+	return sandbox.git(sandbox.Repo, "add", "--", script)
+}
+
+// ---------------------------------------------------------------------------
+// Reviewer captures
+// ---------------------------------------------------------------------------
+
+// b5SlotBinding is the capture binding a reviewer-result slot publishes.
+type b5SlotBinding struct {
+	Lineage, Target, Revision, Lens, Order string
+}
+
+// b5ReviewerPayload is the reviewer result for one slot: the blocking finding
+// when asked for, otherwise the synthesized clean result.
+func b5ReviewerPayload(withFinding bool, subjectHash string, paths []string) ([]byte, error) {
+	if withFinding {
+		return b5BlockingReviewerPayload(subjectHash, paths)
+	}
+	return synthesizeReviewerResult(subjectHash, paths)
+}
+
 func captureAtomicReviewerSlotsWithTerminalVerifier(r *journeyRun, lineageID string, includeCorrectableFinding bool, verifyTerminal func(Observation, []string) error) error {
-	capturedLenses := make([]string, 0, 4)
-	var terminal Observation
+	var lenses []string
+	var last Observation
 	for capture := 0; capture < 4; capture++ {
 		status, err := readAtomicReviewStatus(r, lineageID)
 		if err != nil {
 			return err
 		}
-		if status.NextTransition.Kind != "collect" || status.NextTransition.ReasonCode != "reviewer_results_required" ||
-			len(status.NextTransition.Collect.Inputs) == 0 {
-			return fmt.Errorf("atomic capture %d STATUS = %+v, want a reviewer-result slot", capture, status.NextTransition)
+		transition := status.NextTransition
+		if transition.Kind != "collect" || transition.ReasonCode != "reviewer_results_required" || len(transition.Collect.Inputs) == 0 {
+			return fmt.Errorf("atomic capture %d STATUS = %+v, want a reviewer-result slot", capture, transition)
 		}
-		input := status.NextTransition.Collect.Inputs[0]
-		lineage, target, revision, lens, order := "", "", "", "", ""
+		input := transition.Collect.Inputs[0]
+		values := map[string]string{}
 		for _, argument := range input.Arguments {
-			switch argument.Name {
-			case "lineage":
-				lineage = argument.Value
-			case "target":
-				target = argument.Value
-			case "expected-revision":
-				revision = argument.Value
-			case "lens":
-				lens = argument.Value
-			case "order":
-				order = argument.Value
-			}
+			values[argument.Name] = argument.Value
 		}
-		if lineage != lineageID || target == "" || revision == "" || lens == "" || order == "" {
+		binding := b5SlotBinding{values["lineage"], values["target"], values["expected-revision"], values["lens"], values["order"]}
+		if binding.Lineage != lineageID || binding.Target == "" || binding.Revision == "" || binding.Lens == "" || binding.Order == "" {
 			return fmt.Errorf("atomic capture %d binding = %+v", capture, input)
 		}
-		capturedLenses = append(capturedLenses, lens)
-
-		payload, err := synthesizeReviewerResult(input.ArtifactSubject.SubjectHash, status.paths())
+		lenses = append(lenses, binding.Lens)
+		payload, err := b5ReviewerPayload(capture == 0 && includeCorrectableFinding, input.ArtifactSubject.SubjectHash, status.paths())
 		if err != nil {
 			return err
 		}
-		if capture == 0 && includeCorrectableFinding {
-			payload, err = json.Marshal(map[string]any{
-				"subject_hash": input.ArtifactSubject.SubjectHash,
-				"inspection":   map[string]any{"status": "completed", "paths": status.paths()},
-				"findings": []any{map[string]any{
-					"location": "candidate.go:3", "severity": "CRITICAL", "claim": "candidate returns the wrong value",
-					"proof_refs":     []string{"candidate.go:3 changed hunk fails the focused check"},
-					"evidence_class": "deterministic", "causal_disposition": "introduced",
-				}},
-				"evidence": []string{"focused differential check failed on the frozen candidate"},
-			})
-			if err != nil {
-				return err
-			}
-		}
-		path, err := writeScratch(r.sandbox, fmt.Sprintf("atomic-reviewer-%d.json", capture), payload)
+		path, err := writeScratch(r.sandbox, "atomic-reviewer-"+strconv.Itoa(capture)+".json", payload)
 		if err != nil {
 			return err
 		}
-		observation := r.run([]string{
-			"review", "capture-result", "--cwd", r.sandbox.Repo,
-			"--lineage", lineage, "--target", target, "--expected-revision", revision,
-			"--lens", lens, "--order", order, "--input", path,
-		}, true)
-		if observation.ExitCode != 0 {
-			return fmt.Errorf("capture atomic reviewer slot %d: %s", capture, firstLine(observation.Stderr))
+		last = r.run(b5CaptureResultArgs(r, binding.Lineage, binding.Target, binding.Revision, binding.Lens, binding.Order, path), true)
+		if last.ExitCode != 0 {
+			return fmt.Errorf("capture atomic reviewer slot %d: %s", capture, firstLine(last.Stderr))
 		}
-		terminal = observation
 	}
 	if verifyTerminal != nil {
-		return verifyTerminal(terminal, capturedLenses)
+		return verifyTerminal(last, lenses)
 	}
 	return nil
 }
 
-// requireAtomicLastCaptureReviewerResults proves #4453 at the driven boundary:
-// the final capture exposes every canonical admitted lens result before its
-// acknowledgement can burn the approved authority.
 func requireAtomicLastCaptureReviewerResults(observation Observation, lenses []string) error {
 	var closure struct {
 		Schema          string          `json:"schema"`
@@ -290,187 +288,216 @@ func requireAtomicLastCaptureReviewerResults(observation Observation, lenses []s
 	if err := json.Unmarshal([]byte(observation.Stdout), &closure); err != nil {
 		return fmt.Errorf("decode final reviewer capture closure: %w", err)
 	}
-	expectedLenses := []string{"review-risk", "review-resilience", "review-readability", "review-reliability"}
+	canonical := b5CanonicalLenses
 	if closure.Schema != "lsh.review-last-event-closure/v1" || closure.State != "approved" || len(closure.Acknowledgement) == 0 ||
-		len(lenses) != len(expectedLenses) || len(closure.ReviewerResults) != len(expectedLenses) {
+		len(lenses) != len(canonical) || len(closure.ReviewerResults) != len(canonical) {
 		return fmt.Errorf("final reviewer capture closure = %+v, want approved acknowledgement with every canonical selected-lens result", closure)
 	}
-	for order, result := range closure.ReviewerResults {
-		if lenses[order] != expectedLenses[order] || result.Lens != expectedLenses[order] || len(result.Findings) != 0 || len(result.Evidence) != 1 ||
-			result.Evidence[0] != "inspected the complete frozen candidate scope named by the capture binding" ||
-			!strings.HasPrefix(result.ResultHash, "sha256:") || len(result.ResultHash) != len("sha256:")+64 {
-			return fmt.Errorf("final reviewer result %d = %+v, want the canonical selected-lens readback", order, result)
+	for index, result := range closure.ReviewerResults {
+		hash := result.ResultHash
+		ok := lenses[index] == canonical[index] && result.Lens == canonical[index] && len(result.Findings) == 0 &&
+			len(result.Evidence) == 1 && result.Evidence[0] == b5CanonicalReviewerEvidence &&
+			strings.HasPrefix(hash, "sha256:") && len(hash) == len("sha256:")+64
+		if !ok {
+			return fmt.Errorf("final reviewer result %d = %+v, want the canonical selected-lens readback", index, result)
 		}
 	}
 	return nil
 }
 
-// captureExactSelectedReviewerSlots follows one explicit active lineage through
-// every lens STATUS selected, in its published order. Unlike the fixed 4R helper
-// above, this also covers standard-risk one-lens reviews without treating their
-// single slot as an incomplete high-risk set.
+// b5SelectedSlotBindings validates every reviewer slot a STATUS publishes and
+// returns their bindings in order.
+func b5SelectedSlotBindings(status statusEnvelope, lineageID string) ([]b5SlotBinding, error) {
+	bindings := []b5SlotBinding{}
+	for index, input := range status.NextTransition.Collect.Inputs {
+		var binding b5SlotBinding
+		for _, argument := range input.Arguments {
+			switch argument.Name {
+			case "lineage":
+				binding.Lineage = argument.Value
+			case "target":
+				binding.Target = argument.Value
+			case "expected-revision":
+				binding.Revision = argument.Value
+			case "lens":
+				binding.Lens = argument.Value
+			case "order":
+				binding.Order = argument.Value
+			}
+		}
+		valid := input.Name == "reviewer_result" && input.CaptureOperation == "review.capture-result" &&
+			input.ArtifactSubject.SubjectHash != "" && binding.Lineage == lineageID &&
+			binding.Target != "" && binding.Revision != "" && binding.Lens != "" && binding.Order == strconv.Itoa(index)
+		if !valid {
+			return nil, fmt.Errorf("selected reviewer slot %d = %+v", index, input)
+		}
+		bindings = append(bindings, binding)
+	}
+	return bindings, nil
+}
+
 func captureExactSelectedReviewerSlots(r *journeyRun, lineageID string, includeCorrectableFinding bool) error {
-	initial, err := readAtomicReviewStatus(r, lineageID)
+	status, err := readAtomicReviewStatus(r, lineageID)
 	if err != nil {
 		return err
 	}
-	if initial.Authority.LineageID != lineageID || initial.Authority.State != "reviewing" ||
-		initial.NextTransition.Kind != "collect" || initial.NextTransition.ReasonCode != "reviewer_results_required" ||
-		len(initial.NextTransition.Collect.Inputs) == 0 {
-		return fmt.Errorf("exact active STATUS = authority=%+v transition=%+v, want selected reviewer slots", initial.Authority, initial.NextTransition)
+	transition := status.NextTransition
+	if status.Authority.LineageID != lineageID || status.Authority.State != "reviewing" || transition.Kind != "collect" ||
+		transition.ReasonCode != "reviewer_results_required" || len(transition.Collect.Inputs) == 0 {
+		return fmt.Errorf("exact active STATUS = authority=%+v transition=%+v, want selected reviewer slots", status.Authority, transition)
 	}
-
-	type selectedSlot struct {
-		lineage, target, revision, lens, order string
-	}
-	bindings := func(status statusEnvelope) ([]selectedSlot, error) {
-		slots := make([]selectedSlot, 0, len(status.NextTransition.Collect.Inputs))
-		for index, input := range status.NextTransition.Collect.Inputs {
-			slot := selectedSlot{}
-			for _, argument := range input.Arguments {
-				switch argument.Name {
-				case "lineage":
-					slot.lineage = argument.Value
-				case "target":
-					slot.target = argument.Value
-				case "expected-revision":
-					slot.revision = argument.Value
-				case "lens":
-					slot.lens = argument.Value
-				case "order":
-					slot.order = argument.Value
-				}
-			}
-			if input.Name != "reviewer_result" || input.CaptureOperation != "review.capture-result" ||
-				input.ArtifactSubject.SubjectHash == "" || slot.lineage != lineageID || slot.target == "" ||
-				slot.revision == "" || slot.lens == "" || slot.order != fmt.Sprintf("%d", index) {
-				return nil, fmt.Errorf("selected reviewer slot %d = %+v", index, input)
-			}
-			slots = append(slots, slot)
-		}
-		return slots, nil
-	}
-
-	expected, err := bindings(initial)
+	expected, err := b5SelectedSlotBindings(status, lineageID)
 	if err != nil {
 		return err
 	}
-	var terminal Observation
+	var last Observation
 	for capture := range expected {
-		status, err := readAtomicReviewStatus(r, lineageID)
+		current, err := readAtomicReviewStatus(r, lineageID)
 		if err != nil {
 			return err
 		}
-		got, err := bindings(status)
-		if err != nil || len(got) != len(expected)-capture {
-			return fmt.Errorf("selected reviewer slots after %d captures = %+v, %v", capture, status.NextTransition, err)
+		remaining, err := b5SelectedSlotBindings(current, lineageID)
+		if err != nil || len(remaining) != len(expected)-capture {
+			return fmt.Errorf("selected reviewer slots after %d captures = %+v, %v", capture, current.NextTransition, err)
 		}
-		for index := range got {
-			if got[index] != expected[capture+index] {
-				return fmt.Errorf("selected reviewer slot order changed after %d captures: got=%+v want=%+v", capture, got, expected[capture:])
+		for index, binding := range remaining {
+			if want := expected[capture+index]; binding != want {
+				return fmt.Errorf("selected reviewer slot order changed after %d captures: got=%+v want=%+v", capture, binding, want)
 			}
 		}
-		input := status.NextTransition.Collect.Inputs[0]
-		payload, err := synthesizeReviewerResult(input.ArtifactSubject.SubjectHash, status.paths())
+		slot := remaining[0]
+		subject := current.NextTransition.Collect.Inputs[0].ArtifactSubject.SubjectHash
+		payload, err := b5ReviewerPayload(capture == 0 && includeCorrectableFinding, subject, current.paths())
 		if err != nil {
 			return err
 		}
-		if capture == 0 && includeCorrectableFinding {
-			payload, err = json.Marshal(map[string]any{
-				"subject_hash": input.ArtifactSubject.SubjectHash,
-				"inspection":   map[string]any{"status": "completed", "paths": status.paths()},
-				"findings": []any{map[string]any{
-					"location": "candidate.go:3", "severity": "CRITICAL", "claim": "candidate returns the wrong value",
-					"proof_refs":     []string{"candidate.go:3 changed hunk fails the focused check"},
-					"evidence_class": "deterministic", "causal_disposition": "introduced",
-				}},
-				"evidence": []string{"focused differential check failed on the frozen candidate"},
-			})
-			if err != nil {
-				return err
-			}
-		}
-		path, err := writeScratch(r.sandbox, fmt.Sprintf("exact-selected-reviewer-%d.json", capture), payload)
+		path, err := writeScratch(r.sandbox, "exact-selected-reviewer-"+strconv.Itoa(capture)+".json", payload)
 		if err != nil {
 			return err
 		}
-		observation := r.run([]string{
-			"review", "capture-result", "--cwd", r.sandbox.Repo,
-			"--lineage", got[0].lineage, "--target", got[0].target, "--expected-revision", got[0].revision,
-			"--lens", got[0].lens, "--order", got[0].order, "--input", path,
-		}, true)
-		if observation.ExitCode != 0 {
-			return fmt.Errorf("capture selected reviewer slot %d: %s", capture, firstLine(observation.Stderr))
+		last = r.run(b5CaptureResultArgs(r, slot.Lineage, slot.Target, slot.Revision, slot.Lens, slot.Order, path), true)
+		if last.ExitCode != 0 {
+			return fmt.Errorf("capture selected reviewer slot %d: %s", capture, firstLine(last.Stderr))
 		}
-		terminal = observation
 	}
-
 	if includeCorrectableFinding {
-		after, continued, err := correctionStatusFromLastEventCapture(r, terminal)
+		continued, ok, err := correctionStatusFromLastEventCapture(r, last)
 		if err != nil {
 			return err
 		}
-		if !continued {
+		if !ok {
 			return errors.New("final selected reviewer capture did not carry correction status continuation")
 		}
-		if after.Authority.LineageID != lineageID || after.Authority.State != "correction_required" ||
-			after.NextTransition.Kind != "collect" || after.NextTransition.ReasonCode != "correction_plan_required" ||
-			len(after.NextTransition.Collect.Inputs) != 1 || after.NextTransition.Collect.Inputs[0].Name != "correction_lines" ||
-			after.NextTransition.Collect.Inputs[0].CaptureOperation != "review.capture-correction-plan" {
-			return fmt.Errorf("full selected lens set did not advance to its correction-plan capture: authority=%+v transition=%+v", after.Authority, after.NextTransition)
+		next := continued.NextTransition
+		inputs := next.Collect.Inputs
+		advanced := continued.Authority.LineageID == lineageID && continued.Authority.State == "correction_required" &&
+			next.Kind == "collect" && next.ReasonCode == "correction_plan_required" && len(inputs) == 1 &&
+			inputs[0].Name == "correction_lines" && inputs[0].CaptureOperation == "review.capture-correction-plan"
+		if !advanced {
+			return fmt.Errorf("full selected lens set did not advance to its correction-plan capture: authority=%+v transition=%+v", continued.Authority, next)
 		}
-		return rememberCorrectionStatusContinuation(r, lineageID, after)
+		return rememberCorrectionStatusContinuation(r, lineageID, continued)
 	}
-
-	after, err := readAtomicReviewStatus(r, lineageID)
+	pending, err := readAtomicReviewStatus(r, lineageID)
 	if err != nil {
 		return err
 	}
-	if after.Authority.LineageID != lineageID || after.Authority.State != "approved" || after.NextTransition.Kind != "execute" ||
-		after.NextTransition.ReasonCode != "approved_acknowledgement_required" || after.NextTransition.Execute.Operation != "review.acknowledge-approved" {
-		return fmt.Errorf("clean full selected lens set did not expose pending acknowledgement: authority=%+v transition=%+v", after.Authority, after.NextTransition)
+	next := pending.NextTransition
+	exposed := pending.Authority.LineageID == lineageID && pending.Authority.State == "approved" && next.Kind == "execute" &&
+		next.ReasonCode == "approved_acknowledgement_required" && next.Execute.Operation == "review.acknowledge-approved"
+	if !exposed {
+		return fmt.Errorf("clean full selected lens set did not expose pending acknowledgement: authority=%+v transition=%+v", pending.Authority, next)
 	}
-	_, err = atomicAcknowledgementTokens(after, lineageID)
+	_, err = atomicAcknowledgementTokens(pending, lineageID)
 	return err
 }
 
+// ---------------------------------------------------------------------------
+// Approved acknowledgement
+// ---------------------------------------------------------------------------
+
+func atomicAcknowledgementTokens(status statusEnvelope, lineageID string) ([]string, error) {
+	execute := status.NextTransition.Execute
+	arguments := execute.Arguments
+	if len(arguments) != 5 {
+		return nil, fmt.Errorf("acknowledgement arguments = %v, want five ordered values", arguments)
+	}
+	names := []string{"cwd", "lineage", "target", "expected-revision", "token"}
+	tokens := make([]string, 0, len(arguments))
+	for index, argument := range arguments {
+		if argument.Name != names[index] || argument.Value == "" || argument.Token == "" {
+			return nil, fmt.Errorf("acknowledgement argument %d = %+v, want %q", index, argument, names[index])
+		}
+		tokens = append(tokens, argument.Token)
+	}
+	if arguments[1].Value != lineageID || arguments[2].Value != status.TargetIdentity ||
+		arguments[3].Value != status.Authority.Revision || len(arguments[4].Value) != 64 {
+		return nil, fmt.Errorf("acknowledgement binding does not match pending authority: authority=%+v target=%q execute=%+v",
+			status.Authority, status.TargetIdentity, execute)
+	}
+	return tokens, nil
+}
+
+func sameAtomicAcknowledgement(want, got statusEnvelope) error {
+	wantNext, gotNext := want.NextTransition, got.NextTransition
+	same := want.Authority == got.Authority && wantNext.Kind == gotNext.Kind && wantNext.ReasonCode == gotNext.ReasonCode &&
+		wantNext.Execute.Operation == gotNext.Execute.Operation && wantNext.Execute.Command == gotNext.Execute.Command &&
+		len(wantNext.Execute.Arguments) == len(gotNext.Execute.Arguments)
+	if !same {
+		return fmt.Errorf("restarted acknowledgement = authority=%+v transition=%+v, want authority=%+v transition=%+v",
+			got.Authority, gotNext, want.Authority, wantNext)
+	}
+	for index, argument := range gotNext.Execute.Arguments {
+		if expected := wantNext.Execute.Arguments[index]; argument != expected {
+			return fmt.Errorf("restarted acknowledgement argument %d = %+v, want %+v", index, argument, expected)
+		}
+	}
+	return nil
+}
+
 func requireAtomicLineageAcknowledged(r *journeyRun, lineageID string, selectors ...string) error {
-	status, err := readAtomicReviewStatusAt(r, r.sandbox.Repo, lineageID, selectors...)
+	read := func() (statusEnvelope, error) {
+		return readAtomicReviewStatusAt(r, r.sandbox.Repo, lineageID, selectors...)
+	}
+	first, err := read()
 	if err != nil {
 		return err
 	}
-	if status.Authority.LineageID != lineageID || status.Authority.State != "approved" || status.Authority.Revision == "" ||
-		status.NextTransition.Kind != "execute" || status.NextTransition.ReasonCode != "approved_acknowledgement_required" ||
-		status.NextTransition.Execute.Operation != "review.acknowledge-approved" {
-		return fmt.Errorf("pending approved STATUS = authority=%+v transition=%+v", status.Authority, status.NextTransition)
+	next := first.NextTransition
+	pending := first.Authority.LineageID == lineageID && first.Authority.State == "approved" && first.Authority.Revision != "" &&
+		next.Kind == "execute" && next.ReasonCode == "approved_acknowledgement_required" &&
+		next.Execute.Operation == "review.acknowledge-approved"
+	if !pending {
+		return fmt.Errorf("pending approved STATUS = authority=%+v transition=%+v", first.Authority, next)
 	}
-	acknowledgementTokens, err := atomicAcknowledgementTokens(status, lineageID)
+	tokens, err := atomicAcknowledgementTokens(first, lineageID)
 	if err != nil {
+		return err
+	}
+	restarted, err := read()
+	if err != nil {
+		return err
+	}
+	if err := sameAtomicAcknowledgement(first, restarted); err != nil {
 		return err
 	}
 
-	restarted, err := readAtomicReviewStatusAt(r, r.sandbox.Repo, lineageID, selectors...)
-	if err != nil {
-		return err
+	// A deliberately wrong token must be refused without touching the
+	// pending continuation.
+	wrong := strings.Repeat("0", 64)
+	if first.executeArgument("token") == wrong {
+		wrong = strings.Repeat("1", 64)
 	}
-	if err := sameAtomicAcknowledgement(status, restarted); err != nil {
-		return err
-	}
-
-	wrong := append([]string{"review", "acknowledge-approved"}, acknowledgementTokens...)
-	wrongToken := strings.Repeat("0", 64)
-	if wrongToken == status.executeArgument("token") {
-		wrongToken = strings.Repeat("1", 64)
-	}
-	wrong[len(wrong)-1] = "--token=" + wrongToken
-	if refused := r.run(wrong, false); refused.ExitCode == 0 {
+	wrongArgs := append([]string{"review", "acknowledge-approved"}, tokens[:4]...)
+	wrongArgs = append(wrongArgs, "--token="+wrong)
+	if refused := r.run(wrongArgs, false); refused.ExitCode == 0 {
 		return fmt.Errorf("wrong acknowledgement binding unexpectedly succeeded: %s", refused.Stdout)
 	}
-	afterWrong, err := readAtomicReviewStatusAt(r, r.sandbox.Repo, lineageID, selectors...)
+	after, err := read()
 	if err != nil {
 		return err
 	}
-	if err := sameAtomicAcknowledgement(status, afterWrong); err != nil {
+	if err := sameAtomicAcknowledgement(first, after); err != nil {
 		return fmt.Errorf("wrong acknowledgement mutated the pending continuation: %w", err)
 	}
 
@@ -489,9 +516,9 @@ func requireAtomicLineageAcknowledged(r *journeyRun, lineageID string, selectors
 		return fmt.Errorf("replayed acknowledgement unexpectedly succeeded: %s", replayed.Stdout)
 	}
 
-	observation := r.run([]string{"review", "status", "--cwd", r.sandbox.Repo}, false)
+	inventory := r.run(productArgsFor(r, "review", "status"), false)
 	var head authorityHead
-	if err := json.Unmarshal([]byte(strings.TrimSpace(observation.Stdout)), &head); err != nil {
+	if err := json.Unmarshal([]byte(strings.TrimSpace(inventory.Stdout)), &head); err != nil {
 		return fmt.Errorf("parse acknowledged lineage inventory: %w", err)
 	}
 	for _, entry := range head.Entries {
@@ -502,54 +529,24 @@ func requireAtomicLineageAcknowledged(r *journeyRun, lineageID string, selectors
 	return nil
 }
 
-func atomicAcknowledgementTokens(status statusEnvelope, lineageID string) ([]string, error) {
-	arguments := status.NextTransition.Execute.Arguments
-	if len(arguments) != 5 {
-		return nil, fmt.Errorf("acknowledgement arguments = %v, want five ordered values", arguments)
-	}
-	wantNames := []string{"cwd", "lineage", "target", "expected-revision", "token"}
-	tokens := make([]string, len(wantNames))
-	for index, name := range wantNames {
-		argument := arguments[index]
-		if argument.Name != name || argument.Value == "" || argument.Token == "" {
-			return nil, fmt.Errorf("acknowledgement argument %d = %+v, want %q", index, argument, name)
-		}
-		tokens[index] = argument.Token
-	}
-	if status.executeArgument("lineage") != lineageID || status.executeArgument("target") != status.TargetIdentity ||
-		status.executeArgument("expected-revision") != status.Authority.Revision || len(status.executeArgument("token")) != 64 {
-		return nil, fmt.Errorf("acknowledgement binding does not match pending authority: authority=%+v target=%q execute=%+v", status.Authority, status.TargetIdentity, status.NextTransition.Execute)
-	}
-	return tokens, nil
-}
-
-func sameAtomicAcknowledgement(want, got statusEnvelope) error {
-	if got.Authority.LineageID != want.Authority.LineageID || got.Authority.State != want.Authority.State ||
-		got.Authority.Revision != want.Authority.Revision || got.NextTransition.Kind != want.NextTransition.Kind ||
-		got.NextTransition.ReasonCode != want.NextTransition.ReasonCode || got.NextTransition.Execute.Operation != want.NextTransition.Execute.Operation ||
-		got.NextTransition.Execute.Command != want.NextTransition.Execute.Command || len(got.NextTransition.Execute.Arguments) != len(want.NextTransition.Execute.Arguments) {
-		return fmt.Errorf("restarted acknowledgement = authority=%+v transition=%+v, want authority=%+v transition=%+v", got.Authority, got.NextTransition, want.Authority, want.NextTransition)
-	}
-	for index := range want.NextTransition.Execute.Arguments {
-		if want.NextTransition.Execute.Arguments[index] != got.NextTransition.Execute.Arguments[index] {
-			return fmt.Errorf("restarted acknowledgement argument %d = %+v, want %+v", index, got.NextTransition.Execute.Arguments[index], want.NextTransition.Execute.Arguments[index])
-		}
-	}
-	return nil
-}
+// ---------------------------------------------------------------------------
+// Journeys
+// ---------------------------------------------------------------------------
 
 func waveThreeJourneys() []Journey {
-	return []Journey{
-		{
-			ID:     "j59-current-status-and-start-ignore-sibling-worktree-transaction",
-			Review: reviewOptedIn,
-			Title:  "#3587: selectorless current STATUS and START ignore an unrelated sibling worktree transaction",
-			Source: "#3587: compact atomic review is bound to the selected worktree and candidate, never ambient sibling authority",
-			Steps: []Step{
-				{Name: "fixture: repository", Fixture: baseRepo},
-				{Name: "fixture: sibling worktree stages the same candidate independently", Fixture: stageAtomicSiblingWorktrees},
-				{Name: "selectorless STATUS and current-worktree START ignore the sibling worktree transaction", Requires: atomicReviewStatusCapability, Composite: proveCurrentStatusAndStartIgnoreSiblingWorktree},
+	return []Journey{{
+		ID:     "j59-current-status-and-start-ignore-sibling-worktree-transaction",
+		Title:  "#3587: selectorless current STATUS and START ignore an unrelated sibling worktree transaction",
+		Source: "#3587: compact atomic review is bound to the selected worktree and candidate, never ambient sibling authority",
+		Review: reviewOptedIn,
+		Steps: []Step{
+			{Name: "fixture: repository", Fixture: baseRepo},
+			{Name: "fixture: sibling worktree stages the same candidate independently", Fixture: stageAtomicSiblingWorktrees},
+			{
+				Name:      "selectorless STATUS and current-worktree START ignore the sibling worktree transaction",
+				Requires:  atomicReviewStatusCapability,
+				Composite: proveCurrentStatusAndStartIgnoreSiblingWorktree,
 			},
 		},
-	}
+	}}
 }
