@@ -2,6 +2,7 @@ package reviewtransaction
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -10,6 +11,8 @@ import (
 	"time"
 )
 
+// TargetApplicability names how the stored compact authority relates to the
+// live target the caller selected.
 type TargetApplicability string
 
 const (
@@ -19,6 +22,7 @@ const (
 	TargetApplicabilityCorrupted TargetApplicability = "corrupted"
 )
 
+// TargetStatusAction is the single next step status recommends.
 type TargetStatusAction string
 
 const (
@@ -29,14 +33,13 @@ const (
 	TargetStatusActionSelectLineage   TargetStatusAction = "select_lineage"
 	TargetStatusActionRepairAuthority TargetStatusAction = "repair_authority"
 	TargetStatusActionStop            TargetStatusAction = "stop"
-	// Envelope-only projections: native status keeps "stop" while a compact
-	// review is in flight (only the adapter can project its next capture), and
-	// the public envelope names the mandated transition kind instead, so the
-	// root action never reads as terminal while next_transition is required.
+	// TargetStatusActionCollect and TargetStatusActionExecute are only used by
+	// the CLI envelope to name a mandated next transition.
 	TargetStatusActionCollect TargetStatusAction = "collect"
 	TargetStatusActionExecute TargetStatusAction = "execute"
 )
 
+// Replayability says whether the recommended step can be repeated safely.
 type Replayability string
 
 const (
@@ -46,12 +49,14 @@ const (
 	ReplayabilityManualActionRequired Replayability = "manual_action_required"
 )
 
+// TargetStatusRequest selects the live target and, optionally, one lineage.
 type TargetStatusRequest struct {
 	Target    Target
 	LineageID string
 	PrePR     *PrePRRequest
 }
 
+// TargetProjectionStatus is the serialized projection of a target snapshot.
 type TargetProjectionStatus struct {
 	Kind                    TargetKind `json:"kind"`
 	Projection              Projection `json:"projection"`
@@ -66,9 +71,7 @@ type TargetProjectionStatus struct {
 	CurrentSnapshotIdentity string     `json:"current_snapshot_identity"`
 }
 
-// TargetStatusDecision is the core-owned executable projection of one status
-// classification. Adapters render Selector and RecoverySelector; they do not
-// reclassify the target relationship or reconstruct recovery representability.
+// TargetStatusDecision is the executable projection an adapter renders.
 type TargetStatusDecision struct {
 	CandidateRelation                  TargetApplicability
 	SemanticTransition                 TargetStatusAction
@@ -79,616 +82,370 @@ type TargetStatusDecision struct {
 	FrozenReviewing                    bool
 }
 
+// TargetStatusResult is the answer of one target status assessment.
 type TargetStatusResult struct {
-	Applicability                      TargetApplicability        `json:"applicability"`
-	AuthorityVersion                   AuthorityVersion           `json:"authority_version,omitempty"`
-	LineageID                          string                     `json:"lineage_id,omitempty"`
-	State                              State                      `json:"state,omitempty"`
-	Generation                         int                        `json:"generation,omitempty"`
-	Revision                           string                     `json:"revision,omitempty"`
-	Action                             TargetStatusAction         `json:"action"`
-	ActionDisposition                  RecoveryDisposition        `json:"action_disposition,omitempty"`
-	Replayability                      Replayability              `json:"replayability"`
-	OriginalChangedLines               int                        `json:"original_changed_lines,omitempty"`
-	Tier                               RiskLevel                  `json:"tier,omitempty"`
-	CorrectionBudget                   int                        `json:"correction_budget,omitempty"`
-	CorrectionBudgetPolicy             string                     `json:"correction_budget_policy,omitempty"`
-	SelectedLenses                     []string                   `json:"selected_lenses,omitempty"`
-	TargetIdentity                     string                     `json:"target_identity"`
-	AuthorityTargetIdentity            string                     `json:"authority_target_identity,omitempty"`
-	Projection                         TargetProjectionStatus     `json:"projection"`
-	CandidateLineageIDs                []string                   `json:"candidate_lineage_ids"`
-	Escalation                         *CompactEscalationEvidence `json:"escalation,omitempty"`
-	Decision                           TargetStatusDecision       `json:"-"`
+	Applicability           TargetApplicability        `json:"applicability"`
+	AuthorityVersion        AuthorityVersion           `json:"authority_version,omitempty"`
+	LineageID               string                     `json:"lineage_id,omitempty"`
+	State                   State                      `json:"state,omitempty"`
+	Generation              int                        `json:"generation,omitempty"`
+	Revision                string                     `json:"revision,omitempty"`
+	Action                  TargetStatusAction         `json:"action"`
+	ActionDisposition       RecoveryDisposition        `json:"action_disposition,omitempty"`
+	Replayability           Replayability              `json:"replayability"`
+	OriginalChangedLines    int                        `json:"original_changed_lines,omitempty"`
+	Tier                    RiskLevel                  `json:"tier,omitempty"`
+	CorrectionBudget        int                        `json:"correction_budget,omitempty"`
+	CorrectionBudgetPolicy  string                     `json:"correction_budget_policy,omitempty"`
+	SelectedLenses          []string                   `json:"selected_lenses,omitempty"`
+	TargetIdentity          string                     `json:"target_identity"`
+	AuthorityTargetIdentity string                     `json:"authority_target_identity,omitempty"`
+	Projection              TargetProjectionStatus     `json:"projection"`
+	CandidateLineageIDs     []string                   `json:"candidate_lineage_ids"`
+	Escalation              *CompactEscalationEvidence `json:"escalation,omitempty"`
+	Decision                TargetStatusDecision       `json:"-"`
+
 	authorityTargetKind                TargetKind
 	authorityProjection                Projection
 	selectorFreeAccountingOnlyRecovery bool
 	frozenReviewing                    bool
 }
 
+// targetStatusCandidate is one lineage that governs, or may govern, the live target.
 type targetStatusCandidate struct {
-	version                     AuthorityVersion
-	lineage                     string
-	compact                     *CompactRecord
-	correctionRecovery          bool
-	frozenReviewing             bool
-	frozenReviewingPendingSlots bool
-	frozenReviewingDrifted      bool
-	// selectorFreeAccountingOnlyRecovery is carried from the eligibility
-	// predicate so projection never guesses it from snapshot identity domains.
+	version                            AuthorityVersion
+	lineage                            string
+	compact                            *CompactRecord
+	correctionRecovery                 bool
+	frozenReviewing                    bool
+	frozenReviewingPendingSlots        bool
+	frozenReviewingDrifted             bool
 	selectorFreeAccountingOnlyRecovery bool
-	// recoveryDisposition names the `review recover --disposition` value the
-	// recovery rules accept for this candidate. It is only set when the
-	// recommended action is recovery; guidance never invents a disposition.
-	recoveryDisposition RecoveryDisposition
+	recoveryDisposition                RecoveryDisposition
 }
 
-// AssessTargetStatus classifies the selected live Git projection against
-// validated authority. It only reads Git objects and authority bytes.
+const selectorlessCommittedBaseDiffAncestorLimit = 64
+
+// AssessTargetStatus is AssessTargetStatusWithSnapshot without the snapshot.
 func AssessTargetStatus(ctx context.Context, repo string, request TargetStatusRequest) (TargetStatusResult, error) {
 	result, _, err := AssessTargetStatusWithSnapshot(ctx, repo, request)
 	return result, err
 }
 
-// AssessTargetStatusWithSnapshot returns the exact live snapshot used for the
-// status classification so callers can derive related routing artifacts from
-// the same immutable candidate tree instead of rereading a mutable worktree.
+// AssessTargetStatusWithSnapshot assesses the selected live target against the
+// stored compact authority and returns the result with the live snapshot used.
 func AssessTargetStatusWithSnapshot(ctx context.Context, repo string, request TargetStatusRequest) (TargetStatusResult, Snapshot, error) {
 	if request.LineageID != "" {
 		request.LineageID = strings.TrimSpace(request.LineageID)
-		if err := validateLineageID(request.LineageID); err != nil {
-			return TargetStatusResult{}, Snapshot{}, err
-		}
-	}
-	live, err := (SnapshotBuilder{Repo: repo}).BuildStoredSnapshot(ctx, request.Target)
-	if err != nil {
-		return TargetStatusResult{}, Snapshot{}, err
-	}
-	if request.LineageID == "" && request.Target.Kind == TargetCurrentChanges && request.Target.Projection == ProjectionWorkspace {
-		candidates, recoveryErr := selectorlessCommittedBaseDiffCorrections(ctx, repo)
-		if recoveryErr != nil {
-			return TargetStatusResult{}, Snapshot{}, recoveryErr
-		}
-		switch len(candidates) {
-		case 0:
-		case 1:
-			live, request.LineageID = candidates[0].snapshot, candidates[0].lineage
-		default:
-			lineages := make([]string, len(candidates))
-			for index, candidate := range candidates {
-				lineages[index] = candidate.lineage
+		if request.LineageID != "" {
+			if err := validateLineageID(request.LineageID); err != nil {
+				return TargetStatusResult{}, Snapshot{}, err
 			}
-			return projectTargetStatusDecision(TargetStatusResult{
-				Applicability: TargetApplicabilityAmbiguous, Action: TargetStatusActionSelectLineage,
-				Replayability: ReplayabilityStatusRequired, TargetIdentity: live.Identity,
-				Projection: targetProjectionFromSnapshot(live), CandidateLineageIDs: lineages,
-			}), live, nil
+		}
+	}
+	live, err := SnapshotBuilder{Repo: repo}.BuildStoredSnapshot(ctx, request.Target)
+	if err != nil {
+		return TargetStatusResult{}, live, err
+	}
+	if tsSelectorlessCorrectionApplies(request) {
+		corrections, err := selectorlessCommittedBaseDiffCorrections(ctx, repo)
+		if err != nil {
+			return TargetStatusResult{}, live, err
+		}
+		switch {
+		case len(corrections) == 1:
+			live = corrections[0].snapshot
+			request.LineageID = corrections[0].lineage
+		case len(corrections) > 1:
+			return projectTargetStatusDecision(tsSelectorlessAmbiguity(live, corrections)), live, nil
 		}
 	}
 	result, err := assessTargetStatusSnapshot(ctx, repo, request, live)
-	if err == nil {
-		result = projectTargetStatusDecision(result)
-		result = bindTargetStatusDecisionBaseRef(result, request.Target, request.PrePR)
+	if err != nil {
+		return result, live, err
 	}
-	return result, live, err
+	result = projectTargetStatusDecision(result)
+	return bindTargetStatusDecisionBaseRef(result, request.Target, request.PrePR), live, nil
 }
 
-type selectorlessCommittedBaseDiffCorrection struct {
-	lineage  string
-	snapshot Snapshot
+// tsSelectorlessCorrectionApplies keeps discovery to a plain workspace
+// current-changes request; an empty projection does not qualify.
+func tsSelectorlessCorrectionApplies(request TargetStatusRequest) bool {
+	return request.LineageID == "" && request.Target.Kind == TargetCurrentChanges && request.Target.Projection == ProjectionWorkspace
 }
 
-// selectorlessCommittedBaseDiffCorrectionBinding is one candidate that
-// survived every binding-policy check in selectorlessCommittedBaseDiffCorrections,
-// paired with the recency (state file modification time) used to prefer the
-// most recent match when more than one lineage legitimately qualifies.
-type selectorlessCommittedBaseDiffCorrectionBinding struct {
-	candidate selectorlessCommittedBaseDiffCorrection
-	modTime   time.Time
+func tsSelectorlessAmbiguity(live Snapshot, corrections []selectorlessCommittedBaseDiffCorrection) TargetStatusResult {
+	lineages := make([]string, 0, len(corrections))
+	for _, correction := range corrections {
+		lineages = append(lineages, correction.lineage)
+	}
+	return TargetStatusResult{
+		Applicability:       TargetApplicabilityAmbiguous,
+		Action:              TargetStatusActionSelectLineage,
+		Replayability:       ReplayabilityStatusRequired,
+		TargetIdentity:      live.Identity,
+		Projection:          targetProjectionFromSnapshot(live),
+		CandidateLineageIDs: lineages,
+	}
 }
 
-// selectorlessCommittedBaseDiffAncestor pairs one HEAD-ancestry commit with its tree.
-type selectorlessCommittedBaseDiffAncestor struct {
-	commit string
-	tree   string
-}
+// tsClaim is the outcome of classifying one lineage against the live target.
+type tsClaim uint8
 
-// selectorlessCommittedBaseDiffAncestorLimit bounds the ancestry walk below.
-const selectorlessCommittedBaseDiffAncestorLimit = 64
+const (
+	tsUnclaimed tsClaim = iota
+	tsSkipped
+	tsClaimed
+	tsStaleScopeChanged
+)
 
-// selectorlessCommittedBaseDiffHasParentCommit reports whether HEAD has a
-// parent via a query unambiguous either way (empty means root), unlike a
-// plain revision resolve whose failure looks identical for both cases.
-func selectorlessCommittedBaseDiffHasParentCommit(ctx context.Context, repo string) (bool, error) {
-	output, err := runGit(ctx, repo, nil, nil, "rev-list", "--max-count=1", "--skip=1", "HEAD")
-	if err != nil {
-		return false, err
-	}
-	return strings.TrimSpace(string(output)) != "", nil
-}
-
-// selectorlessCommittedBaseDiffAncestors returns HEAD's first-parent
-// ancestry, bounded, as (nil, nil) only for the unambiguous root-commit
-// case; every other Git failure is returned so the caller fails closed.
-func selectorlessCommittedBaseDiffAncestors(ctx context.Context, repo string) ([]selectorlessCommittedBaseDiffAncestor, error) {
-	hasParent, err := selectorlessCommittedBaseDiffHasParentCommit(ctx, repo)
-	if err != nil || !hasParent {
-		return nil, err
-	}
-	output, err := runGit(ctx, repo, nil, nil, "log", "--first-parent", "--format=%H %T",
-		"-n", strconv.Itoa(selectorlessCommittedBaseDiffAncestorLimit), "HEAD~1")
-	if err != nil {
-		return nil, err
-	}
-	trimmed := strings.TrimSpace(string(output))
-	if trimmed == "" {
-		return nil, nil
-	}
-	lines := strings.Split(trimmed, "\n")
-	ancestors := make([]selectorlessCommittedBaseDiffAncestor, 0, len(lines))
-	for _, line := range lines {
-		fields := strings.Fields(line)
-		if len(fields) != 2 {
-			return nil, fmt.Errorf("unexpected HEAD ancestry log line %q", line) // refusal:by-design world-action: git log --format=%H %T produced a line this parser cannot shape into a commit/tree pair; needs operator inspection, no command can repair it
-		}
-		ancestors = append(ancestors, selectorlessCommittedBaseDiffAncestor{commit: fields[0], tree: fields[1]})
-	}
-	return ancestors, nil
-}
-
-// ResolveCommittedRangeBase returns the single merge-base commit naming the
-// committed range the selectorless derivation reviews, preferring the branch's
-// own upstream and falling back to the remote default branch, but only when
-// that committed range is unambiguous (issue #4412). STATUS derives the
-// committed-range START a selectorless empty workspace candidate needs from
-// exactly this base, so an ambiguous repository must fall back to today's
-// base_ref collect rather than silently pick a scope the caller never named.
-//
-// The base is deliberately the branch's upstream (issues #4639, #4628) when
-// that ref exists, resolves to exactly one merge-base with HEAD, and HEAD is
-// strictly ahead of it: for a trunk/integration split the tracking ref is the
-// branch's real integration point, while the remote default branch can lag
-// whole releases behind, making the derived candidate span unrelated merged
-// work until preflight refuses it. Every other upstream outcome -- no
-// upstream, a criss-cross history, a level branch, an empty range, or any Git
-// fault -- falls back to the remote default branch. For a fully pushed branch,
-// `@{upstream}` names the last pushed commit and its range is empty (#4412).
-// The fallback requires a single nonempty range from refs/remotes/origin/HEAD;
-// another remote's same-named branch may narrow that range, but cannot replace
-// an absent or ambiguous origin base (#5910).
-func ResolveCommittedRangeBase(ctx context.Context, repo string) (string, error) {
-	defer StartStatusPhase(ctx, StatusPhaseImplicitBaseRangeDerivation)()
-	if base, ok := resolveCommittedRangeBaseFromUpstream(ctx, repo); ok {
-		return base, nil
-	}
-	refOutput, err := runGit(ctx, repo, nil, nil, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
-	if err != nil {
-		return "", err
-	}
-	ref := strings.TrimSpace(string(refOutput))
-	if ref == "" {
-		return "", fmt.Errorf("refs/remotes/origin/HEAD does not resolve to a remote branch") // refusal:by-design world-action: an absent remote default branch is not a decision a command can make unambiguous; the caller falls back to collecting a base_ref
-	}
-	head, err := resolveCommit(ctx, repo, "HEAD")
-	if err != nil {
-		return "", err
-	}
-	bases, err := runGit(ctx, repo, nil, nil, "merge-base", "--all", head, ref)
-	if err != nil {
-		return "", err
-	}
-	merges := strings.Fields(string(bases))
-	if len(merges) != 1 {
-		return "", fmt.Errorf("remote default branch history has %d merge bases", len(merges)) // refusal:by-design world-action: a criss-cross history has no single base to derive, so the caller falls back to collecting a base_ref
-	}
-	base := merges[0]
-	if base == head {
-		return "", fmt.Errorf("HEAD is the remote default branch merge-base") // refusal:by-design world-action: an empty committed range has no candidate to review, so the caller falls back to collecting a base_ref
-	}
-	countOutput, err := runGit(ctx, repo, nil, nil, "rev-list", "--count", base+".."+head)
-	if err != nil {
-		return "", err
-	}
-	count, err := strconv.Atoi(strings.TrimSpace(string(countOutput)))
-	if err != nil || count <= 0 {
-		return "", fmt.Errorf("committed range between the merge-base and HEAD is empty") // refusal:by-design world-action: an empty committed range has no candidate to review, so the caller falls back to collecting a base_ref
-	}
-	if defaultName, ok := strings.CutPrefix(ref, "refs/remotes/origin/"); ok {
-		base = narrowCommittedRangeBase(ctx, repo, head, base, defaultName)
-	}
-	return base, nil
-}
-
-// narrowCommittedRangeBase narrows only to a same-named remote tip strictly
-// between base and HEAD that contains every other eligible tip. A smaller diff
-// is not a safer base: it can hide changes made on the feature branch.
-func narrowCommittedRangeBase(ctx context.Context, repo, head, base, defaultName string) string {
-	remotes, err := runGit(ctx, repo, nil, nil, "remote")
-	if err != nil {
-		return base
-	}
-	var tips []string
-	// One remote per line: a valid name may contain non-ASCII spaces.
-	for _, remote := range strings.Split(string(remotes), "\n") {
-		if remote = strings.TrimSuffix(remote, "\r"); remote == "" || remote == "origin" {
-			continue
-		}
-		tip, err := resolveCommit(ctx, repo, "refs/remotes/"+remote+"/"+defaultName)
-		if err != nil || tip == base || tip == head {
-			continue
-		}
-		if _, err := runGit(ctx, repo, nil, nil, "merge-base", "--is-ancestor", base, tip); err != nil {
-			continue
-		}
-		if _, err := runGit(ctx, repo, nil, nil, "merge-base", "--is-ancestor", tip, head); err != nil {
-			continue
-		}
-		tips = append(tips, tip)
-	}
-	switch len(tips) {
-	case 0:
-		return base
-	case 1:
-		return tips[0]
-	}
-	// --independent removes tips reachable from another supplied tip. One
-	// remaining tip dominates all the others; multiple tips are incomparable.
-	output, err := runGit(ctx, repo, nil, nil, append([]string{"merge-base", "--independent"}, tips...)...)
-	if remaining := strings.Fields(string(output)); err == nil && len(remaining) == 1 {
-		return remaining[0]
-	}
-	return base
-}
-
-func resolveCommittedRangeBaseFromUpstream(ctx context.Context, repo string) (string, bool) {
-	refOutput, err := runGit(ctx, repo, nil, nil, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
-	if err != nil {
-		return "", false // no upstream configured: the default-branch derivation answers
-	}
-	upstream := strings.TrimSpace(string(refOutput))
-	if upstream == "" || upstream == "@{upstream}" {
-		return "", false
-	}
-	head, err := resolveCommit(ctx, repo, "HEAD")
-	if err != nil {
-		return "", false
-	}
-	bases, err := runGit(ctx, repo, nil, nil, "merge-base", "--all", head, upstream)
-	if err != nil {
-		return "", false // criss-cross or unrelated upstream history keeps the default-branch derivation
-	}
-	merges := strings.Fields(string(bases))
-	if len(merges) != 1 {
-		return "", false
-	}
-	base := merges[0]
-	if base == head {
-		return "", false // level with upstream: the branch names no unpushed range, so keep the default-branch derivation (issue #4412)
-	}
-	countOutput, err := runGit(ctx, repo, nil, nil, "rev-list", "--count", base+".."+head)
-	if err != nil {
-		return "", false
-	}
-	count, err := strconv.Atoi(strings.TrimSpace(string(countOutput)))
-	if err != nil || count <= 0 {
-		return "", false // empty committed range between the upstream merge-base and HEAD keeps the default-branch derivation
-	}
-	return base, true
-}
-
-// selectorlessCommittedBaseDiffMatchedPredecessor finds the lineage's frozen
-// candidate tree among ancestors, stopping at its frozen base tree.
-func selectorlessCommittedBaseDiffMatchedPredecessor(ancestors []selectorlessCommittedBaseDiffAncestor, state CompactState) string {
-	for _, ancestor := range ancestors {
-		if ancestor.tree == state.CurrentSnapshot.CandidateTree {
-			return ancestor.tree
-		}
-		if ancestor.tree == state.InitialSnapshot.BaseTree {
-			break
-		}
-	}
-	return ""
-}
-
-func selectorlessCommittedBaseDiffCorrections(ctx context.Context, repo string) ([]selectorlessCommittedBaseDiffCorrection, error) {
-	defer StartStatusPhase(ctx, StatusPhasePredecessorConsumptionAncestry)()
-	stores, err := DiscoverCompactStores(ctx, repo)
-	if err != nil {
-		return nil, err
-	}
-	builder := SnapshotBuilder{Repo: repo}
-	// Issue #2345: a lineage may only resume selector-free when its own
-	// frozen candidate tree sits in HEAD's history; a resolve failure here
-	// fails closed instead of silently emptying the candidate list.
-	ancestors, err := selectorlessCommittedBaseDiffAncestors(ctx, repo)
-	if err != nil {
-		return nil, err
-	}
-	bindings := []selectorlessCommittedBaseDiffCorrectionBinding{}
-	for _, store := range stores {
-		record, loadErr := store.LoadContext(ctx)
-		if loadErr != nil {
-			if IsCompactAuthorityOperationalFailure(loadErr) {
-				return nil, loadErr
-			}
-			continue
-		}
-		// Reconstruction is attempted for every lineage before the binding
-		// policy below narrows the result: an operational failure or an
-		// exceeded correction budget on ANY lineage's own frozen boundary
-		// must fail closed exactly as before, whether or not that lineage
-		// would otherwise qualify as this candidate's predecessor.
-		live, rebuildErr := RebuildCommittedBaseDiffCorrectionCandidate(ctx, repo, record.State)
-		if rebuildErr != nil {
-			if IsCompactAuthorityOperationalFailure(rebuildErr) || IsCorrectionBudgetExceeded(rebuildErr) {
-				return nil, rebuildErr
-			}
-			continue
-		}
-		predecessorTree := selectorlessCommittedBaseDiffMatchedPredecessor(ancestors, record.State)
-		if predecessorTree == "" {
-			continue
-		}
-		// The live candidate's own changed paths (measured from the matched
-		// predecessor) must still overlap what this lineage's frozen
-		// manifest concerns. A coincidental predecessor-tree match over
-		// wholly disjoint paths is never a legitimate resumption.
-		ownPaths, pathsErr := builder.changedPaths(ctx, predecessorTree, live.CandidateTree)
-		if pathsErr != nil {
-			return nil, pathsErr
-		}
-		if !hasStringIntersection(ownPaths, record.State.CurrentSnapshot.Paths) {
-			continue
-		}
-		modTime := time.Time{}
-		if info, statErr := os.Stat(store.StatePath()); statErr == nil {
-			modTime = info.ModTime()
-		}
-		bindings = append(bindings, selectorlessCommittedBaseDiffCorrectionBinding{
-			candidate: selectorlessCommittedBaseDiffCorrection{lineage: record.State.LineageID, snapshot: live}, modTime: modTime,
-		})
-	}
-	if len(bindings) == 0 {
-		return nil, nil
-	}
-	// Prefer the most recent lineage when several independently qualify;
-	// only an exact modification-time tie remains ambiguous.
-	sort.Slice(bindings, func(i, j int) bool { return bindings[i].modTime.After(bindings[j].modTime) })
-	mostRecent := bindings[0].modTime
-	candidates := []selectorlessCommittedBaseDiffCorrection{}
-	for _, binding := range bindings {
-		if binding.modTime.Equal(mostRecent) {
-			candidates = append(candidates, binding.candidate)
-		}
-	}
-	sort.Slice(candidates, func(i, j int) bool { return candidates[i].lineage < candidates[j].lineage })
-	return candidates, nil
-}
-
+// assessTargetStatusSnapshot classifies every loaded lineage against one live
+// snapshot and decides the single result.
 func assessTargetStatusSnapshot(ctx context.Context, repo string, request TargetStatusRequest, live Snapshot) (TargetStatusResult, error) {
 	base := TargetStatusResult{
 		TargetIdentity:      live.Identity,
 		Projection:          targetProjectionFromSnapshot(live),
 		CandidateLineageIDs: []string{},
 	}
-
-	view, err := loadTargetStatusAuthorityView(ctx, repo, request)
+	lineage := strings.TrimSpace(request.LineageID)
+	view, err := loadTargetStatusAuthorityView(ctx, repo, lineage)
 	if err != nil {
 		return targetStatusFailure(base, err)
 	}
 
-	candidates := []targetStatusCandidate{}
-	scopeChangedCandidates := []targetStatusCandidate{}
-	approvedScopeRecovery := []targetStatusCandidate{}
-	for lineage, candidate := range view.compact {
-		if request.LineageID != "" && request.LineageID != lineage {
+	var candidates []targetStatusCandidate
+	var stale []string
+	for _, id := range tsSortedLineages(view.candidates) {
+		if lineage != "" && id != lineage {
 			continue
 		}
-		state := candidate.compact.State
-		if request.LineageID == "" && (compactRejectedTargetedValidatorTerminalForChangedTarget(state, live) && !compactEscalatedOriginalTargetMatches(state, live) ||
-			compactHistoricalFailedValidator(state) && compactEscalatedRecoveryTargetChanged(state.CurrentSnapshot, live)) {
-			continue
+		candidate, claim, err := tsClassifyCandidate(ctx, repo, request.Target, lineage, live, view.candidates[id])
+		if err != nil {
+			return targetStatusFailure(base, err)
 		}
-		// An explicitly named reviewing lineage whose live candidate drifted is
-		// resumed or recovered from its frozen selector, whether the caller
-		// bound a current-changes target or the committed base-diff one a
-		// `--base-ref --committed-only` STATUS carries; the frozen record
-		// already knows its own kind, so a base-diff request must not fall
-		// through to a fresh START that silently abandons the lineage.
-		if request.LineageID != "" && (request.Target.Kind == TargetCurrentChanges || request.Target.Kind == TargetBaseDiff) &&
-			request.Target.Projection != ProjectionStaged && !compactLiveTargetMatchesValidatedSnapshot(state, live, true) {
-			eligible, pendingSlots, eligibilityErr := explicitReviewingCompactCandidate(ctx, repo, candidate)
-			if eligibilityErr != nil {
-				return targetStatusFailure(base, eligibilityErr)
-			}
-			if eligible {
-				candidate.frozenReviewing = true
-				candidate.frozenReviewingPendingSlots = pendingSlots
-				if !pendingSlots {
-					candidate.frozenReviewingDrifted = frozenReviewingCandidateDrifted(ctx, repo, state)
-				}
-				candidates = append(candidates, candidate)
-				continue
-			}
-		}
-		if state.State == StateInvalidated && state.InitialSnapshot.Kind == TargetBaseWorkspaceOverlay &&
-			state.InitialSnapshot.Projection == ProjectionStaged && live.Kind == TargetBaseWorkspaceOverlay &&
-			live.Projection == ProjectionStaged && state.InitialSnapshot.BaseTree == live.BaseTree &&
-			live.Identity != state.CurrentSnapshot.Identity &&
-			(compactLiveTargetMatchesValidatedSnapshot(state, live, false) || compactRecoveryAddsGenesisPath(state, live)) {
-			candidate.correctionRecovery, candidate.recoveryDisposition = true, RecoveryInvalidated
+		switch claim {
+		case tsClaimed:
 			candidates = append(candidates, candidate)
-			continue
-		}
-		if state.State == StateCorrectionRequired {
-			_, eligible, eligibilityErr := compactCorrectionRequiredStagedScopeRecovery(ctx, repo, state, live)
-			if eligibilityErr != nil {
-				return targetStatusFailure(base, eligibilityErr)
-			}
-			if eligible {
-				candidate.correctionRecovery, candidate.recoveryDisposition = true, RecoveryScopeChanged
-				candidates = append(candidates, candidate)
-				continue
-			}
-		}
-		if state.State == StateEscalated {
-			// The frozen original target still owns its terminal lineage even
-			// after a correction changed CurrentSnapshot. A failed validation
-			// must not become a fresh START (or a changed-target recovery) just
-			// because the operator restored those original bytes.
-			if compactEscalatedOriginalTargetMatches(state, live) && !compactAccountingOnlyEscalation(state) {
-				candidates = append(candidates, candidate)
-				continue
-			}
-			if compactEscalatedRecoveryTargetChanged(state.CurrentSnapshot, live) {
-				candidate.correctionRecovery = true
-				candidate.recoveryDisposition = RecoveryEscalated
-				candidates = append(candidates, candidate)
-				continue
-			}
-			requested := state
-			requested.InitialSnapshot = live
-			if compactStartDeliveryScopeMatches(state, requested) {
-				if compactAccountingOnlyEscalation(state) {
-					// An accounting-only escalation (both original review and
-					// correction regression passed; only the cumulative
-					// correction line count crossed the budget) has a native
-					// evidence-bound RecoveryEscalated edge that does not
-					// require a changed target. Offering it here mirrors that
-					// edge instead of dead-ending the operator at Stop.
-					candidate.correctionRecovery = true
-					candidate.recoveryDisposition = RecoveryEscalated
-					candidate.selectorFreeAccountingOnlyRecovery = true
-				}
-				candidates = append(candidates, candidate)
-				continue
-			}
-		} else if state.State == StateCorrectionRequired {
-			claim, claimErr := classifyCompactCorrectionTargetForStatus(ctx, repo, state, live)
-			if claimErr != nil {
-				return targetStatusFailure(base, claimErr)
-			}
-			switch claim {
-			case compactCorrectionTargetResume, compactCorrectionTargetBlocked:
-				candidates = append(candidates, candidate)
-				continue
-			case compactCorrectionTargetRecover:
-				candidate.correctionRecovery = true
-				candidate.recoveryDisposition = compactCorrectionRecoveryDisposition(state, live)
-				candidates = append(candidates, candidate)
-				continue
-			}
-		} else if compactLiveTargetMatchesValidatedSnapshot(state, live, true) {
-			candidates = append(candidates, candidate)
-			continue
-		}
-		if request.LineageID == "" && (state.State == StateApproved || state.State == StateEscalated) &&
-			projectCompactTerminalHistory(state, live) == compactTerminalHistoryScopeChanged {
-			scopeChangedCandidates = append(scopeChangedCandidates, candidate)
+		case tsStaleScopeChanged:
+			stale = append(stale, candidate.lineage)
 		}
 	}
-	if len(candidates) == 0 && request.LineageID != "" {
-		if _, compactExists := view.compact[request.LineageID]; !compactExists {
-			// #2645: an explicitly requested lineage that owns no authority at
-			// all must not reclassify the live target as fresh. START's own
-			// discovery resolves whatever authority exactly governs this
-			// candidate regardless of the requested name, so STATUS has to
-			// advertise that same decision — one recursion with the
-			// restriction lifted keeps the answer in this single place.
-			unrestricted := request
-			unrestricted.LineageID = ""
-			return assessTargetStatusSnapshot(ctx, repo, unrestricted, live)
+
+	if len(candidates) == 0 && lineage != "" {
+		if _, known := view.candidates[lineage]; !known {
+			request.LineageID = ""
+			return assessTargetStatusSnapshot(ctx, repo, request, live)
 		}
 	}
-	if len(candidates) == 0 && len(approvedScopeRecovery) == 1 {
-		// START answers recover for exactly one approved delivery-scope
-		// predecessor with no other claimant, so status must bind that same
-		// predecessor for recovery instead of routing to a START the store
-		// refuses (issue #1826). Plural matches stay stale listings below.
-		candidates = approvedScopeRecovery
-	}
-	sort.Slice(candidates, func(i, j int) bool {
+	sort.SliceStable(candidates, func(i, j int) bool {
 		if candidates[i].lineage != candidates[j].lineage {
 			return candidates[i].lineage < candidates[j].lineage
 		}
 		return candidates[i].version < candidates[j].version
 	})
-	sort.Slice(scopeChangedCandidates, func(i, j int) bool {
-		return scopeChangedCandidates[i].lineage < scopeChangedCandidates[j].lineage
-	})
-	if len(candidates) == 0 {
-		consumed, err := CompactTargetConsumed(ctx, repo, live.Identity)
-		if err != nil {
-			return TargetStatusResult{}, err
-		}
-		if consumed {
-			base.Applicability = TargetApplicabilityUnrelated
-			base.Action, base.Replayability = TargetStatusActionStop, ReplayabilityNotReplayable
-			return base, nil
-		}
-	}
-	if len(candidates) == 0 && len(scopeChangedCandidates) > 1 {
-		// Two or more stale (scope-changed) lineages never decide anything
-		// by themselves: with no EXACTLY governing candidate, nothing
-		// governs this live target, so the sole continuation is the same
-		// "start fresh" shape the zero-candidate case already reports below
-		// (including its own overlay+staged safety stop, a live-projection
-		// check unrelated to lineage history). The stale lineages stay
-		// listed in CandidateLineageIDs purely so recovering one of them
-		// remains a discoverable OPTION, never a required disambiguation
-		// chore forced by history alone.
-		base.Applicability = TargetApplicabilityUnrelated
-		base.Action, base.Replayability = TargetStatusActionStart, ReplayabilityNotReplayable
-		if live.Kind == TargetBaseWorkspaceOverlay && live.Projection == ProjectionStaged {
-			base.Action, base.Replayability = TargetStatusActionStop, ReplayabilityManualActionRequired
-		} else if live.Kind == TargetBaseDiff && len(live.Paths) == 0 {
-			base.Action, base.Replayability = TargetStatusActionStop, ReplayabilityManualActionRequired
-		}
-		for _, candidate := range scopeChangedCandidates {
-			base.CandidateLineageIDs = append(base.CandidateLineageIDs, candidate.lineage)
-		}
-		return base, nil
-	}
+	sort.Strings(stale)
+
 	switch len(candidates) {
 	case 0:
-		base.Applicability = TargetApplicabilityUnrelated
-		base.Action, base.Replayability = TargetStatusActionStart, ReplayabilityNotReplayable
-		if live.Kind == TargetBaseWorkspaceOverlay && live.Projection == ProjectionStaged {
-			base.Action, base.Replayability = TargetStatusActionStop, ReplayabilityManualActionRequired
-		} else if live.Kind == TargetBaseDiff && len(live.Paths) == 0 {
-			base.Action, base.Replayability = TargetStatusActionStop, ReplayabilityManualActionRequired
-		}
-		return base, nil
+		return tsUngovernedStatus(ctx, repo, base, live, stale)
 	case 1:
 		return targetStatusForCandidate(base, candidates[0]), nil
-	default:
-		base.Applicability = TargetApplicabilityAmbiguous
-		base.Action = TargetStatusActionSelectLineage
-		base.Replayability = ReplayabilityStatusRequired
-		for _, candidate := range candidates {
-			base.CandidateLineageIDs = append(base.CandidateLineageIDs, candidate.lineage)
-		}
-		return base, nil
 	}
+	result := base
+	result.Applicability = TargetApplicabilityAmbiguous
+	result.Action = TargetStatusActionSelectLineage
+	result.Replayability = ReplayabilityStatusRequired
+	for _, candidate := range candidates {
+		result.CandidateLineageIDs = append(result.CandidateLineageIDs, candidate.lineage)
+	}
+	return result, nil
 }
 
-// compactEscalatedOriginalTargetMatches binds the original delivery scope,
-// including intended-untracked proof, rather than comparing identity domains
-// that may differ between current-changes and base-diff selectors.
-func compactEscalatedOriginalTargetMatches(state CompactState, live Snapshot) bool {
-	if state.State != StateEscalated {
+// tsUngovernedStatus answers when no lineage governs the live target.
+func tsUngovernedStatus(ctx context.Context, repo string, base TargetStatusResult, live Snapshot, stale []string) (TargetStatusResult, error) {
+	consumed, err := CompactTargetConsumed(ctx, repo, live.Identity)
+	if err != nil {
+		return TargetStatusResult{}, err
+	}
+	result := base
+	result.Applicability = TargetApplicabilityUnrelated
+	if consumed {
+		result.Action = TargetStatusActionStop
+		result.Replayability = ReplayabilityNotReplayable
+		return result, nil
+	}
+	if len(stale) >= 2 {
+		result.CandidateLineageIDs = append(result.CandidateLineageIDs, stale...)
+	}
+	result.Action = TargetStatusActionStart
+	result.Replayability = ReplayabilityNotReplayable
+	stagedOverlay := live.Kind == TargetBaseWorkspaceOverlay && live.Projection == ProjectionStaged
+	emptyBaseDiff := live.Kind == TargetBaseDiff && len(live.Paths) == 0
+	if stagedOverlay || emptyBaseDiff {
+		result.Action = TargetStatusActionStop
+		result.Replayability = ReplayabilityManualActionRequired
+	}
+	return result, nil
+}
+
+func tsSortedLineages(candidates map[string]targetStatusCandidate) []string {
+	lineages := make([]string, 0, len(candidates))
+	for lineage := range candidates {
+		lineages = append(lineages, lineage)
+	}
+	sort.Strings(lineages)
+	return lineages
+}
+
+// tsClassifyCandidate applies the classification rules in order; the first
+// rule that claims the lineage wins.
+func tsClassifyCandidate(ctx context.Context, repo string, requested Target, lineage string, live Snapshot, candidate targetStatusCandidate) (targetStatusCandidate, tsClaim, error) {
+	state := candidate.compact.State
+	// Rule 0: terminal history bound to a target that has since changed.
+	if lineage == "" && tsTerminalHistoryForChangedTarget(state, live) {
+		return candidate, tsSkipped, nil
+	}
+	// Rule 1: an explicitly named reviewing lineage keeps its frozen candidate.
+	if lineage != "" && (requested.Kind == TargetCurrentChanges || requested.Kind == TargetBaseDiff) &&
+		requested.Projection != ProjectionStaged && !compactLiveTargetMatchesValidatedSnapshot(state, live, true) {
+		eligible, pending, err := explicitReviewingCompactCandidate(ctx, repo, candidate)
+		if err != nil {
+			return candidate, tsUnclaimed, err
+		}
+		if eligible {
+			candidate.frozenReviewing = true
+			candidate.frozenReviewingPendingSlots = pending
+			if !pending {
+				candidate.frozenReviewingDrifted = frozenReviewingCandidateDrifted(ctx, repo, state)
+			}
+			return candidate, tsClaimed, nil
+		}
+	}
+
+	claim := tsUnclaimed
+	switch state.State {
+	case StateCorrectionRequired:
+		var err error
+		candidate, claim, err = tsClassifyCorrectionRequired(ctx, repo, live, candidate)
+		if err != nil {
+			return candidate, tsUnclaimed, err
+		}
+	case StateEscalated:
+		candidate, claim = tsClassifyEscalated(live, candidate)
+	case StateInvalidated:
+		if tsInvalidatedStagedOverlayRecovery(state, live) {
+			return tsRecovery(candidate, RecoveryInvalidated, false), tsClaimed, nil
+		}
+		fallthrough
+	default:
+		// Rule 6: any other state governs its exact validated candidate.
+		if compactLiveTargetMatchesValidatedSnapshot(state, live, true) {
+			claim = tsClaimed
+		}
+	}
+	if claim != tsUnclaimed {
+		return candidate, claim, nil
+	}
+	// Rule 7: terminal history whose scope the live target changed.
+	if lineage == "" && (state.State == StateApproved || state.State == StateEscalated) &&
+		projectCompactTerminalHistory(state, live) == tsTerminalHistoryScopeChanged {
+		return candidate, tsStaleScopeChanged, nil
+	}
+	return candidate, tsUnclaimed, nil
+}
+
+func tsRecovery(candidate targetStatusCandidate, disposition RecoveryDisposition, selectorFree bool) targetStatusCandidate {
+	candidate.correctionRecovery = true
+	candidate.recoveryDisposition = disposition
+	candidate.selectorFreeAccountingOnlyRecovery = selectorFree
+	return candidate
+}
+
+// tsTerminalHistoryForChangedTarget is rule 0: history that can no longer
+// govern because its bound target changed is skipped entirely.
+func tsTerminalHistoryForChangedTarget(state CompactState, live Snapshot) bool {
+	if compactRejectedTargetedValidatorTerminalForChangedTarget(state, live) && !compactEscalatedOriginalTargetMatches(state, live) {
+		return true
+	}
+	return compactHistoricalFailedValidator(state) && compactEscalatedRecoveryTargetChanged(state.CurrentSnapshot, live)
+}
+
+// tsInvalidatedStagedOverlayRecovery is rule 2.
+func tsInvalidatedStagedOverlayRecovery(state CompactState, live Snapshot) bool {
+	initial := state.InitialSnapshot
+	if initial.Kind != TargetBaseWorkspaceOverlay || initial.Projection != ProjectionStaged ||
+		live.Kind != TargetBaseWorkspaceOverlay || live.Projection != ProjectionStaged {
 		return false
+	}
+	if initial.BaseTree != live.BaseTree || live.Identity == state.CurrentSnapshot.Identity {
+		return false
+	}
+	return compactLiveTargetMatchesValidatedSnapshot(state, live, false) || compactRecoveryAddsGenesisPath(state, live)
+}
+
+// tsClassifyCorrectionRequired applies rules 3 and 5.
+func tsClassifyCorrectionRequired(ctx context.Context, repo string, live Snapshot, candidate targetStatusCandidate) (targetStatusCandidate, tsClaim, error) {
+	state := candidate.compact.State
+	_, eligible, err := compactCorrectionRequiredStagedScopeRecovery(ctx, repo, state, live)
+	if err != nil {
+		return candidate, tsUnclaimed, err
+	}
+	if eligible {
+		return tsRecovery(candidate, RecoveryScopeChanged, false), tsClaimed, nil
+	}
+	claim, err := classifyCompactCorrectionTargetForStatus(ctx, repo, state, live)
+	if err != nil {
+		return candidate, tsUnclaimed, err
+	}
+	switch claim {
+	case compactCorrectionTargetResume, compactCorrectionTargetBlocked:
+		return candidate, tsClaimed, nil
+	case compactCorrectionTargetRecover:
+		return tsRecovery(candidate, compactCorrectionRecoveryDisposition(state, live), false), tsClaimed, nil
+	}
+	return candidate, tsUnclaimed, nil
+}
+
+// classifyCompactCorrectionTargetForStatus runs the shared correction
+// ownership evaluator with the live snapshot as the requested target.
+func classifyCompactCorrectionTargetForStatus(ctx context.Context, repo string, state CompactState, live Snapshot) (compactCorrectionTargetClaim, error) {
+	requested := state
+	requested.InitialSnapshot = live
+	return classifyCompactCorrectionTarget(ctx, repo, state, requested, true)
+}
+
+// tsClassifyEscalated applies rules 4a, 4b and 4c.
+func tsClassifyEscalated(live Snapshot, candidate targetStatusCandidate) (targetStatusCandidate, tsClaim) {
+	state := candidate.compact.State
+	accountingOnly := compactAccountingOnlyEscalation(state)
+	if compactEscalatedOriginalTargetMatches(state, live) && !accountingOnly {
+		return candidate, tsClaimed
+	}
+	if compactEscalatedRecoveryTargetChanged(state.CurrentSnapshot, live) {
+		return tsRecovery(candidate, RecoveryEscalated, false), tsClaimed
 	}
 	requested := state
 	requested.InitialSnapshot = live
-	return compactStartDeliveryScopeMatches(state, requested) &&
-		state.InitialSnapshot.CandidateTree == live.CandidateTree
+	if compactStartDeliveryScopeMatches(state, requested) {
+		if accountingOnly {
+			return tsRecovery(candidate, RecoveryEscalated, true), tsClaimed
+		}
+		return candidate, tsClaimed
+	}
+	return candidate, tsUnclaimed
 }
 
-// compactRejectedTargetedValidatorTerminalForChangedTarget recognizes only a
-// canonical evidence-bearing rejected validator terminal. Rebuild verifies the
-// admitted request/evidence binding; absent or malformed evidence stays in the
-// ordinary escalation path instead of being excluded from status candidates.
+// compactEscalatedOriginalTargetMatches reports whether the live target is the
+// escalated lineage's original delivery scope and candidate.
+func compactEscalatedOriginalTargetMatches(state CompactState, live Snapshot) bool {
+	requested := state
+	requested.InitialSnapshot = live
+	return compactStartDeliveryScopeMatches(state, requested) && state.InitialSnapshot.CandidateTree == live.CandidateTree
+}
+
+// compactRejectedTargetedValidatorTerminalForChangedTarget reports a lineage
+// whose admitted targeted validator rejected the correction, when the live
+// target has moved away from that correction.
 func compactRejectedTargetedValidatorTerminalForChangedTarget(state CompactState, live Snapshot) bool {
 	if !compactEscalatedRecoveryTargetChanged(state.CurrentSnapshot, live) {
 		return false
@@ -701,14 +458,14 @@ func compactRejectedTargetedValidatorTerminalForChangedTarget(state CompactState
 	if !found {
 		return false
 	}
-	validator, err := decodeCompactAdmittedTargetedValidatorValue(value)
-	return err == nil && validator.Outcome == "failed"
+	decoded, err := decodeCompactAdmittedTargetedValidatorValue(value)
+	return err == nil && decoded.Outcome == "failed"
 }
 
-// explicitReviewingCompactCandidate admits a drifted reviewing authority only
-// after its immutable review inputs and every canonical result slot are safe.
-// It also reports whether a reviewer result remains to be captured.
-func explicitReviewingCompactCandidate(ctx context.Context, repo string, candidate targetStatusCandidate) (bool, bool, error) {
+// explicitReviewingCompactCandidate reports whether an explicitly named
+// reviewing lineage still owns its frozen candidate, and whether any selected
+// lens slot is still pending.
+func explicitReviewingCompactCandidate(ctx context.Context, repo string, candidate targetStatusCandidate) (eligible bool, pending bool, err error) {
 	if candidate.compact == nil {
 		return false, false, nil
 	}
@@ -717,22 +474,14 @@ func explicitReviewingCompactCandidate(ctx context.Context, repo string, candida
 		return false, false, nil
 	}
 	superseded, err := CompactLineageSuperseded(ctx, repo, state.LineageID)
-	if err != nil || superseded {
+	if err != nil {
 		return false, false, err
 	}
-	pending := false
-	for order, lens := range state.SelectedLenses {
-		captured := false
-		for _, entry := range state.AdmittedRoleResults {
-			captured = !state.IsAccountingOnlyAdmittedRoleResult(entry) && entry.Role == CompactRoleLens && entry.CapturePhaseRevision == state.CapturePhaseRevision &&
-				entry.TargetIdentity == state.InitialSnapshot.Identity && entry.SelectedOrder == order && entry.Lens == lens
-			if captured {
-				break
-			}
-		}
-		pending = pending || !captured
+	if superseded {
+		return false, false, nil
 	}
-	frozen, err := (SnapshotBuilder{Repo: repo}).FrozenCandidateContext(ctx, state.InitialSnapshot)
+	pending = tsLensSlotsPending(state)
+	frozen, err := SnapshotBuilder{Repo: repo}.FrozenCandidateContext(ctx, state.InitialSnapshot)
 	if err != nil {
 		return false, false, err
 	}
@@ -744,228 +493,393 @@ func explicitReviewingCompactCandidate(ctx context.Context, repo string, candida
 	return true, pending, nil
 }
 
-// frozenReviewingCandidateDrifted reports whether the live worktree, projected
-// through the frozen candidate's own selector, no longer reproduces the frozen
-// candidate tree. A fully captured frozen review continues generically to
-// finalize only while that candidate stays coherent; post-capture worktree
-// drift keeps the stop, and any projection failure fails closed as drift.
+// tsLensSlotsPending reports whether some selected lens slot has no admitted,
+// non-accounting-only result in the current capture phase.
+func tsLensSlotsPending(state CompactState) bool {
+	for order, lens := range state.SelectedLenses {
+		if !tsLensSlotAdmitted(state, order, lens) {
+			return true
+		}
+	}
+	return false
+}
+
+func tsLensSlotAdmitted(state CompactState, order int, lens string) bool {
+	for _, entry := range state.AdmittedRoleResults {
+		if entry.Role == CompactRoleLens && entry.CapturePhaseRevision == state.CapturePhaseRevision &&
+			entry.TargetIdentity == state.InitialSnapshot.Identity && entry.SelectedOrder == order && entry.Lens == lens &&
+			!state.IsAccountingOnlyAdmittedRoleResult(entry) {
+			return true
+		}
+	}
+	return false
+}
+
+// frozenReviewingCandidateDrifted rebuilds the frozen initial selector and
+// reports whether its candidate no longer reproduces the frozen tree.
 func frozenReviewingCandidateDrifted(ctx context.Context, repo string, state CompactState) bool {
-	frozen := state.InitialSnapshot
-	target := Target{Kind: frozen.Kind, Projection: frozen.Projection, IntendedUntracked: append([]string{}, frozen.IntendedUntracked...)}
-	if target.Kind == TargetBaseDiff || target.Kind == TargetBaseWorkspaceOverlay {
-		target.BaseRef = frozen.BaseTree
+	initial := state.InitialSnapshot
+	selector := Target{
+		Kind:              initial.Kind,
+		Projection:        initial.Projection,
+		IntendedUntracked: append([]string{}, initial.IntendedUntracked...),
 	}
-	live, err := (SnapshotBuilder{Repo: repo}).Build(ctx, target)
-	return err != nil || live.CandidateTree != frozen.CandidateTree
+	if tsTargetKindHasBase(initial.Kind) {
+		selector.BaseRef = initial.BaseTree
+	}
+	rebuilt, err := SnapshotBuilder{Repo: repo}.Build(ctx, selector)
+	return err != nil || rebuilt.CandidateTree != initial.CandidateTree
 }
 
-/*
-func compactLocalBaseAdvanceCompatibility(ctx context.Context, repo string, state CompactState, target Target, live Snapshot) *BaseAdvanceCompatibility {
-	if state.CurrentSnapshot.Kind != TargetBaseDiff || state.Recovery != nil || target.Kind != TargetBaseDiff || strings.TrimSpace(target.BaseRef) == "" {
-		return nil
+// compactTerminalHistoryProjection is how terminal history relates to a live target.
+type compactTerminalHistoryProjection uint8
+
+const (
+	tsTerminalHistoryUnrelated compactTerminalHistoryProjection = iota
+	tsTerminalHistoryScopeChanged
+)
+
+// projectCompactTerminalHistory decides whether approved or escalated history
+// is merely unrelated to the live target or a scope-changed ancestor of it.
+func projectCompactTerminalHistory(state CompactState, live Snapshot) compactTerminalHistoryProjection {
+	scope := state.CorrectionScopePaths()
+	if live.BaseTree == state.CurrentSnapshot.CandidateTree {
+		if len(live.Paths) == 0 || !hasStringIntersection(live.Paths, scope) {
+			return tsTerminalHistoryUnrelated
+		}
+		return tsTerminalHistoryScopeChanged
 	}
-	receipt, err := state.Receipt()
-	if err != nil {
-		return nil
+	relation := classifyCompactTargetRelation(state.CurrentSnapshot, live, scope, compactTargetRelationEvidence{})
+	if relation.Kind != compactTargetUnsafe {
+		return tsTerminalHistoryScopeChanged
 	}
-	proof, err := deriveExplicitBaseAdvanceCompatibility(ctx, repo, Receipt{
-		BaseTree: receipt.BaseTree, FinalCandidateTree: receipt.FinalCandidateTree, PathsDigest: receipt.PathsDigest,
-	}, GateRequest{Gate: GatePrePush, Target: target}, live, gateArtifactPreimages{})
-	if err != nil {
-		return nil
+	if len(live.Paths) > 0 && relation.Paths != compactPathsDisjoint && relation.Paths != compactPathsInvalid {
+		return tsTerminalHistoryScopeChanged
 	}
-	return &proof
+	return tsTerminalHistoryUnrelated
 }
 
-func compactPrePRContentCompatible(ctx context.Context, repo string, state CompactState, snapshot Snapshot, prePR *PrePRRequest) bool {
-	if prePR == nil || prePR.Boundary == nil || prePR.Boundary.Commit == prePR.Boundary.MergeBase {
-		return true
-	}
-	receipt, err := state.Receipt()
-	if err != nil {
+// compactLiveTargetMatchesValidatedSnapshot reports whether the live snapshot
+// is the target the lineage validated, optionally requiring its exact
+// current candidate tree.
+func compactLiveTargetMatchesValidatedSnapshot(state CompactState, live Snapshot, requireCurrentCandidate bool) bool {
+	initial := state.InitialSnapshot
+	if !compactTargetProjectionsCompatible(initial.Kind, initial.Projection, live.Kind, live.Projection) ||
+		!compactStartTargetKindsCompatible(initial.Kind, live.Kind) {
 		return false
+	}
+	if live.BaseTree != initial.BaseTree {
+		return false
+	}
+	if requireCurrentCandidate && live.CandidateTree != state.CurrentSnapshot.CandidateTree {
+		return false
+	}
+	if correctionScopeRefused(live.Paths, state.CorrectionScopePaths()) {
+		return false
+	}
+	if !requireCurrentCandidate && (!equalStrings(live.IntendedUntracked, initial.IntendedUntracked) ||
+		live.IntendedUntrackedProof != initial.IntendedUntrackedProof) {
+		return false
+	}
+	return len(live.LedgerIDs) == 0
+}
+
+// compactLiveTargetMatchesSnapshot is compactLiveTargetMatchesValidatedSnapshot
+// for a live snapshot whose evidence still validates.
+func compactLiveTargetMatchesSnapshot(ctx context.Context, repo string, state CompactState, live Snapshot, requireCurrentCandidate bool) bool {
+	return compactLiveTargetMatchesValidatedSnapshot(state, live, requireCurrentCandidate) &&
+		SnapshotBuilder{Repo: repo}.ValidateEvidence(ctx, live) == nil
+}
+
+func tsTargetKindHasBase(kind TargetKind) bool {
+	return kind == TargetBaseDiff || kind == TargetBaseWorkspaceOverlay
+}
+
+// selectorlessCommittedBaseDiffAncestor is one first-parent ancestor of HEAD.
+type selectorlessCommittedBaseDiffAncestor struct {
+	commit string
+	tree   string
+}
+
+// selectorlessCommittedBaseDiffCorrection binds a lineage to the committed
+// correction candidate rebuilt for it.
+type selectorlessCommittedBaseDiffCorrection struct {
+	lineage  string
+	snapshot Snapshot
+}
+
+type selectorlessCommittedBaseDiffCorrectionBinding struct {
+	correction selectorlessCommittedBaseDiffCorrection
+	modified   time.Time
+}
+
+// selectorlessCommittedBaseDiffCorrections finds lineages whose committed
+// correction is now in HEAD's first-parent history; only the most recently
+// written ones are returned, sorted by lineage.
+func selectorlessCommittedBaseDiffCorrections(ctx context.Context, repo string) ([]selectorlessCommittedBaseDiffCorrection, error) {
+	defer StartStatusPhase(ctx, StatusPhasePredecessorConsumptionAncestry)()
+	stores, err := DiscoverCompactStores(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	ancestors, err := selectorlessCommittedBaseDiffAncestors(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	var bindings []selectorlessCommittedBaseDiffCorrectionBinding
+	for _, store := range stores {
+		binding, found, err := tsSelectorlessBinding(ctx, repo, store, ancestors)
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			bindings = append(bindings, binding)
+		}
+	}
+	return tsNewestSelectorlessCorrections(bindings), nil
+}
+
+func tsSelectorlessBinding(ctx context.Context, repo string, store CompactStore, ancestors []selectorlessCommittedBaseDiffAncestor) (selectorlessCommittedBaseDiffCorrectionBinding, bool, error) {
+	none := selectorlessCommittedBaseDiffCorrectionBinding{}
+	record, err := store.LoadContext(ctx)
+	if err != nil {
+		if IsCompactAuthorityOperationalFailure(err) {
+			return none, false, err
+		}
+		return none, false, nil
+	}
+	state := record.State
+	snapshot, err := RebuildCommittedBaseDiffCorrectionCandidate(ctx, repo, state)
+	if err != nil {
+		if IsCompactAuthorityOperationalFailure(err) || IsCorrectionBudgetExceeded(err) {
+			return none, false, err
+		}
+		return none, false, nil
+	}
+	predecessor := selectorlessCommittedBaseDiffMatchedPredecessor(ancestors, state)
+	if predecessor == "" {
+		return none, false, nil
+	}
+	changed, err := SnapshotBuilder{Repo: repo}.changedPaths(ctx, predecessor, snapshot.CandidateTree)
+	if err != nil {
+		return none, false, err
+	}
+	if !hasStringIntersection(changed, state.CurrentSnapshot.Paths) {
+		return none, false, nil
+	}
+	var modified time.Time
+	if info, statErr := os.Stat(store.StatePath()); statErr == nil {
+		modified = info.ModTime()
+	}
+	return selectorlessCommittedBaseDiffCorrectionBinding{
+		correction: selectorlessCommittedBaseDiffCorrection{lineage: store.lineageID, snapshot: snapshot},
+		modified:   modified,
+	}, true, nil
+}
+
+func tsNewestSelectorlessCorrections(bindings []selectorlessCommittedBaseDiffCorrectionBinding) []selectorlessCommittedBaseDiffCorrection {
+	if len(bindings) == 0 {
+		return nil
+	}
+	newest := bindings[0].modified
+	for _, binding := range bindings[1:] {
+		if binding.modified.After(newest) {
+			newest = binding.modified
+		}
+	}
+	var corrections []selectorlessCommittedBaseDiffCorrection
+	for _, binding := range bindings {
+		if binding.modified.Equal(newest) {
+			corrections = append(corrections, binding.correction)
+		}
+	}
+	sort.SliceStable(corrections, func(i, j int) bool { return corrections[i].lineage < corrections[j].lineage })
+	return corrections
+}
+
+// selectorlessCommittedBaseDiffMatchedPredecessor walks HEAD's ancestry
+// nearest first and returns the tree of the first ancestor that is the
+// lineage's current candidate, stopping at its frozen base.
+func selectorlessCommittedBaseDiffMatchedPredecessor(ancestors []selectorlessCommittedBaseDiffAncestor, state CompactState) string {
+	for _, ancestor := range ancestors {
+		if ancestor.tree == state.CurrentSnapshot.CandidateTree {
+			return ancestor.tree
+		}
+		if ancestor.tree == state.InitialSnapshot.BaseTree {
+			return ""
+		}
+	}
+	return ""
+}
+
+// selectorlessCommittedBaseDiffHasParentCommit reports whether HEAD has a parent.
+func selectorlessCommittedBaseDiffHasParentCommit(ctx context.Context, repo string) (bool, error) {
+	output, err := runGit(ctx, repo, nil, nil, "rev-list", "--max-count=1", "--skip=1", "HEAD")
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(string(output)) != "", nil
+}
+
+// selectorlessCommittedBaseDiffAncestors lists HEAD's first-parent ancestors,
+// nearest first and excluding HEAD itself.
+func selectorlessCommittedBaseDiffAncestors(ctx context.Context, repo string) ([]selectorlessCommittedBaseDiffAncestor, error) {
+	hasParent, err := selectorlessCommittedBaseDiffHasParentCommit(ctx, repo)
+	if err != nil || !hasParent {
+		return nil, err
+	}
+	output, err := runGit(ctx, repo, nil, nil, "log", "--first-parent", "--format=%H %T",
+		"-n", strconv.Itoa(selectorlessCommittedBaseDiffAncestorLimit), "HEAD~1")
+	if err != nil {
+		return nil, err
+	}
+	text := strings.TrimSpace(string(output))
+	if text == "" {
+		return nil, nil
+	}
+	var ancestors []selectorlessCommittedBaseDiffAncestor
+	for _, line := range strings.Split(text, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			return nil, fmt.Errorf("unexpected HEAD ancestry log line %q", line) // refusal:by-design world-action: Git printed ancestry this parser cannot read; the exit is a Git or code fix, not a command
+		}
+		ancestors = append(ancestors, selectorlessCommittedBaseDiffAncestor{commit: fields[0], tree: fields[1]})
+	}
+	return ancestors, nil
+}
+
+// ResolveCommittedRangeBase resolves the merge-base commit a selectorless
+// committed-range review starts from.
+func ResolveCommittedRangeBase(ctx context.Context, repo string) (string, error) {
+	defer StartStatusPhase(ctx, StatusPhaseImplicitBaseRangeDerivation)()
+	if base, ok := resolveCommittedRangeBaseFromUpstream(ctx, repo); ok {
+		return base, nil
+	}
+	output, err := runGit(ctx, repo, nil, nil, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+	if err != nil {
+		return "", err
+	}
+	ref := strings.TrimSpace(string(output))
+	if ref == "" {
+		return "", errors.New("refs/remotes/origin/HEAD does not resolve to a remote branch") // refusal:by-design world-action: the remote default branch must be configured in Git before a committed range exists
 	}
 	head, err := resolveCommit(ctx, repo, "HEAD")
 	if err != nil {
-		return false
+		return "", err
 	}
-	_, err = deriveBaseAdvanceCompatibility(ctx, repo, Receipt{
-		BaseTree: receipt.BaseTree, FinalCandidateTree: receipt.FinalCandidateTree, PathsDigest: receipt.PathsDigest,
-	}, GateRequest{Gate: GatePrePR, PrePR: prePR}, snapshot, &resolvedPrePRRefs{
-		Selection: *prePR.Boundary, HeadCommit: head,
-	}, gateArtifactPreimages{}, false)
+	bases, err := tsMergeBases(ctx, repo, ref)
+	if err != nil {
+		return "", err
+	}
+	if len(bases) != 1 {
+		return "", fmt.Errorf("remote default branch history has %d merge bases", len(bases)) // refusal:by-design world-action: a criss-cross history has no single committed range; the exit is a history change, not a command
+	}
+	base := bases[0]
+	if base == head {
+		return "", errors.New("HEAD is the remote default branch merge-base") // refusal:by-design world-action: there is no committed range until HEAD has commits beyond the remote default branch
+	}
+	positive, err := tsCommittedRangeNonEmpty(ctx, repo, base)
+	if err != nil {
+		return "", err
+	}
+	if !positive {
+		return "", errors.New("committed range between the merge-base and HEAD is empty") // refusal:by-design world-action: there is no committed range until HEAD has commits beyond the merge-base
+	}
+	if name, ok := strings.CutPrefix(ref, "refs/remotes/origin/"); ok {
+		return narrowCommittedRangeBase(ctx, repo, base, head, name), nil
+	}
+	return base, nil
+}
+
+// resolveCommittedRangeBaseFromUpstream prefers the configured upstream when
+// HEAD is strictly ahead of a single merge-base with it.
+func resolveCommittedRangeBaseFromUpstream(ctx context.Context, repo string) (string, bool) {
+	output, err := runGit(ctx, repo, nil, nil, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
+	if err != nil {
+		return "", false
+	}
+	upstream := strings.TrimSpace(string(output))
+	if upstream == "" {
+		return "", false
+	}
+	head, err := resolveCommit(ctx, repo, "HEAD")
+	if err != nil {
+		return "", false
+	}
+	bases, err := tsMergeBases(ctx, repo, upstream)
+	if err != nil || len(bases) != 1 || bases[0] == head {
+		return "", false
+	}
+	positive, err := tsCommittedRangeNonEmpty(ctx, repo, bases[0])
+	if err != nil || !positive {
+		return "", false
+	}
+	return bases[0], true
+}
+
+// narrowCommittedRangeBase moves the origin base forward to the newest tip of
+// the same branch on another remote that lies between the base and HEAD.
+func narrowCommittedRangeBase(ctx context.Context, repo, base, head, name string) string {
+	output, err := runGit(ctx, repo, nil, nil, "remote")
+	if err != nil {
+		return base
+	}
+	var tips []string
+	for _, line := range strings.Split(string(output), "\n") {
+		remote := strings.TrimSpace(strings.TrimRight(line, "\r"))
+		if remote == "" || remote == "origin" {
+			continue
+		}
+		if tip, ok := tsEligibleRemoteTip(ctx, repo, base, head, "refs/remotes/"+remote+"/"+name); ok {
+			tips = append(tips, tip)
+		}
+	}
+	switch len(tips) {
+	case 0:
+		return base
+	case 1:
+		return tips[0]
+	}
+	args := append([]string{"merge-base", "--independent"}, tips...)
+	independent, err := runGit(ctx, repo, nil, nil, args...)
+	if err != nil {
+		return base
+	}
+	if fields := strings.Fields(string(independent)); len(fields) == 1 {
+		return fields[0]
+	}
+	return base
+}
+
+func tsEligibleRemoteTip(ctx context.Context, repo, base, head, ref string) (string, bool) {
+	tip, err := resolveCommit(ctx, repo, ref)
+	if err != nil || tip == "" || tip == base || tip == head {
+		return "", false
+	}
+	if !tsIsAncestor(ctx, repo, base, tip) || !tsIsAncestor(ctx, repo, tip, head) {
+		return "", false
+	}
+	return tip, true
+}
+
+func tsIsAncestor(ctx context.Context, repo, ancestor, descendant string) bool {
+	_, err := runGit(ctx, repo, nil, nil, "merge-base", "--is-ancestor", ancestor, descendant)
 	return err == nil
 }
 
-*/
-
-func corruptedTargetStatus(result TargetStatusResult) TargetStatusResult {
-	result.Applicability = TargetApplicabilityCorrupted
-	result.Action = TargetStatusActionRepairAuthority
-	result.Replayability = ReplayabilityManualActionRequired
-	return result
+func tsMergeBases(ctx context.Context, repo, ref string) ([]string, error) {
+	output, err := runGit(ctx, repo, nil, nil, "merge-base", "--all", "HEAD", ref)
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(string(output)), nil
 }
 
-func targetStatusForCandidate(result TargetStatusResult, candidate targetStatusCandidate) TargetStatusResult {
-	result.Applicability = TargetApplicabilityCurrent
-	result.AuthorityVersion = candidate.version
-	result.LineageID = candidate.lineage
-	record := *candidate.compact
-	state := record.State
-	if candidate.frozenReviewing {
-		result.TargetIdentity = state.InitialSnapshot.Identity
-		result.Projection = targetProjectionFromSnapshot(state.InitialSnapshot)
-		result.frozenReviewing = true
+func tsCommittedRangeNonEmpty(ctx context.Context, repo, base string) (bool, error) {
+	output, err := runGit(ctx, repo, nil, nil, "rev-list", "--count", base+"..HEAD")
+	if err != nil {
+		return false, err
 	}
-	result.State, result.Generation, result.Revision = state.State, state.Generation, record.Revision
-	result.AuthorityTargetIdentity = state.CurrentSnapshot.Identity
-	result.authorityTargetKind, result.authorityProjection = state.InitialSnapshot.Kind, state.InitialSnapshot.Projection
-	result.OriginalChangedLines, result.Tier, result.CorrectionBudget, result.CorrectionBudgetPolicy = state.OriginalChangedLines, state.RiskLevel, state.CorrectionBudget, state.CorrectionBudgetPolicy
-	result.SelectedLenses = append([]string{}, state.SelectedLenses...)
-	result.Projection = targetProjectionFromCompact(state, result.Projection)
-	if state.State == StateEscalated {
-		result.Escalation = state.EscalationEvidence()
-	}
-	if candidate.frozenReviewing && !candidate.frozenReviewingPendingSlots && candidate.frozenReviewingDrifted {
-		result.Action, result.Replayability = TargetStatusActionStop, ReplayabilityManualActionRequired
-		return result
-	}
-	if candidate.correctionRecovery {
-		result.Action, result.Replayability = TargetStatusActionRecover, ReplayabilityManualActionRequired
-		result.ActionDisposition = candidate.recoveryDisposition
-		result.selectorFreeAccountingOnlyRecovery = candidate.selectorFreeAccountingOnlyRecovery
-		return result
-	}
-	if state.State == StateEscalated {
-		result.Action, result.Replayability = TargetStatusActionStop, ReplayabilityManualActionRequired
-		return result
-	}
-	if state.State == StateCorrectionRequired && state.CorrectionAttemptConsumed() {
-		result.Action, result.Replayability = TargetStatusActionStop, ReplayabilityManualActionRequired
-		return result
-	}
-	result.Action, result.Replayability, result.ActionDisposition = targetStatusAction(state.State)
-	return result
-}
-
-func projectTargetStatusDecision(result TargetStatusResult) TargetStatusResult {
-	selector := Target{
-		Kind: result.Projection.Kind, Projection: result.Projection.Projection,
-		IntendedUntracked: append([]string{}, result.Projection.IntendedUntracked...),
-	}
-	if selector.Projection == "" {
-		selector.Projection = ProjectionWorkspace
-	}
-	if selector.Kind == TargetBaseDiff || selector.Kind == TargetBaseWorkspaceOverlay {
-		selector.BaseRef = result.Projection.BaseTree
-	}
-	decision := TargetStatusDecision{
-		CandidateRelation: result.Applicability, SemanticTransition: result.Action,
-		TargetIdentity: result.TargetIdentity, Selector: selector, FrozenReviewing: result.frozenReviewing,
-	}
-	if result.Action != TargetStatusActionRecover {
-		result.Decision = decision
-		return result
-	}
-	if result.selectorFreeAccountingOnlyRecovery {
-		// This is the one evidence-bound recovery that intentionally reuses an
-		// unchanged target. Its absence of a selector is an explicit core
-		// decision, never an adapter inference from a nil pointer.
-		decision.SelectorFreeAccountingOnlyRecovery = true
-		result.Decision = decision
-		return result
-	}
-
-	authorityKind, authorityProjection := result.authorityTargetKind, result.authorityProjection
-	if authorityKind == "" {
-		authorityKind = TargetCurrentChanges
-	}
-	if authorityProjection == "" {
-		authorityProjection = ProjectionWorkspace
-	}
-	representable := authorityKind == selector.Kind
-	stagedScopeRecovery := result.ActionDisposition == RecoveryScopeChanged &&
-		(result.State == StateApproved || result.State == StateCorrectionRequired) &&
-		authorityKind == TargetBaseDiff && selector.Kind == TargetBaseWorkspaceOverlay &&
-		selector.Projection == ProjectionStaged || result.ActionDisposition == RecoveryEscalated && authorityKind == TargetBaseDiff &&
-		selector.Kind == TargetBaseWorkspaceOverlay && selector.Projection == ProjectionStaged
-	approvedRebasedRecovery := result.ActionDisposition == RecoveryScopeChanged && result.State == StateApproved && selector.Kind == TargetBaseDiff
-	representable = representable || stagedScopeRecovery || approvedRebasedRecovery
-	if !representable {
-		result.Decision = decision
-		return result
-	}
-	recovery := selector
-	if stagedScopeRecovery || result.ActionDisposition == RecoveryInvalidated && selector.Kind == TargetBaseWorkspaceOverlay && selector.Projection == ProjectionStaged {
-		recovery.Projection = ProjectionStaged
-	} else if authorityProjection != selector.Projection {
-		if !approvedRebasedRecovery && result.ActionDisposition != RecoveryEscalated {
-			result.Decision = decision
-			return result
-		}
-		recovery.Projection = selector.Projection
-	}
-	decision.RecoverySelector = &recovery
-	result.Decision = decision
-	return result
-}
-
-func bindTargetStatusDecisionBaseRef(result TargetStatusResult, requested Target, prePR *PrePRRequest) TargetStatusResult {
-	baseRef := strings.TrimSpace(requested.BaseRef)
-	if prePR != nil && prePR.Boundary != nil {
-		// The merge-base binds identity; the advertised boundary is the exact
-		// selector a Pre-PR follow-up must replay.
-		baseRef = strings.TrimSpace(prePR.Boundary.Selector)
-	}
-	if baseRef == "" {
-		return result
-	}
-	if result.Decision.Selector.Kind == TargetBaseDiff || result.Decision.Selector.Kind == TargetBaseWorkspaceOverlay {
-		result.Decision.Selector.BaseRef = baseRef
-	}
-	if result.Decision.RecoverySelector != nil &&
-		(result.Decision.RecoverySelector.Kind == TargetBaseDiff || result.Decision.RecoverySelector.Kind == TargetBaseWorkspaceOverlay) {
-		result.Decision.RecoverySelector.BaseRef = baseRef
-	}
-	return result
-}
-
-// targetStatusAction maps a state to the single operation that state accepts.
-// When that operation is recovery it also names the disposition the recovery
-// rules accept, so guidance never routes an operator to a bare `recover` whose
-// --disposition they must guess.
-func targetStatusAction(state State) (TargetStatusAction, Replayability, RecoveryDisposition) {
-	switch state {
-	case StateReviewing, StateCorrectionRequired, StateValidating, StateApproved:
-		return TargetStatusActionStop, ReplayabilityManualActionRequired, ""
-	case StateInvalidated:
-		return TargetStatusActionRecover, ReplayabilityManualActionRequired, RecoveryInvalidated
-	case StateEscalated:
-		return TargetStatusActionMaintainer, ReplayabilityManualActionRequired, ""
-	default:
-		return TargetStatusActionStop, ReplayabilityManualActionRequired, ""
-	}
-}
-
-func compactLiveTargetMatchesSnapshot(ctx context.Context, repo string, state CompactState, live Snapshot, requireCurrentCandidate bool) bool {
-	if !compactLiveTargetMatchesValidatedSnapshot(state, live, requireCurrentCandidate) {
-		return false
-	}
-	return (SnapshotBuilder{Repo: repo}).ValidateEvidence(ctx, live) == nil
-}
-
-func targetProjectionFromSnapshot(snapshot Snapshot) TargetProjectionStatus {
-	return TargetProjectionStatus{
-		Kind: snapshot.Kind, Projection: snapshot.Projection, BaseTree: snapshot.BaseTree,
-		InitialReviewTree: snapshot.CandidateTree, CurrentCandidateTree: snapshot.CandidateTree,
-		PathsDigest: snapshot.PathsDigest, Paths: append([]string(nil), snapshot.Paths...),
-		IntendedUntracked: append([]string(nil), snapshot.IntendedUntracked...), IntendedUntrackedProof: snapshot.IntendedUntrackedProof,
-		InitialSnapshotIdentity: snapshot.Identity, CurrentSnapshotIdentity: snapshot.Identity,
-	}
-}
-
-func targetProjectionFromCompact(state CompactState, projection TargetProjectionStatus) TargetProjectionStatus {
-	projection.InitialReviewTree = state.InitialSnapshot.CandidateTree
-	projection.InitialSnapshotIdentity = state.InitialSnapshot.Identity
-	return projection
+	count, convErr := strconv.Atoi(strings.TrimSpace(string(output)))
+	return convErr == nil && count > 0, nil
 }
