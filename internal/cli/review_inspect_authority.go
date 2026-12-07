@@ -8,8 +8,14 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
+// ReviewInspectAuthoritySchema identifies the inspect-authority output.
 const ReviewInspectAuthoritySchema = "lsh.review-authority-inspection/v1"
 
+// inspectCompactRecoveryEdges is the read-only inspection; tests replace it.
+var inspectCompactRecoveryEdges = reviewtransaction.InspectCompactRecoveryEdges
+
+// ReviewInspectAuthorityResult reports every compact-v2 recovery edge, every
+// entry diagnostic and the exits currently sanctioned for invalid edges.
 type ReviewInspectAuthorityResult struct {
 	Schema           string                                             `json:"schema"`
 	Operation        string                                             `json:"operation"`
@@ -19,15 +25,10 @@ type ReviewInspectAuthorityResult struct {
 	Totals           reviewtransaction.CompactRecoveryInspectionTotals  `json:"totals"`
 	Edges            []reviewtransaction.CompactRecoveryEdgeInspection  `json:"edges"`
 	EntryDiagnostics []reviewtransaction.CompactRecoveryEntryDiagnostic `json:"entry_diagnostics"`
-	// SanctionedExits names, per invalid edge, the operation that would accept
-	// it right now. It is reported beside the edges rather than inside them
-	// because the edge shape is the binding identity batch reconciliation
-	// re-derives and compares, while this is derived against the live store.
-	SanctionedExits []reviewtransaction.CompactRecoverySanctionedExit `json:"sanctioned_exits"`
+	SanctionedExits  []reviewtransaction.CompactRecoverySanctionedExit  `json:"sanctioned_exits"`
 }
 
-var inspectCompactRecoveryEdges = reviewtransaction.InspectCompactRecoveryEdges
-
+// RunReviewInspectAuthority prints the read-only authority inspection.
 func RunReviewInspectAuthority(args []string, stdout io.Writer) error {
 	return runReviewInspectAuthority(reviewtransaction.WithGitIdentityMemo(context.Background()), args, stdout)
 }
@@ -41,7 +42,7 @@ func runReviewInspectAuthority(ctx context.Context, args []string, stdout io.Wri
 	if reviewHelpRequested(args) {
 		return nil
 	}
-	if flags.NArg() != 0 {
+	if flags.NArg() > 0 {
 		return fmt.Errorf("unexpected review inspect-authority argument %q", flags.Arg(0))
 	}
 	root, err := (reviewtransaction.SnapshotBuilder{Repo: *cwd}).ResolveRepositoryRoot(ctx)
@@ -57,8 +58,12 @@ func runReviewInspectAuthority(ctx context.Context, args []string, stdout io.Wri
 		return fmt.Errorf("resolve review authority exits: %w", err)
 	}
 	return encodeReviewJSON(stdout, ReviewInspectAuthorityResult{
-		Schema: ReviewInspectAuthoritySchema, Operation: "review/inspect-authority", RepositoryRoot: root,
-		Complete: report.Complete, Valid: report.Valid, Totals: report.Totals,
+		Schema:           ReviewInspectAuthoritySchema,
+		Operation:        "review/inspect-authority",
+		RepositoryRoot:   root,
+		Complete:         report.Complete,
+		Valid:            report.Valid,
+		Totals:           report.Totals,
 		Edges:            append([]reviewtransaction.CompactRecoveryEdgeInspection{}, report.Edges...),
 		EntryDiagnostics: append([]reviewtransaction.CompactRecoveryEntryDiagnostic{}, report.EntryDiagnostics...),
 		SanctionedExits:  exits,
