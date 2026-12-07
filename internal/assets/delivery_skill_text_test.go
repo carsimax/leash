@@ -5,10 +5,10 @@ import (
 	"testing"
 )
 
-// The work-unit review budget is about 400 authored changed lines; no
-// session setting overrides it, so the skill must not name one.
+const workUnitCommitsSkillPath = "skills/work-unit-commits/SKILL.md"
+
 func TestWorkUnitCommitsBudgetNamesNoSessionSetting(t *testing.T) {
-	skill := MustRead("skills/work-unit-commits/SKILL.md")
+	skill := MustRead(workUnitCommitsSkillPath)
 	if !strings.Contains(skill, "to fit the review budget (about 400 authored changed lines)") {
 		t.Error("work-unit-commits does not state the review budget as about 400 authored changed lines")
 	}
@@ -17,27 +17,30 @@ func TestWorkUnitCommitsBudgetNamesNoSessionSetting(t *testing.T) {
 	}
 }
 
-// work-unit-commits loads for commit planning, not for every implementation.
 func TestWorkUnitCommitsTriggerOmitsBareImplementation(t *testing.T) {
-	const want = `description: "Plan commits as reviewable work units. Trigger: commit splitting, chained PRs, or keeping tests and docs with code."`
-	for name, skill := range map[string]string{
-		"embedded": MustRead("skills/work-unit-commits/SKILL.md"),
-		"root":     readRepoRootFile(t, "skills/work-unit-commits/SKILL.md"),
-	} {
-		if !strings.Contains(skill, want+"\n") {
-			t.Errorf("%s work-unit-commits description is not %s", name, want)
+	want := `description: "Plan commits as reviewable work units. Trigger: commit splitting, chained PRs, or keeping tests and docs with code."`
+	copies := []struct {
+		name    string
+		content string
+	}{
+		{"embedded", MustRead(workUnitCommitsSkillPath)},
+		{"root", readRepoRootFile(t, workUnitCommitsSkillPath)},
+	}
+	for _, c := range copies {
+		if !strings.Contains(c.content, want+"\n") {
+			t.Errorf("%s work-unit-commits description is not %s", c.name, want)
 		}
-		if strings.Contains(skill, "Trigger: implementation") {
-			t.Errorf("%s work-unit-commits still triggers on bare implementation", name)
+		if strings.Contains(c.content, "Trigger: implementation") {
+			t.Errorf("%s work-unit-commits still triggers on bare implementation", c.name)
 		}
 	}
 }
 
-// lsh-review-defect-workflow is for fixing review defects, not for using or toggling review.
 func TestRDDDefectWorkflowDescriptionIsNarrow(t *testing.T) {
 	skill := MustRead("skills/lsh-review-defect-workflow/SKILL.md")
-	want := "name: lsh-review-defect-workflow\ndescription: \"Trigger: fixing review defects (review authority, receipts/lineage, correction/recovery, delivery gate). Not for using or toggling review.\"\n"
-	if !strings.Contains(skill, want) {
+	block := "name: lsh-review-defect-workflow\n" +
+		`description: "Trigger: fixing review defects (review authority, receipts/lineage, correction/recovery, delivery gate). Not for using or toggling review."` + "\n"
+	if !strings.Contains(skill, block) {
 		t.Error("lsh-review-defect-workflow lacks the narrow fixing-review-defects description under its own name")
 	}
 	for _, old := range []string{"Trigger: review, receipt-driven development", "Guide work."} {
@@ -47,11 +50,10 @@ func TestRDDDefectWorkflowDescriptionIsNarrow(t *testing.T) {
 	}
 }
 
-// chained-pr offers the oversized delivery menu, treats size:exception as
-// target-repo policy, and verifies the default branch instead of assuming main.
 func TestChainedPRDeliveryMenuAndDefaultBranch(t *testing.T) {
 	skill := MustRead("skills/chained-pr/SKILL.md")
 	details := MustRead("skills/chained-pr/references/chaining-details.md")
+
 	for _, want := range []string{
 		"## Oversized Delivery Menu",
 		"`delivery_strategy=single-pr`",
@@ -75,9 +77,8 @@ func TestChainedPRDeliveryMenuAndDefaultBranch(t *testing.T) {
 	}
 }
 
-// work-unit-commits names the four delivery strategies and the workload guard.
 func TestWorkUnitCommitsDeliveryAndBudget(t *testing.T) {
-	skill := MustRead("skills/work-unit-commits/SKILL.md")
+	skill := MustRead(workUnitCommitsSkillPath)
 	for _, want := range []string{
 		"## Delivery And Budget",
 		"Delivery workload guard",

@@ -7,40 +7,40 @@ import (
 	"testing"
 )
 
-// collectSharedFilesByReadDir independently derives the shared inventory with
-// manual recursion over fs.ReadDir, so the helper is compared against a
-// separately written traversal rather than against itself.
-func collectSharedFilesByReadDir(t *testing.T, dir, prefix string) []string {
+// listByReadDir lists every file under dir with plain fs.ReadDir recursion, so
+// the production inventory is compared against a separate traversal.
+func listByReadDir(t *testing.T, dir, prefix string) []string {
 	t.Helper()
-
 	entries, err := fs.ReadDir(FS, dir)
 	if err != nil {
 		t.Fatalf("ReadDir(FS, %q) error = %v", dir, err)
 	}
-
-	var names []string
+	var files []string
 	for _, entry := range entries {
+		name := entry.Name()
 		if entry.IsDir() {
-			names = append(names, collectSharedFilesByReadDir(t, dir+"/"+entry.Name(), prefix+entry.Name()+"/")...)
+			files = append(files, listByReadDir(t, dir+"/"+name, prefix+name+"/")...)
 			continue
 		}
-		names = append(names, prefix+entry.Name())
+		files = append(files, prefix+name)
+	}
+	return files
+}
+
+func sharedSkillNames(t *testing.T) []string {
+	t.Helper()
+	names, err := SharedSkillFileNames()
+	if err != nil {
+		t.Fatalf("SharedSkillFileNames() error = %v", err)
 	}
 	return names
 }
 
-// TestSharedSkillFileNamesMatchesEmbeddedListing pins that the derivation
-// helper reproduces the embedded skills/_shared listing exactly. Deployment
-// call sites read this helper instead of maintaining literal inventories.
 func TestSharedSkillFileNamesMatchesEmbeddedListing(t *testing.T) {
-	want := collectSharedFilesByReadDir(t, SharedSkillDir, "")
+	want := listByReadDir(t, SharedSkillDir, "")
 	sort.Strings(want)
 
-	got, err := SharedSkillFileNames()
-	if err != nil {
-		t.Fatalf("SharedSkillFileNames() error = %v", err)
-	}
-
+	got := sharedSkillNames(t)
 	if len(got) != len(want) {
 		t.Fatalf("SharedSkillFileNames() = %v (%d files), want %v (%d files)", got, len(got), want, len(want))
 	}
@@ -52,21 +52,16 @@ func TestSharedSkillFileNamesMatchesEmbeddedListing(t *testing.T) {
 }
 
 func TestSharedSupportDirectoryIsDocumentedButNotInvokable(t *testing.T) {
-	names, err := SharedSkillFileNames()
-	if err != nil {
-		t.Fatalf("SharedSkillFileNames() error = %v", err)
-	}
-
-	foundReadme := false
-	for _, name := range names {
+	hasReadme := false
+	for _, name := range sharedSkillNames(t) {
 		if name == "SKILL.md" {
 			t.Fatal("shared support directory must not embed an invokable SKILL.md")
 		}
 		if name == "README.md" {
-			foundReadme = true
+			hasReadme = true
 		}
 	}
-	if !foundReadme {
+	if !hasReadme {
 		t.Fatal("shared support directory must embed README.md")
 	}
 
@@ -79,37 +74,26 @@ func TestSharedSupportDirectoryIsDocumentedButNotInvokable(t *testing.T) {
 	}
 }
 
-// TestSharedSkillFileNamesIsSortedAndReadable pins deterministic ordering and
-// that every reported name resolves as an embedded asset, so derived path
-// lists stay stable and every entry is deployable.
 func TestSharedSkillFileNamesIsSortedAndReadable(t *testing.T) {
-	got, err := SharedSkillFileNames()
-	if err != nil {
-		t.Fatalf("SharedSkillFileNames() error = %v", err)
-	}
+	got := sharedSkillNames(t)
 	if len(got) == 0 {
 		t.Fatal("SharedSkillFileNames() returned no files; the shared inventory cannot be empty")
 	}
 	if !sort.StringsAreSorted(got) {
 		t.Fatalf("SharedSkillFileNames() = %v, want sorted order", got)
 	}
-
 	for _, name := range got {
-		content, readErr := Read(SharedSkillDir + "/" + name)
-		if readErr != nil {
-			t.Errorf("SharedSkillFileNames() reported %q but it is not readable: %v", name, readErr)
+		content, err := Read(SharedSkillDir + "/" + name)
+		if err != nil {
+			t.Errorf("SharedSkillFileNames() reported %q but it is not readable: %v", name, err)
 			continue
 		}
-		if len(content) == 0 {
+		if content == "" {
 			t.Errorf("SharedSkillFileNames() reported %q but the embedded asset is empty", name)
 		}
 	}
 }
 
-// Issue #2941: the shared review ledger contract prescribed
-// `--result-artifact-file` / `--result-artifact` for capture-result, flags the
-// CLI never accepts. The capture verbs take `--input <path|->` only, and
-// claude-code captures in process with `--agent`.
 func TestSharedReviewLedgerContractNamesTheRealCaptureInputFlag(t *testing.T) {
 	contract := MustRead("skills/_shared/review-ledger-contract.md")
 	if strings.Contains(contract, "--result-artifact") {

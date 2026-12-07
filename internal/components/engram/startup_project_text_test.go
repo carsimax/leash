@@ -7,15 +7,7 @@ import (
 	"testing"
 )
 
-// Startup project-resolution contract (#1903). These are structural checks on
-// rendered and injected protocol text: they prove what every surface tells the
-// model before its initial project-scoped memory read, not that a model
-// executes the calls in that order. The branches mirror the observed Engram
-// 2.2.1 `mem_current_project` shapes: unique (`git_remote`/`dir_basename`),
-// ambiguous (`project_source: ambiguous`, empty `project`, non-empty
-// `available_projects` holding workspace alternatives such as "a" while the
-// repository itself resolves to "repo-a"), and a schema without a `cwd` argument.
-var fullStartupResolutionContract = []deliveryGuaranteeInvariant{
+var fullStartupContract = []invariant{
 	{"resolve-before-initial-reads", "Make `mem_current_project` the first memory call: call it and wait for its result, and do not run it in parallel with `mem_context`, `mem_search` or `mem_review`"},
 	{"cwd-only-when-schema-supports", "as `cwd` (or `directory`) only when the tool schema has that parameter; otherwise call it with no arguments"},
 	{"first-match-stops", "take the first branch below that matches and stop there"},
@@ -31,7 +23,7 @@ var fullStartupResolutionContract = []deliveryGuaranteeInvariant{
 	{"searches-use-resolved-project", "searches in this section use the project resolved at session start"},
 }
 
-var slimStartupResolutionContract = []deliveryGuaranteeInvariant{
+var slimStartupContract = []invariant{
 	{"resolve-before-initial-reads", "before the first `mem_context`, `mem_search`, or `mem_review`, call `mem_current_project` and wait for it"},
 	{"cwd-only-when-schema-supports", "pass the runtime workspace as `cwd` only if the tool schema accepts it"},
 	{"workspace-guard-terminal", "apply the first matching rule and stop: (1) runtime workspace unknown, returned `cwd` missing or different, or the call fails: skip those initial reads"},
@@ -42,9 +34,11 @@ var slimStartupResolutionContract = []deliveryGuaranteeInvariant{
 	{"no-invented-or-broad-fallback", "do not invent a name, and do not fall back to all projects unless the user explicitly asks to recall across projects or from a named other project"},
 }
 
-func missingStartupResolution(content string, contract []deliveryGuaranteeInvariant) []string {
+// missingStartup compares normalized phrases against normalized content and
+// returns the names of the absent ones.
+func missingStartup(content string, contract []invariant) []string {
 	normalized := normalizeForSemanticMatch(content)
-	missing := make([]string, 0)
+	missing := []string{}
 	for _, inv := range contract {
 		if !strings.Contains(normalized, normalizeForSemanticMatch(inv.phrase)) {
 			missing = append(missing, inv.name)
@@ -53,7 +47,6 @@ func missingStartupResolution(content string, contract []deliveryGuaranteeInvari
 	return missing
 }
 
-// assertInOrder fails unless every phrase occurs in content, in the given order.
 func assertInOrder(t *testing.T, surface, content string, phrases ...string) {
 	t.Helper()
 	normalized := normalizeForSemanticMatch(content)
@@ -81,28 +74,28 @@ func injectedPrompt(t *testing.T, path string, inject func(home string) error) s
 	return string(data)
 }
 
-func TestStartupProjectResolution_RenderedAndInjectedSurfaces(t *testing.T) {
-	injectClaude := func(version string) func(string) error {
-		return func(home string) error {
-			_, err := InjectWithOptions(home, claudeAdapter(), InjectOptions{Version: version})
-			return err
-		}
+func injectClaudeWithVersion(version string) func(home string) error {
+	return func(home string) error {
+		_, err := InjectWithOptions(home, claudeAdapter(), InjectOptions{Version: version})
+		return err
 	}
+}
 
+func TestStartupProjectResolution_RenderedAndInjectedSurfaces(t *testing.T) {
+	const rulePath = ".claude/rules/lsh-engram.md"
 	surfaces := []struct {
 		name     string
 		content  string
-		contract []deliveryGuaranteeInvariant
+		contract []invariant
 	}{
-		{"full", protocolFull(), fullStartupResolutionContract},
-		{"slim", protocolSlim(), slimStartupResolutionContract},
-		{"injected claude slim", injectedPrompt(t, ".claude/rules/lsh-engram.md", injectClaude("1.18.0")), slimStartupResolutionContract},
-		{"injected claude below floor", injectedPrompt(t, ".claude/rules/lsh-engram.md", injectClaude("")), fullStartupResolutionContract},
+		{"full", protocolFull(), fullStartupContract},
+		{"slim", protocolSlim(), slimStartupContract},
+		{"injected claude slim", injectedPrompt(t, rulePath, injectClaudeWithVersion("1.18.0")), slimStartupContract},
+		{"injected claude below floor", injectedPrompt(t, rulePath, injectClaudeWithVersion("")), fullStartupContract},
 	}
-
 	for _, s := range surfaces {
-		for _, missing := range missingStartupResolution(s.content, s.contract) {
-			t.Errorf("surface %q violates startup project-resolution invariant %q", s.name, missing)
+		for _, name := range missingStartup(s.content, s.contract) {
+			t.Errorf("surface %q violates startup project-resolution invariant %q", s.name, name)
 		}
 	}
 }
@@ -111,9 +104,13 @@ func TestStartupProjectResolution_OrderingAndSessionAuthority(t *testing.T) {
 	full := protocolFull()
 	assertInOrder(t, "full", full,
 		"1. **Resolve the project before reading memory.**",
-		"**Workspace check (terminal)**", "**Ambiguous**", "**Unique**", "**No project**",
+		"**Workspace check (terminal)**",
+		"**Ambiguous**",
+		"**Unique**",
+		"**No project**",
 		"2. **Use the runtime's session identity.**",
-		"3. **Persist state.**", "**Cross-project recall exception** (it applies whatever step 1 returned)",
+		"3. **Persist state.**",
+		"**Cross-project recall exception** (it applies whatever step 1 returned)",
 		"### When to search memory",
 		"Searches in this section use the project resolved at session start",
 	)
@@ -131,34 +128,78 @@ func TestStartupProjectResolution_OrderingAndSessionAuthority(t *testing.T) {
 	if start < 0 || end < start {
 		t.Fatal("full protocol missing bounded startup resolution step")
 	}
-	if strings.Contains(normalized[start:end], "mem_session_start") || strings.Contains(normalized[start:end], "session_id") {
+	step := normalized[start:end]
+	if strings.Contains(step, "mem_session_start") || strings.Contains(step, "session_id") {
 		t.Error("startup project resolution must not touch session registration or identity")
 	}
+
 	if !strings.Contains(normalized, "do not call `mem_session_start` to create one") {
 		t.Error("full protocol lost the top-level runtime session authority rule")
 	}
 }
 
 func TestStartupProjectResolution_DetectorRejectsWeakenedBranches(t *testing.T) {
-	tests := []struct {
-		name, content, positive, weakened string
-		contract                          []deliveryGuaranteeInvariant
+	cases := []struct {
+		name     string
+		content  string
+		positive string
+		weakened string
+		contract []invariant
 	}{
-		{"full ambiguous guess", protocolFull(), "ask the user to choose exactly one value from `available_projects`. that value names a workspace alternative, not a project key, so it is never passed as `project`", "pick the most likely value from `available_projects` and pass it as `project`", fullStartupResolutionContract},
-		{"full broad fallback", protocolFull(), "or search `all_projects`", "or fall back to an `all_projects` search", fullStartupResolutionContract},
-		{"full workspace mismatch accepted", protocolFull(), "skip the initial project-scoped reads, trust neither `project` nor `available_projects` from that result", "continue with the returned `project`", fullStartupResolutionContract},
-		{"full work request as recall consent", protocolFull(), "asks to recall memory across projects or from a named other project", "asks for another project", fullStartupResolutionContract},
-		{"slim ambiguous guess", protocolSlim(), "ask the user to choose exactly one value, do not pass it as `project`", "pick the most likely value and pass it as `project`", slimStartupResolutionContract},
-		{"slim workspace mismatch falls through", protocolSlim(), "or the call fails: skip those initial reads", "or the call fails: continue to the next rule", slimStartupResolutionContract},
+		{
+			name:     "full ambiguous guess",
+			content:  protocolFull(),
+			positive: "ask the user to choose exactly one value from `available_projects`. that value names a workspace alternative, not a project key, so it is never passed as `project`",
+			weakened: "pick the most likely value from `available_projects` and pass it as `project`",
+			contract: fullStartupContract,
+		},
+		{
+			name:     "full broad fallback",
+			content:  protocolFull(),
+			positive: "or search `all_projects`",
+			weakened: "or fall back to an `all_projects` search",
+			contract: fullStartupContract,
+		},
+		{
+			name:     "full workspace mismatch accepted",
+			content:  protocolFull(),
+			positive: "skip the initial project-scoped reads, trust neither `project` nor `available_projects` from that result",
+			weakened: "continue with the returned `project`",
+			contract: fullStartupContract,
+		},
+		{
+			name:     "full work request as recall consent",
+			content:  protocolFull(),
+			positive: "asks to recall memory across projects or from a named other project",
+			weakened: "asks for another project",
+			contract: fullStartupContract,
+		},
+		{
+			name:     "slim ambiguous guess",
+			content:  protocolSlim(),
+			positive: "ask the user to choose exactly one value, do not pass it as `project`",
+			weakened: "pick the most likely value and pass it as `project`",
+			contract: slimStartupContract,
+		},
+		{
+			name:     "slim workspace mismatch falls through",
+			content:  protocolSlim(),
+			positive: "or the call fails: skip those initial reads",
+			weakened: "or the call fails: continue to the next rule",
+			contract: slimStartupContract,
+		},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			normalized := normalizeForSemanticMatch(tt.content)
-			mutated := strings.Replace(normalized, normalizeForSemanticMatch(tt.positive), normalizeForSemanticMatch(tt.weakened), 1)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			normalized := normalizeForSemanticMatch(tc.content)
+			mutated := strings.Replace(normalized,
+				normalizeForSemanticMatch(tc.positive),
+				normalizeForSemanticMatch(tc.weakened), 1)
 			if mutated == normalized {
-				t.Fatalf("positive branch %q not found", tt.positive)
+				t.Fatalf("positive branch %q not found", tc.positive)
 			}
-			if len(missingStartupResolution(mutated, tt.contract)) == 0 {
+			if len(missingStartup(mutated, tc.contract)) == 0 {
 				t.Fatal("weakened startup branch was incorrectly accepted")
 			}
 		})

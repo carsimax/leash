@@ -9,37 +9,35 @@ import (
 	"testing"
 )
 
-// The docs inventory includes every catalog agent.
-
 func readRepoDoc(t *testing.T, name string) string {
 	t.Helper()
-	content, err := os.ReadFile(filepath.Join("..", "..", name))
+	data, err := os.ReadFile(filepath.Join("..", "..", name))
 	if err != nil {
 		t.Fatalf("read %s: %v", name, err)
 	}
-	return string(content)
+	return string(data)
 }
 
-// tableSeparatorCell matches a Markdown table separator cell, with or without
-// alignment colons (---, :---, ---:, :---:).
-var tableSeparatorCell = regexp.MustCompile(`^:?-{3,}:?$`)
+var agentTableSeparatorCell = regexp.MustCompile(`^:?-{3,}:?$`)
 
-// documentedAgentIDs returns the ID column of the agent table in docs/agents.md.
+// documentedAgentIDs reads the ID column of the first `| Agent | ID |` table.
 func documentedAgentIDs(t *testing.T, content string) []string {
 	t.Helper()
 	var ids []string
 	inTable := false
-	for _, line := range strings.Split(content, "\n") {
-		line = strings.TrimSpace(line)
+	for _, raw := range strings.Split(content, "\n") {
+		line := strings.TrimSpace(raw)
 		if !inTable {
-			inTable = strings.HasPrefix(line, "| Agent | ID |")
+			if strings.HasPrefix(line, "| Agent | ID |") {
+				inTable = true
+			}
 			continue
 		}
 		if !strings.HasPrefix(line, "|") {
 			break
 		}
 		cells := strings.Split(line, "|")
-		if len(cells) < 3 || tableSeparatorCell.MatchString(strings.TrimSpace(cells[1])) {
+		if len(cells) < 3 || agentTableSeparatorCell.MatchString(strings.TrimSpace(cells[1])) {
 			continue
 		}
 		ids = append(ids, strings.Trim(strings.TrimSpace(cells[2]), "`"))
@@ -67,7 +65,7 @@ func TestAgentsDocMatchesCatalog(t *testing.T) {
 		}
 		delete(documented, id)
 	}
-	var extra []string
+	extra := make([]string, 0, len(documented))
 	for id := range documented {
 		extra = append(extra, id)
 	}
@@ -79,10 +77,19 @@ func TestAgentsDocMatchesCatalog(t *testing.T) {
 }
 
 func TestDocumentedAgentIDsParsesOnlyTheAgentTable(t *testing.T) {
-	content := "intro | not a table\n\n| Agent | ID | Integration notes |\n| :--- | :---: | --- |\n" +
-		"| <a id=\"pi\"></a>Pi | `pi` | Notes with `code` |\n| Codex | `codex` | Notes |\n\n| Other | ID |\n| x | `ghost` |\n"
-	got := strings.Join(documentedAgentIDs(t, content), ",")
-	if got != "pi,codex" {
+	content := strings.Join([]string{
+		"intro | not a table",
+		"",
+		"| Agent | ID | Integration notes |",
+		"| :--- | :---: | --- |",
+		"| <a id=\"pi\"></a>Pi | `pi` | Notes with `code` |",
+		"| Codex | `codex` | Notes |",
+		"",
+		"| Other | ID |",
+		"| x | `ghost` |",
+	}, "\n") + "\n"
+
+	if got := strings.Join(documentedAgentIDs(t, content), ","); got != "pi,codex" {
 		t.Fatalf("documentedAgentIDs = %q, want %q", got, "pi,codex")
 	}
 }
