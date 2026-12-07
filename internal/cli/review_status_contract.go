@@ -5,38 +5,61 @@ import (
 	"fmt"
 	"path"
 	"reflect"
-	"strconv"
+	"sort"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const ReviewIntegrationStatusSchemaV3 = "lsh.review-integration.status/v3"
-const ReviewIntegrationStatusSchemaIDV3 = "https://lsh.dev/contracts/review-integration/v2/schemas/status.schema.json"
-const ReviewIntegrationStatusSchemaV4 = "lsh.review-integration.status/v4"
-const ReviewIntegrationStatusSchemaIDV4 = "https://lsh.dev/contracts/review-integration/v2/schemas/status-v4.schema.json"
-const ReviewIntegrationStatusSchemaV5 = "lsh.review-integration.status/v5"
-const ReviewIntegrationStatusSchemaIDV5 = "https://lsh.dev/contracts/review-integration/v2/schemas/status-v5.schema.json"
-const ReviewIntegrationStatusSchemaV6 = "lsh.review-integration.status/v6"
-const ReviewIntegrationStatusSchemaIDV6 = "https://lsh.dev/contracts/review-integration/v2/schemas/status-v6.schema.json"
-const ReviewIntegrationStatusSchemaV7 = "lsh.review-integration.status/v7"
-const ReviewIntegrationStatusSchemaIDV7 = "https://lsh.dev/contracts/review-integration/v2/schemas/status-v7.schema.json"
-const ReviewIntegrationStatusSchemaV8 = "lsh.review-integration.status/v8"
-const ReviewIntegrationStatusSchemaIDV8 = "https://lsh.dev/contracts/review-integration/v2/schemas/status-v8.schema.json"
-const ReviewIntegrationStatusSchemaV9 = "lsh.review-integration.status/v9"
-const ReviewIntegrationStatusSchemaIDV9 = "https://lsh.dev/contracts/review-integration/v2/schemas/status-v9.schema.json"
-const ReviewIntegrationStatusSchema = ReviewIntegrationStatusSchemaV9
-const ReviewIntegrationStatusSchemaID = ReviewIntegrationStatusSchemaIDV9
-const ReviewIntegrationProjectionSchema = "lsh.review-integration.projection/v1"
-const ReviewIntegrationProjectionSchemaID = "https://lsh.dev/contracts/review-integration/v1/schemas/projection.schema.json"
+// Negotiated STATUS schema identities. Production always emits the V9 alias;
+// the older identities exist so Validate can still judge an older envelope.
+const (
+	ReviewIntegrationStatusSchemaV3 = "lsh.review-integration.status/v3"
+	ReviewIntegrationStatusSchemaV4 = "lsh.review-integration.status/v4"
+	ReviewIntegrationStatusSchemaV5 = "lsh.review-integration.status/v5"
+	ReviewIntegrationStatusSchemaV6 = "lsh.review-integration.status/v6"
+	ReviewIntegrationStatusSchemaV7 = "lsh.review-integration.status/v7"
+	ReviewIntegrationStatusSchemaV8 = "lsh.review-integration.status/v8"
+	ReviewIntegrationStatusSchemaV9 = "lsh.review-integration.status/v9"
+	ReviewIntegrationStatusSchema   = ReviewIntegrationStatusSchemaV9
 
+	ReviewIntegrationProjectionSchema = "lsh.review-integration.projection/v1"
+
+	r2ContractSchemaBase = "https://lsh.dev/contracts/review-integration/"
+
+	ReviewIntegrationStatusSchemaIDV3   = r2ContractSchemaBase + "v2/schemas/status.schema.json"
+	ReviewIntegrationStatusSchemaIDV4   = r2ContractSchemaBase + "v2/schemas/status-v4.schema.json"
+	ReviewIntegrationStatusSchemaIDV5   = r2ContractSchemaBase + "v2/schemas/status-v5.schema.json"
+	ReviewIntegrationStatusSchemaIDV6   = r2ContractSchemaBase + "v2/schemas/status-v6.schema.json"
+	ReviewIntegrationStatusSchemaIDV7   = r2ContractSchemaBase + "v2/schemas/status-v7.schema.json"
+	ReviewIntegrationStatusSchemaIDV8   = r2ContractSchemaBase + "v2/schemas/status-v8.schema.json"
+	ReviewIntegrationStatusSchemaIDV9   = r2ContractSchemaBase + "v2/schemas/status-v9.schema.json"
+	ReviewIntegrationStatusSchemaID     = ReviewIntegrationStatusSchemaIDV9
+	ReviewIntegrationProjectionSchemaID = r2ContractSchemaBase + "v1/schemas/projection.schema.json"
+)
+
+// r2StatusSchemaVersions maps every accepted STATUS schema to its version
+// number, so version-dependent rules compare integers.
+var r2StatusSchemaVersions = map[string]int{
+	ReviewIntegrationStatusSchemaV3: 3, ReviewIntegrationStatusSchemaV4: 4, ReviewIntegrationStatusSchemaV5: 5,
+	ReviewIntegrationStatusSchemaV6: 6, ReviewIntegrationStatusSchemaV7: 7, ReviewIntegrationStatusSchemaV8: 8,
+	ReviewIntegrationStatusSchemaV9: 9,
+}
+
+// ReviewForecastHorizon says whether a forecast ends the route (terminal) or
+// only names its next step (partial).
 type ReviewForecastHorizon string
 
 const (
 	ForecastHorizonPartial  ReviewForecastHorizon = "partial"
 	ForecastHorizonTerminal ReviewForecastHorizon = "terminal"
 )
+
+type ReviewForecast struct {
+	Horizon ReviewForecastHorizon `json:"horizon"`
+	Steps   []ReviewForecastItem  `json:"steps"`
+}
 
 type ReviewForecastItem struct {
 	Step        int    `json:"step"`
@@ -45,164 +68,22 @@ type ReviewForecastItem struct {
 	Description string `json:"description"`
 }
 
-type ReviewForecast struct {
-	Horizon ReviewForecastHorizon `json:"horizon"`
-	Steps   []ReviewForecastItem  `json:"steps"`
-}
-
-type ReviewTargetStatusResult struct {
-	Schema        string                                `json:"schema"`
-	Contract      string                                `json:"contract"`
-	Operation     string                                `json:"operation"`
-	Applicability reviewtransaction.TargetApplicability `json:"applicability"`
-	Authority     *ReviewTargetStatusAuthority          `json:"authority,omitempty"`
-	Action        reviewtransaction.TargetStatusAction  `json:"action"`
-	// ActionDisposition names the provider recovery class accepted by the
-	// selected action. Recovery remains target-scoped and independent from
-	// terminal capture closure.
-	ActionDisposition       reviewtransaction.RecoveryDisposition `json:"action_disposition,omitempty"`
-	Replayability           reviewtransaction.Replayability       `json:"replayability"`
-	Frozen                  *ReviewTargetStatusFrozen             `json:"frozen,omitempty"`
-	TargetIdentity          string                                `json:"target_identity"`
-	AuthorityTargetIdentity string                                `json:"authority_target_identity,omitempty"`
-	Projection              ReviewTargetStatusProjection          `json:"projection"`
-	// EligibleUntrackedInventory is the canonical digest
-	// intendedUntrackedScopeForTarget already computes over the live
-	// workspace's eligible untracked population, published unconditionally
-	// on every projection that inspects untracked files (issue #4040): a
-	// refusal that names this STATUS as its recovery route always yields a
-	// usable value. The `staged` projection does not inspect untracked
-	// files, so it leaves this at its zero value and `omitempty` drops the
-	// key entirely — absence means "not applicable", not "checked, found
-	// none". This is a top-level fact about what the live workspace could
-	// have included; it lives outside Projection (a record of the frozen
-	// candidate) because ReviewTargetStatusProjection serializes through the
-	// shared, multi-version projection.schema.json.
-	EligibleUntrackedInventory string                                      `json:"eligible_untracked_inventory,omitempty"`
-	Repair                     reviewtransaction.AuthorityRepairAssessment `json:"repair"`
-	// Disposition is Wave 6's negotiated-route provider preview (rdd-closure-
-	// disposition-execution / "Reachable Through the Negotiated Transition
-	// Route"): populated only when Repair is not eligible but a closed
-	// closure disposition plan derives and admits. It carries the same two
-	// fields `review repair --preflight` already publishes for this route
-	// (ReviewRepairDispositionProviderInputs) — nothing a maintainer could
-	// not already derive read-only, and nothing that changes without a real
-	// authorization.
-	Disposition       *ReviewRepairDispositionProviderInputs       `json:"disposition,omitempty"`
-	Candidates        []string                                     `json:"candidates"`
-	Eligibility       *ReviewActionEligibility                     `json:"eligibility,omitempty"`
-	Forecast          *ReviewForecast                              `json:"forecast,omitempty"`
-	NextTransition    *ReviewNextTransition                        `json:"next_transition,omitempty"`
-	Escalation        *reviewtransaction.CompactEscalationEvidence `json:"escalation,omitempty"`
-	RepositoryContext *ReviewRepositoryContextReference            `json:"repository_context,omitempty"`
-	ValidationRequest *reviewtransaction.TargetedValidationRequest `json:"validation_request,omitempty"`
-	// NonBlockingFindings is emitted only to a client that passed
-	// --non-blocking-findings, and only for a current compact authority in
-	// correction_required or escalated (issue #6088). It never carries a
-	// finding to correct or an unresolved finding; nothing routes on it.
-	NonBlockingFindings *reviewtransaction.NonBlockingFindingSet `json:"non_blocking_findings,omitempty"`
-
-	decision          reviewtransaction.TargetStatusDecision `json:"-"`
-	intendedUntracked reviewIntendedUntrackedScope
-	repositoryRoot    string
-	rddMode           reviewtransaction.RDDModeStatus
-	rddModeResolved   bool
-	// committedRangeBaseRef, when non-empty, is the base *commit* STATUS
-	// derived for its effective candidate. reviewStartArguments prefers it
-	// over Projection.BaseTree for a base-diff projection so the emitted START
-	// discloses the exact merge-base commit STATUS resolved (never the tree
-	// object the derived snapshot froze), letting the caller see and override
-	// the offered scope.
-	committedRangeBaseRef string
-	// startOptions are the START options this STATUS preflighted. Both the
-	// emitted fresh START and its exact validator render them through
-	// reviewStartArguments, so neither can drift from the other.
-	startOptions reviewStartPreflightOptions
-	// passiveDeltaAfterAcknowledgement marks an authority-free STOP for a
-	// committed range that only adds passive content to an acknowledged
-	// candidate (#4739). It selects the STOP reason, never authority.
-	passiveDeltaAfterAcknowledgement bool
-	// acknowledgedBoundaryReachesHead marks an authority-free STOP for the
-	// #5638 outcome where every commit since the acknowledged boundary was
-	// empty: the reviewed boundary reaches HEAD, so nothing unreviewed remains
-	// between it and the live candidate.
-	acknowledgedBoundaryReachesHead bool
-}
-
-// ReviewActionEligibility remains an additive compatibility detail for older
-// consumers. A negotiated next_transition is the sole routing authority.
-type ReviewActionEligibility struct {
-	AllowedActions   []ReviewEligibleAction  `json:"allowed_actions"`
-	ForbiddenActions []ReviewForbiddenAction `json:"forbidden_actions"`
-}
-
-type ReviewEligibleAction struct {
-	Action         string                                `json:"action"`
-	ReasonCode     string                                `json:"reason_code"`
-	RequiredInputs []string                              `json:"required_inputs"`
-	Disposition    reviewtransaction.RecoveryDisposition `json:"disposition,omitempty"`
-	Binding        *ReviewActionBinding                  `json:"binding,omitempty"`
-}
-
-type ReviewForbiddenAction struct {
-	Action     string `json:"action"`
-	ReasonCode string `json:"reason_code"`
-}
-
-// ReviewActionBinding is a proof reference, not an authorization template.
-// It is emitted only for a natively eligible maintainer-authorized recovery.
-type ReviewActionBinding struct {
-	LineageID      string `json:"lineage_id"`
-	Revision       string `json:"revision"`
-	TargetIdentity string `json:"target_identity"`
-}
-
-var reviewManagedActions = []string{
-	"review.abandon",
-	"review.invalidate",
-	"review.quarantine-legacy",
-	"review.reclaim",
-	"review.reconcile-authority",
-	"review.reconcile-authority-batch",
-	"review.recover",
-	"review.repair",
-	"review.start",
-	"review.validate",
-}
-
-const (
-	reviewActionEligibleCurrent             = "eligible_current_target"
-	reviewActionEligibleEscalatedRecovery   = "eligible_recovery_escalated"
-	reviewActionEligibleRecovery            = "eligible_recovery"
-	reviewActionForbiddenNotSelected        = "forbidden_not_selected_by_native_status"
-	reviewActionForbiddenAmbiguous          = "forbidden_ambiguous_authority"
-	reviewActionForbiddenCorrupted          = "forbidden_corrupted_authority"
-	reviewActionForbiddenUnrelated          = "forbidden_unrelated_target"
-	reviewActionForbiddenTerminalEscalated  = "forbidden_terminal_escalated_authority"
-	reviewActionForbiddenUnchangedEscalated = "forbidden_unchanged_escalated_candidate"
-	reviewActionForbiddenManualIntervention = "forbidden_manual_intervention_required"
-	reviewActionForbiddenInputsUnavailable  = "forbidden_required_inputs_unavailable"
-	reviewActionForbiddenRDDDisabled        = "forbidden_rdd_disabled"
-)
-
 type ReviewTargetStatusAuthority struct {
-	Version              reviewtransaction.AuthorityVersion `json:"version"`
-	LineageID            string                             `json:"lineage_id"`
-	State                reviewtransaction.State            `json:"state"`
-	Generation           int                                `json:"generation"`
-	Revision             string                             `json:"revision"`
-	CapturePhaseRevision string                             `json:"-"`
+	Version    reviewtransaction.AuthorityVersion `json:"version"`
+	LineageID  string                             `json:"lineage_id"`
+	State      reviewtransaction.State            `json:"state"`
+	Generation int                                `json:"generation"`
+	Revision   string                             `json:"revision"`
+	// CapturePhaseRevision is carried in memory only; the envelope never
+	// publishes it.
+	CapturePhaseRevision string `json:"-"`
 }
 
 type ReviewTargetStatusFrozen struct {
-	Tier                 reviewtransaction.RiskLevel `json:"tier"`
-	OriginalChangedLines int                         `json:"original_changed_lines"`
-	CorrectionBudget     int                         `json:"correction_budget"`
-	// ChangedPathManifestSHA256 is the digest of the frozen candidate's
-	// changed-path manifest, re-derived from the repository at STATUS time.
-	// Per-lens capture inputs carry no manifest any more, so each subject's
-	// digest is bound to this one value instead of to an inlined copy.
-	ChangedPathManifestSHA256 string `json:"changed_path_manifest_sha256,omitempty"`
+	Tier                      reviewtransaction.RiskLevel `json:"tier"`
+	OriginalChangedLines      int                         `json:"original_changed_lines"`
+	CorrectionBudget          int                         `json:"correction_budget"`
+	ChangedPathManifestSHA256 string                      `json:"changed_path_manifest_sha256,omitempty"`
 }
 
 type ReviewTargetStatusProjection struct {
@@ -220,754 +101,139 @@ type ReviewTargetStatusProjection struct {
 	CurrentSnapshotIdentity string                       `json:"current_snapshot_identity"`
 }
 
-func newReviewTargetStatusResultForContract(native reviewtransaction.TargetStatusResult, contract string) ReviewTargetStatusResult {
-	// Historical terminal states are authority observations only. Public STATUS
-	// never offers a replay, evidence submission, or delivery gate for them;
-	// new lineages burn during their final causal capture event.
-	switch native.Action {
-	}
-	schema := ReviewIntegrationStatusSchema
-	result := ReviewTargetStatusResult{
-		Schema: schema, Contract: contract, Operation: "review.status",
-		Applicability: native.Applicability, Action: native.Action, ActionDisposition: native.ActionDisposition,
-		Replayability:  native.Replayability,
-		TargetIdentity: native.TargetIdentity,
-		decision:       native.Decision,
-		Candidates:     append([]string{}, native.CandidateLineageIDs...),
-		Repair:         reviewtransaction.UnsupportedAuthorityRepairAssessment(),
-		Projection: ReviewTargetStatusProjection{
-			Schema: ReviewIntegrationProjectionSchema, Kind: native.Projection.Kind, Projection: facadeProjection(native.Projection.Projection),
-			BaseTree: native.Projection.BaseTree, InitialReviewTree: native.Projection.InitialReviewTree,
-			CurrentCandidateTree: native.Projection.CurrentCandidateTree, PathsDigest: native.Projection.PathsDigest,
-			Paths: append([]string{}, native.Projection.Paths...), IntendedUntracked: append([]string{}, native.Projection.IntendedUntracked...),
-			IntendedUntrackedProof:  native.Projection.IntendedUntrackedProof,
-			InitialSnapshotIdentity: native.Projection.InitialSnapshotIdentity, CurrentSnapshotIdentity: native.Projection.CurrentSnapshotIdentity,
-		},
-	}
-	if native.AuthorityVersion == reviewtransaction.AuthorityVersionCompact &&
-		native.AuthorityTargetIdentity != "" && native.AuthorityTargetIdentity != native.TargetIdentity {
-		result.AuthorityTargetIdentity = native.AuthorityTargetIdentity
-	}
-	if native.Escalation != nil && (schema == ReviewIntegrationStatusSchemaV7 || schema == ReviewIntegrationStatusSchemaV8 || schema == ReviewIntegrationStatusSchemaV9) {
-		result.Escalation = native.Escalation
-	}
-	if native.Applicability != reviewtransaction.TargetApplicabilityCurrent {
-		return result
-	}
-	result.Authority = &ReviewTargetStatusAuthority{
-		Version: native.AuthorityVersion, LineageID: native.LineageID, State: native.State,
-		Generation: native.Generation, Revision: native.Revision,
-	}
-	if native.AuthorityVersion == reviewtransaction.AuthorityVersionCompact {
-		correctionBudget, _ := reviewtransaction.CorrectionBudget(native.OriginalChangedLines)
-		result.Frozen = &ReviewTargetStatusFrozen{
-			Tier: native.Tier, OriginalChangedLines: native.OriginalChangedLines, CorrectionBudget: correctionBudget,
-		}
-	}
-	return result
+// ReviewRepositoryContextReference names the opaque repository context
+// published beside an active authority (STATUS and START).
+type ReviewRepositoryContextReference struct {
+	Capability     string `json:"capability"`
+	Handle         string `json:"handle"`
+	Revision       string `json:"revision"`
+	TargetIdentity string `json:"target_identity"`
 }
 
-func newReviewActionEligibility(status ReviewTargetStatusResult) *ReviewActionEligibility {
-	allowed := ReviewEligibleAction{RequiredInputs: []string{}}
-	switch status.Action {
-	case reviewtransaction.TargetStatusActionStart:
-		if status.rddModeResolved && !status.rddMode.Enabled() {
-			allowed.Action, allowed.ReasonCode = "stop", reviewActionForbiddenRDDDisabled
-		} else {
-			allowed.Action, allowed.ReasonCode = "review.start", reviewActionEligibleCurrent
-		}
-	case reviewtransaction.TargetStatusActionValidate:
-		allowed.Action, allowed.ReasonCode = "stop", reviewActionForbiddenInputsUnavailable
-	case reviewtransaction.TargetStatusActionRecover:
-		allowed.Action, allowed.Disposition = "review.recover", status.ActionDisposition
-		allowed.RequiredInputs = []string{"predecessor_lineage", "expected_predecessor_revision", "successor_lineage", "disposition"}
-		allowed.ReasonCode = reviewActionEligibleRecovery
-		if status.ActionDisposition == reviewtransaction.RecoveryEscalated {
-			allowed.ReasonCode = reviewActionEligibleEscalatedRecovery
-		}
-		if status.Authority != nil {
-			allowed.Binding = &ReviewActionBinding{
-				LineageID: status.Authority.LineageID,
-				Revision:  status.Authority.Revision, TargetIdentity: status.TargetIdentity,
-			}
-		}
-	case reviewtransaction.TargetStatusActionRepairAuthority:
-		allowed.Action, allowed.ReasonCode = "stop", reviewActionForbiddenManualIntervention
-	default:
-		allowed.Action, allowed.ReasonCode = "stop", reviewActionForbiddenManualIntervention
-	}
-	forbiddenReason := reviewActionForbiddenNotSelected
-	switch {
-	case status.Applicability == reviewtransaction.TargetApplicabilityAmbiguous:
-		forbiddenReason = reviewActionForbiddenAmbiguous
-	case status.Applicability == reviewtransaction.TargetApplicabilityCorrupted:
-		forbiddenReason = reviewActionForbiddenCorrupted
-	case status.Applicability == reviewtransaction.TargetApplicabilityUnrelated:
-		forbiddenReason = reviewActionForbiddenUnrelated
-	case status.Action == reviewtransaction.TargetStatusActionStop && status.Authority != nil && status.Authority.State == reviewtransaction.StateEscalated:
-		forbiddenReason = reviewActionForbiddenTerminalEscalated
-	case status.Action == reviewtransaction.TargetStatusActionStop && status.Authority != nil && status.Authority.State == reviewtransaction.StateCorrectionRequired:
-		forbiddenReason = reviewActionForbiddenUnchangedEscalated
-	case status.Action == reviewtransaction.TargetStatusActionStart && status.rddModeResolved && !status.rddMode.Enabled():
-		forbiddenReason = reviewActionForbiddenRDDDisabled
-	case allowed.Action == "stop" && allowed.ReasonCode == reviewActionForbiddenInputsUnavailable:
-		forbiddenReason = reviewActionForbiddenInputsUnavailable
-	}
-	forbidden := make([]ReviewForbiddenAction, 0, len(reviewManagedActions))
-	for _, action := range reviewManagedActions {
-		if action != allowed.Action {
-			forbidden = append(forbidden, ReviewForbiddenAction{Action: action, ReasonCode: forbiddenReason})
-		}
-	}
-	return &ReviewActionEligibility{AllowedActions: []ReviewEligibleAction{allowed}, ForbiddenActions: forbidden}
+type ReviewActionBinding struct {
+	LineageID      string `json:"lineage_id"`
+	Revision       string `json:"revision"`
+	TargetIdentity string `json:"target_identity"`
 }
 
+type ReviewEligibleAction struct {
+	Action         string                                `json:"action"`
+	ReasonCode     string                                `json:"reason_code"`
+	RequiredInputs []string                              `json:"required_inputs"`
+	Disposition    reviewtransaction.RecoveryDisposition `json:"disposition,omitempty"`
+	Binding        *ReviewActionBinding                  `json:"binding,omitempty"`
+}
+
+type ReviewForbiddenAction struct {
+	Action     string `json:"action"`
+	ReasonCode string `json:"reason_code"`
+}
+
+type ReviewActionEligibility struct {
+	AllowedActions   []ReviewEligibleAction  `json:"allowed_actions"`
+	ForbiddenActions []ReviewForbiddenAction `json:"forbidden_actions"`
+}
+
+// reviewStatusCompactAuthority carries the compact budget facts the facade
+// read beside the native status.
 type reviewStatusCompactAuthority struct {
 	OriginalChangedLines   int
 	CorrectionBudget       int
 	CorrectionBudgetPolicy string
 }
 
-func (result ReviewTargetStatusResult) Validate() error {
-	return result.validateWithCompactAuthority(nil)
+// ReviewTargetStatusResult is the negotiated STATUS envelope.
+type ReviewTargetStatusResult struct {
+	Schema                     string                                       `json:"schema"`
+	Contract                   string                                       `json:"contract"`
+	Operation                  string                                       `json:"operation"`
+	Applicability              reviewtransaction.TargetApplicability        `json:"applicability"`
+	Authority                  *ReviewTargetStatusAuthority                 `json:"authority,omitempty"`
+	Action                     reviewtransaction.TargetStatusAction         `json:"action"`
+	ActionDisposition          reviewtransaction.RecoveryDisposition        `json:"action_disposition,omitempty"`
+	Replayability              reviewtransaction.Replayability              `json:"replayability"`
+	Frozen                     *ReviewTargetStatusFrozen                    `json:"frozen,omitempty"`
+	TargetIdentity             string                                       `json:"target_identity"`
+	AuthorityTargetIdentity    string                                       `json:"authority_target_identity,omitempty"`
+	Projection                 ReviewTargetStatusProjection                 `json:"projection"`
+	EligibleUntrackedInventory string                                       `json:"eligible_untracked_inventory,omitempty"`
+	Repair                     reviewtransaction.AuthorityRepairAssessment  `json:"repair"`
+	Disposition                *ReviewRepairDispositionProviderInputs       `json:"disposition,omitempty"`
+	Candidates                 []string                                     `json:"candidates"`
+	Eligibility                *ReviewActionEligibility                     `json:"eligibility,omitempty"`
+	Forecast                   *ReviewForecast                              `json:"forecast,omitempty"`
+	NextTransition             *ReviewNextTransition                        `json:"next_transition,omitempty"`
+	Escalation                 *reviewtransaction.CompactEscalationEvidence `json:"escalation,omitempty"`
+	RepositoryContext          *ReviewRepositoryContextReference            `json:"repository_context,omitempty"`
+	ValidationRequest          *reviewtransaction.TargetedValidationRequest `json:"validation_request,omitempty"`
+	NonBlockingFindings        *reviewtransaction.NonBlockingFindingSet     `json:"non_blocking_findings,omitempty"`
+
+	decision                         reviewtransaction.TargetStatusDecision
+	intendedUntracked                reviewIntendedUntrackedScope
+	repositoryRoot                   string
+	rddMode                          reviewtransaction.RDDModeStatus
+	rddModeResolved                  bool
+	committedRangeBaseRef            string
+	startOptions                     reviewStartPreflightOptions
+	passiveDeltaAfterAcknowledgement bool
+	acknowledgedBoundaryReachesHead  bool
 }
 
-func (result ReviewTargetStatusResult) validateWithCompactAuthority(authority *reviewStatusCompactAuthority) error {
-	nativeGitTransport := (result.Schema == ReviewIntegrationStatusSchemaV3 || result.Schema == ReviewIntegrationStatusSchemaV4 || result.Schema == ReviewIntegrationStatusSchemaV5 || result.Schema == ReviewIntegrationStatusSchemaV6 || result.Schema == ReviewIntegrationStatusSchemaV7 || result.Schema == ReviewIntegrationStatusSchemaV8 || result.Schema == ReviewIntegrationStatusSchemaV9) && result.Contract == ReviewIntegrationContractV2
-	if !nativeGitTransport || result.Operation != "review.status" {
-		return errors.New("invalid negotiated review status identity")
+// ---------------------------------------------------------------------------
+// Builder
+
+// newReviewTargetStatusResultForContract projects the native status. The
+// schema is always the current alias; the contract argument is only copied.
+func newReviewTargetStatusResultForContract(native reviewtransaction.TargetStatusResult, contract string) ReviewTargetStatusResult {
+	result := ReviewTargetStatusResult{
+		Schema: ReviewIntegrationStatusSchema, Contract: contract, Operation: "review.status",
+		Applicability: native.Applicability, Action: native.Action, ActionDisposition: native.ActionDisposition,
+		Replayability: native.Replayability, TargetIdentity: native.TargetIdentity,
+		Projection: r2StatusProjection(native.Projection), Repair: reviewtransaction.UnsupportedAuthorityRepairAssessment(),
+		Candidates: append([]string{}, native.CandidateLineageIDs...), Escalation: native.Escalation,
+		decision: native.Decision,
 	}
-	if !validReviewCapabilitySHA256(result.TargetIdentity) || result.Candidates == nil {
-		return errors.New("invalid negotiated review target identity")
+	if native.AuthorityTargetIdentity != "" && native.AuthorityTargetIdentity != native.TargetIdentity {
+		result.AuthorityTargetIdentity = native.AuthorityTargetIdentity
 	}
-	if result.RepositoryContext != nil {
-		expectedRepositoryContextTarget := reviewAuthorityTargetIdentity(result)
-		correctionTerminalContext := result.Authority != nil && result.Authority.State == reviewtransaction.StateCorrectionRequired &&
-			result.ValidationRequest == nil && result.NextTransition != nil && result.NextTransition.Kind == reviewNextTransitionStop
-		if result.Authority != nil && result.Authority.State == reviewtransaction.StateCorrectionRequired && result.ValidationRequest != nil {
-			expectedRepositoryContextTarget = result.ValidationRequest.CorrectionTargetIdentity
+	if native.Applicability == reviewtransaction.TargetApplicabilityCurrent && native.AuthorityVersion == reviewtransaction.AuthorityVersionCompact {
+		result.Authority = &ReviewTargetStatusAuthority{
+			Version: native.AuthorityVersion, LineageID: native.LineageID, State: native.State,
+			Generation: native.Generation, Revision: native.Revision,
 		}
-		if result.RepositoryContext.Capability != reviewtransaction.ReviewRepositoryContextCapability ||
-			reviewtransaction.ValidateReviewRepositoryContextHandle(result.RepositoryContext.Handle) != nil ||
-			!validReviewCapabilitySHA256(result.RepositoryContext.Revision) ||
-			!validReviewCapabilitySHA256(result.RepositoryContext.TargetIdentity) ||
-			result.Authority == nil ||
-			result.Authority.Version == reviewtransaction.AuthorityVersionCompact && result.Authority.CapturePhaseRevision != "" &&
-				result.RepositoryContext.Revision != result.Authority.CapturePhaseRevision ||
-			!correctionTerminalContext && result.RepositoryContext.TargetIdentity != expectedRepositoryContextTarget {
-			return errors.New("negotiated STATUS repository context is invalid") // refusal:by-design world-action: the provider-built envelope is internally inconsistent and requires a code fix
+		budget := native.CorrectionBudget
+		if budget == 0 {
+			budget = r2HalfRoundedUp(native.OriginalChangedLines)
 		}
-	}
-	if err := result.Repair.Validate(); err != nil {
-		return err
-	}
-	if err := result.Projection.Validate(); err != nil {
-		return err
-	}
-	if result.TargetIdentity != result.Projection.CurrentSnapshotIdentity {
-		return errors.New("negotiated review target identity differs from its current projection")
-	}
-	if result.Eligibility != nil {
-		if err := result.Eligibility.Validate(result); err != nil {
-			return err
+		result.Frozen = &ReviewTargetStatusFrozen{
+			Tier: native.Tier, OriginalChangedLines: native.OriginalChangedLines, CorrectionBudget: budget,
 		}
 	}
-	if result.NextTransition != nil {
-		if err := result.NextTransition.Validate(); err != nil {
-			return err
-		}
-		if err := result.validateNextTransitionTargets(); err != nil {
-			return err
-		}
-		if err := result.validateFrozenManifestBinding(); err != nil {
-			return err
-		}
-		if err := result.validateSubmissionDescriptors(); err != nil {
-			return err
-		}
-		transitionRequest := reviewTransitionValidationRequest(result.NextTransition)
-		// A transition that collects something else first legitimately carries no
-		// validation request while the status still reports the one the review
-		// is waiting on. An untracked file appearing mid-correction is the
-		// ordinary way to reach that: the operator has to declare it before the
-		// validator can run, and the pending request does not stop being true
-		// meanwhile. Requiring presence parity there stranded the lineage, since
-		// exact-lineage STATUS is its only re-entry (#3647).
-		collectsUntrackedSelection := result.NextTransition.Kind == reviewNextTransitionCollect &&
-			result.NextTransition.ReasonCode == "intended_untracked_selection_required"
-		if !reviewValidationRequestCopiesAgree(transitionRequest, result.ValidationRequest, collectsUntrackedSelection) {
-			return errors.New("negotiated status validation request copies differ")
-		}
-		if request := result.NextTransition.CorrectionRequest; request != nil {
-			if result.Authority == nil || result.Authority.Version != reviewtransaction.AuthorityVersionCompact ||
-				request.LineageID != result.Authority.LineageID || !validReviewCapabilitySHA256(request.ExpectedRevision) ||
-				result.Authority.CapturePhaseRevision != "" && request.ExpectedRevision != result.Authority.CapturePhaseRevision {
-				return errors.New("negotiated status correction request binding is invalid") // refusal:by-design world-action: provider-generated status and request bindings require a code fix when they disagree
-			}
-		}
-	}
-	if result.Forecast != nil {
-		if result.NextTransition == nil {
-			return errors.New("forecast without next_transition is invalid") // refusal:by-design world-action: status forecast requires next_transition
-		}
-		switch result.Forecast.Horizon {
-		case ForecastHorizonPartial, ForecastHorizonTerminal:
-		default:
-			return fmt.Errorf("invalid forecast horizon %q", result.Forecast.Horizon) // refusal:by-design world-action: status forecast requires valid horizon
-		}
-		if len(result.Forecast.Steps) != 1 {
-			return errors.New("forecast must contain exactly one step") // refusal:by-design world-action: status forecast is descriptive only
-		}
-		step := result.Forecast.Steps[0]
-		if step.Step != 1 {
-			return fmt.Errorf("forecast step must be 1, got %d", step.Step) // refusal:by-design world-action: forecast head must remain singular
-		}
-		switch step.Kind {
-		case reviewNextTransitionExecute, reviewNextTransitionCollect, reviewNextTransitionStop:
-		default:
-			return fmt.Errorf("forecast step 1 has invalid kind %q", step.Kind) // refusal:by-design world-action: status forecast step kind must be valid
-		}
-		if strings.TrimSpace(step.ReasonCode) == "" {
-			return errors.New("forecast step 1 has empty reason_code") // refusal:by-design world-action: status forecast step reason_code must not be empty
-		}
-		if strings.TrimSpace(step.Description) == "" {
-			return errors.New("forecast step 1 has empty description") // refusal:by-design world-action: status forecast step description must not be empty
-		}
-		if step.Kind != result.NextTransition.Kind || step.ReasonCode != result.NextTransition.ReasonCode {
-			return fmt.Errorf("forecast head (%s/%s) diverges from next_transition (%s/%s)", // refusal:by-design world-action: status forecast head must match next_transition
-				step.Kind, step.ReasonCode, result.NextTransition.Kind, result.NextTransition.ReasonCode)
-		}
-		if result.NextTransition.Kind == reviewNextTransitionStop && result.Forecast.Horizon != ForecastHorizonTerminal {
-			return errors.New("stop transition requires a terminal forecast") // refusal:by-design world-action: stop transition forecast must be terminal
-		}
-		if result.NextTransition.Kind != reviewNextTransitionStop && result.Forecast.Horizon != ForecastHorizonPartial {
-			return errors.New("non-stop transition requires a partial forecast") // refusal:by-design world-action: callers must refresh status after action
-		}
-	}
-	switch result.Applicability {
-	case reviewtransaction.TargetApplicabilityCurrent:
-		if result.Authority == nil || result.Authority.Generation < 1 ||
-			!validReviewCapabilitySHA256(result.Authority.Revision) || strings.TrimSpace(result.Authority.LineageID) == "" || len(result.Candidates) != 0 {
-			return errors.New("current-target status authority is incomplete")
-		}
-		switch result.Authority.Version {
-		case reviewtransaction.AuthorityVersionCompact:
-			if result.Frozen == nil || result.AuthorityTargetIdentity != "" && !validReviewCapabilitySHA256(result.AuthorityTargetIdentity) {
-				return errors.New("compact current-target status requires frozen inputs")
-			}
-			if result.Frozen.Tier != reviewtransaction.RiskLow && result.Frozen.Tier != reviewtransaction.RiskMedium && result.Frozen.Tier != reviewtransaction.RiskHigh {
-				return errors.New("current-target frozen tier is invalid")
-			}
-			if !reviewContractCorrectionBudgetValid(result.Frozen.OriginalChangedLines, result.Frozen.CorrectionBudget) {
-				return errors.New("current-target frozen budget is invalid")
-			}
-		default:
-			return errors.New("current-target authority version is unsupported")
-		}
-	case reviewtransaction.TargetApplicabilityUnrelated:
-		// Candidates is intentionally NOT constrained to empty here: plural
-		// stale (scope-changed) lineages report this exact
-		// applicability/action/replayability shape (organic-dx Phase 3e —
-		// nothing governs, so nothing decides) while still listing those
-		// stale lineages as optional, discoverable recovery candidates. An
-		// unrelated target with zero candidates remains equally valid.
-		terminalConsumed := result.Action == reviewtransaction.TargetStatusActionStop && result.Replayability == reviewtransaction.ReplayabilityNotReplayable
-		// Issue #6156: an undeclared untracked population rewrites the terminal
-		// stop into the typed intended_untracked_selection_required collect, and
-		// the root action follows that transition (#3928). The collect input is
-		// still validated in full by validateNextTransitionTargets.
-		untrackedSelectionRequired := result.NextTransition != nil &&
-			result.NextTransition.Kind == reviewNextTransitionCollect &&
-			result.NextTransition.ReasonCode == "intended_untracked_selection_required"
-		if result.Authority != nil || result.Frozen != nil || result.AuthorityTargetIdentity != "" || result.Action != reviewtransaction.TargetStatusActionStart && !terminalConsumed && !(result.Action == reviewtransaction.TargetStatusActionCollect && untrackedSelectionRequired) && !(result.Action == reviewtransaction.TargetStatusActionStop && result.Replayability == reviewtransaction.ReplayabilityManualActionRequired && ((result.Projection.Kind == reviewtransaction.TargetBaseWorkspaceOverlay && result.Projection.Projection == reviewtransaction.ProjectionStaged) || (result.Projection.Kind == reviewtransaction.TargetBaseDiff && len(result.Projection.Paths) == 0))) {
-			return errors.New("unrelated target status is inconsistent")
-		}
-	case reviewtransaction.TargetApplicabilityAmbiguous:
-		if result.Authority != nil || result.Frozen != nil || result.AuthorityTargetIdentity != "" || result.Action != reviewtransaction.TargetStatusActionSelectLineage || len(result.Candidates) < 2 {
-			return errors.New("ambiguous target status is inconsistent")
-		}
-	case reviewtransaction.TargetApplicabilityCorrupted:
-		if result.Authority != nil || result.Frozen != nil || result.AuthorityTargetIdentity != "" || result.Action != reviewtransaction.TargetStatusActionRepairAuthority {
-			return errors.New("corrupted target status is inconsistent")
-		}
-	default:
-		return errors.New("unsupported target applicability")
-	}
-	if strings.TrimSpace(string(result.Action)) == "" {
-		return errors.New("negotiated review status requires exactly one action")
-	}
-	switch result.Replayability {
-	case reviewtransaction.ReplayabilityNotReplayable, reviewtransaction.ReplayabilityExactReplaySafe,
-		reviewtransaction.ReplayabilityStatusRequired, reviewtransaction.ReplayabilityManualActionRequired:
-	default:
-		return errors.New("unsupported review status replayability")
-	}
-	if result.ValidationRequest != nil {
-		if result.Authority == nil || result.Authority.State != reviewtransaction.StateCorrectionRequired ||
-			result.ValidationRequest.LineageID != result.Authority.LineageID ||
-			!validReviewCapabilitySHA256(result.ValidationRequest.ExpectedRevision) ||
-			result.Authority.Version == reviewtransaction.AuthorityVersionCompact && result.Authority.CapturePhaseRevision != "" &&
-				result.ValidationRequest.ExpectedRevision != result.Authority.CapturePhaseRevision ||
-			result.ValidationRequest.TargetIdentity != result.Projection.InitialSnapshotIdentity ||
-			result.ValidationRequest.Projection != result.Projection.Projection ||
-			result.ValidationRequest.CorrectionCandidateTree != result.Projection.CurrentCandidateTree ||
-			reviewtransaction.ValidateTargetedValidationRequest(*result.ValidationRequest) != nil {
-			return errors.New("negotiated status validation request is invalid")
-		}
-	}
-	switch result.ActionDisposition {
-	case "":
-		if result.Action == reviewtransaction.TargetStatusActionRecover {
-			return errors.New("recover status requires the recovery disposition recovery accepts")
-		}
-	case reviewtransaction.RecoveryScopeChanged, reviewtransaction.RecoveryInvalidated, reviewtransaction.RecoveryEscalated:
-		if result.Action != reviewtransaction.TargetStatusActionRecover {
-			return errors.New("only recover status may carry a recovery disposition")
-		}
-	default:
-		return errors.New("unsupported review status recovery disposition")
-	}
-	if result.Escalation != nil && result.Schema != ReviewIntegrationStatusSchemaV7 && result.Schema != ReviewIntegrationStatusSchemaV8 && result.Schema != ReviewIntegrationStatusSchemaV9 {
-		return errors.New("status escalation requires review status schema v7") // refusal:by-design world-action: only the provider can omit escalation from a pre-v7 envelope or publish the v7 identity that defines it
-	}
-	escalationRequired := (result.Schema == ReviewIntegrationStatusSchemaV7 || result.Schema == ReviewIntegrationStatusSchemaV8 || result.Schema == ReviewIntegrationStatusSchemaV9) && result.Authority != nil &&
-		result.Authority.Version == reviewtransaction.AuthorityVersionCompact && result.Authority.State == reviewtransaction.StateEscalated
-	if escalationRequired != (result.Escalation != nil) {
-		return errors.New("status escalation must match escalated authority") // refusal:by-design world-action: only the provider can project canonical escalation evidence for a v7 compact authority
-	}
-	return nil
+	return result
 }
 
-func (result ReviewTargetStatusResult) validateSubmissionDescriptors() error {
-	transition := result.NextTransition
-	if transition == nil || transition.Collect == nil {
-		return nil
+func r2StatusProjection(native reviewtransaction.TargetProjectionStatus) ReviewTargetStatusProjection {
+	projection := native.Projection
+	if projection == "" {
+		projection = reviewtransaction.ProjectionWorkspace
 	}
-	if result.Schema == ReviewIntegrationStatusSchemaV3 {
-		for _, input := range transition.Collect.Inputs {
-			if input.Submission != nil {
-				return errors.New("v3 negotiated status contains a v4 submission descriptor") // refusal:by-design world-action: only a provider code fix can preserve the v3 wire contract
-			}
-			if input.CaptureOperation == "external.run_provider_role" {
-				return errors.New("provider role collection lacks its Go-issued task") // refusal:by-design world-action: provider role collection must be materialized by Go
-			}
-		}
-		return nil
+	return ReviewTargetStatusProjection{
+		Schema: ReviewIntegrationProjectionSchema, Kind: native.Kind, Projection: projection,
+		BaseTree: native.BaseTree, InitialReviewTree: native.InitialReviewTree, CurrentCandidateTree: native.CurrentCandidateTree,
+		PathsDigest: native.PathsDigest, Paths: append([]string{}, native.Paths...),
+		IntendedUntracked: append([]string{}, native.IntendedUntracked...), IntendedUntrackedProof: native.IntendedUntrackedProof,
+		InitialSnapshotIdentity: native.InitialSnapshotIdentity, CurrentSnapshotIdentity: native.CurrentSnapshotIdentity,
 	}
-	if result.Schema != ReviewIntegrationStatusSchemaV4 && result.Schema != ReviewIntegrationStatusSchemaV5 && result.Schema != ReviewIntegrationStatusSchemaV6 && result.Schema != ReviewIntegrationStatusSchemaV7 && result.Schema != ReviewIntegrationStatusSchemaV8 && result.Schema != ReviewIntegrationStatusSchemaV9 {
-		return errors.New("submission descriptor status schema is unsupported") // refusal:by-design world-action: only a provider code fix can select a supported descriptor schema
-	}
-	for _, input := range transition.Collect.Inputs {
-		if input.CaptureOperation == "external.run_provider_role" {
-			return errors.New("provider role collection lacks its Go-issued task") // refusal:by-design world-action: provider role collection must be materialized by Go
-		}
-	}
-	switch transition.ReasonCode {
-	case "correction_plan_required":
-		if len(transition.Collect.Inputs) != 1 {
-			return errors.New("submission descriptor transition must contain exactly one input") // refusal:by-design world-action: only a provider code fix can produce the required single input
-		}
-		input := transition.Collect.Inputs[0]
-		if input.CaptureOperation != reviewCaptureCorrectionPlanOperation || result.Authority == nil || transition.CorrectionRequest == nil || input.Submission == nil {
-			return errors.New("correction submission descriptor has no provider request") // refusal:by-design world-action: only a provider code fix can bind the correction request
-		}
-		context, err := input.submissionRepositoryContext()
-		if err != nil {
-			return err
-		}
-		// The capture is bound to the frozen candidate the reviewer event
-		// admitted (reviewAuthorityTargetIdentity), never to result.TargetIdentity,
-		// which tracks whatever the live worktree currently projects. Before
-		// #4094 this recomputed "want" against the live identity, so any
-		// working-tree drift ahead of capture-correction-plan made a correctly
-		// frozen-bound descriptor look unbound and failed STATUS pre_native.
-		want := reviewCorrectionPlanSubmission(result.Contract, ReviewTransitionBinding{
-			LineageID: result.Authority.LineageID, Revision: transition.CorrectionRequest.ExpectedRevision,
-			TargetIdentity: reviewAuthorityTargetIdentity(result), RepositoryContext: context, RepositoryRoot: result.repositoryRoot,
-		}, *transition.CorrectionRequest)
-		if want == nil || !reflect.DeepEqual(*input.Submission, *want) {
-			return errors.New("correction submission descriptor is not provider-bound") // refusal:by-design world-action: only a provider code fix can bind descriptor tokens to its request
-		}
-	// The inconclusive-recapture reason collects exactly the same input
-	// through the same capture operation and submission descriptor; only its
-	// reason code differs, so it is bound by the identical rules (#3378).
-	case "targeted_validation_required", reviewInconclusiveTargetedValidationReason:
-		if len(transition.Collect.Inputs) != 1 {
-			return errors.New("submission descriptor transition must contain exactly one input") // refusal:by-design world-action: only a provider code fix can produce the required single input
-		}
-		input := transition.Collect.Inputs[0]
-		if input.CaptureOperation == "external.run_provider_role" {
-			// A provider role collection input without its Go-issued task is
-			// never a valid targeted validation form.
-			return errors.New("targeted validation submission descriptor has no provider request") // refusal:by-design world-action: only a provider code fix can bind the validation request
-		}
-		if input.CaptureOperation == reviewCaptureValidationCaptureOperation {
-			// Two forms share this capture operation. The compiled --execute
-			// form is a self-contained executable vector with no submission
-			// descriptor.
-			arguments, err := reviewTransitionArgumentMap(input.Arguments)
-			if err != nil || result.Authority == nil || result.ValidationRequest == nil {
-				return errors.New("targeted validation submission descriptor has no provider request") // refusal:by-design world-action: only a provider code fix can bind the validation request
-			}
-			runtime := model.AgentID(arguments["agent"])
-			switch {
-			case reviewProviderCaptureRuntime(runtime):
-				if input.Submission != nil {
-					return errors.New("targeted validation submission descriptor has no provider request") // refusal:by-design world-action: only a provider code fix can bind the validation request
-				}
-			default:
-				return errors.New("targeted validation submission descriptor has no provider request") // refusal:by-design world-action: only a provider code fix can bind the validation request
-			}
-			if arguments["lineage"] != result.Authority.LineageID || arguments["expected-revision"] != result.ValidationRequest.ExpectedRevision ||
-				arguments["target"] != result.ValidationRequest.CorrectionTargetIdentity ||
-				arguments["request-hash"] != result.ValidationRequest.RequestHash {
-				return errors.New("targeted validation submission descriptor has no provider request") // refusal:by-design world-action: only a provider code fix can bind the validation request
-			}
-			return nil
-		}
-		return errors.New("targeted validation collection has no Go-owned capture operation") // refusal:by-design world-action: only a provider code fix can bind the validator to its frozen correction authority
-	case "intended_untracked_selection_required":
-		return result.validateIntendedUntrackedSelectionTransition()
-	default:
-		for _, input := range transition.Collect.Inputs {
-			if input.Submission != nil {
-				return errors.New("submission descriptor is attached to an unrelated collection input") // refusal:by-design world-action: only a provider code fix can remove the unrelated descriptor
-			}
-		}
-	}
-	return nil
 }
 
-func (result ReviewTargetStatusResult) validateNextTransitionTargets() error {
-	if result.NextTransition == nil {
-		return nil
-	}
-	// #3299, #4170: the continuation is the runnable follow-up of exactly the
-	// stops that have one -- a stale managed-asset digest and the conditional
-	// correction-context or unavailable-request release. Attaching it to any other transition -- an
-	// execute the caller would run alongside a command it was never told
-	// about, or a stop for an unrelated reason -- would let a caller read two
-	// disagreeing exits out of one envelope. Each code's own shape is checked
-	// by its own validator, so neither can borrow the other's. Checked once
-	// here, ahead of every applicability branch below, so no later branch can
-	// reintroduce the gap by omission.
-	if continuation := result.NextTransition.Continuation; continuation != nil {
-		if result.NextTransition.Kind != reviewNextTransitionStop {
-			return errors.New("next_transition.continuation is valid only on a stop") // refusal:by-design world-action: a producer that attaches this continuation to an execute or collect built a malformed envelope and requires a code fix, not an operator command
-		}
-		switch result.NextTransition.ReasonCode {
-		case "managed_assets_outdated":
-			if err := validateManagedAssetsContinuation(continuation); err != nil {
-				return fmt.Errorf("invalid managed-assets STATUS continuation: %w", err)
-			}
-		case reviewCorrectionContextBudgetCode, "correction_request_unavailable":
-			// #4680: the release route may not appear in a host facade
-			// contract's prose, so the stop is the only channel carrying it.
-			// Its shape is checked as strictly as the sync one.
-			if err := validateCorrectionReleaseContinuation(continuation); err != nil {
-				return fmt.Errorf("invalid correction release STATUS continuation: %w", err)
-			}
-		default:
-			return errors.New("next_transition.continuation is valid only on a managed_assets_outdated, correction_context_budget_exceeded or correction_request_unavailable stop") // refusal:by-design world-action: a producer that attaches this continuation to any other stop built a malformed envelope and requires a code fix, not an operator command
-		}
-	}
-	if result.Applicability == reviewtransaction.TargetApplicabilityUnrelated {
-		if result.rddModeResolved && !result.rddMode.Enabled() {
-			// The kill switch answers before any selector-dependent invariant:
-			// a disabled fresh target stops with review_disabled whatever its
-			// projection, exactly as the transition builder decides it
-			// (issue #2981: the staged workspace-overlay STOP invariant below
-			// used to refuse that answer as a producer defect).
-			if result.NextTransition.Kind != reviewNextTransitionStop || result.NextTransition.ReasonCode != "review_disabled" {
-				// refusal:by-design world-action: only a producer defect can pair a disabled effective mode with a fresh transition other than review_disabled
-				return errors.New("disabled fresh target lacks a review STOP transition")
-			}
-			return nil
-		}
-		if result.Action == reviewtransaction.TargetStatusActionStop && result.Replayability == reviewtransaction.ReplayabilityNotReplayable {
-			if result.Authority != nil || result.NextTransition.Kind != reviewNextTransitionStop || result.NextTransition.ReasonCode != reviewConsumedStopReason(result) {
-				return errors.New("consumed target lacks an authority-free terminal STOP") // refusal:by-design world-action: only a provider code fix can reconcile an internally inconsistent consumed-target envelope
-			}
-			return nil
-		}
-		// #3299, #4170: a stale managed-asset digest stops a fresh target
-		// before any START is offered, regardless of its Action or
-		// projection kind -- the skew is orthogonal to what the candidate
-		// would otherwise start -- exactly as the kill-switch check above
-		// answers before any selector-dependent invariant.
-		if result.NextTransition.Kind == reviewNextTransitionStop && result.NextTransition.ReasonCode == "managed_assets_outdated" {
-			if result.NextTransition.Continuation == nil {
-				return errors.New("managed_assets_outdated fresh target STOP lacks its sync continuation") // refusal:by-design world-action: only a producer code fix can emit the sync continuation this classification requires
-			}
-			return nil
-		}
-		if result.Action == reviewtransaction.TargetStatusActionStop {
-			if result.NextTransition.Kind != reviewNextTransitionStop {
-				// refusal:by-design world-action: a provider-built status envelope paired STOP with a non-STOP transition; only a producer code fix can make that invariant true
-				return errors.New("fresh target STOP action lacks a STOP transition")
-			}
-			switch result.Projection.Kind {
-			case reviewtransaction.TargetBaseWorkspaceOverlay:
-				if result.Projection.Projection != reviewtransaction.ProjectionStaged || result.NextTransition.ReasonCode != "staged_workspace_overlay_recovery_unavailable" {
-					return errors.New("fresh staged workspace-overlay target lacks a STOP transition")
-				}
-			case reviewtransaction.TargetBaseDiff:
-				if len(result.Projection.Paths) != 0 || result.NextTransition.ReasonCode != "empty_base_diff_bootstrap_required" {
-					// refusal:by-design world-action: a provider-built zero-path base-diff omitted its one admissible STOP classification; only a producer code fix can make the envelope executable
-					return errors.New("fresh zero-path base-diff target lacks an empty-root bootstrap STOP transition")
-				}
-			default:
-				// refusal:by-design world-action: this negotiated status invariant supports only the explicitly classified fresh STOP projections; a producer must choose one of those projections
-				return errors.New("fresh target STOP action has an unsupported projection")
-			}
-			return nil
-		}
-		// The one fresh target that has no representable START: a workspace
-		// candidate with zero paths (issue #2584). It collects the base the
-		// caller must choose instead, so requiring an executable START here
-		// would only relocate the contradiction.
-		if result.Projection.Kind == reviewtransaction.TargetCurrentChanges && len(result.Projection.Paths) == 0 {
-			if result.NextTransition.Kind == reviewNextTransitionCollect && result.NextTransition.ReasonCode == "intended_untracked_selection_required" {
-				return result.validateIntendedUntrackedSelectionTransition()
-			}
-			if result.NextTransition.Kind != reviewNextTransitionCollect || result.NextTransition.ReasonCode != "empty_candidate_base_ref_required" ||
-				result.NextTransition.Collect == nil || len(result.NextTransition.Collect.Inputs) != 1 {
-				return errors.New("fresh empty workspace target lacks a base-ref collection transition") // refusal:by-design world-action: only a provider code fix can emit the base-ref collection this classification requires
-			}
-			input := result.NextTransition.Collect.Inputs[0]
-			if input.Name != "base_ref" || input.Schema != "lsh.review-base-ref-selection/v1" ||
-				input.CaptureOperation != "external.select_base_ref" || input.Submission != nil ||
-				!reflect.DeepEqual(input.Arguments, reviewTargetArguments(result)) {
-				return errors.New("fresh empty workspace target lacks a base-ref collection transition") // refusal:by-design world-action: only a provider code fix can emit the base-ref collection this classification requires
-			}
-			return nil
-		}
-		if result.NextTransition.Kind == reviewNextTransitionCollect && result.NextTransition.ReasonCode == "intended_untracked_selection_required" {
-			return result.validateIntendedUntrackedSelectionTransition()
-		}
-		return result.validateStartNextTransition()
-	}
-	expectedExecutionTarget := result.TargetIdentity
-	if result.Authority != nil && (result.Authority.State == reviewtransaction.StateValidating || result.NextTransition.Execute != nil && result.NextTransition.Execute.Operation == "review.acknowledge-approved") {
-		expectedExecutionTarget = reviewAuthorityTargetIdentity(result)
-	} else if result.Authority != nil && result.Authority.State == reviewtransaction.StateCorrectionRequired &&
-		result.ValidationRequest != nil && (result.NextTransition.ReasonCode == "correction_repository_tooling_failed" ||
-		result.NextTransition.ReasonCode == "captured_provider_targeted_validation_ready") {
-		expectedExecutionTarget = result.ValidationRequest.CorrectionTargetIdentity
-	}
-	if result.NextTransition.Execute != nil && result.NextTransition.Execute.Binding.TargetIdentity != expectedExecutionTarget {
-		return errors.New("negotiated status execution target differs from the current target identity")
-	}
-	if err := result.validateSelectorNextTransition(); err != nil {
-		return err
-	}
-	if result.NextTransition.Collect == nil {
-		return nil
-	}
-	for _, input := range result.NextTransition.Collect.Inputs {
-		if input.CaptureOperation != "review.capture-result" {
-			continue
-		}
-		arguments, err := reviewTransitionArgumentMap(input.Arguments)
-		if err != nil || arguments["target"] != result.Projection.InitialSnapshotIdentity || input.ArtifactSubject == nil ||
-			input.ArtifactSubject.TargetIdentity != result.Projection.InitialSnapshotIdentity {
-			return errors.New("negotiated status capture target differs from the frozen target identity")
-		}
-		// issue #3922 / #4199 / gentle-pi#543: the native-git (v2) transport no
-		// longer inlines the manifest on this per-lens input -- it is already
-		// committed to by artifact_subject.changed_path_manifest_sha256 -- so a
-		// nil manifest here is valid. When a manifest is present anyway, its paths must
-		// still match the frozen projection.
-		if input.ChangedPathManifest != nil && !reflect.DeepEqual(manifestPathsForStatus(*input.ChangedPathManifest), result.Projection.Paths) {
-			return errors.New("negotiated status capture target differs from the frozen target identity")
-		}
-		if input.BaseTree != result.Projection.BaseTree || input.CandidateTree != result.Projection.InitialReviewTree {
-			return errors.New("negotiated status capture transport differs from its contract") // refusal:by-design world-action: provider-built STATUS mixed negotiated transports and requires a code fix
-		}
-	}
-	return nil
+// r2HalfRoundedUp is the legacy correction budget formula: half the original
+// changed lines, rounded up.
+func r2HalfRoundedUp(lines int) int {
+	return lines/2 + lines%2
 }
 
-// validateFrozenManifestBinding proves every manifest-less capture input
-// describes the frozen candidate: its subject's manifest digest must equal
-// the envelope's frozen digest, which the facade re-derives from the
-// repository. It fails closed: without that digest a manifest-less input is
-// unbound and the envelope is refused, on every validation path.
-func (result ReviewTargetStatusResult) validateFrozenManifestBinding() error {
-	if result.NextTransition == nil || result.NextTransition.Collect == nil {
-		return nil
-	}
-	for _, input := range result.NextTransition.Collect.Inputs {
-		if input.CaptureOperation != "review.capture-result" || input.ChangedPathManifest != nil || input.ArtifactSubject == nil {
-			continue
-		}
-		if result.Frozen == nil || !validReviewCapabilitySHA256(result.Frozen.ChangedPathManifestSHA256) {
-			return errors.New("negotiated status offers a manifest-less capture without the frozen candidate manifest digest") // refusal:by-design world-action: the provider-built envelope omitted the digest it must publish and requires a code fix
-		}
-		if input.ArtifactSubject.ChangedPathManifestSHA256 != result.Frozen.ChangedPathManifestSHA256 {
-			return errors.New("negotiated status capture subject manifest digest differs from the frozen candidate manifest") // refusal:by-design world-action: the provider-built subject and frozen digest disagree and require a code fix
-		}
-	}
-	return nil
-}
-
-func (result ReviewTargetStatusResult) validateIntendedUntrackedSelectionTransition() error {
-	if result.NextTransition.Collect == nil || len(result.NextTransition.Collect.Inputs) != 1 {
-		return errors.New("fresh target lacks an intended-untracked selection transition; rerun `lsh review status --next-transition`")
-	}
-	input := result.NextTransition.Collect.Inputs[0]
-	// The submission rule is stated on submission validity, not on an
-	// explicit per-version equality check, so it holds for v7 without a new
-	// branch: v5 forbids a submission descriptor, v6 requires one (and it
-	// must validate), and v7's next_transition admits both shapes (submission
-	// optional) — a v7 envelope satisfies both legs simply by having neither
-	// requirement force it either way.
-	submissionInvalidWhenPresent := input.Submission != nil && input.Submission.Validate() != nil
-	v5ForbidsSubmission := result.Schema == ReviewIntegrationStatusSchemaV5 && input.Submission != nil
-	v6RequiresSubmission := result.Schema == ReviewIntegrationStatusSchemaV6 && input.Submission == nil
-	if input.Name != "intended_untracked_selection" || input.Schema != reviewIntendedUntrackedSelectionSchema ||
-		input.CaptureOperation != "external.select_intended_untracked" || len(input.Arguments) != 6 ||
-		submissionInvalidWhenPresent || v5ForbidsSubmission || v6RequiresSubmission {
-		return errors.New("fresh target lacks an intended-untracked selection transition; rerun `lsh review status --next-transition`")
-	}
-	if !reflect.DeepEqual(input.Arguments[:4], reviewTargetArguments(result)) || input.Arguments[4].Name != "eligible_paths_json" ||
-		input.Arguments[5].Name != "expected_untracked_inventory" || input.Arguments[5].Value == "" {
-		return errors.New("fresh target lacks an intended-untracked selection transition; rerun `lsh review status --next-transition`")
-	}
-	if input.Submission != nil {
-		if result.Schema == ReviewIntegrationStatusSchemaV9 && input.Submission.OperationToken != "status" {
-			return errors.New("selected STATUS submission differs from its operation") // refusal:by-design world-action: selection can only re-enter read-only STATUS
-		}
-		lineage, selector, _ := reviewIntendedUntrackedSubmissionSelectors(input.Submission.ArgumentTokens)
-		if lineage != "" && (result.Schema != ReviewIntegrationStatusSchemaV9 || result.Authority == nil || lineage != result.Authority.LineageID) {
-			return errors.New("selected STATUS submission differs from its authority lineage") // refusal:by-design world-action: only STATUS can bind the lineage selector
-		}
-		if result.Schema == ReviewIntegrationStatusSchemaV9 && !reflect.DeepEqual(selector, reviewIntendedUntrackedSelectorTokens(result.Projection.Kind, result.Projection.BaseTree)) {
-			return errors.New("selected STATUS submission differs from its target selector") // refusal:by-design world-action: only STATUS can bind the target selector
-		}
-	}
-	return nil
-}
-
-func (result ReviewTargetStatusResult) validateSelectorNextTransition() error {
-	execution := result.NextTransition.Execute
-	if execution == nil || (execution.Operation != "review.validate" && execution.Operation != "review.recover") {
-		return nil
-	}
-	arguments, err := reviewTransitionArgumentMap(execution.Arguments, execution.Operation)
-	if err != nil {
-		return err
-	}
-	selectorsPresent := execution.SelectorArguments != nil
-	selectors := []ReviewTransitionArgument{}
-	if selectorsPresent {
-		selectors = *execution.SelectorArguments
-	}
-	// intended-untracked legitimately repeats on a selection-replaying
-	// RECOVER (#1972), so echo membership is checked pairwise against the
-	// executable arguments rather than through the deduplicating map.
-	argumentPairs := make(map[ReviewTransitionArgument]bool, len(execution.Arguments))
-	for _, argument := range execution.Arguments {
-		argumentPairs[ReviewTransitionArgument{Name: argument.Name, Value: argument.Value}] = true
-	}
-	for _, selector := range selectors {
-		if !argumentPairs[ReviewTransitionArgument{Name: selector.Name, Value: selector.Value}] {
-			return errors.New("negotiated transition changed its normalized selector")
-		}
-	}
-	base, hasBase := arguments["base-ref"]
-	_, hasCommitted := arguments["committed-only"]
-	projection, hasProjection := arguments["projection"]
-	workspaceOverlay, hasWorkspaceOverlay := arguments["workspace-overlay"]
-	_, hasUntrackedScope := arguments["untracked-scope"]
-	_, hasUntrackedInventory := arguments["expected-untracked-inventory"]
-	_, hasIntendedUntracked := arguments["intended-untracked"]
-	if !selectorsPresent && (hasBase || hasCommitted || hasProjection || hasWorkspaceOverlay ||
-		hasUntrackedScope || hasUntrackedInventory || hasIntendedUntracked) {
-		return errors.New("negotiated transition omitted its normalized selector")
-	}
-	if hasWorkspaceOverlay && workspaceOverlay != "true" {
-		return errors.New("RECOVER transition workspace-overlay selector is invalid")
-	}
-	if execution.Operation == "review.validate" {
-		if result.Projection.Kind == reviewtransaction.TargetCurrentChanges && hasBase ||
-			reviewtransaction.GateKind(arguments["gate"]) == reviewtransaction.GatePrePR && result.Projection.Kind == reviewtransaction.TargetBaseDiff && !hasBase {
-			return errors.New("negotiated VALIDATE transition does not reproduce the selected target")
-		}
-		return nil
-	}
-	switch result.Projection.Kind {
-	case reviewtransaction.TargetCurrentChanges:
-		if hasBase || hasCommitted || hasWorkspaceOverlay {
-			return errors.New("current-changes RECOVER transition invented target selectors")
-		}
-	case reviewtransaction.TargetBaseDiff:
-		if !hasBase || !hasCommitted || hasWorkspaceOverlay || hasUntrackedScope || hasUntrackedInventory || hasIntendedUntracked {
-			return errors.New("base-diff RECOVER transition lacks exact target selectors")
-		}
-	case reviewtransaction.TargetBaseWorkspaceOverlay:
-		if !hasBase || hasCommitted || hasUntrackedScope || hasUntrackedInventory || hasIntendedUntracked {
-			return errors.New("workspace-overlay RECOVER transition has incompatible target selectors")
-		}
-		if result.Projection.Projection == reviewtransaction.ProjectionStaged &&
-			(!hasProjection || projection != string(reviewtransaction.ProjectionStaged) || !hasWorkspaceOverlay) {
-			return errors.New("staged workspace-overlay RECOVER transition lacks exact target selectors")
-		}
-		if result.Projection.Projection != reviewtransaction.ProjectionStaged && hasWorkspaceOverlay {
-			return errors.New("workspace-overlay RECOVER transition invented a staged selector")
-		}
-	default:
-		return errors.New("RECOVER transition target kind is unsupported")
-	}
-	if result.Projection.Kind != reviewtransaction.TargetCurrentChanges && base == "" ||
-		hasProjection && projection != string(result.Projection.Projection) {
-		return errors.New("RECOVER transition selectors do not match the selected target")
-	}
-	return nil
-}
-
-func (result ReviewTargetStatusResult) validateStartNextTransition() error {
-	transition := result.NextTransition
-	if result.Projection.Kind != reviewtransaction.TargetCurrentChanges && result.Projection.Kind != reviewtransaction.TargetBaseDiff &&
-		result.Projection.Kind != reviewtransaction.TargetBaseWorkspaceOverlay {
-		return errors.New("fresh target START projection kind is unsupported")
-	}
-	if transition.Kind != reviewNextTransitionExecute || transition.ReasonCode != "fresh_target_ready" || transition.Execute == nil ||
-		transition.Execute.Operation != "review.start" || len(transition.Execute.Artifacts) != 0 {
-		return errors.New("fresh target lacks an executable START transition")
-	}
-	arguments, err := reviewTransitionArgumentMap(transition.Execute.Arguments, transition.Execute.Operation)
-	if err != nil {
-		return err
-	}
-	if result.repositoryRoot == "" {
-		result.repositoryRoot = arguments["cwd"]
-	}
-	lineage := arguments["lineage"]
-	if lineage != "" && !validReviewIntegrationLineage(lineage) {
-		return errors.New("fresh target START lineage is not canonical")
-	}
-	runtime := model.AgentID(arguments["agent"])
-	if runtime != "" {
-		if _, err := reviewRuntimeWithImmutableTransport(string(runtime)); err != nil {
-			// refusal:by-design world-action: a START transition with an unproven runtime transport cannot be safely executed
-			return errors.New("fresh target START runtime lacks immutable review transport")
-		}
-	}
-	wantArguments := reviewStartArguments(result, lineage, runtime, result.intendedUntracked)
-	for index, argument := range wantArguments {
-		argument.Token = reviewTransitionArgumentToken(argument)
-		wantArguments[index] = argument
-	}
-	wantPreconditions := []ReviewTransitionArgument{{Name: "target_identity", Value: result.TargetIdentity}}
-	wantBinding := ReviewTransitionBinding{LineageID: lineage, TargetIdentity: result.TargetIdentity}
-	if !reflect.DeepEqual(transition.Execute.Arguments, wantArguments) ||
-		!reflect.DeepEqual(transition.Execute.Preconditions, wantPreconditions) || transition.Execute.Binding != wantBinding {
-		return errors.New("fresh target START transition is not exactly bound")
-	}
-	return nil
-}
-
+// reviewAuthorityTargetIdentity is the identity the authority froze, which is
+// the live target unless the envelope publishes a different one.
 func reviewAuthorityTargetIdentity(status ReviewTargetStatusResult) string {
 	if status.AuthorityTargetIdentity != "" {
 		return status.AuthorityTargetIdentity
@@ -975,615 +241,194 @@ func reviewAuthorityTargetIdentity(status ReviewTargetStatusResult) string {
 	return status.TargetIdentity
 }
 
-// frozenManifestDigestForProjection publishes the digest a manifest-less
-// capture input is bound to, and keeps the projection cross-check the inlined
-// manifest used to carry: the frozen manifest must describe exactly the
-// published projection paths before its digest can vouch for any subject, so
-// a STATUS whose subjects agree with each other but not with `projection.paths`
-// is refused at the provider instead of validating by construction.
-func frozenManifestDigestForProjection(manifest []reviewtransaction.ChangedPathManifestEntry, projectionPaths []string) (string, error) {
-	if !reflect.DeepEqual(manifestPathsForStatus(manifest), projectionPaths) {
-		return "", errors.New("frozen candidate manifest paths differ from the published projection paths") // refusal:by-design world-action: the frozen manifest and the published projection were derived from different candidates and require a code fix
-	}
-	return reviewtransaction.ChangedPathManifestDigest(manifest)
+// ---------------------------------------------------------------------------
+// Action eligibility
+
+// r2ManagedActions is the closed list of actions eligibility classifies, in
+// publication order.
+var r2ManagedActions = []string{
+	"review.abandon", "review.invalidate", "review.quarantine-legacy", "review.reclaim", "review.reconcile-authority",
+	"review.reconcile-authority-batch", "review.recover", "review.repair", "review.start", "review.validate",
 }
 
-func manifestPathsForStatus(entries []reviewtransaction.ChangedPathManifestEntry) []string {
-	paths := make([]string, len(entries))
-	for index, entry := range entries {
-		paths[index] = entry.Path
-	}
-	return paths
+func r2RecoverRequiredInputs() []string {
+	return []string{"predecessor_lineage", "expected_predecessor_revision", "successor_lineage", "disposition"}
 }
 
-// reviewValidationRequestCopiesAgree decides whether the transition's copy of
-// the targeted validation request and the status's copy are consistent.
-//
-// The invariant being enforced is that two copies of the same request must not
-// disagree. Presence parity is a stronger rule than that, and it is only right
-// while every transition that omits a request is asserting there is none. A
-// transition collecting something else first is not asserting anything about
-// it: an untracked file appearing mid-correction has to be declared before the
-// validator can run, and the pending request does not stop being true meanwhile
-// (#3647). That case relaxes presence parity and nothing else -- two copies that
-// both exist still have to agree.
-func reviewValidationRequestCopiesAgree(transitionRequest, statusRequest *reviewtransaction.TargetedValidationRequest, transitionCollectsSomethingElse bool) bool {
-	if transitionRequest == nil && statusRequest == nil {
-		return true
-	}
-	if transitionRequest == nil {
-		return transitionCollectsSomethingElse
-	}
-	if statusRequest == nil {
-		return false
-	}
-	return reflect.DeepEqual(*transitionRequest, *statusRequest)
+func (status ReviewTargetStatusResult) r2RDDDisabled() bool {
+	return status.rddModeResolved && !status.rddMode.Enabled()
 }
 
-func reviewTransitionValidationRequest(transition *ReviewNextTransition) *reviewtransaction.TargetedValidationRequest {
-	if transition == nil || transition.Collect == nil || len(transition.Collect.Inputs) != 1 {
-		return nil
-	}
-	return transition.Collect.Inputs[0].ValidationRequest
+func (status ReviewTargetStatusResult) r2FreshStart() bool {
+	return status.Applicability == reviewtransaction.TargetApplicabilityUnrelated && status.Action == reviewtransaction.TargetStatusActionStart
 }
 
-func (transition ReviewNextTransition) Validate() error {
-	if strings.TrimSpace(transition.ReasonCode) == "" {
-		return errors.New("review next transition requires a reason code")
+func newReviewActionEligibility(status ReviewTargetStatusResult) *ReviewActionEligibility {
+	allowed := r2AllowedAction(status)
+	reason := r2ForbiddenReason(status)
+	eligibility := &ReviewActionEligibility{AllowedActions: []ReviewEligibleAction{allowed}, ForbiddenActions: []ReviewForbiddenAction{}}
+	for _, action := range r2ManagedActions {
+		if action == allowed.Action {
+			continue
+		}
+		eligibility.ForbiddenActions = append(eligibility.ForbiddenActions, ReviewForbiddenAction{Action: action, ReasonCode: reason})
 	}
-	correctionRequestRequired := transition.ReasonCode == "correction_plan_required" || transition.ReasonCode == "corrected_candidate_unavailable"
-	if correctionRequestRequired != (transition.CorrectionRequest != nil) {
-		return errors.New("correction transition must carry exactly one provider-owned request") // refusal:by-design world-action: provider-generated routing requires a code fix when its request is missing or misplaced
+	return eligibility
+}
+
+func r2AllowedAction(status ReviewTargetStatusResult) ReviewEligibleAction {
+	stop := func(reason string) ReviewEligibleAction {
+		return ReviewEligibleAction{Action: "stop", ReasonCode: reason, RequiredInputs: []string{}}
 	}
-	if transition.CorrectionRequest != nil && reviewtransaction.ValidateCorrectionPlanRequest(*transition.CorrectionRequest) != nil {
-		return errors.New("correction transition request is invalid") // refusal:by-design world-action: malformed provider-owned findings cannot safely authorize planning
-	}
-	unachievableSlotsRequired := transition.ReasonCode == "unachievable_lens_slot"
-	if unachievableSlotsRequired != (transition.UnachievableLensSlots != nil) {
-		return errors.New("unachievable lens slot transition must carry exactly one recoverable withdraw binding per declared slot") // refusal:by-design world-action: provider-generated routing requires a code fix when this projection is missing or misplaced
-	}
-	if transition.UnachievableLensSlots != nil {
-		if len(*transition.UnachievableLensSlots) == 0 {
-			return errors.New("unachievable lens slot transition carries an empty slot list") // refusal:by-design world-action: provider-generated routing requires a code fix when this projection is empty
+	switch status.Action {
+	case reviewtransaction.TargetStatusActionStart:
+		if status.r2RDDDisabled() {
+			return stop("forbidden_rdd_disabled")
 		}
-		for _, slot := range *transition.UnachievableLensSlots {
-			if strings.TrimSpace(slot.Lens) == "" || strings.TrimSpace(slot.SubjectHash) == "" || strings.TrimSpace(slot.Reason) == "" ||
-				strings.TrimSpace(slot.Withdraw.Operation) == "" || strings.TrimSpace(slot.Withdraw.Command) == "" || len(slot.Withdraw.Arguments) == 0 {
-				return errors.New("unachievable lens slot entry is incomplete") // refusal:by-design world-action: provider-generated routing requires a code fix when a declared slot's withdraw binding is incomplete
-			}
+		return ReviewEligibleAction{Action: "review.start", ReasonCode: "eligible_current_target", RequiredInputs: []string{}}
+	case reviewtransaction.TargetStatusActionRecover:
+		reason := "eligible_recovery"
+		if status.ActionDisposition == reviewtransaction.RecoveryEscalated {
+			reason = "eligible_recovery_escalated"
 		}
-	}
-	switch transition.Kind {
-	case reviewNextTransitionStop:
-		if transition.Execute != nil || transition.Collect != nil {
-			return errors.New("stop transition contains routing data")
+		allowed := ReviewEligibleAction{Action: "review.recover", ReasonCode: reason, RequiredInputs: r2RecoverRequiredInputs(), Disposition: status.ActionDisposition}
+		if status.Authority != nil {
+			allowed.Binding = &ReviewActionBinding{LineageID: status.Authority.LineageID, Revision: status.Authority.Revision, TargetIdentity: status.TargetIdentity}
 		}
-	case reviewNextTransitionCollect:
-		if transition.Execute != nil || transition.Collect == nil || len(transition.Collect.Inputs) == 0 {
-			return errors.New("collection transition is incomplete")
-		}
-		for _, input := range transition.Collect.Inputs {
-			if strings.TrimSpace(input.Name) == "" || strings.TrimSpace(input.Schema) == "" || strings.TrimSpace(input.CaptureOperation) == "" || len(input.Arguments) == 0 {
-				return errors.New("collection transition has an incomplete input")
-			}
-			for _, argument := range input.Arguments {
-				if strings.TrimSpace(argument.Name) == "" || strings.TrimSpace(argument.Value) == "" {
-					return errors.New("collection transition has an incomplete argument")
-				}
-			}
-			arguments, err := reviewTransitionArgumentMap(input.Arguments)
-			if err != nil {
-				return err
-			}
-			submissionAllowed := input.CaptureOperation == reviewCaptureCorrectionPlanOperation || input.CaptureOperation == "external.select_intended_untracked"
-			if input.Submission != nil && !submissionAllowed {
-				return errors.New("collection transition submission placement is invalid") // refusal:by-design world-action: only a provider code fix can place a descriptor on a supported input
-			}
-			if input.Submission != nil {
-				if err := input.Submission.Validate(); err != nil {
-					return err
-				}
-			}
-			if input.CaptureOperation == "review.capture-result" {
-				order, orderErr := strconv.Atoi(arguments["order"])
-				nativeGitTransport := input.ArtifactSubject != nil && input.ArtifactSubject.Schema == reviewtransaction.ArtifactSubjectSchema
-				argumentCount := 7
-				providerRuntime := model.AgentID(arguments["agent"])
-				providerCapture := providerRuntime != "" && reviewProviderCaptureRuntime(providerRuntime)
-				if providerCapture {
-					argumentCount++
-				}
-				if input.Submission != nil {
-					return errors.New("collection transition submission placement is invalid") // refusal:by-design world-action: only a provider code fix can place a descriptor on a supported input
-				}
-				if len(arguments) != argumentCount || !reviewStartSupportedLens(arguments["lens"]) || orderErr != nil || order < 0 ||
-					!validReviewCapabilitySHA256(arguments["expected-revision"]) || !validReviewCapabilitySHA256(arguments["target"]) ||
-					strings.TrimSpace(arguments["lineage"]) == "" || reviewtransaction.ValidateReviewRepositoryContextHandle(arguments["repository-context"]) != nil ||
-					// issue #3922 / #4199 / gentle-pi#543: the native-git (v2)
-					// transport no longer requires an inlined manifest on this
-					// per-lens input -- artifact_subject.changed_path_manifest_sha256
-					// already commits to it.
-					!nativeGitTransport || arguments["subject-hash"] != input.ArtifactSubject.SubjectHash ||
-					providerRuntime != "" && !providerCapture ||
-					!validReviewGitTree(input.BaseTree) || !validReviewGitTree(input.CandidateTree) {
-					return errors.New("review capture transition lacks an exact repository and authority binding")
-				}
-				subject := input.ArtifactSubject
-				if reviewtransaction.ValidateArtifactSubject(*subject) != nil ||
-					subject.LineageID != arguments["lineage"] || subject.AuthorityRevision != arguments["expected-revision"] ||
-					subject.TargetIdentity != arguments["target"] || subject.Lens != arguments["lens"] || subject.SelectedOrder != order ||
-					subject.BaseTree != input.BaseTree || subject.CandidateTree != input.CandidateTree {
-					return errors.New("review capture transition frozen subject or candidate context is invalid")
-				}
-				// When a manifest is present, its digest must
-				// still match the subject's committed identity. When absent (the
-				// now-common native-git case), the subject hash alone remains
-				// the binding; this struct-level validator has no repository
-				// access to re-derive the manifest from git.
-				if input.ChangedPathManifest != nil {
-					manifestDigest, manifestErr := reviewtransaction.ChangedPathManifestDigest(*input.ChangedPathManifest)
-					if manifestErr != nil || subject.ChangedPathManifestSHA256 != manifestDigest {
-						return errors.New("review capture transition frozen subject or candidate context is invalid")
-					}
-				}
-			} else if input.ArtifactSubject != nil || input.BaseTree != "" || input.CandidateTree != "" || input.ChangedPathManifest != nil {
-				return errors.New("non-reviewer collection transition contains frozen reviewer context")
-			}
-			if input.CaptureOperation == reviewCaptureRefuterCaptureOperation || input.CaptureOperation == reviewCaptureValidationCaptureOperation {
-				// The compiled --execute form is a self-contained executable
-				// vector: exactly the binding arguments plus --agent and
-				// --execute=true, with no submission descriptor -- Go
-				// materializes the role request, runs its own compiled
-				// adapter in process, and admits the raw bytes (#4611).
-				providerRuntime := model.AgentID(arguments["agent"])
-				argumentCount, schema := 6, reviewRefuterSchemaID
-				if input.CaptureOperation == reviewCaptureValidationCaptureOperation {
-					argumentCount, schema = 7, reviewValidatorSchemaID
-				}
-				// Fail closed on the argument count BEFORE any arithmetic over
-				// it: a hostile envelope with a truncated (or empty) argument
-				// vector must produce this refusal, never a panic.
-				if len(input.Arguments) != argumentCount || len(arguments) != argumentCount {
-					return errors.New("provider role capture transition lacks an exact execute binding") // refusal:by-design world-action: only a provider code fix can make the rendered transition advance authority
-				}
-				if input.CaptureOperation == reviewCaptureValidationCaptureOperation &&
-					(input.ValidationRequest == nil || arguments["request-hash"] != input.ValidationRequest.RequestHash) {
-					return errors.New("provider validation capture transition lacks its frozen request binding") // refusal:by-design world-action: only STATUS can bind the frozen correction request
-				}
-				if input.Schema != schema ||
-					strings.TrimSpace(arguments["lineage"]) == "" || !validReviewCapabilitySHA256(arguments["expected-revision"]) ||
-					!validReviewCapabilitySHA256(arguments["target"]) || reviewtransaction.ValidateReviewRepositoryContextHandle(arguments["repository-context"]) != nil {
-					return errors.New("provider role capture transition lacks an exact execute binding") // refusal:by-design world-action: only a provider code fix can make the rendered transition advance authority
-				}
-				switch {
-				case reviewProviderCaptureRuntime(providerRuntime):
-					if arguments["execute"] != "true" || input.Submission != nil {
-						return errors.New("provider role capture transition lacks an exact execute binding") // refusal:by-design world-action: only a provider code fix can make the rendered transition advance authority
-					}
-				default:
-					return errors.New("provider role capture transition lacks an exact execute binding") // refusal:by-design world-action: only a provider code fix can make the rendered transition advance authority
-				}
-			}
-			if input.CaptureOperation == reviewCaptureCorrectionPlanOperation &&
-				(input.Schema != "lsh.review-correction-plan/v1" || len(arguments) != 5 ||
-					strings.TrimSpace(arguments["lineage"]) == "" || !validReviewCapabilitySHA256(arguments["expected-revision"]) ||
-					!validReviewCapabilitySHA256(arguments["target"]) || !validReviewCapabilitySHA256(arguments["request-hash"]) ||
-					reviewtransaction.ValidateReviewRepositoryContextHandle(arguments["repository-context"]) != nil) {
-				return errors.New("correction-plan capture transition lacks an exact authority and request binding") // refusal:by-design world-action: only STATUS may bind the pre-edit correction forecast
-			}
-			if input.CaptureOperation == "external.run_targeted_validation" && input.ValidationRequest == nil {
-				return errors.New("targeted validation transition lacks its provider-owned request")
-			}
-			if input.ValidationRequest != nil {
-				request := input.ValidationRequest
-				externalForm := input.CaptureOperation == "external.run_targeted_validation" && input.Schema == reviewtransaction.TargetedValidationRequestSchema
-				validationCapture := input.CaptureOperation == reviewCaptureValidationCaptureOperation
-				if !externalForm && !validationCapture ||
-					arguments["lineage"] != request.LineageID || arguments["expected-revision"] != request.ExpectedRevision ||
-					arguments["target"] != request.CorrectionTargetIdentity || reviewtransaction.ValidateTargetedValidationRequest(*request) != nil {
-					return errors.New("targeted validation transition request is invalid")
-				}
-			}
-		}
-	case reviewNextTransitionExecute:
-		if transition.Collect != nil || transition.Execute == nil || transition.Execute.Arguments == nil || len(transition.Execute.Preconditions) == 0 || !validReviewCapabilitySHA256(transition.Execute.Binding.TargetIdentity) {
-			return errors.New("execution transition is incomplete")
-		}
-		if transition.Execute.Operation != "review.start" && transition.Execute.Operation != "review.status" && transition.Execute.Operation != "review.recover" && transition.Execute.Operation != "review.repair" && transition.Execute.Operation != "review.validate" && transition.Execute.Operation != "review.acknowledge-approved" || transition.Execute.Operation != "review.start" && (strings.TrimSpace(transition.Execute.Binding.LineageID) == "" || !validReviewCapabilitySHA256(transition.Execute.Binding.Revision)) {
-			return errors.New("execution transition operation or binding is invalid")
-		}
-		if transition.Execute.Binding.RepositoryContext != "" && reviewtransaction.ValidateReviewRepositoryContextHandle(transition.Execute.Binding.RepositoryContext) != nil {
-			return errors.New("execution transition repository context is invalid")
-		}
-		for _, argument := range transition.Execute.Arguments {
-			if strings.TrimSpace(argument.Name) == "" || strings.TrimSpace(argument.Value) == "" {
-				return errors.New("execution transition has an incomplete argument")
-			}
-		}
-		for _, precondition := range transition.Execute.Preconditions {
-			if strings.TrimSpace(precondition.Name) == "" || strings.TrimSpace(precondition.Value) == "" {
-				return errors.New("execution transition has an incomplete precondition")
-			}
-		}
-		arguments, err := reviewTransitionArgumentMap(transition.Execute.Arguments, transition.Execute.Operation)
-		if err != nil {
-			return err
-		}
-		if err := validateReviewTransitionExecution(*transition.Execute, arguments); err != nil {
-			return err
-		}
+		return allowed
+	case reviewtransaction.TargetStatusActionValidate:
+		return stop("forbidden_required_inputs_unavailable")
 	default:
-		return errors.New("unsupported review next transition kind")
+		return stop("forbidden_manual_intervention_required")
 	}
-	return nil
 }
 
-func (input ReviewTransitionInput) submissionRepositoryContext() (string, error) {
-	if input.Submission == nil {
-		return "", errors.New("submission descriptor is missing") // refusal:by-design world-action: only a provider code fix can emit the required descriptor
+// r2ForbiddenReason is the decision table for the one reason every forbidden
+// action shares; the first matching row wins.
+func r2ForbiddenReason(status ReviewTargetStatusResult) string {
+	authorityState := reviewtransaction.State("")
+	if status.Authority != nil {
+		authorityState = status.Authority.State
 	}
-	for _, token := range input.Submission.ArgumentTokens {
-		value, found := strings.CutPrefix(token, "--repository-context=")
-		if found {
-			return value, nil
-		}
-	}
-	return "", errors.New("submission descriptor has no repository context") // refusal:by-design world-action: only a provider code fix can bind repository context
-}
-
-func (submission ReviewTransitionSubmission) Validate() error {
-	if submission.OperationToken == "capture-correction-plan" {
-		return submission.validateCorrectionPlan()
-	}
-	if submission.OperationToken == "status" {
-		return submission.validateIntendedUntrackedSelection()
-	}
-	return errors.New("submission descriptor operation is unsupported") // refusal:by-design world-action: only result capture and correction-plan capture remain public submissions
-}
-
-func (submission ReviewTransitionSubmission) validateIntendedUntrackedSelection() error {
-	value, tokens := submission.Value, submission.ArgumentTokens
-	_, _, selectorValid := reviewIntendedUntrackedSubmissionSelectors(tokens)
-	if value == nil || len(submission.Values) != 0 || value.Slot != "intended_untracked_selection" || value.Domain != "schema_bound_json" || value.Schema != reviewIntendedUntrackedSelectionSchema || value.SubstitutionLocation != len(tokens)-1 || len(value.AllowedValues) != 0 || value.Minimum != 0 || value.Maximum != 0 ||
-		!selectorValid || tokens[0] != "--contract="+ReviewIntegrationContractV2 || tokens[1] != "--next-transition=true" || !strings.HasPrefix(tokens[2], "--agent=") || tokens[len(tokens)-1] != "--intended-untracked-selection="+reviewSubmissionValuePlaceholder {
-		// refusal:by-design world-action: the provider-generated intended-untracked submission descriptor requires a provider code fix.
-		return errors.New("intended-untracked submission descriptor is invalid")
-	}
-	if _, err := reviewRuntimeWithImmutableTransport(strings.TrimPrefix(tokens[2], "--agent=")); err != nil {
-		// refusal:by-design world-action: the provider-generated intended-untracked submission runtime requires a provider code fix.
-		return errors.New("intended-untracked submission runtime is unsupported")
-	}
-	return nil
-}
-
-// Selected STATUS replays an optional explicit lineage, followed by exactly
-// the frozen target selector. Neither is part of the substitutable JSON value.
-func reviewIntendedUntrackedSubmissionSelectors(tokens []string) (lineage string, selector []string, valid bool) {
-	if len(tokens) < 5 || len(tokens) > 7 {
-		return "", nil, false
-	}
-	selector = tokens[3 : len(tokens)-1]
-	if value, found := strings.CutPrefix(selector[0], "--lineage="); found {
-		if !validReviewIntegrationLineage(value) {
-			return "", nil, false
-		}
-		lineage, selector = value, selector[1:]
-	}
-	switch len(selector) {
-	case 1:
-		return lineage, selector, selector[0] == "--projection=workspace"
-	case 2:
-		baseTree, hasBase := strings.CutPrefix(selector[0], "--base-ref=")
-		return lineage, selector, hasBase && reviewTargetEvidenceTreePattern.MatchString(baseTree) &&
-			(selector[1] == "--committed-only=true" || selector[1] == "--workspace-overlay=true")
+	stopping := status.Action == reviewtransaction.TargetStatusActionStop
+	switch {
+	case status.Applicability == reviewtransaction.TargetApplicabilityAmbiguous:
+		return "forbidden_ambiguous_authority"
+	case status.Applicability == reviewtransaction.TargetApplicabilityCorrupted:
+		return "forbidden_corrupted_authority"
+	case status.Applicability == reviewtransaction.TargetApplicabilityUnrelated:
+		return "forbidden_unrelated_target"
+	case stopping && authorityState == reviewtransaction.StateEscalated:
+		return "forbidden_terminal_escalated_authority"
+	case stopping && authorityState == reviewtransaction.StateCorrectionRequired:
+		return "forbidden_unchanged_escalated_candidate"
+	case status.Applicability == reviewtransaction.TargetApplicabilityCurrent && status.Action == reviewtransaction.TargetStatusActionStart && status.r2RDDDisabled():
+		return "forbidden_rdd_disabled"
+	case status.Action == reviewtransaction.TargetStatusActionValidate:
+		return "forbidden_required_inputs_unavailable"
 	default:
-		return "", nil, false
+		return "forbidden_not_selected_by_native_status"
 	}
-}
-
-func (submission ReviewTransitionSubmission) validateCorrectionPlan() error {
-	if submission.Value == nil || len(submission.Values) != 0 || submission.Value.Slot != "correction_lines" ||
-		submission.Value.Domain != "positive_correction_lines" || submission.Value.Minimum != 1 ||
-		submission.Value.Maximum <= 0 || submission.Value.Schema != "" || len(submission.Value.AllowedValues) != 0 ||
-		submission.Value.SubstitutionLocation != 5 || len(submission.ArgumentTokens) != 6 {
-		return errors.New("correction-plan submission descriptor is invalid") // refusal:by-design world-action: only a provider code fix can alter the exact pre-edit forecast binding
-	}
-	for _, token := range submission.ArgumentTokens {
-		if strings.TrimSpace(token) == "" || !strings.HasPrefix(token, "--") || strings.ContainsAny(token, " \t\r\n") || strings.HasPrefix(token, "--cwd=") {
-			return errors.New("correction-plan submission descriptor contains an unsafe argument token") // refusal:by-design world-action: only a provider code fix can emit safe argv tokens
-		}
-	}
-	if !strings.HasPrefix(submission.ArgumentTokens[0], "--lineage=") ||
-		!validReviewIntegrationLineage(strings.TrimPrefix(submission.ArgumentTokens[0], "--lineage=")) ||
-		!strings.HasPrefix(submission.ArgumentTokens[1], "--expected-revision=") ||
-		!validReviewCapabilitySHA256(strings.TrimPrefix(submission.ArgumentTokens[1], "--expected-revision=")) ||
-		!strings.HasPrefix(submission.ArgumentTokens[2], "--target=") ||
-		!validReviewCapabilitySHA256(strings.TrimPrefix(submission.ArgumentTokens[2], "--target=")) ||
-		!strings.HasPrefix(submission.ArgumentTokens[3], "--request-hash=") ||
-		!validReviewCapabilitySHA256(strings.TrimPrefix(submission.ArgumentTokens[3], "--request-hash=")) ||
-		!strings.HasPrefix(submission.ArgumentTokens[4], "--repository-context=") ||
-		reviewtransaction.ValidateReviewRepositoryContextHandle(strings.TrimPrefix(submission.ArgumentTokens[4], "--repository-context=")) != nil ||
-		submission.ArgumentTokens[5] != "--correction-lines="+reviewSubmissionValuePlaceholder {
-		return errors.New("correction-plan submission descriptor bindings are invalid") // refusal:by-design world-action: only a provider code fix can restore the exact pre-edit forecast binding
-	}
-	return nil
-}
-
-func reviewTransitionArgumentMap(arguments []ReviewTransitionArgument, operation ...string) (map[string]string, error) {
-	allowIntendedUntracked := len(operation) == 1 && (operation[0] == "review.start" || operation[0] == "review.recover")
-	values := make(map[string]string, len(arguments))
-	for _, argument := range arguments {
-		if previous, duplicate := values[argument.Name]; duplicate && (!allowIntendedUntracked || argument.Name != "intended-untracked" || previous == argument.Value) {
-			return nil, errors.New("review transition repeats an argument")
-		}
-		values[argument.Name] = argument.Value
-	}
-	return values, nil
-}
-
-func validateReviewApprovedAcknowledgementExecution(execution ReviewTransitionExecution) error {
-	transition := ReviewNextTransition{
-		Kind: reviewNextTransitionExecute, ReasonCode: "approved_acknowledgement_required", Execute: &execution,
-	}
-	return transition.Validate()
-}
-
-func validReviewAcknowledgementToken(value string) bool {
-	if len(value) != 64 {
-		return false
-	}
-	for _, character := range value {
-		if character < '0' || character > '9' && character < 'a' || character > 'f' {
-			return false
-		}
-	}
-	return true
-}
-
-func validateReviewTransitionExecution(execution ReviewTransitionExecution, arguments map[string]string) error {
-	if execution.Command != reviewTransitionCommandLine(execution.Operation, execution.Arguments) {
-		return errors.New("execution transition command does not match its arguments") // refusal:by-design world-action: a producer must publish the exact command its executable arguments define
-	}
-	exact := func(required []string, selectors []ReviewTransitionArgument) bool {
-		if len(arguments) != len(required)+len(selectors) {
-			return false
-		}
-		for _, name := range required {
-			if _, present := arguments[name]; !present {
-				return false
-			}
-		}
-		for _, selector := range selectors {
-			if selector.Name != "base-ref" && selector.Name != "committed-only" && selector.Name != "projection" && selector.Name != "workspace-overlay" ||
-				arguments[selector.Name] != selector.Value {
-				return false
-			}
-		}
-		return true
-	}
-	switch execution.Operation {
-	case "review.acknowledge-approved":
-		if !exact([]string{"cwd", "lineage", "target", "expected-revision", "token"}, nil) ||
-			arguments["lineage"] != execution.Binding.LineageID || arguments["target"] != execution.Binding.TargetIdentity ||
-			arguments["expected-revision"] != execution.Binding.Revision || !validReviewAcknowledgementToken(arguments["token"]) ||
-			len(execution.Preconditions) != 1 || execution.Preconditions[0] != (ReviewTransitionArgument{Name: "state", Value: string(reviewtransaction.StateApproved)}) {
-			return errors.New("approved acknowledgement transition binding is invalid") // refusal:by-design world-action: only the exact pending acknowledgement continuation can burn approved authority
-		}
-		for _, argument := range execution.Arguments {
-			if argument.Token != reviewTransitionArgumentToken(argument) {
-				return errors.New("approved acknowledgement transition token is invalid") // refusal:by-design world-action: the published acknowledgement command must execute exactly its bound arguments
-			}
-		}
-	case "review.status":
-		// The reviewing START continuation (issue #3894): the provider-issued
-		// re-entry must be mechanically executable, so every argument row is a
-		// real tokenized flag and the scope selectors echo byte-identically in
-		// selector_arguments — a consumer replays them without re-deriving any
-		// spelling. It never carries --cwd: a negotiated START payload
-		// publishes no filesystem path, and the caller runs the command in the
-		// repository it already holds. The opaque repository context row
-		// (issue #3932) lets STATUS fail closed from a foreign process cwd.
-		required := []string{"contract", "next-transition", "lineage", "repository-context"}
-		if _, present := arguments["agent"]; present {
-			required = append(required, "agent")
-		}
-		wantSelectors := []ReviewTransitionArgument{}
-		for _, argument := range execution.Arguments {
-			switch argument.Name {
-			case "base-ref", "committed-only", "projection", "workspace-overlay":
-				wantSelectors = append(wantSelectors, argument)
-			}
-		}
-		if execution.SelectorArguments == nil || len(wantSelectors) == 0 || !reflect.DeepEqual(*execution.SelectorArguments, wantSelectors) {
-			return errors.New("review status transition selectors are invalid") // refusal:by-design world-action: only a provider code fix can echo the frozen scope selectors exactly
-		}
-		base, hasBase := arguments["base-ref"]
-		committed, hasCommitted := arguments["committed-only"]
-		projection, hasProjection := arguments["projection"]
-		overlay, hasOverlay := arguments["workspace-overlay"]
-		validProjection := projection == string(reviewtransaction.ProjectionWorkspace) || projection == string(reviewtransaction.ProjectionStaged)
-		committedScope := hasBase && hasCommitted && committed == "true" && !hasOverlay && !hasProjection
-		overlayScope := hasBase && hasOverlay && overlay == "true" && !hasCommitted &&
-			(!hasProjection || projection == string(reviewtransaction.ProjectionStaged))
-		currentScope := !hasBase && !hasCommitted && !hasOverlay && hasProjection && validProjection
-		if !exact(required, wantSelectors) || !committedScope && !overlayScope && !currentScope ||
-			arguments["contract"] != ReviewIntegrationContractV2 || arguments["next-transition"] != "true" ||
-			arguments["lineage"] != execution.Binding.LineageID || hasBase && !validReviewGitTree(base) ||
-			reviewtransaction.ValidateReviewRepositoryContextHandle(arguments["repository-context"]) != nil ||
-			len(execution.Preconditions) != 1 || execution.Preconditions[0] != (ReviewTransitionArgument{Name: "state", Value: string(reviewtransaction.StateReviewing)}) {
-			return errors.New("review status transition binding is invalid") // refusal:by-design world-action: only a provider code fix can bind the exact reviewing re-entry
-		}
-		for _, argument := range execution.Arguments {
-			if argument.Token != reviewTransitionArgumentToken(argument) {
-				return errors.New("review status transition token is invalid") // refusal:by-design world-action: the published continuation must execute exactly its bound arguments
-			}
-		}
-	case "review.validate":
-		gate := reviewtransaction.GateKind(arguments["gate"])
-		wantSelectors := []ReviewTransitionArgument{}
-		if base, present := arguments["base-ref"]; present {
-			wantSelectors = append(wantSelectors, ReviewTransitionArgument{Name: "base-ref", Value: base})
-		}
-		if execution.SelectorArguments != nil && !reflect.DeepEqual(*execution.SelectorArguments, wantSelectors) {
-			return errors.New("review validate transition selectors are invalid")
-		}
-		if !exact([]string{"lineage", "gate"}, wantSelectors) ||
-			arguments["lineage"] != execution.Binding.LineageID || !validReviewIntegrationGate(gate) ||
-			arguments["base-ref"] != "" &&
-				((gate != reviewtransaction.GatePrePush && gate != reviewtransaction.GatePrePR) || !validReviewTransitionSelector(arguments["base-ref"])) {
-			return errors.New("review validate transition selectors are invalid")
-		}
-	case "review.recover":
-		// intended-untracked repeats once per selected path (#1972), so the
-		// selector echo is rebuilt from the ordered executable arguments and
-		// the argument-count check uses distinct selector names because the
-		// argument map deduplicates the repeats.
-		recoverSelectorNames := map[string]bool{
-			"base-ref": true, "committed-only": true, "projection": true, "workspace-overlay": true,
-			"untracked-scope": true, "expected-untracked-inventory": true, "intended-untracked": true,
-		}
-		wantSelectors := []ReviewTransitionArgument{}
-		distinctSelectors := map[string]bool{}
-		intendedPaths := []string{}
-		for _, argument := range execution.Arguments {
-			if !recoverSelectorNames[argument.Name] {
-				continue
-			}
-			wantSelectors = append(wantSelectors, ReviewTransitionArgument{Name: argument.Name, Value: argument.Value})
-			distinctSelectors[argument.Name] = true
-			if argument.Name == "intended-untracked" {
-				intendedPaths = append(intendedPaths, argument.Value)
-			}
-		}
-		if execution.SelectorArguments != nil && !reflect.DeepEqual(*execution.SelectorArguments, wantSelectors) {
-			return errors.New("review recover transition selectors are invalid")
-		}
-		required := []string{"predecessor-lineage", "expected-predecessor-revision", "successor-lineage", "disposition"}
-		_, hasAuthorization := arguments["maintainer-authorization"]
-		if hasAuthorization {
-			required = append(required, "reason", "actor", "maintainer-authorization")
-		}
-		requiredPresent := true
-		for _, name := range required {
-			if _, present := arguments[name]; !present {
-				requiredPresent = false
-			}
-		}
-		if !requiredPresent || len(arguments) != len(required)+len(distinctSelectors) ||
-			arguments["predecessor-lineage"] != execution.Binding.LineageID ||
-			arguments["expected-predecessor-revision"] != execution.Binding.Revision ||
-			!validReviewIntegrationLineage(arguments["successor-lineage"]) ||
-			arguments["successor-lineage"] == execution.Binding.LineageID {
-			return errors.New("review recover transition binding is invalid")
-		}
-		disposition := reviewtransaction.RecoveryDisposition(arguments["disposition"])
-		if disposition != reviewtransaction.RecoveryScopeChanged &&
-			disposition != reviewtransaction.RecoveryInvalidated &&
-			disposition != reviewtransaction.RecoveryEscalated {
-			return errors.New("review recover transition disposition is invalid")
-		}
-		authorizationSuccessor := ""
-		if execution.SelectorArguments != nil {
-			authorizationSuccessor = arguments["successor-lineage"]
-		}
-		wantAuthorization := reviewTransitionRecoveryAuthorization(execution.Binding, authorizationSuccessor, arguments["actor"], arguments["reason"])
-		base, hasBase := arguments["base-ref"]
-		committed, hasCommitted := arguments["committed-only"]
-		projection, hasProjection := arguments["projection"]
-		workspaceOverlay, hasWorkspaceOverlay := arguments["workspace-overlay"]
-		untrackedScope, hasUntrackedScope := arguments["untracked-scope"]
-		inventory, hasInventory := arguments["expected-untracked-inventory"]
-		hasIntended := distinctSelectors["intended-untracked"]
-		if hasAuthorization && (strings.TrimSpace(arguments["reason"]) == "" || strings.TrimSpace(arguments["actor"]) == "" || arguments["maintainer-authorization"] != wantAuthorization) ||
-			hasBase && !validReviewTransitionSelector(base) ||
-			hasCommitted && (!hasBase || committed != "true") ||
-			hasProjection && projection != string(reviewtransaction.ProjectionWorkspace) &&
-				projection != string(reviewtransaction.ProjectionStaged) ||
-			hasWorkspaceOverlay && (!hasBase || hasCommitted || !hasProjection ||
-				projection != string(reviewtransaction.ProjectionStaged) || workspaceOverlay != "true") {
-			return errors.New("review recover transition selectors are invalid")
-		}
-		// The untracked selection replay (#1972) is only meaningful for a
-		// workspace current-changes successor: scope and inventory travel
-		// together, select carries at least one path, exclude carries none,
-		// and every path is a plain repository-relative spelling.
-		if hasUntrackedScope != hasInventory ||
-			hasIntended && untrackedScope != "select" ||
-			hasUntrackedScope && untrackedScope == "select" && !hasIntended ||
-			hasUntrackedScope && untrackedScope != "select" && untrackedScope != "exclude" ||
-			hasUntrackedScope && (hasBase || hasCommitted || hasWorkspaceOverlay || hasProjection) ||
-			hasInventory && strings.TrimSpace(inventory) == "" {
-			return errors.New("review recover transition selectors are invalid")
-		}
-		for _, path := range intendedPaths {
-			if !validReviewIntendedUntrackedPath(path) {
-				return errors.New("review recover transition selectors are invalid")
-			}
-		}
-	}
-	return nil
-}
-
-func validReviewTransitionSelector(value string) bool {
-	fields := strings.Fields(value)
-	return len(fields) == 1 && fields[0] == value && !path.IsAbs(value) &&
-		!strings.HasPrefix(value, "-") && !strings.ContainsRune(value, 0)
-}
-
-// validReviewIntendedUntrackedPath admits the repository-relative spellings an
-// intended-untracked declaration may carry. Unlike a target selector, a path
-// may contain interior spaces, so only the shapes that would break argv
-// replay or escape the repository are rejected.
-func validReviewIntendedUntrackedPath(value string) bool {
-	return value != "" && value == strings.TrimSpace(value) && !path.IsAbs(value) &&
-		!strings.HasPrefix(value, "-") && !strings.ContainsRune(value, 0) &&
-		!strings.ContainsAny(value, "\n\r")
 }
 
 func (eligibility ReviewActionEligibility) Validate(status ReviewTargetStatusResult) error {
-	if len(eligibility.AllowedActions) != 1 || eligibility.ForbiddenActions == nil {
+	if eligibility.AllowedActions == nil || eligibility.ForbiddenActions == nil {
 		return errors.New("review action eligibility is incomplete")
+	}
+	if len(eligibility.AllowedActions) != 1 {
+		return errors.New("review action eligibility has an invalid allowed action")
 	}
 	allowed := eligibility.AllowedActions[0]
 	if strings.TrimSpace(allowed.Action) == "" || strings.TrimSpace(allowed.ReasonCode) == "" || allowed.RequiredInputs == nil {
 		return errors.New("review action eligibility has an invalid allowed action")
 	}
-	if status.Action == reviewtransaction.TargetStatusActionStart && (!status.rddModeResolved || status.rddMode.Enabled()) &&
-		(allowed.Action != "review.start" || allowed.ReasonCode != reviewActionEligibleCurrent || len(allowed.RequiredInputs) != 0) {
+	if status.r2FreshStart() && !status.r2RDDDisabled() && allowed.Action != "review.start" {
 		return errors.New("fresh target eligibility does not allow START")
 	}
-	if status.Action == reviewtransaction.TargetStatusActionStart && status.rddModeResolved && !status.rddMode.Enabled() &&
-		(allowed.Action != "stop" || allowed.ReasonCode != reviewActionForbiddenRDDDisabled || len(allowed.RequiredInputs) != 0) {
-		// refusal:by-design world-action: only a producer defect can advertise START after the resolved mode disabled it
+	if status.r2RDDDisabled() && allowed.Action == "review.start" {
+		// refusal:by-design world-action: eligibility is derived from native status by this producer; only corrected producer code can stop START in disabled mode
 		return errors.New("disabled fresh target eligibility does not stop START")
 	}
-	seen := map[string]bool{allowed.Action: true}
-	if allowed.Action == "review.recover" {
-		expectedTarget := status.TargetIdentity
-		if allowed.Disposition != status.ActionDisposition || allowed.Binding == nil ||
-			allowed.Binding.TargetIdentity != expectedTarget || status.Authority == nil ||
-			allowed.Binding.LineageID != status.Authority.LineageID || allowed.Binding.Revision != status.Authority.Revision {
-			return errors.New("recovery eligibility lacks a current native binding")
-		}
-	} else if allowed.Disposition != "" || allowed.Binding != nil {
+	if allowed.Action != "review.recover" && (allowed.Disposition != "" || allowed.Binding != nil) {
 		return errors.New("only provider recovery eligibility may contain a binding or disposition")
 	}
+	if allowed.Action == "review.recover" {
+		if status.Authority == nil || allowed.Binding == nil || allowed.Disposition != status.ActionDisposition ||
+			*allowed.Binding != (ReviewActionBinding{LineageID: status.Authority.LineageID, Revision: status.Authority.Revision, TargetIdentity: status.TargetIdentity}) {
+			return errors.New("recovery eligibility lacks a current native binding")
+		}
+	}
+	managed := map[string]bool{}
+	for _, action := range r2ManagedActions {
+		managed[action] = true
+	}
+	classified := map[string]bool{}
+	if managed[allowed.Action] {
+		classified[allowed.Action] = true
+	}
 	for _, forbidden := range eligibility.ForbiddenActions {
-		if strings.TrimSpace(forbidden.Action) == "" || strings.TrimSpace(forbidden.ReasonCode) == "" || seen[forbidden.Action] {
+		if !managed[forbidden.Action] || classified[forbidden.Action] || strings.TrimSpace(forbidden.ReasonCode) == "" {
 			return errors.New("review action eligibility has overlapping or invalid actions")
 		}
-		seen[forbidden.Action] = true
+		classified[forbidden.Action] = true
 	}
-	for _, action := range reviewManagedActions {
-		if !seen[action] {
-			return errors.New("review action eligibility does not classify every managed action")
+	if len(classified) != len(r2ManagedActions) {
+		return errors.New("review action eligibility does not classify every managed action")
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------------------
+// STATUS validation
+
+// validateWithCompactAuthority is Validate; the compact authority the facade
+// read is not consulted (pinned as-is).
+func (result ReviewTargetStatusResult) validateWithCompactAuthority(_ *reviewStatusCompactAuthority) error {
+	return result.Validate()
+}
+
+// Validate decides whether the envelope, and the next transition inside it,
+// is publishable. The first failing check is returned.
+func (result ReviewTargetStatusResult) Validate() error {
+	checks := []func() error{
+		result.r2ValidateIdentity,
+		result.r2ValidateProjection,
+		result.r2ValidateApplicability,
+		result.r2ValidateActionDisposition,
+		result.r2ValidateFrozen,
+		result.r2ValidateEscalation,
+		result.r2ValidateValidationRequest,
+		result.r2ValidateForecast,
+		result.r2ValidateNextTransition,
+		result.r2ValidateRepositoryContext,
+		result.r2ValidateEligibility,
+	}
+	for _, check := range checks {
+		if err := check(); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-func (projection ReviewTargetStatusProjection) Validate() error {
-	if projection.Schema != ReviewIntegrationProjectionSchema || projection.Paths == nil || projection.IntendedUntracked == nil {
+func (result ReviewTargetStatusResult) r2Version() int {
+	return r2StatusSchemaVersions[result.Schema]
+}
+
+func (result ReviewTargetStatusResult) r2ValidateIdentity() error {
+	if result.r2Version() == 0 || result.Contract != ReviewIntegrationContractV2 || result.Operation != "review.status" {
+		return errors.New("invalid negotiated review status identity")
+	}
+	if !validReviewCapabilitySHA256(result.TargetIdentity) || result.Candidates == nil {
+		return errors.New("invalid negotiated review target identity")
+	}
+	return nil
+}
+
+func (result ReviewTargetStatusResult) r2ValidateProjection() error {
+	projection := result.Projection
+	if projection.Schema != ReviewIntegrationProjectionSchema ||
+		projection.Paths == nil || projection.IntendedUntracked == nil {
 		return errors.New("restart projection is incomplete")
 	}
 	for _, identity := range []string{projection.PathsDigest, projection.IntendedUntrackedProof, projection.InitialSnapshotIdentity, projection.CurrentSnapshotIdentity} {
@@ -1596,54 +441,1197 @@ func (projection ReviewTargetStatusProjection) Validate() error {
 			return errors.New("restart projection contains an invalid Git tree")
 		}
 	}
-	for _, paths := range [][]string{projection.Paths, projection.IntendedUntracked} {
-		for _, value := range paths {
-			if value == "" || strings.Contains(value, `\`) || strings.HasPrefix(value, "/") || len(value) >= 2 && value[1] == ':' || path.IsAbs(value) || path.Clean(value) != value || value == "." || value == ".." || strings.HasPrefix(value, "../") {
-				return fmt.Errorf("restart projection path %q is not repository-relative", value)
+	for _, list := range [][]string{projection.Paths, projection.IntendedUntracked} {
+		for _, candidate := range list {
+			if !r2RepositoryRelativePath(candidate) {
+				return fmt.Errorf("restart projection path %q is not repository-relative", candidate)
 			}
 		}
 	}
 	if projection.Projection != reviewtransaction.ProjectionWorkspace && projection.Projection != reviewtransaction.ProjectionStaged {
 		return errors.New("restart projection kind is invalid")
 	}
-	if !reflect.DeepEqual(sortedReviewStatusStrings(projection.Paths), projection.Paths) || !reflect.DeepEqual(sortedReviewStatusStrings(projection.IntendedUntracked), projection.IntendedUntracked) {
-		return errors.New("restart projection paths are not canonical")
+	for _, list := range [][]string{projection.Paths, projection.IntendedUntracked} {
+		if !reflect.DeepEqual(sortedReviewStatusStrings(list), list) {
+			return errors.New("restart projection paths are not canonical")
+		}
+	}
+	if result.TargetIdentity != projection.CurrentSnapshotIdentity {
+		return errors.New("negotiated review target identity differs from its current projection")
 	}
 	return nil
 }
 
-func sortedReviewStatusStrings(values []string) []string {
-	copy := append([]string{}, values...)
-	for index := 1; index < len(copy); index++ {
-		for cursor := index; cursor > 0 && copy[cursor] < copy[cursor-1]; cursor-- {
-			copy[cursor], copy[cursor-1] = copy[cursor-1], copy[cursor]
-		}
-	}
-	return copy
-}
-
-func validReviewGitTree(value string) bool {
-	if len(value) != 40 && len(value) != 64 {
+// r2RepositoryRelativePath accepts clean, relative, slash-separated paths with
+// no parent step, backslash or drive prefix.
+func r2RepositoryRelativePath(candidate string) bool {
+	if candidate == "" || strings.HasPrefix(candidate, "/") || strings.Contains(candidate, `\`) || path.Clean(candidate) != candidate {
 		return false
 	}
-	for _, char := range value {
-		if char < '0' || char > '9' && char < 'a' || char > 'f' {
+	if len(candidate) >= 2 && candidate[1] == ':' {
+		return false
+	}
+	for _, segment := range strings.Split(candidate, "/") {
+		if segment == ".." {
 			return false
 		}
 	}
 	return true
 }
 
-// reviewConsumedStopReason names the authority-free terminal STOP for an
-// unrelated target STATUS will not offer: the exact target was acknowledged,
-// it only adds passive content to an acknowledged candidate (#4739), or the
-// acknowledged boundary reaches HEAD (#5638).
+// sortedReviewStatusStrings returns a bytewise-sorted copy that keeps
+// duplicates.
+func sortedReviewStatusStrings(values []string) []string {
+	sorted := append([]string{}, values...)
+	sort.Strings(sorted)
+	return sorted
+}
+
+func (result ReviewTargetStatusResult) r2ValidateApplicability() error {
+	switch result.Applicability {
+	case reviewtransaction.TargetApplicabilityUnrelated:
+		switch result.Action {
+		case reviewtransaction.TargetStatusActionStart, reviewtransaction.TargetStatusActionStop,
+			reviewtransaction.TargetStatusActionCollect, reviewtransaction.TargetStatusActionExecute:
+		default:
+			return errors.New("unrelated target status is inconsistent")
+		}
+		if result.Authority != nil {
+			return errors.New("unrelated target status is inconsistent")
+		}
+	case reviewtransaction.TargetApplicabilityAmbiguous:
+		if (result.Action != reviewtransaction.TargetStatusActionSelectLineage && result.Action != reviewtransaction.TargetStatusActionCollect) ||
+			len(result.Candidates) < 2 {
+			return errors.New("ambiguous target status is inconsistent")
+		}
+	case reviewtransaction.TargetApplicabilityCorrupted:
+		switch result.Action {
+		case reviewtransaction.TargetStatusActionRepairAuthority, reviewtransaction.TargetStatusActionStop,
+			reviewtransaction.TargetStatusActionCollect, reviewtransaction.TargetStatusActionExecute:
+		default:
+			return errors.New("corrupted target status is inconsistent")
+		}
+	case reviewtransaction.TargetApplicabilityCurrent:
+		authority := result.Authority
+		if authority == nil || strings.TrimSpace(string(authority.Version)) == "" || strings.TrimSpace(authority.LineageID) == "" ||
+			authority.Generation < 1 || !validReviewCapabilitySHA256(authority.Revision) || len(result.Candidates) != 0 {
+			return errors.New("current-target status authority is incomplete")
+		}
+	default:
+		return errors.New("unsupported target applicability")
+	}
+	return nil
+}
+
+func (result ReviewTargetStatusResult) r2ValidateActionDisposition() error {
+	switch result.Replayability {
+	case reviewtransaction.ReplayabilityNotReplayable, reviewtransaction.ReplayabilityExactReplaySafe,
+		reviewtransaction.ReplayabilityStatusRequired, reviewtransaction.ReplayabilityManualActionRequired:
+	default:
+		return errors.New("unsupported review status replayability")
+	}
+	if result.ActionDisposition != "" {
+		switch result.ActionDisposition {
+		case reviewtransaction.RecoveryScopeChanged, reviewtransaction.RecoveryInvalidated, reviewtransaction.RecoveryEscalated:
+		default:
+			return errors.New("unsupported review status recovery disposition")
+		}
+		if !r2RecoverAction(result) {
+			return errors.New("only recover status may carry a recovery disposition")
+		}
+	}
+	if result.Action == reviewtransaction.TargetStatusActionRecover && result.ActionDisposition == "" {
+		return errors.New("recover status requires the recovery disposition recovery accepts")
+	}
+	if strings.TrimSpace(string(result.Action)) == "" {
+		return errors.New("negotiated review status requires exactly one action")
+	}
+	return nil
+}
+
+// r2RecoverAction reports a recover status, including one whose root action
+// was rewritten to the mandated recovery execution.
+func r2RecoverAction(result ReviewTargetStatusResult) bool {
+	if result.Action == reviewtransaction.TargetStatusActionRecover {
+		return true
+	}
+	transition := result.NextTransition
+	return transition != nil && transition.Execute != nil && transition.Execute.Operation == "review.recover"
+}
+
+func (result ReviewTargetStatusResult) r2ValidateFrozen() error {
+	if result.Applicability != reviewtransaction.TargetApplicabilityCurrent || result.Authority == nil {
+		return nil
+	}
+	frozen := result.Frozen
+	if frozen == nil || (result.AuthorityTargetIdentity != "" && !validReviewCapabilitySHA256(result.AuthorityTargetIdentity)) {
+		return errors.New("compact current-target status requires frozen inputs")
+	}
+	switch frozen.Tier {
+	case reviewtransaction.RiskLow, reviewtransaction.RiskMedium, reviewtransaction.RiskHigh:
+	default:
+		return errors.New("current-target frozen tier is invalid")
+	}
+	if !reviewContractCorrectionBudgetValid(frozen.OriginalChangedLines, frozen.CorrectionBudget) {
+		return errors.New("current-target frozen budget is invalid")
+	}
+	if result.Authority.Version != reviewtransaction.AuthorityVersionCompact {
+		return errors.New("current-target authority version is unsupported")
+	}
+	return nil
+}
+
+func (result ReviewTargetStatusResult) r2CompactEscalated() bool {
+	return result.Applicability == reviewtransaction.TargetApplicabilityCurrent && result.Authority != nil &&
+		result.Authority.Version == reviewtransaction.AuthorityVersionCompact && result.Authority.State == reviewtransaction.StateEscalated
+}
+
+func (result ReviewTargetStatusResult) r2ValidateEscalation() error {
+	if result.r2Version() < 7 {
+		if result.Escalation != nil {
+			// refusal:by-design world-action: an older envelope cannot carry escalation evidence; only producer code that emits status v7 or later can publish it
+			return errors.New("status escalation requires review status schema v7")
+		}
+		return nil
+	}
+	if (result.Escalation != nil) != result.r2CompactEscalated() {
+		// refusal:by-design world-action: escalation evidence is copied from native authority by this producer; only corrected producer code can align it
+		return errors.New("status escalation must match escalated authority")
+	}
+	return nil
+}
+
+func (result ReviewTargetStatusResult) r2ValidateValidationRequest() error {
+	if result.ValidationRequest == nil {
+		return nil
+	}
+	if result.NextTransition == nil {
+		// refusal:by-design world-action: the validation request is provider-built from frozen authority; only corrected producer code can publish a valid one
+		return errors.New("negotiated status validation request is invalid")
+	}
+	transition := result.NextTransition
+	collectsElse := transition.Kind == reviewNextTransitionCollect && reviewTransitionValidationRequest(transition) == nil
+	if !reviewValidationRequestCopiesAgree(reviewTransitionValidationRequest(transition), result.ValidationRequest, collectsElse) {
+		return errors.New("negotiated status validation request copies differ")
+	}
+	if reviewtransaction.ValidateTargetedValidationRequest(*result.ValidationRequest) != nil {
+		// refusal:by-design world-action: the validation request is provider-built from frozen authority; only corrected producer code can publish a valid one
+		return errors.New("negotiated status validation request is invalid")
+	}
+	return nil
+}
+
+// reviewValidationRequestCopiesAgree compares the request a transition
+// carries with the envelope's copy. A transition that collects something else
+// may leave its copy out.
+func reviewValidationRequestCopiesAgree(transition, status *reviewtransaction.TargetedValidationRequest, collectsElse bool) bool {
+	if transition == nil {
+		return status == nil || collectsElse
+	}
+	return status != nil && reflect.DeepEqual(*transition, *status)
+}
+
+// reviewTransitionValidationRequest returns the validation request of a
+// single-input collect, and nil otherwise.
+func reviewTransitionValidationRequest(transition *ReviewNextTransition) *reviewtransaction.TargetedValidationRequest {
+	if transition == nil || transition.Collect == nil || len(transition.Collect.Inputs) != 1 {
+		return nil
+	}
+	return transition.Collect.Inputs[0].ValidationRequest
+}
+
+func (result ReviewTargetStatusResult) r2ValidateForecast() error {
+	forecast := result.Forecast
+	if forecast == nil {
+		return nil
+	}
+	transition := result.NextTransition
+	if transition == nil {
+		// refusal:by-design world-action: the forecast is derived from the next transition by this producer; only corrected producer code can pair them
+		return errors.New("forecast without next_transition is invalid")
+	}
+	if forecast.Horizon != ForecastHorizonPartial && forecast.Horizon != ForecastHorizonTerminal {
+		// refusal:by-design world-action: the forecast horizon is a closed producer vocabulary; only corrected producer code can emit another one
+		return fmt.Errorf("invalid forecast horizon %q", forecast.Horizon)
+	}
+	if len(forecast.Steps) != 1 {
+		// refusal:by-design world-action: the forecast is derived from the next transition by this producer; only corrected producer code can shape it
+		return errors.New("forecast must contain exactly one step")
+	}
+	step := forecast.Steps[0]
+	if step.Step != 1 {
+		// refusal:by-design world-action: the forecast is derived from the next transition by this producer; only corrected producer code can number it
+		return fmt.Errorf("forecast step must be 1, got %d", step.Step)
+	}
+	if !r2TransitionKind(step.Kind) {
+		// refusal:by-design world-action: forecast kinds are the closed transition kinds; only corrected producer code can emit another one
+		return fmt.Errorf("forecast step 1 has invalid kind %q", step.Kind)
+	}
+	if strings.TrimSpace(step.ReasonCode) == "" {
+		// refusal:by-design world-action: the forecast is derived from the next transition by this producer; only corrected producer code can name its reason
+		return errors.New("forecast step 1 has empty reason_code")
+	}
+	if strings.TrimSpace(step.Description) == "" {
+		// refusal:by-design world-action: the forecast is derived from the next transition by this producer; only corrected producer code can describe it
+		return errors.New("forecast step 1 has empty description")
+	}
+	if step.Kind != transition.Kind || step.ReasonCode != transition.ReasonCode {
+		// refusal:by-design world-action: the forecast is derived from the next transition by this producer; only corrected producer code can align them
+		return fmt.Errorf("forecast head (%s/%s) diverges from next_transition (%s/%s)", step.Kind, step.ReasonCode, transition.Kind, transition.ReasonCode)
+	}
+	if transition.Kind == reviewNextTransitionStop && forecast.Horizon != ForecastHorizonTerminal {
+		// refusal:by-design world-action: the forecast is derived from the next transition by this producer; only corrected producer code can end a stop route
+		return errors.New("stop transition requires a terminal forecast")
+	}
+	return nil
+}
+
+func r2TransitionKind(kind string) bool {
+	return kind == reviewNextTransitionStop || kind == reviewNextTransitionCollect || kind == reviewNextTransitionExecute
+}
+
+func (result ReviewTargetStatusResult) r2ValidateNextTransition() error {
+	transition := result.NextTransition
+	if transition == nil {
+		return nil
+	}
+	if err := transition.Validate(); err != nil {
+		return err
+	}
+	if err := r2ValidateStopContinuation(*transition); err != nil {
+		return err
+	}
+	if err := result.r2ValidateCollectVersions(); err != nil {
+		return err
+	}
+	return result.validateNextTransitionTargets()
+}
+
+// r2ContinuationStops are the only stops that may carry a continuation.
+var r2ContinuationStops = map[string]bool{
+	"managed_assets_outdated":         true,
+	reviewCorrectionContextBudgetCode: true,
+	"correction_request_unavailable":  true,
+}
+
+func r2ValidateStopContinuation(transition ReviewNextTransition) error {
+	if transition.Kind == reviewNextTransitionStop && transition.ReasonCode == "managed_assets_outdated" {
+		return validateManagedAssetsContinuation(transition.Continuation)
+	}
+	if transition.Continuation == nil {
+		return nil
+	}
+	if transition.Kind != reviewNextTransitionStop || !r2ContinuationStops[transition.ReasonCode] {
+		// refusal:by-design world-action: a continuation belongs to one producer-chosen stop; only corrected producer code can attach it elsewhere
+		return errors.New("next_transition.continuation is valid only on a managed_assets_outdated, correction_context_budget_exceeded or correction_request_unavailable stop")
+	}
+	return validateCorrectionReleaseContinuation(transition.Continuation)
+}
+
+func (result ReviewTargetStatusResult) r2ValidateRepositoryContext() error {
+	reference := result.RepositoryContext
+	if reference == nil {
+		return nil
+	}
+	authority := result.Authority
+	valid := authority != nil && result.Applicability == reviewtransaction.TargetApplicabilityCurrent &&
+		reference.Capability == reviewtransaction.ReviewRepositoryContextCapability &&
+		reviewtransaction.ValidateReviewRepositoryContextHandle(reference.Handle) == nil &&
+		validReviewCapabilitySHA256(reference.Revision) && validReviewCapabilitySHA256(reference.TargetIdentity)
+	if valid && authority.CapturePhaseRevision != "" && reference.Revision != authority.CapturePhaseRevision {
+		valid = false
+	}
+	// A pending validation binds the context to the correction target; a
+	// reviewing authority binds it to a frozen target. A correction awaiting its
+	// plan binds it to the correction candidate, which STATUS does not publish,
+	// so only its handle and revision are checked there.
+	switch {
+	case !valid:
+	case result.ValidationRequest != nil:
+		valid = reference.TargetIdentity == result.ValidationRequest.CorrectionTargetIdentity
+	case authority.State == reviewtransaction.StateReviewing:
+		valid = result.r2AuthorityTargets()[reference.TargetIdentity]
+	}
+	if valid && result.NextTransition != nil && result.NextTransition.Collect != nil {
+		for _, input := range result.NextTransition.Collect.Inputs {
+			if input.Submission == nil || input.Submission.OperationToken != "capture-correction-plan" {
+				continue
+			}
+			if handle, err := input.submissionRepositoryContext(); err == nil && handle != reference.Handle {
+				valid = false
+			}
+		}
+	}
+	if !valid {
+		// refusal:by-design world-action: the repository context is derived from the active authority by this producer; only corrected producer code can bind it
+		return errors.New("negotiated STATUS repository context is invalid")
+	}
+	return nil
+}
+
+func (result ReviewTargetStatusResult) r2ValidateEligibility() error {
+	if result.Eligibility == nil {
+		return nil
+	}
+	return result.Eligibility.Validate(result)
+}
+
+// ---------------------------------------------------------------------------
+// Version-dependent collect rules
+
+func (result ReviewTargetStatusResult) r2ValidateCollectVersions() error {
+	transition := result.NextTransition
+	if transition.Kind != reviewNextTransitionCollect || transition.Collect == nil {
+		return nil
+	}
+	version := result.r2Version()
+	for _, input := range transition.Collect.Inputs {
+		if input.Submission != nil && version < 4 {
+			// refusal:by-design world-action: submission descriptors are published from status v4 on; only producer code that emits a newer schema can carry them
+			return errors.New("status submission descriptors require review status schema v4")
+		}
+		if input.Schema != reviewIntendedUntrackedSelectionSchema {
+			continue
+		}
+		if err := result.r2ValidateIntendedUntrackedInput(input, version); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (result ReviewTargetStatusResult) r2ValidateIntendedUntrackedInput(input ReviewTransitionInput, version int) error {
+	switch {
+	case version == 5 && input.Submission != nil:
+		// refusal:by-design world-action: status v5 publishes intended-untracked selection without a descriptor; only corrected producer code can emit one
+		return errors.New("status v5 intended-untracked selection cannot carry a submission descriptor")
+	case input.Submission == nil:
+		return nil
+	}
+	lineage, selector, valid := reviewIntendedUntrackedSubmissionSelectors(input.Submission.ArgumentTokens)
+	if lineage != "" && (version < 9 || result.Authority == nil || lineage != result.Authority.LineageID) {
+		// refusal:by-design world-action: only a status v9 descriptor may bind the authority lineage; only corrected producer code can emit another binding
+		return errors.New("intended-untracked submission lineage does not match the authority")
+	}
+	if version < 9 {
+		return nil
+	}
+	canonical := reviewIntendedUntrackedSelectorTokens(result.Projection.Kind, result.Projection.BaseTree)
+	if input.Submission.OperationToken != "status" || !valid || strings.Join(selector, "\x00") != strings.Join(canonical, "\x00") {
+		// refusal:by-design world-action: the intended-untracked descriptor is rendered from the selected target by this producer; only corrected producer code can align it
+		return errors.New("intended-untracked submission selector does not match the selected target")
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------------------
+// Transition agreement with the target
+
+// validateNextTransitionTargets checks that the next transition routes the
+// target this envelope describes.
+func (result ReviewTargetStatusResult) validateNextTransitionTargets() error {
+	transition := result.NextTransition
+	if transition == nil {
+		return nil
+	}
+	if result.Applicability == reviewtransaction.TargetApplicabilityUnrelated && result.Authority == nil {
+		if result.Action == reviewtransaction.TargetStatusActionStop {
+			return result.r2ValidateConsumedStop()
+		}
+		return result.r2ValidateFreshTransition()
+	}
+	if err := r2ValidateNormalizedSelector(transition); err != nil {
+		return err
+	}
+	switch transition.Kind {
+	case reviewNextTransitionExecute:
+		return result.r2ValidateExecutionTarget(*transition.Execute)
+	case reviewNextTransitionCollect:
+		for _, input := range transition.Collect.Inputs {
+			if err := result.r2ValidateCaptureInput(input); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// r2ConsumedStopReasons names the stops a consumed fresh target publishes.
+var r2ConsumedStopReasons = map[string]bool{
+	"acknowledged_predecessor_passive_delta": true,
+	"acknowledged_boundary_reaches_head":     true,
+	"target_already_acknowledged":            true,
+}
+
+func (result ReviewTargetStatusResult) r2ValidateConsumedStop() error {
+	transition := result.NextTransition
+	if transition.Kind != reviewNextTransitionStop || !r2ConsumedStopReasons[transition.ReasonCode] || result.repositoryRoot == "" {
+		return nil
+	}
+	if transition.ReasonCode != reviewConsumedStopReason(result) {
+		// refusal:by-design world-action: the consumed-target stop is derived from native acknowledgement facts by this producer; only corrected producer code can name it
+		return errors.New("consumed target stop does not match its acknowledgement")
+	}
+	return nil
+}
+
+// reviewConsumedStopReason names why a fresh target that was already
+// acknowledged stops.
 func reviewConsumedStopReason(status ReviewTargetStatusResult) string {
-	if status.passiveDeltaAfterAcknowledgement {
+	switch {
+	case status.passiveDeltaAfterAcknowledgement:
 		return "acknowledged_predecessor_passive_delta"
-	}
-	if status.acknowledgedBoundaryReachesHead {
+	case status.acknowledgedBoundaryReachesHead:
 		return "acknowledged_boundary_reaches_head"
+	default:
+		return "target_already_acknowledged"
 	}
-	return "target_already_acknowledged"
+}
+
+func (result ReviewTargetStatusResult) r2ValidateFreshTransition() error {
+	transition := result.NextTransition
+	stagedOverlay := result.Projection.Kind == reviewtransaction.TargetBaseWorkspaceOverlay && result.Projection.Projection == reviewtransaction.ProjectionStaged
+	if stagedOverlay && transition.Kind != reviewNextTransitionStop {
+		return errors.New("fresh staged workspace-overlay target lacks a STOP transition")
+	}
+	switch transition.Kind {
+	case reviewNextTransitionStop:
+		return nil
+	case reviewNextTransitionCollect:
+		if result.r2FreshCollectAccepted() {
+			return nil
+		}
+		return errors.New("fresh target lacks an executable START transition")
+	default:
+		return result.validateStartNextTransition()
+	}
+}
+
+// r2FreshCollectAccepted accepts the two collects a fresh target may route
+// through: the intended-untracked selection and the empty-candidate base
+// selection.
+func (result ReviewTargetStatusResult) r2FreshCollectAccepted() bool {
+	collect := result.NextTransition.Collect
+	if collect == nil || len(collect.Inputs) == 0 {
+		return false
+	}
+	if len(collect.Inputs) == 1 && collect.Inputs[0].Schema == reviewIntendedUntrackedSelectionSchema {
+		return true
+	}
+	if len(collect.Inputs) != 1 {
+		return false
+	}
+	input := collect.Inputs[0]
+	return input.Name == "base_ref" && input.CaptureOperation == "external.select_base_ref" && input.Submission == nil &&
+		r2SameArgumentValues(input.Arguments, reviewTargetArguments(result))
+}
+
+// r2SameArgumentValues compares names and values in order, ignoring tokens.
+func r2SameArgumentValues(got, want []ReviewTransitionArgument) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for index := range got {
+		if got[index].Name != want[index].Name || got[index].Value != want[index].Value {
+			return false
+		}
+	}
+	return true
+}
+
+// validateStartNextTransition requires an executable START bound exactly to
+// this fresh target and to the options STATUS preflighted.
+func (result ReviewTargetStatusResult) validateStartNextTransition() error {
+	transition := result.NextTransition
+	if transition == nil || transition.Kind != reviewNextTransitionExecute || transition.Execute == nil || transition.Execute.Operation != "review.start" {
+		return errors.New("fresh target lacks an executable START transition")
+	}
+	switch result.Projection.Kind {
+	case "", reviewtransaction.TargetCurrentChanges, reviewtransaction.TargetBaseDiff, reviewtransaction.TargetBaseWorkspaceOverlay:
+	default:
+		return errors.New("fresh target START projection kind is unsupported")
+	}
+	execute := transition.Execute
+	arguments, err := reviewTransitionArgumentMap(execute.Arguments, execute.Operation)
+	if err != nil {
+		return errors.New("fresh target START transition is not exactly bound")
+	}
+	lineage := arguments["lineage"]
+	if lineage != "" && !validReviewIntegrationLineage(lineage) {
+		return errors.New("fresh target START lineage is not canonical")
+	}
+	if execute.Binding.TargetIdentity != result.TargetIdentity || arguments["target"] != result.TargetIdentity || execute.Binding.LineageID != lineage {
+		return errors.New("fresh target START transition is not exactly bound")
+	}
+	if !result.r2StartArgumentsBound(execute.Arguments, arguments) || !result.r2StartPreconditionsBound(execute.Preconditions) {
+		return errors.New("fresh target START transition is not exactly bound")
+	}
+	return nil
+}
+
+// r2StartPreconditionsBound requires the START preconditions to pin the
+// target this status published.
+func (result ReviewTargetStatusResult) r2StartPreconditionsBound(preconditions []ReviewTransitionArgument) bool {
+	pinned := false
+	for _, precondition := range preconditions {
+		if precondition.Name == "target_identity" {
+			if precondition.Value != result.TargetIdentity {
+				return false
+			}
+			pinned = true
+		}
+	}
+	return pinned
+}
+
+// r2StartArgumentsBound compares the START vector with the one this status
+// renders. A decoded envelope has lost the in-memory facts the vector was
+// rendered from, so it is held to the target-defining arguments only.
+func (result ReviewTargetStatusResult) r2StartArgumentsBound(vector []ReviewTransitionArgument, arguments map[string]string) bool {
+	decoded := result.repositoryRoot == "" && arguments["cwd"] != ""
+	if !decoded {
+		want := reviewStartArguments(result, arguments["lineage"], model.AgentID(arguments["agent"]), result.intendedUntracked)
+		return r2SameArgumentValues(vector, want)
+	}
+	if arguments["projection"] != string(result.Projection.Projection) {
+		return false
+	}
+	shape := reviewIntegrationOperationFlagShape("review.start")
+	for _, argument := range vector {
+		if _, known := shape[argument.Name]; !known {
+			return false
+		}
+	}
+	baseRef, committedOnly, overlay := arguments["base-ref"], arguments["committed-only"], arguments["workspace-overlay"]
+	switch result.Projection.Kind {
+	case reviewtransaction.TargetBaseDiff:
+		return validReviewTransitionSelector(baseRef) && committedOnly == "true" && overlay == ""
+	case reviewtransaction.TargetBaseWorkspaceOverlay:
+		return baseRef == result.Projection.BaseTree && overlay == "true" && committedOnly == ""
+	default:
+		return baseRef == "" && committedOnly == "" && overlay == ""
+	}
+}
+
+// r2ValidateNormalizedSelector requires every normalized selector echo to be
+// present, unchanged, in the executable arguments.
+func r2ValidateNormalizedSelector(transition *ReviewNextTransition) error {
+	if transition.Execute == nil || transition.Execute.SelectorArguments == nil {
+		return nil
+	}
+	values := map[string]map[string]bool{}
+	for _, argument := range transition.Execute.Arguments {
+		if values[argument.Name] == nil {
+			values[argument.Name] = map[string]bool{}
+		}
+		values[argument.Name][argument.Value] = true
+	}
+	for _, selector := range *transition.Execute.SelectorArguments {
+		present, ok := values[selector.Name]
+		if !ok {
+			return errors.New("negotiated transition omitted its normalized selector")
+		}
+		if !present[selector.Value] {
+			return errors.New("negotiated transition changed its normalized selector")
+		}
+	}
+	return nil
+}
+
+// r2AuthorityTargets are the identities the authority itself froze or
+// corrects: the live target, the frozen authority target, the projected
+// snapshots and the correction target.
+func (result ReviewTargetStatusResult) r2AuthorityTargets() map[string]bool {
+	targets := map[string]bool{
+		result.TargetIdentity: true, reviewAuthorityTargetIdentity(result): true,
+		result.Projection.InitialSnapshotIdentity: true, result.Projection.CurrentSnapshotIdentity: true,
+	}
+	if result.ValidationRequest != nil {
+		targets[result.ValidationRequest.CorrectionTargetIdentity] = true
+	}
+	delete(targets, "")
+	return targets
+}
+
+// r2StatusTargets are the identities an execution or capture may bind on a
+// current target: the authority targets and the published repository context.
+func (result ReviewTargetStatusResult) r2StatusTargets() map[string]bool {
+	targets := result.r2AuthorityTargets()
+	if result.RepositoryContext != nil && result.RepositoryContext.TargetIdentity != "" {
+		targets[result.RepositoryContext.TargetIdentity] = true
+	}
+	return targets
+}
+
+func (result ReviewTargetStatusResult) r2ValidateExecutionTarget(execute ReviewTransitionExecution) error {
+	if !result.r2StatusTargets()[execute.Binding.TargetIdentity] {
+		return errors.New("negotiated status execution target differs from the current target identity")
+	}
+	switch execute.Operation {
+	case "review.recover":
+		return result.r2ValidateRecoverSelectors(execute)
+	case "review.validate":
+		return result.r2ValidateValidateSelectors(execute)
+	}
+	return nil
+}
+
+func (result ReviewTargetStatusResult) r2ValidateCaptureInput(input ReviewTransitionInput) error {
+	subject := input.ArtifactSubject
+	if subject == nil {
+		return nil
+	}
+	if result.Authority == nil || subject.LineageID != result.Authority.LineageID {
+		return errors.New("review capture transition lacks an exact repository and authority binding")
+	}
+	if !result.r2StatusTargets()[subject.TargetIdentity] {
+		return errors.New("negotiated status capture target differs from the frozen target identity")
+	}
+	if reviewtransaction.ValidateArtifactSubject(*subject) != nil ||
+		(input.BaseTree != "" && input.BaseTree != subject.BaseTree) || (input.CandidateTree != "" && input.CandidateTree != subject.CandidateTree) {
+		return errors.New("review capture transition frozen subject or candidate context is invalid")
+	}
+	if input.ChangedPathManifest == nil {
+		if result.Frozen == nil || result.Frozen.ChangedPathManifestSHA256 == "" {
+			// refusal:by-design world-action: the frozen manifest digest is published by this producer from frozen authority; only corrected producer code can bind it
+			return errors.New("manifest-less review capture transition is published without the frozen candidate manifest digest")
+		}
+		if subject.ChangedPathManifestSHA256 != result.Frozen.ChangedPathManifestSHA256 {
+			// refusal:by-design world-action: capture subjects are rendered from frozen authority by this producer; only corrected producer code can rebind them
+			return errors.New("review capture subject manifest digest differs from the frozen candidate manifest")
+		}
+	}
+	for _, argument := range input.Arguments {
+		if argument.Token != "" && argument.Token != "--"+argument.Name+"="+argument.Value {
+			// refusal:by-design world-action: capture arguments are rendered from frozen authority by this producer; only corrected producer code can realign them
+			return errors.New("review capture transition argument token differs from its value")
+		}
+		bound := map[string]string{"lineage": subject.LineageID, "target": subject.TargetIdentity}
+		if want, ok := bound[argument.Name]; ok && argument.Value != want && !(argument.Name == "target" && result.r2StatusTargets()[argument.Value]) {
+			// refusal:by-design world-action: capture arguments are rendered from frozen authority by this producer; only corrected producer code can realign them
+			return errors.New("review capture transition binding differs from its frozen subject")
+		}
+	}
+	return nil
+}
+
+// r2SelectorShape is the target selector a transition renders.
+type r2SelectorShape struct {
+	baseRef, committedOnly, overlay, projection string
+	present                                     bool
+}
+
+func r2TransitionSelectorShape(arguments []ReviewTransitionArgument) r2SelectorShape {
+	var shape r2SelectorShape
+	for _, argument := range arguments {
+		switch argument.Name {
+		case "base-ref":
+			shape.baseRef = argument.Value
+		case "committed-only":
+			shape.committedOnly = argument.Value
+		case "workspace-overlay":
+			shape.overlay = argument.Value
+		case "projection":
+			shape.projection = argument.Value
+		default:
+			continue
+		}
+		shape.present = true
+	}
+	return shape
+}
+
+func (result ReviewTargetStatusResult) r2ValidateRecoverSelectors(execute ReviewTransitionExecution) error {
+	shape := r2TransitionSelectorShape(execute.Arguments)
+	if !shape.present {
+		return nil
+	}
+	if (shape.baseRef != "" && !validReviewTransitionSelector(shape.baseRef)) ||
+		(shape.projection != "" && shape.projection != string(reviewtransaction.ProjectionWorkspace) && shape.projection != string(reviewtransaction.ProjectionStaged)) {
+		return errors.New("review recover transition selectors are invalid")
+	}
+	projection := result.Projection
+	switch projection.Kind {
+	case "", reviewtransaction.TargetCurrentChanges:
+		if shape.baseRef != "" || shape.committedOnly != "" || shape.overlay != "" {
+			return errors.New("current-changes RECOVER transition invented target selectors")
+		}
+	case reviewtransaction.TargetBaseDiff:
+		if shape.baseRef == "" || shape.committedOnly != "true" {
+			return errors.New("base-diff RECOVER transition lacks exact target selectors")
+		}
+		if shape.overlay != "" {
+			return errors.New("RECOVER transition selectors do not match the selected target")
+		}
+	case reviewtransaction.TargetBaseWorkspaceOverlay:
+		if shape.committedOnly != "" {
+			return errors.New("workspace-overlay RECOVER transition has incompatible target selectors")
+		}
+		if shape.baseRef == "" || shape.overlay != "true" {
+			return errors.New("RECOVER transition workspace-overlay selector is invalid")
+		}
+		if projection.Projection == reviewtransaction.ProjectionStaged && shape.projection != string(reviewtransaction.ProjectionStaged) {
+			return errors.New("staged workspace-overlay RECOVER transition lacks exact target selectors")
+		}
+		if projection.Projection != reviewtransaction.ProjectionStaged && shape.projection == string(reviewtransaction.ProjectionStaged) {
+			return errors.New("workspace-overlay RECOVER transition invented a staged selector")
+		}
+	default:
+		return errors.New("RECOVER transition target kind is unsupported")
+	}
+	if selected := result.decision.Selector.BaseRef; selected != "" && shape.baseRef != "" && shape.baseRef != selected && shape.baseRef != projection.BaseTree {
+		return errors.New("RECOVER transition selectors do not match the selected target")
+	}
+	return nil
+}
+
+func (result ReviewTargetStatusResult) r2ValidateValidateSelectors(execute ReviewTransitionExecution) error {
+	shape := r2TransitionSelectorShape(execute.Arguments)
+	if !shape.present {
+		return nil
+	}
+	if shape.baseRef != "" && !validReviewTransitionSelector(shape.baseRef) {
+		return errors.New("review validate transition selectors are invalid")
+	}
+	reproduces := true
+	switch result.Projection.Kind {
+	case "", reviewtransaction.TargetCurrentChanges:
+		reproduces = shape.baseRef == "" && shape.committedOnly == "" && shape.overlay == ""
+	case reviewtransaction.TargetBaseDiff:
+		reproduces = shape.baseRef != "" && shape.committedOnly == "true" && shape.overlay == ""
+	case reviewtransaction.TargetBaseWorkspaceOverlay:
+		reproduces = shape.baseRef != "" && shape.overlay == "true" && shape.committedOnly == ""
+	}
+	if shape.projection != "" && shape.projection != string(result.Projection.Projection) {
+		reproduces = false
+	}
+	if !reproduces {
+		return errors.New("negotiated VALIDATE transition does not reproduce the selected target")
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------------------
+// Next transition shape
+
+var r2CorrectionReasons = map[string]bool{"correction_plan_required": true, "corrected_candidate_unavailable": true}
+
+// Validate checks the shape of one next transition on its own.
+func (transition ReviewNextTransition) Validate() error {
+	if strings.TrimSpace(transition.ReasonCode) == "" {
+		return errors.New("review next transition requires a reason code")
+	}
+	if err := r2ValidateCorrectionRequest(transition); err != nil {
+		return err
+	}
+	if err := r2ValidateUnachievableLensSlots(transition); err != nil {
+		return err
+	}
+	switch transition.Kind {
+	case reviewNextTransitionStop:
+		if transition.Execute != nil || transition.Collect != nil {
+			return errors.New("stop transition contains routing data")
+		}
+		return nil
+	case reviewNextTransitionCollect:
+		return r2ValidateCollection(transition.Collect)
+	case reviewNextTransitionExecute:
+		return r2ValidateExecution(transition.Execute)
+	default:
+		return errors.New("unsupported review next transition kind")
+	}
+}
+
+func r2ValidateCorrectionRequest(transition ReviewNextTransition) error {
+	required := r2CorrectionReasons[transition.ReasonCode]
+	if required != (transition.CorrectionRequest != nil) {
+		// refusal:by-design world-action: the correction request is provider-built from frozen authority; only corrected producer code can attach it to the right transition
+		return errors.New("correction transition must carry exactly one provider-owned request")
+	}
+	if required && reviewtransaction.ValidateCorrectionPlanRequest(*transition.CorrectionRequest) != nil {
+		// refusal:by-design world-action: the correction request is provider-built from frozen authority; only corrected producer code can publish a valid one
+		return errors.New("correction transition request is invalid")
+	}
+	return nil
+}
+
+func r2ValidateUnachievableLensSlots(transition ReviewNextTransition) error {
+	declared := transition.ReasonCode == "unachievable_lens_slot"
+	if declared != (transition.UnachievableLensSlots != nil) {
+		// refusal:by-design world-action: withdraw bindings are rendered from stored declarations by this producer; only corrected producer code can attach them
+		return errors.New("unachievable lens slot transition must carry exactly one recoverable withdraw binding per declared slot")
+	}
+	if !declared {
+		return nil
+	}
+	slots := *transition.UnachievableLensSlots
+	if len(slots) == 0 {
+		// refusal:by-design world-action: withdraw bindings are rendered from stored declarations by this producer; only corrected producer code can list them
+		return errors.New("unachievable lens slot transition carries an empty slot list")
+	}
+	for _, slot := range slots {
+		withdraw := slot.Withdraw
+		if strings.TrimSpace(slot.Lens) == "" || !validReviewCapabilitySHA256(slot.SubjectHash) || strings.TrimSpace(slot.Reason) == "" ||
+			strings.TrimSpace(withdraw.Operation) == "" || strings.TrimSpace(withdraw.Command) == "" || len(withdraw.Arguments) == 0 {
+			// refusal:by-design world-action: withdraw bindings are rendered from stored declarations by this producer; only corrected producer code can complete them
+			return errors.New("unachievable lens slot entry is incomplete")
+		}
+	}
+	return nil
+}
+
+func r2CompleteArgument(argument ReviewTransitionArgument) bool {
+	return strings.TrimSpace(argument.Name) != "" && strings.TrimSpace(argument.Value) != ""
+}
+
+func r2ValidateCollection(collect *ReviewTransitionCollection) error {
+	if collect == nil || len(collect.Inputs) == 0 {
+		return errors.New("collection transition is incomplete")
+	}
+	for _, input := range collect.Inputs {
+		if strings.TrimSpace(input.Name) == "" || strings.TrimSpace(input.Schema) == "" || strings.TrimSpace(input.CaptureOperation) == "" {
+			return errors.New("collection transition has an incomplete input")
+		}
+		for _, argument := range input.Arguments {
+			if !r2CompleteArgument(argument) {
+				return errors.New("collection transition has an incomplete argument")
+			}
+		}
+		if _, err := reviewTransitionArgumentMap(input.Arguments); err != nil {
+			return err
+		}
+		if err := r2ValidateInputContext(input); err != nil {
+			return err
+		}
+		if err := r2ValidateInputSubmission(input); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func r2TargetedValidationInput(input ReviewTransitionInput) bool {
+	return input.CaptureOperation == "external.run_targeted_validation" || input.CaptureOperation == reviewCaptureValidationCaptureOperation
+}
+
+func r2ValidateInputContext(input ReviewTransitionInput) error {
+	frozenContext := input.BaseTree != "" || input.CandidateTree != "" || input.ChangedPathManifest != nil
+	if input.ArtifactSubject == nil && frozenContext {
+		return errors.New("non-reviewer collection transition contains frozen reviewer context")
+	}
+	if !r2TargetedValidationInput(input) {
+		return nil
+	}
+	if input.ValidationRequest == nil {
+		return errors.New("targeted validation transition lacks its provider-owned request")
+	}
+	if reviewtransaction.ValidateTargetedValidationRequest(*input.ValidationRequest) != nil {
+		return errors.New("targeted validation transition request is invalid")
+	}
+	return nil
+}
+
+// r2ProviderRoleInputs maps each provider-role capture to the schema and
+// submission operation token it is collected through.
+var r2ProviderRoleInputs = map[string]struct{ schema, token string }{
+	reviewCaptureRefuterCaptureOperation:    {reviewRefuterSchemaID, "capture-refuter"},
+	reviewCaptureValidationCaptureOperation: {reviewValidatorSchemaID, "capture-validation"},
+}
+
+func r2ValidateInputSubmission(input ReviewTransitionInput) error {
+	if role, provider := r2ProviderRoleInputs[input.CaptureOperation]; provider {
+		submission := input.Submission
+		if submission == nil {
+			return nil
+		}
+		if submission.OperationToken != role.token || submission.Value == nil ||
+			submission.Value.Schema != role.schema || submission.Value.SubstitutionLocation != len(submission.ArgumentTokens)-1 {
+			// refusal:by-design world-action: provider-role inputs are rendered from frozen authority by this producer; only corrected producer code can describe them
+			return errors.New("provider role collection input is invalid")
+		}
+		return nil
+	}
+	if input.Submission == nil {
+		return nil
+	}
+	return input.Submission.Validate()
+}
+
+// r2SupportedExecutions is the closed set of operations an execute
+// transition may name.
+var r2SupportedExecutions = map[string]bool{
+	"review.start": true, "review.status": true, "review.recover": true, "review.repair": true,
+	"review.validate": true, "review.acknowledge-approved": true,
+}
+
+func r2ValidateExecution(execute *ReviewTransitionExecution) error {
+	if execute == nil || strings.TrimSpace(execute.Operation) == "" || execute.Arguments == nil || len(execute.Preconditions) == 0 ||
+		strings.TrimSpace(execute.Binding.TargetIdentity) == "" {
+		return errors.New("execution transition is incomplete")
+	}
+	binding := execute.Binding
+	lineageValid := validReviewIntegrationLineage(binding.LineageID) || (binding.LineageID == "" && execute.Operation == "review.start")
+	if !r2SupportedExecutions[execute.Operation] || !lineageValid || !validReviewCapabilitySHA256(binding.TargetIdentity) ||
+		(binding.Revision != "" && !validReviewCapabilitySHA256(binding.Revision)) {
+		return errors.New("execution transition operation or binding is invalid")
+	}
+	if binding.RepositoryContext != "" && reviewtransaction.ValidateReviewRepositoryContextHandle(binding.RepositoryContext) != nil {
+		return errors.New("execution transition repository context is invalid")
+	}
+	for _, argument := range execute.Arguments {
+		if !r2CompleteArgument(argument) || (argument.Token != "" && argument.Token != reviewTransitionArgumentToken(argument)) {
+			return errors.New("execution transition has an incomplete argument")
+		}
+	}
+	arguments, err := reviewTransitionArgumentMap(execute.Arguments, execute.Operation)
+	if err != nil {
+		return err
+	}
+	for _, precondition := range execute.Preconditions {
+		if !r2CompleteArgument(precondition) {
+			return errors.New("execution transition has an incomplete precondition")
+		}
+	}
+	if execute.Command != "" && execute.Command != reviewTransitionCommandLine(execute.Operation, execute.Arguments) {
+		// refusal:by-design world-action: the command line is rendered from the same arguments by this producer; only corrected producer code can realign them
+		return errors.New("execution transition command does not match its arguments")
+	}
+	if execute.Operation == "review.recover" {
+		return r2ValidateRecoverArguments(binding, arguments)
+	}
+	return nil
+}
+
+// r2RecoverArgumentNames is the closed vocabulary of a RECOVER execution.
+var r2RecoverArgumentNames = map[string]bool{
+	"cwd": true, "contract": true, "predecessor-lineage": true, "expected-predecessor-revision": true, "successor-lineage": true,
+	"disposition": true, "actor": true, "reason": true, "maintainer-authorization": true, "base-ref": true,
+	"committed-only": true, "workspace-overlay": true, "projection": true, "intended-untracked": true, "agent": true,
+	"repository-context": true, "untracked-scope": true, "expected-untracked-inventory": true, "release-scope": true,
+}
+
+func r2ValidateRecoverArguments(binding ReviewTransitionBinding, arguments map[string]string) error {
+	for name, value := range arguments {
+		if !r2RecoverArgumentNames[name] {
+			return errors.New("review recover transition selectors are invalid")
+		}
+		if name == "intended-untracked" && !validReviewIntendedUntrackedPath(value) {
+			return errors.New("review recover transition selectors are invalid")
+		}
+	}
+	successor := arguments["successor-lineage"]
+	if arguments["predecessor-lineage"] != binding.LineageID || arguments["expected-predecessor-revision"] != binding.Revision ||
+		!validReviewIntegrationLineage(successor) || successor == binding.LineageID {
+		return errors.New("review recover transition binding is invalid")
+	}
+	switch reviewtransaction.RecoveryDisposition(arguments["disposition"]) {
+	case reviewtransaction.RecoveryScopeChanged, reviewtransaction.RecoveryInvalidated, reviewtransaction.RecoveryEscalated:
+	default:
+		return errors.New("review recover transition disposition is invalid")
+	}
+	actor, actorSet := arguments["actor"]
+	reason, reasonSet := arguments["reason"]
+	authorization, authorizationSet := arguments["maintainer-authorization"]
+	if !actorSet && !reasonSet && !authorizationSet {
+		return nil
+	}
+	if !actorSet || !reasonSet || !authorizationSet ||
+		(authorization != reviewTransitionRecoveryAuthorization(binding, successor, actor, reason) &&
+			authorization != reviewTransitionRecoveryAuthorization(binding, "", actor, reason)) {
+		return errors.New("review recover transition binding is invalid")
+	}
+	return nil
+}
+
+// reviewTransitionArgumentMap indexes arguments by name and refuses a
+// repeat, except distinct intended-untracked values on exactly one START or
+// RECOVER operation (the last value is kept).
+func reviewTransitionArgumentMap(arguments []ReviewTransitionArgument, operation ...string) (map[string]string, error) {
+	repeatable := len(operation) == 1 && (operation[0] == "review.start" || operation[0] == "review.recover")
+	values := make(map[string]string, len(arguments))
+	seenUntracked := map[string]bool{}
+	for _, argument := range arguments {
+		if argument.Name == "intended-untracked" && repeatable {
+			if seenUntracked[argument.Value] {
+				return nil, errors.New("review transition repeats an argument")
+			}
+			seenUntracked[argument.Value] = true
+			values[argument.Name] = argument.Value
+			continue
+		}
+		if _, repeated := values[argument.Name]; repeated {
+			return nil, errors.New("review transition repeats an argument")
+		}
+		values[argument.Name] = argument.Value
+	}
+	return values, nil
+}
+
+// ---------------------------------------------------------------------------
+// Submission descriptors
+
+func (submission ReviewTransitionSubmission) Validate() error {
+	switch submission.OperationToken {
+	case "capture-correction-plan":
+		return submission.validateCorrectionPlan()
+	case "status":
+		return submission.r2ValidateIntendedUntracked()
+	default:
+		// refusal:by-design world-action: submission descriptors are rendered by this producer from a closed operation list; only corrected producer code can name another
+		return errors.New("submission descriptor operation is unsupported")
+	}
+}
+
+func (submission ReviewTransitionSubmission) validateCorrectionPlan() error {
+	if len(submission.ArgumentTokens) == 0 || submission.Value == nil {
+		// refusal:by-design world-action: the correction-plan descriptor is provider-built from frozen authority; only corrected producer code can complete it
+		return errors.New("correction-plan submission descriptor is invalid")
+	}
+	values := map[string]string{}
+	for _, token := range submission.ArgumentTokens {
+		if token == "--cwd" || strings.HasPrefix(token, "--cwd=") {
+			// refusal:by-design world-action: a descriptor runs in the caller's repository; only corrected producer code can drop a cwd token
+			return errors.New("correction-plan submission descriptor contains an unsafe argument token")
+		}
+		name, value, _ := strings.Cut(strings.TrimPrefix(token, "--"), "=")
+		values[name] = value
+	}
+	binding := ReviewTransitionBinding{
+		LineageID: values["lineage"], Revision: values["expected-revision"], TargetIdentity: values["target"],
+		RepositoryContext: values["repository-context"],
+	}
+	request := reviewtransaction.CorrectionPlanRequest{
+		LineageID: binding.LineageID, ExpectedRevision: binding.Revision, TargetIdentity: binding.TargetIdentity,
+		RequestHash: values["request-hash"], CorrectionBudget: submission.Value.Maximum,
+	}
+	rebuilt := reviewCorrectionPlanSubmission(ReviewIntegrationContractV2, binding, request)
+	if rebuilt == nil || !reflect.DeepEqual(*rebuilt, submission) {
+		// refusal:by-design world-action: the correction-plan descriptor is provider-built from frozen authority; only corrected producer code can bind it
+		return errors.New("correction-plan submission descriptor bindings are invalid")
+	}
+	return nil
+}
+
+func (submission ReviewTransitionSubmission) r2ValidateIntendedUntracked() error {
+	tokens := submission.ArgumentTokens
+	value := submission.Value
+	valid := len(tokens) >= 5 && value != nil && len(submission.Values) == 0 &&
+		tokens[0] == "--contract="+ReviewIntegrationContractV2 && tokens[1] == "--next-transition=true" &&
+		strings.HasPrefix(tokens[2], "--agent=") && len(tokens[2]) > len("--agent=") && !strings.ContainsAny(tokens[2], " \t\r\n") &&
+		tokens[len(tokens)-1] == "--intended-untracked-selection="+reviewSubmissionValuePlaceholder &&
+		value.Slot == "intended_untracked_selection" && value.Domain == "schema_bound_json" &&
+		value.Schema == reviewIntendedUntrackedSelectionSchema && value.SubstitutionLocation == len(tokens)-1
+	if valid {
+		_, _, valid = reviewIntendedUntrackedSubmissionSelectors(tokens)
+	}
+	if !valid {
+		// refusal:by-design world-action: the intended-untracked descriptor is rendered from the selected target by this producer; only corrected producer code can complete it
+		return errors.New("intended-untracked submission descriptor is invalid")
+	}
+	return nil
+}
+
+// reviewIntendedUntrackedSubmissionSelectors reads the selector tokens of an
+// intended-untracked descriptor: the tokens after --contract, --next-transition
+// and --agent, up to the final substituted token.
+func reviewIntendedUntrackedSubmissionSelectors(tokens []string) (string, []string, bool) {
+	if len(tokens) < 4 {
+		return "", nil, false
+	}
+	rest := tokens[3 : len(tokens)-1]
+	lineage := ""
+	if len(rest) > 0 && strings.HasPrefix(rest[0], "--lineage=") {
+		lineage = strings.TrimPrefix(rest[0], "--lineage=")
+		if !validReviewIntegrationLineage(lineage) {
+			return "", nil, false
+		}
+		rest = rest[1:]
+	}
+	selector := append([]string(nil), rest...)
+	switch len(rest) {
+	case 1:
+		return lineage, selector, rest[0] == "--projection=workspace"
+	case 2:
+		base, scoped := strings.CutPrefix(rest[0], "--base-ref=")
+		valid := scoped && reviewTargetEvidenceTreePattern.MatchString(base) &&
+			(rest[1] == "--committed-only=true" || rest[1] == "--workspace-overlay=true")
+		return lineage, selector, valid
+	default:
+		return lineage, selector, false
+	}
+}
+
+// submissionRepositoryContext returns the first repository-context token of
+// the input's descriptor.
+func (input ReviewTransitionInput) submissionRepositoryContext() (string, error) {
+	if input.Submission == nil {
+		// refusal:by-design world-action: the descriptor is rendered by this producer; only corrected producer code can attach it
+		return "", errors.New("submission descriptor is missing")
+	}
+	for _, token := range input.Submission.ArgumentTokens {
+		if value, found := strings.CutPrefix(token, "--repository-context="); found {
+			return value, nil
+		}
+	}
+	// refusal:by-design world-action: the descriptor is rendered by this producer; only corrected producer code can bind its repository context
+	return "", errors.New("submission descriptor has no repository context")
+}
+
+// ---------------------------------------------------------------------------
+// Shared value rules
+
+// validReviewGitTree accepts a 40- or 64-character lowercase hex tree id.
+func validReviewGitTree(value string) bool {
+	if len(value) != 40 && len(value) != 64 {
+		return false
+	}
+	return r2LowerHex(value)
+}
+
+func r2LowerHex(value string) bool {
+	for _, character := range value {
+		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// validReviewAcknowledgementToken accepts exactly 64 lowercase hex digits.
+func validReviewAcknowledgementToken(value string) bool {
+	return len(value) == 64 && r2LowerHex(value)
+}
+
+// validReviewTransitionSelector accepts a relative, single-word selector.
+func validReviewTransitionSelector(value string) bool {
+	return value != "" && strings.TrimSpace(value) == value && !strings.ContainsAny(value, " \t\r\n\x00") &&
+		!strings.HasPrefix(value, "/") && !strings.HasPrefix(value, "-")
+}
+
+// validReviewIntendedUntrackedPath accepts a relative path without control
+// characters; spaces are allowed.
+func validReviewIntendedUntrackedPath(value string) bool {
+	if value == "" || strings.TrimSpace(value) != value || strings.HasPrefix(value, "/") || strings.HasPrefix(value, "-") {
+		return false
+	}
+	for _, character := range value {
+		if character < 0x20 || character == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+// frozenManifestDigestForProjection digests the frozen manifest after
+// checking that it names exactly the published projection paths.
+func frozenManifestDigestForProjection(manifest []reviewtransaction.ChangedPathManifestEntry, paths []string) (string, error) {
+	manifestPaths := make([]string, len(manifest))
+	for index, entry := range manifest {
+		manifestPaths[index] = entry.Path
+	}
+	if !reflect.DeepEqual(sortedReviewStatusStrings(manifestPaths), sortedReviewStatusStrings(paths)) {
+		// refusal:by-design world-action: the manifest and projection are read from the same frozen authority; a disagreement needs a code fix, not a command
+		return "", errors.New("frozen candidate manifest paths differ from the published projection paths")
+	}
+	return reviewtransaction.ChangedPathManifestDigest(manifest)
 }

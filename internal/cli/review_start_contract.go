@@ -8,15 +8,17 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const ReviewIntegrationStartSchemaV3 = "lsh.review-integration.start/v3"
-const ReviewIntegrationStartSchemaIDV3 = "https://lsh.dev/contracts/review-integration/v2/schemas/start.schema.json"
-const ReviewIntegrationStartSchemaV4 = "lsh.review-integration.start/v4"
-const ReviewIntegrationStartSchemaIDV4 = "https://lsh.dev/contracts/review-integration/v2/schemas/start-v4.schema.json"
-const ReviewIntegrationStartSchema = ReviewIntegrationStartSchemaV4
-const ReviewIntegrationStartSchemaID = ReviewIntegrationStartSchemaIDV4
+// Negotiated START schema identities. Production always emits start/v4.
+const (
+	ReviewIntegrationStartSchemaV3   = "lsh.review-integration.start/v3"
+	ReviewIntegrationStartSchemaV4   = "lsh.review-integration.start/v4"
+	ReviewIntegrationStartSchema     = ReviewIntegrationStartSchemaV4
+	ReviewIntegrationStartSchemaIDV3 = r2ContractSchemaBase + "v2/schemas/start.schema.json"
+	ReviewIntegrationStartSchemaIDV4 = r2ContractSchemaBase + "v2/schemas/start-v4.schema.json"
+	ReviewIntegrationStartSchemaID   = ReviewIntegrationStartSchemaIDV4
+)
 
-// ReviewIntegrationStartResult is the explicitly negotiated START response.
-// The legacy ReviewFacadeStartResult remains byte- and schema-compatible.
+// ReviewIntegrationStartResult is the negotiated START envelope.
 type ReviewIntegrationStartResult struct {
 	Schema              string                                        `json:"schema"`
 	Contract            string                                        `json:"contract"`
@@ -41,71 +43,43 @@ type ReviewIntegrationStartResult struct {
 	RepositoryContext   *ReviewRepositoryContextReference             `json:"repository_context,omitempty"`
 	Acknowledgement     *ReviewTransitionExecution                    `json:"acknowledgement,omitempty"`
 	NextTransition      *ReviewNextTransition                         `json:"next_transition,omitempty"`
-	// Trace mirrors ReviewFacadeStartResult.Trace (#1854).
-	Trace *ReviewTraceOutcome `json:"trace,omitempty"`
+	Trace               *ReviewTraceOutcome                           `json:"trace,omitempty"`
 }
 
-// ReviewRepositoryContextReference is the path-free provider context that a
-// capture transition can carry across process cwd boundaries.
-type ReviewRepositoryContextReference struct {
-	Capability     string `json:"capability"`
-	Handle         string `json:"handle"`
-	Revision       string `json:"revision"`
-	TargetIdentity string `json:"target_identity"`
+// r2CanonicalLenses is the canonical 4R order.
+var r2CanonicalLenses = []string{
+	reviewtransaction.LensRisk, reviewtransaction.LensResilience, reviewtransaction.LensReadability, reviewtransaction.LensReliability,
 }
 
-func newReviewIntegrationStartResult(legacy ReviewFacadeStartResult, assessment reviewtransaction.RiskAssessment, targetMode reviewtransaction.TargetKind, frozenContext *reviewtransaction.FrozenCandidateContext, repositoryContext *ReviewRepositoryContextReference, nextTransition *ReviewNextTransition) (ReviewIntegrationStartResult, error) {
-	assessment, err := reviewStartAssessmentForFrozenAuthority(legacy, assessment)
+// ---------------------------------------------------------------------------
+// Projection from the facade START result
+
+// newReviewIntegrationStartResult projects the facade's START result onto
+// the negotiated envelope and validates it.
+func newReviewIntegrationStartResult(legacy ReviewFacadeStartResult, assessment reviewtransaction.RiskAssessment, targetMode reviewtransaction.TargetKind,
+	frozenContext *reviewtransaction.FrozenCandidateContext, repositoryContext *ReviewRepositoryContextReference, nextTransition *ReviewNextTransition) (ReviewIntegrationStartResult, error) {
+	frozen, err := reviewStartAssessmentForFrozenAuthority(legacy, assessment)
 	if err != nil {
 		return ReviewIntegrationStartResult{}, err
 	}
-	if assessment.Level != legacy.RiskLevel || assessment.ChangedLines != legacy.ChangedLines {
-		return ReviewIntegrationStartResult{}, errors.New("negotiated START risk assessment does not match frozen authority")
-	}
 	result := ReviewIntegrationStartResult{
 		Schema: ReviewIntegrationStartSchema, Contract: ReviewIntegrationContractV2, Operation: "review.start",
-		Action: legacy.Action, LensesRequired: legacy.LensesRequired, LineageID: legacy.LineageID,
-		State: legacy.State, RiskLevel: legacy.RiskLevel, SelectedLenses: append([]string{}, legacy.SelectedLenses...),
-		Projection: legacy.Projection, ChangedFiles: legacy.ChangedFiles, ChangedLines: legacy.ChangedLines,
-		CorrectionBudget: legacy.CorrectionBudget, RiskReasons: append([]reviewtransaction.RiskReason{}, assessment.Reasons...),
-		ArtifactSubjects: []reviewtransaction.ArtifactSubject{}, RepositoryContext: repositoryContext,
-		Acknowledgement: legacy.Acknowledgement, NextTransition: nextTransition, Trace: legacy.Trace,
+		Action: legacy.Action, LensesRequired: legacy.LensesRequired, LineageID: legacy.LineageID, State: legacy.State,
+		RiskLevel: frozen.Level, SelectedLenses: append([]string{}, legacy.SelectedLenses...), Projection: facadeProjection(legacy.Projection),
+		ChangedFiles: legacy.ChangedFiles, ChangedLines: legacy.ChangedLines, CorrectionBudget: legacy.CorrectionBudget,
+		RiskReasons: append([]reviewtransaction.RiskReason{}, frozen.Reasons...), ArtifactSubjects: []reviewtransaction.ArtifactSubject{},
+		RepositoryContext: repositoryContext, Acknowledgement: legacy.Acknowledgement, NextTransition: nextTransition, Trace: legacy.Trace,
 	}
 	if targetMode == reviewtransaction.TargetBaseWorkspaceOverlay {
-		result.TargetMode = targetMode
-		result.TargetIdentity = legacy.TargetIdentity
-		result.BaseTree = legacy.BaseTree
-		result.CandidateTree = legacy.CandidateTree
+		result.TargetMode, result.TargetIdentity = targetMode, legacy.TargetIdentity
+		result.BaseTree, result.CandidateTree = legacy.BaseTree, legacy.CandidateTree
 	}
 	if frozenContext != nil {
-		if result.BaseTree != "" && (result.BaseTree != frozenContext.BaseTree || result.CandidateTree != frozenContext.CandidateTree) {
-			return ReviewIntegrationStartResult{}, errors.New("negotiated START trees do not match frozen reviewer context") // refusal:by-design world-action: this provider-built envelope is inconsistent; the exit is a code fix, not a command
-		}
-		result.BaseTree, result.CandidateTree = frozenContext.BaseTree, frozenContext.CandidateTree
-		manifest := append([]reviewtransaction.ChangedPathManifestEntry(nil), frozenContext.ChangedPathManifest...)
-		if manifest == nil {
-			manifest = []reviewtransaction.ChangedPathManifestEntry{}
-		}
-		result.ChangedPathManifest = &manifest
-		if repositoryContext != nil {
-			paths := make([]string, len(manifest))
-			for index, entry := range manifest {
-				paths[index] = entry.Path
-			}
-			subjectState := reviewtransaction.CompactState{
-				LineageID: legacy.LineageID,
-				InitialSnapshot: reviewtransaction.Snapshot{
-					Identity: repositoryContext.TargetIdentity, BaseTree: frozenContext.BaseTree,
-					CandidateTree: frozenContext.CandidateTree, Paths: paths,
-				},
-				SelectedLenses: append([]string{}, legacy.SelectedLenses...),
-			}
-			result.ArtifactSubjects = make([]reviewtransaction.ArtifactSubject, len(legacy.SelectedLenses))
-			for order, lens := range legacy.SelectedLenses {
-				result.ArtifactSubjects[order], err = reviewtransaction.NewArtifactSubject(subjectState, repositoryContext.Revision, *frozenContext, lens, order, "")
-				if err != nil {
-					return ReviewIntegrationStartResult{}, fmt.Errorf("derive artifact subject %d: %w", order, err)
-				}
+		manifest := append([]reviewtransaction.ChangedPathManifestEntry{}, frozenContext.ChangedPathManifest...)
+		result.BaseTree, result.CandidateTree, result.ChangedPathManifest = frozenContext.BaseTree, frozenContext.CandidateTree, &manifest
+		if result.State == reviewtransaction.StateReviewing && repositoryContext != nil {
+			if result.ArtifactSubjects, err = r2StartArtifactSubjects(result, *frozenContext); err != nil {
+				return ReviewIntegrationStartResult{}, err
 			}
 		}
 	}
@@ -115,62 +89,296 @@ func newReviewIntegrationStartResult(legacy ReviewFacadeStartResult, assessment 
 	return result, nil
 }
 
+// r2StartArtifactSubjects derives one provider artifact subject per selected
+// lens from the frozen authority facts the envelope already carries.
+func r2StartArtifactSubjects(result ReviewIntegrationStartResult, frozen reviewtransaction.FrozenCandidateContext) ([]reviewtransaction.ArtifactSubject, error) {
+	paths := make([]string, len(frozen.ChangedPathManifest))
+	for index, entry := range frozen.ChangedPathManifest {
+		paths[index] = entry.Path
+	}
+	authority := reviewtransaction.CompactState{
+		LineageID: result.LineageID, SelectedLenses: result.SelectedLenses,
+		InitialSnapshot: reviewtransaction.Snapshot{
+			Identity: result.RepositoryContext.TargetIdentity, BaseTree: frozen.BaseTree, CandidateTree: frozen.CandidateTree, Paths: paths,
+		},
+	}
+	subjects := make([]reviewtransaction.ArtifactSubject, 0, len(result.SelectedLenses))
+	for order, lens := range result.SelectedLenses {
+		subject, err := reviewtransaction.NewArtifactSubject(authority, result.RepositoryContext.Revision, frozen, lens, order, "")
+		if err != nil {
+			return nil, fmt.Errorf("derive negotiated START artifact subject: %w", err)
+		}
+		subjects = append(subjects, subject)
+	}
+	return subjects, nil
+}
+
+// reviewStartAssessmentForFrozenAuthority reconciles a fresh classification
+// with the tier the authority already froze.
 func reviewStartAssessmentForFrozenAuthority(legacy ReviewFacadeStartResult, assessment reviewtransaction.RiskAssessment) (reviewtransaction.RiskAssessment, error) {
-	if assessment.ChangedLines != legacy.ChangedLines {
+	if legacy.ChangedLines != assessment.ChangedLines {
 		return reviewtransaction.RiskAssessment{}, errors.New("negotiated START changed lines do not match frozen authority")
 	}
 	if assessment.Level == legacy.RiskLevel {
 		return assessment, nil
 	}
-	if (legacy.Action == "resumed" || legacy.Action == "replayed") && legacy.RiskLevel == reviewtransaction.RiskMedium &&
-		assessment.Level == reviewtransaction.RiskHigh && len(assessment.Reasons) > 0 && assessment.Reasons[0].Path != "" &&
-		validateReviewStartLenses(legacy.RiskLevel, legacy.SelectedLenses) == nil {
-		assessment.Level, assessment.DominantLens = legacy.RiskLevel, ""
-		assessment.Reasons = []reviewtransaction.RiskReason{{Code: reviewtransaction.RiskReasonExecutableChange, Path: assessment.Reasons[0].Path}}
-		return assessment, nil
+	replayed := legacy.Action == "replayed" || legacy.Action == "resumed"
+	switch {
+	case legacy.RiskLevel == reviewtransaction.RiskMedium && assessment.Level == reviewtransaction.RiskHigh && replayed:
+		reason := reviewtransaction.RiskReason{Code: reviewtransaction.RiskReasonExecutableChange}
+		if len(assessment.Reasons) > 0 {
+			reason.Path = assessment.Reasons[0].Path
+		}
+		return reviewtransaction.RiskAssessment{Level: reviewtransaction.RiskMedium, ChangedLines: assessment.ChangedLines, Reasons: []reviewtransaction.RiskReason{reason}}, nil
+	case legacy.RiskLevel == reviewtransaction.RiskHigh && assessment.Level == reviewtransaction.RiskMedium && r2HasRiskReason(assessment.Reasons, reviewtransaction.RiskReasonLargeChange):
+		return reviewtransaction.RiskAssessment{
+			Level: reviewtransaction.RiskHigh, ChangedLines: assessment.ChangedLines,
+			Reasons: []reviewtransaction.RiskReason{{Code: reviewtransaction.RiskReasonLargeChange}},
+		}, nil
+	default:
+		return reviewtransaction.RiskAssessment{}, errors.New("negotiated START risk assessment does not match frozen authority")
 	}
-	// Authorities created before the pure-documentation policy remain valid and
-	// retain their frozen high/4R route when the same immutable snapshot replays.
-	if legacy.RiskLevel == reviewtransaction.RiskHigh && assessment.Level == reviewtransaction.RiskMedium &&
-		assessment.DominantLens == reviewtransaction.LensReadability && len(assessment.Reasons) == 2 &&
-		assessment.Reasons[0].Code == reviewtransaction.RiskReasonLargeChange &&
-		assessment.Reasons[1].Code == reviewtransaction.RiskReasonNonExecutableOnly &&
-		validateReviewStartLenses(legacy.RiskLevel, legacy.SelectedLenses) == nil {
-		assessment.Level = reviewtransaction.RiskHigh
-		assessment.DominantLens = ""
-		assessment.Reasons = []reviewtransaction.RiskReason{{Code: reviewtransaction.RiskReasonLargeChange}}
-		return assessment, nil
-	}
-	return reviewtransaction.RiskAssessment{}, errors.New("negotiated START risk assessment does not match frozen authority")
 }
 
+func r2HasRiskReason(reasons []reviewtransaction.RiskReason, code reviewtransaction.RiskReasonCode) bool {
+	for _, reason := range reasons {
+		if reason.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
+// ---------------------------------------------------------------------------
+// Risk rules
+
+// reviewStartRiskLevel derives the tier the published reasons justify.
+func reviewStartRiskLevel(reasons []reviewtransaction.RiskReason) reviewtransaction.RiskLevel {
+	for _, reason := range reasons {
+		if reason.Signal != "" {
+			return reviewtransaction.RiskHigh
+		}
+	}
+	if len(reasons) == 1 {
+		switch reasons[0].Code {
+		case reviewtransaction.RiskReasonNonExecutableOnly:
+			return reviewtransaction.RiskLow
+		case reviewtransaction.RiskReasonLargeChange:
+			return reviewtransaction.RiskHigh
+		}
+	}
+	return reviewtransaction.RiskMedium
+}
+
+// r2RiskReasonShape is the fixed signal and path shape of one reason code.
+type r2RiskReasonShape struct {
+	family  string
+	signals map[reviewtransaction.RiskSignal]bool // nil: no signal allowed
+	path    bool
+	modes   bool
+}
+
+func r2Signals(signals ...reviewtransaction.RiskSignal) map[reviewtransaction.RiskSignal]bool {
+	set := map[reviewtransaction.RiskSignal]bool{}
+	for _, signal := range signals {
+		set[signal] = true
+	}
+	return set
+}
+
+var r2RiskReasonShapes = map[reviewtransaction.RiskReasonCode]r2RiskReasonShape{
+	reviewtransaction.RiskReasonHotPath: {family: "hot-path", path: true, signals: r2Signals(
+		reviewtransaction.SignalAuth, reviewtransaction.SignalUpdate, reviewtransaction.SignalSecurity, reviewtransaction.SignalPayments,
+		reviewtransaction.SignalDataExposure, reviewtransaction.SignalDataLoss)},
+	reviewtransaction.RiskReasonServiceToken:        {family: "service-token", path: true, signals: r2Signals(reviewtransaction.SignalAuth)},
+	reviewtransaction.RiskReasonShellSource:         {family: "shell/process", path: true, signals: r2Signals(reviewtransaction.SignalShellProcess)},
+	reviewtransaction.RiskReasonProcessBoundary:     {family: "shell/process", path: true, signals: r2Signals(reviewtransaction.SignalShellProcess)},
+	reviewtransaction.RiskReasonProcessScanLimit:    {family: "shell/process", path: true, signals: r2Signals(reviewtransaction.SignalShellProcess)},
+	reviewtransaction.RiskReasonDangerousSink:       {family: "dangerous-sink", path: true, signals: r2Signals(reviewtransaction.SignalDangerousSink)},
+	reviewtransaction.RiskReasonAgentEscalation:     {family: "agent-escalation", signals: r2Signals(reviewtransaction.SignalAgentEscalation)},
+	reviewtransaction.RiskReasonExecutableMode:      {family: "executable-mode", path: true, modes: true, signals: r2Signals(reviewtransaction.SignalPermissions)},
+	reviewtransaction.RiskReasonLargeChange:         {family: "large-change"},
+	reviewtransaction.RiskReasonNonExecutableOnly:   {family: "non-executable-only"},
+	reviewtransaction.RiskReasonConfigurationChange: {family: "fallback", path: true},
+	reviewtransaction.RiskReasonExecutableChange:    {family: "fallback", path: true},
+	reviewtransaction.RiskReasonEmptyContent:        {family: "fallback", path: true},
+}
+
+// validateReviewStartRiskReasons requires at least one reason, strict
+// canonical order, and the fixed shape of each code.
+func validateReviewStartRiskReasons(reasons []reviewtransaction.RiskReason) error {
+	if len(reasons) == 0 {
+		return errors.New("negotiated START requires at least one risk reason")
+	}
+	for index := 1; index < len(reasons); index++ {
+		if !r2RiskReasonBefore(reasons[index-1], reasons[index]) {
+			return errors.New("negotiated START risk reasons are not canonical")
+		}
+	}
+	for _, reason := range reasons {
+		if err := r2ValidateRiskReasonShape(reason); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func r2RiskReasonBefore(left, right reviewtransaction.RiskReason) bool {
+	if left.Code != right.Code {
+		return left.Code < right.Code
+	}
+	if left.Signal != right.Signal {
+		return left.Signal < right.Signal
+	}
+	return left.Path < right.Path
+}
+
+func r2ValidateRiskReasonShape(reason reviewtransaction.RiskReason) error {
+	shape, known := r2RiskReasonShapes[reason.Code]
+	if !known {
+		return fmt.Errorf("unsupported negotiated START risk reason %q", reason.Code)
+	}
+	signalValid := (shape.signals == nil && reason.Signal == "") || (shape.signals != nil && shape.signals[reason.Signal])
+	pathValid := (reason.Path != "") == shape.path
+	modesValid := reason.OldMode == "" && reason.NewMode == ""
+	if shape.modes {
+		modesValid = reason.OldMode != "" && reason.NewMode != "" && reason.OldMode != reason.NewMode
+	}
+	if signalValid && pathValid && modesValid {
+		return nil
+	}
+	switch shape.family {
+	case "hot-path":
+		return fmt.Errorf("invalid hot-path risk reason %#v", reason)
+	case "service-token":
+		return fmt.Errorf("invalid service-token risk reason %#v", reason)
+	case "shell/process":
+		return fmt.Errorf("invalid shell/process risk reason %#v", reason)
+	case "dangerous-sink":
+		// refusal:by-design world-action: risk reasons are derived from the frozen snapshot by this producer; only corrected producer code can shape them
+		return fmt.Errorf("invalid dangerous-sink risk reason %#v", reason)
+	case "agent-escalation":
+		// refusal:by-design world-action: risk reasons are derived from the frozen snapshot by this producer; only corrected producer code can shape them
+		return fmt.Errorf("invalid agent-escalation risk reason %#v", reason)
+	case "executable-mode":
+		return fmt.Errorf("invalid executable-mode risk reason %#v", reason)
+	case "large-change":
+		return fmt.Errorf("invalid large-change risk reason %#v", reason)
+	case "non-executable-only":
+		return fmt.Errorf("invalid non-executable-only risk reason %#v", reason)
+	default:
+		return fmt.Errorf("invalid fallback risk reason %#v", reason)
+	}
+}
+
+// reviewStartSupportedLens reports one of the four 4R lenses.
+func reviewStartSupportedLens(lens string) bool {
+	for _, supported := range r2CanonicalLenses {
+		if lens == supported {
+			return true
+		}
+	}
+	return false
+}
+
+// validateReviewStartLenses requires no lens on low risk and one to four
+// supported lenses in canonical order otherwise.
+func validateReviewStartLenses(risk reviewtransaction.RiskLevel, lenses []string) error {
+	switch risk {
+	case reviewtransaction.RiskLow:
+		if len(lenses) != 0 {
+			return errors.New("low-risk negotiated START cannot select lenses")
+		}
+		return nil
+	case reviewtransaction.RiskMedium, reviewtransaction.RiskHigh:
+		if !r2CanonicalLensSelection(risk, lenses) {
+			// refusal:by-design world-action: lenses are frozen from the authority by this producer; only corrected producer code can order them
+			return fmt.Errorf("%s-risk negotiated START requires one to four supported lenses in canonical 4R order: %q", risk, lenses)
+		}
+		return nil
+	default:
+		return fmt.Errorf("unsupported negotiated START risk %q", risk)
+	}
+}
+
+func r2CanonicalLensSelection(risk reviewtransaction.RiskLevel, lenses []string) bool {
+	for _, lens := range lenses {
+		if !reviewStartSupportedLens(lens) {
+			return false
+		}
+	}
+	return reviewtransaction.ValidateAgentSelectedLenses(risk, lenses) == nil
+}
+
+// reviewContractCorrectionBudgetValid checks the frozen budget against the
+// half-rounded-up formula: the legacy (capped) one historical authority froze,
+// or the floor-two one new compact authority freezes.
+func reviewContractCorrectionBudgetValid(originalChangedLines, correctionBudget int) bool {
+	if originalChangedLines < 0 {
+		return false
+	}
+	legacy, _ := reviewtransaction.CorrectionBudget(originalChangedLines)
+	compact, _ := reviewtransaction.CompactCorrectionBudget(originalChangedLines)
+	return correctionBudget == legacy || correctionBudget == compact || correctionBudget == r2HalfRoundedUp(originalChangedLines)
+}
+
+// ---------------------------------------------------------------------------
+// Validation
+
+// Validate decides whether the START envelope is publishable; the first
+// failing rule is returned.
 func (result ReviewIntegrationStartResult) Validate() error {
-	// Frozen start/v3 payloads (the pinned contract fixture and historical
-	// captures) remain decodable; only the live start/v4 identity carries the
-	// provider-issued status continuation.
-	if (result.Schema != ReviewIntegrationStartSchemaV4 && result.Schema != ReviewIntegrationStartSchemaV3) || result.Contract != ReviewIntegrationContractV2 || result.Operation != "review.start" {
+	checks := []func() error{
+		result.r2ValidateIdentity,
+		result.r2ValidateTarget,
+		result.r2ValidateRisk,
+		result.r2ValidateCandidateContext,
+		result.r2ValidateReviewingRoute,
+		result.r2ValidateAcknowledgement,
+		result.r2ValidateArtifactSubjects,
+	}
+	for _, check := range checks {
+		if err := check(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (result ReviewIntegrationStartResult) r2ValidateIdentity() error {
+	if (result.Schema != ReviewIntegrationStartSchemaV3 && result.Schema != ReviewIntegrationStartSchemaV4) ||
+		result.Contract != ReviewIntegrationContractV2 || result.Operation != "review.start" {
 		return errors.New("invalid negotiated START identity")
 	}
-	if strings.TrimSpace(result.LineageID) == "" || result.SelectedLenses == nil || result.RiskReasons == nil || result.ArtifactSubjects == nil {
+	if strings.TrimSpace(result.LineageID) == "" || result.Action == "" ||
+		result.SelectedLenses == nil || result.RiskReasons == nil || result.ArtifactSubjects == nil {
 		return errors.New("negotiated START response is incomplete")
 	}
 	switch result.Action {
 	case "created", "replayed", "closed":
 	default:
-		return fmt.Errorf("unsupported negotiated v2 START action %q", result.Action) // refusal:by-design world-action: a provider-built v2 START action outside the published enum is a contract implementation defect; only a code fix can make it representable
+		// refusal:by-design world-action: the START action is chosen by this producer from a closed list; only corrected producer code can emit another
+		return fmt.Errorf("unsupported negotiated v2 START action %q", result.Action)
 	}
+	return nil
+}
+
+func (result ReviewIntegrationStartResult) r2ValidateTarget() error {
 	if result.Projection != reviewtransaction.ProjectionWorkspace && result.Projection != reviewtransaction.ProjectionStaged {
 		return fmt.Errorf("unsupported negotiated START projection %q", result.Projection)
 	}
-	if result.TargetMode != "" && result.TargetMode != reviewtransaction.TargetBaseWorkspaceOverlay {
-		return fmt.Errorf("unsupported negotiated START target mode %q", result.TargetMode)
-	}
-	if result.TargetMode == reviewtransaction.TargetBaseWorkspaceOverlay {
+	switch result.TargetMode {
+	case "", reviewtransaction.TargetCurrentChanges:
+		if result.TargetIdentity != "" {
+			// refusal:by-design world-action: only the overlay START publishes a target identity; only corrected producer code can drop it
+			return errors.New("negotiated non-overlay START cannot contain overlay target identity")
+		}
+	case reviewtransaction.TargetBaseWorkspaceOverlay:
 		if !validReviewCapabilitySHA256(result.TargetIdentity) || !validReviewGitTree(result.BaseTree) || !validReviewGitTree(result.CandidateTree) {
 			return errors.New("negotiated overlay START target identity is incomplete")
 		}
-	} else if result.TargetIdentity != "" {
-		return errors.New("negotiated non-overlay START cannot contain overlay target identity") // refusal:by-design world-action: this provider-built envelope is inconsistent; the exit is a code fix, not a command
+	default:
+		return fmt.Errorf("unsupported negotiated START target mode %q", result.TargetMode)
 	}
 	if result.ChangedFiles < 0 || result.ChangedLines < 0 {
 		return errors.New("negotiated START change counts cannot be negative")
@@ -178,228 +386,121 @@ func (result ReviewIntegrationStartResult) Validate() error {
 	if !reviewContractCorrectionBudgetValid(result.ChangedLines, result.CorrectionBudget) {
 		return errors.New("negotiated START correction budget is inconsistent")
 	}
+	return nil
+}
+
+func (result ReviewIntegrationStartResult) r2ValidateRisk() error {
 	if err := validateReviewStartRiskReasons(result.RiskReasons); err != nil {
 		return err
 	}
 	if reviewStartRiskLevel(result.RiskReasons) != result.RiskLevel {
 		return errors.New("negotiated START risk reasons do not match the frozen tier")
 	}
-	if err := validateReviewStartLenses(result.RiskLevel, result.SelectedLenses); err != nil {
-		return err
+	return validateReviewStartLenses(result.RiskLevel, result.SelectedLenses)
+}
+
+func (result ReviewIntegrationStartResult) r2ValidateCandidateContext() error {
+	trees := result.BaseTree != "" || result.CandidateTree != ""
+	if trees && (!validReviewGitTree(result.BaseTree) || !validReviewGitTree(result.CandidateTree)) {
+		// refusal:by-design world-action: candidate trees are frozen from the authority by this producer; only corrected producer code can publish both
+		return errors.New("negotiated START candidate tree context is incomplete")
 	}
-	hasTrees := result.BaseTree != "" || result.CandidateTree != ""
-	hasManifest := result.ChangedPathManifest != nil
-	if hasTrees && (!validReviewGitTree(result.BaseTree) || !validReviewGitTree(result.CandidateTree)) {
-		return errors.New("negotiated START candidate tree context is incomplete") // refusal:by-design world-action: this provider-built envelope is inconsistent; the exit is a code fix, not a command
-	}
-	if result.TargetMode == "" && hasTrees != hasManifest {
+	if trees != (result.ChangedPathManifest != nil) {
 		return errors.New("negotiated START candidate context is incomplete")
 	}
-	if len(result.SelectedLenses) > 0 && (!hasTrees || !hasManifest) {
+	if result.ChangedPathManifest != nil && reviewtransaction.ValidateChangedPathManifest(*result.ChangedPathManifest) != nil {
+		return errors.New("negotiated START candidate context is incomplete")
+	}
+	if len(result.SelectedLenses) > 0 && !trees {
 		return errors.New("negotiated START selected lenses require frozen candidate context")
 	}
-	needsRepositoryContext := result.State == reviewtransaction.StateReviewing &&
-		(result.Action == "created" || result.Action == "resumed" || result.Action == "replayed")
-	if needsRepositoryContext != (result.RepositoryContext != nil) {
+	if result.ChangedPathManifest != nil && len(*result.ChangedPathManifest) != result.ChangedFiles {
+		return errors.New("negotiated START changed-path manifest does not match changed_files")
+	}
+	return nil
+}
+
+func (result ReviewIntegrationStartResult) r2Reviewing() bool {
+	return result.State == reviewtransaction.StateReviewing
+}
+
+func (result ReviewIntegrationStartResult) r2ValidateReviewingRoute() error {
+	if result.r2Reviewing() != (result.RepositoryContext != nil) {
 		return errors.New("negotiated START repository context does not match the active reviewing authority")
 	}
-	needsNextTransition := result.Schema == ReviewIntegrationStartSchemaV4 && needsRepositoryContext
-	if needsNextTransition != (result.NextTransition != nil) {
-		return errors.New("negotiated START status continuation does not match the active reviewing authority") // refusal:by-design world-action: a reviewing start/v4 must publish its exact provider-issued re-entry and no other START may carry one
-	}
-	if result.NextTransition != nil {
-		if result.NextTransition.ReasonCode != "review_status_required" ||
-			result.NextTransition.Kind != reviewNextTransitionExecute || result.NextTransition.Execute == nil ||
-			result.NextTransition.Execute.Operation != "review.status" {
-			return errors.New("negotiated START status continuation is not the reviewing re-entry") // refusal:by-design world-action: only a provider code fix can publish the exact follow-up STATUS invocation
-		}
-		if err := result.NextTransition.Validate(); err != nil {
-			return err
-		}
-		binding := result.NextTransition.Execute.Binding
-		if binding.LineageID != result.LineageID ||
-			result.RepositoryContext != nil && binding.TargetIdentity != result.RepositoryContext.TargetIdentity {
-			return errors.New("negotiated START status continuation does not bind the reviewing authority") // refusal:by-design world-action: only a provider code fix can bind the continuation to its frozen authority
-		}
-	}
-	needsAcknowledgement := result.Action == "closed" && result.State == reviewtransaction.StateApproved
-	if needsAcknowledgement != (result.Acknowledgement != nil) {
-		return errors.New("negotiated START acknowledgement does not match the approved zero-lens authority") // refusal:by-design world-action: STATUS must re-render the exact pending acknowledgement from active authority
-	}
-	if result.Acknowledgement != nil {
-		if err := validateReviewApprovedAcknowledgementExecution(*result.Acknowledgement); err != nil {
-			return err
-		}
-		if result.Acknowledgement.Binding.LineageID != result.LineageID {
-			return errors.New("negotiated START acknowledgement does not bind the approved zero-lens authority") // refusal:by-design world-action: STATUS must re-render the exact pending acknowledgement from active authority
-		}
-	}
-	if needsRepositoryContext {
-		if len(result.ArtifactSubjects) != len(result.SelectedLenses) {
-			return errors.New("negotiated START requires one provider artifact subject per selected lens")
-		}
-	} else if len(result.ArtifactSubjects) != 0 {
-		return errors.New("negotiated START cannot expose artifact subjects outside an active reviewing authority")
-	}
-	if result.RepositoryContext != nil {
-		if result.RepositoryContext.Capability != reviewtransaction.ReviewRepositoryContextCapability ||
-			reviewtransaction.ValidateReviewRepositoryContextHandle(result.RepositoryContext.Handle) != nil ||
-			!validReviewCapabilitySHA256(result.RepositoryContext.Revision) ||
-			!validReviewCapabilitySHA256(result.RepositoryContext.TargetIdentity) ||
-			result.TargetIdentity != "" && result.RepositoryContext.TargetIdentity != result.TargetIdentity {
+	if reference := result.RepositoryContext; reference != nil {
+		if reference.Capability != reviewtransaction.ReviewRepositoryContextCapability ||
+			reviewtransaction.ValidateReviewRepositoryContextHandle(reference.Handle) != nil ||
+			!validReviewCapabilitySHA256(reference.Revision) || !validReviewCapabilitySHA256(reference.TargetIdentity) {
 			return errors.New("negotiated START repository context is invalid")
 		}
 	}
-	if hasManifest {
-		manifest := *result.ChangedPathManifest
-		if err := reviewtransaction.ValidateChangedPathManifest(manifest); err != nil {
-			return err
+	wantContinuation := false
+	if result.Schema == ReviewIntegrationStartSchemaV4 && result.r2Reviewing() {
+		switch result.Action {
+		case "created", "resumed", "replayed":
+			wantContinuation = true
 		}
-		if len(manifest) != result.ChangedFiles {
-			return errors.New("negotiated START changed-path manifest does not match changed_files")
-		}
-		for order, subject := range result.ArtifactSubjects {
-			if err := reviewtransaction.ValidateArtifactSubject(subject); err != nil ||
-				subject.LineageID != result.LineageID || subject.AuthorityRevision != result.RepositoryContext.Revision ||
-				subject.TargetIdentity != result.RepositoryContext.TargetIdentity ||
-				subject.Lens != result.SelectedLenses[order] || subject.SelectedOrder != order || subject.CorrectionTargetIdentity != "" {
-				return fmt.Errorf("negotiated START artifact subject %d does not match frozen authority", order)
-			}
-			if subject.Schema != reviewtransaction.ArtifactSubjectSchema || subject.BaseTree != result.BaseTree || subject.CandidateTree != result.CandidateTree {
-				return fmt.Errorf("negotiated START artifact subject %d uses the wrong context contract", order) // refusal:by-design world-action: provider-built START mixed contract identities and requires a code fix
-			}
-			manifestDigest, digestErr := reviewtransaction.ChangedPathManifestDigest(manifest)
-			if digestErr != nil || subject.ChangedPathManifestSHA256 != manifestDigest {
-				return fmt.Errorf("negotiated START artifact subject %d does not match changed-path manifest", order)
-			}
-		}
+	}
+	if wantContinuation != (result.NextTransition != nil) || (wantContinuation && !result.r2StatusContinuationValid()) {
+		// refusal:by-design world-action: the re-entry STATUS is rendered from the reviewing authority by this producer; only corrected producer code can bind it
+		return errors.New("negotiated START status continuation does not match the active reviewing authority")
 	}
 	return nil
 }
 
-func reviewContractCorrectionBudgetValid(originalChangedLines, correctionBudget int) bool {
-	legacyBudget, err := reviewtransaction.CorrectionBudget(originalChangedLines)
-	return err == nil && correctionBudget == legacyBudget
+func (result ReviewIntegrationStartResult) r2StatusContinuationValid() bool {
+	transition := result.NextTransition
+	return transition.Kind == reviewNextTransitionExecute && transition.Execute != nil &&
+		transition.Execute.Operation == "review.status" && transition.Execute.Binding.LineageID == result.LineageID &&
+		transition.Validate() == nil
 }
 
-func validateReviewStartRiskReasons(reasons []reviewtransaction.RiskReason) error {
-	if len(reasons) == 0 {
-		return errors.New("negotiated START requires at least one risk reason")
-	}
-	for index, reason := range reasons {
-		if index > 0 && !reviewStartRiskReasonLess(reasons[index-1], reason) {
-			return errors.New("negotiated START risk reasons are not canonical")
-		}
-		switch reason.Code {
-		case reviewtransaction.RiskReasonHotPath:
-			if reason.Path == "" || reason.OldMode != "" || reason.NewMode != "" ||
-				(reason.Signal != reviewtransaction.SignalAuth && reason.Signal != reviewtransaction.SignalUpdate &&
-					reason.Signal != reviewtransaction.SignalSecurity && reason.Signal != reviewtransaction.SignalPayments) {
-				return fmt.Errorf("invalid hot-path risk reason %#v", reason)
-			}
-		case reviewtransaction.RiskReasonServiceToken:
-			if reason.Signal != reviewtransaction.SignalAuth || reason.Path == "" || reason.OldMode != "" || reason.NewMode != "" {
-				return fmt.Errorf("invalid service-token risk reason %#v", reason)
-			}
-		case reviewtransaction.RiskReasonShellSource, reviewtransaction.RiskReasonProcessBoundary, reviewtransaction.RiskReasonProcessScanLimit:
-			if reason.Signal != reviewtransaction.SignalShellProcess || reason.Path == "" || reason.OldMode != "" || reason.NewMode != "" {
-				return fmt.Errorf("invalid shell/process risk reason %#v", reason)
-			}
-		case reviewtransaction.RiskReasonDangerousSink:
-			if reason.Signal != reviewtransaction.SignalDangerousSink || reason.Path == "" || reason.OldMode != "" || reason.NewMode != "" {
-				return fmt.Errorf("invalid dangerous-sink risk reason %#v", reason) // refusal:by-design world-action: provider-built START published a malformed classifier reason and requires a code fix
-			}
-		case reviewtransaction.RiskReasonAgentEscalation:
-			// The agent escalation is not snapshot evidence: it names no path.
-			if reason.Signal != reviewtransaction.SignalAgentEscalation || reason.Path != "" || reason.OldMode != "" || reason.NewMode != "" {
-				return fmt.Errorf("invalid agent-escalation risk reason %#v", reason) // refusal:by-design world-action: provider-built START published a malformed escalation reason and requires a code fix
-			}
-		case reviewtransaction.RiskReasonExecutableMode:
-			if reason.Signal != reviewtransaction.SignalPermissions || reason.Path == "" || reason.OldMode == "" || reason.NewMode == "" || reason.OldMode == reason.NewMode {
-				return fmt.Errorf("invalid executable-mode risk reason %#v", reason)
-			}
-		case reviewtransaction.RiskReasonLargeChange:
-			if reason.Signal != "" || reason.Path != "" || reason.OldMode != "" || reason.NewMode != "" {
-				return fmt.Errorf("invalid large-change risk reason %#v", reason)
-			}
-		case reviewtransaction.RiskReasonNonExecutableOnly:
-			if reason.Signal != "" || reason.Path != "" || reason.OldMode != "" || reason.NewMode != "" {
-				return fmt.Errorf("invalid non-executable-only risk reason %#v", reason)
-			}
-		case reviewtransaction.RiskReasonConfigurationChange, reviewtransaction.RiskReasonExecutableChange,
-			reviewtransaction.RiskReasonEmptyContent:
-			if reason.Signal != "" || reason.Path == "" || reason.OldMode != "" || reason.NewMode != "" {
-				return fmt.Errorf("invalid fallback risk reason %#v", reason)
-			}
-		default:
-			return fmt.Errorf("unsupported negotiated START risk reason %q", reason.Code)
-		}
+func (result ReviewIntegrationStartResult) r2ValidateAcknowledgement() error {
+	wantAcknowledgement := result.Action == "closed" && result.State == reviewtransaction.StateApproved && len(result.SelectedLenses) == 0
+	if wantAcknowledgement != (result.Acknowledgement != nil) || (wantAcknowledgement && !result.r2AcknowledgementValid()) {
+		// refusal:by-design world-action: the acknowledgement is issued with the approved zero-lens authority by this producer; only corrected producer code can attach it
+		return errors.New("negotiated START acknowledgement does not match the approved zero-lens authority")
 	}
 	return nil
 }
 
-func reviewStartRiskReasonLess(left, right reviewtransaction.RiskReason) bool {
-	if left.Code != right.Code {
-		return left.Code < right.Code
-	}
-	if left.Signal != right.Signal {
-		return left.Signal < right.Signal
-	}
-	if left.Path != right.Path {
-		return left.Path < right.Path
-	}
-	if left.OldMode != right.OldMode {
-		return left.OldMode < right.OldMode
-	}
-	return left.NewMode < right.NewMode
-}
-
-func reviewStartRiskLevel(reasons []reviewtransaction.RiskReason) reviewtransaction.RiskLevel {
-	largeChange := false
-	nonExecutableOnly := false
-	for _, reason := range reasons {
-		if reason.Signal != "" {
-			return reviewtransaction.RiskHigh
-		}
-		largeChange = largeChange || reason.Code == reviewtransaction.RiskReasonLargeChange
-		nonExecutableOnly = nonExecutableOnly || reason.Code == reviewtransaction.RiskReasonNonExecutableOnly
-	}
-	if largeChange {
-		if nonExecutableOnly && len(reasons) == 2 {
-			return reviewtransaction.RiskMedium
-		}
-		return reviewtransaction.RiskHigh
-	}
-	if len(reasons) == 1 && reasons[0].Code == reviewtransaction.RiskReasonNonExecutableOnly {
-		return reviewtransaction.RiskLow
-	}
-	return reviewtransaction.RiskMedium
-}
-
-func validateReviewStartLenses(risk reviewtransaction.RiskLevel, lenses []string) error {
-	switch risk {
-	case reviewtransaction.RiskLow:
-		if len(lenses) != 0 {
-			return errors.New("low-risk negotiated START cannot select lenses")
-		}
-	case reviewtransaction.RiskMedium, reviewtransaction.RiskHigh:
-		// The tier default selects one lens for medium and all four for high;
-		// an agent selection (START --lenses) may name any canonical subset.
-		if err := reviewtransaction.ValidateAgentSelectedLenses(risk, lenses); err != nil {
-			return fmt.Errorf("%s-risk negotiated START requires one to four supported lenses in canonical 4R order: %w", risk, err)
-		}
-	default:
-		return fmt.Errorf("unsupported negotiated START risk %q", risk)
-	}
-	return nil
-}
-
-func reviewStartSupportedLens(lens string) bool {
-	switch lens {
-	case reviewtransaction.LensRisk, reviewtransaction.LensResilience,
-		reviewtransaction.LensReadability, reviewtransaction.LensReliability:
-		return true
-	default:
+func (result ReviewIntegrationStartResult) r2AcknowledgementValid() bool {
+	acknowledgement := result.Acknowledgement
+	if acknowledgement.Operation != "review.acknowledge-approved" {
 		return false
 	}
+	arguments, err := reviewTransitionArgumentMap(acknowledgement.Arguments)
+	return err == nil && arguments["lineage"] == result.LineageID && validReviewAcknowledgementToken(arguments["token"])
+}
+
+func (result ReviewIntegrationStartResult) r2ValidateArtifactSubjects() error {
+	if !result.r2Reviewing() {
+		if len(result.ArtifactSubjects) != 0 {
+			return errors.New("negotiated START cannot expose artifact subjects outside an active reviewing authority")
+		}
+		return nil
+	}
+	if len(result.ArtifactSubjects) != len(result.SelectedLenses) {
+		return errors.New("negotiated START requires one provider artifact subject per selected lens")
+	}
+	if len(result.ArtifactSubjects) == 0 {
+		return nil
+	}
+	manifestDigest, err := reviewtransaction.ChangedPathManifestDigest(*result.ChangedPathManifest)
+	if err != nil {
+		return errors.New("negotiated START candidate context is incomplete")
+	}
+	for index, subject := range result.ArtifactSubjects {
+		if reviewtransaction.ValidateArtifactSubject(subject) != nil || subject.LineageID != result.LineageID ||
+			subject.AuthorityRevision != result.RepositoryContext.Revision || subject.TargetIdentity != result.RepositoryContext.TargetIdentity ||
+			subject.BaseTree != result.BaseTree || subject.CandidateTree != result.CandidateTree ||
+			subject.Lens != result.SelectedLenses[index] || subject.SelectedOrder != index || subject.CorrectionTargetIdentity != "" {
+			return fmt.Errorf("negotiated START artifact subject %d does not match frozen authority", index)
+		}
+		if subject.ChangedPathManifestSHA256 != manifestDigest {
+			return fmt.Errorf("negotiated START artifact subject %d does not match changed-path manifest", index)
+		}
+	}
+	return nil
 }

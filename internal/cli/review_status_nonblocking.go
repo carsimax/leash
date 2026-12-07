@@ -7,14 +7,11 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-// reviewStatusNonBlockingFindings reads the non-blocking findings STATUS
-// returns to a client that opted in with --non-blocking-findings (issue
-// #6088). It is a pure read of the same authority revision STATUS classified:
-// only a current compact authority in correction_required or escalated has
-// them, and every other authority yields nothing.
+// reviewStatusNonBlockingFindings attaches the non-blocking findings of a
+// stopped compact authority. It returns nil, nil for every other target.
 func reviewStatusNonBlockingFindings(ctx context.Context, root string, native reviewtransaction.TargetStatusResult) (*reviewtransaction.NonBlockingFindingSet, error) {
-	if native.Applicability != reviewtransaction.TargetApplicabilityCurrent || native.AuthorityVersion != reviewtransaction.AuthorityVersionCompact ||
-		(native.State != reviewtransaction.StateCorrectionRequired && native.State != reviewtransaction.StateEscalated) {
+	stopped := native.State == reviewtransaction.StateCorrectionRequired || native.State == reviewtransaction.StateEscalated
+	if native.Applicability != reviewtransaction.TargetApplicabilityCurrent || native.AuthorityVersion != reviewtransaction.AuthorityVersionCompact || !stopped {
 		return nil, nil
 	}
 	store, err := reviewtransaction.CompactAuthoritativeStore(ctx, root, native.LineageID)

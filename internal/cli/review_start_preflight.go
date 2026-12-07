@@ -10,31 +10,25 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-// reviewStartPreflightOptionNames are the START options STATUS preflights
-// (rdd-risk-gated S14/S17). START stays the only owner of their frozen state.
-var reviewStartPreflightOptionNames = []string{"request-context", "escalate-item", "escalate-reason", "lenses", "lenses-reason"}
-
-// reviewStartPreflightOptions are the START options a negotiated STATUS
-// validated and renders into its fresh review.start vector. The zero value
-// renders nothing, so a STATUS without them is unchanged.
+// reviewStartPreflightOptions are the START options a STATUS validated and
+// renders into the fresh review.start vector it offers.
 type reviewStartPreflightOptions struct {
-	// RequestContextPath is absolute, so the rendered START reads the same
-	// file whatever process cwd runs it.
 	RequestContextPath string
 	Escalation         *reviewtransaction.CompactAgentEscalation
-	// LensSelection is the agent's --lenses choice (verify-always-rdd-high S8),
-	// rendered in canonical lens names.
-	LensSelection *reviewLensSelection
+	LensSelection      *reviewLensSelection
 }
+
+// r2StartOptionNames are the START options STATUS preflights, in rendering
+// order.
+var r2StartOptionNames = []string{"request-context", "escalate-item", "escalate-reason", "lenses", "lenses-reason"}
 
 func (options reviewStartPreflightOptions) declared() bool {
 	return options.RequestContextPath != "" || options.Escalation != nil || options.LensSelection != nil
 }
 
-// arguments renders the options after every other START argument, in the
-// order START documents them.
+// arguments renders the declared options in their fixed order.
 func (options reviewStartPreflightOptions) arguments() []ReviewTransitionArgument {
-	var arguments []ReviewTransitionArgument
+	arguments := []ReviewTransitionArgument{}
 	if options.RequestContextPath != "" {
 		arguments = append(arguments, ReviewTransitionArgument{Name: "request-context", Value: options.RequestContextPath})
 	}
@@ -51,113 +45,127 @@ func (options reviewStartPreflightOptions) arguments() []ReviewTransitionArgumen
 	return arguments
 }
 
-// reviewStatusStartOptionsDeclared reports whether a STATUS invocation names
-// any START option, including an empty or repeated one.
-func reviewStatusStartOptionsDeclared(args []string) bool {
-	for _, count := range reviewStatusStartOptionCounts(args) {
-		if count != 0 {
-			return true
-		}
-	}
-	return false
-}
-
-func reviewStatusStartOptionCounts(args []string) map[string]int {
-	counts := make(map[string]int, len(reviewStartPreflightOptionNames))
+// r2StatusStartOptionCounts counts each START option on the STATUS command
+// line. Counting stops at the first non-flag argument or "--"; a known
+// value-taking flag written without "=" consumes the next argument.
+func r2StatusStartOptionCounts(args []string) map[string]int {
 	shape := reviewIntegrationOperationFlagShape("review.status")
+	options := map[string]bool{}
+	for _, name := range r2StartOptionNames {
+		options[name] = true
+	}
+	counts := map[string]int{}
 	for index := 0; index < len(args); index++ {
 		argument := args[index]
-		if argument == "--" || argument == "" || argument == "-" || argument[0] != '-' {
+		if argument == "--" || !strings.HasPrefix(argument, "-") || argument == "-" {
 			break
 		}
-		nameValue := strings.TrimPrefix(strings.TrimPrefix(argument, "-"), "-")
-		name, hasValue := nameValue, false
-		if separator := strings.IndexByte(nameValue, '='); separator >= 0 {
-			name, hasValue = nameValue[:separator], true
+		name, _, inline := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(argument, "-"), "-"), "=")
+		if options[name] {
+			counts[name]++
 		}
 		kind, known := shape[name]
-		if !known {
-			continue
-		}
-		for _, option := range reviewStartPreflightOptionNames {
-			if name == option {
-				counts[name]++
-			}
-		}
-		if kind != reviewIntegrationBoolFlag && !hasValue {
+		takesValue := options[name] || (known && kind != reviewIntegrationBoolFlag)
+		if takesValue && !inline {
 			index++
 		}
 	}
 	return counts
 }
 
+// reviewStatusStartOptionsDeclared reports whether any START option appears
+// on the STATUS command line.
+func reviewStatusStartOptionsDeclared(args []string) bool {
+	return len(r2StatusStartOptionCounts(args)) > 0
+}
+
+// r2StatusStartRerun is the STATUS command a preflight refusal names.
+func r2StatusStartRerun(contract string) string {
+	return "`lsh review status --contract " + contract + " --next-transition`"
+}
+
 // parseReviewStatusStartOptions validates the START options exactly as START
-// does, without reading the repository or creating authority. They only make
-// sense for the fresh START a --next-transition STATUS renders.
+// would, without creating authority.
 func parseReviewStatusStartOptions(args []string, nextTransition bool, contract, requestContextSource, item, reason, lenses, lensesReason string) (reviewStartPreflightOptions, error) {
-	counts := reviewStatusStartOptionCounts(args)
-	if !reviewStatusStartOptionsDeclared(args) {
+	counts := r2StatusStartOptionCounts(args)
+	if len(counts) == 0 {
 		return reviewStartPreflightOptions{}, nil
 	}
 	if !nextTransition {
 		return reviewStartPreflightOptions{}, fmt.Errorf("review status --request-context, --escalate-item, --escalate-reason, --lenses, and --lenses-reason preflight the fresh START a next transition renders, so they require --next-transition; rerun `lsh review status --contract %s --next-transition` with them", contract)
 	}
-	for _, name := range reviewStartPreflightOptionNames {
+	for _, name := range r2StartOptionNames {
 		if counts[name] > 1 {
-			return reviewStartPreflightOptions{}, fmt.Errorf("review status repeats --%s", name) // refusal:by-design operator-knowledge: only the caller knows the single value START should freeze
+			return reviewStartPreflightOptions{}, fmt.Errorf("review status repeats --%s", name) // refusal:by-design operator-knowledge: only the caller knows which single value it meant to preflight
 		}
 	}
 	var options reviewStartPreflightOptions
-	if counts["request-context"] != 0 {
-		path := strings.TrimSpace(requestContextSource)
-		if path == "" {
-			return reviewStartPreflightOptions{}, errors.New("review status --request-context requires the path of a request file") // refusal:by-design operator-knowledge: only the caller can name the request file the candidate was built for
-		}
-		if _, err := reviewRequestContextContent(path); err != nil {
-			return reviewStartPreflightOptions{}, fmt.Errorf("review status --request-context names a file START cannot freeze: %w", err)
-		}
-		absolute, err := filepath.Abs(path)
+	if counts["request-context"] > 0 {
+		path, err := r2PreflightRequestContext(requestContextSource)
 		if err != nil {
-			return reviewStartPreflightOptions{}, fmt.Errorf("resolve review status --request-context: %w", err)
+			return reviewStartPreflightOptions{}, err
 		}
-		options.RequestContextPath = absolute
+		options.RequestContextPath = path
 	}
-	escalation, fault := reviewEscalationFromFlags(args, item, reason)
-	switch fault {
-	case reviewEscalationUnpaired:
-		return reviewStartPreflightOptions{}, fmt.Errorf("review status --escalate-item and --escalate-reason must be passed together; rerun `lsh review status --contract %s --next-transition --escalate-item <1-6> --escalate-reason <text>`", contract)
-	case reviewEscalationBadItem:
-		return reviewStartPreflightOptions{}, fmt.Errorf("review status --escalate-item %q must be an integer from 1 to 6 naming a high-risk item; rerun `lsh review status --contract %s --next-transition --escalate-item <1-6> --escalate-reason <text>`", item, contract)
-	case reviewEscalationBadReason:
-		return reviewStartPreflightOptions{}, fmt.Errorf("review status --escalate-reason must be non-empty and at most %d characters; rerun `lsh review status --contract %s --next-transition --escalate-item <1-6> --escalate-reason <text>` with a one-line reason", reviewtransaction.AgentEscalationReasonMax, contract)
+	escalation, err := r2PreflightEscalation(args, contract, item, reason)
+	if err != nil {
+		return reviewStartPreflightOptions{}, err
 	}
 	options.Escalation = escalation
 	selection, err := parseReviewStartLensSelection(args, lenses, lensesReason)
 	if err != nil {
-		// Same validation as START, worded for the STATUS that preflights it.
-		message := strings.Replace(err.Error(), "review start", "review status", 1)
-		message = strings.Replace(message, "`lsh review start --lenses", "`lsh review status --contract "+contract+" --next-transition --lenses", 1)
-		return reviewStartPreflightOptions{}, errors.New(message)
+		return reviewStartPreflightOptions{}, errors.New(r2StatusLensRefusal(err.Error(), contract))
 	}
 	options.LensSelection = selection
 	return options, nil
 }
 
-// reviewStatusStartOptionsUnapplied refuses START options when the next
-// transition is not the fresh START they preflight: an existing lineage
-// already froze its own options, and every other route runs no START. Ignoring
-// them with success would report options nothing applies.
+func r2PreflightRequestContext(source string) (string, error) {
+	if strings.TrimSpace(source) == "" {
+		return "", errors.New("review status --request-context requires the path of a request file") // refusal:by-design operator-knowledge: only the caller knows which request file the candidate was built for
+	}
+	path, err := filepath.Abs(source)
+	if err != nil {
+		return "", fmt.Errorf("review status --request-context names a file START cannot freeze: %w", err)
+	}
+	if _, err := reviewRequestContextContent(path); err != nil {
+		return "", fmt.Errorf("review status --request-context names a file START cannot freeze: %w", err)
+	}
+	return path, nil
+}
+
+func r2PreflightEscalation(args []string, contract, item, reason string) (*reviewtransaction.CompactAgentEscalation, error) {
+	escalation, fault := reviewEscalationFromFlags(args, item, reason)
+	switch fault {
+	case reviewEscalationUnpaired:
+		return nil, fmt.Errorf("review status --escalate-item and --escalate-reason must be passed together; rerun `lsh review status --contract %s --next-transition --escalate-item <1-6> --escalate-reason <text>`", contract)
+	case reviewEscalationBadItem:
+		return nil, fmt.Errorf("review status --escalate-item %q must be an integer from 1 to 6 naming a high-risk item; rerun `lsh review status --contract %s --next-transition --escalate-item <1-6> --escalate-reason <text>`", strings.TrimSpace(item), contract)
+	case reviewEscalationBadReason:
+		return nil, fmt.Errorf("review status --escalate-reason must be non-empty and at most %d characters; rerun `lsh review status --contract %s --next-transition --escalate-item <1-6> --escalate-reason <text>` with a one-line reason", reviewtransaction.AgentEscalationReasonMax, contract)
+	}
+	return escalation, nil
+}
+
+// r2StatusLensRefusal rewords a START lens refusal so it names the STATUS
+// command that preflighted it.
+func r2StatusLensRefusal(message, contract string) string {
+	message = strings.ReplaceAll(message, "lsh review start", "lsh review status --contract "+contract+" --next-transition")
+	return strings.ReplaceAll(message, "review start ", "review status ")
+}
+
+// reviewStatusStartOptionsUnapplied refuses declared START options when the
+// next transition is not the fresh START they preflight.
 func reviewStatusStartOptionsUnapplied(options reviewStartPreflightOptions, transition *ReviewNextTransition, contract string) error {
 	if !options.declared() {
 		return nil
 	}
-	if transition != nil && transition.Kind == reviewNextTransitionExecute && transition.Execute != nil &&
-		transition.Execute.Operation == "review.start" && transition.ReasonCode == "fresh_target_ready" {
+	if transition != nil && transition.Kind == reviewNextTransitionExecute && transition.Execute != nil && transition.Execute.Operation == "review.start" {
 		return nil
 	}
 	kind, reason := "none", "none"
 	if transition != nil {
 		kind, reason = transition.Kind, transition.ReasonCode
 	}
-	return fmt.Errorf("review status --request-context, --escalate-item, and --escalate-reason only preflight a fresh START, but the next transition is %s %q; rerun `lsh review status --contract %s --next-transition` without them and follow its transition, then pass them again to the STATUS that offers review.start", kind, reason, contract)
+	return fmt.Errorf("review status --request-context, --escalate-item, and --escalate-reason only preflight a fresh START, but the next transition is %s %q; rerun %s without them and follow its transition, then pass them again to the STATUS that offers review.start", kind, reason, r2StatusStartRerun(contract))
 }
