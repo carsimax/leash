@@ -190,22 +190,6 @@ func writeScratch(sandbox *Sandbox, name string, content []byte) (string, error)
 	return path, nil
 }
 
-// These explicit-lineage helpers remain for the runner's negative selection
-// tests; neither constructs an SDD workspace or invokes a retired CLI verb.
-func sddCaptureSelectedAuthorityLenses(r *journeyRun) error {
-	if r.sandbox.Lineage == "" {
-		return errors.New("no selected authority lineage")
-	}
-	return captureAllLensesFor(r, "--lineage", r.sandbox.Lineage)
-}
-
-func sddCaptureSelectedAuthorityEvidence(r *journeyRun) error {
-	if r.sandbox.Lineage == "" {
-		return errors.New("no selected authority lineage")
-	}
-	return captureFinalEvidenceFor(r, "--lineage", r.sandbox.Lineage)
-}
-
 // captureAllLenses drives the collect loop the product itself dictates: read
 // the next transition, synthesize the reviewer result it asks for, capture it,
 // repeat. Each capture counts as one model run.
@@ -331,25 +315,6 @@ func readCorrectionPlanStatusContinuation(r *journeyRun, lineage string) (string
 	return payload, true, nil
 }
 
-// takeCorrectionStatusContinuation is retained for assertion helpers. Reading a
-// carried correction-plan STATUS is deliberately non-destructive; only the plan
-// consumer clears it after a successful bounded-plan advancement.
-func takeCorrectionStatusContinuation(r *journeyRun, lineage string) (statusEnvelope, bool, error) {
-	payload, found, err := readCorrectionPlanStatusContinuation(r, lineage)
-	if err != nil || !found {
-		return statusEnvelope{}, found, err
-	}
-	var status statusEnvelope
-	if err := json.Unmarshal([]byte(payload), &status); err != nil {
-		return statusEnvelope{}, false, fmt.Errorf("decode carried correction status continuation: %w", err)
-	}
-	return status, true, nil
-}
-
-func clearCorrectionPlanStatusContinuation(r *journeyRun, lineage string) {
-	delete(r.sandbox.Scratch, correctionPlanStatusContinuationKeyPrefix+lineage)
-}
-
 // captureFinalEvidence answers the verification-evidence collect step.
 func captureFinalEvidence(r *journeyRun) error {
 	return captureFinalEvidenceFor(r)
@@ -416,17 +381,6 @@ func rejectedThenRecaptureFor(r *journeyRun, lineage string) error {
 	return captureExactSelectedReviewerSlots(r, lineage, false)
 }
 
-func finalizeRejectedRecapture(r *journeyRun) error {
-	observation := r.run(productArgsFor(r, "review", "finalize", "--lineage", rejectedRecaptureLineage, "--captured-evidence=true"), false)
-	if observation.ExitCode != 0 {
-		return fmt.Errorf("finalize rejected-recapture evidence: %s", firstLine(observation.Stderr))
-	}
-	if err := requirePendingApproval(rejectedRecaptureLineage)(r.sandbox, observation); err != nil {
-		return err
-	}
-	return requireAtomicLineageAcknowledged(r, rejectedRecaptureLineage)
-}
-
 // executeNextTransitionVerbatim is the guide's flow 11: take the tokens the
 // product prints and run them exactly, with no repair. If a token is not a
 // complete flag, this step fails and the friction is visible.
@@ -489,51 +443,6 @@ func printedTransitionArguments(envelope statusEnvelope) ([]string, error) {
 		return nil, fmt.Errorf("execute transition for %q %w", envelope.NextTransition.Execute.Operation, err)
 	}
 	return args, nil
-}
-
-// anchoredContinuationArguments validates a printed managed-assets
-// continuation whose executable token is anchored to the driven binary
-// (#4434): the command must name THAT binary -- an unqualified `lsh`
-// could resolve through PATH to a different binary whose sync never
-// reconciles the refusal -- followed by the sync verb and its arguments. It
-// returns the verb and arguments for execution through the same driven
-// binary, mirroring printedCommandArguments' contract for anchored forms.
-func anchoredContinuationArguments(command, binary string) ([]string, error) {
-	if strings.ContainsAny(command, "\r\n") {
-		return nil, fmt.Errorf("printed a multiline continuation command: %q", command)
-	}
-	words, err := splitPrintedCommandWords(command)
-	if err != nil {
-		return nil, err
-	}
-	if len(words) < 3 {
-		return nil, fmt.Errorf("printed a command that names no verb or arguments: %q", command)
-	}
-	if words[1] != "sync" {
-		return nil, fmt.Errorf("printed a command whose verb is %q, not sync: %q", words[1], command)
-	}
-	identity := false
-	for _, candidate := range drivenExecutableIdentities(binary) {
-		if words[0] == candidate {
-			identity = true
-			break
-		}
-	}
-	if !identity {
-		return nil, fmt.Errorf("printed a continuation that starts with %q, not the driven binary %q", words[0], binary)
-	}
-	return words[1:], nil
-}
-
-// drivenExecutableIdentities names the path forms the driven binary can
-// report for itself through os.Executable: the absolute path the runner
-// resolved, and its symlink-resolved real path (macOS invokes can differ).
-func drivenExecutableIdentities(binary string) []string {
-	identities := []string{binary}
-	if resolved, err := filepath.EvalSymlinks(binary); err == nil && resolved != binary {
-		identities = append(identities, resolved)
-	}
-	return identities
 }
 
 // printedCommandArguments turns one printed command line into the argv a POSIX

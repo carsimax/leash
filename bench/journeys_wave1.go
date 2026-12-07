@@ -512,14 +512,6 @@ func writeCorrectedCandidate(sandbox *Sandbox) error {
 	return nil
 }
 
-func readCorrectionStatus(r *journeyRun) (waveCorrectionStatus, error) {
-	return readCorrectionStatusFor(r, correctedDeliveryLineage)
-}
-
-func readCorrectionStatusFor(r *journeyRun, lineage string) (waveCorrectionStatus, error) {
-	return readCorrectionStatusForContract(r, lineage, reviewContractV2)
-}
-
 func readCorrectionStatusForContract(r *journeyRun, lineage, contract string) (waveCorrectionStatus, error) {
 	if lineage != "" {
 		if payload, found, err := readCorrectionPlanStatusContinuation(r, lineage); err != nil {
@@ -632,13 +624,6 @@ func completeCorrectedReview(r *journeyRun) error {
 	return completeCorrectedReviewForContract(r, correctedDeliveryLineage, reviewContractV2)
 }
 
-func completeBurnedCorrectedReview(r *journeyRun) error {
-	if err := completeCorrectedReview(r); err != nil {
-		return err
-	}
-	return requireAtomicLineageAcknowledged(r, correctedDeliveryLineage)
-}
-
 func completeCorrectedReviewFor(r *journeyRun, lineage string) error {
 	return completeCorrectedReviewForContract(r, lineage, reviewContractV2)
 }
@@ -711,16 +696,6 @@ func startCommittedCorrection(r *journeyRun) error {
 		return fmt.Errorf("committed correction start result = %+v, %v", operation, err)
 	}
 	return nil
-}
-
-func commitCorrectedCandidate(sandbox *Sandbox) error {
-	if err := sandbox.write(filepath.Join(sandbox.Repo, "candidate.go"), "package candidate\n\nfunc value() int {\n\treturn 2\n}\n"); err != nil {
-		return err
-	}
-	if err := sandbox.git(sandbox.Repo, "add", "candidate.go"); err != nil {
-		return err
-	}
-	return sandbox.git(sandbox.Repo, "commit", "-qm", "fix: correct reviewed candidate")
 }
 
 func commitSelectorlessCorrectionCandidate(sandbox *Sandbox) error {
@@ -1055,35 +1030,6 @@ func proveCompletedRetryInventory(_ *Sandbox, observation Observation) error {
 	if statuses[retrySourceLineage] != "superseded" || states[retrySourceLineage] != "escalated" ||
 		statuses[retrySuccessorLineage] != "recovered" || states[retrySuccessorLineage] != "approved" {
 		return fmt.Errorf("completed retry inventory statuses = %+v, states = %+v", statuses, states)
-	}
-	return nil
-}
-
-func requireFreshNegotiatedStart(_ *Sandbox, observation Observation) error {
-	var status struct {
-		Applicability  string           `json:"applicability"`
-		Action         string           `json:"action"`
-		Authority      *json.RawMessage `json:"authority"`
-		NextTransition *struct {
-			Kind    string `json:"kind"`
-			Execute *struct {
-				Operation string `json:"operation"`
-			} `json:"execute"`
-		} `json:"next_transition"`
-	}
-	if err := decodeWaveObservation(observation, &status, "fresh negotiated review status"); err != nil {
-		return err
-	}
-	if status.Applicability != "unrelated" || status.Action != "start" || status.NextTransition == nil ||
-		status.NextTransition.Kind != "execute" || status.NextTransition.Execute == nil ||
-		status.NextTransition.Execute.Operation != "review.start" {
-		return fmt.Errorf("fresh negotiated status did not offer review.start: %+v", status)
-	}
-	// A fresh target has no authority. Publishing one here would mean status
-	// bound the candidate to unrelated review history, so the no-authority
-	// invariant is asserted rather than assumed by the start offer alone.
-	if status.Authority != nil {
-		return fmt.Errorf("fresh negotiated status published an authority: %s", string(*status.Authority))
 	}
 	return nil
 }

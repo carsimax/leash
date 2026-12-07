@@ -60,52 +60,6 @@ func stageDifferentWorkspaceDeliveryCandidate(sandbox *Sandbox) error {
 	return sandbox.write(filepath.Join(sandbox.Repo, stagedDeliveryPaths[0]), "# Alpha\n")
 }
 
-func restoreExactWorkspaceDeliveryCandidate(sandbox *Sandbox) error {
-	return sandbox.git(sandbox.Repo, "add", "--", stagedDeliveryPaths[0], stagedDeliveryPaths[1])
-}
-
-func recordApprovedWorkspaceDeliveryAuthority(r *journeyRun) error {
-	status, err := readStatusForContract(r, reviewContractV2, "--lineage", stagedDeliveryLineage, "--gate", "pre-commit")
-	if err != nil {
-		return err
-	}
-	if status.Authority.State != "approved" || status.Authority.Revision == "" || len(status.Projection.Paths) != len(stagedDeliveryPaths) {
-		return fmt.Errorf("approved workspace receipt status = %#v", status)
-	}
-	r.sandbox.Scratch["staged-delivery-authority-revision"] = status.Authority.Revision
-	return nil
-}
-
-func requireStagedDeliveryCandidateStop(r *journeyRun) error {
-	status, err := readStatusForContract(r, reviewContractV2, "--lineage", stagedDeliveryLineage, "--gate", "pre-commit")
-	if err != nil {
-		return err
-	}
-	if status.Authority.Revision != r.sandbox.Scratch["staged-delivery-authority-revision"] ||
-		status.NextTransition.Kind != "stop" || status.NextTransition.ReasonCode != "staged_delivery_candidate_required" ||
-		status.NextTransition.Execute.Operation != "" || status.NextTransition.Execute.Command != "" {
-		return fmt.Errorf("staged delivery stop = %#v", status)
-	}
-	return nil
-}
-
-func validateExactStagedDeliveryCandidate(r *journeyRun) error {
-	status, err := readStatusForContract(r, reviewContractV2,
-		"--lineage", stagedDeliveryLineage, "--gate", "pre-commit", "--projection", "staged")
-	if err != nil {
-		return err
-	}
-	if status.NextTransition.Kind != "execute" || status.NextTransition.ReasonCode != "approved_receipt_ready" ||
-		status.NextTransition.Execute.Operation != "review.validate" || status.NextTransition.Execute.Command == "" {
-		return fmt.Errorf("exact staged delivery transition = %#v", status.NextTransition)
-	}
-	observation, err := runPrintedTransition(r, status)
-	if err != nil {
-		return err
-	}
-	return requireGateForLineage(observation, stagedDeliveryLineage, false)
-}
-
 func stagedDeliveryJourneys() []Journey {
 	return []Journey{{
 		ID:     "j89-staged-validation-is-informational-and-unmanaged",

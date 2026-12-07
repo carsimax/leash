@@ -94,11 +94,3 @@ func declareAxisJourneyReviewMode(journeys []Journey, review ReviewPrecondition)
 	}
 	return journeys
 }
-
-func allDeclaredJourneys() []Journey {
-	journeys := append([]Journey{}, Journeys()...)
-	for _, axis := range Axes() {
-		journeys = append(journeys, axis.Journeys()...)
-	}
-	return journeys
-}

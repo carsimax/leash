@@ -798,17 +798,6 @@ type authorityEntry struct {
 	DiscardedWork    authorityDiscardedWork `json:"discarded_work"`
 }
 
-// entry finds one lineage by name. Journeys that hold more than one authority
-// must select by identity, never by position.
-func (h authorityHead) entry(lineage string) (authorityEntry, bool) {
-	for _, candidate := range h.Entries {
-		if candidate.LineageID == lineage {
-			return candidate, true
-		}
-	}
-	return authorityEntry{}, false
-}
-
 func renderAbandonAuthorization(entry authorityEntry, actor, reason string) string {
 	return strings.Join([]string{
 		"lsh.review-abandon-authorization/v2",

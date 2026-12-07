@@ -127,18 +127,6 @@ func TestCarriedCorrectionPlanStatusSurvivesInspectionAndPlanReads(t *testing.T)
 			t.Fatalf("inspection consumed the correction-plan binding: %q", payload)
 		}
 	})
-	t.Run("plan read first", func(t *testing.T) {
-		run := rememberCorrectionPlanStatusForTest(t)
-		if _, found, err := takeCorrectionStatusContinuation(run, lineage); err != nil || !found {
-			t.Fatalf("plan read = found %t, err %v", found, err)
-		}
-		if payload := run.sandbox.Scratch[correctionPlanStatusContinuationKeyPrefix+lineage]; payload != correctionPlanStatusJSON {
-			t.Fatalf("plan read consumed the exact correction-plan binding: %q", payload)
-		}
-		if _, err := readCorrectionStatusForContract(run, lineage, reviewContractV2); err != nil {
-			t.Fatal(err)
-		}
-	})
 }
 
 func TestCorrectionSubmissionArgumentsRejectsShortDescriptor(t *testing.T) {

@@ -7,6 +7,16 @@ import (
 	"testing"
 )
 
+// allDeclaredJourneys returns the core corpus plus every registered axis's
+// journeys, so the declaration checks below cover both.
+func allDeclaredJourneys() []Journey {
+	journeys := append([]Journey{}, Journeys()...)
+	for _, axis := range Axes() {
+		journeys = append(journeys, axis.Journeys()...)
+	}
+	return journeys
+}
+
 func TestCorpusJourneysDeclareReviewMode(t *testing.T) {
 	for _, journey := range allDeclaredJourneys() {
 		if journey.Review != reviewOptedIn && journey.Review != reviewUntouched {
@@ -99,8 +109,6 @@ func TestRetiredLifecycleImplementationsArePhysicallyRemoved(t *testing.T) {
 			"captureJ02FinalEvidence",
 			"finalizeAtomicBurnEvidence",
 		},
-		"axis_damaged_store.go": {"review\", \"finalize"},
-		"axis_real_world.go":    {"review\", \"finalize"},
 	} {
 		payload, err := os.ReadFile(filepath.Clean(path))
 		if err != nil {

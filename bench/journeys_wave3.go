@@ -11,14 +11,10 @@ import (
 const (
 	atomicSiblingBindingKey = "atomic-sibling-binding"
 	atomicBurnInitialKey    = "atomic-burn-initial-binding"
-	atomicCorrectionLineage = "atomic-four-lens-correction"
 )
 
 var atomicReviewStatusCapability = &Capability{Verb: []string{"review", "status"}, Flags: []string{
 	"--cwd", "--contract", "--lineage", "--next-transition",
-}}
-var captureCorrectionPlanCapability = &Capability{Verb: []string{"review", "capture-correction-plan"}, Flags: []string{
-	"--repository-context", "--lineage", "--target", "--expected-revision", "--request-hash", "--correction-lines",
 }}
 
 // Wave 3 now ratifies #3417's compact atomic boundary. The former environment
@@ -202,38 +198,6 @@ func proveCurrentStatusAndStartIgnoreSiblingWorktree(r *journeyRun) error {
 		return fmt.Errorf("explicit current-worktree STATUS = authority=%+v, want independent current reviewing transaction", selected.Authority)
 	}
 	return nil
-}
-
-func requireExplicitAtomicFourLensStatus(r *journeyRun) error {
-	status, err := readAtomicReviewStatus(r, atomicCorrectionLineage)
-	if err != nil {
-		return err
-	}
-	if status.Authority.LineageID != atomicCorrectionLineage || status.Authority.State != "reviewing" ||
-		status.NextTransition.Kind != "collect" || status.NextTransition.ReasonCode != "reviewer_results_required" ||
-		len(status.NextTransition.Collect.Inputs) != 4 {
-		return fmt.Errorf("explicit active atomic STATUS = authority=%+v transition=%+v, want four compact lens slots", status.Authority, status.NextTransition)
-	}
-	for index, input := range status.NextTransition.Collect.Inputs {
-		lineage, order := "", ""
-		for _, argument := range input.Arguments {
-			switch argument.Name {
-			case "lineage":
-				lineage = argument.Value
-			case "order":
-				order = argument.Value
-			}
-		}
-		if input.Name != "reviewer_result" || input.ArtifactSubject.SubjectHash == "" || input.CaptureOperation != "review.capture-result" ||
-			lineage != atomicCorrectionLineage || order != fmt.Sprintf("%d", index) {
-			return fmt.Errorf("atomic lens slot %d = %+v, want a bound reviewer_result", index, input)
-		}
-	}
-	return nil
-}
-
-func captureAtomicReviewerSlots(r *journeyRun, lineageID string, includeCorrectableFinding bool) error {
-	return captureAtomicReviewerSlotsWithTerminalVerifier(r, lineageID, includeCorrectableFinding, nil)
 }
 
 func captureAtomicReviewerSlotsWithTerminalVerifier(r *journeyRun, lineageID string, includeCorrectableFinding bool, verifyTerminal func(Observation, []string) error) error {
@@ -470,74 +434,6 @@ func captureExactSelectedReviewerSlots(r *journeyRun, lineageID string, includeC
 	return err
 }
 
-// captureCorrectionPlanFor follows the correction-plan input STATUS published
-// after the last severe reviewer capture. The plan is the one public pre-edit
-// event; FINALIZE never participates in a last-event-closure correction.
-func captureCorrectionPlanFor(r *journeyRun, lineageID string, correctionLines int, selectors ...string) error {
-	if correctionLines <= 0 {
-		return fmt.Errorf("correction plan needs a positive line forecast")
-	}
-	var status statusEnvelope
-	payload, found, err := readCorrectionPlanStatusContinuation(r, lineageID)
-	if err != nil {
-		return err
-	}
-	if found {
-		if err := json.Unmarshal([]byte(payload), &status); err != nil {
-			return fmt.Errorf("decode carried correction-plan STATUS: %w", err)
-		}
-	} else {
-		status, err = readAtomicReviewStatusAt(r, r.sandbox.Repo, lineageID, selectors...)
-		if err != nil {
-			return err
-		}
-	}
-	if status.Authority.LineageID != lineageID || status.Authority.State != "correction_required" ||
-		status.NextTransition.Kind != "collect" || status.NextTransition.ReasonCode != "correction_plan_required" ||
-		len(status.NextTransition.Collect.Inputs) != 1 {
-		return fmt.Errorf("correction plan STATUS = authority=%+v transition=%+v", status.Authority, status.NextTransition)
-	}
-	input := status.NextTransition.Collect.Inputs[0]
-	if input.Name != "correction_lines" || input.CaptureOperation != "review.capture-correction-plan" ||
-		status.argument("lineage") != lineageID || status.argument("target") == "" ||
-		status.argument("expected-revision") == "" || status.argument("request-hash") == "" ||
-		status.argument("repository-context") == "" {
-		return fmt.Errorf("correction-plan binding = %+v", input)
-	}
-	// The rendered transition carries no filesystem path, so the caller names
-	// the repository the provider-issued context digest is verified against.
-	// Running from the sandbox root keeps proving the capability this journey
-	// exists for: capture reaches its authority from an unrelated process cwd.
-	arguments := []string{"review", "capture-correction-plan", "--cwd=" + r.sandbox.Repo}
-	for _, argument := range input.Arguments {
-		arguments = append(arguments, "--"+argument.Name+"="+argument.Value)
-	}
-	arguments = append(arguments, fmt.Sprintf("--correction-lines=%d", correctionLines))
-	observation := r.runAt(r.sandbox.Root, arguments, false)
-	if observation.ExitCode != 0 {
-		return fmt.Errorf("capture correction plan: %s", firstLine(observation.Stderr))
-	}
-	var captured struct {
-		Schema    string `json:"schema"`
-		Operation string `json:"operation"`
-		LineageID string `json:"lineage_id"`
-		State     string `json:"state"`
-	}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(observation.Stdout)), &captured); err != nil {
-		return fmt.Errorf("decode correction-plan capture: %w", err)
-	}
-	if captured.Schema != "lsh.review-last-event-closure/v1" || captured.Operation != "review.capture-correction-plan" ||
-		captured.LineageID != lineageID || captured.State != "correction_required" {
-		return fmt.Errorf("correction-plan capture = %+v", captured)
-	}
-	// The carried STATUS belongs solely to this successful bounded-plan advance.
-	// Failed invocation or validation paths retain it for diagnostics and retry.
-	if found {
-		clearCorrectionPlanStatusContinuation(r, lineageID)
-	}
-	return nil
-}
-
 func requireAtomicLineageAcknowledged(r *journeyRun, lineageID string, selectors ...string) error {
 	status, err := readAtomicReviewStatusAt(r, r.sandbox.Repo, lineageID, selectors...)
 	if err != nil {
@@ -640,10 +536,6 @@ func sameAtomicAcknowledgement(want, got statusEnvelope) error {
 		}
 	}
 	return nil
-}
-
-func captureAtomicCorrectableFinding(r *journeyRun) error {
-	return captureAtomicReviewerSlots(r, atomicCorrectionLineage, true)
 }
 
 func waveThreeJourneys() []Journey {
