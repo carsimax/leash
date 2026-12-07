@@ -900,7 +900,8 @@ ancestors, busy probe keeping inode and metadata),
 `secure_open_leaf_darwin_test.go` (retry table and concurrent first
 creation), `maintenance_lock_test.go`, the lock tests of `store_test.go`,
 `store_reset_test.go`, and in other packages the store-reset CLI and TUI
-tests, `cli_r4_contract_test.go`, `review_failure_contract_test.go`,
+tests, `cli_r4_contract_test.go`, `review_failure_envelope_test.go`,
+`review_status_lock_timeout_test.go`,
 `internal/filecoord` and `internal/statecoord` lock tests.
 
 Added: `internal/reviewtransaction/rt_t13_contract_test.go` (18 tests,

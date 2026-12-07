@@ -1008,7 +1008,7 @@ Existing tests around the unit: `review_lens_context_test.go`,
 `review_runtime_budget_test.go`, `review_correction_plan_request_test.go`,
 `review_committed_correction_test.go` and its siblings,
 `review_correction_untracked_binding_test.go`,
-`review_rejected_disposition_test.go`, `review_failure_contract_test.go`
+`review_rejected_disposition_test.go`, `review_failure_envelope_test.go`
 (Git ownership), `review_rctx2_error_codes_test.go`,
 `review_newer_authority_test.go`, `review_opaque_typed_cause_test.go`,
 `review_repository_context_test.go`, `review_request_context_test.go`,

@@ -1245,13 +1245,13 @@ not listed above (`compact_target_relation_test.go`); types
 `GateContext.BaseTree` and `ReceiptBaseTree`
 (`internal/cli/review_base_mismatch_message_test.go`),
 `GateTargetResolutionError` fields `Err` and `RequiredInput`
-(`internal/cli/cli_r4_contract_test.go`, `review_failure_contract_test.go`),
+(`internal/cli/cli_r4_contract_test.go`, `review_failure_envelope_test.go`),
 type `PrePRBoundarySelection` and field `MergeBase`
 (`rt_t11_contract_test.go`), `FollowUp.Observation` and `ProofRefs`
 (`internal/cli/review_validator_digest_continuity_test.go`,
 `rt_t7_contract_test.go`), `Regression.ID`
 (`internal/cli/review_rejected_disposition_test.go`,
-`review_validation_inconclusive_test.go`), `errCommandLikeBoundaryRef` and
+`review_targeted_validator_admission_test.go`), `errCommandLikeBoundaryRef` and
 
 ```go
 func selectPrePRBoundary(ctx context.Context, repo, selector string) (PrePRBoundarySelection, error)
@@ -1462,7 +1462,7 @@ and `rt_t7_contract_test.go` (lens canonicalization and hash),
 the many compact tests that use `FixDeltaHashForSnapshot` and
 `EmptyFixDeltaHash`, and in `internal/cli` the R1, R4, R7, R8 contract
 tests, the gate denial and base-mismatch message tests, the lens context
-tests (mandates, markers, schema) and `review_failure_contract_test.go`
+tests (mandates, markers, schema) and `review_failure_envelope_test.go`
 (typed target errors). The compatibility tests listed in the partition
 plan and their fixtures stay untouched.
 

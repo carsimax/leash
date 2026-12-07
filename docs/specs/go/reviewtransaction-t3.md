@@ -1319,7 +1319,7 @@ caching of failures, invalidation by `init` and `worktree add`, keying by
 directory and environment), `git_authority_path_test.go`,
 `projection_compatibility_test.go`, `canonical_temp_dir_test.go`, and in
 `internal/cli` the r2, r4 and r6 contract tests and
-`review_failure_contract_test.go`.
+`review_failure_envelope_test.go`.
 
 Added: `internal/reviewtransaction/rt_t3_contract_test.go` (22 tests plus
 two helper-process functions, `TestContractT3…`). It pins every constant,

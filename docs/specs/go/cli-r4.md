@@ -1240,8 +1240,8 @@ unsupported negotiated review operation %q
 
 ## 5. Tests
 
-Existing tests around the unit: `review_operation_contract_test.go`,
-`review_failure_contract_test.go`, `review_preflight_reason_test.go`,
+Existing tests around the unit: `review_failure_envelope_test.go`,
+`review_status_lock_timeout_test.go`, `review_preflight_reason_test.go`,
 `review_capture_refusal_envelope_test.go`, `review_gate_denied_message_test.go`,
 `review_asset_provenance_test.go` (continuation executable and pattern),
 `review_status_version_boundaries_test.go` (release continuation),

@@ -62,9 +62,8 @@ None; the existing tests (`package retired`) call only the exported API.
 
 ### Names already declared by test files (do not reuse in non-test code)
 
-Internal test package `retired`: `writeFile`, and every `Test…` name in
-`gga_test.go` and `lsh_prefix_test.go`. The contract tests are in the external
-package `retired_test`; their helpers start with `contract`.
+The package has no internal test file any more. The contract tests are in the
+external package `retired_test`; their helpers start with `contract`.
 
 ## 3. Behavior
 
@@ -270,7 +269,7 @@ All causes are wrapped (`%w`).
 
 ## 4. Tests and file placement
 
-Existing internal tests: `gga_test.go`, `lsh_prefix_test.go`.
+Existing internal tests: none; `retired_contract_test.go` holds all of the package's tests.
 
 Added: `retired_contract_test.go` (external package `retired_test`, 23
 tests) covering 3.1–3.5.

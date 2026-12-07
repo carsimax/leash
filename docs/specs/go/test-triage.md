@@ -165,7 +165,10 @@ Files and lines in category `covered`. Owner-written files are listed separately
    `review_failure_contract` ("legacy errors stay compatible"), `review_wrong_exits` (v1 acknowledgement),
    `review_validation_inconclusive` (legacy absent inspection), `doctor_test` (#709, #2078 sections),
    `compact_abandon_authorization` (abandon authorization v1 and v2), `retired/lsh_prefix` (pinned by the
-   `retired` contract test).
+   `retired` contract test). **Resolved by K23** (`tests-k23.md`): all seven files, `review_operation_contract`
+   included, are deleted; their KEEP tests are rewritten in `review_failure_envelope_test.go`,
+   `review_status_lock_timeout_test.go`, `review_status_lineage_guard_test.go`,
+   `review_targeted_validator_admission_test.go`, `doctor_boundary_test.go` and `store_abandon_binding_test.go`.
 5. **Root suite and bench.** `refusal_resolution_ratchet` (K2) parses `bench/classify.go`. Rewrite K2 and the bench
    units in coordinated changes.
 6. **Golden data.** `components/golden_test` and the compat tests in reviewtransaction read testdata and released
@@ -191,10 +194,9 @@ Files and lines in category `covered`. Owner-written files are listed separately
 ## Progress
 
 - **Step 1 done** (K0): shared helpers and TestMains live in new files; the donor definitions are gone.
-- **Step 2 done**: every `covered` file is deleted except these, which stay until their recheck or rewrite:
-  - the judgement calls in item 4 above: `review_failure_contract`, `review_wrong_exits`,
-    `review_validation_inconclusive`, `cli/doctor_test`, `compact_abandon_authorization`, `retired/lsh_prefix`;
-  - `cli/review_operation_contract_test.go`, kept as a donor: `review_failure_contract` calls its
-    `assertNoPrivateReviewOperationFields`.
+- **Step 2 done**: every `covered` file is deleted. The last seven (the judgement calls in item 4 above and
+  `cli/review_operation_contract_test.go`, kept as a donor of `assertNoPrivateReviewOperationFields`) were
+  resolved by K23: deleted, with their KEEP tests rewritten in six new files (`tests-k23.md`); the helper now
+  lives in `review_failure_envelope_test.go`.
 - **Spec references** to deleted test files (provenance lines such as "pinned by `x_test.go`") are not yet
   rewritten. One sweep after step 4 replaces them with the contract test that now pins the behavior.

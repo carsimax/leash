@@ -1320,15 +1320,15 @@ unsupported reviewer lens %q
 ## 5. Tests
 
 Existing tests around R1a (146 test files use one of its identifiers; the
-main ones): `review_facade_test.go`, `review_operation_contract_test.go` and
-`review_failure_contract_test.go` (runner timeouts and envelopes),
+main ones): `review_facade_test.go`, `review_failure_envelope_test.go` and
+`review_status_lock_timeout_test.go` (envelopes and STATUS lock timeouts),
 `review_status_timing_test.go`, `review_unexpected_fault_defect_report_test.go`,
 `review_context_entrypoints_test.go`, `review_start_*_test.go`,
 `review_consent_relay_test.go`, `review_candidate_decline*_test.go`,
 `review_trace_test.go`, `review_start_context_test.go`,
 `review_lens_selection_test.go`, `review_escalation_test.go`,
 `review_request_context_test.go`, `review_disabled_*_test.go`,
-`review_validation_inconclusive_test.go`,
+`review_targeted_validator_admission_test.go`,
 `review_reviewer_result_order_test.go`, `review_artifact_test.go` and the
 lifecycle tests, `review_integration_contract_guard_test.go`, the
 reviewtransaction guards, and the source scans of 4.5.

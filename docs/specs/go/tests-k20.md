@@ -1047,16 +1047,13 @@ runs first in the child process too, which is fine.
 | `pendingCompactCorrection` | compact_store | `compact_escalation_accounting` |
 | `correctedCompactTestState` | compact_store | `compact_forged_authorization`, `compact_inspect` |
 | `bindTargetedValidationForTest` | compact_store | `compact_escalation_accounting`, `targeted_validation_request` |
-| `pristineReviewingFixture` | compact_abandon | `compact_abandon_authorization`, `compact_scoped_walks`, `compat_reclaim_history` (K7), `compat_repository_context` (K7) |
+| `pristineReviewingFixture` | compact_abandon | `compact_scoped_walks`, `compat_reclaim_history` (K7), `compat_repository_context` (K7) |
 | `approvedCompactFixture` | compact_abandon | `compat_reclaim_history` (K7) |
 | `abandonAuthorized` | compact_abandon | `compact_abandon_cascade_probe`, `compact_forged_authorization`, `compact_scoped_walks`, `compat_reclaim_history` (K7) |
 | `abandonFixtureRequest` | compact_abandon | `compact_abandon_cascade_probe`, `compact_scoped_walks`, `compat_reclaim_history` (K7) |
-| `recoveryChainFixture` | compact_abandon | `compact_abandon_authorization`, `compact_abandon_cascade_probe` |
-| `abandonEntryAbsent` | compact_abandon | `compact_abandon_authorization`, `compact_abandon_cascade_probe` |
+| `recoveryChainFixture` | compact_abandon | `compact_abandon_cascade_probe`, `store_abandon_binding` |
+| `abandonEntryAbsent` | compact_abandon | `compact_abandon_cascade_probe`, `store_abandon_binding` |
 | `hasAuthorityInventoryStatus` | status | `compact_forged_authorization` |
-
-`compact_abandon_authorization_test.go` is a step-2 judgement-call file still present; if it is deleted first, its
-uses drop out of this table.
 
 **K20-internal cross-file helpers** (used by more than one K20 file; names free): `authorityBytes` (status and
 target status), `authorizeAbandon` (abandon file and inside `abandonAuthorized`), `correctedCompactTestStateWithIntended`

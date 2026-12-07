@@ -1192,8 +1192,8 @@ Found by compiling the package with the eight originals emptied (`go test -c -o 
 Keep all four with these exact signatures. `tests-k6.md:95, 101`, `tests-k15.md:186` and `tests-k16.md:213` already
 name them as K19 declarations.
 
-The three covered files that still exist (`review_operation_contract_test.go`, `review_wrong_exits_test.go`,
-`review_validation_inconclusive_test.go`) use **no** K19 declaration: the overlay compile above reports nothing in
+The three covered files that existed then (`review_operation_contract_test.go`, `review_wrong_exits_test.go`,
+`review_validation_inconclusive_test.go`; all three since deleted by K23) used **no** K19 declaration: the overlay compile above reports nothing in
 them, and `grep -w` of every K19 top-level name finds no hit there. In the other direction, emptying those three files
 leaves every K19 file compiling, so K19 depends on nothing they define.
 

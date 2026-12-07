@@ -18,7 +18,7 @@ Imports: standard library only (`context`).
 | Importer | Identifiers used |
 |---|---|
 | `internal/cli/doctor.go` | types `Check`, `CheckID`, `Result`, `Report`, `Runner`, `Status` (three of them re-exported there as type aliases); `StatusPass`, `StatusWarn`, `StatusFail`; `CheckStateJSON`, `CheckInstalledAssetVersion`, `CheckEngramReachable`, `CheckDiskSpace`, `ToolCheckID`; `NewRemedy` with `RemedyInstallTool`, `RemedyRemoveDuplicates`, `RemedyInstall`, `RemedyRepairState`, `RemedyInspectStateAccess`, `RemedySync`, `RemedyStartEngram`, `RemedyInspectEngram`, `RemedyFreeDiskSpace`; `Runner.Run`; reads `Result.Remedy.Description` |
-| `internal/cli/doctor_test.go`, `doctor_state_errors_test.go`, `doctor_invoked_binary_test.go` | `NewRemedy`, `RemedyID`, `RemedyInstall`, `RemedyRemoveDuplicates`, `RemedyRepairState`, `RemedySync`, `RemedyFreeDiskSpace`, `CheckDiskSpace`, `ActionManualOnly` |
+| `internal/cli/doctor_boundary_test.go`, `cli_c3_contract_test.go`, `doctor_state_errors_test.go`, `doctor_invoked_binary_test.go` | `NewRemedy`, `RemedyID`, `RemedyInstall`, `RemedyRemoveDuplicates`, `RemedyRepairState`, `RemedySync`, `RemedyFreeDiskSpace`, `CheckDiskSpace`, `ActionManualOnly` |
 
 Because `internal/cli` aliases `Status`, `Result` and `Report`, their names,
 field names and field types are part of that package's API too. Nothing
@@ -224,7 +224,8 @@ empty IDs; nil and empty check lists; panic isolation for string, error and
 runtime panics and for a nil `Run`; context identity with a cancelled
 context, exactly-once execution, runner reuse.
 
-Related coverage in `internal/cli` (`doctor_test.go` and siblings) exercises
+Related coverage in `internal/cli` (`doctor_boundary_test.go`, `cli_c3_contract_test.go`
+and siblings) exercises
 the real checks and the rendered output; it depends on the constant values
 and on `NewRemedy`'s classification.
 

@@ -1149,7 +1149,7 @@ existing tests in this unit's area declare `abandonAuthorizationActor`,
 ## 8. Tests
 
 Existing tests around the unit: `compact_abandon_test.go`,
-`compact_abandon_authorization_test.go`,
+`store_abandon_binding_test.go`,
 `compact_abandon_cascade_probe_test.go`, `compact_inspect_test.go`,
 `status_test.go`, `invalidated_status_test.go`,
 `compact_damaged_store_exit_test.go`, `compact_lineage_scoped_authority_test.go`,

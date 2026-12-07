@@ -679,7 +679,7 @@ name. `go vet ./internal/cli` reports any other collision.
 ## 6. Tests
 
 Existing tests around the unit: `compatibility_skills_test.go`,
-`doctor_test.go`, `doctor_agent_configs_test.go`,
+`doctor_boundary_test.go`, `cli_c3_contract_test.go`, `doctor_agent_configs_test.go`,
 `doctor_asset_remediation_test.go`, `doctor_engram_timeout_test.go`,
 `doctor_invoked_binary_test.go`, `doctor_state_errors_test.go`,
 `doctor_status_test.go`, `doctor_tool_execution_test.go`,
