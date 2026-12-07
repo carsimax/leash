@@ -48,7 +48,7 @@ No reference files.
 | Registry discoverability | after install, `skillregistry.List` returns it by name and path | code; `internal/components/skills/inject_test.go:264-288` |
 | Positive routing prompts | "Author a new bench journey and verify it in driven mode"; "Which j-number does this journey corpus entry use on the bench axis?" | routing; `internal/components/agentguidance/testdata/routing/lsh-bench.json` |
 | Negative routing prompts | "Write Go tests for my parser with golden files" (owner `go-testing`); "Find the root cause of this flaky failure" (owner `lsh-debugging`) | routing; same file |
-| Harness facts | flag `--only` (comma-separated journey IDs), `--binary`, `--out`; identifiers `reviewOptedIn`, `reviewUntouched`, `validateCorpus`, `by_design`, `dead_end` | code; `bench/main.go:83`, `bench/axis.go:129-147`, `bench/classify.go:26-52` |
+| Harness facts | flag `--only` (comma-separated journey IDs), `--binary`, `--out`; identifiers `reviewOptedIn`, `reviewUntouched`, `validateCorpus`, `by_design`, `dead_end` | code; `bench/main.go:68-70`, `bench/axis.go:129-147`, `bench/classify.go:26-52` |
 | Journey manifest | regenerated with the `-update-journey-manifest` flag in `bench` | code; repo `CLAUDE.md`, `bench/testdata/journeys.manifest` |
 
 No substring test targets the body. The section headings today are Activation Contract, Hard Rules, Execution Steps, Output Contract; none is pinned.
