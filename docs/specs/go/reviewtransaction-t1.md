@@ -1414,6 +1414,14 @@ tests declare `requestContextFixtureState`, `deref`,
   wrappers and the `Sprintf` `Error()` methods are outside the ratchet. Any
   new refusal literal in `compact.go` must either be added to the baseline
   or carry a marker.
+
+  Layout constraint: the ratchet attaches a marker to its own line and to
+  the line directly after it (`refusalRatchetMarkerAt` looks at `line` and
+  `line-1`). `errCompactRetiredReopenAudit` has no marker and no baseline
+  entry; it passes only because its `var` line sits directly under the
+  marked `errCompactRetiredApprovedEvidence` line, so that order must be
+  kept. Conversely, `ErrInvalidFindingLocation` must not sit directly under
+  a marked line.
 - **Named continuations** (`internal/cli/review_named_continuation_test.go`
   parses every string literal of the package): `ErrInvalidFindingLocation`
   names `lsh review capture-result`; that verb must stay dispatchable.

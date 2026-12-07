@@ -478,8 +478,8 @@ matching authority`:
 3. by state: `reviewing` → target must equal `InitialSnapshot.Identity`;
    `validating` → `CurrentSnapshot.Identity`; `correction_required` without
    a proposed line count → `CurrentSnapshot.Identity`; `correction_required`
-   with one → build the targeted validation request for the record's own
-   revision; a build error is wrapped in
+   with one → build the targeted validation request for the record's
+   capture-phase revision (`state.CapturePhaseRevision`); a build error is wrapped in
    `*reviewRepositoryContextTargetedValidationError` (same text, cause
    reachable), otherwise the request's correction target must equal the
    binding's target; any other state fails.

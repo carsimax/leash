@@ -226,6 +226,11 @@ resolve reviewing authority for lineage "<lineage>" under repository "<root>": <
   `reviewer_result_slot_occupied: a different reviewer result already occupies this immutable slot; refresh the negotiated STATUS transition with <status command> and follow its authoritative continuation: …`
   wrapping `ErrCapturedReviewerResultSlotConflict`. When the capture was the
   last open slot the closure is printed; otherwise the result artifact.
+- Under `--repository-context` the failures name no path: a binding
+  mismatch is the opaque refusal with class `capture_binding_mismatch` and
+  the STATUS refresh action, and any other capture failure is the opaque
+  `repository_context_capture_failed` refusal with action
+  `retry capture-result with the same exact binding or refresh status`.
 
 ### 2.2 capture-refuter and capture-validation
 
@@ -280,9 +285,11 @@ runs it with one correction, and prints the closure.
 - **Lens result**: decoded (`decode reviewer result: %w`), `findings` and
   `evidence` must be present arrays
   (`reviewer result requires explicit findings and evidence arrays`), then
-  prepared, canonicalized, and its `subject_hash` echo checked (required for
-  `--input` without `--subject-hash`, ignored when the invocation already
-  binds the slot).
+  prepared, canonicalized, and its `subject_hash` echo checked (for
+  `--input` without `--subject-hash`; ignored when the invocation already
+  binds the slot). An omitted top-level `subject_hash` is accepted; an empty
+  string or null is refused as an `incomplete` admission, a different hash as
+  a `binding_mismatch` admission (both `*ArtifactAdmissionError`).
 - **Concrete evidence** (`reviewProviderConcreteEvidence`): after trimming and
   lowering, empty, `n/a`, `na`, `none`, `todo`, `tbd`, `pass`, `passed`,
   `success`, `placeholder` are not concrete. `reviewProviderConcreteStrings`
@@ -290,7 +297,7 @@ runs it with one correction, and prints the closure.
   placeholder (`<label>[<i>] must be concrete`).
 - **`providerSHA256`**: `sha256:` plus 64 lowercase hex.
 - **Refuter claims** (`reviewProviderRefuterClaims(snapshot, input, runtime)`):
-  the candidate-caused (introduced or worsened) findings; deterministic ones
+  the candidate-caused (introduced, behavior-activated or worsened) findings; deterministic ones
   only for a runtime that refutes deterministic findings (`claude-code`
   only), inferential ones always; pre-existing never. Claim text comes from
   the lens finding. None —
@@ -333,7 +340,10 @@ provider refuter proof_refs requires at least one concrete value
   schema other than `lsh.review-admitted-result/v2` or a subject other than the
   expected one (`captured reviewer result does not contain the exact provider-owned subject`);
   `decodeBoundAdmittedReviewerResult` first requires a capture phase
-  (`captured reviewer result does not bind its stored capture phase`);
+  (`captured reviewer result does not bind its stored capture phase`), then
+  checks the stored digest against the compact JSON form of the payload plus a
+  trailing newline
+  (`captured reviewer result does not match its stored digest`);
   `discoverCapturedReviewerArtifacts` refuses a phase other than the current
   one (`captured reviewer discovery requires the current compact capture phase`).
 
@@ -352,10 +362,11 @@ provider refuter proof_refs requires at least one concrete value
   `Input:` with the compact JSON of the request (hidden fields omitted) and
   `Output schema:` with the result schema, joined by blank lines. The lens
   role has no prompt here (`provider role "lens" has no non-lens prompt`).
-  The prompt must fit the role's result limit
-  (`provider <role> prompt exceeds the native <n> byte limit`) and the
-  runtime's lens context budget
-  (`lens_context_budget_exceeded: provider-owned reviewer lens context was not produced; <action>`).
+  The prompt must fit, checked in this order, the runtime's lens context
+  budget
+  (`lens_context_budget_exceeded: provider-owned reviewer lens context was not produced; <action>`)
+  and then the role's result limit
+  (`provider <role> prompt exceeds the native <n> byte limit`).
 - `reviewProviderAdapter(role, agent, lens…)`: the role must require the
   compiled transport capability (`lsh.provider-transport/v1`), then
   `reviewProviderAdapterFor` (package variable) builds the adapter; a runtime
@@ -380,7 +391,7 @@ provider refuter proof_refs requires at least one concrete value
 |---|---|
 | attempt 1 admitted | the value and raw payload |
 | attempt 1 transport error | `invoke provider reviewer: <err>`, no raw |
-| attempt 1 refused, not retryable | the admission error itself, its raw payload, nothing preserved |
+| attempt 1 refused, `retryable` non-nil and false for the error | the admission error itself, its raw payload, nothing preserved |
 | attempt 1 refused, corrective prompt over the runtime budget | `<err><clause>; the corrective re-invocation was skipped because its prompt exceeds the native reviewer context budget; re-query <continuation> and run the reoffered capture` |
 | attempt 2 transport error | `invoke provider reviewer on corrective attempt 2 of 2: <err> (attempt 1 was refused: <err1><clause1>)` |
 | attempt 2 admitted | the value |
@@ -473,7 +484,11 @@ const reviewerResultSlotOccupiedCode = "reviewer_result_slot_occupied"
 ```
 
 `reviewProviderCaptureRetry` is generic over the admitted value:
-`(ctx, adapter, invocation, runtime, admit func(context.Context, []byte) (T, error), preserve func(context.Context, int, error, []byte) string, continuation func() string, nonRetryable func(error) bool) (T, []byte, error)`.
+`(ctx, adapter, invocation, runtime, admit func(context.Context, []byte) (T, error), preserve func(context.Context, int, error, []byte) string, continuation func() string, retryable func(error) bool) (T, []byte, error)`.
+`retryable` returning true allows the corrective attempt and false skips it;
+nil retries every refusal. capture-validation passes
+`!errors.Is(err, errReviewTargetedValidationInconclusive)`; capture-result and
+capture-refuter pass nil.
 
 Full list (kind, name, production users, number of test files):
 

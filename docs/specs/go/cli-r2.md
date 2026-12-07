@@ -75,9 +75,9 @@ v3 … v9 and applies version-dependent rules:
 | v3 | forbidden | no submission | forbidden | — |
 | v4 | descriptor rules apply | submission allowed | forbidden | forbidden |
 | v5 | descriptor rules apply | submission **forbidden** | forbidden | forbidden |
-| v6 | descriptor rules apply | submission **required** | forbidden (an escalated authority without evidence is valid) | forbidden |
-| v7, v8 | as v6 | required | allowed, and **required** for a compact escalated authority | forbidden |
-| v9 | as v6 | required; its operation token must be `status` and its selector tokens must equal the canonical intended-untracked selector | as v7 | allowed only here, and must equal the authority lineage |
+| v6 | descriptor rules apply | submission allowed, not required (an agentless STATUS carries none) | forbidden (an escalated authority without evidence is valid) | forbidden |
+| v7, v8 | as v6 | as v6 | allowed, and **required** for a compact escalated authority | forbidden |
+| v9 | as v6 | as v6; when present, its operation token must be `status` and its selector tokens must equal the canonical intended-untracked selector | as v7 | allowed only here, and must equal the authority lineage |
 
 v7 and v8 validate identically. Any other schema value, a contract other than
 `lsh.review-integration/v2`, or an operation other than `review.status` is
@@ -136,7 +136,8 @@ Builder rules (pinned):
 2. The projection copies the native projection, publishes an empty native
    projection kind as `workspace`, and uses `[]` for absent path lists.
 3. `authority` and `frozen` appear only for a current compact authority;
-   `frozen.correction_budget` is the original changed lines halved, rounded up
+   `frozen.correction_budget` copies `native.CorrectionBudget` when it is
+   set; only when it is 0 is it the original changed lines halved, rounded up
    (`9 → 5`, `1 → 1`, `0 → 0`).
 4. `authority_target_identity` appears only when it differs from
    `target_identity`; `reviewAuthorityTargetIdentity` returns it when present,
@@ -251,9 +252,9 @@ pinned beyond identity first.
 
 | Applicability | Must hold | Refusal |
 |---|---|---|
-| `unrelated` | no authority; action `start` or a consumed `stop`; any candidate list | `unrelated target status is inconsistent` |
-| `ambiguous` | action `select-lineage`, at least two candidates | `ambiguous target status is inconsistent` |
-| `corrupted` | action `repair-authority` | `corrupted target status is inconsistent` |
+| `unrelated` | no authority; action `start`, a consumed `stop`, `collect` or `execute`; any candidate list | `unrelated target status is inconsistent` |
+| `ambiguous` | action `select-lineage` or `collect`, at least two candidates | `ambiguous target status is inconsistent` |
+| `corrupted` | action `repair-authority`, `stop`, `collect` or `execute` | `corrupted target status is inconsistent` |
 | `current` | authority with version, lineage, generation ≥ 1, revision identity; no candidates | `current-target status authority is incomplete` |
 | other | | `unsupported target applicability` |
 
@@ -265,17 +266,19 @@ pinned beyond identity first.
    `recover status requires the recovery disposition recovery accepts`.
 7. Current compact authority: `frozen` present and `authority_target_identity`
    empty or an identity — `compact current-target status requires frozen inputs`;
-   tier low/medium/high — `current-target frozen tier is invalid`; budget equal
-   to the half-rounded-up formula — `current-target frozen budget is invalid`;
+   tier low/medium/high — `current-target frozen tier is invalid`; budget
+   accepted by the correction budget rule of 2.4 —
+   `current-target frozen budget is invalid`;
    version compact — `current-target authority version is unsupported`.
 8. Action non-blank — `negotiated review status requires exactly one action`.
 9. Escalation versus version (1.2): evidence on v3…v6 —
    `status escalation requires review status schema v7`; on v7…v9 the evidence
    is present exactly for an escalated compact authority —
    `status escalation must match escalated authority`.
-10. Validation request: only with a correction transition, valid, and equal to
-    the copy inside the transition (`reviewValidationRequestCopiesAgree`) —
-    `negotiated status validation request is invalid`,
+10. Validation request: only with a next transition, then equal to the copy
+    inside the transition (`reviewValidationRequestCopiesAgree`), and only
+    then valid (`ValidateTargetedValidationRequest`); the copies check runs
+    first — `negotiated status validation request is invalid`,
     `negotiated status validation request copies differ`.
 11. Forecast (only with a next transition): `forecast without next_transition is invalid`,
     `invalid forecast horizon "<h>"`, `forecast must contain exactly one step`,
@@ -288,13 +291,42 @@ pinned beyond identity first.
     targets need an exactly bound executable START (or a STOP for a fresh staged
     workspace-overlay target), capture and execution targets equal the frozen
     or current identity, recover and validate selectors reproduce the selected
-    target, a normalized selector is neither changed nor omitted. A stop
+    target, a normalized selector is neither changed nor omitted (an argument
+    name may repeat, as a repeated `--intended-untracked` does; the selector
+    value must be among its values). A stop
     continuation is allowed only on the reasons
     `managed_assets_outdated`, `correction_context_budget_exceeded`,
-    `correction_request_unavailable`.
-13. `repository_context` only with a current reviewing authority whose
-    lineage, revision and target it matches —
-    `negotiated STATUS repository context is invalid`.
+    `correction_request_unavailable`. Further pinned rules:
+    - a fresh START's preconditions must pin `target_identity` to the status
+      `target_identity`; a decoded envelope (no in-memory root) is held only to
+      the target-defining arguments, and its START vector may use only START
+      flag names;
+    - a capture input without a changed-path manifest needs
+      `frozen.changed_path_manifest_sha256` and a subject manifest digest equal
+      to it
+      (`manifest-less review capture transition is published without the frozen candidate manifest digest`,
+      `review capture subject manifest digest differs from the frozen candidate manifest`);
+    - a capture argument's token, when set, equals `--<name>=<value>`
+      (`review capture transition argument token differs from its value`), and
+      its `lineage` and `target` match the subject (a target may also be one of
+      the status targets) —
+      `review capture transition binding differs from its frozen subject`;
+    - a RECOVER execution uses only the argument names `cwd`, `contract`,
+      `predecessor-lineage`, `expected-predecessor-revision`,
+      `successor-lineage`, `disposition`, `actor`, `reason`,
+      `maintainer-authorization`, `base-ref`, `committed-only`,
+      `workspace-overlay`, `projection`, `intended-untracked`, `agent`,
+      `repository-context`, `untracked-scope`, `expected-untracked-inventory`,
+      `release-scope` — `review recover transition selectors are invalid`.
+13. `repository_context` only with a current-target authority, the
+    repository-context capability, a valid handle, and a revision and target
+    that are content identities; the revision equals the capture phase
+    revision when one is set, and the target is checked by state: with a pending validation request it equals
+    the request's `CorrectionTargetIdentity`; while reviewing it is one of the
+    frozen or projected targets; in `correction_required` without a request
+    only the handle and revision are checked. A `capture-correction-plan`
+    descriptor's repository context must equal the published handle.
+    Otherwise — `negotiated STATUS repository context is invalid`.
 
 The full refusal vocabulary of this file is the frozen list in 4.5.
 
@@ -320,7 +352,11 @@ token `capture-correction-plan` or `status`, otherwise
 `submission descriptor operation is unsupported`; an empty correction-plan
 descriptor is `correction-plan submission descriptor is invalid`, one with a
 `--cwd` token is `… contains an unsafe argument token`, one whose bindings do
-not match is `… bindings are invalid`; an empty status descriptor is
+not match is `… bindings are invalid`. The correction-plan descriptor carries
+no contract token: the check rebuilds it with contract v2 from its own
+`--lineage`, `--expected-revision`, `--target`, `--request-hash`,
+`--repository-context` tokens and its value maximum, and requires the rebuilt
+descriptor to equal it. An empty status descriptor is
 `intended-untracked submission descriptor is invalid`.
 `ReviewTransitionInput.submissionRepositoryContext` returns the first
 `--repository-context=` token, `submission descriptor is missing` without a
@@ -337,7 +373,7 @@ padded, absolute, dash-leading and control-character paths (spaces allowed);
 `sortedReviewStatusStrings` sorts bytewise and keeps duplicates;
 `reviewTransitionValidationRequest` returns the request of a single-input
 collect only; `reviewConsumedStopReason` returns
-`acknowledged_predecessor_passive_delta` (passive delta and boundary at head),
+`acknowledged_predecessor_passive_delta` (passive delta set, whatever the boundary),
 `acknowledged_boundary_reaches_head` (boundary only) or
 `target_already_acknowledged`; `frozenManifestDigestForProjection` refuses a
 manifest whose paths differ from the projection paths with
@@ -383,7 +419,9 @@ to four supported lenses (`review-risk`, `review-resilience`,
 another level is `unsupported negotiated START risk "<risk>"`.
 
 **Correction budget** (`reviewContractCorrectionBudgetValid`): lines ≥ 0 and
-budget equals lines halved, rounded up.
+budget equals one of the legacy capped value
+(`reviewtransaction.CorrectionBudget`), the compact value with a floor of two
+(`reviewtransaction.CompactCorrectionBudget`), or lines halved, rounded up.
 
 **Frozen assessment** (`reviewStartAssessmentForFrozenAuthority(legacy, assessment)`):
 
@@ -401,8 +439,8 @@ validates; a validation failure is wrapped as
 `validate negotiated START response: <cause>`.
 
 **START `Validate`** order and refusals (first failure wins):
-identity (`invalid negotiated START identity`); lineage, state, action,
-lists present (`negotiated START response is incomplete`); action
+identity (`invalid negotiated START identity`); lineage, action and
+lists present, `state` not required (`negotiated START response is incomplete`); action
 (`unsupported negotiated v2 START action "<a>"`); projection `workspace` or
 `staged` (`unsupported negotiated START projection "<p>"`); target mode empty,
 `current-changes` or `base-workspace-overlay`
