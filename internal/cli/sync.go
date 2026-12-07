@@ -7,11 +7,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -34,7 +34,9 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/verify"
 )
 
-// SyncFlags holds parsed CLI flags for the sync command.
+// ─── Flags and help ─────────────────────────────────────────────────────────
+
+// SyncFlags are the parsed flags of `lsh sync`.
 type SyncFlags struct {
 	Agents             []string
 	Skills             []string
@@ -44,146 +46,14 @@ type SyncFlags struct {
 	Scope              string
 	DryRun             bool
 
-	skillsSet      bool
-	sddModeSet     bool
-	strictTDDSet   bool
-	permissionsSet bool
+	// The explicit markers record whether a flag was given at all, whatever
+	// its value.
+	skillsExplicit             bool
+	strictTDDExplicit          bool
+	includePermissionsExplicit bool
 }
 
-// SyncResult holds the outcome of a sync execution.
-type SyncResult struct {
-	Agents    []model.AgentID
-	Selection model.Selection
-	Plan      pipeline.StagePlan
-	Execution pipeline.ExecutionResult
-	Verify    verify.Report
-	DryRun    bool
-	// NoOp is true when no managed asset changes were needed:
-	// either no agents were discovered/provided, or all managed assets
-	// were already current (idempotent re-sync).
-	NoOp bool
-	// FilesChanged is the number of deduplicated managed file paths
-	// whose persisted content or existence changed during this sync.
-	// Zero means all assets were already current.
-	FilesChanged int
-	// ChangedFiles lists deduplicated absolute paths of managed files
-	// processed during this sync. Paths appear once even when multiple
-	// components touch the same file. It is nil when no files changed.
-	ChangedFiles  []string
-	ManualActions []string
-	// Warnings lists non-fatal injector notices, each once.
-	Warnings []string
-	// DryRunStops lists refusals a dry-run found that the real sync would stop
-	// on before writing anything.
-	DryRunStops []string
-
-	// SkippedAgents lists selected agents this sync deliberately did not
-	// touch, each with the actionable reason. A non-empty list makes the sync
-	// partial: the returned error is a *PartialSyncError.
-	SkippedAgents []SyncSkippedAgent
-}
-
-// SyncSkippedAgent is one selected agent that a partial sync left untouched.
-type SyncSkippedAgent struct {
-	Agent model.AgentID
-	// Part names the skipped part of the agent; empty means the whole agent.
-	Part   string
-	Reason string
-}
-
-// PartialSyncError reports a sync that applied every other selected agent but
-// skipped some. The result returned with it is complete for the applied part.
-type PartialSyncError struct {
-	Skipped []SyncSkippedAgent
-}
-
-func (e *PartialSyncError) Error() string {
-	parts := make([]string, 0, len(e.Skipped))
-	for _, skipped := range e.Skipped {
-		parts = append(parts, skipped.Action())
-	}
-	return "partial sync: the other selected agents were synced; " + strings.Join(parts, "; ")
-}
-
-// Action is the operator-facing line for a skipped agent, reused by the CLI
-// error and the TUI manual actions.
-func (s SyncSkippedAgent) Action() string {
-	if s.Part != "" {
-		return fmt.Sprintf("%s %s were skipped: %s; then re-run `lsh sync`", s.Agent, s.Part, s.Reason)
-	}
-	return fmt.Sprintf("%s was skipped: %s; then re-run `lsh sync`", s.Agent, s.Reason)
-}
-
-// finishPartialSync attaches skipped agents to a sync result and turns an
-// otherwise successful partial sync into a *PartialSyncError.
-func finishPartialSync(result SyncResult, err error, skipped []SyncSkippedAgent) (SyncResult, error) {
-	result.SkippedAgents = append(append([]SyncSkippedAgent(nil), skipped...), result.SkippedAgents...)
-	if err == nil && len(result.SkippedAgents) > 0 {
-		err = &PartialSyncError{Skipped: result.SkippedAgents}
-	}
-	return result, err
-}
-
-// ParseSyncFlags parses the CLI arguments for the sync subcommand.
-func ParseSyncFlags(args []string) (SyncFlags, error) {
-	var opts SyncFlags
-
-	// Usage is captured (not discarded) so a mistyped flag error can carry the
-	// FlagSet's own canonical usage text (install/sync surface audit finding
-	// 4): the flag package's failf() calls fs.usage() on every parse error
-	// (undefined flag, bad value, or -h/--help itself), so capturing
-	// fs.Output() gives the exact registered-flag list without hand-listing
-	// it anywhere that could drift.
-	var usage bytes.Buffer
-	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
-	fs.SetOutput(&usage)
-	registerListFlag(fs, "agent", &opts.Agents)
-	registerListFlag(fs, "agents", &opts.Agents)
-	registerListFlag(fs, "skill", &opts.Skills)
-	registerListFlag(fs, "skills", &opts.Skills)
-	fs.BoolVar(&opts.StrictTDD, "strict-tdd", false, "retired: ODD uses applicable test-first development by default")
-	fs.BoolVar(&opts.IncludePermissions, "include-permissions", false, "include permissions component in sync")
-	fs.StringVar(&opts.Scope, "scope", "", "sync scope: global (default) or workspace — env: LSH_INSTALL_SCOPE")
-	fs.BoolVar(&opts.DryRun, "dry-run", false, "preview plan without executing")
-
-	if err := fs.Parse(args); err != nil {
-		// The flag package's own failf/usage() may have already printed the
-		// error text once before the "Usage of sync:" block; trim that
-		// duplicate so the wrapped error below does not repeat it.
-		usageText := usage.String()
-		if idx := strings.Index(usageText, "Usage of "); idx >= 0 {
-			usageText = usageText[idx:]
-		}
-		usageText = strings.TrimRight(usageText, "\n")
-		if usageText != "" {
-			return SyncFlags{}, fmt.Errorf("%w — run `lsh sync --help` for the supported flags:\n%s", err, usageText)
-		}
-		return SyncFlags{}, fmt.Errorf("%w — run `lsh sync --help` for the supported flags", err)
-	}
-	fs.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "skill", "skills":
-			opts.skillsSet = true
-		case "strict-tdd":
-			opts.strictTDDSet = true
-		case "include-permissions":
-			opts.permissionsSet = true
-		}
-	})
-
-	if opts.strictTDDSet {
-		return SyncFlags{}, fmt.Errorf("--strict-tdd is retired: ODD uses applicable test-first development by default; rerun `lsh sync` without --strict-tdd (retain any other flags)")
-	}
-
-	if fs.NArg() > 0 {
-		return SyncFlags{}, fmt.Errorf("unexpected sync argument %q — pass agents with the --agent %s flag, not a positional argument", fs.Arg(0), fs.Arg(0))
-	}
-
-	return opts, nil
-}
-
-func PrintSyncHelp(w io.Writer) {
-	fmt.Fprint(w, `USAGE
+const syncHelp = `USAGE
   lsh sync [flags]
 
 FLAGS
@@ -195,70 +65,183 @@ FLAGS
                                      workspace refreshes only workspace-scoped files and never mutates global state, backups, plugins, or routing guidance; components managed only globally are skipped
   --dry-run                          Preview plan without executing
   --help, -h                         Show this help
-`)
+`
+
+// PrintSyncHelp writes the help of `lsh sync`.
+func PrintSyncHelp(w io.Writer) {
+	_, _ = io.WriteString(w, syncHelp)
 }
 
-// BuildSyncSelection builds a model.Selection for the sync command.
-//
-// Default sync scope: Engram, Skills, Persona.
-// Excluded by default: Permissions (no markers; managed via JSON overlays
-// where user customization cannot be safely diff-merged).
-// Permissions can be opted-in via a flag.
-//
-// Persona is included because its content lives between
-// <!-- lsh:persona --> markers — that block is harness-managed and
-// must propagate embedded-asset changes across versions. Content outside
-// the markers (user-authored sections) is preserved by InjectMarkdownSection.
-//
-// This is the reusable managed-asset sync contract. A future `upgrade --sync`
-// flow can call this function to get the same managed-only selection semantics.
-func BuildSyncSelection(flags SyncFlags, agentIDs []model.AgentID) model.Selection {
-	// Persona runs first: it writes the base prompt file the other components
-	// append their sections to (see planner softOrderingPairs).
-	components := []model.ComponentID{
-		model.ComponentPersona,
-		model.ComponentEngram,
-		model.ComponentSkills,
-	}
+// ParseSyncFlags parses the arguments of `lsh sync`. The scope is not
+// validated here.
+func ParseSyncFlags(args []string) (SyncFlags, error) {
+	var flags SyncFlags
+	var output bytes.Buffer
+	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
+	fs.SetOutput(&output)
+	registerListFlag(fs, "agent", &flags.Agents)
+	registerListFlag(fs, "agents", &flags.Agents)
+	registerListFlag(fs, "skill", &flags.Skills)
+	registerListFlag(fs, "skills", &flags.Skills)
+	fs.BoolVar(&flags.StrictTDD, "strict-tdd", false, "retired: ODD uses applicable test-first development by default")
+	fs.BoolVar(&flags.IncludePermissions, "include-permissions", false, "include permissions component in sync")
+	fs.StringVar(&flags.Scope, "scope", "", "sync scope: global (default) or workspace — env: LSH_INSTALL_SCOPE")
+	fs.BoolVar(&flags.DryRun, "dry-run", false, "preview plan without executing")
 
+	if err := fs.Parse(args); err != nil {
+		return SyncFlags{}, syncFlagParseError(err, output.String())
+	}
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "skill", "skills":
+			flags.skillsExplicit = true
+		case "strict-tdd":
+			flags.strictTDDExplicit = true
+		case "include-permissions":
+			flags.includePermissionsExplicit = true
+		}
+	})
+	if flags.strictTDDExplicit {
+		return SyncFlags{}, errors.New("--strict-tdd is retired: ODD uses applicable test-first development by default; rerun `lsh sync` without --strict-tdd (retain any other flags)")
+	}
+	if fs.NArg() > 0 {
+		arg := fs.Arg(0)
+		return SyncFlags{}, fmt.Errorf("unexpected sync argument %q — pass agents with the --agent %s flag, not a positional argument", arg, arg)
+	}
+	return flags, nil
+}
+
+// syncFlagParseError appends the FlagSet's usage block to a parse error.
+func syncFlagParseError(err error, output string) error {
+	usage := ""
+	if index := strings.Index(output, "Usage of sync:"); index >= 0 {
+		usage = strings.TrimRight(output[index:], "\n")
+	}
+	if usage == "" {
+		return fmt.Errorf("%w — run `lsh sync --help` for the supported flags", err)
+	}
+	return fmt.Errorf("%w — run `lsh sync --help` for the supported flags:\n%s", err, usage)
+}
+
+// ─── Results ────────────────────────────────────────────────────────────────
+
+// SyncResult is the outcome of a sync.
+type SyncResult struct {
+	Agents        []model.AgentID
+	Selection     model.Selection
+	Plan          pipeline.StagePlan
+	Execution     pipeline.ExecutionResult
+	Verify        verify.Report
+	DryRun        bool
+	NoOp          bool
+	FilesChanged  int
+	ChangedFiles  []string
+	ManualActions []string
+	Warnings      []string
+	DryRunStops   []string
+	SkippedAgents []SyncSkippedAgent
+}
+
+// SyncSkippedAgent is an agent, or a part of one, the sync left alone.
+type SyncSkippedAgent struct {
+	Agent  model.AgentID
+	Part   string
+	Reason string
+}
+
+// Action tells the user how to finish the skipped work.
+func (s SyncSkippedAgent) Action() string {
+	if s.Part != "" {
+		return fmt.Sprintf("%s %s were skipped: %s; then re-run `lsh sync`", s.Agent, s.Part, s.Reason)
+	}
+	return fmt.Sprintf("%s was skipped: %s; then re-run `lsh sync`", s.Agent, s.Reason)
+}
+
+// PartialSyncError reports a sync that left some agents out.
+type PartialSyncError struct{ Skipped []SyncSkippedAgent }
+
+func (e *PartialSyncError) Error() string {
+	actions := make([]string, 0, len(e.Skipped))
+	for _, skipped := range e.Skipped {
+		actions = append(actions, skipped.Action())
+	}
+	return "partial sync: the other selected agents were synced; " + strings.Join(actions, "; ")
+}
+
+// finishPartialSync prepends skipped agents and turns a successful run with
+// skipped agents into a *PartialSyncError.
+func finishPartialSync(result SyncResult, err error, skipped []SyncSkippedAgent) (SyncResult, error) {
+	if len(skipped) > 0 {
+		result.SkippedAgents = append(slices.Clone(skipped), result.SkippedAgents...)
+	}
+	if err == nil && len(result.SkippedAgents) > 0 {
+		err = &PartialSyncError{Skipped: result.SkippedAgents}
+	}
+	return result, err
+}
+
+// ─── Selection ──────────────────────────────────────────────────────────────
+
+// BuildSyncSelection returns the selection a sync of agentIDs manages.
+func BuildSyncSelection(flags SyncFlags, agentIDs []model.AgentID) model.Selection {
+	components := []model.ComponentID{model.ComponentPersona, model.ComponentEngram, model.ComponentSkills}
 	if flags.IncludePermissions {
 		components = append(components, model.ComponentPermission)
 	}
-
-	sddMode := model.SDDModeID(flags.SDDMode)
-
 	var skillIDs []model.SkillID
-	for _, raw := range flags.Skills {
-		skillIDs = append(skillIDs, model.SkillID(raw))
+	for _, value := range flags.Skills {
+		skillIDs = append(skillIDs, model.SkillID(value))
 	}
-
 	return model.Selection{
 		Agents:     agentIDs,
 		Components: components,
-		SDDMode:    sddMode,
+		SDDMode:    model.SDDModeID(flags.SDDMode),
 		Skills:     skillIDs,
-		// Preset is set to full-gentleman so selectedSkillIDs() returns the
-		// correct default skill set when no explicit skills are provided.
-		Preset: model.PresetFullGentleman,
-		// Persona is left as zero-value here. RunSync resolves it from state.json
-		// when present. A missing persona field resolves to neutral; invalid state
-		// is rejected so sync cannot silently reactivate regional persona behavior.
+		Preset:     model.PresetFullGentleman,
 	}
 }
 
-// installOrderedComponents returns the selected components in the order the
-// install planner applies them. Persisted state records components in
-// selection order (persona last for full-gentleman), and components write the
-// same files: persona replaces the whole prompt for FileReplace agents.
-// Applying them in a different
-// order than install makes the first sync rewrite what install just wrote.
-// Components the planner does not know keep their relative order at the end.
+// RestorePersistedSelection replaces the selection's components, skills,
+// preset and mode with the stored ones, keeping explicit flag overrides.
+func RestorePersistedSelection(selection *model.Selection, persisted state.InstallState, flags SyncFlags) {
+	if !persisted.SelectionConfigured {
+		return
+	}
+	requestedSkills := selection.Skills
+	persisted.RestoreSelection(selection)
+	if flags.skillsExplicit {
+		selection.Skills = requestedSkills
+		selection.Components = append(withoutComponent(selection.Components, model.ComponentSkills), model.ComponentSkills)
+	}
+	if flags.includePermissionsExplicit {
+		selection.Components = withoutComponent(selection.Components, model.ComponentPermission)
+		if flags.IncludePermissions {
+			selection.Components = append(selection.Components, model.ComponentPermission)
+		}
+	}
+}
+
+// withoutComponent returns a copy of components without id.
+func withoutComponent(components []model.ComponentID, id model.ComponentID) []model.ComponentID {
+	out := make([]model.ComponentID, 0, len(components))
+	for _, component := range components {
+		if component != id {
+			out = append(out, component)
+		}
+	}
+	return out
+}
+
+// installOrderedComponents orders components as the install planner does and
+// appends unknown ones in their original order.
 func installOrderedComponents(components []model.ComponentID) []model.ComponentID {
 	graph := planner.MVPGraph()
-	known := make([]model.ComponentID, 0, len(components))
+	var known, unknown []model.ComponentID
 	for _, component := range components {
 		if graph.Has(component) {
 			known = append(known, component)
+		} else {
+			unknown = append(unknown, component)
 		}
 	}
 	resolved, err := planner.NewResolver(graph).Resolve(model.Selection{Components: known})
@@ -267,54 +250,15 @@ func installOrderedComponents(components []model.ComponentID) []model.ComponentI
 	}
 	ordered := make([]model.ComponentID, 0, len(components))
 	for _, component := range resolved.OrderedComponents {
-		if slices.Contains(components, component) && !slices.Contains(ordered, component) {
+		if slices.Contains(known, component) {
 			ordered = append(ordered, component)
 		}
 	}
-	for _, component := range components {
-		if !slices.Contains(ordered, component) {
-			ordered = append(ordered, component)
-		}
-	}
-	return ordered
+	return append(ordered, unknown...)
 }
 
-func RestorePersistedSelection(selection *model.Selection, persisted state.InstallState, flags SyncFlags) {
-	if !persisted.SelectionConfigured {
-		return
-	}
-	explicit := *selection
-	persisted.RestoreSelection(selection)
-	if flags.skillsSet {
-		selection.Skills = explicit.Skills
-		setSelectionComponent(selection, model.ComponentSkills, true, true)
-	}
-	setSelectionComponent(selection, model.ComponentPermission, flags.permissionsSet, flags.IncludePermissions)
-}
-
-func setSelectionComponent(selection *model.Selection, component model.ComponentID, configured, included bool) {
-	if !configured {
-		return
-	}
-	filtered := selection.Components[:0]
-	for _, current := range selection.Components {
-		if current != component {
-			filtered = append(filtered, current)
-		}
-	}
-	selection.Components = filtered
-	if included {
-		selection.Components = append(selection.Components, component)
-	}
-}
-
-// DiscoverAgents returns the agent IDs to sync. Persisted selections are
-// authoritative, including an explicitly configured empty selection. Missing or
-// incidental state falls back to filesystem discovery; unreadable state fails
-// closed so sync cannot inject into unselected agent configuration.
-//
-// When --agents is provided explicitly, callers should pass those IDs directly
-// instead of calling DiscoverAgents.
+// DiscoverAgents returns the agents a sync without --agent manages: the
+// stored selection when there is one, else the agents found on disk.
 func DiscoverAgents(homeDir string) []model.AgentID {
 	scope := agents.ReadSelectionScope(homeDir)
 	switch scope.Mode {
@@ -323,134 +267,485 @@ func DiscoverAgents(homeDir string) []model.AgentID {
 	case agents.SelectionScopeUnavailable:
 		return nil
 	}
-
-	// Fallback: filesystem discovery for legacy installs and incidental state
-	// written before an installation records a user selection.
-	reg, err := agents.NewDefaultRegistry()
+	registry, err := agents.NewDefaultRegistry()
 	if err != nil {
-		// Registry construction only fails if a duplicate adapter is registered,
-		// which would indicate a programming error. Treat as no agents found
-		// rather than propagating — callers treat an empty result as a no-op.
 		return nil
 	}
-
-	installed := agents.DiscoverInstalled(reg, homeDir)
-	ids := make([]model.AgentID, 0, len(installed))
-	for _, a := range installed {
-		ids = append(ids, a.ID)
+	var ids []model.AgentID
+	for _, installed := range agents.DiscoverInstalled(registry, homeDir) {
+		ids = append(ids, installed.ID)
 	}
 	return ids
 }
 
-// syncRuntime mirrors installRuntime but builds a sync-scoped StagePlan.
-// It reuses backup/rollback infrastructure but only calls inject functions —
-// no agentInstallStep, no engram setup, no persona.
-type syncRuntime struct {
-	homeDir                string
-	workspaceDir           string
-	scope                  InstallScope
-	selection              model.Selection
-	agentIDs               []model.AgentID
-	backupRoot             string
-	workspaceSnapshotDir   string
-	state                  *runtimeState
-	managedPaths           []string
-	changedFiles           []string // accumulates candidate paths reported by component injectors
-	cleanupRetiredGGA      bool     // loaded state still lists gga: remove its files once
-	cleanupRetiredContext7 bool     // loaded state still lists context7: remove its MCP entry once
-	skippedActions         []string // workspace-scope skips of global-only operations, surfaced as manual actions
-	skippedParts           []SyncSkippedAgent
+// dedupAgentIDs removes repeated agents, keeping a nil or empty input as is.
+func dedupAgentIDs(ids []model.AgentID) []model.AgentID {
+	if len(ids) == 0 {
+		return ids
+	}
+	return unique(ids)
 }
 
-// newSyncRuntimeWithScope builds the sync runtime for the requested scope.
-// ScopeWorkspace never touches the global backup store: the rollback snapshot
-// lives in a temporary transaction directory that is removed when the run ends
-// (issue #1074), and the global compatibility-skills transaction is not
-// created because the shared compatibility tree is global-only.
+// ─── Persisted state ────────────────────────────────────────────────────────
+
+func isNotExist(err error) bool {
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+// validatePersistedSyncState refuses a state the sync cannot trust.
+func validatePersistedSyncState(persisted state.InstallState, readErr error) error {
+	// guard:population persisted-sync-state-integrity fail-closed: only a missing state file or a readable state whose persona is absent or normalizable may drive a sync; everything else stops it before any write.
+	if readErr != nil {
+		if isNotExist(readErr) {
+			return nil
+		}
+		return fmt.Errorf("read persisted installation state: %w", readErr)
+	}
+	if !persisted.PersonaPresent {
+		return nil
+	}
+	if persisted.Persona == "" {
+		return errors.New("validate persisted persona: explicitly empty persona is not valid") // refusal:by-design operator-knowledge: the operator restores the persona in the state file they edited
+	}
+	if strings.TrimSpace(persisted.Persona) == "" {
+		return errors.New("validate persisted persona: whitespace-only persona is not valid") // refusal:by-design operator-knowledge: the operator restores the persona in the state file they edited
+	}
+	if _, err := normalizePersona(persisted.Persona); err != nil {
+		return fmt.Errorf("validate persisted persona: %w", err)
+	}
+	return nil
+}
+
+// applyResolvedPersona keeps a selected persona, else uses the stored one,
+// else neutral.
+func applyResolvedPersona(selection *model.Selection, stored string) {
+	if selection.Persona != "" {
+		return
+	}
+	resolved, err := normalizePersona(stored)
+	if err != nil {
+		resolved = model.PersonaNeutral
+	}
+	selection.Persona = resolved
+}
+
+// restorePersistedCommunityTools fills an unset community-tool list from the
+// state, or from managed CodeGraph guidance left by an older release.
+func restorePersistedCommunityTools(homeDir string, selection *model.Selection, persisted state.InstallState) {
+	if selection.CommunityTools != nil {
+		return
+	}
+	if persisted.CommunityToolsConfigured {
+		tools := []model.CommunityToolID{}
+		for _, name := range persisted.CommunityTools {
+			if model.CommunityToolID(name) == model.CommunityToolCodeGraph {
+				tools = append(tools, model.CommunityToolCodeGraph)
+			}
+		}
+		selection.CommunityTools = tools
+		return
+	}
+	if communitytool.HasManagedCodeGraphGuidance(homeDir) {
+		selection.CommunityTools = []model.CommunityToolID{model.CommunityToolCodeGraph}
+	}
+}
+
+// claudeOrchestratorRole is the assignment key a sync never restores.
+const claudeOrchestratorRole = "orchestrator"
+
+// restorePersistedModelAssignments copies stored model assignments into a
+// selection that has none.
+func restorePersistedModelAssignments(selection *model.Selection, persisted state.InstallState) {
+	if len(selection.ClaudePhaseAssignments) == 0 && len(persisted.ClaudePhaseAssignments) > 0 {
+		phases := map[string]model.ClaudePhaseAssignment{}
+		for role, stored := range persisted.ClaudePhaseAssignments {
+			assignment := model.ClaudePhaseAssignment{Model: model.ClaudeModelAlias(stored.Model), Effort: model.ClaudeEffort(stored.Effort)}
+			if role == claudeOrchestratorRole || !assignment.Valid() {
+				continue
+			}
+			phases[role] = assignment
+		}
+		if len(phases) > 0 {
+			selection.ClaudePhaseAssignments = phases
+		}
+	}
+	if len(selection.ClaudePhaseAssignments) == 0 && len(selection.ClaudeModelAssignments) == 0 && len(persisted.ClaudeModelAssignments) > 0 {
+		models := map[string]model.ClaudeModelAlias{}
+		for role, alias := range persisted.ClaudeModelAssignments {
+			if role != claudeOrchestratorRole {
+				models[role] = model.ClaudeModelAlias(alias)
+			}
+		}
+		if len(models) > 0 {
+			selection.ClaudeModelAssignments = models
+		}
+	}
+}
+
+// persistSyncManagedAssetState records which lsh wrote the managed assets.
+func persistSyncManagedAssetState(homeDir string, selection model.Selection, writer string) error {
+	return withInstallStateLock(homeDir, func() error {
+		current, err := state.Read(homeDir)
+		if err != nil {
+			if !isNotExist(err) {
+				return fmt.Errorf("read install state for managed asset provenance: %w; run `lsh install` to rewrite %s", err, state.Path(homeDir))
+			}
+			current = state.InstallState{}
+		}
+		current.InstalledBinaryVersion = AppVersion
+		current.ManagedAssetDigest = writer
+		current.DropRetiredComponents()
+		if !current.CommunityToolsConfigured && selection.CommunityTools != nil {
+			current.CommunityTools = communityToolIDsToStrings(selection.CommunityTools)
+			current.CommunityToolsConfigured = true
+		}
+		now := time.Now().UTC()
+		current.LastSyncedAt = &now
+		if err := state.WriteReconciled(homeDir, current); err != nil {
+			return fmt.Errorf("persist managed asset provenance: %w", err)
+		}
+		return nil
+	})
+}
+
+// ─── Entry points ───────────────────────────────────────────────────────────
+
+// RunSync runs `lsh sync` with the given arguments.
+func RunSync(args []string) (SyncResult, error) {
+	flags, err := ParseSyncFlags(args)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	scope, err := ResolveInstallScope(flags.Scope)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	homeDir, err := osUserHomeDir()
+	if err != nil {
+		return SyncResult{}, fmt.Errorf("resolve user home directory: %w", err)
+	}
+	agentIDs, err := syncAgentIDs(flags, homeDir)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	selection := BuildSyncSelection(flags, agentIDs)
+
+	persisted, readErr := state.Read(homeDir)
+	if err := validatePersistedSyncState(persisted, readErr); err != nil {
+		return SyncResult{Agents: agentIDs, Selection: selection}, err
+	}
+	RestorePersistedSelection(&selection, persisted, flags)
+	restorePersistedCommunityTools(homeDir, &selection, persisted)
+	restorePersistedModelAssignments(&selection, persisted)
+	applyResolvedPersona(&selection, persisted.Persona)
+
+	if flags.DryRun {
+		return dryRunSync(homeDir, selection, scope, persisted)
+	}
+	result, err := runSyncWithSelectionScope(homeDir, selection, scope, persisted, readErr)
+	result, err = finishPartialSync(result, err, nil)
+	result.DryRun = false
+	return result, err
+}
+
+// syncAgentIDs returns the flag agents, or the discovered ones, without
+// repeats.
+func syncAgentIDs(flags SyncFlags, homeDir string) ([]model.AgentID, error) {
+	if len(flags.Agents) == 0 {
+		return dedupAgentIDs(DiscoverAgents(homeDir)), nil
+	}
+	ids, err := asAgentIDs(flags.Agents)
+	if err != nil {
+		return nil, err
+	}
+	return dedupAgentIDs(ids), nil
+}
+
+// dryRunSync builds the sync plan without executing it.
+func dryRunSync(homeDir string, selection model.Selection, scope InstallScope, persisted state.InstallState) (SyncResult, error) {
+	result := SyncResult{Agents: selection.Agents, Selection: selection, DryRun: true}
+	noOp, err := zeroAgentSyncNoOp(homeDir, selection, scope)
+	if err != nil {
+		return result, err
+	}
+	if noOp {
+		result.NoOp = true
+		return result, nil
+	}
+	runtime, err := newSyncRuntimeWithScope(homeDir, selection, scope)
+	if err != nil {
+		return result, err
+	}
+	defer runtime.state.cleanupCompatibilityTransaction()
+	defer runtime.state.cleanupRollbackSnapshot()
+
+	runtime.enableRetiredCleanups(persisted)
+	result.Plan = syncStagePlan(runtime)
+	if err := planBackupTargetError(result.Plan); err != nil {
+		return result, fmt.Errorf("resolve backup targets: %w", err)
+	}
+	return result, nil
+}
+
+// planBackupTargetError returns the target-resolution error carried by the
+// plan's backup step, if any.
+func planBackupTargetError(plan pipeline.StagePlan) error {
+	for _, step := range plan.Prepare {
+		if prepare, ok := step.(prepareBackupStep); ok && prepare.targetErr != nil {
+			return prepare.targetErr
+		}
+	}
+	return nil
+}
+
+// RunSyncWithSelection syncs a ready selection in the global scope.
+func RunSyncWithSelection(homeDir string, selection model.Selection) (SyncResult, error) {
+	return RunSyncWithSelectionScope(homeDir, selection, ScopeGlobal)
+}
+
+// RunSyncWithSelectionScope syncs a ready selection. It does not restore the
+// stored selection or model assignments.
+func RunSyncWithSelectionScope(homeDir string, selection model.Selection, scope InstallScope) (SyncResult, error) {
+	if _, err := parseInstallScope(string(scope)); err != nil {
+		return SyncResult{}, err
+	}
+	refused := SyncResult{Agents: selection.Agents, Selection: selection}
+	if selection.Persona != "" {
+		if strings.TrimSpace(string(selection.Persona)) == "" {
+			return refused, errors.New("validate selected persona: whitespace-only persona is not valid") // refusal:by-design operator-knowledge: the caller chose the persona and passes a real one
+		}
+		normalized, err := normalizePersona(string(selection.Persona))
+		if err != nil {
+			return refused, fmt.Errorf("validate selected persona: %w", err)
+		}
+		selection.Persona = normalized
+	}
+	persisted, readErr := state.Read(homeDir)
+	if readErr != nil && !isNotExist(readErr) {
+		return refused, fmt.Errorf("read persisted installation state: %w", readErr)
+	}
+	result, err := runSyncWithSelectionScope(homeDir, selection, scope, persisted, readErr)
+	return finishPartialSync(result, err, nil)
+}
+
+// zeroAgentSyncNoOp reports whether a sync without agents has nothing to
+// do. A global sync without agents still refreshes the shared skills
+// directory when that would change something.
+func zeroAgentSyncNoOp(homeDir string, selection model.Selection, scope InstallScope) (bool, error) {
+	if len(selection.Agents) > 0 {
+		return false, nil
+	}
+	if scope == ScopeWorkspace {
+		return true, nil
+	}
+	refreshable, err := compatibilitySkillsRefreshable(homeDir, selection)
+	if err != nil {
+		return false, err
+	}
+	return !refreshable, nil
+}
+
+// runSyncWithSelectionScope runs the sync with a state read by the caller.
+func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope InstallScope, persistedState state.InstallState, persistedStateErr error) (SyncResult, error) {
+	result := SyncResult{Agents: selection.Agents, Selection: selection}
+	if err := validatePersistedSyncState(persistedState, persistedStateErr); err != nil {
+		return result, err
+	}
+	restorePersistedCommunityTools(homeDir, &selection, persistedState)
+	applyResolvedPersona(&selection, persistedState.Persona)
+	result.Selection = selection
+
+	noOp, err := zeroAgentSyncNoOp(homeDir, selection, scope)
+	if err != nil {
+		return result, err
+	}
+	if noOp {
+		result.NoOp = true
+		return result, nil
+	}
+
+	runtime, err := newSyncRuntimeWithScope(homeDir, selection, scope)
+	if err != nil {
+		return result, err
+	}
+	discardSnapshot := false
+	defer runtime.state.cleanupCompatibilityTransaction()
+	defer runtime.state.cleanupRollbackSnapshot()
+	defer func() { runtime.state.finalizeSnapshot(discardSnapshot) }()
+
+	runtime.enableRetiredCleanups(persistedState)
+	plan := syncStagePlan(runtime)
+	result.Plan = plan
+
+	before, err := snapshotSyncFiles(runtime.managedPaths)
+	if err != nil {
+		return result, err
+	}
+
+	orchestrator := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy())
+	execution := orchestrator.Execute(plan)
+	result.Execution = execution
+	compatibilityChanged := runtime.state.compatibilityChangedFiles()
+	if execution.Err != nil {
+		return result, fmt.Errorf("execute sync pipeline: %w", execution.Err)
+	}
+
+	result.ManualActions = append(result.ManualActions, runtime.state.nativeReviewActions...)
+	result.ManualActions = append(result.ManualActions, runtime.workspaceSkips...)
+	result.Warnings = cleanWarnings(runtime.state.warnings)
+
+	changed, err := compareChangedSyncFiles(runtime.changedFiles, before)
+	if err != nil {
+		return result, rollbackPostApplyError(orchestrator, execution, err)
+	}
+	changed = dedupPaths(append(changed, compatibilityChanged...))
+	if len(changed) == 0 {
+		changed = nil
+	}
+	result.ChangedFiles = changed
+	result.FilesChanged = len(changed)
+	result.NoOp = len(changed) == 0
+
+	report := withFailedSyncVerificationNote(runPostSyncVerificationWithState(homeDir, runtime.workspaceDir, scope, selection, runtime.state))
+	result.Verify = report
+	var verifyErr error
+	if !report.Ready {
+		verifyErr = fmt.Errorf("post-sync verification failed:\n%s", verify.RenderReport(report))
+		if report.RollbackRequired {
+			return result, rollbackPostApplyError(orchestrator, execution, verifyErr)
+		}
+	}
+
+	writer, err := deriveManagedAssetWriter()
+	if err != nil {
+		return result, rollbackPostApplyError(orchestrator, execution, fmt.Errorf("derive managed asset writer identity: %w", err))
+	}
+	if scope == ScopeGlobal {
+		if err := persistSyncManagedAssetState(homeDir, selection, writer); err != nil {
+			return result, rollbackPostApplyError(orchestrator, execution, fmt.Errorf("persist sync managed asset state: %w", err))
+		}
+	}
+	orchestrator.Finish()
+	discardSnapshot = result.NoOp && verifyErr == nil
+	return result, verifyErr
+}
+
+// cleanWarnings drops blank and repeated warnings.
+func cleanWarnings(warnings []string) []string {
+	var out []string
+	for _, warning := range warnings {
+		if strings.TrimSpace(warning) == "" || slices.Contains(out, warning) {
+			continue
+		}
+		out = append(out, warning)
+	}
+	return out
+}
+
+// ─── Runtime and stage plan ─────────────────────────────────────────────────
+
+// syncRuntime holds what one sync run plans and accumulates.
+type syncRuntime struct {
+	homeDir      string
+	workspaceDir string
+	scope        InstallScope
+	selection    model.Selection
+	agentIDs     []model.AgentID
+	backupRoot   string
+	state        *runtimeState
+
+	// managedPaths are the backup targets of the plan, set by stagePlan.
+	managedPaths []string
+	// changedFiles accumulates the files the steps report as changed.
+	changedFiles []string
+	// workspaceSkips are the manual actions of components skipped because
+	// they are managed only in the global scope.
+	workspaceSkips []string
+
+	cleanupRetiredGGA      bool
+	cleanupRetiredContext7 bool
+}
+
+// syncStagePlan builds the plan of a runtime. Tests replace it.
+var syncStagePlan = func(runtime *syncRuntime) pipeline.StagePlan {
+	return runtime.stagePlan()
+}
+
+// newSyncRuntimeWithScope prepares a sync run. A workspace run snapshots into
+// a temporary directory and never touches the backup store.
 func newSyncRuntimeWithScope(homeDir string, selection model.Selection, scope InstallScope) (*syncRuntime, error) {
 	workspaceDir, _ := os.Getwd()
-	backupRoot := state.BackupsDir(homeDir)
-	state := &runtimeState{}
+	runtime := &syncRuntime{
+		homeDir:      homeDir,
+		workspaceDir: workspaceDir,
+		scope:        scope,
+		selection:    selection,
+		agentIDs:     selection.Agents,
+		backupRoot:   state.BackupsDir(homeDir),
+		state:        &runtimeState{},
+	}
 	if scope == ScopeWorkspace {
-		snapshotDir, err := os.MkdirTemp("", "lsh-rollback-*")
+		dir, err := os.MkdirTemp("", "lsh-rollback-*")
 		if err != nil {
 			return nil, fmt.Errorf("create workspace sync snapshot directory: %w", err)
 		}
-		state.rollbackSnapshotDir = snapshotDir
-		backupRoot = ""
-	} else {
-		compatibilityTransaction, err := newCompatibilityRefreshTransaction(homeDir, selection.Components, selection)
-		if err != nil {
-			return nil, err
-		}
-		state.compatibilityTransaction = compatibilityTransaction
+		runtime.state.rollbackSnapshotDir = dir
+		runtime.backupRoot = ""
+		return runtime, nil
 	}
-
-	runtime := &syncRuntime{
-		homeDir:              homeDir,
-		workspaceDir:         workspaceDir,
-		scope:                scope,
-		selection:            selection,
-		agentIDs:             selection.Agents,
-		backupRoot:           backupRoot,
-		workspaceSnapshotDir: state.rollbackSnapshotDir,
-		state:                state,
+	transaction, err := newCompatibilityRefreshTransaction(homeDir, selection.Components, selection)
+	if err != nil {
+		return nil, err
 	}
+	runtime.state.compatibilityTransaction = transaction
 	return runtime, nil
+}
+
+// enableRetiredCleanups schedules the one-shot cleanups of retired
+// components the state still lists (global scope only).
+func (r *syncRuntime) enableRetiredCleanups(persisted state.InstallState) {
+	if r.scope != ScopeGlobal {
+		return
+	}
+	r.cleanupRetiredGGA = retiredGGAListed(persisted)
+	r.cleanupRetiredContext7 = retiredContext7Listed(persisted)
 }
 
 func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 	adapters := resolveAdapters(r.agentIDs)
 	targets, targetErr := syncBackupTargetsScoped(r.homeDir, r.workspaceDir, r.scope, r.selection, adapters)
+	staleRule := staleEngramRule(r.homeDir, r.scope, r.selection.Components, r.agentIDs)
 	if r.cleanupRetiredGGA {
-		targets = append(targets, retired.GGAPaths(r.homeDir)...)
-		sort.Strings(targets)
+		targets = sortedPaths(append(targets, retired.GGAPaths(r.homeDir)...))
 	}
 	if r.cleanupRetiredContext7 {
-		targets = append(targets, retired.Context7ConfigPath(r.homeDir))
-		sort.Strings(targets)
+		targets = sortedPaths(append(targets, retired.Context7ConfigPath(r.homeDir)))
 	}
-	cleanupEngramRule := staleEngramRule(r.homeDir, r.scope, r.selection.Components, r.agentIDs)
-	if cleanupEngramRule {
-		targets = append(targets, claude.RulePath(r.homeDir, claude.RuleEngram))
-		sort.Strings(targets)
+	if staleRule {
+		targets = sortedPaths(append(targets, claude.RulePath(r.homeDir, claude.RuleEngram)))
 	}
 	r.managedPaths = targets
 
 	snapshotDir := filepath.Join(r.backupRoot, time.Now().UTC().Format("20060102150405.000000000"))
-	if r.scope == ScopeWorkspace && r.workspaceSnapshotDir != "" {
-		snapshotDir = r.workspaceSnapshotDir
+	if r.scope == ScopeWorkspace {
+		snapshotDir = r.state.rollbackSnapshotDir
 	}
-	prepare := []pipeline.Step{
-		prepareBackupStep{
-			id:          "prepare:backup-snapshot",
-			snapshotter: backup.NewSnapshotter(),
-			snapshotDir: snapshotDir,
-			targets:     targets,
-			targetErr:   targetErr,
-			state:       r.state,
-			backupRoot:  r.backupRoot,
-			deferPrune:  true,
-			source:      backup.BackupSourceSync,
-			description: "pre-sync snapshot",
-			appVersion:  AppVersion,
-		},
-	}
+	prepare := []pipeline.Step{prepareBackupStep{
+		id:          "prepare:backup-snapshot",
+		snapshotter: backup.NewSnapshotter(),
+		snapshotDir: snapshotDir,
+		targets:     targets,
+		targetErr:   targetErr,
+		state:       r.state,
+		backupRoot:  r.backupRoot,
+		deferPrune:  true,
+		source:      backup.BackupSourceSync,
+		description: "pre-sync snapshot",
+		appVersion:  AppVersion,
+	}}
 
-	apply := []pipeline.Step{
-		rollbackRestoreStep{id: "apply:rollback-restore", state: r.state, homeDir: r.homeDir, workspaceDir: r.workspaceDir},
-	}
-	// Before every prompt writer.
-
-	if r.cleanupRetiredGGA {
-		apply = append(apply, retiredGGACleanupStep{homeDir: r.homeDir, changedFiles: &r.changedFiles})
-	}
-	if r.cleanupRetiredContext7 {
-		apply = append(apply, retiredContext7CleanupStep{homeDir: r.homeDir, changedFiles: &r.changedFiles})
-	}
-	if cleanupEngramRule {
-		apply = append(apply, retiredEngramRuleCleanupStep{homeDir: r.homeDir, changedFiles: &r.changedFiles})
-	}
+	apply := []pipeline.Step{rollbackRestoreStep{id: "apply:rollback-restore", state: r.state, homeDir: r.homeDir, workspaceDir: r.workspaceDir}}
+	apply = append(apply, r.retiredCleanupSteps(staleRule)...)
 	for _, component := range installOrderedComponents(r.selection.Components) {
 		apply = append(apply, componentSyncStep{
 			id:           "sync:component:" + string(component),
@@ -461,7 +756,7 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 			agents:       r.agentIDs,
 			selection:    r.selection,
 			changedFiles: &r.changedFiles,
-			skipped:      &r.skippedActions,
+			skipped:      &r.workspaceSkips,
 			state:        r.state,
 		})
 	}
@@ -476,23 +771,26 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 			anchored:     usesAnchoredCompatibilityTransaction(),
 		})
 	}
-
 	for _, agent := range r.agentIDs {
-		if nativeReviewAgentSupported(agent) {
-			apply = append(apply, nativeReviewAgentStep{id: "sync:agent:native-review:" + string(agent), agent: agent, homeDir: r.homeDir, workspaceDir: r.workspaceDir, scope: r.scope, selection: r.selection, changedFiles: &r.changedFiles, state: r.state})
+		if !nativeReviewAgentSupported(agent) {
+			continue
 		}
+		apply = append(apply, nativeReviewAgentStep{
+			id:           "sync:agent:native-review:" + string(agent),
+			agent:        agent,
+			homeDir:      r.homeDir,
+			workspaceDir: r.workspaceDir,
+			scope:        r.scope,
+			selection:    r.selection,
+			changedFiles: &r.changedFiles,
+			state:        r.state,
+		})
 	}
-
-	// Routing guidance is refreshed per agent and outside the component loop, for
-	// the same reason install schedules it there: a persisted selection without
-	// any optional component must still leave every agent able to choose an
-	// implementation route (issue #1794). It runs after the components so their
-	// managed assets are in place before guidance is merged.
 	for _, agent := range r.agentIDs {
 		apply = append(apply, agentRoutingGuidanceStep{
 			claudeModels: r.selection.ClaudeModelAssignments,
 			claudePhases: r.selection.ClaudePhaseAssignments,
-			promptOnly:   r.scope == ScopeWorkspace && agent == model.AgentClaudeCode,
+			promptOnly:   agent == model.AgentClaudeCode && r.scope == ScopeWorkspace,
 			id:           "sync:agent-guidance:" + string(agent),
 			agent:        agent,
 			homeDir:      r.homeDir,
@@ -501,238 +799,118 @@ func (r *syncRuntime) stagePlan() pipeline.StagePlan {
 			changedFiles: &r.changedFiles,
 		})
 	}
+	if step := r.codeGraphStep(); step != nil {
+		apply = append(apply, step)
+	}
+	return pipeline.StagePlan{Prepare: prepare, Apply: apply}
+}
 
-	if r.scope == ScopeGlobal && r.selection.HasCommunityTool(model.CommunityToolCodeGraph) {
-		apply = append(apply, &codeGraphGuidanceSyncStep{
+// retiredCleanupSteps returns the scheduled retired-component cleanups.
+func (r *syncRuntime) retiredCleanupSteps(staleRule bool) []pipeline.Step {
+	var steps []pipeline.Step
+	if r.cleanupRetiredGGA {
+		steps = append(steps, retiredGGACleanupStep{homeDir: r.homeDir, changedFiles: &r.changedFiles})
+	}
+	if r.cleanupRetiredContext7 {
+		steps = append(steps, retiredContext7CleanupStep{homeDir: r.homeDir, changedFiles: &r.changedFiles})
+	}
+	if staleRule {
+		steps = append(steps, retiredEngramRuleCleanupStep{homeDir: r.homeDir, changedFiles: &r.changedFiles})
+	}
+	return steps
+}
+
+// codeGraphStep returns the global CodeGraph step: the guidance refresh when
+// CodeGraph is selected, else the removal of its Claude rule.
+func (r *syncRuntime) codeGraphStep() pipeline.Step {
+	if r.scope != ScopeGlobal {
+		return nil
+	}
+	if r.selection.HasCommunityTool(model.CommunityToolCodeGraph) {
+		return &codeGraphGuidanceSyncStep{
 			id:                 "sync:community-tool:codegraph-guidance",
 			homeDir:            r.homeDir,
 			runner:             codeGraphHomeRunner{homeDir: r.homeDir},
 			changedFiles:       &r.changedFiles,
 			guidanceBeforeSync: communitytool.HasAnyCodeGraphGuidance(r.homeDir),
-		})
+		}
 	}
-
-	if r.scope == ScopeGlobal && !r.selection.HasCommunityTool(model.CommunityToolCodeGraph) {
-		// CodeGraph deselected: retire the lsh-owned Claude rule file.
-		apply = append(apply, &codeGraphRuleCleanupSyncStep{
-			id:           "sync:community-tool:codegraph-rule-cleanup",
-			homeDir:      r.homeDir,
-			changedFiles: &r.changedFiles,
-		})
+	return &codeGraphRuleCleanupSyncStep{
+		id:           "sync:community-tool:codegraph-rule-cleanup",
+		homeDir:      r.homeDir,
+		changedFiles: &r.changedFiles,
 	}
-
-	// After every prompt writer, including CodeGraph guidance.
-
-	return pipeline.StagePlan{Prepare: prepare, Apply: apply}
 }
 
-// syncBackupTargets returns the file paths that need to be backed up
-// before sync executes. Uses syncComponentPaths so that the backup/verify
-// contract matches the actual files sync touches (which differ from install
-// for ComponentPersona, see syncComponentPaths). One deliberate exception:
-// persona backup also captures the non-selected managed output-style file so a
-// failed persona switch can be rolled back (verification still declares only
-// the selected file).
-// syncBackupTargetsScoped returns the file paths that need to be backed up
-// before a scoped sync executes. ScopeWorkspace declares only workspace-scoped
-// targets: global-only components, plugins, routing guidance, compatibility
-// skills, and CodeGraph tooling are skipped so a
-// workspace sync never snapshots — or rolls back — global state (issue #1074).
+// ─── Backup targets ─────────────────────────────────────────────────────────
+
+// globalOnlyComponent reports whether a component writes only global files.
+func globalOnlyComponent(component model.ComponentID) bool {
+	return component == model.ComponentPermission
+}
+
+// workspaceScopedAdapters drops the adapters whose writes for the component
+// are global-only.
+func workspaceScopedAdapters(component model.ComponentID, adapters []agents.Adapter) []agents.Adapter {
+	if globalOnlyComponent(component) {
+		return nil
+	}
+	return adapters
+}
+
+// syncBackupTargetsScoped lists every file a sync of selection may write,
+// sorted and without repeats.
 func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, adapters []agents.Adapter) ([]string, error) {
-	workspace := scope == ScopeWorkspace
-	paths := map[string]struct{}{}
+	global := scope == ScopeGlobal
+	var paths []string
 	for _, component := range selection.Components {
 		if component == model.ComponentSDD {
 			continue
 		}
-		componentAdapters := adapters
-		if workspace {
-			componentAdapters = workspaceScopedAdapters(component, adapters)
+		scoped := adapters
+		if !global {
+			scoped = workspaceScopedAdapters(component, adapters)
 		}
-		for _, path := range syncComponentPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, componentAdapters, component) {
-			paths[path] = struct{}{}
-		}
-		for _, path := range claudePromptMigrationBackupTargets(homeDir, scope, componentAdapters, component) {
-			paths[path] = struct{}{}
-		}
+		paths = append(paths, syncComponentPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, scoped, component)...)
+		paths = append(paths, claudePromptMigrationBackupTargets(homeDir, scope, scoped, component)...)
 		if component == model.ComponentPersona {
-			plan := persona.ResourcePlanFor(selection.Persona)
-			for _, adapter := range componentAdapters {
-				if !adapter.SupportsOutputStyles() {
-					continue
-				}
-				targetDir := componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)
-				for _, path := range plan.OutputStylePaths(adapter.OutputStyleDir(targetDir)).Backup {
-					paths[path] = struct{}{}
-				}
-			}
+			paths = append(paths, personaOutputStyleBackupPaths(homeDir, workspaceDir, scope, selection, scoped)...)
 		}
 	}
-	// Routing guidance is refreshed per agent outside the component loop, at
-	// the sync scope like the step itself. A persisted selection whose components
-	// do not cover the same file would otherwise be rewritten without a
-	// snapshot and could never be rolled back (issue #1794). Agents whose
-	// routing step mutates home-level state are skipped under ScopeWorkspace,
-	// exactly like the guidance step skips them.
-	for _, path := range routingGuidancePaths(homeDir, workspaceDir, scope, adapters) {
-		paths[path] = struct{}{}
-	}
+	paths = append(paths, routingGuidancePaths(homeDir, workspaceDir, scope, adapters)...)
 	for _, adapter := range adapters {
-		// The routing step installs the retained review and
-		// skill-registry hooks into the home Claude settings, whatever
-		// optional components were selected. A workspace sync installs none.
-		if adapter.Agent() == model.AgentClaudeCode && !workspace {
-			if path := adapter.SettingsPath(homeDir); path != "" {
-				paths[path] = struct{}{}
-			}
+		if global && adapter.Agent() == model.AgentClaudeCode {
+			paths = append(paths, adapter.SettingsPath(homeDir))
 		}
+		paths = append(paths, nativeReviewBackupTargets(homeDir, workspaceDir, scope, adapter)...)
 	}
-	for _, adapter := range adapters {
-		if names := reviewassets.NativeAgentFileNames(adapter.Agent()); len(names) > 0 {
-			dir := adapter.SubAgentsDir(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))
-			paths[filepath.Join(dir, reviewassets.OwnershipLedgerFilename)] = struct{}{}
-			for _, name := range names {
-				paths[filepath.Join(dir, name)] = struct{}{}
-			}
-			if scope == ScopeGlobal {
-				themesDir := reviewassets.ThemesDir(adapter, componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))
-				for _, name := range reviewassets.ThemeFileNames(adapter.Agent()) {
-					paths[filepath.Join(themesDir, name)] = struct{}{}
-				}
-			}
-			// The status line lives in the global config only (global scope).
-			if scope == ScopeGlobal && reviewassets.StatusLineSupported(adapter.Agent()) {
-				paths[reviewassets.StatusLineScriptPath(adapter, homeDir)] = struct{}{}
-				paths[adapter.SettingsPath(homeDir)] = struct{}{}
-			}
-		}
-	}
-	adapterSkillPaths, err := syncAdapterSkillBackupTargetsScoped(homeDir, workspaceDir, scope, selection, adapters)
+	skillTargets, err := syncSkillBackupTargets(homeDir, workspaceDir, scope, selection, adapters)
 	if err != nil {
 		return nil, err
 	}
-	for _, path := range adapterSkillPaths {
-		paths[path] = struct{}{}
-	}
-	if !workspace && !usesAnchoredCompatibilityTransaction() && needsCompatibilitySkillsRefresh(selection.Components) {
-		skillDir, ok, err := compatibilitySkillsDir(homeDir)
+	paths = append(paths, skillTargets...)
+	if global {
+		compatibility, err := compatibilityBackupTargets(homeDir, selection)
 		if err != nil {
 			return nil, err
 		}
-		if ok {
-			compatibilityPaths, err := compatibilitySkillFiles(skillDir, selection.Components, selection)
-			if err != nil {
-				return nil, err
-			}
-			for _, path := range compatibilityPaths {
-				paths[path] = struct{}{}
-			}
+		paths = append(paths, compatibility...)
+		if selection.HasCommunityTool(model.CommunityToolCodeGraph) {
+			paths = append(paths, communitytool.CodeGraphManagedPaths(homeDir)...)
+		} else {
+			paths = append(paths, claude.RulePath(homeDir, claude.RuleCodeGraph))
 		}
 	}
-	if !workspace && selection.HasCommunityTool(model.CommunityToolCodeGraph) {
-		for _, path := range communitytool.CodeGraphManagedPaths(homeDir) {
-			paths[path] = struct{}{}
-		}
+	if !global {
+		paths = slices.DeleteFunc(paths, func(path string) bool {
+			return pathUnderHomeOnly(path, homeDir, workspaceDir)
+		})
 	}
-	if !workspace && !selection.HasCommunityTool(model.CommunityToolCodeGraph) {
-		paths[claude.RulePath(homeDir, claude.RuleCodeGraph)] = struct{}{}
-	}
-
-	targets := make([]string, 0, len(paths))
-	for path := range paths {
-		if workspace && pathUnderHomeOnly(path, homeDir, workspaceDir) {
-			// A workspace sync never writes home-only files, so they must not
-			// enter the rollback contract either: a failed workspace run could
-			// otherwise restore global state (issue #1074). This covers every
-			// declaration source, including shared component and cleanup path
-			// helpers that still resolve the global settings authority.
-			continue
-		}
-		targets = append(targets, path)
-	}
-	sort.Strings(targets)
-	return targets, nil
+	return sortedPaths(paths), nil
 }
 
-func syncAdapterSkillBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, adapters []agents.Adapter) ([]string, error) {
-	var paths []string
-	for _, adapter := range adapters {
-		if !adapter.SupportsSkills() {
-			continue
-		}
-		if slices.Contains(selection.Components, model.ComponentSkills) {
-			skillDir := adapter.SkillsDir(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))
-			if skillDir == "" {
-				continue
-			}
-			ordinary, err := skills.DirectoryPaths(skillDir, selectedSkillIDs(selection), "")
-			if err != nil {
-				return nil, fmt.Errorf("enumerate %s skill backup targets: %w", adapter.Agent(), err)
-			}
-			paths = append(paths, ordinary...)
-			support, err := skillSupportBackupTargets(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter), adapter, selection)
-			if err != nil {
-				return nil, err
-			}
-			paths = append(paths, support...)
-		}
-	}
-	return paths, nil
-}
-
-// syncComponentPaths declares the file paths sync writes for a given component.
-//
-// For most components the contract is identical to install (componentPaths).
-// ComponentPersona is the exception: sync calls persona.InjectForSync rather
-// than merging persona definitions.
-// pathUnderHomeOnly reports whether a declared managed path resolves under
-// the home root without being inside the workspace. Workspace-scoped syncs
-// never write there, so such declarations (for example the global
-// settings authority) must not become workspace verification targets.
-func pathUnderHomeOnly(path, homeDir, workspaceDir string) bool {
-	if pathUnder(path, workspaceDir) {
-		return false
-	}
-	return pathUnder(path, homeDir)
-}
-
-func pathUnder(path, dir string) bool {
-	rel, err := filepath.Rel(dir, path)
-	if err != nil {
-		return false
-	}
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != string(filepath.Separator)
-}
-
-// workspaceAdapterManagedGlobally reports whether the component's sync writes
-// for a specific agent land in the global config root regardless of scope, so
-// a workspace sync must skip that adapter instead of leaking (issue #1074).
-func workspaceAdapterManagedGlobally(component model.ComponentID, agent model.AgentID) bool {
-	switch component {
-	case model.ComponentPermission:
-		// Every agent writes its global settings file.
-		return true
-	}
-	return false
-}
-
-// workspaceScopedAdapters drops the adapters whose sync writes for the
-// component are managed only in the global scope. Used by both the component
-// step and the backup/verification path declarations so they cannot drift.
-func workspaceScopedAdapters(component model.ComponentID, adapters []agents.Adapter) []agents.Adapter {
-	scoped := make([]agents.Adapter, 0, len(adapters))
-	for _, adapter := range adapters {
-		if workspaceAdapterManagedGlobally(component, adapter.Agent()) {
-			continue
-		}
-		scoped = append(scoped, adapter)
-	}
-	return scoped
-}
-
-// syncComponentPathsWithWorkspaceScoped declares the file paths a scoped sync
-// writes for a component. Global scope matches syncComponentPathsWithWorkspace;
-// workspace scope drops globally-managed adapters (see workspaceScopedAdapters).
+// syncComponentPathsWithWorkspaceScoped returns the files a component's sync
+// writes for the adapters.
 func syncComponentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, adapters []agents.Adapter, component model.ComponentID) []string {
 	if component == model.ComponentPersona {
 		return syncPersonaPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, adapters)
@@ -740,41 +918,153 @@ func syncComponentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope I
 	return componentPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, adapters, component)
 }
 
-// syncPersonaPathsWithWorkspaceScoped resolves persona sync paths for the
-// requested scope. Workspace scope resolves targetDir through
-// componentInjectionDirScoped so the backup and verification contracts match
-// the actual workspace persona writes.
+// syncPersonaPathsWithWorkspaceScoped returns the files the persona sync
+// writes: the commits rule or the system prompt, and with output styles the
+// style file and the settings file.
 func syncPersonaPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, adapters []agents.Adapter) []string {
-	paths := []string{}
+	var paths []string
 	for _, adapter := range adapters {
-		targetDir := componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)
 		if !adapter.SupportsSystemPrompt() {
 			continue
 		}
+		dir := componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)
 		if claudeRulesDelivery(adapter, scope) {
-			paths = append(paths, claude.RulePath(targetDir, claude.RuleCommits))
+			paths = append(paths, claude.RulePath(dir, claude.RuleCommits))
 		} else {
-			paths = append(paths, adapter.SystemPromptFile(targetDir))
+			paths = append(paths, adapter.SystemPromptFile(dir))
 		}
 		if adapter.SupportsOutputStyles() {
-			if stylePaths := persona.ResourcePlanFor(selection.Persona).OutputStylePaths(adapter.OutputStyleDir(targetDir)); stylePaths.Write != "" {
-				paths = append(paths, stylePaths.Write)
-				if p := adapter.SettingsPath(targetDir); p != "" {
-					paths = append(paths, p)
-				}
+			style := persona.ResourcePlanFor(selection.Persona).OutputStylePaths(adapter.OutputStyleDir(dir))
+			if style.Write != "" {
+				paths = append(paths, style.Write)
 			}
+			paths = append(paths, adapter.SettingsPath(dir))
 		}
 	}
 	return paths
 }
 
-// componentSyncStep is the sync-specific apply step.
-// Unlike componentApplyStep, it ONLY calls inject functions —
-// no binary install, no engram setup, no persona injection.
-//
-// changedFiles is a shared slice pointer. Each step appends candidate paths
-// from its aggregate InjectionResult when any file changed. RunSync compares
-// candidates with pre-sync snapshots before exposing persisted changes.
+// personaOutputStyleBackupPaths returns every output-style path the persona
+// plan backs up.
+func personaOutputStyleBackupPaths(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, adapters []agents.Adapter) []string {
+	var paths []string
+	for _, adapter := range adapters {
+		if !adapter.SupportsOutputStyles() {
+			continue
+		}
+		dir := componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)
+		paths = append(paths, persona.ResourcePlanFor(selection.Persona).OutputStylePaths(adapter.OutputStyleDir(dir)).Backup...)
+	}
+	return paths
+}
+
+// nativeReviewBackupTargets returns the native review files of an agent: the
+// ledger and agent files, and globally the themes and the status line.
+func nativeReviewBackupTargets(homeDir, workspaceDir string, scope InstallScope, adapter agents.Adapter) []string {
+	names := reviewassets.NativeAgentFileNames(adapter.Agent())
+	if len(names) == 0 {
+		return nil
+	}
+	subAgentsDir := adapter.SubAgentsDir(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))
+	paths := []string{filepath.Join(subAgentsDir, reviewassets.OwnershipLedgerFilename)}
+	for _, name := range names {
+		paths = append(paths, filepath.Join(subAgentsDir, name))
+	}
+	if scope != ScopeGlobal {
+		return paths
+	}
+	themesDir := reviewassets.ThemesDir(adapter, homeDir)
+	for _, name := range reviewassets.ThemeFileNames(adapter.Agent()) {
+		paths = append(paths, filepath.Join(themesDir, name))
+	}
+	if reviewassets.StatusLineSupported(adapter.Agent()) {
+		paths = append(paths, reviewassets.StatusLineScriptPath(adapter, homeDir), adapter.SettingsPath(homeDir))
+	}
+	return paths
+}
+
+// syncSkillBackupTargets returns the skill files of every adapter when
+// skills are selected.
+func syncSkillBackupTargets(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, adapters []agents.Adapter) ([]string, error) {
+	if !selection.HasComponent(model.ComponentSkills) {
+		return nil, nil
+	}
+	var paths []string
+	for _, adapter := range adapters {
+		if !adapter.SupportsSkills() {
+			continue
+		}
+		dir := componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)
+		skillPaths, err := skills.DirectoryPaths(adapter.SkillsDir(dir), selectedSkillIDs(selection), "")
+		if err != nil {
+			return nil, fmt.Errorf("enumerate %s skill backup targets: %w", adapter.Agent(), err)
+		}
+		paths = append(paths, skillPaths...)
+		support, err := skillSupportBackupTargets(dir, adapter, selection)
+		if err != nil {
+			return nil, err
+		}
+		paths = append(paths, support...)
+	}
+	return paths, nil
+}
+
+// compatibilityBackupTargets returns the shared compatibility skill files
+// when the shared directory exists.
+func compatibilityBackupTargets(homeDir string, selection model.Selection) ([]string, error) {
+	dir, exists, err := compatibilitySkillsDir(homeDir)
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, nil
+	}
+	return compatibilitySkillFiles(dir, selection.Components, selection)
+}
+
+// pathUnder reports whether path is dir or inside it.
+func pathUnder(path, dir string) bool {
+	rel, err := filepath.Rel(dir, path)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// pathUnderHomeOnly reports whether path is under the home but not under the
+// workspace.
+func pathUnderHomeOnly(path, homeDir, workspaceDir string) bool {
+	return !pathUnder(path, workspaceDir) && pathUnder(path, homeDir)
+}
+
+// dedupPaths drops blank and repeated paths, keeping first-seen order; nil
+// for an empty input.
+func dedupPaths(paths []string) []string {
+	if len(paths) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(paths))
+	out := make([]string, 0, len(paths))
+	for _, path := range paths {
+		if strings.TrimSpace(path) == "" || seen[path] {
+			continue
+		}
+		seen[path] = true
+		out = append(out, path)
+	}
+	return out
+}
+
+// sortedPaths returns the paths without blanks or repeats, sorted.
+func sortedPaths(paths []string) []string {
+	out := dedupPaths(paths)
+	slices.Sort(out)
+	return out
+}
+
+// ─── Component steps ────────────────────────────────────────────────────────
+
+// componentSyncStep refreshes one component for every agent.
 type componentSyncStep struct {
 	id           string
 	component    model.ComponentID
@@ -783,287 +1073,247 @@ type componentSyncStep struct {
 	scope        InstallScope
 	agents       []model.AgentID
 	selection    model.Selection
-	changedFiles *[]string // accumulates absolute paths of files that actually changed
-	skipped      *[]string // accumulates workspace-scope skip notices for global-only operations
+	changedFiles *[]string
+	skipped      *[]string
 	state        *runtimeState
 }
 
-type codeGraphGuidanceSyncStep struct {
-	id           string
-	homeDir      string
-	runner       communitytool.Runner
-	changedFiles *[]string
-	before       map[string]syncFileSnapshot
-	// guidanceBeforeSync records whether CodeGraph guidance existed before the
-	// sync pipeline ran. Persona may replace whole prompt files earlier in the
-	// same sync, so detecting guidance at Run time would miss it and drop it.
-	guidanceBeforeSync bool
-}
+func (s componentSyncStep) ID() string { return s.id }
 
-func (s *codeGraphGuidanceSyncStep) ID() string {
-	return s.id
-}
-
-func (s *codeGraphGuidanceSyncStep) Run() (runErr error) {
-	before, err := snapshotSyncFiles(communitytool.CodeGraphManagedPaths(s.homeDir))
-	if err != nil {
-		return err
-	}
-	s.before = before
-	defer func() {
-		if runErr != nil {
-			runErr = errors.Join(runErr, restoreSyncFiles(s.before))
+func (s componentSyncStep) Run() error {
+	adapters := resolveAdapters(s.agents)
+	if s.scope == ScopeWorkspace && globalOnlyComponent(s.component) {
+		for _, adapter := range adapters {
+			s.recordSkip(fmt.Sprintf("workspace scope skipped %s for %s: managed only in the global scope", s.component, adapter.Agent()))
 		}
-	}()
-
-	status := communitytool.DetectStatus(model.CommunityToolCodeGraph, s.homeDir, communitytool.DetectorFunc(cmdLookPath))
-	res, configured, err := communitytool.RefreshCodeGraphGuidanceIfConfigured(s.homeDir, communitytool.DetectorFunc(cmdLookPath))
-	if err == nil && !configured && s.guidanceBeforeSync && status.CLI == communitytool.AvailabilityAvailable {
-		res, err = communitytool.InjectCodeGraphGuidance(s.homeDir)
-		configured = true
+		adapters = nil
 	}
-	if err != nil {
-		return fmt.Errorf("sync CodeGraph guidance: %w", err)
+	engramVersion := ""
+	if s.component == model.ComponentEngram && len(adapters) > 0 {
+		engramVersion, _ = resolveEngramVersion("engram")
 	}
-	if !configured {
-		res, err = communitytool.CleanLegacyCodeGraphGuidance(s.homeDir)
-		if err != nil {
-			return fmt.Errorf("sync legacy CodeGraph guidance cleanup: %w", err)
+	for _, adapter := range adapters {
+		if err := s.syncAdapter(adapter, engramVersion); err != nil {
+			return err
 		}
-	}
-	if s.changedFiles != nil && res.Changed {
-		*s.changedFiles = append(*s.changedFiles, res.Files...)
 	}
 	return nil
 }
 
-func (s *codeGraphGuidanceSyncStep) Rollback() error {
-	return restoreSyncFiles(s.before)
+func (s componentSyncStep) syncAdapter(adapter agents.Adapter, engramVersion string) error {
+	dir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
+	agent := adapter.Agent()
+	switch s.component {
+	case model.ComponentEngram:
+		options := engram.InjectOptions{Version: engramVersion}
+		var result engram.InjectionResult
+		var err error
+		if s.scope == ScopeWorkspace {
+			result, err = engram.InjectWorkspaceWithOptions(dir, adapter, options)
+		} else {
+			result, err = engram.InjectWithOptions(dir, adapter, options)
+		}
+		if err != nil {
+			return fmt.Errorf("sync engram for %q: %w", agent, err)
+		}
+		s.recordChanged(result.Changed, result.Files)
+	case model.ComponentSDD:
+		// Legacy component: nothing to refresh.
+	case model.ComponentSkills:
+		skillIDs := selectedSkillIDs(s.selection)
+		if len(skillIDs) == 0 {
+			return nil
+		}
+		result, err := skills.Inject(dir, adapter, skillIDs)
+		if err != nil {
+			return fmt.Errorf("sync skills for %q: %w", agent, err)
+		}
+		s.recordChanged(result.Changed, result.Files)
+	case model.ComponentPermission:
+		result, err := permissions.Inject(s.homeDir, adapter)
+		if err != nil {
+			return fmt.Errorf("sync permissions for %q: %w", agent, err)
+		}
+		s.state.addWarnings(result.Warnings...)
+		s.recordChanged(result.Changed, result.Files)
+	case model.ComponentPersona:
+		inject := injectSyncPersona
+		if s.scope == ScopeWorkspace {
+			inject = injectSyncPersonaWorkspace
+		}
+		result, err := inject(dir, adapter, s.selection.Persona)
+		if err != nil {
+			return fmt.Errorf("sync persona for %q: %w", agent, err)
+		}
+		s.state.addWarnings(result.Warnings...)
+		s.recordChanged(result.Changed, result.Files)
+	default:
+		return fmt.Errorf("component %q is not supported in sync runtime", s.component)
+	}
+	return nil
 }
 
-// codeGraphRuleCleanupSyncStep removes ~/.claude/rules/lsh-codegraph.md when
-// CodeGraph is not selected. The rule path is part of the sync backup targets,
-// so the removal is restored by the pipeline rollback like any managed write.
+func (s componentSyncStep) recordChanged(changed bool, files []string) {
+	if changed {
+		recordChangedFiles(s.changedFiles, files...)
+	}
+}
+
+func (s componentSyncStep) recordSkip(action string) {
+	if s.skipped != nil {
+		*s.skipped = append(*s.skipped, action)
+	}
+}
+
+// ─── CodeGraph steps and runner ─────────────────────────────────────────────
+
+// codeGraphGuidanceSyncStep refreshes CodeGraph guidance when CodeGraph is in
+// use and otherwise only removes legacy guidance.
+type codeGraphGuidanceSyncStep struct {
+	id                 string
+	homeDir            string
+	runner             communitytool.Runner
+	changedFiles       *[]string
+	guidanceBeforeSync bool
+
+	snapshots map[string]syncFileSnapshot
+}
+
+func (s *codeGraphGuidanceSyncStep) ID() string { return s.id }
+
+func (s *codeGraphGuidanceSyncStep) Run() error {
+	snapshots, err := snapshotSyncFiles(communitytool.CodeGraphManagedPaths(s.homeDir))
+	if err != nil {
+		return err
+	}
+	s.snapshots = snapshots
+
+	detector := communitytool.DetectorFunc(cmdLookPath)
+	result, configured, err := communitytool.RefreshCodeGraphGuidanceIfConfigured(s.homeDir, detector)
+	if err != nil {
+		return s.fail(fmt.Errorf("sync CodeGraph guidance: %w", err))
+	}
+	if !configured && s.guidanceBeforeSync && codeGraphCLIAvailable(s.homeDir, detector) {
+		result, err = communitytool.InjectCodeGraphGuidance(s.homeDir)
+		if err != nil {
+			return s.fail(fmt.Errorf("sync CodeGraph guidance: %w", err))
+		}
+		configured = true
+	}
+	s.record(result)
+	if configured {
+		return nil
+	}
+	cleaned, err := communitytool.CleanLegacyCodeGraphGuidance(s.homeDir)
+	if err != nil {
+		return s.fail(fmt.Errorf("sync legacy CodeGraph guidance cleanup: %w", err))
+	}
+	s.record(cleaned)
+	return nil
+}
+
+func (s *codeGraphGuidanceSyncStep) Rollback() error {
+	return restoreSyncFiles(s.snapshots)
+}
+
+func (s *codeGraphGuidanceSyncStep) record(result communitytool.GuidanceInjectionResult) {
+	if result.Changed {
+		recordChangedFiles(s.changedFiles, result.Files...)
+	}
+}
+
+func (s *codeGraphGuidanceSyncStep) fail(err error) error {
+	return errors.Join(err, restoreSyncFiles(s.snapshots))
+}
+
+func codeGraphCLIAvailable(homeDir string, detector communitytool.Detector) bool {
+	return communitytool.DetectStatus(model.CommunityToolCodeGraph, homeDir, detector).CLI == communitytool.AvailabilityAvailable
+}
+
+// codeGraphRuleCleanupSyncStep removes the Claude CodeGraph rule when
+// CodeGraph is not selected.
 type codeGraphRuleCleanupSyncStep struct {
 	id           string
 	homeDir      string
 	changedFiles *[]string
-	before       map[string]syncFileSnapshot
+
+	snapshots map[string]syncFileSnapshot
 }
 
 func (s *codeGraphRuleCleanupSyncStep) ID() string { return s.id }
 
 func (s *codeGraphRuleCleanupSyncStep) Run() error {
 	path := claude.RulePath(s.homeDir, claude.RuleCodeGraph)
-	before, err := snapshotSyncFiles([]string{path})
+	snapshots, err := snapshotSyncFiles([]string{path})
 	if err != nil {
 		return err
 	}
-	s.before = before
+	s.snapshots = snapshots
 	removed, err := communitytool.RemoveClaudeCodeGraphRule(s.homeDir)
 	if err != nil {
-		return errors.Join(fmt.Errorf("sync CodeGraph rule cleanup: %w", err), restoreSyncFiles(s.before))
+		return errors.Join(fmt.Errorf("sync CodeGraph rule cleanup: %w", err), restoreSyncFiles(snapshots))
 	}
-	if removed && s.changedFiles != nil {
-		*s.changedFiles = append(*s.changedFiles, path)
+	if removed {
+		recordChangedFiles(s.changedFiles, path)
 	}
 	return nil
 }
 
 func (s *codeGraphRuleCleanupSyncStep) Rollback() error {
-	return restoreSyncFiles(s.before)
+	return restoreSyncFiles(s.snapshots)
 }
 
+// codeGraphHomeRunner runs CodeGraph commands for a home directory.
 type codeGraphHomeRunner struct {
 	homeDir string
 }
 
 func (r codeGraphHomeRunner) Run(name string, args ...string) error {
-	command := exec.Command(name, args...)
-	system.EnsureCommandDir(command)
-	actualHome, _ := os.UserHomeDir()
-	if filepath.Clean(r.homeDir) != filepath.Clean(actualHome) {
-		command.Env = overrideCommandEnvironment(os.Environ(), map[string]string{
-			"HOME":            r.homeDir,
-			"XDG_CONFIG_HOME": codeGraphConfigHome(r.homeDir),
-		})
+	cmd := exec.Command(name, args...)
+	system.EnsureCommandDir(cmd)
+	if env := codeGraphHomeEnv(r.homeDir); env != nil {
+		cmd.Env = env
 	}
-	output, err := command.CombinedOutput()
-	if err != nil {
-		message := strings.TrimSpace(string(output))
-		if message != "" {
-			return fmt.Errorf("%w: %s", err, message)
-		}
+	output, err := cmd.CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	if text := strings.TrimSpace(string(output)); text != "" {
+		return fmt.Errorf("%w: %s", err, text)
 	}
 	return err
 }
 
-func codeGraphConfigHome(homeDir string) string {
-	return filepath.Join(homeDir, ".config")
-}
-
-func overrideCommandEnvironment(environment []string, overrides map[string]string) []string {
-	result := make([]string, 0, len(environment)+len(overrides))
-	for _, entry := range environment {
-		key, _, found := strings.Cut(entry, "=")
-		if found {
-			if _, overridden := overrides[key]; overridden {
-				continue
-			}
+// codeGraphHomeEnv returns the process environment pointed at homeDir, or
+// nil when homeDir is the real home.
+func codeGraphHomeEnv(homeDir string) []string {
+	if homeDir == "" {
+		return nil
+	}
+	if realHome, err := os.UserHomeDir(); err == nil && filepath.Clean(realHome) == filepath.Clean(homeDir) {
+		return nil
+	}
+	overrides := map[string]string{
+		"HOME":            homeDir,
+		"XDG_CONFIG_HOME": filepath.Join(homeDir, ".config"),
+	}
+	var env []string
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if _, replaced := overrides[key]; !replaced {
+			env = append(env, entry)
 		}
-		result = append(result, entry)
 	}
 	for key, value := range overrides {
-		result = append(result, key+"="+value)
+		env = append(env, key+"="+value)
 	}
-	return result
+	return env
 }
 
-func (s componentSyncStep) ID() string {
-	return s.id
-}
+// ─── Sync file snapshots ────────────────────────────────────────────────────
 
-// skipWorkspace records that a global-only sync operation was skipped under
-// ScopeWorkspace instead of leaking a write into the user's home (#1074).
-func (s componentSyncStep) skipWorkspace(component model.ComponentID, agent model.AgentID) {
-	if s.skipped == nil {
-		return
-	}
-	message := fmt.Sprintf("workspace scope skipped %s", component)
-	if agent != "" {
-		message += fmt.Sprintf(" for %s", agent)
-	}
-	*s.skipped = append(*s.skipped, message+": managed only in the global scope")
-}
-
-func (s componentSyncStep) Run() error {
-	adapters := resolveAdapters(s.agents)
-
-	if s.scope == ScopeWorkspace {
-		for _, adapter := range adapters {
-			if workspaceAdapterManagedGlobally(s.component, adapter.Agent()) {
-				s.skipWorkspace(s.component, adapter.Agent())
-			}
-		}
-		adapters = workspaceScopedAdapters(s.component, adapters)
-	}
-
-	switch s.component {
-	case model.ComponentEngram:
-		// Sync: inject MCP config + system prompt protocol only.
-		// NO binary install. NO engram setup.
-		//
-		// Resolve the installed engram version exactly like the install path
-		// (internal/cli/run.go) so InjectOptions.Version feeds the same
-		// Decision 1 slim/full gate (bug #1824): without it every sync
-		// silently re-inflated the slim Claude Code engram-protocol section
-		// back to the full one. Errors are intentionally ignored — an empty
-		// version safely falls back to the full section.
-		engramVersion, _ := resolveEngramVersion("engram")
-		engramOpts := engram.InjectOptions{
-			Version: engramVersion,
-		}
-		for _, adapter := range adapters {
-			var res engram.InjectionResult
-			var err error
-			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
-			if s.scope == ScopeWorkspace {
-				// The workspace delivery is the purpose-built scoped API
-				// (userScope=false): it writes the adapter's workspace MCP
-				// config — Claude Code: <workspace>/.claude/mcp/engram.json —
-				// while the user-scope API would write the user registry
-				// (<workspace>/.claude.json). Mirrors install (issue #1074).
-				res, err = engram.InjectWorkspaceWithOptions(targetDir, adapter, engramOpts)
-			} else {
-				res, err = engram.InjectWithOptions(targetDir, adapter, engramOpts)
-			}
-			if err != nil {
-				return fmt.Errorf("sync engram for %q: %w", adapter.Agent(), err)
-			}
-			s.countChanged(boolToInt(res.Changed), res.Files...)
-		}
-		return nil
-
-	case model.ComponentSDD:
-		// Preserve legacy state parsing without resurrecting retired SDD assets.
-		return nil
-
-	case model.ComponentSkills:
-		skillIDs := selectedSkillIDs(s.selection)
-		if len(skillIDs) == 0 {
-			return nil
-		}
-		for _, adapter := range adapters {
-			res, err := skills.Inject(componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter), adapter, skillIDs)
-			if err != nil {
-				return fmt.Errorf("sync skills for %q: %w", adapter.Agent(), err)
-			}
-			s.countChanged(boolToInt(res.Changed), res.Files...)
-		}
-		return nil
-
-	case model.ComponentPermission:
-		// Opt-in only — reached when --include-permissions is set.
-		for _, adapter := range adapters {
-			res, err := permissions.Inject(s.homeDir, adapter)
-			if err != nil {
-				return fmt.Errorf("sync permissions for %q: %w", adapter.Agent(), err)
-			}
-			s.state.addWarnings(res.Warnings...)
-			s.countChanged(boolToInt(res.Changed), res.Files...)
-		}
-		return nil
-
-	case model.ComponentPersona:
-		// Sync regenerates the persona block between
-		// <!-- lsh:persona --> markers and (when supported) refreshes
-		// the Gentleman output-style overlay.
-		for _, adapter := range adapters {
-			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
-			inject := injectSyncPersona
-			if s.scope == ScopeWorkspace {
-				inject = injectSyncPersonaWorkspace
-			}
-			res, err := inject(targetDir, adapter, s.selection.Persona)
-			if err != nil {
-				return fmt.Errorf("sync persona for %q: %w", adapter.Agent(), err)
-			}
-			s.state.addWarnings(res.Warnings...)
-			s.countChanged(boolToInt(res.Changed), res.Files...)
-		}
-		return nil
-
-	default:
-		return fmt.Errorf("component %q is not supported in sync runtime", s.component)
-	}
-}
-
-// countChanged records candidate changed paths from an aggregate injector result.
-func (s componentSyncStep) countChanged(n int, files ...string) {
-	if s.changedFiles != nil && n > 0 {
-		*s.changedFiles = append(*s.changedFiles, files...)
-	}
-}
-
-// dedupPaths removes duplicate and empty paths while preserving first-seen order.
-func dedupPaths(paths []string) []string {
-	if len(paths) == 0 {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(paths))
-	out := make([]string, 0, len(paths))
-	for _, p := range paths {
-		if strings.TrimSpace(p) == "" {
-			continue
-		}
-		if _, ok := seen[p]; !ok {
-			seen[p] = struct{}{}
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
+// syncFileSnapshot is the recorded state of one managed path. For a symlink,
+// data and mode belong to its final target.
 type syncFileSnapshot struct {
 	exists       bool
 	data         []byte
@@ -1074,751 +1324,360 @@ type syncFileSnapshot struct {
 	targetExists bool
 }
 
+// writeSyncFileAtomic writes restored content. Tests replace it.
 var writeSyncFileAtomic = filemerge.WriteFileAtomicMode
 
-func syncRestoreWriteMode(mode os.FileMode) os.FileMode {
+// compareChangedSyncFiles lists the candidates that changed since the
+// snapshot. Tests replace it.
+var compareChangedSyncFiles = changedSyncFiles
+
+// snapshotSyncFiles records the current state of every path.
+func snapshotSyncFiles(paths []string) (map[string]syncFileSnapshot, error) {
+	snapshots := map[string]syncFileSnapshot{}
+	for _, path := range dedupPaths(paths) {
+		snapshot, err := snapshotSyncFile(path)
+		if err != nil {
+			return nil, err
+		}
+		snapshots[path] = snapshot
+	}
+	return snapshots, nil
+}
+
+func snapshotSyncFile(path string) (syncFileSnapshot, error) {
+	info, err := os.Lstat(path)
+	if isNotExist(err) {
+		return syncFileSnapshot{}, nil
+	}
+	if err != nil {
+		return syncFileSnapshot{}, fmt.Errorf("inspect managed sync file %q: %w", path, err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return snapshotSyncSymlink(path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return syncFileSnapshot{}, fmt.Errorf("snapshot managed sync file %q: %w", path, err)
+	}
+	return syncFileSnapshot{exists: true, data: data, mode: info.Mode().Perm()}, nil
+}
+
+func snapshotSyncSymlink(path string) (syncFileSnapshot, error) {
+	link, err := os.Readlink(path)
+	if err != nil {
+		return syncFileSnapshot{}, fmt.Errorf("read managed sync symlink %q: %w", path, err)
+	}
+	target, err := resolveSyncSymlinkTarget(path)
+	if err != nil {
+		return syncFileSnapshot{}, fmt.Errorf("resolve managed sync symlink target for %q: %w", path, err)
+	}
+	snapshot := syncFileSnapshot{exists: true, symlink: true, linkTarget: link, targetPath: target}
+	info, err := os.Stat(target)
+	if isNotExist(err) {
+		return snapshot, nil
+	}
+	if err != nil {
+		return syncFileSnapshot{}, fmt.Errorf("snapshot managed sync symlink target %q: %w", target, err)
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		return syncFileSnapshot{}, fmt.Errorf("snapshot managed sync symlink target %q: %w", target, err)
+	}
+	snapshot.data = data
+	snapshot.mode = info.Mode().Perm()
+	snapshot.targetExists = true
+	return snapshot, nil
+}
+
+// resolveSyncSymlinkTarget follows a symlink chain to its final path.
+func resolveSyncSymlinkTarget(path string) (string, error) {
+	seen := map[string]bool{}
+	current := path
+	for {
+		if seen[current] {
+			return "", fmt.Errorf("symlink cycle at %q", current)
+		}
+		seen[current] = true
+		link, err := os.Readlink(current)
+		if err != nil {
+			return "", err
+		}
+		if !filepath.IsAbs(link) {
+			link = filepath.Join(filepath.Dir(current), link)
+		}
+		info, err := os.Lstat(link)
+		if isNotExist(err) {
+			return link, nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			return link, nil
+		}
+		current = link
+	}
+}
+
+// restoreSyncFiles puts every path back as recorded, collecting all errors.
+func restoreSyncFiles(snapshots map[string]syncFileSnapshot) error {
+	paths := make([]string, 0, len(snapshots))
+	for path := range snapshots {
+		paths = append(paths, path)
+	}
+	slices.Sort(paths)
+	var errs []error
+	for _, path := range paths {
+		if err := restoreSyncFile(path, snapshots[path]); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func restoreSyncFile(path string, snapshot syncFileSnapshot) error {
+	switch {
+	case !snapshot.exists:
+		if err := os.Remove(path); err != nil && !isNotExist(err) {
+			return fmt.Errorf("remove newly created sync file %q: %w", path, err)
+		}
+		return nil
+	case snapshot.symlink:
+		return restoreSyncSymlink(path, snapshot)
+	default:
+		if _, err := writeSyncFileAtomic(path, snapshot.data, restoreWriteMode(snapshot.mode)); err != nil {
+			return fmt.Errorf("restore sync file %q: %w", path, err)
+		}
+		if err := os.Chmod(path, snapshot.mode); err != nil {
+			return fmt.Errorf("restore sync file mode %q: %w", path, err)
+		}
+		return nil
+	}
+}
+
+func restoreSyncSymlink(path string, snapshot syncFileSnapshot) error {
+	var errs []error
+	if snapshot.targetExists {
+		if _, err := writeSyncFileAtomic(snapshot.targetPath, snapshot.data, restoreWriteMode(snapshot.mode)); err != nil {
+			errs = append(errs, fmt.Errorf("restore sync symlink target %q: %w", snapshot.targetPath, err))
+		} else if err := os.Chmod(snapshot.targetPath, snapshot.mode); err != nil {
+			errs = append(errs, fmt.Errorf("restore sync symlink target mode %q: %w", snapshot.targetPath, err))
+		}
+	} else if err := os.Remove(snapshot.targetPath); err != nil && !isNotExist(err) {
+		errs = append(errs, fmt.Errorf("remove newly created sync symlink target %q: %w", snapshot.targetPath, err))
+	}
+	if current, err := os.Readlink(path); err == nil && current == snapshot.linkTarget {
+		return errors.Join(errs...)
+	}
+	if err := os.Remove(path); err != nil && !isNotExist(err) {
+		errs = append(errs, fmt.Errorf("replace managed sync symlink %q: %w", path, err))
+		return errors.Join(errs...)
+	}
+	if err := os.Symlink(snapshot.linkTarget, path); err != nil {
+		errs = append(errs, fmt.Errorf("restore managed sync symlink %q: %w", path, err))
+	}
+	return errors.Join(errs...)
+}
+
+// restoreWriteMode never widens a file whose recorded mode has no bits.
+func restoreWriteMode(mode os.FileMode) os.FileMode {
 	if mode.Perm() == 0 {
 		return 0o600
 	}
 	return mode
 }
 
-func snapshotSyncFiles(paths []string) (map[string]syncFileSnapshot, error) {
-	snapshots := make(map[string]syncFileSnapshot, len(paths))
-	for _, path := range dedupPaths(paths) {
-		info, err := os.Lstat(path)
-		if err != nil {
-			if os.IsNotExist(err) {
-				snapshots[path] = syncFileSnapshot{}
-				continue
-			}
-			return nil, fmt.Errorf("inspect managed sync file %q: %w", path, err)
-		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			linkTarget, err := os.Readlink(path)
-			if err != nil {
-				return nil, fmt.Errorf("read managed sync symlink %q: %w", path, err)
-			}
-			targetPath := linkTarget
-			if !filepath.IsAbs(targetPath) {
-				targetPath = filepath.Join(filepath.Dir(path), targetPath)
-			}
-			targetPath, targetInfo, targetExists, err := resolveSyncSymlinkTarget(targetPath)
-			if err != nil {
-				return nil, fmt.Errorf("resolve managed sync symlink target for %q: %w", path, err)
-			}
-			if !targetExists {
-				snapshots[path] = syncFileSnapshot{exists: true, symlink: true, linkTarget: linkTarget, targetPath: targetPath}
-				continue
-			}
-			data, err := os.ReadFile(targetPath)
-			if err != nil {
-				return nil, fmt.Errorf("snapshot managed sync symlink target %q: %w", targetPath, err)
-			}
-			snapshots[path] = syncFileSnapshot{
-				exists:       true,
-				data:         data,
-				mode:         targetInfo.Mode().Perm(),
-				symlink:      true,
-				linkTarget:   linkTarget,
-				targetPath:   targetPath,
-				targetExists: true,
-			}
-			continue
-		}
-
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return nil, fmt.Errorf("snapshot managed sync file %q: %w", path, err)
-		}
-		snapshots[path] = syncFileSnapshot{exists: true, data: data, mode: info.Mode().Perm()}
-	}
-	return snapshots, nil
-}
-
-func resolveSyncSymlinkTarget(path string) (string, os.FileInfo, bool, error) {
-	current, err := filepath.Abs(filepath.Clean(path))
-	if err != nil {
-		return "", nil, false, err
-	}
-	seen := map[string]struct{}{}
-	for {
-		if _, exists := seen[current]; exists {
-			return "", nil, false, fmt.Errorf("symlink cycle at %q", current)
-		}
-		seen[current] = struct{}{}
-		info, err := os.Lstat(current)
-		if err != nil {
-			if os.IsNotExist(err) {
-				return current, nil, false, nil
-			}
-			return "", nil, false, err
-		}
-		if info.Mode()&os.ModeSymlink == 0 {
-			return current, info, true, nil
-		}
-		next, err := os.Readlink(current)
-		if err != nil {
-			return "", nil, false, err
-		}
-		if !filepath.IsAbs(next) {
-			next = filepath.Join(filepath.Dir(current), next)
-		}
-		current = filepath.Clean(next)
-	}
-}
-
-func restoreSyncFiles(snapshots map[string]syncFileSnapshot) error {
-	var restoreErr error
-	for path, snapshot := range snapshots {
-		if !snapshot.exists {
-			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-				restoreErr = errors.Join(restoreErr, fmt.Errorf("remove newly created sync file %q: %w", path, err))
-			}
-			continue
-		}
-		mode := snapshot.mode
-		writeMode := syncRestoreWriteMode(mode)
-		if snapshot.symlink {
-			if snapshot.targetExists {
-				if _, err := writeSyncFileAtomic(snapshot.targetPath, snapshot.data, writeMode); err != nil {
-					restoreErr = errors.Join(restoreErr, fmt.Errorf("restore sync symlink target %q: %w", snapshot.targetPath, err))
-					continue
-				}
-				if err := os.Chmod(snapshot.targetPath, mode); err != nil {
-					restoreErr = errors.Join(restoreErr, fmt.Errorf("restore sync symlink target mode %q: %w", snapshot.targetPath, err))
-					continue
-				}
-			} else {
-				if err := os.Remove(snapshot.targetPath); err != nil && !os.IsNotExist(err) {
-					restoreErr = errors.Join(restoreErr, fmt.Errorf("remove newly created sync symlink target %q: %w", snapshot.targetPath, err))
-					continue
-				}
-			}
-			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-				restoreErr = errors.Join(restoreErr, fmt.Errorf("replace managed sync symlink %q: %w", path, err))
-				continue
-			}
-			if err := os.Symlink(snapshot.linkTarget, path); err != nil {
-				restoreErr = errors.Join(restoreErr, fmt.Errorf("restore managed sync symlink %q: %w", path, err))
-			}
-			continue
-		}
-		if _, err := writeSyncFileAtomic(path, snapshot.data, writeMode); err != nil {
-			restoreErr = errors.Join(restoreErr, fmt.Errorf("restore sync file %q: %w", path, err))
-			continue
-		}
-		if err := os.Chmod(path, mode); err != nil {
-			restoreErr = errors.Join(restoreErr, fmt.Errorf("restore sync file mode %q: %w", path, err))
-		}
-	}
-	return restoreErr
-}
-
+// changedSyncFiles returns the candidates whose content differs from the
+// snapshot, that are new, or that are gone.
 func changedSyncFiles(candidates []string, before map[string]syncFileSnapshot) ([]string, error) {
 	var changed []string
 	for _, path := range dedupPaths(candidates) {
-		after, err := os.ReadFile(path)
+		differs, err := syncFileChanged(path, before[path])
 		if err != nil {
-			if os.IsNotExist(err) {
-				if before[path].exists {
-					changed = append(changed, path)
-				}
-				continue
-			}
-			return nil, fmt.Errorf("compare managed sync file %q: %w", path, err)
+			return nil, err
 		}
-		previous := before[path]
-		if !previous.exists || !bytes.Equal(after, previous.data) {
+		if differs {
 			changed = append(changed, path)
 		}
 	}
 	return changed, nil
 }
 
-// boolToInt converts a boolean to 0 or 1.
-func boolToInt(b bool) int {
-	if b {
-		return 1
+func syncFileChanged(path string, snapshot syncFileSnapshot) (bool, error) {
+	data, err := os.ReadFile(path)
+	if isNotExist(err) {
+		return snapshot.exists, nil
 	}
-	return 0
-}
-
-// applyResolvedPersona fills selection.Persona when it was not explicitly set.
-// It accepts the already-loaded persisted persona string (from state.json)
-// so no disk I/O happens inside this function.
-//
-// Resolution order:
-//  1. Explicit: if selection.Persona is non-empty, it is left untouched.
-//  2. Persisted: the persisted string is normalized via normalizePersona.
-//  3. Fallback: PersonaNeutral for default-safe behavior when the persona field
-//     is empty or the state file is absent. Other read/validation errors are
-//     rejected by validatePersistedSyncState before this function is called.
-func applyResolvedPersona(selection *model.Selection, persisted string) {
-	if selection.Persona != "" {
-		return
-	}
-	if persisted != "" {
-		if id, err := normalizePersona(persisted); err == nil {
-			selection.Persona = id
-			return
-		}
-		// The sync entry points reject unknown persisted values before resolution.
-	}
-	// Default-safe fallback for state files written before persona persistence.
-	selection.Persona = model.PersonaNeutral
-}
-
-// validatePersistedSyncState rejects state that cannot safely drive sync.
-// A missing state file is allowed for fresh homes; a decoded state without a
-// persona remains compatible with legacy installations.
-func validatePersistedSyncState(persisted state.InstallState, readErr error) error {
-	// guard:population persisted-sync-state-integrity fail-closed: legitimate persisted sync state is a missing file or decoded state with an empty or supported persona; read/decode errors, whitespace-only values, and unsupported persona values remain excluded
-	if readErr != nil {
-		if os.IsNotExist(readErr) {
-			return nil
-		}
-		return fmt.Errorf("read persisted installation state: %w", readErr)
-	}
-
-	if persisted.Persona == "" {
-		if persisted.PersonaPresent {
-			return fmt.Errorf("validate persisted persona: explicitly empty persona is not valid") // refusal:by-design operator-knowledge: only the operator can choose the intended persona to replace malformed persisted state
-		}
-		return nil
-	}
-	if strings.TrimSpace(persisted.Persona) == "" {
-		return fmt.Errorf("validate persisted persona: whitespace-only persona is not valid") // refusal:by-design operator-knowledge: only the operator can choose the intended persona to replace malformed persisted state
-	}
-	if _, err := normalizePersona(persisted.Persona); err != nil {
-		return fmt.Errorf("validate persisted persona: %w", err)
-	}
-	return nil
-}
-
-// RunSyncWithSelection is the programmatic entry point for sync.
-// It skips flag parsing and agent discovery — the caller provides the homeDir
-// and a fully-built Selection (agents + components + options).
-// This is the function the TUI calls directly to avoid CLI flag parsing.
-func RunSyncWithSelection(homeDir string, selection model.Selection) (SyncResult, error) {
-	return RunSyncWithSelectionScope(homeDir, selection, ScopeGlobal)
-}
-
-// RunSyncWithSelectionScope is the scope-aware programmatic entry point for
-// sync. ScopeGlobal preserves the historical behavior; ScopeWorkspace runs the
-// issue-#1074 workspace-only refresh with zero global mutation.
-func RunSyncWithSelectionScope(homeDir string, selection model.Selection, scope InstallScope) (SyncResult, error) {
-	// The exported programmatic entry must reject unsupported scopes instead of
-	// silently falling back to global semantics (issue #1074).
-	if _, err := parseInstallScope(string(scope)); err != nil {
-		return SyncResult{}, err
-	}
-	// An explicit persona is validated before the alias migration or any write;
-	// only an empty value means "resolve from persisted state" (#1677).
-	if selection.Persona != "" {
-		if strings.TrimSpace(string(selection.Persona)) == "" {
-			return SyncResult{Agents: selection.Agents, Selection: selection}, fmt.Errorf("validate selected persona: whitespace-only persona is not valid") // refusal:by-design operator-knowledge: only the caller can choose the intended persona
-		}
-		persona, err := normalizePersona(string(selection.Persona))
-		if err != nil {
-			return SyncResult{Agents: selection.Agents, Selection: selection}, fmt.Errorf("validate selected persona: %w", err)
-		}
-		selection.Persona = persona
-	}
-	result, err := runSyncWithSelectionScopeState(homeDir, selection, scope)
-	return finishPartialSync(result, err, nil)
-}
-
-func runSyncWithSelectionScopeState(homeDir string, selection model.Selection, scope InstallScope) (SyncResult, error) {
-	persistedState, persistedStateErr := state.Read(homeDir)
-	if persistedStateErr != nil && !os.IsNotExist(persistedStateErr) {
-		return SyncResult{Agents: selection.Agents, Selection: selection}, fmt.Errorf("read persisted installation state: %w", persistedStateErr)
-	}
-	return runSyncWithSelectionScope(homeDir, selection, scope, persistedState, persistedStateErr)
-}
-
-var syncStagePlan = func(runtime *syncRuntime) pipeline.StagePlan { return runtime.stagePlan() }
-var compareChangedSyncFiles = changedSyncFiles
-
-func runSyncWithSelectionScope(homeDir string, selection model.Selection, scope InstallScope, persistedState state.InstallState, persistedStateErr error) (SyncResult, error) {
-	agentIDs := selection.Agents
-	// The caller's preflight snapshot and its read error drive this sync, so
-	// persona resolves from one read (#1677). The alias
-	// migration and managed-asset provenance re-read under their own locks.
-	if err := validatePersistedSyncState(persistedState, persistedStateErr); err != nil {
-		return SyncResult{Agents: agentIDs, Selection: selection}, err
-	}
-	restorePersistedCommunityTools(homeDir, &selection, persistedState)
-
-	// Resolve persona from persisted state when the caller has not provided one.
-	// RunSync already resolves persona before delegating here, so on the CLI path
-	// selection.Persona is already set and applyResolvedPersona early-returns with
-	// no disk read. On the TUI path the Selection has an empty Persona field, so
-	// we apply the persisted snapshot value (or neutral fallback).
-	if selection.Persona == "" {
-		var persistedPersona string
-		persistedPersona = persistedState.Persona
-		applyResolvedPersona(&selection, persistedPersona)
-	}
-
-	result := SyncResult{
-		Agents:    agentIDs,
-		Selection: selection,
-	}
-
-	result, noOp, err := zeroAgentSyncNoOp(homeDir, scope, selection, result)
-	if err != nil || noOp {
-		return result, err
-	}
-
-	rt, err := newSyncRuntimeWithScope(homeDir, selection, scope)
 	if err != nil {
-		return result, err
+		return false, fmt.Errorf("compare managed sync file %q: %w", path, err)
 	}
-	defer rt.state.cleanupCompatibilityTransaction()
-	defer rt.state.cleanupRollbackSnapshot()
-	// A no-op sync discards the snapshot it created; otherwise deferred
-	// retention pruning runs. Runs on every exit path.
-	discardSnapshot := false
-	defer func() { rt.state.finalizeSnapshot(discardSnapshot) }()
-	// The cleanup touches the global home only, never a workspace sync.
-	rt.cleanupRetiredGGA = scope == ScopeGlobal && retiredGGAListed(persistedState)
-	rt.cleanupRetiredContext7 = scope == ScopeGlobal && retiredContext7Listed(persistedState)
-
-	stagePlan := syncStagePlan(rt)
-	result.Plan = stagePlan
-	before, err := snapshotSyncFiles(rt.managedPaths)
-	if err != nil {
-		return result, err
+	if !snapshot.exists || (snapshot.symlink && !snapshot.targetExists) {
+		return true, nil
 	}
-
-	orchestrator := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy())
-	result.Execution = orchestrator.Execute(stagePlan)
-	compatibilityChanged := rt.state.compatibilityChangedFiles()
-	if result.Execution.Err != nil {
-		return result, fmt.Errorf("execute sync pipeline: %w", result.Execution.Err)
-	}
-	result.ManualActions = append(result.ManualActions, rt.state.nativeReviewActions...)
-	result.ManualActions = append(result.ManualActions, rt.skippedActions...)
-	result.SkippedAgents = append(result.SkippedAgents, rt.skippedParts...)
-	result.Warnings = append(result.Warnings, rt.state.warnings...)
-
-	// Capture how many managed assets were actually changed.
-	// Deduplicate paths — multiple components may touch the same file
-	// (e.g. several components merge into settings.json).
-	result.ChangedFiles, err = compareChangedSyncFiles(rt.changedFiles, before)
-	if err != nil {
-		return result, rollbackPostApplyError(orchestrator, result.Execution, err)
-	}
-	result.ChangedFiles = dedupPaths(append(result.ChangedFiles, compatibilityChanged...))
-	result.FilesChanged = len(result.ChangedFiles)
-
-	// True no-op: agents were discovered but all managed assets were already
-	// current — no file was written or updated. Per spec scenario:
-	// "No managed assets to sync — system completes without modifying files
-	// and reports that no managed sync actions were needed."
-	if result.FilesChanged == 0 {
-		result.NoOp = true
-	}
-
-	// Post-apply verification reuses the same component paths as install.
-	result.Verify = runPostSyncVerificationWithState(homeDir, rt.workspaceDir, scope, selection, rt.state)
-	result.Verify = withFailedSyncVerificationNote(result.Verify)
-	var verificationErr error
-	if !result.Verify.Ready {
-		verificationErr = fmt.Errorf("post-sync verification failed:\n%s", verify.RenderReport(result.Verify))
-		if result.Verify.RollbackRequired {
-			return result, rollbackPostApplyError(orchestrator, result.Execution, verificationErr)
-		}
-	}
-	writer, err := deriveManagedAssetWriter()
-	if err != nil {
-		return result, rollbackPostApplyError(orchestrator, result.Execution, fmt.Errorf("derive managed asset writer identity: %w", err))
-	}
-	// A workspace sync is a pure managed-asset refresh: it never stamps the
-	// global state file with provenance or community tools (issue #1074).
-	if scope == ScopeGlobal {
-		err := persistSyncManagedAssetState(homeDir, selection, writer)
-		if err != nil {
-			persistErr := fmt.Errorf("persist sync managed asset state: %w", err)
-			rollback := orchestrator.Rollback(result.Execution)
-			if rollback.Err != nil {
-				persistErr = errors.Join(persistErr, rollback.Err)
-			}
-			return result, persistErr
-		}
-	}
-
-	discardSnapshot = result.NoOp && verificationErr == nil
-	return result, verificationErr
+	return !bytes.Equal(data, snapshot.data), nil
 }
 
-// RunSync is the top-level sync entry point, parallel to RunInstall.
-// It parses CLI flags, discovers agents, builds the selection, then delegates
-// to RunSyncWithSelection for the actual sync execution.
-func RunSync(args []string) (SyncResult, error) {
-	flags, err := ParseSyncFlags(args)
-	if err != nil {
-		return SyncResult{}, err
-	}
+// ─── Verification ───────────────────────────────────────────────────────────
 
-	// Resolve the sync scope with install semantics: explicit flag >
-	// LSH_INSTALL_SCOPE > global default (issue #1074).
-	scope, err := ResolveInstallScope(flags.Scope)
-	if err != nil {
-		return SyncResult{}, err
-	}
-
-	homeDir, err := osUserHomeDir()
-	if err != nil {
-		return SyncResult{}, fmt.Errorf("resolve user home directory: %w", err)
-	}
-
-	// Resolve agents: explicit flag takes precedence over auto-discovery.
-	var agentIDs []model.AgentID
-	if len(flags.Agents) > 0 {
-		parsed, err := asAgentIDs(flags.Agents)
-		if err != nil {
-			return SyncResult{}, err
+// runPostSyncVerificationWithState checks that every synced file exists.
+func runPostSyncVerificationWithState(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, _ *runtimeState) verify.Report {
+	adapters := resolveAdapters(selection.Agents)
+	var paths []string
+	for _, component := range selection.Components {
+		if component == model.ComponentSDD {
+			continue
 		}
-		agentIDs = parsed
-	} else {
-		agentIDs = DiscoverAgents(homeDir)
-	}
-	agentIDs = unique(agentIDs)
-
-	selection := BuildSyncSelection(flags, agentIDs)
-
-	// Read state once for both model-assignment restoration and persona resolution.
-	// A missing state file is treated as a fresh home; other read/validation
-	// errors stop sync before any persona mutation or asset write.
-	persistedState, persistedStateErr := state.Read(homeDir)
-	if err := validatePersistedSyncState(persistedState, persistedStateErr); err != nil {
-		return SyncResult{Agents: agentIDs, Selection: selection}, err
-	}
-	RestorePersistedSelection(&selection, persistedState, flags)
-	restorePersistedCommunityTools(homeDir, &selection, persistedState)
-
-	// Load persisted model assignments from state when not provided via flags.
-	// Without this, every CLI sync falls back to defaults and would silently
-	// overwrite the user's model choices.
-	if len(selection.ClaudePhaseAssignments) == 0 && len(persistedState.ClaudePhaseAssignments) > 0 {
-		m := make(map[string]model.ClaudePhaseAssignment, len(persistedState.ClaudePhaseAssignments))
-		for k, v := range persistedState.ClaudePhaseAssignments {
-			if k == "orchestrator" {
-				continue
-			}
-			a := model.ClaudePhaseAssignment{Model: model.ClaudeModelAlias(v.Model), Effort: model.ClaudeEffort(v.Effort)}
-			if a.Valid() {
-				m[k] = a
-			}
+		scoped := adapters
+		if scope == ScopeWorkspace {
+			scoped = workspaceScopedAdapters(component, adapters)
 		}
-		selection.ClaudePhaseAssignments = m
+		paths = append(paths, syncComponentPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, scoped, component)...)
 	}
-	if len(selection.ClaudeModelAssignments) == 0 && len(selection.ClaudePhaseAssignments) == 0 && len(persistedState.ClaudeModelAssignments) > 0 {
-		m := make(map[string]model.ClaudeModelAlias, len(persistedState.ClaudeModelAssignments))
-		for k, v := range persistedState.ClaudeModelAssignments {
-			// Claude Code controls the main session/orchestrator model itself.
-			// Keep persisted assignments scoped to Agent tool calls only.
-			if k == "orchestrator" {
-				continue
-			}
-			m[k] = model.ClaudeModelAlias(v)
+	var checks []verify.Check
+	for _, path := range dedupPaths(paths) {
+		if scope == ScopeWorkspace && pathUnderHomeOnly(path, homeDir, workspaceDir) {
+			continue
 		}
-		selection.ClaudeModelAssignments = m
+		checks = append(checks, syncFileCheck(path))
 	}
-
-	// Resolve persona from the already-read state. This covers both the dry-run
-	// branch (which returns early) and the normal path (which delegates to
-	// RunSyncWithSelection — that function's early-return guard prevents a second
-	// disk read on the CLI path).
-	applyResolvedPersona(&selection, persistedState.Persona)
-
-	if flags.DryRun {
-		// Build the plan for inspection, skip execution.
-		result := SyncResult{
-			Agents:    agentIDs,
-			Selection: selection,
-			DryRun:    true,
-		}
-		result, noOp, err := zeroAgentSyncNoOp(homeDir, scope, selection, result)
-		if err != nil || noOp {
-			return result, err
-		}
-		rt, err := newSyncRuntimeWithScope(homeDir, selection, scope)
-		if err != nil {
-			return result, err
-		}
-		defer rt.state.cleanupCompatibilityTransaction()
-		defer rt.state.cleanupRollbackSnapshot()
-		rt.cleanupRetiredGGA = scope == ScopeGlobal && retiredGGAListed(persistedState)
-		rt.cleanupRetiredContext7 = scope == ScopeGlobal && retiredContext7Listed(persistedState)
-		result.Plan = rt.stagePlan()
-		for _, step := range result.Plan.Prepare {
-			if prepare, ok := step.(prepareBackupStep); ok && prepare.targetErr != nil {
-				return result, fmt.Errorf("resolve backup targets: %w", prepare.targetErr)
-			}
-		}
-		return result, nil
-	}
-
-	result, err := runSyncWithSelectionScope(homeDir, selection, scope, persistedState, persistedStateErr)
-	if err != nil {
-		return finishPartialSync(result, err, nil)
-	}
-	result.DryRun = false
-	return finishPartialSync(result, nil, nil)
+	return verify.BuildReport(verify.RunChecks(context.Background(), checks))
 }
 
-// zeroAgentSyncNoOp reports whether a sync without agents has no compatible
-// shared-skill work to perform. The shared compatibility-skills tree is
-// global-only, so a workspace sync without agents is always a no-op.
-func zeroAgentSyncNoOp(homeDir string, scope InstallScope, selection model.Selection, result SyncResult) (SyncResult, bool, error) {
-	if len(result.Agents) != 0 {
-		return result, false, nil
-	}
-	if scope == ScopeWorkspace {
-		result.NoOp = true
-		return result, true, nil
-	}
-	refreshable, err := compatibilitySkillsRefreshable(homeDir, selection)
-	if err != nil {
-		return result, false, err
-	}
-	if refreshable {
-		return result, false, nil
-	}
-	result.NoOp = true
-	return result, true, nil
-}
-
-func restorePersistedCommunityTools(homeDir string, selection *model.Selection, persisted state.InstallState) {
-	if selection.CommunityTools != nil {
-		return
-	}
-	if persisted.CommunityToolsConfigured {
-		selection.CommunityTools = make([]model.CommunityToolID, 0, len(persisted.CommunityTools))
-		for _, tool := range persisted.CommunityTools {
-			switch model.CommunityToolID(tool) {
-			case model.CommunityToolCodeGraph:
-				selection.CommunityTools = append(selection.CommunityTools, model.CommunityToolCodeGraph)
-			}
-		}
-		return
-	}
-	if communitytool.HasManagedCodeGraphGuidance(homeDir) {
-		selection.CommunityTools = []model.CommunityToolID{model.CommunityToolCodeGraph}
+func syncFileCheck(path string) verify.Check {
+	return verify.Check{
+		ID:          "verify:sync:file:" + path,
+		Description: "synced file exists",
+		Run: func(context.Context) error {
+			_, err := os.Stat(path)
+			return err
+		},
 	}
 }
 
-// RenderSyncReport renders a human-readable summary of a sync execution.
-//
-// Unlike verify.RenderReport (which shows verification check statuses), this
-// function reports the managed sync actions that were executed — matching the
-// spec requirement to surface "what was done" rather than "what was checked".
-//
-// No-op cases:
-//   - No agents were discovered or specified (NoOp=true, Agents empty).
-//   - All managed assets were already current (NoOp=true, FilesChanged=0).
+// withFailedSyncVerificationNote points a failed report at `lsh sync`.
+func withFailedSyncVerificationNote(report verify.Report) verify.Report {
+	if !report.Ready && report.FinalNote == verify.VerificationIssuesMessage {
+		report.FinalNote = verify.VerificationIssuesMessageForCommand("lsh sync")
+	}
+	return report
+}
+
+// ─── Report ─────────────────────────────────────────────────────────────────
+
+// RenderSyncReport renders a sync result, without a final newline.
 func RenderSyncReport(result SyncResult) string {
 	var b strings.Builder
-	warningsReport := func() {
-		for _, w := range result.Warnings {
-			fmt.Fprintf(&b, "WARNING: %s\n", w)
-		}
-		for _, check := range result.Verify.Checks {
-			if check.Status == verify.CheckStatusWarning {
-				fmt.Fprintf(&b, "WARNING: %s\n", check.Error)
-			}
-		}
+	switch {
+	case result.NoOp:
+		renderNoOpSyncReport(&b, result)
+	case result.DryRun:
+		renderDryRunSyncReport(&b, result)
+	default:
+		renderExecutedSyncReport(&b, result)
 	}
-
-	if result.NoOp {
-		fmt.Fprintln(&b, "lsh sync — no managed sync actions needed")
-		if len(result.Agents) == 0 {
-			fmt.Fprintln(&b, "No agents were discovered or specified. Nothing to sync.")
-		} else {
-			fmt.Fprintf(&b, "Agents: %s\n", joinAgentIDs(result.Agents))
-			if len(result.ManualActions) == 0 {
-				fmt.Fprintln(&b, "All managed assets are already up to date. No files changed.")
-			} else {
-				fmt.Fprintln(&b, "No managed files changed; review the manual actions below.")
-			}
-		}
-		renderSyncSkippedAgents(&b, result.SkippedAgents)
-		warningsReport()
-		renderSyncManualActions(&b, result.ManualActions)
-		return strings.TrimRight(b.String(), "\n")
-	}
-
-	if result.DryRun {
-		fmt.Fprintln(&b, "lsh sync — dry-run")
-		fmt.Fprintf(&b, "Agents: %s\n", joinAgentIDs(result.Agents))
-
-		compParts := make([]string, 0, len(result.Selection.Components))
-		for _, c := range result.Selection.Components {
-			compParts = append(compParts, string(c))
-		}
-		if len(compParts) > 0 {
-			fmt.Fprintf(&b, "Managed components: %s\n", strings.Join(compParts, ", "))
-		}
-		fmt.Fprintf(&b, "Prepare steps: %d\n", len(result.Plan.Prepare))
-		fmt.Fprintf(&b, "Apply steps: %d\n", len(result.Plan.Apply))
-		renderRetiredCleanup(&b, result.Plan)
-		for _, stop := range result.DryRunStops {
-			fmt.Fprintf(&b, "Would stop: %s\n", stop)
-		}
-		warningsReport()
-		return strings.TrimRight(b.String(), "\n")
-	}
-
-	fmt.Fprintln(&b, "lsh sync — managed sync executed")
-	fmt.Fprintf(&b, "Agents synced: %s\n", joinAgentIDs(result.Agents))
-	renderSyncSkippedAgents(&b, result.SkippedAgents)
-
-	compParts := make([]string, 0, len(result.Selection.Components))
-	for _, c := range result.Selection.Components {
-		compParts = append(compParts, string(c))
-	}
-	if len(compParts) > 0 {
-		fmt.Fprintf(&b, "Managed components synced: %s\n", strings.Join(compParts, ", "))
-	}
-
-	// Report actual files changed — not the count of successful pipeline steps.
-	// FilesChanged is 0 only when all assets were already current (no-op path
-	// above handles that case). A non-zero value here reflects real writes.
-	fmt.Fprintf(&b, "Sync actions executed: %d files changed\n", result.FilesChanged)
-
-	if len(result.ChangedFiles) > 0 {
-		for _, path := range result.ChangedFiles {
-			fmt.Fprintf(&b, "  - %s\n", path)
-		}
-	}
-
-	if !result.Verify.Ready {
-		fmt.Fprintln(&b, "")
-		fmt.Fprintln(&b, "Post-sync verification:")
-		fmt.Fprint(&b, verify.RenderReport(result.Verify))
-	}
-	warningsReport()
-	renderSyncManualActions(&b, result.ManualActions)
-
 	return strings.TrimRight(b.String(), "\n")
 }
 
-func renderSyncSkippedAgents(b *strings.Builder, skipped []SyncSkippedAgent) {
+func renderNoOpSyncReport(b *strings.Builder, result SyncResult) {
+	writeLine(b, "lsh sync — no managed sync actions needed")
+	if len(result.Agents) == 0 {
+		writeLine(b, "No agents were discovered or specified. Nothing to sync.")
+	} else {
+		writeLine(b, "Agents: "+joinAgentIDs(result.Agents))
+		if len(result.ManualActions) == 0 {
+			writeLine(b, "All managed assets are already up to date. No files changed.")
+		} else {
+			writeLine(b, "No managed files changed; review the manual actions below.")
+		}
+	}
+	renderSkippedAgents(b, result.SkippedAgents)
+	renderSyncWarnings(b, result)
+	renderManualActions(b, result.ManualActions)
+}
+
+func renderDryRunSyncReport(b *strings.Builder, result SyncResult) {
+	writeLine(b, "lsh sync — dry-run")
+	writeLine(b, "Agents: "+joinAgentIDs(result.Agents))
+	if len(result.Selection.Components) > 0 {
+		writeLine(b, "Managed components: "+joinComponents(result.Selection.Components))
+	}
+	writeLine(b, fmt.Sprintf("Prepare steps: %d", len(result.Plan.Prepare)))
+	writeLine(b, fmt.Sprintf("Apply steps: %d", len(result.Plan.Apply)))
+	renderRetiredCleanup(b, result.Plan)
+	for _, stop := range result.DryRunStops {
+		writeLine(b, "Would stop: "+stop)
+	}
+	renderSyncWarnings(b, result)
+}
+
+func renderExecutedSyncReport(b *strings.Builder, result SyncResult) {
+	writeLine(b, "lsh sync — managed sync executed")
+	writeLine(b, "Agents synced: "+joinAgentIDs(result.Agents))
+	renderSkippedAgents(b, result.SkippedAgents)
+	if len(result.Selection.Components) > 0 {
+		writeLine(b, "Managed components synced: "+joinComponents(result.Selection.Components))
+	}
+	writeLine(b, fmt.Sprintf("Sync actions executed: %d files changed", result.FilesChanged))
+	for _, path := range result.ChangedFiles {
+		writeLine(b, "  - "+path)
+	}
+	if !result.Verify.Ready {
+		writeLine(b, "")
+		writeLine(b, "Post-sync verification:")
+		b.WriteString(verify.RenderReport(result.Verify))
+	}
+	renderSyncWarnings(b, result)
+	renderManualActions(b, result.ManualActions)
+}
+
+func renderSkippedAgents(b *strings.Builder, skipped []SyncSkippedAgent) {
 	if len(skipped) == 0 {
 		return
 	}
 	names := make([]string, 0, len(skipped))
 	for _, agent := range skipped {
+		name := string(agent.Agent)
 		if agent.Part != "" {
-			names = append(names, fmt.Sprintf("%s (%s)", agent.Agent, agent.Part))
-			continue
+			name += " (" + agent.Part + ")"
 		}
-		names = append(names, string(agent.Agent))
+		names = append(names, name)
 	}
-	fmt.Fprintf(b, "Agents skipped: %s\n", strings.Join(names, ", "))
+	writeLine(b, "Agents skipped: "+strings.Join(names, ", "))
 	for _, agent := range skipped {
-		fmt.Fprintf(b, "- %s\n", agent.Action())
+		writeLine(b, "- "+agent.Action())
 	}
 }
 
-func renderSyncManualActions(b *strings.Builder, actions []string) {
+func renderSyncWarnings(b *strings.Builder, result SyncResult) {
+	for _, warning := range result.Warnings {
+		writeLine(b, "WARNING: "+warning)
+	}
+	for _, check := range result.Verify.Checks {
+		if check.Status == verify.CheckStatusWarning {
+			writeLine(b, "WARNING: "+check.Error)
+		}
+	}
+}
+
+func renderManualActions(b *strings.Builder, actions []string) {
 	if len(actions) == 0 {
 		return
 	}
-	fmt.Fprintln(b, "Manual actions required:")
+	writeLine(b, "Manual actions required:")
 	for _, action := range actions {
-		fmt.Fprintf(b, "- %s\n", action)
+		writeLine(b, "- "+action)
 	}
 }
 
-// withFailedSyncVerificationNote replaces the generic
-// verify.VerificationIssuesMessage with one naming the concrete command that
-// retries a failed sync: `lsh sync`. Unlike the install path, sync has
-// no per-agent retry command -- rerunning `lsh sync` re-applies every
-// discovered/persisted agent, so no agent list is needed.
-//
-// It is scoped to exactly the generic failure text so it never clobbers a
-// FinalNote that was already customized, mirroring
-// withFailedVerificationNote's install-path guard.
-func withFailedSyncVerificationNote(report verify.Report) verify.Report {
-	if report.Ready || report.FinalNote != verify.VerificationIssuesMessage {
-		return report
+func joinComponents(components []model.ComponentID) string {
+	names := make([]string, 0, len(components))
+	for _, component := range components {
+		names = append(names, string(component))
 	}
-	report.FinalNote = verify.VerificationIssuesMessageForCommand("lsh sync")
-	return report
+	return strings.Join(names, ", ")
 }
 
-// runPostSyncVerificationWithState verifies the files a scoped sync writes,
-// accounting for actual component outcomes. Workspace scope excludes globally
-// managed components and paths belonging only to the global home (issue #1074).
-func runPostSyncVerificationWithState(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, state *runtimeState) verify.Report {
-	workspace := scope == ScopeWorkspace
-	checks := make([]verify.Check, 0)
-	adapters := resolveAdapters(selection.Agents)
-
-	for _, component := range selection.Components {
-		if component == model.ComponentSDD {
-			// Legacy state remains readable, but retired assets are not installed.
-			continue
-		}
-		componentAdapters := adapters
-		if workspace {
-			componentAdapters = workspaceScopedAdapters(component, adapters)
-		}
-		paths := syncComponentPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, componentAdapters, component)
-		if component == model.ComponentEngram {
-			paths = componentPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, componentAdapters, component)
-		}
-		for _, path := range paths {
-			if workspace && pathUnderHomeOnly(path, homeDir, workspaceDir) {
-				continue
-			}
-			currentPath := path
-			checks = append(checks, verify.Check{
-				ID:          "verify:sync:file:" + currentPath,
-				Description: "synced file exists",
-				Run: func(context.Context) error {
-					if _, err := os.Stat(currentPath); err != nil {
-						return err
-					}
-					return nil
-				},
-			})
-		}
-	}
-	results := verify.RunChecks(context.Background(), checks)
-	return verify.BuildReport(results)
-}
-
-func persistSyncManagedAssetState(homeDir string, selection model.Selection, writer string) error {
-	return withInstallStateLock(homeDir, func() error {
-		latest, err := state.Read(homeDir)
-		if errors.Is(err, os.ErrNotExist) {
-			latest = state.InstallState{}
-		} else if err != nil {
-			return fmt.Errorf(
-				"read install state for managed asset provenance: %w; run `lsh install` to rewrite %s",
-				err, state.Path(homeDir))
-		}
-
-		// #2685: stamp the binary version that performed this sync, so doctor
-		// can report managed assets older than the running binary instead of
-		// the user discovering the skew mid-review at START preflight.
-		latest.InstalledBinaryVersion = AppVersion
-		latest.ManagedAssetDigest = writer
-		latest.DropRetiredComponents()
-		if !latest.CommunityToolsConfigured && selection.CommunityTools != nil {
-			latest.CommunityTools = communityToolIDsToStrings(selection.CommunityTools)
-			latest.CommunityToolsConfigured = true
-		}
-		now := time.Now().UTC()
-		latest.LastSyncedAt = &now
-		if err := state.WriteReconciled(homeDir, latest); err != nil {
-			return fmt.Errorf("persist managed asset provenance: %w", err)
-		}
-		return nil
-	})
+func writeLine(b *strings.Builder, line string) {
+	b.WriteString(line)
+	b.WriteString("\n")
 }

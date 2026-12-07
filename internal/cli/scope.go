@@ -6,47 +6,41 @@ import (
 	"strings"
 )
 
-// InstallScope controls where agent-scoped config files (system prompts, skills/, agents/, etc.) are written.
-// ScopeGlobal writes to the user's global config root for each selected agent.
-// ScopeWorkspace writes to the current workspace config root for each selected agent.
+// InstallScope says where install and sync write: the user's home (global)
+// or the current working directory (workspace).
 type InstallScope string
 
 const (
-	// ScopeGlobal writes to the global agent config dir (default, backward-compatible).
-	ScopeGlobal InstallScope = "global"
-	// ScopeWorkspace writes to the current workspace config root for each selected agent.
+	ScopeGlobal    InstallScope = "global"
 	ScopeWorkspace InstallScope = "workspace"
-
-	// scopeEnvVar is the environment variable that controls install scope.
-	scopeEnvVar = "LSH_INSTALL_SCOPE"
+	scopeEnvVar                 = "LSH_INSTALL_SCOPE"
 )
 
-// ResolveInstallScope resolves the install scope from the flag value and env var.
-// Priority: explicit flag > env var > default (global).
-// An empty flagValue means the flag was not set.
+// ResolveInstallScope returns the scope named by the flag, else by the
+// LSH_INSTALL_SCOPE environment variable, else the global scope.
 func ResolveInstallScope(flagValue string) (InstallScope, error) {
-	raw := strings.TrimSpace(flagValue)
-	if raw == "" {
-		raw = strings.TrimSpace(os.Getenv(scopeEnvVar))
+	value := strings.TrimSpace(flagValue)
+	if value == "" {
+		value = strings.TrimSpace(os.Getenv(scopeEnvVar))
 	}
-	if raw == "" {
+	if value == "" {
 		return ScopeGlobal, nil
 	}
-	return parseInstallScope(raw)
+	return parseInstallScope(value)
 }
 
-func parseInstallScope(raw string) (InstallScope, error) {
-	switch InstallScope(raw) {
+// parseInstallScope accepts exactly "global" or "workspace" (case-sensitive).
+func parseInstallScope(value string) (InstallScope, error) {
+	switch scope := InstallScope(value); scope {
 	case ScopeGlobal, ScopeWorkspace:
-		return InstallScope(raw), nil
+		return scope, nil
 	default:
-		return "", fmt.Errorf("unsupported scope %q (valid: global, workspace)", raw)
+		return "", fmt.Errorf("unsupported scope %q (valid: global, workspace)", value)
 	}
 }
 
-// ResolveAgentConfigDir returns the directory to use as the agent config root.
-// When scope is ScopeWorkspace, workspaceDir is returned; otherwise homeDir is used.
-// Both homeDir and workspaceDir must be non-empty absolute paths.
+// ResolveAgentConfigDir returns the directory agent files go under: the
+// workspace for the workspace scope (when one is known), else the home.
 func ResolveAgentConfigDir(scope InstallScope, homeDir, workspaceDir string) string {
 	if scope == ScopeWorkspace && strings.TrimSpace(workspaceDir) != "" {
 		return workspaceDir
