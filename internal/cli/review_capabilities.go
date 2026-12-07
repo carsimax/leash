@@ -16,38 +16,59 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
+// ReviewIntegrationContractV2 is the only review integration contract this
+// provider negotiates.
 const ReviewIntegrationContractV2 = "lsh.review-integration/v2"
-const ReviewIntegrationCapabilitiesSchemaV2 = "lsh.review-integration.capabilities/v2"
-const ReviewIntegrationCapabilitiesSchemaIDV2 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV21 = "lsh.review-integration.capabilities/v2.1"
-const ReviewIntegrationCapabilitiesSchemaIDV21 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.1.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV22 = "lsh.review-integration.capabilities/v2.2"
-const ReviewIntegrationCapabilitiesSchemaIDV22 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.2.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV23 = "lsh.review-integration.capabilities/v2.3"
-const ReviewIntegrationCapabilitiesSchemaIDV23 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.3.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV24 = "lsh.review-integration.capabilities/v2.4"
-const ReviewIntegrationCapabilitiesSchemaIDV24 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.4.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV25 = "lsh.review-integration.capabilities/v2.5"
-const ReviewIntegrationCapabilitiesSchemaIDV25 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.5.schema.json"
-const ReviewIntegrationCapabilitiesSchemaV26 = "lsh.review-integration.capabilities/v2.6"
-const ReviewIntegrationCapabilitiesSchemaIDV26 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.6.schema.json"
 
+// Capabilities document identities, one pair per published minor version.
+const (
+	ReviewIntegrationCapabilitiesSchemaV2    = "lsh.review-integration.capabilities/v2"
+	ReviewIntegrationCapabilitiesSchemaIDV2  = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities.schema.json"
+	ReviewIntegrationCapabilitiesSchemaV21   = "lsh.review-integration.capabilities/v2.1"
+	ReviewIntegrationCapabilitiesSchemaIDV21 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.1.schema.json"
+	ReviewIntegrationCapabilitiesSchemaV22   = "lsh.review-integration.capabilities/v2.2"
+	ReviewIntegrationCapabilitiesSchemaIDV22 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.2.schema.json"
+	ReviewIntegrationCapabilitiesSchemaV23   = "lsh.review-integration.capabilities/v2.3"
+	ReviewIntegrationCapabilitiesSchemaIDV23 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.3.schema.json"
+	ReviewIntegrationCapabilitiesSchemaV24   = "lsh.review-integration.capabilities/v2.4"
+	ReviewIntegrationCapabilitiesSchemaIDV24 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.4.schema.json"
+	ReviewIntegrationCapabilitiesSchemaV25   = "lsh.review-integration.capabilities/v2.5"
+	ReviewIntegrationCapabilitiesSchemaIDV25 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.5.schema.json"
+	ReviewIntegrationCapabilitiesSchemaV26   = "lsh.review-integration.capabilities/v2.6"
+	ReviewIntegrationCapabilitiesSchemaIDV26 = "https://lsh.dev/contracts/review-integration/v2/schemas/capabilities-v2.6.schema.json"
+)
+
+// reviewNextTransitionRefreshCommand is the selectorless STATUS preflight a
+// parent runs to learn its next native transition.
+const reviewNextTransitionRefreshCommand = "lsh review status --cwd <repo> --contract lsh.review-integration/v2 --next-transition"
+
+// Schema identities of the reviewer, refuter and validator capture payloads.
 const (
 	reviewRefuterSchemaID   = "https://lsh.dev/schema/review/refuter/v1"
 	reviewReviewerSchemaID  = "https://lsh.dev/schema/review/reviewer/v1"
 	reviewValidatorSchemaID = "https://lsh.dev/schema/review/validator/v1"
 )
 
-// reviewNextTransitionRefreshCommand is the single wording source for the
-// exact command that refreshes the canonical native next transition. The
-// capabilities bootstrap advertisement below and the opaque
-// repository-context capture-binding mismatch refusal in review_artifact.go
-// both name this same runnable command instead of only describing the
-// concept, so they cannot drift from each other.
-const reviewNextTransitionRefreshCommand = "lsh review status --cwd <repo> --contract " + ReviewIntegrationContractV2 + " --next-transition"
+const (
+	r9CapabilitiesDetails         = "Report the repository-independent negotiated review provider surface and self-reported executable identity."
+	r9BuildIdentityDomain         = "lsh.review-build-identity/v1"
+	r9ExecutableEvidence          = "self-reported"
+	r9ExecutableVerification      = "compare-with-published-manifest"
+	r9VCSModifiedUnknown          = "unknown"
+	r9SHA256Prefix                = "sha256:"
+	r9ReleaseChannelDevelopment   = "development"
+	r9ReleaseChannelPrerelease    = "prerelease"
+	r9ReleaseChannelStable        = "stable"
+	r9CapabilitiesPackageName     = "lsh"
+	r9NativeNextTransitionFeature = "native_next_transition"
+)
 
-var reviewCapabilitiesBuildInfoReader = debug.ReadBuildInfo
-var reviewCapabilitiesExecutablePath = os.Executable
+// reviewCapabilitiesBuildInfoReader and reviewCapabilitiesExecutablePath are
+// the identity sources; tests replace them.
+var (
+	reviewCapabilitiesBuildInfoReader = debug.ReadBuildInfo
+	reviewCapabilitiesExecutablePath  = os.Executable
+)
 
 type ReviewCapabilitiesResult struct {
 	Schema        string                          `json:"schema"`
@@ -103,8 +124,6 @@ type ReviewCapabilitiesFeatures struct {
 	Optional  []ReviewCapabilityFeature `json:"optional"`
 }
 
-// ReviewCapabilitiesBootstrap is optional capability metadata. Consumers that
-// do not understand it retain the existing v1 capability surface.
 type ReviewCapabilitiesBootstrap struct {
 	Command                string                             `json:"command"`
 	TargetSelectorVariants []ReviewCapabilitiesTargetSelector `json:"target_selector_variants"`
@@ -127,8 +146,9 @@ type ReviewCapabilitiesCompatibility struct {
 	Modes                []string `json:"modes"`
 }
 
+// RunReviewCapabilities is `lsh review capabilities`.
 func RunReviewCapabilities(args []string, stdout io.Writer) error {
-	flags := newReviewFlagSet("review capabilities", stdout, "Report the repository-independent negotiated review provider surface and self-reported executable identity.")
+	flags := newReviewFlagSet("review capabilities", stdout, r9CapabilitiesDetails)
 	contract := flags.String("contract", ReviewIntegrationContractV2, "review integration contract to negotiate")
 	if err := parseReviewFlags(flags, args); err != nil {
 		return err
@@ -136,7 +156,7 @@ func RunReviewCapabilities(args []string, stdout io.Writer) error {
 	if reviewHelpRequested(args) {
 		return nil
 	}
-	if flags.NArg() != 0 {
+	if flags.NArg() > 0 {
 		return reviewPreflightError(fmt.Errorf("unexpected review capabilities argument %q", flags.Arg(0)))
 	}
 	if err := validateReviewIntegrationContract(*contract); err != nil {
@@ -149,6 +169,7 @@ func RunReviewCapabilities(args []string, stdout io.Writer) error {
 	return encodeReviewJSON(stdout, result)
 }
 
+// validateReviewIntegrationContract accepts exactly the v2 contract.
 func validateReviewIntegrationContract(contract string) error {
 	if contract != ReviewIntegrationContractV2 {
 		return fmt.Errorf("unsupported review integration contract %q; retry with lsh review capabilities --contract %s", contract, ReviewIntegrationContractV2)
@@ -156,6 +177,8 @@ func validateReviewIntegrationContract(contract string) error {
 	return nil
 }
 
+// buildReviewCapabilities assembles the static surface plus this binary's
+// self-reported identity, and validates the result.
 func buildReviewCapabilities() (ReviewCapabilitiesResult, error) {
 	version := strings.TrimSpace(AppVersion)
 	if version == "" {
@@ -165,22 +188,112 @@ func buildReviewCapabilities() (ReviewCapabilitiesResult, error) {
 	if err != nil {
 		return ReviewCapabilitiesResult{}, err
 	}
-	executableDigest, err := reviewCapabilitiesExecutableDigest()
+	digest, err := r9ExecutableDigest()
 	if err != nil {
 		return ReviewCapabilitiesResult{}, err
 	}
 	result := reviewCapabilitiesStaticSurface()
-	result.Package = ReviewCapabilitiesPackage{Name: "lsh", Version: version, ReleaseChannel: reviewReleaseChannel(version)}
+	result.Package = ReviewCapabilitiesPackage{Name: r9CapabilitiesPackageName, Version: version, ReleaseChannel: r9ReleaseChannel(version)}
 	result.Build = build
-	result.Executable = ReviewCapabilitiesExecutable{
-		SHA256: executableDigest, Evidence: "self-reported", Verification: "compare-with-published-manifest",
-	}
+	result.Executable = ReviewCapabilitiesExecutable{SHA256: digest, Evidence: r9ExecutableEvidence, Verification: r9ExecutableVerification}
 	if err := result.Validate(); err != nil {
 		return ReviewCapabilitiesResult{}, fmt.Errorf("validate review capabilities: %w", err)
 	}
 	return result, nil
 }
 
+// reviewCapabilitiesBuildIdentity reads the Go build information and derives
+// the build identity digest for packageVersion.
+func reviewCapabilitiesBuildIdentity(packageVersion string) (ReviewCapabilitiesBuild, error) {
+	build := ReviewCapabilitiesBuild{GoVersion: runtime.Version(), VCSModified: r9VCSModifiedUnknown}
+	if info, ok := reviewCapabilitiesBuildInfoReader(); ok && info != nil {
+		if strings.TrimSpace(info.GoVersion) != "" {
+			build.GoVersion = info.GoVersion
+		}
+		build.ModuleVersion = info.Main.Version
+		for _, setting := range info.Settings {
+			switch setting.Key {
+			case "vcs":
+				build.VCS = setting.Value
+			case "vcs.revision":
+				build.VCSRevision = setting.Value
+			case "vcs.time":
+				build.VCSTime = setting.Value
+			case "vcs.modified":
+				if setting.Value != "true" && setting.Value != "false" {
+					return ReviewCapabilitiesBuild{}, fmt.Errorf("invalid vcs.modified build setting %q", setting.Value)
+				}
+				build.VCSModified = setting.Value
+			}
+		}
+	}
+	if strings.TrimSpace(build.GoVersion) == "" {
+		return ReviewCapabilitiesBuild{}, errors.New("Go build version is unavailable")
+	}
+	build.ID = r9BuildDigest(packageVersion, build)
+	return build, nil
+}
+
+// r9BuildDigest is the build identity: SHA-256 over the domain tag, a NUL
+// byte and the compact JSON of the identity fields in a fixed order.
+func r9BuildDigest(packageVersion string, build ReviewCapabilitiesBuild) string {
+	payload, err := json.Marshal(struct {
+		PackageVersion string `json:"package_version"`
+		GoVersion      string `json:"go_version"`
+		ModuleVersion  string `json:"module_version"`
+		VCS            string `json:"vcs"`
+		VCSRevision    string `json:"vcs_revision"`
+		VCSTime        string `json:"vcs_time"`
+		VCSModified    string `json:"vcs_modified"`
+	}{packageVersion, build.GoVersion, build.ModuleVersion, build.VCS, build.VCSRevision, build.VCSTime, build.VCSModified})
+	if err != nil {
+		// A struct of strings always marshals.
+		panic(err)
+	}
+	hash := sha256.New()
+	hash.Write([]byte(r9BuildIdentityDomain))
+	hash.Write([]byte{0})
+	hash.Write(payload)
+	return r9SHA256Prefix + hex.EncodeToString(hash.Sum(nil))
+}
+
+// r9ExecutableDigest hashes the bytes of the running executable.
+func r9ExecutableDigest() (string, error) {
+	path, err := reviewCapabilitiesExecutablePath()
+	if err != nil {
+		return "", fmt.Errorf("resolve lsh executable: %w", err)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("open lsh executable: %w", err)
+	}
+	defer file.Close()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, file); err != nil {
+		return "", fmt.Errorf("hash lsh executable: %w", err)
+	}
+	return r9SHA256Prefix + hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+// r9ReleaseChannel derives the release channel a version belongs to.
+func r9ReleaseChannel(version string) string {
+	switch {
+	case version == "dev" || strings.Contains(strings.ToLower(version), "devel"):
+		return r9ReleaseChannelDevelopment
+	case strings.Contains(version, "-"):
+		return r9ReleaseChannelPrerelease
+	default:
+		return r9ReleaseChannelStable
+	}
+}
+
+// r9Feature builds one supported feature; requires is never nil.
+func r9Feature(name string, requires ...string) ReviewCapabilityFeature {
+	return ReviewCapabilityFeature{Name: name, Supported: true, Requires: append([]string{}, requires...)}
+}
+
+// reviewCapabilitiesStaticSurface is the negotiated surface without any
+// package, build or executable identity.
 func reviewCapabilitiesStaticSurface() ReviewCapabilitiesResult {
 	return ReviewCapabilitiesResult{
 		Schema:     ReviewIntegrationCapabilitiesSchemaV26,
@@ -211,12 +324,6 @@ func reviewCapabilitiesStaticSurface() ReviewCapabilitiesResult {
 			reviewRefuterSchemaID,
 			reviewReviewerSchemaID,
 			reviewValidatorSchemaID,
-			// issue #4040: status/v7 publishes eligible_untracked_inventory
-			// unconditionally at the STATUS top level (design decision 5).
-			// The published capabilities-v2.6.schema.json advertisement is a
-			// closed enum (issue #4765's shipped surface); status/v9 (#4611) is
-			// additive to the status contract but is not yet advertised through
-			// capabilities, which stays its own separately versioned contract.
 			ReviewIntegrationStatusSchemaV6,
 			ReviewIntegrationConsentSchemaV3,
 			reviewIntendedUntrackedSelectionSchema,
@@ -225,39 +332,33 @@ func reviewCapabilitiesStaticSurface() ReviewCapabilitiesResult {
 		},
 		Features: ReviewCapabilitiesFeatures{
 			Mandatory: []ReviewCapabilityFeature{
-				{Name: "compact_v2_authority", Supported: true, Requires: []string{}},
-				{Name: "immutable_snapshot", Supported: true, Requires: []string{}},
-				{Name: "repository_independent_capabilities", Supported: true, Requires: []string{}},
-				{Name: "restart_safe_projection", Supported: true, Requires: []string{"target_scoped_status"}},
-				{Name: "target_scoped_status", Supported: true, Requires: []string{"repository_independent_capabilities"}},
-				{Name: "uniform_failure_envelope", Supported: true, Requires: []string{"repository_independent_capabilities"}},
+				r9Feature("compact_v2_authority"),
+				r9Feature("immutable_snapshot"),
+				r9Feature("repository_independent_capabilities"),
+				r9Feature("restart_safe_projection", "target_scoped_status"),
+				r9Feature("target_scoped_status", "repository_independent_capabilities"),
+				r9Feature("uniform_failure_envelope", "repository_independent_capabilities"),
 			},
 			Optional: []ReviewCapabilityFeature{
-				{Name: "base_ref_workspace_overlay", Supported: true, Requires: []string{"immutable_snapshot", "restart_safe_projection"}},
-				{Name: "bounded_process_waits", Supported: true, Requires: []string{"uniform_failure_envelope"}},
-				{Name: "classified_authority_repair", Supported: true, Requires: []string{"native_next_transition", "uniform_failure_envelope"}},
-				{Name: "native_frozen_candidate_context", Supported: true, Requires: []string{"immutable_snapshot"}},
-				{Name: "native_low_risk_verification", Supported: true, Requires: []string{"compact_v2_authority"}},
-				{Name: "native_next_transition", Supported: true, Requires: []string{"target_scoped_status"}},
-				{Name: "opaque_repository_context", Supported: true, Requires: []string{"compact_v2_authority", "native_next_transition"}},
-				{Name: "provider_artifact_admission", Supported: true, Requires: []string{"compact_v2_authority", "native_frozen_candidate_context", "opaque_repository_context"}},
-				{Name: "provider_targeted_validation_request", Supported: true, Requires: []string{"compact_v2_authority", "native_next_transition"}},
-				{Name: "recovered_correction_evidence", Supported: true, Requires: []string{"compact_v2_authority", "provider_targeted_validation_request"}},
-				{Name: "risk_reasons", Supported: true, Requires: []string{"repository_independent_capabilities"}},
-				{Name: "scope_change_diagnostics", Supported: true, Requires: []string{"uniform_failure_envelope"}},
-				{Name: "start_agent_escalation", Supported: true, Requires: []string{"risk_reasons"}},
-				// START --lenses/--lenses-reason and their STATUS preflight
-				// (verify-always-rdd-high S8); older binaries refuse the flags.
-				{Name: "start_lens_selection", Supported: true, Requires: []string{"start_options_preflight"}},
-				// The two START input features promise direct START only;
-				// this one promises that a --next-transition STATUS
-				// preflights both inputs and renders them into its fresh
-				// review.start (rdd-risk-gated S17).
-				{Name: "start_options_preflight", Supported: true, Requires: []string{"native_next_transition", "start_agent_escalation", "start_request_context"}},
-				{Name: "start_request_context", Supported: true, Requires: []string{"compact_v2_authority"}},
-				{Name: "validating_result_reopen", Supported: true, Requires: []string{"compact_v2_authority", "provider_artifact_admission"}},
-				{Name: "provider_bound_native_git_context", Supported: true, Requires: []string{"native_frozen_candidate_context", "opaque_repository_context", "provider_artifact_admission"}},
-				{Name: "provider_submission_descriptors", Supported: true, Requires: []string{"native_next_transition", "opaque_repository_context", "provider_targeted_validation_request"}},
+				r9Feature("base_ref_workspace_overlay", "immutable_snapshot", "restart_safe_projection"),
+				r9Feature("bounded_process_waits", "uniform_failure_envelope"),
+				r9Feature("classified_authority_repair", r9NativeNextTransitionFeature, "uniform_failure_envelope"),
+				r9Feature("native_frozen_candidate_context", "immutable_snapshot"),
+				r9Feature("native_low_risk_verification", "compact_v2_authority"),
+				r9Feature(r9NativeNextTransitionFeature, "target_scoped_status"),
+				r9Feature("opaque_repository_context", "compact_v2_authority", r9NativeNextTransitionFeature),
+				r9Feature("provider_artifact_admission", "compact_v2_authority", "native_frozen_candidate_context", "opaque_repository_context"),
+				r9Feature("provider_targeted_validation_request", "compact_v2_authority", r9NativeNextTransitionFeature),
+				r9Feature("recovered_correction_evidence", "compact_v2_authority", "provider_targeted_validation_request"),
+				r9Feature("risk_reasons", "repository_independent_capabilities"),
+				r9Feature("scope_change_diagnostics", "uniform_failure_envelope"),
+				r9Feature("start_agent_escalation", "risk_reasons"),
+				r9Feature("start_lens_selection", "start_options_preflight"),
+				r9Feature("start_options_preflight", r9NativeNextTransitionFeature, "start_agent_escalation", "start_request_context"),
+				r9Feature("start_request_context", "compact_v2_authority"),
+				r9Feature("validating_result_reopen", "compact_v2_authority", "provider_artifact_admission"),
+				r9Feature("provider_bound_native_git_context", "native_frozen_candidate_context", "opaque_repository_context", "provider_artifact_admission"),
+				r9Feature("provider_submission_descriptors", r9NativeNextTransitionFeature, "opaque_repository_context", "provider_targeted_validation_request"),
 			},
 		},
 		Bootstrap: &ReviewCapabilitiesBootstrap{
@@ -268,129 +369,81 @@ func reviewCapabilitiesStaticSurface() ReviewCapabilitiesResult {
 				{TargetType: "workspace_overlay_base_ref", Arguments: []string{"--workspace-overlay", "--base-ref", "<ref>"}},
 				{TargetType: "workspace_overlay_base_tree", Arguments: []string{"--workspace-overlay", "--base-tree", "<tree>"}},
 			},
-			RequiredFeature: "native_next_transition", UnsupportedOutcome: "unsupported-capability", ParentOnly: true,
+			RequiredFeature:    r9NativeNextTransitionFeature,
+			UnsupportedOutcome: "unsupported-capability",
+			ParentOnly:         true,
 		},
 		Compatibility: ReviewCapabilitiesCompatibility{
-			MinimumProtocolMajor: 2, MaximumProtocolMajor: 2,
-			AdditiveMinorPolicy: "optional-fields-only", UnknownMandatory: "reject", UnknownOptional: "ignore",
-			Modes: []string{"compact-v2"},
+			MinimumProtocolMajor: 2,
+			MaximumProtocolMajor: 2,
+			AdditiveMinorPolicy:  "optional-fields-only",
+			UnknownMandatory:     "reject",
+			UnknownOptional:      "ignore",
+			Modes:                []string{"compact-v2"},
 		},
 	}
 }
 
-func reviewCapabilitiesBuildIdentity(packageVersion string) (ReviewCapabilitiesBuild, error) {
-	build := ReviewCapabilitiesBuild{GoVersion: runtime.Version(), VCSModified: "unknown"}
-	if info, ok := reviewCapabilitiesBuildInfoReader(); ok && info != nil {
-		if strings.TrimSpace(info.GoVersion) != "" {
-			build.GoVersion = info.GoVersion
-		}
-		build.ModuleVersion = info.Main.Version
-		for _, setting := range info.Settings {
-			switch setting.Key {
-			case "vcs":
-				build.VCS = setting.Value
-			case "vcs.revision":
-				build.VCSRevision = setting.Value
-			case "vcs.time":
-				build.VCSTime = setting.Value
-			case "vcs.modified":
-				if setting.Value != "true" && setting.Value != "false" {
-					return ReviewCapabilitiesBuild{}, fmt.Errorf("invalid vcs.modified build setting %q", setting.Value)
-				}
-				build.VCSModified = setting.Value
-			}
-		}
-	}
-	if strings.TrimSpace(build.GoVersion) == "" {
-		return ReviewCapabilitiesBuild{}, errors.New("Go build version is unavailable")
-	}
-	build.ID = reviewCapabilitiesBuildDigest(packageVersion, build)
-	return build, nil
-}
-
-func reviewCapabilitiesBuildDigest(packageVersion string, build ReviewCapabilitiesBuild) string {
-	preimage := struct {
-		PackageVersion string `json:"package_version"`
-		GoVersion      string `json:"go_version"`
-		ModuleVersion  string `json:"module_version"`
-		VCS            string `json:"vcs"`
-		VCSRevision    string `json:"vcs_revision"`
-		VCSTime        string `json:"vcs_time"`
-		VCSModified    string `json:"vcs_modified"`
-	}{
-		PackageVersion: packageVersion, GoVersion: build.GoVersion, ModuleVersion: build.ModuleVersion,
-		VCS: build.VCS, VCSRevision: build.VCSRevision, VCSTime: build.VCSTime, VCSModified: build.VCSModified,
-	}
-	payload, _ := json.Marshal(preimage)
-	sum := sha256.Sum256(append([]byte("lsh.review-build-identity/v1\x00"), payload...))
-	return "sha256:" + hex.EncodeToString(sum[:])
-}
-
-func reviewCapabilitiesExecutableDigest() (string, error) {
-	path, err := reviewCapabilitiesExecutablePath()
-	if err != nil {
-		return "", fmt.Errorf("resolve lsh executable: %w", err)
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		return "", fmt.Errorf("open lsh executable: %w", err)
-	}
-	defer file.Close()
-	hash := sha256.New()
-	if _, err := io.Copy(hash, file); err != nil {
-		return "", fmt.Errorf("hash lsh executable: %w", err)
-	}
-	return "sha256:" + hex.EncodeToString(hash.Sum(nil)), nil
-}
-
-func reviewReleaseChannel(version string) string {
-	if version == "dev" || strings.Contains(strings.ToLower(version), "devel") {
-		return "development"
-	}
-	if strings.Contains(version, "-") {
-		return "prerelease"
-	}
-	return "stable"
-}
-
+// Validate checks a capabilities document against the negotiated surface and
+// its own identity rules; the first failure wins.
 func (result ReviewCapabilitiesResult) Validate() error {
-	static := reviewCapabilitiesStaticSurface()
-	if result.Schema != static.Schema || result.Contract != static.Contract || result.Protocol != static.Protocol ||
-		!reflect.DeepEqual(result.Operations, static.Operations) || !reflect.DeepEqual(result.Gates, static.Gates) ||
-		!reflect.DeepEqual(result.Projections, static.Projections) || !reflect.DeepEqual(result.Schemas, static.Schemas) ||
-		!reflect.DeepEqual(result.Features.Mandatory, static.Features.Mandatory) || !reflect.DeepEqual(result.Features.Optional, static.Features.Optional) || !reflect.DeepEqual(result.Compatibility, static.Compatibility) {
-		return errors.New("capability surface does not match the negotiated contract") // refusal:by-design world-action: provider-generated capabilities require a code fix, not an operator command
+	surface := reviewCapabilitiesStaticSurface()
+	if !r9SameSurface(result, surface) {
+		// refusal:by-design world-action: the binary itself disagrees with the contract it was built for; only a rebuild changes that
+		return errors.New("capability surface does not match the negotiated contract")
 	}
-	if result.Bootstrap != nil && !reflect.DeepEqual(result.Bootstrap, static.Bootstrap) {
-		return errors.New("capability bootstrap does not match the negotiated contract") // refusal:by-design world-action: provider-generated bootstrap requires a code fix, not an operator command
+	if result.Bootstrap != nil && !reflect.DeepEqual(*result.Bootstrap, *surface.Bootstrap) {
+		// refusal:by-design world-action: the binary itself disagrees with the contract it was built for; only a rebuild changes that
+		return errors.New("capability bootstrap does not match the negotiated contract")
 	}
-	if result.Package.Name != "lsh" || strings.TrimSpace(result.Package.Version) == "" || result.Package.ReleaseChannel != reviewReleaseChannel(result.Package.Version) {
+	pkg := result.Package
+	if pkg.Name != r9CapabilitiesPackageName || strings.TrimSpace(pkg.Version) == "" || pkg.ReleaseChannel != r9ReleaseChannel(pkg.Version) {
 		return errors.New("capability package identity is invalid")
 	}
-	if strings.TrimSpace(result.Build.GoVersion) == "" || (result.Build.VCSModified != "true" && result.Build.VCSModified != "false" && result.Build.VCSModified != "unknown") ||
-		result.Build.ID != reviewCapabilitiesBuildDigest(result.Package.Version, result.Build) {
+	build := result.Build
+	if strings.TrimSpace(build.GoVersion) == "" || !r9ValidVCSModified(build.VCSModified) || build.ID != r9BuildDigest(pkg.Version, build) {
 		return errors.New("capability build identity is invalid")
 	}
-	if !validReviewCapabilitySHA256(result.Executable.SHA256) || result.Executable.Evidence != "self-reported" || result.Executable.Verification != "compare-with-published-manifest" {
+	exe := result.Executable
+	if !validReviewCapabilitySHA256(exe.SHA256) || exe.Evidence != r9ExecutableEvidence || exe.Verification != r9ExecutableVerification {
 		return errors.New("capability executable identity is invalid")
 	}
-	return validateReviewCapabilityDependencies(result.Features)
+	return r9ValidateFeatureDependencies(append(append([]ReviewCapabilityFeature{}, result.Features.Mandatory...), result.Features.Optional...))
 }
 
-func validateReviewCapabilityDependencies(features ReviewCapabilitiesFeatures) error {
-	known := make(map[string]struct{}, len(features.Mandatory)+len(features.Optional))
-	for _, feature := range append(append([]ReviewCapabilityFeature{}, features.Mandatory...), features.Optional...) {
+func r9SameSurface(result, surface ReviewCapabilitiesResult) bool {
+	return result.Schema == surface.Schema &&
+		result.Contract == surface.Contract &&
+		result.Protocol == surface.Protocol &&
+		reflect.DeepEqual(result.Operations, surface.Operations) &&
+		reflect.DeepEqual(result.Gates, surface.Gates) &&
+		reflect.DeepEqual(result.Projections, surface.Projections) &&
+		reflect.DeepEqual(result.Schemas, surface.Schemas) &&
+		reflect.DeepEqual(result.Features.Mandatory, surface.Features.Mandatory) &&
+		reflect.DeepEqual(result.Features.Optional, surface.Features.Optional) &&
+		reflect.DeepEqual(result.Compatibility, surface.Compatibility)
+}
+
+func r9ValidVCSModified(value string) bool {
+	return value == "true" || value == "false" || value == r9VCSModifiedUnknown
+}
+
+// r9ValidateFeatureDependencies requires complete, uniquely named features
+// whose requirements all name listed features.
+func r9ValidateFeatureDependencies(features []ReviewCapabilityFeature) error {
+	names := make(map[string]bool, len(features))
+	for _, feature := range features {
 		if strings.TrimSpace(feature.Name) == "" || feature.Requires == nil {
 			return errors.New("capability feature is incomplete")
 		}
-		if _, duplicate := known[feature.Name]; duplicate {
+		if names[feature.Name] {
 			return fmt.Errorf("duplicate capability feature %q", feature.Name)
 		}
-		known[feature.Name] = struct{}{}
+		names[feature.Name] = true
 	}
-	for _, feature := range append(append([]ReviewCapabilityFeature{}, features.Mandatory...), features.Optional...) {
+	for _, feature := range features {
 		for _, dependency := range feature.Requires {
-			if _, ok := known[dependency]; !ok {
+			if !names[dependency] {
 				return fmt.Errorf("capability feature %q requires unknown feature %q", feature.Name, dependency)
 			}
 		}
@@ -398,10 +451,12 @@ func validateReviewCapabilityDependencies(features ReviewCapabilitiesFeatures) e
 	return nil
 }
 
+// validReviewCapabilitySHA256 reports whether value is "sha256:" followed by
+// 64 hexadecimal digits (either letter case).
 func validReviewCapabilitySHA256(value string) bool {
-	if !strings.HasPrefix(value, "sha256:") || len(value) != len("sha256:")+64 {
+	if len(value) != len(r9SHA256Prefix)+64 || !strings.HasPrefix(value, r9SHA256Prefix) {
 		return false
 	}
-	_, err := hex.DecodeString(strings.TrimPrefix(value, "sha256:"))
+	_, err := hex.DecodeString(value[len(r9SHA256Prefix):])
 	return err == nil
 }

@@ -10,17 +10,15 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/guard"
 )
 
-// Ported from gentle-shell lib/verifier-settle-reminder.ts: verifier admission
-// only gates a launch that happens, so a turn can declare `Risk: item N` and end
-// without attempting the independent verifier. Such a turn gets one reminder;
-// stop_hook_active keeps it to one per prompt.
-
+// maxTranscriptLineBytes is the longest transcript line the verifier scan
+// reads; the scan stops silently at a longer one.
 const maxTranscriptLineBytes = 16 << 20
 
-func verifierSettleReminderText(item int) string {
-	return fmt.Sprintf("Verification reminder: your final message declares `Risk: item %d`, but no independent verifier was launched for this prompt. Now launch `lsh-verify` with the `Risk: item %d` line in its prompt. A user's visual or manual approval does not replace technical verification. If verification is unavailable, report the missing proof and do not claim the change complete.", item, item)
-}
+const verifierSettleReminderText = "Verification reminder: your final message declares `Risk: item %d`, but no independent verifier was launched for this prompt. Now launch `lsh-verify` with the `Risk: item %d` line in its prompt. A user's visual or manual approval does not replace technical verification. If verification is unavailable, report the missing proof and do not claim the change complete."
 
+const r9VerifierSubagent = "lsh-verify"
+
+// transcriptEntry is the part of one Claude Code transcript line the scan reads.
 type transcriptEntry struct {
 	Type        string `json:"type"`
 	IsSidechain bool   `json:"isSidechain"`
@@ -29,57 +27,48 @@ type transcriptEntry struct {
 	} `json:"message"`
 }
 
+// transcriptPart is one content part of a message.
 type transcriptPart struct {
-	Type  string         `json:"type"`
-	Text  string         `json:"text"`
-	Name  string         `json:"name"`
-	Input map[string]any `json:"input"`
+	Type  string          `json:"type"`
+	Text  string          `json:"text"`
+	Name  string          `json:"name"`
+	Input json.RawMessage `json:"input"`
 }
 
-// verifierSettleReminder returns the reminder due for the current prompt of the
-// primary transcript, or "" when none is due or the transcript is unreadable.
+// verifierSettleReminder returns the verifier reminder for the latest prompt
+// of the transcript, or "" when none is due.
 func verifierSettleReminder(transcriptPath string) string {
 	if transcriptPath == "" {
 		return ""
 	}
-	f, err := os.Open(transcriptPath)
+	file, err := os.Open(transcriptPath)
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 64<<10), maxTranscriptLineBytes)
+	defer file.Close()
+
 	var finalText string
 	attempted := false
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 0, 64*1024), maxTranscriptLineBytes)
 	for scanner.Scan() {
-		var e transcriptEntry
-		if json.Unmarshal(scanner.Bytes(), &e) != nil || e.IsSidechain {
+		var entry transcriptEntry
+		if json.Unmarshal(scanner.Bytes(), &entry) != nil || entry.IsSidechain {
 			continue
 		}
-		switch e.Type {
+		switch entry.Type {
 		case "user":
-			// A user message with text starts a new prompt; tool results do not.
-			if isPromptContent(e.Message.Content) {
-				finalText, attempted = "", false
+			if isPromptContent(entry.Message.Content) {
+				finalText = ""
+				attempted = false
 			}
 		case "assistant":
-			var parts []transcriptPart
-			if json.Unmarshal(e.Message.Content, &parts) != nil {
-				continue
-			}
-			text := ""
-			for _, p := range parts {
-				switch p.Type {
-				case "text":
-					text += p.Text
-				case "tool_use":
-					if (p.Name == "Agent" || p.Name == "Task") && p.Input["subagent_type"] == "lsh-verify" {
-						attempted = true
-					}
-				}
-			}
+			text, launched := r9AssistantTurn(entry.Message.Content)
 			if text != "" {
 				finalText = text
+			}
+			if launched {
+				attempted = true
 			}
 		}
 	}
@@ -90,46 +79,83 @@ func verifierSettleReminder(transcriptPath string) string {
 	if !ok {
 		return ""
 	}
-	return verifierSettleReminderText(item)
+	return fmt.Sprintf(verifierSettleReminderText, item, item)
 }
 
-// isPromptContent reports whether user content is typed text (a string or text
-// parts) rather than tool results.
-func isPromptContent(raw json.RawMessage) bool {
+// isPromptContent reports a typed prompt: a JSON string, or parts with at
+// least one text part. Tool-result-only content is not a prompt.
+func isPromptContent(content json.RawMessage) bool {
 	var text string
-	if json.Unmarshal(raw, &text) == nil {
+	if json.Unmarshal(content, &text) == nil {
 		return true
 	}
 	var parts []transcriptPart
-	if json.Unmarshal(raw, &parts) != nil {
+	if json.Unmarshal(content, &parts) != nil {
 		return false
 	}
-	for _, p := range parts {
-		if p.Type == "text" {
+	for _, part := range parts {
+		if part.Type == "text" {
 			return true
 		}
 	}
 	return false
 }
 
-// writeStopHookOutput prints at most one Stop decision: the verifier reminder,
-// the review reminder, or both joined with the verifier first.
+// r9AssistantTurn returns the concatenated text of an assistant message and
+// whether it launched the independent verifier.
+func r9AssistantTurn(content json.RawMessage) (string, bool) {
+	var parts []transcriptPart
+	if json.Unmarshal(content, &parts) != nil {
+		return "", false
+	}
+	var text string
+	launched := false
+	for _, part := range parts {
+		switch part.Type {
+		case "text":
+			text += part.Text
+		case "tool_use":
+			if (part.Name == "Agent" || part.Name == "Task") && r9SubagentType(part.Input) == r9VerifierSubagent {
+				launched = true
+			}
+		}
+	}
+	return text, launched
+}
+
+func r9SubagentType(input json.RawMessage) string {
+	var fields struct {
+		SubagentType string `json:"subagent_type"`
+	}
+	if json.Unmarshal(input, &fields) != nil {
+		return ""
+	}
+	return fields.SubagentType
+}
+
+// writeStopHookOutput prints the Stop decision: the review reminder as is,
+// the verifier reminder alone, or both merged into one block.
 func writeStopHookOutput(stdout io.Writer, verifier, review string) error {
 	if verifier == "" {
+		if review == "" {
+			return nil
+		}
 		_, err := io.WriteString(stdout, review)
 		return err
 	}
-	out := map[string]string{"decision": "block", "reason": verifier}
+	decision := map[string]string{"decision": r9DecisionBlock, "reason": verifier}
 	if review != "" {
-		if err := json.Unmarshal([]byte(review), &out); err != nil {
+		var merged map[string]string
+		if err := json.Unmarshal([]byte(review), &merged); err != nil {
 			return err
 		}
-		out["reason"] = verifier + "\n\n" + out["reason"]
+		merged["reason"] = verifier + "\n\n" + merged["reason"]
+		decision = merged
 	}
-	encoded, err := json.Marshal(out)
+	line, err := json.Marshal(decision)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(stdout, string(encoded))
+	_, err = stdout.Write(append(line, '\n'))
 	return err
 }

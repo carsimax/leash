@@ -14,32 +14,30 @@ import (
 	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-// reviewStopHookSchema identifies the reminder envelope this hook prints to
-// stdout. Claude Code reads "decision" and "reason" as top-level keys.
-const reviewStopHookSchema = "lsh.review-stop-hook/v1"
+const (
+	reviewStopHookSchema         = "lsh.review-stop-hook/v1"
+	reviewStopHookReminderSchema = "lsh.review-stop-hook-reminder/v1"
+)
 
-// reviewStopHookReminderSchema identifies the small per-session record kept
-// under ~/.lsh/review-stop-hook/v1. The schema name is unchanged from
-// its first shape; it now optionally carries baseline_target_identity
-// alongside target_identity (see reviewStopHookReminderRecord).
-const reviewStopHookReminderSchema = "lsh.review-stop-hook-reminder/v1"
-
-// maxReviewStopHookPayloadBytes bounds the hook stdin payload, mirroring the
-// sdd-task-result precedent (internal/cli/sdd_task_result.go): a hook reports
-// a small event, never a large or unbounded stream.
+// maxReviewStopHookPayloadBytes caps the hook payload read from stdin.
 const maxReviewStopHookPayloadBytes = 1 << 20
 
-// reviewStopHookSessionIDPattern is the safe filename alphabet a session id
-// must match before it is used to name a state file.
+// reviewStopHookSessionIDPattern is the session id shape safe to use as a
+// file name; any other id is reminded every time and never recorded.
 var reviewStopHookSessionIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
-// reviewStopHookPayload is Claude Code's hook stdin payload, shared by the
-// SessionStart and Stop shapes this command handles. Unknown fields
-// (including SessionStart's "source") are ignored by json.Unmarshal, never
-// rejected.
+const (
+	r9StopHookDetails       = "Read one Claude Code hook payload from stdin (SessionStart or Stop). On SessionStart, record the repository's current unreviewed-candidate identity as this session's baseline, with no output. On Stop, when receipt-driven development is enabled and the repository holds a candidate the session did not start with, print one reminder that routes the agent through the selectorless STATUS preflight before it reports completion. Every other case -- including an unrecognized hook_event_name -- is silent, and this command never runs review start itself."
+	r9HookEventSessionStart = "SessionStart"
+	r9HookEventStop         = "Stop"
+	r9DecisionBlock         = "block"
+	r9NoPendingChanges      = "has no pending changes"
+)
+
 type reviewStopHookPayload struct {
 	SessionID      string `json:"session_id"`
 	TranscriptPath string `json:"transcript_path"`
@@ -48,72 +46,44 @@ type reviewStopHookPayload struct {
 	StopHookActive bool   `json:"stop_hook_active"`
 }
 
-// reviewStopHookOutput is the sole reminder envelope printed to stdout.
 type reviewStopHookOutput struct {
 	Schema   string `json:"schema"`
 	Decision string `json:"decision"`
 	Reason   string `json:"reason"`
 }
 
-// reviewStopHookReminderRecord is the per-session state: BaselineTargetIdentity
-// is the unreviewed-candidate identity (if any) that SessionStart observed
-// when the session began, so a Stop later in the same session never reminds
-// about a candidate the session did not produce. TargetIdentity is the
-// identity of the last candidate a Stop actually reminded about, so a repeat
-// Stop for the same candidate stays silent. The two fields are independent
-// and each written without disturbing the other.
 type reviewStopHookReminderRecord struct {
 	Schema                 string `json:"schema"`
 	TargetIdentity         string `json:"target_identity,omitempty"`
 	BaselineTargetIdentity string `json:"baseline_target_identity,omitempty"`
-	// LastSeenTargetIdentity is the last candidate observed during a Stop that
-	// stayed quiet under a fresh consent-stale marker (#4494). The quiet window
-	// ends as soon as the candidate is stable across two Stop events -- the
-	// concurrent writer settled -- so the ordinary renegotiation reminder can
-	// resume; while the identity keeps changing, reminding would only push the
-	// caller back into the same unexecutable negotiation.
 	LastSeenTargetIdentity string `json:"last_seen_target_identity,omitempty"`
 }
 
-// RunReviewStopHook is the `lsh review stop-hook` entry point. Claude
-// Code runs it as both a SessionStart and a Stop hook. On SessionStart it
-// records the repository's current unreviewed-candidate identity (if any) as
-// this session's baseline, with zero output. On Stop it prints one reminder,
-// only when receipt-driven development is enabled and the repository holds a
-// candidate the session did not start with, that routes the agent through the
-// selectorless STATUS preflight before it reports completion. Every other
-// case -- including an unrecognized hook_event_name -- is silent (exit 0, no
-// output), and this command never starts a review itself.
+// RunReviewStopHook is `lsh review stop-hook`, reading the payload from
+// os.Stdin and writing diagnostics to os.Stderr.
 func RunReviewStopHook(args []string, stdout io.Writer) error {
 	return runReviewStopHook(args, os.Stdin, stdout, os.Stderr)
 }
 
-// runReviewStopHook is RunReviewStopHook's testable form: stdin and stderr are
-// both explicit so a test can supply a payload and assert on diagnostics
-// without touching the process streams. stderr is also where flag usage/help
-// text is written (never stdout), so stdout stays reserved for the exact one
-// JSON reminder object a Stop event may print.
 func runReviewStopHook(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
-	flags := newReviewFlagSet("review stop-hook", stderr,
-		"Read one Claude Code hook payload from stdin (SessionStart or Stop). On SessionStart, record the repository's current unreviewed-candidate identity as this session's baseline, with no output. On Stop, when receipt-driven development is enabled and the repository holds a candidate the session did not start with, print one reminder that routes the agent through the selectorless STATUS preflight before it reports completion. Every other case -- including an unrecognized hook_event_name -- is silent, and this command never runs review start itself.")
-	agent := flags.String("agent", "", "required; generated active runtime identity (only claude-code is accepted today)")
-	cwdOverride := flags.String("cwd", "", "optional; overrides the hook payload's cwd")
+	flags := newReviewFlagSet("review stop-hook", stderr, r9StopHookDetails)
+	agentFlag := flags.String("agent", "", "required; generated active runtime identity (only claude-code is accepted today)")
+	cwdFlag := flags.String("cwd", "", "optional; overrides the hook payload's cwd")
 	if err := parseReviewFlags(flags, args); err != nil {
 		return err
 	}
 	if reviewHelpRequested(args) {
 		return nil
 	}
-	if flags.NArg() != 0 {
-		// refusal:by-design operator-knowledge: only the caller knows which positional token it meant to pass; no runnable command can guess it.
+	if flags.NArg() > 0 {
+		// refusal:by-design operator-knowledge: the hook command line is generated configuration; only its author knows the intended arguments
 		return reviewPreflightError(fmt.Errorf("unexpected review stop-hook argument %q", flags.Arg(0)))
 	}
-	runtimeAgent := strings.TrimSpace(*agent)
-	if runtimeAgent != "claude-code" {
-		// refusal:by-design operator-knowledge: only the caller can declare which runtime is executing, and only claude-code is wired to this hook today.
-		return reviewPreflightError(fmt.Errorf("review stop-hook requires --agent to be claude-code; got %q", runtimeAgent))
+	agent := strings.TrimSpace(*agentFlag)
+	if agent != string(model.AgentClaudeCode) {
+		// refusal:by-design operator-knowledge: the hook command line is generated configuration; only its author knows which runtime installed it
+		return reviewPreflightError(fmt.Errorf("review stop-hook requires --agent to be claude-code; got %q", agent))
 	}
-
 	raw, err := io.ReadAll(io.LimitReader(stdin, maxReviewStopHookPayloadBytes))
 	if err != nil {
 		return fmt.Errorf("review stop-hook: read hook payload: %w", err)
@@ -122,434 +92,207 @@ func runReviewStopHook(args []string, stdin io.Reader, stdout, stderr io.Writer)
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return fmt.Errorf("review stop-hook: decode hook payload: %w", err)
 	}
-
-	repo := strings.TrimSpace(*cwdOverride)
+	repo := strings.TrimSpace(*cwdFlag)
 	if repo == "" {
 		repo = strings.TrimSpace(payload.Cwd)
 	}
-
 	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
-
 	switch payload.HookEventName {
-	case "SessionStart":
-		return runReviewStopHookSessionStart(ctx, payload.SessionID, repo, runtimeAgent)
-	case "Stop":
-		return runReviewStopHookStop(ctx, payload, repo, runtimeAgent, stdout)
+	case r9HookEventSessionStart:
+		return runReviewStopHookSessionStart(ctx, agent, repo, payload)
+	case r9HookEventStop:
+		return runReviewStopHookStop(ctx, agent, repo, payload, stdout)
 	default:
 		return nil
 	}
 }
 
-// runReviewStopHookSessionStart records the repository's current
-// unreviewed-candidate identity (if any) as sessionID's baseline. It is
-// always silent: SessionStart never prints a reminder, and every
-// precondition that keeps Stop silent (no usable cwd, review off, non-repository
-// cwd) also means there is nothing to baseline here.
-func runReviewStopHookSessionStart(ctx context.Context, sessionID, repo, runtimeAgent string) error {
-	_, targetIdentity, _, ok, err := reviewStopHookResolveTargetIdentity(ctx, repo, runtimeAgent)
-	if err != nil {
+// runReviewStopHookSessionStart records the session's baseline candidate.
+func runReviewStopHookSessionStart(ctx context.Context, agent, repo string, payload reviewStopHookPayload) error {
+	_, target, _, ok, err := reviewStopHookResolveTargetIdentity(ctx, agent, repo)
+	if err != nil || !ok {
 		return err
 	}
-	if !ok {
+	if !reviewStopHookSessionIDPattern.MatchString(payload.SessionID) {
 		return nil
 	}
-	if err := recordReviewStopHookBaseline(sessionID, targetIdentity); err != nil {
+	if err := recordReviewStopHookBaseline(payload.SessionID, target); err != nil {
 		return fmt.Errorf("review stop-hook: record baseline: %w", err)
 	}
 	return nil
 }
 
-// runReviewStopHookStop is the original Stop behavior, now also silent when
-// the current candidate matches the session's recorded SessionStart baseline
-// -- that candidate predates the session, so this session did not produce it.
-func runReviewStopHookStop(ctx context.Context, payload reviewStopHookPayload, repo, runtimeAgent string, stdout io.Writer) error {
+// runReviewStopHookStop prints at most one blocking reminder.
+func runReviewStopHookStop(ctx context.Context, agent, repo string, payload reviewStopHookPayload, stdout io.Writer) error {
 	if payload.StopHookActive {
 		return nil
 	}
-	// The verifier runs before review, so its reminder comes first; both share
-	// one Stop output, because stop_hook_active silences the next Stop.
 	var review bytes.Buffer
-	targetIdentity, err := runReviewStopHookReviewReminder(ctx, payload, repo, runtimeAgent, &review)
+	target, reminded, err := runReviewStopHookReviewReminder(ctx, agent, repo, payload.SessionID, &review)
 	if err != nil {
 		return err
 	}
 	if err := writeStopHookOutput(stdout, verifierSettleReminder(payload.TranscriptPath), review.String()); err != nil {
 		return err
 	}
-	if targetIdentity == "" {
-		return nil
+	if reminded && reviewStopHookSessionIDPattern.MatchString(payload.SessionID) {
+		return recordReviewStopHookReminder(payload.SessionID, target)
 	}
-	// Record only after delivery, so a failed write never silences the reminder.
-	_, err = recordReviewStopHookReminder(payload.SessionID, targetIdentity)
-	return err
+	return nil
 }
 
-// runReviewStopHookReviewReminder writes the review reminder, if one is due,
-// and returns the reminded target identity ("" when none was written).
-func runReviewStopHookReviewReminder(ctx context.Context, payload reviewStopHookPayload, repo, runtimeAgent string, stdout io.Writer) (string, error) {
-	root, targetIdentity, status, ok, err := reviewStopHookResolveTargetIdentity(ctx, repo, runtimeAgent)
-	if err != nil {
-		return "", err
+// runReviewStopHookReviewReminder writes the review reminder line into out
+// when one is due, and returns the reminded target.
+func runReviewStopHookReviewReminder(ctx context.Context, agent, repo, sessionID string, out io.Writer) (string, bool, error) {
+	root, target, status, ok, err := reviewStopHookResolveTargetIdentity(ctx, agent, repo)
+	if err != nil || !ok {
+		return "", false, err
 	}
-	if !ok {
-		return "", nil
+	transition := status.NextTransition
+	if transition == nil || transition.Kind != reviewNextTransitionExecute || transition.Execute == nil || transition.Execute.Operation != r9OperationStart {
+		return "", false, nil
 	}
-	if status.NextTransition == nil || status.NextTransition.Kind != reviewNextTransitionExecute ||
-		status.NextTransition.Execute == nil || status.NextTransition.Execute.Operation != "review.start" {
-		return "", nil
+	start := transition.Execute
+	if !reviewStopHookReviewDue(ctx, agent, root, start.Arguments) {
+		return "", false, nil
 	}
-	// Only a review_due candidate earns a reminder (verify-always-rdd-high
-	// S2). The decision is reviewAssessDue's, read through `review assess`
-	// over the selectors the offered START carries (#4815); the hook computes
-	// no due rule of its own (the live-review exception below is separate).
-	if !reviewStopHookReviewDue(ctx, root, runtimeAgent, &status) {
-		return "", nil
-	}
-
-	// Check first, persist after delivery below: recording before the write
-	// risks losing the reminder if it fails or the process dies in between.
-	if reviewStopHookSessionIDPattern.MatchString(payload.SessionID) {
-		home, herr := os.UserHomeDir()
-		if herr != nil {
-			return "", fmt.Errorf("resolve user home directory: %w", herr)
-		}
-		record, hadRecord, rerr := readReviewStopHookRecord(reviewStopHookRecordPath(home, payload.SessionID))
-		if rerr != nil {
-			return "", rerr
-		}
-		if hadRecord && ((record.BaselineTargetIdentity != "" && record.BaselineTargetIdentity == targetIdentity) ||
-			(record.TargetIdentity != "" && record.TargetIdentity == targetIdentity)) {
-			return "", nil
-		}
-		if marker, ok, merr := readReviewConsentStaleMarker(root); merr == nil && ok &&
-			time.Since(marker.LastRefusedAt) < reviewConsentStaleMarkerWindow {
-			// Issue #4494: a consent answer was just spent on a candidate that
-			// moved between negotiation and answer. While the candidate keeps
-			// changing between Stop events, every reminder would push the caller
-			// back into the same unexecutable negotiation, so the hook stays
-			// quiet and remembers the last candidate it saw. Once the candidate
-			// is stable across two Stops (the writer settled), the ordinary
-			// reminder resumes; the window bounds the silence either way.
-			if record.LastSeenTargetIdentity != targetIdentity {
-				if serr := recordReviewStopHookLastSeen(payload.SessionID, targetIdentity); serr != nil {
-					return "", serr
-				}
-				return "", nil
-			}
+	if reviewStopHookSessionIDPattern.MatchString(sessionID) {
+		quiet, err := r9StopHookQuiet(root, target, sessionID)
+		if err != nil || quiet {
+			return "", false, err
 		}
 	}
-
-	output := reviewStopHookOutput{
+	line, err := json.Marshal(reviewStopHookOutput{
 		Schema:   reviewStopHookSchema,
-		Decision: "block",
-		Reason:   reviewStopHookReasonText(targetIdentity, root, runtimeAgent, status.NextTransition.Execute.Command),
-	}
-	encoded, err := json.Marshal(output)
+		Decision: r9DecisionBlock,
+		Reason:   reviewStopHookReasonText(root, agent, target, start.Command),
+	})
 	if err != nil {
-		return "", fmt.Errorf("review stop-hook: encode reminder: %w", err)
+		return "", false, err
 	}
-	if _, err := fmt.Fprintln(stdout, string(encoded)); err != nil {
-		return "", err
+	if _, err := out.Write(append(line, '\n')); err != nil {
+		return "", false, err
 	}
-	return targetIdentity, nil
+	return target, true, nil
 }
 
-// reviewStopHookResolveTargetIdentity resolves the repository root, the
-// effective receipt-driven-development mode, and the current STATUS target
-// identity together -- the read-only preflight both SessionStart and Stop
-// need. ok is false whenever there is nothing to check: no usable cwd, a cwd
-// outside a Git repository (never bootstrapped: ResolveRepositoryRoot alone,
-// never PrepareReviewRepositoryRoot, so `git init` never runs), review off, or a
-// Git common directory whose filesystem cannot hold review authority (#4670).
-// err is non-nil only for a genuine unexpected internal failure.
-//
-// The Git-repository check runs before resolving review mode: the clone-local
-// override lookup shells out to git, and on a genuinely non-Git cwd it
-// returns a hard error rather than "no override" -- so resolving the root
-// first is what keeps a non-repository cwd silent instead of surfacing as an
-// internal error.
-func reviewStopHookResolveTargetIdentity(ctx context.Context, repo, runtimeAgent string) (root, targetIdentity string, status ReviewTargetStatusResult, ok bool, err error) {
-	if repo == "" {
-		return "", "", ReviewTargetStatusResult{}, false, nil
+// r9StopHookQuiet reports whether this session must not be reminded about
+// target: it started with it, was already reminded about it, or a fresh
+// consent-stale marker says the candidate is still moving.
+func r9StopHookQuiet(root, target, sessionID string) (bool, error) {
+	record, err := readReviewStopHookRecord(sessionID)
+	if err != nil {
+		return false, err
 	}
-	root, rootErr := (reviewtransaction.SnapshotBuilder{Repo: repo}).ResolveRepositoryRoot(ctx)
-	if rootErr != nil {
-		return "", "", ReviewTargetStatusResult{}, false, nil
+	if r9RecordCovers(record, target) {
+		return true, nil
 	}
-
-	global, globalErr := readGlobalRDDMode()
-	if globalErr != nil {
-		return "", "", ReviewTargetStatusResult{}, false, fmt.Errorf("review stop-hook: read global review mode: %w", globalErr)
+	marker, found, markerErr := readReviewConsentStaleMarker(root)
+	if markerErr != nil || !found || time.Since(marker.LastRefusedAt) >= reviewConsentStaleMarkerWindow {
+		return false, nil
 	}
-	rddStatus, rddErr := reviewtransaction.ResolveRDDMode(ctx, root, global)
-	if rddErr != nil {
-		if reviewStopHookAuthorityUnsupported(rddErr) {
-			return "", "", ReviewTargetStatusResult{}, false, nil
-		}
-		return "", "", ReviewTargetStatusResult{}, false, fmt.Errorf("review stop-hook: resolve review mode: %w", rddErr)
+	if record.LastSeenTargetIdentity == target {
+		return false, nil
 	}
-	if !rddStatus.Enabled() {
-		return "", "", ReviewTargetStatusResult{}, false, nil
-	}
-
-	// Calling runReviewStatus directly (rather than RunReview) avoids a
-	// package-level initialization cycle: RunReview's dispatch is reached
-	// through reviewFacadeCommandRunner, a package var whose initializer is
-	// runReviewCommandContext -- the same function that routes to this verb.
-	var statusOutput bytes.Buffer
-	statusErr := runReviewStatus(ctx, []string{
-		"--cwd", root, "--contract", ReviewIntegrationContractV2,
-		"--agent", runtimeAgent, "--next-transition",
-	}, &statusOutput)
-	if statusErr != nil {
-		if reviewStopHookAuthorityUnsupported(statusErr) {
-			return "", "", ReviewTargetStatusResult{}, false, nil
-		}
-		return "", "", ReviewTargetStatusResult{}, false, fmt.Errorf("review stop-hook: review status: %w", statusErr)
-	}
-	var result ReviewTargetStatusResult
-	if err := json.Unmarshal(statusOutput.Bytes(), &result); err != nil {
-		return "", "", ReviewTargetStatusResult{}, false, fmt.Errorf("review stop-hook: decode review status: %w", err)
-	}
-	return root, result.TargetIdentity, result, true, nil
+	return true, recordReviewStopHookLastSeen(sessionID, target)
 }
 
-// reviewStopHookAuthorityUnsupported reports the #4670 typed refusal for a
-// Git common directory whose filesystem cannot keep review authority private.
-// No review can start on such a volume, so the reminder would point at a
-// START that refuses with the same message; the refusal is surfaced by the
-// review commands themselves rather than by failing every turn here.
-func reviewStopHookAuthorityUnsupported(err error) bool {
-	var unsupported *reviewtransaction.UnsupportedAuthorityFilesystemError
-	return errors.As(err, &unsupported)
+// r9RecordCovers: the recorded baseline or reminded target is this target.
+func r9RecordCovers(record reviewStopHookReminderRecord, target string) bool {
+	return record.BaselineTargetIdentity != "" && record.BaselineTargetIdentity == target ||
+		record.TargetIdentity != "" && record.TargetIdentity == target
 }
 
-// reviewStopHookReasonText composes the one-paragraph reminder Claude Code
-// reads back. It names the unreviewed candidate, the entry-rule obligation,
-// the canonical selectorless STATUS command, the exact START STATUS returned
-// (carrying --consent=relay), the lossless-relay instruction for any consent
-// envelope that START returns, and the once-per-candidate scope of this hook.
-func reviewStopHookReasonText(targetIdentity, root, runtimeAgent, startCommand string) string {
-	statusCommand := fmt.Sprintf("lsh review status --cwd %s --contract %s --agent %s --next-transition", root, ReviewIntegrationContractV2, runtimeAgent)
+// reviewStopHookReasonText is the six-line reminder.
+func reviewStopHookReasonText(root, agent, target, startCommand string) string {
 	return strings.Join([]string{
-		"Receipt-driven development is enabled for this repository, and it holds an unreviewed candidate (target_identity " + targetIdentity + ").",
+		fmt.Sprintf("Receipt-driven development is enabled for this repository, and it holds an unreviewed candidate (target_identity %s).", target),
 		"By the review contract entry rule, you must run the selectorless STATUS preflight below and route only from its returned next_transition before reporting completion; never infer a command from prose or a stale reply.",
-		"Run: " + statusCommand,
-		"STATUS returned this exact provider-issued START (carrying --consent=relay); run it unchanged: " + startCommand,
+		fmt.Sprintf("Run: lsh review status --cwd %s --contract %s --agent %s --next-transition", root, ReviewIntegrationContractV2, agent),
+		fmt.Sprintf("STATUS returned this exact provider-issued START (carrying --consent=relay); run it unchanged: %s", startCommand),
 		"If that START returns a consent envelope, relay it to the human losslessly and never answer it on the human's behalf.",
 		"This hook never runs review start itself, and it reminds once per session and candidate.",
 	}, "\n")
 }
 
-// reviewStopHookRecordPath is the per-session state file path for sessionID.
-func reviewStopHookRecordPath(home, sessionID string) string {
-	return filepath.Join(home, ".lsh", "review-stop-hook", "v1", sessionID+".json")
-}
-
-// readReviewStopHookRecord reads sessionID's existing record, if any. A
-// missing file reports a zero record with ok false and no error; a corrupt
-// file is treated the same as missing, since replacing it is safe (this
-// state is a dedupe hint, not authority).
-func readReviewStopHookRecord(path string) (record reviewStopHookReminderRecord, ok bool, err error) {
-	existing, readErr := os.ReadFile(path)
-	if readErr != nil {
-		if errors.Is(readErr, os.ErrNotExist) {
-			return reviewStopHookReminderRecord{}, false, nil
+// reviewStopHookResolveTargetIdentity resolves the repository's current
+// candidate through STATUS. ok is false whenever the hook has nothing to say.
+func reviewStopHookResolveTargetIdentity(ctx context.Context, agent, repo string) (string, string, ReviewTargetStatusResult, bool, error) {
+	var none ReviewTargetStatusResult
+	if repo == "" {
+		return "", "", none, false, nil
+	}
+	root, err := (reviewtransaction.SnapshotBuilder{Repo: repo}).ResolveRepositoryRoot(ctx)
+	if err != nil {
+		return "", "", none, false, nil
+	}
+	global, err := readGlobalRDDMode()
+	if err != nil {
+		return "", "", none, false, fmt.Errorf("review stop-hook: read global review mode: %w", err)
+	}
+	mode, err := reviewtransaction.ResolveRDDMode(ctx, root, global)
+	if err != nil {
+		if reviewStopHookAuthorityUnsupported(err) {
+			return "", "", none, false, nil
 		}
-		return reviewStopHookReminderRecord{}, false, readErr
+		return "", "", none, false, fmt.Errorf("review stop-hook: resolve review mode: %w", err)
 	}
-	if json.Unmarshal(existing, &record) != nil {
-		return reviewStopHookReminderRecord{}, false, nil
+	if !mode.Enabled() {
+		return "", "", none, false, nil
 	}
-	return record, true, nil
-}
-
-// recordReviewStopHookBaseline writes targetIdentity as sessionID's
-// SessionStart baseline, leaving any already-recorded TargetIdentity (the
-// last candidate a Stop reminded about) untouched. An invalid or missing
-// session id is a silent no-op: there is no safe file name to record it
-// under.
-func recordReviewStopHookBaseline(sessionID, targetIdentity string) error {
-	if !reviewStopHookSessionIDPattern.MatchString(sessionID) {
-		return nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf("resolve user home directory: %w", err)
-	}
-	path := reviewStopHookRecordPath(home, sessionID)
-
-	record, _, err := readReviewStopHookRecord(path)
-	if err != nil {
-		return err
-	}
-	record.Schema = reviewStopHookReminderSchema
-	record.BaselineTargetIdentity = targetIdentity
-
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	payload, err := json.Marshal(record)
-	if err != nil {
-		return err
-	}
-	_, err = filemerge.WriteFileAtomic(path, payload, 0o644)
-	return err
-}
-
-// recordReviewStopHookLastSeen persists the last candidate identity observed
-// during a marker-quiet Stop, preserving the recorded baseline and reminder
-// identity untouched. An invalid session id is a silent no-op.
-func recordReviewStopHookLastSeen(sessionID, targetIdentity string) error {
-	if !reviewStopHookSessionIDPattern.MatchString(sessionID) {
-		return nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf("resolve user home directory: %w", err)
-	}
-	path := reviewStopHookRecordPath(home, sessionID)
-	record, _, err := readReviewStopHookRecord(path)
-	if err != nil {
-		return err
-	}
-	if record.LastSeenTargetIdentity == targetIdentity {
-		return nil
-	}
-	record.Schema = reviewStopHookReminderSchema
-	record.LastSeenTargetIdentity = targetIdentity
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	payload, err := json.Marshal(record)
-	if err != nil {
-		return err
-	}
-	_, err = filemerge.WriteFileAtomic(path, payload, 0o644)
-	return err
-}
-
-// recordReviewStopHookReminder decides, and records, whether a Stop for
-// targetIdentity should stay silent. It reports silent=true when: the session
-// id is invalid (there is nothing safe to record, so the caller still
-// reminds -- see below); the recorded SessionStart baseline equals
-// targetIdentity (the candidate predates this session); or the session was
-// already reminded about this exact targetIdentity. Otherwise it records
-// targetIdentity as the session's last reminder (preserving any recorded
-// baseline untouched) and reports silent=false so the caller reminds.
-//
-// An invalid or missing session id is the one case that reminds (silent
-// false) without persisting: there is no safe file name to record it under.
-func recordReviewStopHookReminder(sessionID, targetIdentity string) (silent bool, err error) {
-	if !reviewStopHookSessionIDPattern.MatchString(sessionID) {
-		return false, nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return false, fmt.Errorf("resolve user home directory: %w", err)
-	}
-	path := reviewStopHookRecordPath(home, sessionID)
-
-	record, hadRecord, err := readReviewStopHookRecord(path)
-	if err != nil {
-		return false, err
-	}
-	if hadRecord {
-		if record.BaselineTargetIdentity != "" && record.BaselineTargetIdentity == targetIdentity {
-			return true, nil
+	var out bytes.Buffer
+	statusArgs := []string{"--cwd", root, "--contract", ReviewIntegrationContractV2, "--agent", agent, "--next-transition"}
+	if err := runReviewStatus(ctx, statusArgs, &out); err != nil {
+		if reviewStopHookAuthorityUnsupported(err) {
+			return "", "", none, false, nil
 		}
-		if record.TargetIdentity != "" && record.TargetIdentity == targetIdentity {
-			return true, nil
-		}
+		return "", "", none, false, fmt.Errorf("review stop-hook: review status: %w", err)
 	}
-
-	record.Schema = reviewStopHookReminderSchema
-	record.TargetIdentity = targetIdentity
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return false, err
+	var status ReviewTargetStatusResult
+	if err := json.Unmarshal(out.Bytes(), &status); err != nil {
+		return "", "", none, false, fmt.Errorf("review stop-hook: decode review status: %w", err)
 	}
-	payload, err := json.Marshal(record)
-	if err != nil {
-		return false, err
-	}
-	_, err = filemerge.WriteFileAtomic(path, payload, 0o644)
-	return false, err
+	return root, status.TargetIdentity, status, true, nil
 }
 
-// reviewStopHookReviewDue reads review_due from the one decision `review
-// assess` publishes (reviewAssessDue), run in-process over the same selector
-// set the offered START carries: a selectorless STATUS that derived a
-// committed range offers START with --base-ref --committed-only (#4412), and
-// assessing that range is how the hook and assess answer the same question
-// (#4815). Only the committed-range selectors are mirrored: `review assess` has
-// no --workspace-overlay form. An assessment that cannot answer fails closed
-// to due, except the empty committed range (the boundary already reaches HEAD),
-// where there is nothing to review.
-func reviewStopHookReviewDue(ctx context.Context, root, runtimeAgent string, status *ReviewTargetStatusResult) bool {
+// reviewStopHookAuthorityUnsupported reports a review authority that cannot
+// live on this filesystem anywhere in the error chain.
+func reviewStopHookAuthorityUnsupported(err error) bool {
+	var unsupported *reviewtransaction.UnsupportedAuthorityFilesystemError
+	return errors.As(err, &unsupported)
+}
+
+// reviewStopHookReviewDue asks assess, in process and with the offered
+// START's selectors, whether the candidate is due. It fails closed.
+func reviewStopHookReviewDue(ctx context.Context, agent, root string, startArguments []ReviewTransitionArgument) bool {
 	args := []string{"--cwd", root, "--json"}
-	if strings.TrimSpace(runtimeAgent) != "" {
-		args = append(args, "--agent", runtimeAgent)
+	if strings.TrimSpace(agent) != "" {
+		args = append(args, "--agent", agent)
 	}
-	args = append(args, reviewStopHookAssessSelectors(status)...)
-	var output bytes.Buffer
-	if err := RunReviewAssess(args, &output); err != nil {
-		if reviewStopHookEmptyCommittedRange(err) {
-			return false
-		}
+	args = append(args, reviewStopHookAssessSelectors(startArguments)...)
+	var out bytes.Buffer
+	if err := RunReviewAssess(args, &out); err != nil {
+		return !strings.Contains(err.Error(), r9NoPendingChanges)
+	}
+	var assessment ReviewAssessmentResult
+	if json.Unmarshal(out.Bytes(), &assessment) != nil {
 		return true
 	}
-	var result ReviewAssessmentResult
-	if err := json.Unmarshal(output.Bytes(), &result); err != nil {
+	if assessment.ReviewDue {
 		return true
 	}
-	if result.ReviewDue {
-		return true
-	}
-	// STATUS offered a START yet assess says not due: for passive and
-	// already_reviewed that means STATUS withheld its suppression because a
-	// live review is underway, which the reminder must point back at. Medium
-	// (under_budget) stays not due.
-	if result.ReviewDueReason == reviewAssessDueReasonPassive || result.ReviewDueReason == reviewAssessDueReasonAlreadyReviewed {
+	switch assessment.ReviewDueReason {
+	case reviewAssessDueReasonPassive, reviewAssessDueReasonAlreadyReviewed:
 		return reviewStopHookLiveReviewInFlight(ctx, root)
-	}
-	return false
-}
-
-// reviewStopHookLiveReviewInFlight reports whether any review authority in
-// root is still in flight (a state short of approved, escalated, or
-// invalidated). Read-only: unreadable stores contribute nothing, matching
-// the recovery scan's treatment of absent history.
-func reviewStopHookLiveReviewInFlight(ctx context.Context, root string) bool {
-	stores, err := reviewtransaction.DiscoverCompactStores(ctx, root)
-	if err != nil {
+	default:
 		return false
 	}
-	for _, store := range stores {
-		record, loadErr := store.LoadContext(ctx)
-		if loadErr != nil {
-			continue
-		}
-		switch record.State.State {
-		case reviewtransaction.StateApproved, reviewtransaction.StateEscalated, reviewtransaction.StateInvalidated:
-			continue
-		default:
-			return true
-		}
-	}
-	return false
 }
 
-// reviewStopHookAssessSelectors extracts the assess selectors the offered
-// START carries. Only the committed-range pair is mirrored: an overlay or
-// current-changes START (or an Execute without arguments) keeps the
-// selectorless assessment, which is what those scopes assessed before this
-// gate existed.
-func reviewStopHookAssessSelectors(status *ReviewTargetStatusResult) []string {
-	if status == nil || status.NextTransition == nil || status.NextTransition.Execute == nil {
-		return nil
-	}
+// reviewStopHookAssessSelectors mirrors a committed-only START selector set.
+func reviewStopHookAssessSelectors(arguments []ReviewTransitionArgument) []string {
 	var baseRef, committedOnly string
-	for _, argument := range status.NextTransition.Execute.Arguments {
+	for _, argument := range arguments {
 		switch argument.Name {
 		case "base-ref":
 			baseRef = argument.Value
@@ -563,10 +306,106 @@ func reviewStopHookAssessSelectors(status *ReviewTargetStatusResult) []string {
 	return []string{"--base-ref", baseRef, "--committed-only"}
 }
 
-// reviewStopHookEmptyCommittedRange reports whether err is assess's refusal
-// to classify an empty candidate ("no pending changes"): with the offered
-// --base-ref the committed range is empty, so there is nothing to review and
-// the hook stays silent instead of failing open into a reminder.
-func reviewStopHookEmptyCommittedRange(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "has no pending changes")
+// reviewStopHookLiveReviewInFlight reports a compact store of root whose
+// review has not reached a settled state. Unreadable stores do not count.
+func reviewStopHookLiveReviewInFlight(ctx context.Context, root string) bool {
+	stores, err := reviewtransaction.DiscoverCompactStores(ctx, root)
+	if err != nil {
+		return false
+	}
+	for _, store := range stores {
+		record, err := store.LoadContext(ctx)
+		if err != nil {
+			continue
+		}
+		switch record.State.State {
+		case reviewtransaction.StateApproved, reviewtransaction.StateEscalated, reviewtransaction.StateInvalidated:
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+// reviewStopHookRecordPath is the per-session record under HOME.
+func reviewStopHookRecordPath(sessionID string) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve user home directory: %w", err)
+	}
+	return filepath.Join(home, ".lsh", "review-stop-hook", "v1", sessionID+".json"), nil
+}
+
+// readReviewStopHookRecord reads the session record; a missing or corrupt
+// record reads as empty.
+func readReviewStopHookRecord(sessionID string) (reviewStopHookReminderRecord, error) {
+	path, err := reviewStopHookRecordPath(sessionID)
+	if err != nil {
+		return reviewStopHookReminderRecord{}, err
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return reviewStopHookReminderRecord{}, nil
+		}
+		return reviewStopHookReminderRecord{}, err
+	}
+	var record reviewStopHookReminderRecord
+	if json.Unmarshal(raw, &record) != nil {
+		return reviewStopHookReminderRecord{}, nil
+	}
+	return record, nil
+}
+
+// r9UpdateStopHookRecord applies change to the session record and writes it
+// back atomically, unless change reports there is nothing to write.
+func r9UpdateStopHookRecord(sessionID string, change func(*reviewStopHookReminderRecord) bool) error {
+	record, err := readReviewStopHookRecord(sessionID)
+	if err != nil {
+		return err
+	}
+	if !change(&record) {
+		return nil
+	}
+	record.Schema = reviewStopHookReminderSchema
+	path, err := reviewStopHookRecordPath(sessionID)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	_, err = filemerge.WriteFileAtomic(path, encoded, 0o644)
+	return err
+}
+
+func recordReviewStopHookBaseline(sessionID, target string) error {
+	return r9UpdateStopHookRecord(sessionID, func(record *reviewStopHookReminderRecord) bool {
+		record.BaselineTargetIdentity = target
+		return true
+	})
+}
+
+func recordReviewStopHookLastSeen(sessionID, target string) error {
+	return r9UpdateStopHookRecord(sessionID, func(record *reviewStopHookReminderRecord) bool {
+		if record.LastSeenTargetIdentity == target {
+			return false
+		}
+		record.LastSeenTargetIdentity = target
+		return true
+	})
+}
+
+func recordReviewStopHookReminder(sessionID, target string) error {
+	return r9UpdateStopHookRecord(sessionID, func(record *reviewStopHookReminderRecord) bool {
+		if r9RecordCovers(*record, target) {
+			return false
+		}
+		record.TargetIdentity = target
+		return true
+	})
 }
