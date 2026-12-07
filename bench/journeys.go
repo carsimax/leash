@@ -9,26 +9,24 @@ import (
 	"strings"
 )
 
-const rejectedRecaptureLineage = "rejected-capture-recapture"
+const (
+	// rejectedRecaptureLineage is the fixed lineage j12 starts and rejects on.
+	rejectedRecaptureLineage = "rejected-capture-recapture"
+	// correctionPlanStatusContinuationKeyPrefix keys remembered correction
+	// STATUS bytes in the sandbox scratch map, one entry per lineage.
+	correctionPlanStatusContinuationKeyPrefix = "last-event-correction-plan-status:"
+)
 
-// statusEnvelope is the subset of `review status --next-transition` this
-// benchmark reads. Unknown fields are ignored so older and newer envelopes
-// both parse.
+// statusEnvelope is the slice of `review status --next-transition` output the
+// corpus reads. Fields it does not name are ignored when decoding.
 type statusEnvelope struct {
-	// rawJSON retains the exact STATUS bytes only when a correction closure
-	// executes its provider-owned continuation. Reduced fields below are for
-	// journey assertions and must never be used to reconstruct that binding.
+	// rawJSON holds the exact STATUS bytes when the envelope came from a
+	// correction continuation; it is empty otherwise.
 	rawJSON string
 
-	Schema string `json:"schema"`
-	// EligibleUntrackedInventory is issue #4040's fix: the canonical
-	// untracked-inventory digest published unconditionally at the STATUS
-	// top level (design decision 2), distinct from the same digest embedded
-	// inside NextTransition.Collect.Inputs[].Arguments, which only appears
-	// while a selection is still undeclared.
+	Schema                     string `json:"schema"`
 	EligibleUntrackedInventory string `json:"eligible_untracked_inventory"`
-
-	Authority struct {
+	Authority                  struct {
 		LineageID string `json:"lineage_id"`
 		State     string `json:"state"`
 		Revision  string `json:"revision"`
@@ -69,10 +67,6 @@ type statusEnvelope struct {
 				Token string `json:"token"`
 			} `json:"arguments"`
 		} `json:"execute"`
-		// Continuation is set only on the one stop reason_code
-		// (managed_assets_outdated) whose stop is itself the
-		// candidate-preserving continuation (#3299, #4170): the exact
-		// `lsh sync` invocation that reconciles the recorded digest.
 		Continuation *struct {
 			Operation   string   `json:"operation"`
 			Command     string   `json:"command"`
@@ -82,463 +76,473 @@ type statusEnvelope struct {
 	} `json:"next_transition"`
 }
 
+// argument is the value of the first argument called name in the first
+// collect input, or "".
 func (e statusEnvelope) argument(name string) string {
-	if len(e.NextTransition.Collect.Inputs) == 0 {
+	inputs := e.NextTransition.Collect.Inputs
+	if len(inputs) == 0 {
 		return ""
 	}
-	for _, argument := range e.NextTransition.Collect.Inputs[0].Arguments {
-		if argument.Name == name {
-			return argument.Value
+	for _, arg := range inputs[0].Arguments {
+		if arg.Name == name {
+			return arg.Value
 		}
 	}
 	return ""
 }
 
+// executeArgument is the value of the first execute argument called name.
 func (e statusEnvelope) executeArgument(name string) string {
-	for _, argument := range e.NextTransition.Execute.Arguments {
-		if argument.Name == name {
-			return argument.Value
+	for _, arg := range e.NextTransition.Execute.Arguments {
+		if arg.Name == name {
+			return arg.Value
 		}
 	}
 	return ""
 }
 
-// paths names the frozen candidate paths a reviewer must inspect. The
-// native-git transport no longer inlines the changed-path manifest on every
-// per-lens capture input (#3922); the published projection carries the same
-// path set for the whole lineage, and the legacy manifest remains a fallback
-// for envelopes that still inline it.
+// paths is the projected candidate path list, falling back to the first
+// collect input's changed-path manifest.
 func (e statusEnvelope) paths() []string {
 	if len(e.Projection.Paths) > 0 {
-		return append([]string{}, e.Projection.Paths...)
+		return append([]string(nil), e.Projection.Paths...)
 	}
-	if len(e.NextTransition.Collect.Inputs) == 0 {
+	inputs := e.NextTransition.Collect.Inputs
+	if len(inputs) == 0 {
 		return nil
 	}
-	paths := []string{}
-	for _, entry := range e.NextTransition.Collect.Inputs[0].ChangedPathManifest {
-		paths = append(paths, entry.Path)
+	out := make([]string, 0, len(inputs[0].ChangedPathManifest))
+	for _, entry := range inputs[0].ChangedPathManifest {
+		out = append(out, entry.Path)
 	}
-	return paths
+	return out
 }
 
-// statusCapability is the CLI surface every composite step needs.
-var statusCapability = &Capability{
-	Verb:  []string{"review", "status"},
-	Flags: []string{"--next-transition", "--contract", "--cwd"},
-}
+// Capability declarations: each names only the flags its steps pass.
+var (
+	statusCapability               = &Capability{Verb: []string{"review", "status"}, Flags: []string{"--next-transition", "--contract", "--cwd"}}
+	captureResultCapability        = &Capability{Verb: []string{"review", "capture-result"}, Flags: []string{"--lineage", "--target", "--expected-revision", "--lens", "--order", "--input"}}
+	captureEvidenceCapability      = &Capability{Verb: []string{"review", "capture-evidence"}, Flags: []string{"--lineage", "--target", "--expected-revision", "--input"}}
+	startCapability                = &Capability{Verb: []string{"review", "start"}, Flags: []string{"--cwd"}}
+	startParseRefusalCapability    = &Capability{Verb: []string{"review", "start"}, Flags: []string{"--cwd", "--contract", "--committed-only"}}
+	finalizeParseRefusalCapability = &Capability{Verb: []string{"review", "finalize"}, Flags: []string{"--cwd", "--contract", "--captured-results"}}
+	finalizeCapability             = &Capability{Verb: []string{"review", "finalize"}, Flags: []string{"--cwd"}}
+	finalizeResultsCapability      = &Capability{Verb: []string{"review", "finalize"}, Flags: []string{"--cwd", "--captured-results"}}
+	finalizeEvidenceCapability     = &Capability{Verb: []string{"review", "finalize"}, Flags: []string{"--cwd", "--captured-evidence"}}
+	validateCapability             = &Capability{Verb: []string{"review", "validate"}, Flags: []string{"--cwd", "--gate"}}
+	validateBaseRefCapability      = &Capability{Verb: []string{"review", "validate"}, Flags: []string{"--cwd", "--gate", "--base-ref", "--lineage"}}
+	modeCapability                 = &Capability{Verb: []string{"review", "mode"}, Flags: []string{"--cwd", "--json"}}
+	abandonCapability              = &Capability{Verb: []string{"review", "abandon"}, Flags: []string{"--lineage", "--expected-revision", "--reason", "--actor", "--maintainer-authorization"}}
+)
 
-var captureResultCapability = &Capability{
-	Verb:  []string{"review", "capture-result"},
-	Flags: []string{"--lineage", "--target", "--expected-revision", "--lens", "--order", "--input"},
-}
+// ---------------------------------------------------------------------------
+// Corpus assembly
+// ---------------------------------------------------------------------------
 
-var captureEvidenceCapability = &Capability{
-	Verb:  []string{"review", "capture-evidence"},
-	Flags: []string{"--lineage", "--target", "--expected-revision", "--input"},
-}
-
-// readStatus issues one `review status --next-transition`. The invocation is
-// counted: an agent driving this flow really does have to spend it.
-func readStatus(r *journeyRun) (statusEnvelope, error) {
-	return readStatusFor(r)
-}
-
-func readStatusFor(r *journeyRun, selectors ...string) (statusEnvelope, error) {
-	return readStatusForContract(r, reviewContractV2, selectors...)
-}
-
-func readStatusForContract(r *journeyRun, contract string, selectors ...string) (statusEnvelope, error) {
-	args := append([]string{"review", "status", "--cwd", r.sandbox.Repo, "--contract", contract, "--next-transition"}, selectors...)
-	observation := r.run(args, false)
-	var envelope statusEnvelope
-	if err := json.Unmarshal([]byte(strings.TrimSpace(observation.Stdout)), &envelope); err != nil {
-		return envelope, fmt.Errorf("parse review status: %w (stderr: %s)", err, firstLine(observation.Stderr))
+// Journeys is the live core corpus: every contributing file's journeys in a
+// fixed order, retired IDs dropped, review modes taken from the declarations.
+func Journeys() []Journey {
+	sources := []func() []Journey{
+		coreJourneys,
+		edgeJourneys,
+		reviewRecoveryJourneys,
+		captureEvidenceDescriptorJourneys,
+		scopeChangedFixtureJourneys,
+		waveOneJourneys,
+		waveThreeJourneys,
+		atomicReviewJourneys,
+		waveFiveJourneys,
+		zeroDeltaJourneys,
+		lensContextBudgetJourneys,
+		localGateBaseAdvanceJourneys,
+		captureResultDryRunJourneys,
+		issue2031Journeys,
+		findingIDPrefixJourneys,
+		reviewedSupersetJourneys,
+		stagedDeliveryJourneys,
+		frozenLineageResumeJourneys,
+		issue1800Journeys,
+		issue2879Journeys,
+		issue2906Journeys,
+		issue3565Journeys,
+		repositoryContextJourneys,
+		providerCaptureRetryJourneys,
+		issue3587Journeys,
+		issue3772Journeys,
+		issue3776Journeys,
+		issue3813Journeys,
+		stopHookJourneys,
+		issue2995Journeys,
 	}
-	return envelope, nil
+	var all []Journey
+	for _, source := range sources {
+		all = append(all, source()...)
+	}
+	return declareCoreJourneyReviewModes(removeRetiredAtomicJourneys(all))
 }
 
-// synthesizeReviewerResult builds a clean reviewer result from the binary's
-// OWN collect envelope. This is what makes "model runs" countable without
-// spending a single real token: the subject hash and inspected paths come
-// straight from the product, so the capture is accepted for the same reason a
-// real reviewer's would be.
-func synthesizeReviewerResult(subjectHash string, paths []string) ([]byte, error) {
-	if subjectHash == "" {
-		return nil, errors.New("collect envelope carried no subject hash")
+// b3StartStep is the plain `review start` step that remembers the lineage.
+func b3StartStep(name string) Step {
+	return Step{
+		Name:     name,
+		Requires: startCapability,
+		Args:     productArgs("review", "start"),
+		After:    rememberLineage,
 	}
-	paths = append([]string{}, paths...)
-	for left, right := 0, len(paths)-1; left < right; left, right = left+1, right-1 {
-		paths[left], paths[right] = paths[right], paths[left]
+}
+
+// b3Step is a product step with no After check.
+func b3Step(name string, requires *Capability, parts ...string) Step {
+	return Step{Name: name, Requires: requires, Args: productArgs(parts...)}
+}
+
+func b3Gate(name, gate string) Step {
+	return b3Step(name, validateCapability, "review", "validate", "--gate", gate)
+}
+
+func b3Mode(name, action string) Step {
+	return b3Step(name, modeCapability, "review", "mode", action, "--json")
+}
+
+func b3Aborting(step Step) Step {
+	step.AbortOnBlock = true
+	return step
+}
+
+func b3Fixture(name string, fixture func(*Sandbox) error) Step {
+	return Step{Name: name, Fixture: fixture}
+}
+
+// coreJourneys returns the journeys declared in this file, including the
+// retired ones that Journeys() later removes.
+func coreJourneys() []Journey {
+	finalize := func(name string) Step { return b3Step(name, finalizeCapability, "review", "finalize") }
+	finalizeRemembering := func(name string) Step {
+		step := finalize(name)
+		step.After = rememberLineage
+		return step
 	}
-	return json.Marshal(map[string]any{
-		"subject_hash": subjectHash,
-		"inspection": map[string]any{
-			"status": "completed",
-			"paths":  paths,
+	finalizeResults := b3Step("finalize with captured results", finalizeResultsCapability, "review", "finalize", "--captured-results=true")
+	captureLenses := Step{Name: "capture every lens", Requires: captureResultCapability, Composite: captureAllLenses}
+
+	return []Journey{
+		{
+			ID:     "j01-docs-happy-path",
+			Title:  "Documentation change: review, approve, commit, push gate",
+			Source: "guide flow 3 + flow 9 step 2",
+			Review: reviewOptedIn,
+			Steps: []Step{
+				b3Fixture("fixture: repo with remote", baseRepoWithRemote),
+				b3Fixture("fixture: stage docs", stageDocs("intro")),
+				b3StartStep("review start"),
+				finalizeRemembering("review finalize"),
+				b3Gate("gate post-apply", "post-apply"),
+				b3Gate("gate pre-commit", "pre-commit"),
+				b3Fixture("fixture: commit", commitStaged("docs: intro")),
+				b3Gate("gate pre-push", "pre-push"),
+			},
 		},
-		"findings": []any{},
-		"evidence": []string{"inspected the complete frozen candidate scope named by the capture binding"},
-	})
+		{
+			ID:     "j03-kill-switch",
+			Title:  "Kill switch: disable, start refused, re-enable, review",
+			Source: "guide flow 2",
+			Review: reviewUntouched,
+			Steps: []Step{
+				b3Fixture("fixture: repo", baseRepo),
+				b3Mode("mode status", "status"),
+				b3Mode("mode disable", "disable"),
+				b3Mode("mode status after disable", "status"),
+				b3Fixture("fixture: stage docs", stageDocs("switch")),
+				b3Step("review start while disabled", startCapability, "review", "start"),
+				b3Mode("mode enable", "enable"),
+				b3StartStep("review start after enable"),
+				finalize("review finalize"),
+			},
+		},
+		{
+			ID:     "j04-size-does-not-escalate",
+			Title:  "#3417: 1200 lines of prose remain low risk and burn their terminal transaction",
+			Source: "#3417 atomic review keeps risk selection separate from durable delivery authorization",
+			Review: reviewOptedIn,
+			Steps: []Step{
+				b3Fixture("fixture: repo", baseRepo),
+				b3Fixture("fixture: stage 1200 lines of docs", stageLargeDocs),
+				b3StartStep("review start"),
+				{
+					Name:     "low-risk finalization burns the transaction",
+					Requires: finalizeCapability,
+					Args:     productArgs("review", "finalize"),
+					// The lineage is read when the check runs, not when the
+					// journey is declared.
+					After: func(sandbox *Sandbox, observation Observation) error {
+						return requirePendingApproval(sandbox.Lineage)(sandbox, observation)
+					},
+				},
+			},
+		},
+		{
+			ID:     "j05-gate-without-any-review",
+			Title:  "#3417: lifecycle validation before review is informational and unmanaged",
+			Source: "#3417 removes ordinary-path receipt gates; delivery remains under repository policy",
+			Review: reviewOptedIn,
+			Steps: []Step{
+				b3Fixture("fixture: repo", baseRepo),
+				b3Fixture("fixture: stage docs", stageDocs("ungated")),
+				{
+					Name:     "pre-commit validation is informational without a review",
+					Requires: validateCapability,
+					Args:     productArgs("review", "validate", "--gate", "pre-commit"),
+					After: func(_ *Sandbox, observation Observation) error {
+						return requireUnmanagedShippedGate(observation, "pre-commit")
+					},
+				},
+			},
+		},
+		{
+			ID:     "j06-pre-push-after-publication",
+			Title:  "Failure path: pre-push after the reviewed commit was already pushed",
+			Source: "guide flow 9",
+			Review: reviewOptedIn,
+			Steps: []Step{
+				b3Fixture("fixture: repo with remote", baseRepoWithRemote),
+				b3Fixture("fixture: stage docs", stageDocs("published")),
+				b3StartStep("review start"),
+				finalize("review finalize"),
+				b3Gate("gate pre-commit", "pre-commit"),
+				b3Fixture("fixture: commit", commitStaged("docs: published")),
+				b3Gate("gate pre-push before publishing", "pre-push"),
+				b3Fixture("fixture: push", pushHead),
+				b3Aborting(b3Gate("gate pre-push after publishing", "pre-push")),
+			},
+		},
+		b3Issue1890Journey(
+			"j97-pre-push-preserves-ls-remote-failure",
+			"Failure path: pre-push preserves an advertised remote query failure",
+			"issue #1890: advertised remote identity and ls-remote failures must not become semantic selector errors",
+			"remote-failure", "docs: remote failure",
+			"fixture: make origin unavailable", breakRemoteForIssue1890,
+			"gate pre-push preserves ls-remote failure", "origin/main", assertIssue1890RemoteFailure,
+		),
+		b3Issue1890Journey(
+			"j100-pre-push-unqualified-selector-ignores-unreachable-remote",
+			"Failure path: pre-push selects the valid remote for an unqualified selector",
+			"issue #1890: an unqualified advertised branch ignores unrelated remote identity or query failures when exactly one valid match remains",
+			"unqualified-remote-failure", "docs: unqualified remote failure",
+			"fixture: add unrelated unreachable remote", addUnreachableRemoteForIssue1890,
+			"gate pre-push selects valid advertised remote", "main", assertIssue1890ValidRemoteWins,
+		),
+		{
+			ID:     "j07-disabled-with-stale-receipts",
+			Title:  "Failure path: reviews disabled with two stale receipts present",
+			Source: "guide flow 6 + flow 9 step 5",
+			Review: reviewOptedIn,
+			Steps: []Step{
+				b3Fixture("fixture: repo with remote", baseRepoWithRemote),
+				b3Fixture("fixture: stage first docs", stageDocs("first")),
+				b3Step("review start (first)", startCapability, "review", "start"),
+				finalize("review finalize (first)"),
+				b3Fixture("fixture: commit first", commitStaged("docs: first")),
+				b3Fixture("fixture: stage second docs", stageDocs("second")),
+				b3Step("review start (second)", startCapability, "review", "start"),
+				finalize("review finalize (second)"),
+				b3Fixture("fixture: commit second", commitStaged("docs: second")),
+				b3Mode("mode disable", "disable"),
+				b3Fixture("fixture: stage third docs", stageDocs("third")),
+				b3Fixture("fixture: commit third", commitStaged("docs: third")),
+				b3Aborting(b3Gate("gate pre-push while disabled", "pre-push")),
+			},
+		},
+		{
+			ID:     "j08-finalize-without-reviewer-results",
+			Title:  "Failure path: finalize a high-risk review with no reviewer results",
+			Source: "community failure path",
+			Review: reviewOptedIn,
+			Steps: []Step{
+				b3Fixture("fixture: repo", baseRepo),
+				b3Fixture("fixture: stage auth code", stageAuthCode),
+				b3StartStep("review start"),
+				b3Aborting(finalize("finalize with no results")),
+			},
+		},
+		{
+			ID:     "j09-finalize-without-evidence",
+			Title:  "Failure path: finalize with results but no captured evidence",
+			Source: "guide flow 12",
+			Review: reviewOptedIn,
+			Steps: []Step{
+				b3Fixture("fixture: repo", baseRepo),
+				b3Fixture("fixture: stage auth code", stageAuthCode),
+				b3StartStep("review start"),
+				captureLenses,
+				finalizeResults,
+				b3Aborting(finalize("finalize without evidence")),
+			},
+		},
+		{
+			ID:     "j10-invalid-flag-combination",
+			Title:  "Failure path: staged projection combined with a base ref",
+			Source: "guide flow 13",
+			Review: reviewOptedIn,
+			Steps: []Step{
+				b3Fixture("fixture: repo", baseRepo),
+				b3Fixture("fixture: stage docs", stageDocs("ambiguous")),
+				b3Aborting(b3Step("start with staged projection and base ref",
+					&Capability{Verb: []string{"review", "start"}, Flags: []string{"--projection", "--base-ref"}},
+					"review", "start", "--projection", "staged", "--base-ref", "HEAD")),
+			},
+		},
+		{
+			ID:     "j11-unborn-head",
+			Title:  "Failure path: first commit in a repository with no history",
+			Source: "guide flow 10",
+			Review: reviewOptedIn,
+			Steps: []Step{
+				b3Fixture("fixture: unborn repo with staged code", unbornRepo),
+				b3StartStep("review start on unborn HEAD"),
+				captureLenses,
+				finalizeResults,
+				{Name: "capture final evidence", Requires: captureEvidenceCapability, Composite: captureFinalEvidence},
+				b3Step("finalize with captured evidence", finalizeEvidenceCapability, "review", "finalize", "--captured-evidence=true"),
+			},
+		},
+		{
+			ID:     "j12-rejected-capture-then-recapture",
+			Title:  "#3587: an exact active-lineage reviewer result is rejected, then the full selected set recaptures",
+			Source: "#2614 under #3587: incomplete inspection coverage refuses on its exact active lineage, then an unordered complete manifest recaptures",
+			Review: reviewOptedIn,
+			Steps: []Step{
+				b3Fixture("fixture: repo", baseRepo),
+				b3Fixture("fixture: stage ordinary code", stageOrdinaryCode),
+				{
+					Name:     "review start with an exact active lineage",
+					Requires: startNamedCapability,
+					Args:     productArgs("review", "start", "--lineage", rejectedRecaptureLineage),
+					After:    rememberLineage,
+				},
+				{
+					Name:     "exact active-lineage rejected capture then full selected-set recapture",
+					Requires: captureResultCapability,
+					Composite: func(r *journeyRun) error {
+						return rejectedThenRecaptureFor(r, rejectedRecaptureLineage)
+					},
+				},
+				{
+					Name:     "the final accepted capture exposes acknowledgement before the exact active-lineage transaction burns",
+					Requires: statusCapability,
+					Composite: func(r *journeyRun) error {
+						return requireAtomicLineageAcknowledged(r, rejectedRecaptureLineage)
+					},
+				},
+			},
+		},
+		{
+			ID:     "j13-next-transition-runs-verbatim",
+			Title:  "Agent path: the printed transition executes exactly as printed",
+			Source: "guide flow 11",
+			Review: reviewOptedIn,
+			Steps: []Step{
+				b3Fixture("fixture: repo", baseRepo),
+				b3Fixture("fixture: stage auth code", stageAuthCode),
+				b3StartStep("review start"),
+				captureLenses,
+				{Name: "run the printed transition verbatim", Requires: statusCapability, Composite: executeNextTransitionVerbatim},
+			},
+		},
+		{
+			ID:     "j14-abandon-needs-a-hand-built-token",
+			Title:  "Maintainer path: abandoning a non-terminal lineage binds its discarded work",
+			Source: "review abandon contract",
+			Review: reviewOptedIn,
+			Steps: []Step{
+				b3Fixture("fixture: repo", baseRepo),
+				b3Fixture("fixture: stage high-risk code", stageAuthCode),
+				b3StartStep("review start"),
+				{Name: "abandon a non-terminal lineage with its V2 binding", Requires: abandonCapability, Composite: abandonNonTerminalLineage},
+			},
+		},
+		{
+			ID:     "j85-review-parse-refusals-are-preflight",
+			Title:  "Historical parser/refusal compatibility: START and FINALIZE remain preflight and non-mutating",
+			Source: "#1956 historical parser/refusal compatibility: argv parsing happens before review authority can mutate",
+			Review: reviewOptedIn,
+			Steps: []Step{
+				b3Fixture("fixture: repo", baseRepo),
+				{
+					Name:     "START parser refusals preserve their preflight contract",
+					Requires: startParseRefusalCapability,
+					Composite: func(r *journeyRun) error {
+						return assertReviewParseRefusalsPreflight(r, "start", "committed-only")
+					},
+				},
+				{
+					Name:     "FINALIZE parser refusals preserve their preflight contract",
+					Requires: finalizeParseRefusalCapability,
+					Composite: func(r *journeyRun) error {
+						return assertReviewParseRefusalsPreflight(r, "finalize", "captured-results")
+					},
+				},
+			},
+		},
+	}
 }
 
-func writeScratch(sandbox *Sandbox, name string, content []byte) (string, error) {
-	path := filepath.Join(sandbox.Root, name)
-	if err := os.WriteFile(path, content, 0o644); err != nil {
-		return "", err
+// b3Issue1890Journey builds the shared shape of j97 and j100: review and
+// commit some docs, disturb the remotes, then run a pre-push gate against a
+// base ref.
+func b3Issue1890Journey(id, title, source, marker, message, breakName string, breakRemote func(*Sandbox) error,
+	gateName, baseRef string, after func(*Sandbox, Observation) error) Journey {
+	return Journey{
+		ID:     id,
+		Title:  title,
+		Source: source,
+		Review: reviewOptedIn,
+		Steps: []Step{
+			b3Fixture("fixture: repo with remote", baseRepoWithRemote),
+			b3Fixture("fixture: stage docs", stageDocs(marker)),
+			b3StartStep("review start"),
+			b3Step("review finalize", finalizeCapability, "review", "finalize"),
+			b3Gate("gate pre-commit", "pre-commit"),
+			b3Fixture("fixture: commit", commitStaged(message)),
+			b3Fixture(breakName, breakRemote),
+			{
+				Name:         gateName,
+				Requires:     validateBaseRefCapability,
+				Args:         issue1890PrePushArgs(baseRef),
+				After:        after,
+				AbortOnBlock: true,
+			},
+		},
 	}
-	return path, nil
-}
-
-// captureAllLenses drives the collect loop the product itself dictates: read
-// the next transition, synthesize the reviewer result it asks for, capture it,
-// repeat. Each capture counts as one model run.
-func captureAllLenses(r *journeyRun) error {
-	return captureAllLensesFor(r)
-}
-
-func captureAllLensesFor(r *journeyRun, selectors ...string) error {
-	_, err := captureAllLensesWithLastCaptureFor(r, selectors...)
-	return err
-}
-
-// captureAllLensesWithLastCaptureFor preserves the final capture response for
-// callers whose next lifecycle step is provider-owned by that closure.
-func captureAllLensesWithLastCaptureFor(r *journeyRun, selectors ...string) (Observation, error) {
-	var last Observation
-	for round := 0; round < 8; round++ {
-		envelope, err := readStatusFor(r, selectors...)
-		if err != nil {
-			return Observation{}, err
-		}
-		if envelope.NextTransition.Kind != "collect" || envelope.NextTransition.Collect.Inputs[0].Name != "reviewer_result" {
-			return last, nil
-		}
-		result, err := synthesizeReviewerResult(
-			envelope.NextTransition.Collect.Inputs[0].ArtifactSubject.SubjectHash, envelope.paths())
-		if err != nil {
-			return Observation{}, err
-		}
-		path, err := writeScratch(r.sandbox, fmt.Sprintf("reviewer-%d.json", round), result)
-		if err != nil {
-			return Observation{}, err
-		}
-		last = r.run([]string{
-			"review", "capture-result", "--cwd", r.sandbox.Repo,
-			"--lineage", envelope.argument("lineage"),
-			"--target", envelope.argument("target"),
-			"--expected-revision", envelope.argument("expected-revision"),
-			"--lens", envelope.argument("lens"),
-			"--order", envelope.argument("order"),
-			"--input", path,
-		}, true)
-		if last.ExitCode != 0 {
-			return Observation{}, fmt.Errorf("capture reviewer result: %s", firstLine(last.Stderr))
-		}
-		var closure lastEventClosure
-		if json.Unmarshal([]byte(strings.TrimSpace(last.Stdout)), &closure) == nil && closure.State == "correction_required" {
-			return last, nil
-		}
-	}
-	return Observation{}, errors.New("lens capture loop did not converge")
-}
-
-const correctionPlanStatusContinuationKeyPrefix = "last-event-correction-plan-status:"
-
-type lastEventClosure struct {
-	LineageID          string `json:"lineage_id"`
-	State              string `json:"state"`
-	StatusContinuation *struct {
-		Operation string `json:"operation"`
-		Arguments []struct {
-			Token string `json:"token"`
-		} `json:"arguments"`
-	} `json:"status_continuation"`
-}
-
-// correctionStatusFromLastEventCapture executes the closure's status
-// continuation as operation plus ordered provider-issued tokens. It never
-// reconstructs selectors from a lineage, fixture, or retained status state.
-func correctionStatusFromLastEventCapture(r *journeyRun, capture Observation) (statusEnvelope, bool, error) {
-	if capture.ExitCode != 0 {
-		return statusEnvelope{}, false, fmt.Errorf("terminal reviewer capture failed: %s", firstLine(capture.Stderr))
-	}
-	var closure lastEventClosure
-	if err := json.Unmarshal([]byte(strings.TrimSpace(capture.Stdout)), &closure); err != nil {
-		return statusEnvelope{}, false, fmt.Errorf("decode last-event closure: %w", err)
-	}
-	if closure.State != "correction_required" {
-		return statusEnvelope{}, false, nil
-	}
-	if closure.LineageID == "" || closure.StatusContinuation == nil || closure.StatusContinuation.Operation != "review.status" {
-		return statusEnvelope{}, false, fmt.Errorf("correction closure omitted its status continuation: %+v", closure)
-	}
-	arguments := []string{"review", "status"}
-	for _, argument := range closure.StatusContinuation.Arguments {
-		if argument.Token == "" {
-			return statusEnvelope{}, false, errors.New("correction status continuation omitted an argument token")
-		}
-		arguments = append(arguments, argument.Token)
-	}
-	statusObservation := r.run(arguments, false)
-	if statusObservation.ExitCode != 0 {
-		return statusEnvelope{}, false, fmt.Errorf("execute correction status continuation: %s", firstLine(statusObservation.Stderr))
-	}
-	var status statusEnvelope
-	if err := json.Unmarshal([]byte(statusObservation.Stdout), &status); err != nil {
-		return statusEnvelope{}, false, fmt.Errorf("decode correction status continuation: %w", err)
-	}
-	status.rawJSON = statusObservation.Stdout
-	if status.Authority.LineageID != closure.LineageID || status.Authority.State != "correction_required" ||
-		status.NextTransition.ReasonCode != "correction_plan_required" {
-		return statusEnvelope{}, false, fmt.Errorf("correction status continuation = authority=%+v transition=%+v, want lineage %q and correction_plan_required", status.Authority, status.NextTransition, closure.LineageID)
-	}
-	return status, true, nil
-}
-
-// rememberCorrectionStatusContinuation retains the exact correction-plan STATUS
-// returned by the provider-owned continuation. Its only destructive consumer is
-// the successful bounded-plan capture in captureCorrectionPlanFor.
-func rememberCorrectionStatusContinuation(r *journeyRun, lineage string, status statusEnvelope) error {
-	if status.rawJSON == "" {
-		return errors.New("correction status continuation omitted raw STATUS JSON")
-	}
-	r.sandbox.Scratch[correctionPlanStatusContinuationKeyPrefix+lineage] = status.rawJSON
-	return nil
-}
-
-func readCorrectionPlanStatusContinuation(r *journeyRun, lineage string) (string, bool, error) {
-	payload, found := r.sandbox.Scratch[correctionPlanStatusContinuationKeyPrefix+lineage]
-	if !found {
-		return "", false, nil
-	}
-	return payload, true, nil
-}
-
-// captureFinalEvidence answers the verification-evidence collect step.
-func captureFinalEvidence(r *journeyRun) error {
-	return captureFinalEvidenceFor(r)
-}
-
-func captureFinalEvidenceFor(r *journeyRun, selectors ...string) error {
-	envelope, err := readStatusFor(r, selectors...)
-	if err != nil {
-		return err
-	}
-	if envelope.NextTransition.Kind != "collect" {
-		return nil
-	}
-	path, err := writeScratch(r.sandbox, "final-evidence.txt",
-		[]byte("go build ./... ok\ngo test ./... ok\nall packages passed\n"))
-	if err != nil {
-		return err
-	}
-	r.run([]string{
-		"review", "capture-evidence", "--cwd", r.sandbox.Repo,
-		"--lineage", envelope.argument("lineage"),
-		"--target", envelope.argument("target"),
-		"--expected-revision", envelope.argument("expected-revision"),
-		"--outcome", "passed",
-		"--input", path,
-	}, false)
-	return nil
-}
-
-// rejectedThenRecapture spends one reviewer run on a result the product
-// refuses (the subject hash does not echo the binding), then spends a second
-// run on the correct one. Both count as model runs: the rejected one really
-// was paid for.
-func rejectedThenRecaptureFor(r *journeyRun, lineage string) error {
-	envelope, err := readAtomicReviewStatus(r, lineage)
-	if err != nil {
-		return err
-	}
-	if envelope.Authority.LineageID != lineage || envelope.NextTransition.Kind != "collect" ||
-		len(envelope.NextTransition.Collect.Inputs) == 0 || envelope.NextTransition.Collect.Inputs[0].Name != "reviewer_result" {
-		return errors.New("expected an exact active-lineage reviewer-result collect transition")
-	}
-	bad, err := synthesizeReviewerResult(
-		envelope.NextTransition.Collect.Inputs[0].ArtifactSubject.SubjectHash, nil)
-	if err != nil {
-		return err
-	}
-	badPath, err := writeScratch(r.sandbox, "reviewer-rejected.json", bad)
-	if err != nil {
-		return err
-	}
-	refused := r.run([]string{
-		"review", "capture-result", "--cwd", r.sandbox.Repo,
-		"--lineage", envelope.argument("lineage"),
-		"--target", envelope.argument("target"),
-		"--expected-revision", envelope.argument("expected-revision"),
-		"--lens", envelope.argument("lens"),
-		"--order", envelope.argument("order"),
-		"--input", badPath,
-	}, true)
-	if refused.ExitCode == 0 {
-		return errors.New("incomplete exact active-lineage reviewer inspection was accepted")
-	}
-	return captureExactSelectedReviewerSlots(r, lineage, false)
-}
-
-// executeNextTransitionVerbatim is the guide's flow 11: take the tokens the
-// product prints and run them exactly, with no repair. If a token is not a
-// complete flag, this step fails and the friction is visible.
-func executeNextTransitionVerbatim(r *journeyRun) error {
-	_, err := runNextTransitionVerbatim(r)
-	return err
-}
-
-// runNextTransitionVerbatim is the same drive, returning what the transition
-// answered. Steps that only need it to have run use the wrapper above; a step
-// that has to prove the transition CHANGED something needs the observation,
-// because running verbatim and succeeding is not the same as arriving anywhere.
-func runNextTransitionVerbatim(r *journeyRun) (Observation, error) {
-	envelope, err := readStatus(r)
-	if err != nil {
-		return Observation{}, err
-	}
-	return runPrintedTransition(r, envelope)
-}
-
-// runPrintedTransition runs the command the product PRINTED, exactly as
-// printed.
-//
-// It deliberately does not re-derive the verb from the operation name, which
-// is what this corpus used to do. That re-derivation was the reason a journey
-// named "the printed transition executes exactly as printed" kept passing over
-// an execute transition whose `command` was empty: the benchmark quietly
-// assembled the command the product owed the reader, ran its own, and reported
-// the flow as continuing. "Runs verbatim" has to mean the printed bytes, or it
-// measures the benchmark instead of the product.
-//
-// It is also more correct than the split it replaces. An operation name is not
-// a verb -- "review.retry_final_verification" and "review.bind_sdd" spell
-// their verbs with hyphens -- so splitting on "." only ever produced a runnable
-// verb by coincidence.
-func runPrintedTransition(r *journeyRun, envelope statusEnvelope) (Observation, error) {
-	args, err := printedTransitionArguments(envelope)
-	if err != nil {
-		return Observation{}, err
-	}
-	return r.run(args, false), nil
-}
-
-// runPrintedTransitionAt preserves the exact rendered command while letting a
-// worktree-isolation journey run it in the worktree that STATUS bound.
-func runPrintedTransitionAt(r *journeyRun, cwd string, envelope statusEnvelope) (Observation, error) {
-	args, err := printedTransitionArguments(envelope)
-	if err != nil {
-		return Observation{}, err
-	}
-	return r.runAt(cwd, args, false), nil
-}
-
-func printedTransitionArguments(envelope statusEnvelope) ([]string, error) {
-	if envelope.NextTransition.Kind != "execute" {
-		return nil, fmt.Errorf("expected an execute transition, got %q", envelope.NextTransition.Kind)
-	}
-	args, err := printedCommandArguments(envelope.NextTransition.Execute.Command)
-	if err != nil {
-		return nil, fmt.Errorf("execute transition for %q %w", envelope.NextTransition.Execute.Operation, err)
-	}
-	return args, nil
-}
-
-// printedCommandArguments turns one printed command line into the argv a POSIX
-// shell would hand the product, and refuses anything that is not a complete,
-// immediately runnable `lsh ...` invocation.
-func printedCommandArguments(command string) ([]string, error) {
-	words, err := splitPrintedCommandWords(command)
-	if err != nil {
-		return nil, err
-	}
-	if len(words) == 0 {
-		return nil, errors.New("carried no command to run")
-	}
-	if words[0] != productName {
-		return nil, fmt.Errorf("printed a command that starts with %q, not %q", words[0], productName)
-	}
-	if len(words) == 1 {
-		return nil, fmt.Errorf("printed a command that names no arguments: %q", command)
-	}
-	if !HasRunnableCommand(command) {
-		return nil, fmt.Errorf("printed a command that is not runnable as printed: %q", command)
-	}
-	return words[1:], nil
-}
-
-// splitPrintedCommandWords splits a printed command line into shell words.
-//
-// It understands the single and double quotes the product emits. Within double
-// quotes it applies POSIX's narrow backslash rules without evaluating any shell
-// syntax. Anything else -- an unterminated quote or a trailing escape -- is a
-// line that would not run as printed, and saying so is the point.
-func splitPrintedCommandWords(line string) ([]string, error) {
-	words := []string{}
-	var word strings.Builder
-	var quote rune
-	escaped, doubleQuotedEscape, started := false, false, false
-	for _, char := range line {
-		switch {
-		case escaped:
-			if char != '\n' {
-				if doubleQuotedEscape && char != '$' && char != '`' && char != '"' && char != '\\' {
-					word.WriteRune('\\')
-				}
-				word.WriteRune(char)
-			}
-			escaped, doubleQuotedEscape = false, false
-		case quote != 0 && char == quote:
-			quote = 0
-		case quote == '"' && char == '\\':
-			escaped, doubleQuotedEscape, started = true, true, true
-		case quote != 0:
-			word.WriteRune(char)
-		case char == '\\':
-			escaped, started = true, true
-		case char == '\'' || char == '"':
-			quote, started = char, true
-		case char == ' ' || char == '\t' || char == '\n' || char == '\r':
-			if started {
-				words = append(words, word.String())
-				word.Reset()
-				started = false
-			}
-		default:
-			word.WriteRune(char)
-			started = true
-		}
-	}
-	if quote != 0 {
-		return nil, fmt.Errorf("printed a command with an unterminated quote: %q", line)
-	}
-	if escaped {
-		return nil, fmt.Errorf("printed a command with a trailing escape: %q", line)
-	}
-	if started {
-		words = append(words, word.String())
-	}
-	return words, nil
 }
 
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
 
+// b3WriteAndStage writes each file (relative to the repository) and stages
+// everything.
+func b3WriteAndStage(sandbox *Sandbox, files ...[2]string) error {
+	for _, file := range files {
+		if err := sandbox.write(filepath.Join(sandbox.Repo, file[0]), file[1]); err != nil {
+			return err
+		}
+	}
+	return sandbox.git(sandbox.Repo, "add", "-A")
+}
+
+// baseRepo creates the demo repository with one initial commit.
 func baseRepo(sandbox *Sandbox) error {
 	if err := sandbox.initRepo(sandbox.Repo); err != nil {
 		return err
 	}
-	if err := sandbox.write(filepath.Join(sandbox.Repo, "README.md"), "# demo\n\nhello\n"); err != nil {
-		return err
-	}
-	if err := sandbox.git(sandbox.Repo, "add", "-A"); err != nil {
+	if err := b3WriteAndStage(sandbox, [2]string{"README.md", "# demo\n\nhello\n"}); err != nil {
 		return err
 	}
 	return sandbox.git(sandbox.Repo, "commit", "-qm", "initial")
 }
 
+// withRemote adds a bare origin under the sandbox home and pushes HEAD to it
+// with upstream tracking.
 func withRemote(sandbox *Sandbox) error {
 	sandbox.Remote = filepath.Join(sandbox.Home, "demo-remote.git")
 	if err := sandbox.git(sandbox.Home, "init", "--bare", "-q", sandbox.Remote); err != nil {
@@ -557,70 +561,113 @@ func baseRepoWithRemote(sandbox *Sandbox) error {
 	return withRemote(sandbox)
 }
 
+// stageDocs stages one plain prose file named after marker.
 func stageDocs(marker string) func(*Sandbox) error {
 	return func(sandbox *Sandbox) error {
-		path := filepath.Join(sandbox.Repo, "docs", marker+".md")
-		if err := sandbox.write(path, "# "+marker+"\n\nplain prose, no executable content.\n"); err != nil {
-			return err
-		}
-		return sandbox.git(sandbox.Repo, "add", "-A")
+		return b3WriteAndStage(sandbox, [2]string{
+			filepath.Join("docs", marker+".md"),
+			"# " + marker + "\n\nplain prose, no executable content.\n",
+		})
 	}
 }
 
+// stageAuthCode stages a small file under an authentication path.
 func stageAuthCode(sandbox *Sandbox) error {
-	path := filepath.Join(sandbox.Repo, "internal", "auth", "session.go")
-	content := "package auth\n\n// CheckToken reports whether a session token is present.\nfunc CheckToken(token string) bool {\n\treturn token != \"\"\n}\n"
-	if err := sandbox.write(path, content); err != nil {
-		return err
-	}
-	return sandbox.git(sandbox.Repo, "add", "-A")
+	return b3WriteAndStage(sandbox, [2]string{
+		filepath.Join("internal", "auth", "session.go"),
+		"package auth\n\n// CheckToken reports whether a session token is present.\nfunc CheckToken(token string) bool {\n\treturn token != \"\"\n}\n",
+	})
 }
 
+// stageOrdinaryCode stages two ordinary Go files. text.go does not import
+// strings, so it would not compile; only the paths matter.
 func stageOrdinaryCode(sandbox *Sandbox) error {
-	path := filepath.Join(sandbox.Repo, "internal", "format", "text.go")
-	content := "package format\n\n// Title upper-cases the first rune of a label.\nfunc Title(label string) string {\n\tif label == \"\" {\n\t\treturn label\n\t}\n\treturn strings.ToUpper(label[:1]) + label[1:]\n}\n"
-	if err := sandbox.write(path, content); err != nil {
-		return err
-	}
-	// j12 reverses the inspected-path manifest; two ordinary files make that proof observable.
-	path = filepath.Join(sandbox.Repo, "internal", "format", "whitespace.go")
-	content = "package format\n\n// IsBlank reports whether a label contains no characters.\nfunc IsBlank(label string) bool {\n\treturn label == \"\"\n}\n"
-	if err := sandbox.write(path, content); err != nil {
-		return err
-	}
-	return sandbox.git(sandbox.Repo, "add", "-A")
+	return b3WriteAndStage(sandbox,
+		[2]string{
+			filepath.Join("internal", "format", "text.go"),
+			"package format\n\n// Title upper-cases the first rune of a label.\nfunc Title(label string) string {\n\tif label == \"\" {\n\t\treturn label\n\t}\n\treturn strings.ToUpper(label[:1]) + label[1:]\n}\n",
+		},
+		[2]string{
+			filepath.Join("internal", "format", "whitespace.go"),
+			"package format\n\n// IsBlank reports whether a label contains no characters.\nfunc IsBlank(label string) bool {\n\treturn label == \"\"\n}\n",
+		},
+	)
 }
 
+// stageLargeDocs stages four 300-paragraph chapters (1200 lines of prose).
 func stageLargeDocs(sandbox *Sandbox) error {
-	for index := 0; index < 4; index++ {
-		builder := strings.Builder{}
-		builder.WriteString(fmt.Sprintf("# chapter %d\n\n", index))
-		for line := 0; line < 300; line++ {
-			builder.WriteString(fmt.Sprintf("Paragraph %d of chapter %d, ordinary prose with no executable content.\n", line, index))
+	var files [][2]string
+	for chapter := 0; chapter < 4; chapter++ {
+		var body strings.Builder
+		fmt.Fprintf(&body, "# chapter %d\n\n", chapter)
+		for paragraph := 0; paragraph < 300; paragraph++ {
+			fmt.Fprintf(&body, "Paragraph %d of chapter %d, ordinary prose with no executable content.\n", paragraph, chapter)
 		}
-		if err := sandbox.write(filepath.Join(sandbox.Repo, "docs", fmt.Sprintf("chapter-%d.md", index)), builder.String()); err != nil {
-			return err
-		}
+		files = append(files, [2]string{filepath.Join("docs", fmt.Sprintf("chapter-%d.md", chapter)), body.String()})
 	}
-	return sandbox.git(sandbox.Repo, "add", "-A")
+	return b3WriteAndStage(sandbox, files...)
 }
 
+// commitStaged commits whatever is staged.
 func commitStaged(message string) func(*Sandbox) error {
-	return func(sandbox *Sandbox) error { return sandbox.git(sandbox.Repo, "commit", "-qm", message) }
+	return func(sandbox *Sandbox) error {
+		return sandbox.git(sandbox.Repo, "commit", "-qm", message)
+	}
 }
 
+// pushHead publishes HEAD to origin.
 func pushHead(sandbox *Sandbox) error {
 	return sandbox.git(sandbox.Repo, "push", "-q", "origin", "HEAD")
 }
 
+// breakRemoteForIssue1890 points origin at a repository that does not exist.
 func breakRemoteForIssue1890(sandbox *Sandbox) error {
 	return sandbox.git(sandbox.Repo, "remote", "set-url", "origin", filepath.Join(sandbox.Root, "missing-remote.git"))
 }
 
+// addUnreachableRemoteForIssue1890 adds a second remote that cannot answer.
 func addUnreachableRemoteForIssue1890(sandbox *Sandbox) error {
 	return sandbox.git(sandbox.Repo, "remote", "add", "backup", filepath.Join(sandbox.Root, "missing-remote.git"))
 }
 
+// unbornRepo creates a repository with staged code and no commit.
+func unbornRepo(sandbox *Sandbox) error {
+	sandbox.Repo = filepath.Join(sandbox.Home, "unborn")
+	if err := sandbox.initRepo(sandbox.Repo); err != nil {
+		return err
+	}
+	return b3WriteAndStage(sandbox, [2]string{"main.go", "package main\n\nfunc main() {\n\tprintln(\"hello\")\n}\n"})
+}
+
+// ---------------------------------------------------------------------------
+// Argument builders and After checks
+// ---------------------------------------------------------------------------
+
+// productArgs builds parts followed by --cwd <Repo>, fresh on every call.
+func productArgs(parts ...string) func(*Sandbox) ([]string, error) {
+	return func(sandbox *Sandbox) ([]string, error) {
+		args := make([]string, 0, len(parts)+2)
+		args = append(args, parts...)
+		return append(args, "--cwd", sandbox.Repo), nil
+	}
+}
+
+// rememberLineage copies the lineage, target and store revision a command
+// reported at the top level of its JSON stdout into the sandbox.
+func rememberLineage(sandbox *Sandbox, observation Observation) error {
+	if value, ok := envelopeString(observation.Stdout, "lineage_id"); ok {
+		sandbox.Lineage = value
+	}
+	if value, ok := envelopeString(observation.Stdout, "target_identity"); ok {
+		sandbox.Target = value
+	}
+	if value, ok := envelopeString(observation.Stdout, "store_revision"); ok {
+		sandbox.Revision = value
+	}
+	return nil
+}
+
+// issue1890PrePushArgs is the pre-push gate bound to the remembered lineage.
 func issue1890PrePushArgs(baseRef string) func(*Sandbox) ([]string, error) {
 	return func(sandbox *Sandbox) ([]string, error) {
 		if strings.TrimSpace(sandbox.Lineage) == "" {
@@ -631,436 +678,26 @@ func issue1890PrePushArgs(baseRef string) func(*Sandbox) ([]string, error) {
 }
 
 func assertIssue1890RemoteFailure(_ *Sandbox, observation Observation) error {
-	if observation.ExitCode == 0 || !strings.Contains(observation.Stderr, "git ls-remote --heads origin main failed") {
-		return fmt.Errorf("pre-push did not preserve the qualified ls-remote failure: %s", observation.Stderr)
+	if observation.ExitCode != 0 && strings.Contains(observation.Stderr, "git ls-remote --heads origin main failed") {
+		return nil
 	}
-	return nil
+	return fmt.Errorf("pre-push did not preserve the qualified ls-remote failure: %s", observation.Stderr)
 }
 
 func assertIssue1890ValidRemoteWins(_ *Sandbox, observation Observation) error {
-	if observation.ExitCode != 0 {
-		return fmt.Errorf("pre-push did not use the valid advertised remote: %s", observation.Stderr)
+	if observation.ExitCode == 0 {
+		return nil
 	}
-	return nil
-}
-
-func unbornRepo(sandbox *Sandbox) error {
-	sandbox.Repo = filepath.Join(sandbox.Home, "unborn")
-	if err := sandbox.initRepo(sandbox.Repo); err != nil {
-		return err
-	}
-	content := "package main\n\nfunc main() {\n\tprintln(\"hello\")\n}\n"
-	if err := sandbox.write(filepath.Join(sandbox.Repo, "main.go"), content); err != nil {
-		return err
-	}
-	return sandbox.git(sandbox.Repo, "add", "-A")
+	return fmt.Errorf("pre-push did not use the valid advertised remote: %s", observation.Stderr)
 }
 
 // ---------------------------------------------------------------------------
-// Argument builders
+// Journey composites
 // ---------------------------------------------------------------------------
 
-func productArgs(parts ...string) func(*Sandbox) ([]string, error) {
-	return func(sandbox *Sandbox) ([]string, error) {
-		args := make([]string, 0, len(parts)+2)
-		args = append(args, parts...)
-		return append(args, "--cwd", sandbox.Repo), nil
-	}
-}
-
-func rememberLineage(sandbox *Sandbox, observation Observation) error {
-	if lineage, ok := envelopeString(observation.Stdout, "lineage_id"); ok {
-		sandbox.Lineage = lineage
-	}
-	if target, ok := envelopeString(observation.Stdout, "target_identity"); ok {
-		sandbox.Target = target
-	}
-	if revision, ok := envelopeString(observation.Stdout, "store_revision"); ok {
-		sandbox.Revision = revision
-	}
-	return nil
-}
-
-// assertReviewParseRefusalsPreflight keeps parser refusals inside a composite
-// because a direct unknown-flag step is classified as unsupported before its
-// After assertion can inspect the negotiated envelope. The positive equals
-// forms remain covered by TestReviewBooleanFlagSpacedValueNamesTheEqualsForm
-// and core journey j02's --captured-results=true transition.
-func assertReviewParseRefusalsPreflight(run *journeyRun, operation, booleanFlag string) error {
-	cases := []struct {
-		name, cause string
-		args        []string
-		usage       bool
-	}{
-		{name: "unknown flag", args: []string{"--unknown-" + operation + "-flag"}, cause: "flag provided but not defined: -unknown-" + operation + "-flag", usage: true},
-		{name: "detached boolean", args: []string{"--" + booleanFlag, "true"}, cause: "boolean flag --" + booleanFlag + " takes --" + booleanFlag + " or --" + booleanFlag + "=true, not a separate value; got \"true\""},
-	}
-	for _, test := range cases {
-		for _, negotiated := range []bool{true, false} {
-			mode := "plain"
-			args := []string{"review", operation}
-			if negotiated {
-				mode = "negotiated"
-				args = append(args, "--contract", reviewContractV2)
-			}
-			observation := run.run(productArgsFor(run, append(args, test.args...)...), false)
-			if observation.ExitCode == 0 {
-				return fmt.Errorf("%s %s %s accepted a parser refusal", operation, test.name, mode)
-			}
-			if negotiated {
-				var failure struct {
-					Code            string `json:"code"`
-					Phase           string `json:"phase"`
-					MutationOutcome string `json:"mutation_outcome"`
-					RetrySafe       bool   `json:"retry_safe"`
-					Replayability   string `json:"replayability"`
-					NextAction      string `json:"next_action"`
-					Cause           string `json:"cause"`
-				}
-				if err := json.Unmarshal([]byte(strings.TrimSpace(observation.Stdout)), &failure); err != nil {
-					return fmt.Errorf("decode %s %s %s envelope: %w (stderr: %s)", operation, test.name, mode, err, firstLine(observation.Stderr))
-				}
-				if failure.Code != "invalid_request" || failure.Phase != "preflight" ||
-					failure.MutationOutcome != "not_started" || !failure.RetrySafe ||
-					failure.Replayability != "not_replayable" || failure.NextAction != "correct_request" || failure.Cause != test.cause {
-					return fmt.Errorf("%s %s %s failure = code=%q phase=%q mutation_outcome=%q retry_safe=%t replayability=%q next_action=%q cause=%q", operation, test.name, mode, failure.Code, failure.Phase, failure.MutationOutcome, failure.RetrySafe, failure.Replayability, failure.NextAction, failure.Cause)
-				}
-			} else {
-				if got := strings.TrimSpace(observation.Stderr); got != "Error: "+test.cause {
-					return fmt.Errorf("%s %s plain diagnostic = %q, want %q", operation, test.name, got, "Error: "+test.cause)
-				}
-				usage := "Usage: lsh review " + operation + " [flags]"
-				if got := strings.Contains(observation.Stdout, usage); got != test.usage {
-					return fmt.Errorf("%s %s plain usage %t, want %t", operation, test.name, got, test.usage)
-				}
-			}
-			if _, err := os.Stat(filepath.Join(run.sandbox.Repo, ".git", "lsh", "defect-reports")); !errors.Is(err, os.ErrNotExist) {
-				if err == nil {
-					return fmt.Errorf("%s %s %s refusal wrote a defect report", operation, test.name, mode)
-				}
-				return fmt.Errorf("inspect %s %s %s defect reports: %w", operation, test.name, mode, err)
-			}
-		}
-	}
-	return nil
-}
-
-var startCapability = &Capability{Verb: []string{"review", "start"}, Flags: []string{"--cwd"}}
-var startParseRefusalCapability = &Capability{Verb: []string{"review", "start"}, Flags: []string{"--cwd", "--contract", "--committed-only"}}
-var finalizeParseRefusalCapability = &Capability{Verb: []string{"review", "finalize"}, Flags: []string{"--cwd", "--contract", "--captured-results"}}
-
-// Capabilities declare only the flags the step actually uses. Over-declaring
-// would report an older binary as `unsupported` for a step it can in fact run.
-var finalizeCapability = &Capability{Verb: []string{"review", "finalize"}, Flags: []string{"--cwd"}}
-var finalizeResultsCapability = &Capability{Verb: []string{"review", "finalize"}, Flags: []string{"--cwd", "--captured-results"}}
-var finalizeEvidenceCapability = &Capability{Verb: []string{"review", "finalize"}, Flags: []string{"--cwd", "--captured-evidence"}}
-var validateCapability = &Capability{Verb: []string{"review", "validate"}, Flags: []string{"--cwd", "--gate"}}
-var validateBaseRefCapability = &Capability{Verb: []string{"review", "validate"}, Flags: []string{"--cwd", "--gate", "--base-ref", "--lineage"}}
-var modeCapability = &Capability{Verb: []string{"review", "mode"}, Flags: []string{"--cwd", "--json"}}
-var abandonCapability = &Capability{Verb: []string{"review", "abandon"}, Flags: []string{"--lineage", "--expected-revision", "--reason", "--actor", "--maintainer-authorization"}}
-
-// ---------------------------------------------------------------------------
-// Corpus
-// ---------------------------------------------------------------------------
-
-// Journeys is the corpus, as data. Adding one is appending a Journey.
-//
-// It is deliberately weighted toward failure paths: the happy path is where a
-// product looks good, and friction lives everywhere else.
-//
-// coreJourneys below are the flows drawn from the community testing guide and
-// the failure paths it collected; edgeJourneys in journeys_edge.go are the edge
-// cases those flows never reached; reviewRecoveryJourneys preserves j43's
-// recovery guard-rail sequence; and
-// waveOneJourneys pins integrated community fixes at their real CLI boundary.
-func Journeys() []Journey {
-	journeys := append(coreJourneys(), edgeJourneys()...)
-	journeys = append(journeys, reviewRecoveryJourneys()...)
-	journeys = append(journeys, captureEvidenceDescriptorJourneys()...)
-	journeys = append(journeys, scopeChangedFixtureJourneys()...)
-	journeys = append(journeys, waveOneJourneys()...)
-	journeys = append(journeys, waveThreeJourneys()...)
-	journeys = append(journeys, atomicReviewJourneys()...)
-	journeys = append(journeys, waveFiveJourneys()...)
-	journeys = append(journeys, zeroDeltaJourneys()...)
-	journeys = append(journeys, lensContextBudgetJourneys()...)
-	journeys = append(journeys, localGateBaseAdvanceJourneys()...)
-	journeys = append(journeys, captureResultDryRunJourneys()...)
-	journeys = append(journeys, issue2031Journeys()...)
-	journeys = append(journeys, findingIDPrefixJourneys()...)
-	journeys = append(journeys, reviewedSupersetJourneys()...)
-	journeys = append(journeys, stagedDeliveryJourneys()...)
-	journeys = append(journeys, frozenLineageResumeJourneys()...)
-	journeys = append(journeys, issue1800Journeys()...)
-	journeys = append(journeys, issue2879Journeys()...)
-	journeys = append(journeys, issue2906Journeys()...)
-	journeys = append(journeys, issue3565Journeys()...)
-	journeys = append(journeys, repositoryContextJourneys()...)
-	journeys = append(journeys, providerCaptureRetryJourneys()...)
-	journeys = append(journeys, issue3587Journeys()...)
-	journeys = append(journeys, issue3772Journeys()...)
-	journeys = append(journeys, issue3776Journeys()...)
-	journeys = append(journeys, issue3813Journeys()...)
-	journeys = append(journeys, stopHookJourneys()...)
-	journeys = append(journeys, issue2995Journeys()...)
-	journeys = removeRetiredAtomicJourneys(journeys)
-	return declareCoreJourneyReviewModes(journeys)
-}
-
-func coreJourneys() []Journey {
-	return []Journey{
-		{
-			ID:     "j01-docs-happy-path",
-			Review: reviewOptedIn,
-			Title:  "Documentation change: review, approve, commit, push gate",
-			Source: "guide flow 3 + flow 9 step 2",
-			Steps: []Step{
-				{Name: "fixture: repo with remote", Fixture: baseRepoWithRemote},
-				{Name: "fixture: stage docs", Fixture: stageDocs("intro")},
-				{Name: "review start", Requires: startCapability, Args: productArgs("review", "start"), After: rememberLineage},
-				{Name: "review finalize", Requires: finalizeCapability, Args: productArgs("review", "finalize"), After: rememberLineage},
-				{Name: "gate post-apply", Requires: validateCapability, Args: productArgs("review", "validate", "--gate", "post-apply")},
-				{Name: "gate pre-commit", Requires: validateCapability, Args: productArgs("review", "validate", "--gate", "pre-commit")},
-				{Name: "fixture: commit", Fixture: commitStaged("docs: intro")},
-				{Name: "gate pre-push", Requires: validateCapability, Args: productArgs("review", "validate", "--gate", "pre-push")},
-			},
-		},
-		{
-			ID:     "j03-kill-switch",
-			Review: reviewUntouched,
-			Title:  "Kill switch: disable, start refused, re-enable, review",
-			Source: "guide flow 2",
-			Steps: []Step{
-				{Name: "fixture: repo", Fixture: baseRepo},
-				{Name: "mode status", Requires: modeCapability, Args: productArgs("review", "mode", "status", "--json")},
-				{Name: "mode disable", Requires: modeCapability, Args: productArgs("review", "mode", "disable", "--json")},
-				{Name: "mode status after disable", Requires: modeCapability, Args: productArgs("review", "mode", "status", "--json")},
-				{Name: "fixture: stage docs", Fixture: stageDocs("switch")},
-				{Name: "review start while disabled", Requires: startCapability, Args: productArgs("review", "start")},
-				{Name: "mode enable", Requires: modeCapability, Args: productArgs("review", "mode", "enable", "--json")},
-				{Name: "review start after enable", Requires: startCapability, Args: productArgs("review", "start"), After: rememberLineage},
-				{Name: "review finalize", Requires: finalizeCapability, Args: productArgs("review", "finalize")},
-			},
-		},
-		{
-			ID:     "j04-size-does-not-escalate",
-			Review: reviewOptedIn,
-			Title:  "#3417: 1200 lines of prose remain low risk and burn their terminal transaction",
-			Source: "#3417 atomic review keeps risk selection separate from durable delivery authorization",
-			Steps: []Step{
-				{Name: "fixture: repo", Fixture: baseRepo},
-				{Name: "fixture: stage 1200 lines of docs", Fixture: stageLargeDocs},
-				{Name: "review start", Requires: startCapability, Args: productArgs("review", "start"), After: rememberLineage},
-				{Name: "low-risk finalization burns the transaction", Requires: finalizeCapability, Args: productArgs("review", "finalize"), After: func(sandbox *Sandbox, observation Observation) error {
-					return requirePendingApproval(sandbox.Lineage)(sandbox, observation)
-				}},
-			},
-		},
-		{
-			ID:     "j05-gate-without-any-review",
-			Review: reviewOptedIn,
-			Title:  "#3417: lifecycle validation before review is informational and unmanaged",
-			Source: "#3417 removes ordinary-path receipt gates; delivery remains under repository policy",
-			Steps: []Step{
-				{Name: "fixture: repo", Fixture: baseRepo},
-				{Name: "fixture: stage docs", Fixture: stageDocs("ungated")},
-				{Name: "pre-commit validation is informational without a review", Requires: validateCapability,
-					Args: productArgs("review", "validate", "--gate", "pre-commit"), After: func(_ *Sandbox, observation Observation) error {
-						return requireUnmanagedShippedGate(observation, "pre-commit")
-					}},
-			},
-		},
-		{
-			ID:     "j06-pre-push-after-publication",
-			Review: reviewOptedIn,
-			Title:  "Failure path: pre-push after the reviewed commit was already pushed",
-			Source: "guide flow 9",
-			Steps: []Step{
-				{Name: "fixture: repo with remote", Fixture: baseRepoWithRemote},
-				{Name: "fixture: stage docs", Fixture: stageDocs("published")},
-				{Name: "review start", Requires: startCapability, Args: productArgs("review", "start"), After: rememberLineage},
-				{Name: "review finalize", Requires: finalizeCapability, Args: productArgs("review", "finalize")},
-				{Name: "gate pre-commit", Requires: validateCapability, Args: productArgs("review", "validate", "--gate", "pre-commit")},
-				{Name: "fixture: commit", Fixture: commitStaged("docs: published")},
-				{Name: "gate pre-push before publishing", Requires: validateCapability, Args: productArgs("review", "validate", "--gate", "pre-push")},
-				{Name: "fixture: push", Fixture: pushHead},
-				{Name: "gate pre-push after publishing", Requires: validateCapability,
-					Args: productArgs("review", "validate", "--gate", "pre-push"), AbortOnBlock: true},
-			},
-		},
-		{
-			ID:     "j97-pre-push-preserves-ls-remote-failure",
-			Review: reviewOptedIn,
-			Title:  "Failure path: pre-push preserves an advertised remote query failure",
-			Source: "issue #1890: advertised remote identity and ls-remote failures must not become semantic selector errors",
-			Steps: []Step{
-				{Name: "fixture: repo with remote", Fixture: baseRepoWithRemote},
-				{Name: "fixture: stage docs", Fixture: stageDocs("remote-failure")},
-				{Name: "review start", Requires: startCapability, Args: productArgs("review", "start"), After: rememberLineage},
-				{Name: "review finalize", Requires: finalizeCapability, Args: productArgs("review", "finalize")},
-				{Name: "gate pre-commit", Requires: validateCapability, Args: productArgs("review", "validate", "--gate", "pre-commit")},
-				{Name: "fixture: commit", Fixture: commitStaged("docs: remote failure")},
-				{Name: "fixture: make origin unavailable", Fixture: breakRemoteForIssue1890},
-				{Name: "gate pre-push preserves ls-remote failure", Requires: validateBaseRefCapability,
-					Args: issue1890PrePushArgs("origin/main"), After: assertIssue1890RemoteFailure, AbortOnBlock: true},
-			},
-		},
-		{
-			ID:     "j100-pre-push-unqualified-selector-ignores-unreachable-remote",
-			Review: reviewOptedIn,
-			Title:  "Failure path: pre-push selects the valid remote for an unqualified selector",
-			Source: "issue #1890: an unqualified advertised branch ignores unrelated remote identity or query failures when exactly one valid match remains",
-			Steps: []Step{
-				{Name: "fixture: repo with remote", Fixture: baseRepoWithRemote},
-				{Name: "fixture: stage docs", Fixture: stageDocs("unqualified-remote-failure")},
-				{Name: "review start", Requires: startCapability, Args: productArgs("review", "start"), After: rememberLineage},
-				{Name: "review finalize", Requires: finalizeCapability, Args: productArgs("review", "finalize")},
-				{Name: "gate pre-commit", Requires: validateCapability, Args: productArgs("review", "validate", "--gate", "pre-commit")},
-				{Name: "fixture: commit", Fixture: commitStaged("docs: unqualified remote failure")},
-				{Name: "fixture: add unrelated unreachable remote", Fixture: addUnreachableRemoteForIssue1890},
-				{Name: "gate pre-push selects valid advertised remote", Requires: validateBaseRefCapability,
-					Args: issue1890PrePushArgs("main"), After: assertIssue1890ValidRemoteWins, AbortOnBlock: true},
-			},
-		},
-		{
-			ID:     "j07-disabled-with-stale-receipts",
-			Review: reviewOptedIn,
-			Title:  "Failure path: reviews disabled with two stale receipts present",
-			Source: "guide flow 6 + flow 9 step 5",
-			Steps: []Step{
-				{Name: "fixture: repo with remote", Fixture: baseRepoWithRemote},
-				{Name: "fixture: stage first docs", Fixture: stageDocs("first")},
-				{Name: "review start (first)", Requires: startCapability, Args: productArgs("review", "start")},
-				{Name: "review finalize (first)", Requires: finalizeCapability, Args: productArgs("review", "finalize")},
-				{Name: "fixture: commit first", Fixture: commitStaged("docs: first")},
-				{Name: "fixture: stage second docs", Fixture: stageDocs("second")},
-				{Name: "review start (second)", Requires: startCapability, Args: productArgs("review", "start")},
-				{Name: "review finalize (second)", Requires: finalizeCapability, Args: productArgs("review", "finalize")},
-				{Name: "fixture: commit second", Fixture: commitStaged("docs: second")},
-				{Name: "mode disable", Requires: modeCapability, Args: productArgs("review", "mode", "disable", "--json")},
-				{Name: "fixture: stage third docs", Fixture: stageDocs("third")},
-				{Name: "fixture: commit third", Fixture: commitStaged("docs: third")},
-				{Name: "gate pre-push while disabled", Requires: validateCapability,
-					Args: productArgs("review", "validate", "--gate", "pre-push"), AbortOnBlock: true},
-			},
-		},
-		{
-			ID:     "j08-finalize-without-reviewer-results",
-			Review: reviewOptedIn,
-			Title:  "Failure path: finalize a high-risk review with no reviewer results",
-			Source: "community failure path",
-			Steps: []Step{
-				{Name: "fixture: repo", Fixture: baseRepo},
-				{Name: "fixture: stage auth code", Fixture: stageAuthCode},
-				{Name: "review start", Requires: startCapability, Args: productArgs("review", "start"), After: rememberLineage},
-				{Name: "finalize with no results", Requires: finalizeCapability,
-					Args: productArgs("review", "finalize"), AbortOnBlock: true},
-			},
-		},
-		{
-			ID:     "j09-finalize-without-evidence",
-			Review: reviewOptedIn,
-			Title:  "Failure path: finalize with results but no captured evidence",
-			Source: "guide flow 12",
-			Steps: []Step{
-				{Name: "fixture: repo", Fixture: baseRepo},
-				{Name: "fixture: stage auth code", Fixture: stageAuthCode},
-				{Name: "review start", Requires: startCapability, Args: productArgs("review", "start"), After: rememberLineage},
-				{Name: "capture every lens", Requires: captureResultCapability, Composite: captureAllLenses},
-				{Name: "finalize with captured results", Requires: finalizeResultsCapability, Args: productArgs("review", "finalize", "--captured-results=true")},
-				{Name: "finalize without evidence", Requires: finalizeCapability,
-					Args: productArgs("review", "finalize"), AbortOnBlock: true},
-			},
-		},
-		{
-			ID:     "j10-invalid-flag-combination",
-			Review: reviewOptedIn,
-			Title:  "Failure path: staged projection combined with a base ref",
-			Source: "guide flow 13",
-			Steps: []Step{
-				{Name: "fixture: repo", Fixture: baseRepo},
-				{Name: "fixture: stage docs", Fixture: stageDocs("ambiguous")},
-				{Name: "start with staged projection and base ref",
-					Requires:     &Capability{Verb: []string{"review", "start"}, Flags: []string{"--projection", "--base-ref"}},
-					Args:         productArgs("review", "start", "--projection", "staged", "--base-ref", "HEAD"),
-					AbortOnBlock: true},
-			},
-		},
-		{
-			ID:     "j11-unborn-head",
-			Review: reviewOptedIn,
-			Title:  "Failure path: first commit in a repository with no history",
-			Source: "guide flow 10",
-			Steps: []Step{
-				{Name: "fixture: unborn repo with staged code", Fixture: unbornRepo},
-				{Name: "review start on unborn HEAD", Requires: startCapability, Args: productArgs("review", "start"), After: rememberLineage},
-				{Name: "capture every lens", Requires: captureResultCapability, Composite: captureAllLenses},
-				{Name: "finalize with captured results", Requires: finalizeResultsCapability, Args: productArgs("review", "finalize", "--captured-results=true")},
-				{Name: "capture final evidence", Requires: captureEvidenceCapability, Composite: captureFinalEvidence},
-				{Name: "finalize with captured evidence", Requires: finalizeEvidenceCapability, Args: productArgs("review", "finalize", "--captured-evidence=true")},
-			},
-		},
-		{
-			ID:     "j12-rejected-capture-then-recapture",
-			Review: reviewOptedIn,
-			Title:  "#3587: an exact active-lineage reviewer result is rejected, then the full selected set recaptures",
-			Source: "#2614 under #3587: incomplete inspection coverage refuses on its exact active lineage, then an unordered complete manifest recaptures",
-			Steps: []Step{
-				{Name: "fixture: repo", Fixture: baseRepo},
-				{Name: "fixture: stage ordinary code", Fixture: stageOrdinaryCode},
-				{Name: "review start with an exact active lineage", Requires: startNamedCapability, Args: productArgs("review", "start", "--lineage", rejectedRecaptureLineage), After: rememberLineage},
-				{Name: "exact active-lineage rejected capture then full selected-set recapture", Requires: captureResultCapability, Composite: func(r *journeyRun) error {
-					return rejectedThenRecaptureFor(r, rejectedRecaptureLineage)
-				}},
-				{Name: "the final accepted capture exposes acknowledgement before the exact active-lineage transaction burns", Requires: statusCapability, Composite: func(r *journeyRun) error {
-					return requireAtomicLineageAcknowledged(r, rejectedRecaptureLineage)
-				}},
-			},
-		},
-		{
-			ID:     "j13-next-transition-runs-verbatim",
-			Review: reviewOptedIn,
-			Title:  "Agent path: the printed transition executes exactly as printed",
-			Source: "guide flow 11",
-			Steps: []Step{
-				{Name: "fixture: repo", Fixture: baseRepo},
-				{Name: "fixture: stage auth code", Fixture: stageAuthCode},
-				{Name: "review start", Requires: startCapability, Args: productArgs("review", "start"), After: rememberLineage},
-				{Name: "capture every lens", Requires: captureResultCapability, Composite: captureAllLenses},
-				{Name: "run the printed transition verbatim", Requires: statusCapability, Composite: executeNextTransitionVerbatim},
-			},
-		},
-		{
-			ID:     "j14-abandon-needs-a-hand-built-token",
-			Review: reviewOptedIn,
-			Title:  "Maintainer path: abandoning a non-terminal lineage binds its discarded work",
-			Source: "review abandon contract",
-			Steps: []Step{
-				{Name: "fixture: repo", Fixture: baseRepo},
-				{Name: "fixture: stage high-risk code", Fixture: stageAuthCode},
-				{Name: "review start", Requires: startCapability, Args: productArgs("review", "start"), After: rememberLineage},
-				{Name: "abandon a non-terminal lineage with its V2 binding", Requires: abandonCapability, Composite: abandonNonTerminalLineage},
-			},
-		},
-		{
-			ID:     "j85-review-parse-refusals-are-preflight",
-			Review: reviewOptedIn,
-			Title:  "Historical parser/refusal compatibility: START and FINALIZE remain preflight and non-mutating",
-			Source: "#1956 historical parser/refusal compatibility: argv parsing happens before review authority can mutate",
-			Steps: []Step{
-				{Name: "fixture: repo", Fixture: baseRepo},
-				{Name: "START parser refusals preserve their preflight contract", Requires: startParseRefusalCapability, Composite: func(run *journeyRun) error { return assertReviewParseRefusalsPreflight(run, "start", "committed-only") }},
-				{Name: "FINALIZE parser refusals preserve their preflight contract", Requires: finalizeParseRefusalCapability, Composite: func(run *journeyRun) error {
-					return assertReviewParseRefusalsPreflight(run, "finalize", "captured-results")
-				}},
-			},
-		},
-	}
-}
-
-// abandonNonTerminalLineage is the manual_tokens exhibit. Abandoning a lineage
-// needs an exact nine-line LF-only V2 binding assembled from its status row,
-// including the discarded-work summary the gate re-derives.
+// abandonNonTerminalLineage finds the single open authority and abandons it,
+// first without and then with a maintainer authorization. The product's
+// answers to the two abandon calls are not inspected.
 func abandonNonTerminalLineage(r *journeyRun) error {
 	observation := r.run([]string{"review", "status", "--cwd", r.sandbox.Repo}, false)
 	var head authorityHead
@@ -1071,27 +708,97 @@ func abandonNonTerminalLineage(r *journeyRun) error {
 		return fmt.Errorf("review status listed %d authorities, want exactly one", len(head.Entries))
 	}
 	entry := head.Entries[0]
-	const actor = "bench"
-	const reason = "operator_disposition"
-
-	// Attempt one: everything the help text lists except the token.
-	r.run([]string{
+	const actor, reason = "bench", "operator_disposition"
+	plain := []string{
 		"review", "abandon", "--cwd", r.sandbox.Repo,
 		"--lineage", entry.LineageID,
 		"--expected-revision", entry.Revision,
 		"--reason", reason,
 		"--actor", actor,
-	}, false)
+	}
+	r.run(plain, false)
+	authorized := append(append([]string{}, plain...), "--maintainer-authorization", renderAbandonAuthorization(entry, actor, reason))
+	r.run(authorized, false)
+	return nil
+}
 
-	authorization := renderAbandonAuthorization(entry, actor, reason)
+// b3ParseRefusalEnvelope is the negotiated refusal envelope of a parser error.
+type b3ParseRefusalEnvelope struct {
+	Code            string `json:"code"`
+	Phase           string `json:"phase"`
+	MutationOutcome string `json:"mutation_outcome"`
+	RetrySafe       bool   `json:"retry_safe"`
+	Replayability   string `json:"replayability"`
+	NextAction      string `json:"next_action"`
+	Cause           string `json:"cause"`
+}
 
-	r.run([]string{
-		"review", "abandon", "--cwd", r.sandbox.Repo,
-		"--lineage", entry.LineageID,
-		"--expected-revision", entry.Revision,
-		"--reason", reason,
-		"--actor", actor,
-		"--maintainer-authorization", authorization,
-	}, false)
+// assertReviewParseRefusalsPreflight provokes two argv parse errors on a
+// review verb, negotiated and plain, and requires each refusal to be a
+// preflight refusal that wrote no defect report.
+func assertReviewParseRefusalsPreflight(run *journeyRun, operation, booleanFlag string) error {
+	cases := []struct {
+		label     string
+		extra     []string
+		cause     string
+		wantUsage bool
+	}{
+		{
+			label:     "unknown flag",
+			extra:     []string{"--unknown-" + operation + "-flag"},
+			cause:     "flag provided but not defined: -unknown-" + operation + "-flag",
+			wantUsage: true,
+		},
+		{
+			label: "detached boolean",
+			extra: []string{"--" + booleanFlag, "true"},
+			cause: fmt.Sprintf("boolean flag --%s takes --%s or --%s=true, not a separate value; got \"true\"", booleanFlag, booleanFlag, booleanFlag),
+		},
+	}
+	reports := filepath.Join(run.sandbox.Repo, ".git", "lsh", "defect-reports")
+	for _, c := range cases {
+		for _, negotiated := range []bool{true, false} {
+			mode := "plain"
+			parts := []string{"review", operation}
+			if negotiated {
+				mode = "negotiated"
+				parts = append(parts, "--contract", reviewContractV2)
+			}
+			parts = append(parts, c.extra...)
+			observation := run.run(productArgsFor(run, parts...), false)
+			if observation.ExitCode == 0 {
+				return fmt.Errorf("%s %s %s accepted a parser refusal", operation, c.label, mode)
+			}
+			if negotiated {
+				var envelope b3ParseRefusalEnvelope
+				if err := json.Unmarshal([]byte(strings.TrimSpace(observation.Stdout)), &envelope); err != nil {
+					return fmt.Errorf("decode %s %s %s envelope: %w (stderr: %s)", operation, c.label, mode, err, firstLine(observation.Stderr))
+				}
+				want := b3ParseRefusalEnvelope{
+					Code: "invalid_request", Phase: "preflight", MutationOutcome: "not_started", RetrySafe: true,
+					Replayability: "not_replayable", NextAction: "correct_request", Cause: c.cause,
+				}
+				if envelope != want {
+					return fmt.Errorf("%s %s %s failure = code=%q phase=%q mutation_outcome=%q retry_safe=%t replayability=%q next_action=%q cause=%q",
+						operation, c.label, mode, envelope.Code, envelope.Phase, envelope.MutationOutcome, envelope.RetrySafe,
+						envelope.Replayability, envelope.NextAction, envelope.Cause)
+				}
+			} else {
+				wantDiagnostic := "Error: " + c.cause
+				if got := strings.TrimSpace(observation.Stderr); got != wantDiagnostic {
+					return fmt.Errorf("%s %s plain diagnostic = %q, want %q", operation, c.label, got, wantDiagnostic)
+				}
+				usage := strings.Contains(observation.Stdout, "Usage: lsh review "+operation+" [flags]")
+				if usage != c.wantUsage {
+					return fmt.Errorf("%s %s plain usage %t, want %t", operation, c.label, usage, c.wantUsage)
+				}
+			}
+			if _, err := os.Stat(reports); err == nil {
+				return fmt.Errorf("%s %s %s refusal wrote a defect report", operation, c.label, mode)
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("inspect %s %s %s defect reports: %w", operation, c.label, mode, err)
+			}
+		}
+	}
 	return nil
 }

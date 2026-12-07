@@ -1,8 +1,9 @@
 package main
 
-// coreJourneyReviewModes is an explicit declaration for every core journey. Most
-// lifecycle journeys need the runner's isolated global opt-in; switch journeys are
-// deliberately untouched so they can prove their own mode transition.
+// coreJourneyReviewModes is the explicit review stance of every core journey
+// ID the corpus has ever declared. Journeys() stamps each live journey from
+// this table, so the inline Review a journey literal carries does not count.
+// Many keys name journeys that were retired or removed; they stay listed.
 var coreJourneyReviewModes = map[string]ReviewPrecondition{
 	"j3565-skill-registry-dot-cwd":                                         reviewUntouched,
 	"j01-docs-happy-path":                                                  reviewOptedIn,
@@ -81,16 +82,22 @@ var coreJourneyReviewModes = map[string]ReviewPrecondition{
 	"j2995-selector-scoped-historical-disposition-quarantine":              reviewOptedIn,
 }
 
+// declareCoreJourneyReviewModes replaces each journey's Review with the value
+// the table declares for its ID. An ID the table does not know ends up with
+// the undeclared (empty) mode, which corpus validation rejects. The slice is
+// modified in place and returned.
 func declareCoreJourneyReviewModes(journeys []Journey) []Journey {
-	for index := range journeys {
-		journeys[index].Review = coreJourneyReviewModes[journeys[index].ID]
+	for i := range journeys {
+		journeys[i].Review = coreJourneyReviewModes[journeys[i].ID]
 	}
 	return journeys
 }
 
+// declareAxisJourneyReviewMode gives every journey the axis's review mode, in
+// place, and returns the same slice.
 func declareAxisJourneyReviewMode(journeys []Journey, review ReviewPrecondition) []Journey {
-	for index := range journeys {
-		journeys[index].Review = review
+	for i := range journeys {
+		journeys[i].Review = review
 	}
 	return journeys
 }
