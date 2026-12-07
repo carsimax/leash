@@ -6,14 +6,20 @@ import (
 	"syscall"
 )
 
-func tryLockFile(file *os.File) (bool, error) { return tryLockFileMode(file, true) }
+// tryLockFile attempts a non-blocking exclusive flock on file.
+func tryLockFile(file *os.File) (bool, error) {
+	return tryLockFileMode(file, true)
+}
 
+// tryLockFileMode makes exactly one non-blocking flock attempt. A holder that
+// refuses the request yields (false, nil); any other failure, including EINTR,
+// is reported unchanged and never retried.
 func tryLockFileMode(file *os.File, exclusive bool) (bool, error) {
-	mode := syscall.LOCK_SH
+	how := syscall.LOCK_SH | syscall.LOCK_NB
 	if exclusive {
-		mode = syscall.LOCK_EX
+		how = syscall.LOCK_EX | syscall.LOCK_NB
 	}
-	err := syscall.Flock(int(file.Fd()), mode|syscall.LOCK_NB)
+	err := syscall.Flock(int(file.Fd()), how)
 	if err == nil {
 		return true, nil
 	}
@@ -23,6 +29,7 @@ func tryLockFileMode(file *os.File, exclusive bool) (bool, error) {
 	return false, err
 }
 
+// unlockFile drops whatever flock the descriptor holds.
 func unlockFile(file *os.File) error {
 	return syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
 }

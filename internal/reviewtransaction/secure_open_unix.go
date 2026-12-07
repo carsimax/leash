@@ -9,28 +9,31 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// secureOpenLocalStoreLock opens (creating when missing) the lock file at path
+// without following a symlink anywhere below the walk anchor. The anchor is
+// the Git common directory when path lies under exactly one authority root,
+// and "/" otherwise. Only the file type of the result is checked.
 func secureOpenLocalStoreLock(path string) (*os.File, error) {
 	runSecureOpenLocalStoreLockBeforeOpen(path)
-
-	absPath, err := filepath.Abs(path)
+	abs, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
 	}
-	root, ok := secureLockRoot(absPath)
+	anchor, ok := secureLockRoot(abs)
 	if !ok {
-		root = string(filepath.Separator)
+		anchor = string(filepath.Separator)
 	}
-	parentFD, err := secureOpenLockParent(root, filepath.Dir(absPath))
+	parentFD, err := secureOpenLockParent(anchor, filepath.Dir(abs))
 	if err != nil {
 		return nil, err
 	}
 	defer unix.Close(parentFD)
 
-	fd, err := secureOpenLocalStoreLockLeaf(parentFD, filepath.Base(absPath), unix.O_RDWR|unix.O_CREAT|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0o600)
+	leafFlags := unix.O_RDWR | unix.O_CREAT | unix.O_CLOEXEC | unix.O_NOFOLLOW | unix.O_NONBLOCK
+	fd, err := secureOpenLocalStoreLockLeaf(parentFD, filepath.Base(abs), leafFlags, 0o600)
 	if err != nil {
 		return nil, err
 	}
-
 	var stat unix.Stat_t
 	if err := unix.Fstat(fd, &stat); err != nil {
 		_ = unix.Close(fd)
@@ -40,43 +43,55 @@ func secureOpenLocalStoreLock(path string) (*os.File, error) {
 		_ = unix.Close(fd)
 		return nil, fmt.Errorf("review store lock %q is not a regular file", path)
 	}
-
 	return os.NewFile(uintptr(fd), path), nil
 }
 
-// secureOpenLockParent walks from root to the parent directory of path,
-// opening every component below root with O_NOFOLLOW to reject symlinked
-// traversal. Anchoring at the repository's Git common directory instead of
-// the filesystem root narrows the walk to repository-owned directories
-// (1781). When path is not under root, this fails safe by falling back to
-// today's root-anchored walk verbatim, so no working configuration regresses.
+// secureOpenLockParent returns a descriptor for the directory path itself,
+// reached from an anchor descriptor one component at a time with O_NOFOLLOW.
+// The anchor is root when path lies under it, else "/" with path walked as
+// spelled. The anchor open itself follows symlinks. The caller closes the
+// returned descriptor.
 func secureOpenLockParent(root, path string) (int, error) {
-	anchor, relative := root, ""
-	if rel, err := filepath.Rel(root, path); err == nil && rel != ".." &&
-		!strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+	anchor := root
+	relative := ""
+	rel, err := filepath.Rel(root, path)
+	if err == nil && rel != ".." && !strings.HasPrefix(rel, "../") && !filepath.IsAbs(rel) {
 		relative = rel
 	} else {
-		anchor = string(filepath.Separator)
-		relative = strings.TrimPrefix(path, string(filepath.Separator))
+		anchor = "/"
+		relative = strings.TrimPrefix(path, "/")
 	}
-	fd, err := unix.Open(anchor, secureDirectoryOpenFlags(), 0)
+
+	flags := secureDirectoryOpenFlags()
+	fd, err := unix.Open(anchor, flags, 0)
 	if err != nil {
 		return -1, err
 	}
 	if relative == "." {
 		return fd, nil
 	}
-	for _, component := range strings.Split(relative, string(filepath.Separator)) {
+	for _, component := range strings.Split(relative, "/") {
 		if component == "" || component == "." {
 			continue
 		}
-		nextFD, err := unix.Openat(fd, component, secureDirectoryOpenFlags()|unix.O_NOFOLLOW, 0)
+		next, err := unix.Openat(fd, component, flags|unix.O_NOFOLLOW, 0)
 		if err != nil {
 			_ = unix.Close(fd)
 			return -1, err
 		}
 		_ = unix.Close(fd)
-		fd = nextFD
+		fd = next
 	}
 	return fd, nil
+}
+
+// secureLockRoot reports the Git common directory that anchors the lock walk
+// for path: the grandparent of its single lsh/review-transactions ancestor.
+// No such ancestor, or more than one, reports none.
+func secureLockRoot(path string) (string, bool) {
+	roots := slAuthorityRoots(filepath.Clean(path))
+	if len(roots) != 1 {
+		return "", false
+	}
+	return filepath.Dir(filepath.Dir(roots[0])), true
 }
