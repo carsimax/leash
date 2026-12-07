@@ -7,146 +7,158 @@ import (
 	"strings"
 )
 
-// CorrectedCandidateInspectionRepositoryContextError marks opaque repository
-// context resolution failure during corrected inspection.
+// CorrectedCandidateInspectionRepositoryContextError reports that the
+// repository-context handle of a corrected candidate inspection could not be
+// resolved. Callers recognize it with errors.As.
 type CorrectedCandidateInspectionRepositoryContextError struct{ cause error }
 
 func (err *CorrectedCandidateInspectionRepositoryContextError) Error() string {
 	return err.cause.Error()
 }
+
 func (err *CorrectedCandidateInspectionRepositoryContextError) Unwrap() error { return err.cause }
 
-// ResolveCorrectedCandidateInspection resolves the immutable correction snapshot
-// for a captured targeted-validation request without rebuilding live workspace
-// content. The returned snapshot can be passed to SnapshotBuilder.InspectCandidate.
+// ResolveCorrectedCandidateInspection resolves the immutable corrected
+// candidate a targeted validation request names, from current compact
+// authority and without reading the worktree.
 func ResolveCorrectedCandidateInspection(ctx context.Context, repo string, repositoryContextHandle string, request TargetedValidationRequest) (Snapshot, error) {
 	if err := ValidateTargetedValidationRequest(request); err != nil {
-		return Snapshot{}, errors.New("corrected candidate inspection request is invalid") // refusal:by-design operator-knowledge: only a fresh native transition can provide an exact provider-issued request
+		return Snapshot{}, errors.New("corrected candidate inspection request is invalid") // refusal:by-design operator-knowledge: only the operator knows where the malformed validator request came from
 	}
-	var binding ReviewRepositoryContextBinding
-	var err error
-	requested := ReviewRepositoryContextBinding{
-		LineageID: request.LineageID, TargetIdentity: request.CorrectionTargetIdentity, Revision: request.ExpectedRevision,
-	}
-	// guard:population corrected-inspection-handle-format too-tight: STATUS issues rctx2 digests, so they are admitted under their own authentication; any other shape reaches only the read-only archived rctx1 decoder.
-	switch {
-	case strings.HasPrefix(repositoryContextHandle, reviewRepositoryContextV2HandlePrefix):
-		repo, binding, err = resolveReviewRepositoryContextV2TokenForCorrectedInspection(ctx, repo, repositoryContextHandle, requested)
-	default:
-		repo, binding, err = resolveOpaqueReviewRepositoryContext(ctx, repositoryContextHandle)
-	}
-	if err != nil {
-		return Snapshot{}, &CorrectedCandidateInspectionRepositoryContextError{cause: err}
-	}
-	if binding.LineageID != request.LineageID || binding.Revision != request.ExpectedRevision ||
-		binding.TargetIdentity != request.CorrectionTargetIdentity {
-		return Snapshot{}, errors.New("corrected candidate inspection context does not match request") // refusal:by-design operator-knowledge: the opaque locator commits the exact binding and cannot be corrected by caller input
-	}
-	store, err := CompactAuthoritativeStore(ctx, repo, request.LineageID)
+	requested := ReviewRepositoryContextBinding{LineageID: request.LineageID, TargetIdentity: request.CorrectionTargetIdentity, Revision: request.ExpectedRevision}
+	root, binding, err := tvResolveInspectionContext(ctx, repo, repositoryContextHandle, requested)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	record, err := store.Load()
+	if binding != requested {
+		return Snapshot{}, errors.New("corrected candidate inspection context does not match request") // refusal:by-design operator-knowledge: only the operator knows which repository context belongs to this request
+	}
+	state, err := tvLoadCorrectionAuthority(ctx, root, request.LineageID, request.ExpectedRevision)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	state := record.State
-	if state.CapturePhaseRevision != request.ExpectedRevision || state.LineageID != request.LineageID ||
-		state.State != StateCorrectionRequired || state.ProposedCorrectionLines == nil || state.CorrectionAttemptConsumed() {
-		return Snapshot{}, errors.New("corrected candidate inspection requires current unconsumed correction authority") // refusal:by-design operator-knowledge: only current compact authority can identify an open correction transaction
-	}
-	projection, err := canonicalProjection(state.InitialSnapshot.Projection)
+	builder := SnapshotBuilder{Repo: root}
+	correction, err := tvCorrectionSnapshot(ctx, builder, state, request.CorrectionCandidateTree, request.CorrectionPaths, request.CorrectionPathsDigest)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	correction := Snapshot{
-		Kind: TargetFixDiff, Projection: projection, UnbornHead: state.CurrentSnapshot.UnbornHead,
-		GeneratedPathInterpretation: state.CurrentSnapshot.GeneratedPathInterpretation,
-		BaseTree:                    state.CurrentSnapshot.CandidateTree, CandidateTree: request.CorrectionCandidateTree,
-		PathsDigest: request.CorrectionPathsDigest, Paths: append([]string(nil), request.CorrectionPaths...),
-		IntendedUntracked: append([]string(nil), state.InitialSnapshot.IntendedUntracked...),
-		LedgerIDs:         append([]string(nil), state.FixFindingIDs...),
+	correction.GeneratedPathInterpretation = state.CurrentSnapshot.GeneratedPathInterpretation
+	if builder.ValidateEvidence(ctx, correction) != nil || correction.Identity != request.CorrectionTargetIdentity {
+		return Snapshot{}, errors.New("corrected candidate inspection tree evidence does not match request") // refusal:by-design world-action: the request names candidate evidence the repository does not hold; no review command can produce it
 	}
-	builder := SnapshotBuilder{Repo: repo}
-	correction.IntendedUntrackedProof, err = builder.untrackedProof(ctx, correction.CandidateTree, correction.IntendedUntracked)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	correction.Identity = snapshotIdentityForProjection(correction.Kind, correction.Projection, correction.BaseTree,
-		correction.CandidateTree, correction.PathsDigest, correction.IntendedUntrackedProof, correction.IntendedUntracked, correction.LedgerIDs)
-	if err := builder.ValidateEvidence(ctx, correction); err != nil || correction.Identity != request.CorrectionTargetIdentity {
-		return Snapshot{}, errors.New("corrected candidate inspection tree evidence does not match request") // refusal:by-design world-action: missing or mismatched Git objects require a fresh correction capture
-	}
-	expected, err := targetedValidationRequestForCorrection(state, state.CapturePhaseRevision, correction)
-	if err != nil || !reflect.DeepEqual(request, expected) {
-		return Snapshot{}, errors.New("corrected candidate inspection request does not match authority") // refusal:by-design operator-knowledge: only native authority can derive the exact targeted-validation request
+	derived, err := targetedValidationRequestForCorrection(state, state.CapturePhaseRevision, correction)
+	if err != nil || !reflect.DeepEqual(derived, request) {
+		return Snapshot{}, errors.New("corrected candidate inspection request does not match authority") // refusal:by-design operator-knowledge: only the operator knows where a request that authority does not derive came from
 	}
 	return correction, nil
 }
 
-func frozenCorrectedCandidateInspectionRequest(ctx context.Context, repo string, state CompactState, revision, candidateTree string) (TargetedValidationRequest, error) {
-	projection, err := canonicalProjection(state.InitialSnapshot.Projection)
-	if err != nil {
-		return TargetedValidationRequest{}, err
-	}
-	builder := SnapshotBuilder{Repo: repo}
-	correction := Snapshot{
-		Kind: TargetFixDiff, Projection: projection, UnbornHead: state.CurrentSnapshot.UnbornHead,
-		BaseTree: state.CurrentSnapshot.CandidateTree, CandidateTree: candidateTree,
-		IntendedUntracked: append([]string(nil), state.InitialSnapshot.IntendedUntracked...),
-		LedgerIDs:         append([]string(nil), state.FixFindingIDs...),
-	}
-	correction.Paths, err = builder.changedPaths(ctx, correction.BaseTree, correction.CandidateTree)
-	if err != nil {
-		return TargetedValidationRequest{}, err
-	}
-	correction.PathsDigest = digestPaths(correction.Paths)
-	correction.IntendedUntrackedProof, err = builder.untrackedProof(ctx, correction.CandidateTree, correction.IntendedUntracked)
-	if err != nil {
-		return TargetedValidationRequest{}, err
-	}
-	correction.Identity = snapshotIdentityForProjection(correction.Kind, correction.Projection, correction.BaseTree,
-		correction.CandidateTree, correction.PathsDigest, correction.IntendedUntrackedProof, correction.IntendedUntracked, correction.LedgerIDs)
-	if err := builder.ValidateEvidence(ctx, correction); err != nil {
-		return TargetedValidationRequest{}, err
-	}
-	return targetedValidationRequestForCorrection(state, revision, correction)
-}
-
-// ResolveCorrectedCandidateInspectionBinding verifies a provider-issued targeted inspection binding.
+// ResolveCorrectedCandidateInspectionBinding resolves the corrected candidate
+// frozen in a repository context for binding, after re-deriving its validator
+// request from current authority and checking it against requestHash.
 func ResolveCorrectedCandidateInspectionBinding(ctx context.Context, repo string, repositoryContextHandle string, binding ReviewRepositoryContextBinding, requestHash string) (SnapshotBuilder, Snapshot, error) {
-	repo, contextBinding, frozen, err := resolveTargetedValidationReviewRepositoryContext(ctx, repo, repositoryContextHandle, binding)
+	root, contextBinding, frozen, err := resolveTargetedValidationReviewRepositoryContext(ctx, repo, repositoryContextHandle, binding)
 	if err != nil {
 		return SnapshotBuilder{}, Snapshot{}, &CorrectedCandidateInspectionRepositoryContextError{cause: err}
 	}
 	if contextBinding != binding {
-		return SnapshotBuilder{}, Snapshot{}, errors.New("corrected candidate inspection context does not match binding") // refusal:by-design operator-knowledge: only the opaque provider context commits the exact corrected binding
+		return SnapshotBuilder{}, Snapshot{}, errors.New("corrected candidate inspection context does not match binding") // refusal:by-design operator-knowledge: only the operator knows which repository context belongs to this binding
 	}
 	if frozen.RequestHash != requestHash {
-		return SnapshotBuilder{}, Snapshot{}, errors.New("corrected candidate inspection request hash does not match authority") // refusal:by-design operator-knowledge: only the native targeted request owns this hash
+		return SnapshotBuilder{}, Snapshot{}, errors.New("corrected candidate inspection request hash does not match authority") // refusal:by-design operator-knowledge: only the operator knows where a request hash that authority did not freeze came from
 	}
-	store, err := CompactAuthoritativeStore(ctx, repo, binding.LineageID)
+	state, err := tvLoadCorrectionAuthority(ctx, root, binding.LineageID, binding.Revision)
 	if err != nil {
 		return SnapshotBuilder{}, Snapshot{}, err
+	}
+	request, err := frozenCorrectedCandidateInspectionRequest(ctx, SnapshotBuilder{Repo: root}, state, frozen.CorrectionCandidateTree)
+	if err != nil || request.CorrectionTargetIdentity != binding.TargetIdentity || request.RequestHash != requestHash {
+		return SnapshotBuilder{}, Snapshot{}, errors.New("corrected candidate inspection request hash does not match authority") // refusal:by-design operator-knowledge: only the operator knows where a request hash that authority does not derive came from
+	}
+	correction, err := ResolveCorrectedCandidateInspection(ctx, repo, repositoryContextHandle, request)
+	if err != nil {
+		return SnapshotBuilder{}, Snapshot{}, err
+	}
+	return SnapshotBuilder{Repo: root}, correction, nil
+}
+
+// frozenCorrectedCandidateInspectionRequest re-derives the validator request
+// for a frozen corrected candidate tree from current authority.
+func frozenCorrectedCandidateInspectionRequest(ctx context.Context, builder SnapshotBuilder, state CompactState, candidateTree string) (TargetedValidationRequest, error) {
+	paths, err := builder.changedPaths(ctx, state.CurrentSnapshot.CandidateTree, candidateTree)
+	if err != nil {
+		return TargetedValidationRequest{}, err
+	}
+	correction, err := tvCorrectionSnapshot(ctx, builder, state, candidateTree, paths, digestPaths(paths))
+	if err != nil {
+		return TargetedValidationRequest{}, err
+	}
+	if err := builder.ValidateEvidence(ctx, correction); err != nil {
+		return TargetedValidationRequest{}, err
+	}
+	return targetedValidationRequestForCorrection(state, state.CapturePhaseRevision, correction)
+}
+
+// tvResolveInspectionContext resolves a repository-context handle to the
+// repository and binding it names.
+func tvResolveInspectionContext(ctx context.Context, repo, handle string, requested ReviewRepositoryContextBinding) (string, ReviewRepositoryContextBinding, error) {
+	var (
+		root    string
+		binding ReviewRepositoryContextBinding
+		err     error
+	)
+	// guard:population corrected-inspection-handle-format too-tight: legitimate handles are either v2 tokens with the rctx2_ prefix or opaque v1 handles
+	switch {
+	case strings.HasPrefix(handle, reviewRepositoryContextV2HandlePrefix):
+		root, binding, err = resolveReviewRepositoryContextV2TokenForCorrectedInspection(ctx, repo, handle, requested)
+	default:
+		root, binding, err = resolveOpaqueReviewRepositoryContext(ctx, handle)
+	}
+	if err != nil {
+		return "", ReviewRepositoryContextBinding{}, &CorrectedCandidateInspectionRepositoryContextError{cause: err}
+	}
+	return root, binding, nil
+}
+
+// tvLoadCorrectionAuthority loads the authoritative state of lineageID and
+// requires it to be the unconsumed correction phase at revision.
+func tvLoadCorrectionAuthority(ctx context.Context, root, lineageID, revision string) (CompactState, error) {
+	store, err := CompactAuthoritativeStore(ctx, root, lineageID)
+	if err != nil {
+		return CompactState{}, err
 	}
 	record, err := store.Load()
 	if err != nil {
-		return SnapshotBuilder{}, Snapshot{}, err
+		return CompactState{}, err
 	}
-	if record.State.CapturePhaseRevision != binding.Revision || record.State.State != StateCorrectionRequired ||
-		record.State.ProposedCorrectionLines == nil || record.State.CorrectionAttemptConsumed() {
-		return SnapshotBuilder{}, Snapshot{}, errors.New("corrected candidate inspection requires current unconsumed correction authority") // refusal:by-design operator-knowledge: a stale or spent correction must be refreshed through STATUS
+	state := record.State
+	if state.CapturePhaseRevision != revision || state.LineageID != lineageID || state.State != StateCorrectionRequired ||
+		state.ProposedCorrectionLines == nil || state.CorrectionAttemptConsumed() {
+		return CompactState{}, errors.New("corrected candidate inspection requires current unconsumed correction authority") // refusal:by-design operator-knowledge: only the operator knows whether a newer correction phase superseded this request
 	}
-	request, err := frozenCorrectedCandidateInspectionRequest(ctx, repo, record.State, record.State.CapturePhaseRevision, frozen.CorrectionCandidateTree)
-	if err != nil || request.CorrectionTargetIdentity != binding.TargetIdentity || request.RequestHash != requestHash {
-		return SnapshotBuilder{}, Snapshot{}, errors.New("corrected candidate inspection request hash does not match authority") // refusal:by-design operator-knowledge: only the native targeted request owns this hash
-	}
-	// The frozen correction tree belongs to this exact provider context. The
-	// canonical resolver revalidates it without rebuilding the live correction
-	// candidate after the validator was issued.
-	snapshot, err := ResolveCorrectedCandidateInspection(ctx, repo, repositoryContextHandle, request)
+	return state, nil
+}
+
+// tvCorrectionSnapshot rebuilds the fix-diff snapshot of a corrected candidate
+// tree from authority, without reading the worktree. The generated-path
+// interpretation is left empty.
+func tvCorrectionSnapshot(ctx context.Context, builder SnapshotBuilder, state CompactState, candidateTree string, paths []string, pathsDigest string) (Snapshot, error) {
+	projection, err := canonicalProjection(state.InitialSnapshot.Projection)
 	if err != nil {
-		return SnapshotBuilder{}, Snapshot{}, err
+		return Snapshot{}, err
 	}
-	return SnapshotBuilder{Repo: repo}, snapshot, nil
+	intended := state.InitialSnapshot.IntendedUntracked
+	proof, err := builder.untrackedProof(ctx, candidateTree, intended)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	correction := Snapshot{
+		Kind: TargetFixDiff, Projection: projection, UnbornHead: state.CurrentSnapshot.UnbornHead,
+		BaseTree: state.CurrentSnapshot.CandidateTree, CandidateTree: candidateTree,
+		PathsDigest: pathsDigest, Paths: paths,
+		IntendedUntracked: intended, IntendedUntrackedProof: proof,
+		LedgerIDs: state.FixFindingIDs,
+	}
+	correction.Identity = snapshotIdentityForProjection(correction.Kind, correction.Projection, correction.BaseTree, correction.CandidateTree, correction.PathsDigest, correction.IntendedUntrackedProof, correction.IntendedUntracked, correction.LedgerIDs)
+	return correction, nil
 }
