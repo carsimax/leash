@@ -1,21 +1,19 @@
 package main
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
-// Derivation labels how a dimension's number was obtained. It is emitted with
-// every dimension so a proxy can never be read as a measurement.
+// How a dimension's value was obtained.
 const (
-	// DerivedMeasured: observed directly at the process boundary.
-	DerivedMeasured = "measured"
-	// DerivedProxy: a stand-in for something not observable from outside.
-	DerivedProxy = "proxy"
-	// DerivedUnobservable: not observable at all; Value is nil.
+	DerivedMeasured     = "measured"
+	DerivedProxy        = "proxy"
 	DerivedUnobservable = "unobservable"
 )
 
-// Dimension is one friction number plus how it was obtained. Value is a
-// pointer so an unobservable dimension serializes as null instead of a
-// fabricated 0.
+// Dimension is one friction number. A nil Value means it could not be
+// observed; it is never reported as zero.
 type Dimension struct {
 	Value      *int   `json:"value"`
 	Derivation string `json:"derivation"`
@@ -35,16 +33,10 @@ func proxy(value int, note string) Dimension {
 }
 
 func unobservable(note string) Dimension {
-	return Dimension{Value: nil, Derivation: DerivedUnobservable, Note: note}
+	return Dimension{Derivation: DerivedUnobservable, Note: note}
 }
 
-// BlockCounts is dimension 4. Every block lands in exactly one bucket.
-//
-// ByDesign is a carve-out from OutOfBand, and it is a RECLASSIFICATION, never
-// a subtraction: an exempted block is still a block and still in Total(). It
-// sits next to OutOfBand in every table for one reason — when out_of_band gets
-// smaller, the reader must be able to see where the difference went without
-// leaving the row.
+// BlockCounts splits blocks by class.
 type BlockCounts struct {
 	SelfRecovered int `json:"self_recovered"`
 	InBand        int `json:"in_band"`
@@ -53,36 +45,12 @@ type BlockCounts struct {
 	DeadEnd       int `json:"dead_end"`
 }
 
+// Total is the number of blocks of every class.
 func (b BlockCounts) Total() int {
 	return b.SelfRecovered + b.InBand + b.OutOfBand + b.ByDesign + b.DeadEnd
 }
 
-func (b *BlockCounts) add(class string) {
-	switch class {
-	case BlockSelfRecovered:
-		b.SelfRecovered++
-	case BlockInBand:
-		b.InBand++
-	case BlockOutOfBand:
-		b.OutOfBand++
-	case BlockByDesign:
-		b.ByDesign++
-	case BlockDeadEnd:
-		b.DeadEnd++
-	}
-}
-
-func (b *BlockCounts) addAll(other BlockCounts) {
-	b.SelfRecovered += other.SelfRecovered
-	b.InBand += other.InBand
-	b.OutOfBand += other.OutOfBand
-	b.ByDesign += other.ByDesign
-	b.DeadEnd += other.DeadEnd
-}
-
-// MetricSet is the seven friction dimensions, plus one informational extra.
-// There is deliberately NO composite score: a single number can improve while
-// dead ends increase, so the dimensions are never collapsed.
+// MetricSet holds the friction dimensions of one journey or of a total.
 type MetricSet struct {
 	HumanPrompts         Dimension   `json:"human_prompts"`
 	ManualTokens         Dimension   `json:"manual_tokens"`
@@ -95,29 +63,23 @@ type MetricSet struct {
 	GitSubprocesses      Dimension   `json:"git_subprocesses"`
 }
 
-// CommandRecord is one product invocation inside a journey or session.
+// CommandRecord is what the results file keeps of one invocation.
 type CommandRecord struct {
-	Sequence    int      `json:"sequence"`
-	Step        string   `json:"step,omitempty"`
-	Args        []string `json:"args"`
-	ExitCode    int      `json:"exit_code"`
-	StderrBytes int      `json:"stderr_bytes"`
-	StdoutBytes int      `json:"stdout_bytes"`
-	Block       string   `json:"block,omitempty"`
-	// ByDesign is present whenever the corpus declared a by-design exemption
-	// here, whether or not it applied. A declaration the classifier refused is
-	// reported, not dropped.
-	ByDesign *ByDesignOutcome `json:"by_design,omitempty"`
-	// DeadEnd is present whenever the corpus declared a dead end here, whether
-	// or not it applied. Same rule as ByDesign: a declaration the classifier
-	// refused is reported, not dropped.
-	DeadEnd     *DeadEndOutcome `json:"dead_end,omitempty"`
-	Unsupported bool            `json:"unsupported,omitempty"`
-	ModelRun    bool            `json:"model_run,omitempty"`
-	ManualToken bool            `json:"manual_token,omitempty"`
-	Prompts     int             `json:"prompts,omitempty"`
-	GitCalls    *int            `json:"git_calls,omitempty"`
-	Message     string          `json:"message,omitempty"`
+	Sequence    int              `json:"sequence"`
+	Step        string           `json:"step,omitempty"`
+	Args        []string         `json:"args"`
+	ExitCode    int              `json:"exit_code"`
+	StderrBytes int              `json:"stderr_bytes"`
+	StdoutBytes int              `json:"stdout_bytes"`
+	Block       string           `json:"block,omitempty"`
+	ByDesign    *ByDesignOutcome `json:"by_design,omitempty"`
+	DeadEnd     *DeadEndOutcome  `json:"dead_end,omitempty"`
+	Unsupported bool             `json:"unsupported,omitempty"`
+	ModelRun    bool             `json:"model_run,omitempty"`
+	ManualToken bool             `json:"manual_token,omitempty"`
+	Prompts     int              `json:"prompts,omitempty"`
+	GitCalls    *int             `json:"git_calls,omitempty"`
+	Message     string           `json:"message,omitempty"`
 }
 
 // Journey statuses.
@@ -127,15 +89,10 @@ const (
 	StatusFailed      = "failed"
 )
 
-// JourneyResult is one journey's outcome. Status is never conflated with the
-// numbers: an `unsupported` journey reports what it managed to observe, and
-// the comparison renders it as `unsup`, never as 0.
+// JourneyResult is the outcome of one journey.
 type JourneyResult struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	// Axis is empty for the black-box core corpus and carries the axis name for
-	// a journey an opt-in axis contributed. It is what lets a reader of either
-	// the table or the JSON tell the two populations apart without counting.
+	ID               string          `json:"id"`
+	Title            string          `json:"title"`
 	Axis             string          `json:"axis,omitempty"`
 	Source           string          `json:"source,omitempty"`
 	Status           string          `json:"status"`
@@ -145,10 +102,10 @@ type JourneyResult struct {
 	Commands         []CommandRecord `json:"commands"`
 }
 
-// Results is the machine-readable output of both `run` and `analyze`.
+// Results is the lsh-bench.results/v1 document.
 type Results struct {
 	Schema              string          `json:"schema"`
-	Mode                string          `json:"mode"` // driven | observed
+	Mode                string          `json:"mode"`
 	Binary              string          `json:"binary"`
 	BinaryVersion       string          `json:"binary_version"`
 	RequestedSelectors  []string        `json:"requested_selectors,omitempty"`
@@ -160,53 +117,44 @@ type Results struct {
 	JourneysCounted     int             `json:"journeys_counted"`
 	JourneysUnsupported int             `json:"journeys_unsupported"`
 	JourneysFailed      int             `json:"journeys_failed"`
-	// CoreJourneys and Axes are the run's provenance. A run of the black-box
-	// core and a run of the core plus a coupled axis are different
-	// measurements, and these two fields are what stops them looking alike.
-	CoreJourneys int          `json:"core_journeys,omitempty"`
-	Axes         []AxisRecord `json:"axes,omitempty"`
-	Notes        []string     `json:"notes,omitempty"`
+	CoreJourneys        int             `json:"core_journeys,omitempty"`
+	Axes                []AxisRecord    `json:"axes,omitempty"`
+	Notes               []string        `json:"notes,omitempty"`
 }
 
+// Run modes and the results schema name.
 const (
 	ModeDriven    = "driven"
 	ModeObserved  = "observed"
 	ResultsSchema = "lsh-bench.results/v1"
 )
 
-// accumulator builds a MetricSet from a stream of observations. It is the one
-// place metrics are counted, shared by `run` and `analyze`.
+// accumulator gathers the counters of one journey, one invocation at a time.
 type accumulator struct {
 	commands           int
 	prompts            int
 	manualTokens       int
 	modelRuns          int
-	stderrBytes        int
+	surfaceBytes       int
 	stderrCaptured     bool
-	stderrUncaptured   int
 	gitCalls           int
 	gitObserved        bool
 	blocks             BlockCounts
 	recoveryRoundTrips int
-
-	// pendingBlock tracks the index of the last unresolved block so the
-	// commands spent recovering from it can be counted.
-	pendingBlock  int
-	pendingActive bool
-	records       []CommandRecord
-
-	// deadTransitions collects every execute transition the product emitted
-	// with nothing runnable in it, across every observation of the journey.
-	// It is a corpus error, not a metric: see DeadExecuteTransitions.
-	deadTransitions []string
+	pendingBlock       int
+	blockPending       bool
+	records            []CommandRecord
+	deadTransitions    []string
 }
 
 func newAccumulator() *accumulator {
 	return &accumulator{stderrCaptured: true}
 }
 
-// observe folds one invocation into the running metrics and returns the
-// finished record.
+const b1UnsupportedReason = "this build lacks that CLI surface, so the step recorded `unsupported` rather than a block"
+
+// observe counts one invocation and returns its record. The caller appends
+// the record to a.records.
 func (a *accumulator) observe(step string, o Observation, gitCalls *int, modelRun bool) CommandRecord {
 	a.commands++
 	record := CommandRecord{
@@ -218,49 +166,40 @@ func (a *accumulator) observe(step string, o Observation, gitCalls *int, modelRu
 		StderrBytes: len(o.Stderr),
 		GitCalls:    gitCalls,
 	}
-
 	if o.StderrCaptured {
-		a.stderrBytes += len(o.Stderr)
-		a.prompts += countConsentNotices(o.Stderr)
-		record.Prompts = countConsentNotices(o.Stderr)
+		a.surfaceBytes += len(o.Stderr)
+		notices := countConsentNotices(o.Stderr)
+		a.prompts += notices
+		record.Prompts = notices
 	} else {
 		a.stderrCaptured = false
-		a.stderrUncaptured++
 		record.StderrBytes = 0
 	}
-
 	if hasManualAuthorization(o.Args) {
 		a.manualTokens++
 		record.ManualToken = true
 	}
-
 	if modelRun || isCaptureResult(o.Args) {
 		a.modelRuns++
 		record.ModelRun = true
 	}
-
 	if gitCalls != nil {
 		a.gitCalls += *gitCalls
 		a.gitObserved = true
 	}
-
-	// Checked before the unsupported and block branches on purpose: a dead
-	// execute transition is not a class of block, it is the product breaking
-	// its own promise, and it has to be seen no matter how the invocation
-	// would otherwise be counted.
-	for _, dead := range DeadExecuteTransitions(o.Stdout) {
-		a.deadTransitions = append(a.deadTransitions, step+": "+dead)
+	for _, entry := range DeadExecuteTransitions(o.Stdout) {
+		a.deadTransitions = append(a.deadTransitions, step+": "+entry)
 	}
 
 	if IsUnsupported(o) {
 		record.Unsupported = true
 		record.Message = blockMessage(o)
 		if outcome := byDesignOutcome(o, NotABlock); outcome != nil {
-			outcome.Reason = "this build lacks that CLI surface, so the step recorded `unsupported` rather than a block"
+			outcome.Reason = b1UnsupportedReason
 			record.ByDesign = outcome
 		}
 		if outcome := deadEndOutcome(o, NotABlock); outcome != nil {
-			outcome.Reason = "this build lacks that CLI surface, so the step recorded `unsupported` rather than a block"
+			outcome.Reason = b1UnsupportedReason
 			record.DeadEnd = outcome
 		}
 		return record
@@ -272,29 +211,60 @@ func (a *accumulator) observe(step string, o Observation, gitCalls *int, modelRu
 	record.DeadEnd = deadEndOutcome(o, class)
 	if class != NotABlock {
 		record.Message = blockMessage(o)
-		a.blocks.add(class)
-		if class != BlockSelfRecovered {
-			if !a.pendingActive {
-				a.pendingActive = true
-				a.pendingBlock = a.commands
-			}
+		switch class {
+		case BlockSelfRecovered:
+			a.blocks.SelfRecovered++
+		case BlockInBand:
+			a.blocks.InBand++
+		case BlockOutOfBand:
+			a.blocks.OutOfBand++
+		case BlockByDesign:
+			a.blocks.ByDesign++
+		case BlockDeadEnd:
+			a.blocks.DeadEnd++
+		}
+		if class != BlockSelfRecovered && !a.blockPending {
+			a.blockPending = true
+			a.pendingBlock = a.commands
 		}
 		return record
 	}
-
-	// A non-blocked command after a block is the flow resuming. Every
-	// command from the block up to and including this one was spent
-	// recovering.
-	if a.pendingActive {
+	if a.blockPending {
 		a.recoveryRoundTrips += a.commands - a.pendingBlock
-		a.pendingActive = false
+		a.blockPending = false
 	}
 	return record
 }
 
-// blockMessage is the human-readable reason a block is reported with. It
-// prefers stderr prose, then the envelope's own result/reason pair, because a
-// gate denial can exit 0 with an entirely silent stderr.
+// metrics turns the counters into a MetricSet. A non-empty modelRunNote marks
+// model_runs as a proxy.
+func (a *accumulator) metrics(modelRunNote string) MetricSet {
+	set := MetricSet{
+		HumanPrompts:         measuredNote(a.prompts, "non-TTY run: counts the consent-skipped stderr notice, i.e. times the flow WOULD have asked a human"),
+		ManualTokens:         measuredNote(a.manualTokens, "invocations carrying a hand-assembled --maintainer-authorization value"),
+		CommandsToCompletion: measured(a.commands),
+		Blocks:               a.blocks,
+		BlocksDerivation:     DerivedMeasured,
+		RecoveryRoundTrips:   measured(a.recoveryRoundTrips),
+		ModelRuns:            measured(a.modelRuns),
+	}
+	if modelRunNote != "" {
+		set.ModelRuns = proxy(a.modelRuns, modelRunNote)
+	}
+	if a.stderrCaptured {
+		set.HumanSurfaceBytes = measured(a.surfaceBytes)
+	} else {
+		set.HumanSurfaceBytes = unobservable("stderr was a terminal for at least one invocation and was passed through untouched rather than teed")
+	}
+	if a.gitObserved {
+		set.GitSubprocesses = measuredNote(a.gitCalls, "informational, not one of the seven dimensions: GIT_TRACE built-in lines; a lower bound if the build ever uses an in-process git")
+	} else {
+		set.GitSubprocesses = unobservable("GIT_TRACE was not under this mode's control")
+	}
+	return set
+}
+
+// blockMessage picks the one line stored with a block.
 func blockMessage(o Observation) string {
 	if line := firstLine(o.Stderr); line != "" && line != "{" {
 		return line
@@ -318,86 +288,60 @@ func blockMessage(o Observation) string {
 	return "(no message emitted)"
 }
 
+const b1MessageLimit = 240
+
+// firstLine returns the first non-empty line among the candidates, cut to
+// 240 bytes.
 func firstLine(candidates ...string) string {
 	for _, candidate := range candidates {
 		for _, line := range splitLines(candidate) {
-			if line != "" {
-				if len(line) > 240 {
-					return line[:240]
-				}
-				return line
+			if line == "" {
+				continue
 			}
+			if len(line) > b1MessageLimit {
+				line = line[:b1MessageLimit]
+			}
+			return line
 		}
 	}
 	return ""
 }
 
+// splitLines splits text on newlines rune by rune, so invalid UTF-8 comes out
+// as U+FFFD, and trims each line.
 func splitLines(text string) []string {
-	lines := []string{}
-	current := ""
-	for _, char := range text {
-		if char == '\n' {
-			lines = append(lines, trimSpace(current))
-			current = ""
+	var lines []string
+	var current strings.Builder
+	for _, r := range text {
+		if r == '\n' {
+			lines = append(lines, trimSpace(current.String()))
+			current.Reset()
 			continue
 		}
-		current += string(char)
+		current.WriteRune(r)
 	}
-	lines = append(lines, trimSpace(current))
-	return lines
+	return append(lines, trimSpace(current.String()))
 }
 
-func trimSpace(text string) string {
-	start, end := 0, len(text)
-	for start < end && (text[start] == ' ' || text[start] == '\t' || text[start] == '\r') {
-		start++
-	}
-	for end > start && (text[end-1] == ' ' || text[end-1] == '\t' || text[end-1] == '\r') {
-		end--
-	}
-	return text[start:end]
+// trimSpace removes ASCII space, tab and carriage return from both ends.
+func trimSpace(line string) string {
+	return strings.Trim(line, " \t\r")
 }
 
-// metrics renders the accumulated counts. modelRunNote non-empty means the
-// model-run count is a proxy rather than a measurement.
-func (a *accumulator) metrics(modelRunNote string) MetricSet {
-	set := MetricSet{
-		HumanPrompts: measuredNote(a.prompts,
-			"non-TTY run: counts the consent-skipped stderr notice, i.e. times the flow WOULD have asked a human"),
-		ManualTokens:         measuredNote(a.manualTokens, "invocations carrying a hand-assembled --maintainer-authorization value"),
-		CommandsToCompletion: measured(a.commands),
-		Blocks:               a.blocks,
-		BlocksDerivation:     DerivedMeasured,
-		RecoveryRoundTrips:   measured(a.recoveryRoundTrips),
+// addDimension adds a journey value to a running total; null values are
+// skipped.
+func addDimension(total *Dimension, value Dimension) {
+	if total.Value == nil || value.Value == nil {
+		return
 	}
-
-	if modelRunNote == "" {
-		set.ModelRuns = measured(a.modelRuns)
-	} else {
-		set.ModelRuns = proxy(a.modelRuns, modelRunNote)
-	}
-
-	if a.stderrCaptured {
-		set.HumanSurfaceBytes = measured(a.stderrBytes)
-	} else {
-		set.HumanSurfaceBytes = unobservable(
-			"stderr was a terminal for at least one invocation and was passed through untouched rather than teed")
-	}
-
-	if a.gitObserved {
-		set.GitSubprocesses = measuredNote(a.gitCalls,
-			"informational, not one of the seven dimensions: GIT_TRACE built-in lines; a lower bound if the build ever uses an in-process git")
-	} else {
-		set.GitSubprocesses = unobservable("GIT_TRACE was not under this mode's control")
-	}
-	return set
+	sum := *total.Value + *value.Value
+	total.Value = &sum
 }
 
-// aggregate sums completed journeys only. Unsupported and failed journeys are
-// excluded from totals and counted separately, so "this version could not do
-// it" is never added up as "this version needed zero".
+// aggregate sums the journeys that count and reports how many were counted,
+// unsupported and failed.
 func aggregate(journeys []JourneyResult) (MetricSet, int, int, int) {
-	total := MetricSet{
+	totals := MetricSet{
 		HumanPrompts:         measured(0),
 		ManualTokens:         measured(0),
 		CommandsToCompletion: measured(0),
@@ -408,9 +352,8 @@ func aggregate(journeys []JourneyResult) (MetricSet, int, int, int) {
 		GitSubprocesses:      measured(0),
 	}
 	counted, unsupported, failed := 0, 0, 0
-	anyProxyModelRuns := ""
-	surfaceObservable, gitObservable := true, true
-
+	proxyNote := ""
+	surfaceNull, gitNull := false, false
 	for _, journey := range journeys {
 		switch journey.Status {
 		case StatusUnsupported:
@@ -421,53 +364,45 @@ func aggregate(journeys []JourneyResult) (MetricSet, int, int, int) {
 			continue
 		}
 		counted++
-		addDimension(&total.HumanPrompts, journey.Metrics.HumanPrompts)
-		addDimension(&total.ManualTokens, journey.Metrics.ManualTokens)
-		addDimension(&total.CommandsToCompletion, journey.Metrics.CommandsToCompletion)
-		total.Blocks.addAll(journey.Metrics.Blocks)
-		addDimension(&total.RecoveryRoundTrips, journey.Metrics.RecoveryRoundTrips)
-		addDimension(&total.ModelRuns, journey.Metrics.ModelRuns)
-		if journey.Metrics.ModelRuns.Derivation == DerivedProxy {
-			anyProxyModelRuns = journey.Metrics.ModelRuns.Note
+		set := journey.Metrics
+		addDimension(&totals.HumanPrompts, set.HumanPrompts)
+		addDimension(&totals.ManualTokens, set.ManualTokens)
+		addDimension(&totals.CommandsToCompletion, set.CommandsToCompletion)
+		addDimension(&totals.RecoveryRoundTrips, set.RecoveryRoundTrips)
+		addDimension(&totals.ModelRuns, set.ModelRuns)
+		totals.Blocks.SelfRecovered += set.Blocks.SelfRecovered
+		totals.Blocks.InBand += set.Blocks.InBand
+		totals.Blocks.OutOfBand += set.Blocks.OutOfBand
+		totals.Blocks.ByDesign += set.Blocks.ByDesign
+		totals.Blocks.DeadEnd += set.Blocks.DeadEnd
+		if set.ModelRuns.Derivation == DerivedProxy {
+			proxyNote = set.ModelRuns.Note
 		}
-		if journey.Metrics.HumanSurfaceBytes.Value == nil {
-			surfaceObservable = false
+		if set.HumanSurfaceBytes.Value == nil {
+			surfaceNull = true
 		} else {
-			addDimension(&total.HumanSurfaceBytes, journey.Metrics.HumanSurfaceBytes)
+			addDimension(&totals.HumanSurfaceBytes, set.HumanSurfaceBytes)
 		}
-		if journey.Metrics.GitSubprocesses.Value == nil {
-			gitObservable = false
+		if set.GitSubprocesses.Value == nil {
+			gitNull = true
 		} else {
-			addDimension(&total.GitSubprocesses, journey.Metrics.GitSubprocesses)
+			addDimension(&totals.GitSubprocesses, set.GitSubprocesses)
 		}
 	}
-
-	if anyProxyModelRuns != "" {
-		total.ModelRuns.Derivation = DerivedProxy
-		total.ModelRuns.Note = anyProxyModelRuns
+	if proxyNote != "" {
+		totals.ModelRuns = proxy(*totals.ModelRuns.Value, proxyNote)
 	}
-	if !surfaceObservable {
-		total.HumanSurfaceBytes = unobservable("at least one journey could not capture stderr")
+	if surfaceNull {
+		totals.HumanSurfaceBytes = unobservable("at least one journey could not capture stderr")
 	}
-	if !gitObservable {
-		total.GitSubprocesses = unobservable("at least one journey could not observe git invocations")
+	if gitNull {
+		totals.GitSubprocesses = unobservable("at least one journey could not observe git invocations")
 	}
-	return total, counted, unsupported, failed
+	return totals, counted, unsupported, failed
 }
 
-func addDimension(target *Dimension, source Dimension) {
-	if target.Value == nil || source.Value == nil {
-		return
-	}
-	sum := *target.Value + *source.Value
-	target.Value = &sum
-}
-
-// sortJourneys keeps output stable regardless of map iteration anywhere.
-// sortJourneys orders the core corpus first and then each axis, alphabetically
-// within both. Interleaving them by id would mix a black-box population and a
-// coupled one into a single unlabelled run of rows, which is the one thing the
-// axis seam exists to prevent.
+// sortJourneys orders journeys by axis (core first) and then by ID, keeping
+// the input order of equal pairs.
 func sortJourneys(journeys []JourneyResult) {
 	sort.SliceStable(journeys, func(i, j int) bool {
 		if journeys[i].Axis != journeys[j].Axis {

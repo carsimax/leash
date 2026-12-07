@@ -14,10 +14,7 @@ import (
 	"time"
 )
 
-// SessionRecord is one recorded lsh invocation from a real agent
-// session. Timestamps exist only to order the records; no duration is ever
-// reported, because wall-clock is provider-dependent and deliberately not a
-// dimension of this benchmark.
+// SessionRecord is one line of the observed-mode session log.
 type SessionRecord struct {
 	Sequence       int      `json:"sequence"`
 	TimestampNanos int64    `json:"timestamp_nanos"`
@@ -28,14 +25,12 @@ type SessionRecord struct {
 	Stderr         string   `json:"stderr"`
 	StdoutCaptured bool     `json:"stdout_captured"`
 	StderrCaptured bool     `json:"stderr_captured"`
-	// Envelope names the recognized JSON envelope on stdout, or "" when
-	// stdout was not one.
-	Envelope string `json:"envelope"`
-	GitCalls *int   `json:"git_calls,omitempty"`
+	Envelope       string   `json:"envelope"`
+	GitCalls       *int     `json:"git_calls,omitempty"`
 }
 
-// knownEnvelopes are the schema identifiers this benchmark recognizes. The
-// list is informational: classification never depends on it.
+// knownEnvelopes lists the envelope schemas the product is known to emit.
+// It is informational: envelopeName returns any schema string it finds.
 var knownEnvelopes = []string{
 	"lsh.review-gate-result/v1",
 	"lsh.review-integration.status/v2",
@@ -46,35 +41,35 @@ var knownEnvelopes = []string{
 	"lsh.review-mode-status/v1",
 }
 
+// envelopeName names the JSON envelope on stdout: its schema, else its
+// operation, else "json". Output that is not a JSON object has no name.
 func envelopeName(stdout string) string {
-	var object map[string]any
-	if err := json.Unmarshal([]byte(strings.TrimSpace(stdout)), &object); err != nil {
+	var envelope map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimSpace(stdout)), &envelope); err != nil || envelope == nil {
 		return ""
 	}
-	if schema, ok := object["schema"].(string); ok {
-		for _, known := range knownEnvelopes {
-			if schema == known {
-				return schema
-			}
-		}
+	if schema, ok := envelope["schema"].(string); ok {
 		return schema
 	}
-	if operation, ok := object["operation"].(string); ok {
+	if operation, ok := envelope["operation"].(string); ok {
 		return operation
 	}
 	return "json"
 }
 
-// setupRecording writes the shim and prints the two lines the user must run.
-// The shim is a two-line sh script that re-executes THIS binary in __shim
-// mode, so all the transparency work happens in Go where it can be done
-// correctly.
+// shellQuote wraps text in single quotes for /bin/sh.
+func shellQuote(text string) string {
+	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
+}
+
+// setupRecording writes the recording shim next to the session log, empties
+// the log and prints how to use them.
 func setupRecording(realBinary, outPath string) error {
-	real, err := filepath.Abs(realBinary)
+	realPath, err := filepath.Abs(realBinary)
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(real); err != nil {
+	if _, err := os.Stat(realPath); err != nil {
 		return fmt.Errorf("real binary: %w", err)
 	}
 	out, err := filepath.Abs(outPath)
@@ -90,98 +85,102 @@ func setupRecording(realBinary, outPath string) error {
 	if err := os.MkdirAll(shimDir, 0o755); err != nil {
 		return err
 	}
-	shim := filepath.Join(shimDir, "lsh")
-	script := "#!/bin/sh\n" +
-		"exec " + shellQuote(self) + " __shim --real " + shellQuote(real) +
+	script := "#!/bin/sh\nexec " + shellQuote(self) + " __shim --real " + shellQuote(realPath) +
 		" --log " + shellQuote(out) + " -- \"$@\"\n"
-	if err := os.WriteFile(shim, []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(shimDir, productName), []byte(script), 0o755); err != nil {
 		return err
 	}
 	if err := os.WriteFile(out, nil, 0o644); err != nil {
 		return err
 	}
-	traceDir := out + ".gittrace"
-	if err := os.MkdirAll(traceDir, 0o755); err != nil {
+	if err := os.MkdirAll(out+".gittrace", 0o755); err != nil {
 		return err
 	}
 
-	fmt.Printf("Recording shim ready.\n\n")
-	fmt.Printf("1. Put the shim first on PATH in the shell your agent runs in:\n\n")
-	fmt.Printf("   export PATH=%s:$PATH\n\n", shimDir)
-	fmt.Printf("   (fish: set -gx PATH %s $PATH)\n\n", shimDir)
-	fmt.Printf("2. Run your agent through the testing guide as usual. Every lsh\n")
-	fmt.Printf("   invocation is appended to:\n\n   %s\n\n", out)
-	fmt.Printf("3. When the session is over, compute the friction dimensions:\n\n")
-	fmt.Printf("   %s analyze --session %s --out results-observed.json\n\n", self, out)
-	fmt.Printf("The shim delegates to %s and preserves argv, stdin, stdout, stderr and\n", real)
-	fmt.Printf("the exit code exactly. Terminal streams are passed through untouched\n")
-	fmt.Printf("rather than teed, so the product's own interactivity detection is\n")
-	fmt.Printf("unchanged; the affected dimension is reported as null, never guessed.\n")
+	fmt.Printf(`Recording shim ready.
+
+1. Put the shim first on PATH in the shell your agent runs in:
+
+   export PATH=%[1]s:$PATH
+
+   (fish: set -gx PATH %[1]s $PATH)
+
+2. Run your agent through the testing guide as usual. Every lsh
+   invocation is appended to:
+
+   %[2]s
+
+3. When the session is over, compute the friction dimensions:
+
+   %[3]s analyze --session %[2]s --out results-observed.json
+
+The shim delegates to %[4]s and preserves argv, stdin, stdout, stderr and
+the exit code exactly. Terminal streams are passed through untouched
+rather than teed, so the product's own interactivity detection is
+unchanged; the affected dimension is reported as null, never guessed.
+`, shimDir, out, self, realPath)
 	return nil
 }
 
-func shellQuote(text string) string {
-	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
+// isCharDevice reports whether the file is a character device such as a
+// terminal.
+func isCharDevice(file *os.File) bool {
+	info, err := file.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
-// runShim is the transparent proxy. Fidelity rules:
-//   - argv is forwarded byte for byte
-//   - stdin is the parent's stdin, unwrapped
-//   - a stream that is a terminal is passed through directly and NOT captured,
-//     because replacing a TTY with a pipe changes how the product behaves
-//   - a stream that is not a terminal is teed, so an agent session (always
-//     pipes) is fully observed
-//   - the child's exit code is the shim's exit code
+// b1Stream connects one output stream of the child: a character device is
+// passed through untouched, anything else is teed into a buffer.
+func b1Stream(target *os.File, buffer *bytes.Buffer) (io.Writer, bool) {
+	if isCharDevice(target) {
+		return target, false
+	}
+	return io.MultiWriter(target, buffer), true
+}
+
+// runShim runs the real binary transparently and appends what it saw to the
+// session log. It returns the exit code to exit with.
 func runShim(real, logPath string, args []string) int {
-	cmd := exec.Command(real, args...)
-	cmd.Stdin = os.Stdin
+	var stdout, stderr bytes.Buffer
+	command := exec.Command(real, args...)
+	command.Stdin = os.Stdin
+	var stdoutCaptured, stderrCaptured bool
+	command.Stdout, stdoutCaptured = b1Stream(os.Stdout, &stdout)
+	command.Stderr, stderrCaptured = b1Stream(os.Stderr, &stderr)
 
-	var stdoutBuffer, stderrBuffer bytes.Buffer
-	stdoutCaptured := !isCharDevice(os.Stdout)
-	stderrCaptured := !isCharDevice(os.Stderr)
-	if stdoutCaptured {
-		cmd.Stdout = io.MultiWriter(os.Stdout, &stdoutBuffer)
-	} else {
-		cmd.Stdout = os.Stdout
-	}
-	if stderrCaptured {
-		cmd.Stderr = io.MultiWriter(os.Stderr, &stderrBuffer)
-	} else {
-		cmd.Stderr = os.Stderr
-	}
-
-	environment := os.Environ()
+	command.Env = os.Environ()
 	tracePath := ""
 	if os.Getenv("GIT_TRACE") == "" {
-		tracePath = filepath.Join(logPath+".gittrace", fmt.Sprintf("%d.log", time.Now().UnixNano()))
-		environment = append(environment, "GIT_TRACE="+tracePath)
+		tracePath = fmt.Sprintf("%s.gittrace/%d.log", logPath, time.Now().UnixNano())
+		command.Env = append(command.Env, "GIT_TRACE="+tracePath)
 	}
-	cmd.Env = environment
 
+	// A child that ran reports its own code (-1 after a signal); one that
+	// never started is reported on the terminal and exits 126.
 	exitCode := 0
-	err := cmd.Run()
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
-		exitCode = exitErr.ExitCode()
-	} else if err != nil {
-		// The real binary could not be executed at all. Say so on stderr and
-		// use the shell's conventional "command not executable" code, rather
-		// than silently swallowing the failure.
-		fmt.Fprintf(os.Stderr, "lsh-bench shim: %v\n", err)
+	runErr := command.Run()
+	if command.ProcessState != nil {
+		exitCode = command.ProcessState.ExitCode()
+	} else if runErr != nil {
+		fmt.Fprintf(os.Stderr, "lsh-bench shim: %v\n", runErr)
 		exitCode = 126
 	}
 
+	cwd, err := os.Getwd()
+	if err != nil {
+		cwd = ""
+	}
 	record := SessionRecord{
 		TimestampNanos: time.Now().UnixNano(),
 		Argv:           args,
+		Cwd:            cwd,
 		ExitCode:       exitCode,
-		Stdout:         stdoutBuffer.String(),
-		Stderr:         stderrBuffer.String(),
+		Stdout:         stdout.String(),
+		Stderr:         stderr.String(),
 		StdoutCaptured: stdoutCaptured,
 		StderrCaptured: stderrCaptured,
+		Envelope:       envelopeName(stdout.String()),
 	}
-	record.Cwd, _ = os.Getwd()
-	record.Envelope = envelopeName(record.Stdout)
 	if tracePath != "" {
 		record.GitCalls = countTrace(tracePath)
 		_ = os.Remove(tracePath)
@@ -190,21 +189,20 @@ func runShim(real, logPath string, args []string) int {
 	return exitCode
 }
 
+// countTrace counts the git invocations a GIT_TRACE file recorded, or nil
+// when the file cannot be read.
 func countTrace(path string) *int {
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return nil
 	}
-	count := bytes.Count(content, []byte("trace: built-in: git "))
-	count += bytes.Count(content, []byte("trace: exec: git "))
+	text := string(content)
+	count := strings.Count(text, "trace: built-in: git ") + strings.Count(text, "trace: exec: git ")
 	return &count
 }
 
-func isCharDevice(file *os.File) bool {
-	info, err := file.Stat()
-	return err == nil && info.Mode()&os.ModeCharDevice != 0
-}
-
+// appendSessionRecord appends one JSON line to the log under an exclusive
+// lock. Every failure is dropped: the shim must never disturb the caller.
 func appendSessionRecord(logPath string, record SessionRecord) {
 	line, err := json.Marshal(record)
 	if err != nil {
@@ -214,31 +212,19 @@ func appendSessionRecord(logPath string, record SessionRecord) {
 	if err != nil {
 		return
 	}
-	defer func() { _ = file.Close() }()
+	defer file.Close()
 	unlock := lockFile(file)
-	defer unlock()
 	_, _ = file.Write(append(line, '\n'))
+	unlock()
 }
 
-// readSession loads a recorded session and puts it in invocation order.
-//
-// The shim cannot number its own records: every invocation is a separate
-// process that would have to read the whole log to learn how many came before
-// it, which is both racy under concurrent appends and wasteful. So the shim
-// writes Sequence as zero and this function assigns it here, once, from the
-// timestamps it already recorded. Leaving the field at zero on every record
-// was worse than not publishing it at all: a reader who trusted it concluded
-// the invocations had been recorded out of order.
-//
-// Ordering comes from TimestampNanos rather than file order, because appends
-// from concurrent invocations can interleave in the file even when the clock
-// ordering is unambiguous. Sequence is 1-based so it reads as a count.
+// readSession loads a session log, orders it by timestamp and numbers it.
 func readSession(path string) ([]SessionRecord, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	records := []SessionRecord{}
+	var records []SessionRecord
 	for _, line := range strings.Split(string(content), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {

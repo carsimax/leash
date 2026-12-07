@@ -5,11 +5,15 @@ import (
 	"syscall"
 )
 
-// lockFile serializes appends from concurrent shim processes so two
-// invocations never interleave inside one JSONL line.
+// lockFile takes an exclusive flock on the file, waiting until it is free,
+// and returns the function that releases it. When the lock cannot be taken
+// the returned function does nothing.
 func lockFile(file *os.File) func() {
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+	descriptor := int(file.Fd())
+	if err := syscall.Flock(descriptor, syscall.LOCK_EX); err != nil {
 		return func() {}
 	}
-	return func() { _ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN) }
+	return func() {
+		_ = syscall.Flock(descriptor, syscall.LOCK_UN)
+	}
 }
