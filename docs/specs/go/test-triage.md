@@ -203,3 +203,11 @@ Files and lines in category `covered`. Owner-written files are listed separately
   lives in `review_failure_envelope_test.go`.
 - **Spec references** to deleted test files (provenance lines such as "pinned by `x_test.go`") are not yet
   rewritten. One sweep after step 4 replaces them with the contract test that now pins the behavior.
+- **bench triaged** (`bench-tests-t1.md`, at `8b5bef6b8`): with B1 to B8 done, the 15 inherited bench test files
+  hold 103 test functions (3,130 lines). The B1 to B8 contract tests already cover 67 of them. 3 only scan source
+  text and are dropped. 33 are rewritten: 32 behaviors plus the pty helper process. The rewrites go into 9 new files:
+  recorded `observations.json` classification, classifier rule gaps, metrics accounting, blank `--only`, the TTY
+  goroutine and timeout pins, probe cache separation, corpus integrity (the ID-collision source map with its 30
+  production file names), the manifest test, and the driven `LSH_BENCH_BINARY` pin. The manifest test keeps the name
+  `TestRegisteredJourneysMatchTheManifest` and the flag `-update-journey-manifest`, because the skill cites both. All
+  15 files are deleted in the same change. No contract test uses an inherited helper.
