@@ -8,15 +8,9 @@ import (
 	"sync"
 )
 
-// gitIdentityMemo remembers, for ONE top-level operation, the successful
-// answers of the read-only repository-identity probes (which worktree root,
-// which git dirs, which object format). One review operation asks the same
-// question about the same directory dozens of times; the answer cannot change
-// underneath it except through the Git commands invalidated below.
-//
-// It lives only in a context.Context installed by the operation's entry point
-// (WithGitIdentityMemo), never in package state, so a context without it
-// behaves exactly as before. Only successes are stored.
+// gitIdentityMemo caches the answers of a few read-only repository identity
+// probes for the lifetime of one operation's context. It never outlives that
+// context: there is no process-wide cache.
 type gitIdentityMemo struct {
 	mu      sync.Mutex
 	answers map[string][]byte
@@ -24,46 +18,75 @@ type gitIdentityMemo struct {
 
 type gitIdentityMemoKey struct{}
 
-// WithGitIdentityMemo returns ctx carrying a fresh per-operation memo, or ctx
-// itself when it already carries one.
+// WithGitIdentityMemo returns a context that carries an identity memo. A
+// context that already carries one is returned unchanged.
 func WithGitIdentityMemo(ctx context.Context) context.Context {
-	if _, ok := ctx.Value(gitIdentityMemoKey{}).(*gitIdentityMemo); ok {
+	if gitIdentityMemoFrom(ctx) != nil {
 		return ctx
 	}
 	return context.WithValue(ctx, gitIdentityMemoKey{}, &gitIdentityMemo{answers: map[string][]byte{}})
 }
 
+// gitIdentityMemoFrom returns the memo carried by ctx, or nil.
 func gitIdentityMemoFrom(ctx context.Context) *gitIdentityMemo {
+	if ctx == nil {
+		return nil
+	}
 	memo, _ := ctx.Value(gitIdentityMemoKey{}).(*gitIdentityMemo)
 	return memo
 }
 
-// gitIdentityProbeKey returns the memo key for exactly the read-only identity
-// selectors, or "" for any other command. The key carries the absolute
-// directory, the exact argv and the environment Git would actually receive
-// (GIT_DIR, GIT_WORK_TREE, GIT_CEILING_DIRECTORIES, PATH, ... as sanitized).
+// gpMemoizedProbeSelectors lists the exact rev-parse argument tails whose
+// answers may be memoized.
+var gpMemoizedProbeSelectors = map[string]bool{
+	"--show-toplevel": true,
+	"--show-toplevel --git-common-dir --git-dir": true,
+	"--show-object-format":                       true,
+}
+
+// gpMemoInvalidatingCommands lists the Git verbs that may change what an
+// identity probe answers; any of them clears the whole memo.
+var gpMemoInvalidatingCommands = map[string]bool{
+	"init":      true,
+	"clone":     true,
+	"worktree":  true,
+	"submodule": true,
+	"config":    true,
+	"clean":     true,
+	"checkout":  true,
+	"switch":    true,
+	"reset":     true,
+	"restore":   true,
+	"rm":        true,
+	"mv":        true,
+}
+
+// gitIdentityProbeKey returns the memo key of a probe, or "" when the
+// invocation is not a memoizable probe. The key binds the cleaned absolute
+// directory spelling, the argv, and the environment Git would receive.
 func gitIdentityProbeKey(repo string, args []string) string {
 	if len(args) < 2 || args[0] != "rev-parse" {
 		return ""
 	}
-	switch strings.Join(args[1:], " ") {
-	case "--show-toplevel", "--show-toplevel --git-common-dir --git-dir", "--show-object-format":
-	default:
+	if !gpMemoizedProbeSelectors[strings.Join(args[1:], " ")] {
 		return ""
 	}
-	abs, err := filepath.Abs(repo)
+	absolute, err := filepath.Abs(repo)
 	if err != nil {
 		return ""
 	}
-	env := sanitizedGitEnvironmentForRun(os.Environ(), nil, false)
-	return filepath.Clean(abs) + "\x00" + strings.Join(args, "\x00") + "\x00" + strings.Join(env, "\x00")
+	environment := sanitizedGitEnvironmentForRun(os.Environ(), nil, false)
+	return filepath.Clean(absolute) + "\x00" + strings.Join(args, "\x00") + "\x00" + strings.Join(environment, "\x00")
 }
 
 func (memo *gitIdentityMemo) load(key string) ([]byte, bool) {
 	memo.mu.Lock()
 	defer memo.mu.Unlock()
 	answer, ok := memo.answers[key]
-	return append([]byte(nil), answer...), ok
+	if !ok {
+		return nil, false
+	}
+	return append([]byte(nil), answer...), true
 }
 
 func (memo *gitIdentityMemo) store(key string, answer []byte) {
@@ -72,16 +95,13 @@ func (memo *gitIdentityMemo) store(key string, answer []byte) {
 	memo.answers[key] = append([]byte(nil), answer...)
 }
 
-// invalidateFor drops every answer when a Git command that can create,
-// move or re-home a repository or worktree runs through this boundary.
+// invalidateFor clears every stored answer when args start with a verb that
+// can change repository identity. Only the first argument is inspected.
 func (memo *gitIdentityMemo) invalidateFor(args []string) {
-	if len(args) == 0 {
+	if len(args) == 0 || !gpMemoInvalidatingCommands[args[0]] {
 		return
 	}
-	switch args[0] {
-	case "init", "clone", "worktree", "submodule", "config", "clean", "checkout", "switch", "reset", "restore", "rm", "mv":
-		memo.mu.Lock()
-		clear(memo.answers)
-		memo.mu.Unlock()
-	}
+	memo.mu.Lock()
+	defer memo.mu.Unlock()
+	clear(memo.answers)
 }

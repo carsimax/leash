@@ -6,28 +6,34 @@ import (
 	"syscall"
 )
 
+// snapshotTempBaseSafe reports whether path may host the private directory
+// that holds a scratch index. Every component from path up to the filesystem
+// root must be a real directory (never a symlink), owned by root or by the
+// effective user, and closed to group and other writers unless it carries the
+// sticky bit. Anything that cannot be proven is refused.
 func snapshotTempBaseSafe(path string) bool {
+	current := filepath.Clean(path)
+	effectiveUID := os.Geteuid()
 	for {
-		info, err := os.Lstat(path)
-		// guard:population snapshot-temp-ancestor-shape fail-closed: Only existing real directory ancestors qualify scratch storage; unresolved or symlink ancestors retain Git-local allocation.
-		if err != nil || !info.IsDir() || rarPathUnsafe(path, info) {
+		info, err := os.Lstat(current)
+		// guard:population snapshot-temp-ancestor-shape fail-closed: legitimate ancestors are existing real directories, never symlinks or other file types
+		if err != nil || !info.IsDir() || rarPathUnsafe(current, info) {
 			return false
 		}
-		owner, ok := info.Sys().(*syscall.Stat_t)
-		// guard:population snapshot-temp-ancestor-owner too-loose: Root/caller-owned ancestors qualify; another owner must not be able to substitute private scratch.
-		if !ok || (owner.Uid != 0 && owner.Uid != uint32(os.Geteuid())) {
+		stat, ok := info.Sys().(*syscall.Stat_t)
+		// guard:population snapshot-temp-ancestor-owner too-loose: legitimate ancestors belong to root or to the effective user running the review
+		if !ok || (stat.Uid != 0 && int(stat.Uid) != effectiveUID) {
 			return false
 		}
-		// Qualify every ancestor, not just the private leaf: a writable,
-		// nonsticky parent lets another user substitute our scratch directory.
-		// guard:population snapshot-temp-ancestor-write too-loose: Nonwritable or owned/system sticky ancestors qualify; shared nonsticky writable ancestors retain Git-local allocation.
-		if info.Mode().Perm()&0022 != 0 && info.Mode()&os.ModeSticky == 0 {
+		perm := info.Mode()
+		// guard:population snapshot-temp-ancestor-write too-loose: legitimate ancestors deny group and other writes unless the sticky bit protects their entries
+		if perm.Perm()&0o022 != 0 && perm&os.ModeSticky == 0 {
 			return false
 		}
-		parent := filepath.Dir(path)
-		if parent == path {
+		parent := filepath.Dir(current)
+		if parent == current {
 			return true
 		}
-		path = parent
+		current = parent
 	}
 }
