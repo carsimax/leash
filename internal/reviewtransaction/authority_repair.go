@@ -5,42 +5,54 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"reflect"
-	"sort"
+	"slices"
 	"strings"
 )
 
+// Assessment identity, stop statuses and scan bounds.
 const (
 	AuthorityRepairAssessmentSchema    = "lsh.review-authority-repair-assessment/v1"
 	AuthorityRepairAssessmentSchemaID  = "https://lsh.dev/contracts/review-integration/v1/schemas/authority-repair-assessment.schema.json"
 	AuthorityRepairAuthorizationSchema = "lsh.review-repair-authorization/v1"
 
-	AuthorityRepairUnsupported       AuthorityRepairStatus = "unsupported"
-	AuthorityRepairAmbiguous         AuthorityRepairStatus = "ambiguous"
-	AuthorityRepairConflicting       AuthorityRepairStatus = "conflicting"
-	AuthorityRepairTruncated         AuthorityRepairStatus = "truncated"
-	authorityRepairMaxLineages                             = 256
-	authorityRepairMaxEvents                               = 1024
-	authorityRepairMaxEventBytes                           = 1 << 20
-	authorityRepairMaxTotalBytes                           = 8 << 20
-	authorityRepairMaxOperations                           = 1024
-	authorityRepairMaxProofReads                           = 4*authorityRepairMaxEvents + 4*authorityRepairMaxLineages
-	authorityRepairMaxProofReadBytes                       = 3 * authorityRepairMaxTotalBytes
+	AuthorityRepairUnsupported AuthorityRepairStatus = "unsupported"
+	AuthorityRepairAmbiguous   AuthorityRepairStatus = "ambiguous"
+	AuthorityRepairConflicting AuthorityRepairStatus = "conflicting"
+	AuthorityRepairTruncated   AuthorityRepairStatus = "truncated"
+
+	authorityRepairMaxLineages       = 256
+	authorityRepairMaxEvents         = 1024
+	authorityRepairMaxEventBytes     = 1 << 20
+	authorityRepairMaxTotalBytes     = 8 << 20
+	authorityRepairMaxOperations     = 1024
+	authorityRepairMaxProofReads     = 4*1024 + 4*256
+	authorityRepairMaxProofReadBytes = 3 * (8 << 20)
 )
 
 var authorityRepairSupportedOperations = []string{"review/complete-fix", "review/validate-fix"}
 
-type AuthorityRepairStatus string
-type AuthorityRepairClass string
-type AuthorityRepairCause string
-type AuthorityRepairDisposition string
+var (
+	errAuthorityRepairTruncated  = errors.New("authority repair assessment limit exceeded")
+	errAuthorityRepairConcurrent = errors.New("authority repair assessment changed during proof")
+)
 
+const adRepositoryBindingDomain = "lsh.review-repository-binding/v1\n"
+
+const adGitMetadataMaxBytes = 4096
+
+type (
+	AuthorityRepairStatus      string
+	AuthorityRepairClass       string
+	AuthorityRepairCause       string
+	AuthorityRepairDisposition string
+)
+
+// AuthorityRepairAssessment is the bounded, path-free, read-only
+// classification of the review authority store.
 type AuthorityRepairAssessment struct {
 	Schema              string                     `json:"schema"`
 	Status              AuthorityRepairStatus      `json:"status"`
@@ -52,18 +64,12 @@ type AuthorityRepairAssessment struct {
 	Counts              AuthorityRepairCounts      `json:"counts"`
 	SupportedOperations []string                   `json:"supported_operations"`
 	AuthorizationSchema string                     `json:"authorization_schema"`
-	// Truncated, TruncationCap and TruncationScanned are set only when Status
-	// is AuthorityRepairTruncated (#3371). The bounded scan can hit its
-	// lineage cap before classifying a single entry -- e.g. a v2/ directory
-	// with more entries than the cap reads none of them -- which otherwise
-	// left every Counts field at zero, indistinguishable from a genuinely
-	// healthy store. These fields make the truncation itself, and how far it
-	// got, explicit rather than inferred from an all-zero Counts.
-	Truncated         bool `json:"truncated,omitempty"`
-	TruncationCap     int  `json:"truncation_cap,omitempty"`
-	TruncationScanned int  `json:"truncation_scanned,omitempty"`
+	Truncated           bool                       `json:"truncated,omitempty"`
+	TruncationCap       int                        `json:"truncation_cap,omitempty"`
+	TruncationScanned   int                        `json:"truncation_scanned,omitempty"`
 }
 
+// AuthorityRepairCandidate describes an executable repair candidate.
 type AuthorityRepairCandidate struct {
 	LineageID       string   `json:"lineage_id"`
 	Revision        string   `json:"revision"`
@@ -73,6 +79,7 @@ type AuthorityRepairCandidate struct {
 	Operations      []string `json:"operations"`
 }
 
+// AuthorityRepairCounts are the scan counters of an assessment.
 type AuthorityRepairCounts struct {
 	Lineages            int `json:"lineages"`
 	CompactLineages     int `json:"compact_lineages"`
@@ -84,400 +91,26 @@ type AuthorityRepairCounts struct {
 	Conflicts           int `json:"conflicts"`
 }
 
-type authorityRepairBudget struct {
-	ctx         context.Context
-	counts      *AuthorityRepairCounts
-	entries     int
-	proofReads  int
-	proofBytes  int
-	uniqueFiles map[string]struct{}
-	truncated   bool
-}
-
-type authorityRepairScan struct {
-	assessment        AuthorityRepairAssessment
-	base              string
-	binding           string
-	maintenanceOwned  bool
-	unsupported       int
-	conflicts         int
-	truncated         bool
-	truncationScanned int
-	compact           map[string]CompactRecord
-}
-
-// noteTruncationScanned records how many entries the scan had actually
-// looked at when a bound tripped, keeping the largest value seen across
-// whichever bound fired (#3371): a directory-entry-count trip reports it
-// immediately from the raw listing, before a single lineage is classified.
-func (scan *authorityRepairScan) noteTruncationScanned(scanned int) {
-	if scanned > scan.truncationScanned {
-		scan.truncationScanned = scanned
-	}
-}
-
-var errAuthorityRepairTruncated = errors.New("authority repair assessment limit exceeded")
-var errAuthorityRepairConcurrent = errors.New("authority repair assessment changed during proof")
-
-// AssessAuthorityRepair inspects the complete authority inventory without
-// creating files or mutating authority bytes. It exposes only a bounded,
-// path-free classification.
-func AssessAuthorityRepair(ctx context.Context, repo string) (AuthorityRepairAssessment, error) {
-	root, err := (SnapshotBuilder{Repo: repo}).ResolveRepositoryRoot(ctx)
-	if err != nil {
-		return AuthorityRepairAssessment{}, err
-	}
-	return AssessAuthorityRepairAtRepositoryRoot(ctx, root)
-}
-
-// AssessAuthorityRepairAtRepositoryRoot is the STATUS/preflight/execution
-// shared classifier when the canonical repository root is already resolved.
-func AssessAuthorityRepairAtRepositoryRoot(ctx context.Context, root string) (AuthorityRepairAssessment, error) {
-	return assessAuthorityRepairAtRepositoryRoot(ctx, root, false)
-}
-
-func assessAuthorityRepairAtRepositoryRoot(ctx context.Context, root string, maintenanceOwned bool) (AuthorityRepairAssessment, error) {
-	base, binding, err := authorityRepairRoot(root)
-	if err != nil {
-		return AuthorityRepairAssessment{}, err
-	}
-	scan := authorityRepairScan{
-		assessment: AuthorityRepairAssessment{
-			Schema: AuthorityRepairAssessmentSchema, Status: AuthorityRepairUnsupported,
-			Counts: AuthorityRepairCounts{}, SupportedOperations: append([]string(nil), authorityRepairSupportedOperations...),
-			AuthorizationSchema: AuthorityRepairAuthorizationSchema,
-		},
-		base: base, binding: binding, maintenanceOwned: maintenanceOwned,
-		compact: map[string]CompactRecord{},
-	}
-	if err := scan.run(ctx); err != nil {
-		return AuthorityRepairAssessment{}, err
-	}
-	scan.finish()
-	if err := scan.assessment.Validate(); err != nil {
-		return AuthorityRepairAssessment{}, err
-	}
-	return scan.assessment, nil
-}
-
+// UnsupportedAuthorityRepairAssessment returns the healthy, empty assessment.
 func UnsupportedAuthorityRepairAssessment() AuthorityRepairAssessment {
 	return AuthorityRepairAssessment{
-		Schema: AuthorityRepairAssessmentSchema, Status: AuthorityRepairUnsupported,
-		Counts: AuthorityRepairCounts{}, SupportedOperations: append([]string(nil), authorityRepairSupportedOperations...),
+		Schema:              AuthorityRepairAssessmentSchema,
+		Status:              AuthorityRepairUnsupported,
+		SupportedOperations: slices.Clone(authorityRepairSupportedOperations),
 		AuthorizationSchema: AuthorityRepairAuthorizationSchema,
 	}
 }
 
-func (scan *authorityRepairScan) run(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if _, err := os.Stat(scan.base); err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	budget := &authorityRepairBudget{
-		ctx: ctx, counts: &scan.assessment.Counts,
-		uniqueFiles: map[string]struct{}{},
-	}
-	if !scan.maintenanceOwned {
-		if status := probeAuthorityRepairLock(compactMaintenanceLockPath(scan.base)); status != authorityRepairLockReleased {
-			if status != authorityRepairLockAbsent {
-				scan.conflicts++
-			}
-		}
-	}
-	if _, err := os.Lstat(compactBatchReconcileMarkerPath(scan.base)); err == nil {
-		scan.conflicts++
-	} else if !os.IsNotExist(err) {
-		scan.conflicts++
-	}
-	if err := scan.scanCompact(ctx, budget); errors.Is(err, errAuthorityRepairTruncated) {
-		scan.truncated = true
-	} else if err != nil {
-		return err
-	}
-	// #3371: a bound tripped inside the shared per-entry loop (rather than at
-	// the raw directory listing) is reflected only in budget.entries; fold it
-	// in here so every truncation path reports how far the scan actually got.
-	scan.noteTruncationScanned(budget.entries)
-	return nil
-}
-
-func (scan *authorityRepairScan) scanCompact(ctx context.Context, budget *authorityRepairBudget) error {
-	root := filepath.Join(scan.base, "v2")
-	entries, err := readAuthorityRepairDirectory(root, authorityRepairMaxLineages)
-	if err != nil {
-		if errors.Is(err, errAuthorityRepairTruncated) {
-			scan.noteTruncationScanned(len(entries))
-			return err
-		}
-		if os.IsNotExist(err) {
-			return nil
-		}
-		scan.unsupported++
-		return nil
-	}
-	if status := probeAuthorityRepairLock(filepath.Join(root, "LOCK")); status != authorityRepairLockReleased && status != authorityRepairLockAbsent {
-		scan.conflicts++
-	}
-	for _, entry := range entries {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if entry.Name() == "LOCK" && !entry.IsDir() {
-			continue
-		}
-		if err := budget.addEntry(); err != nil {
-			return err
-		}
-		if !entry.IsDir() || validateLineageID(entry.Name()) != nil {
-			scan.unsupported++
-			continue
-		}
-		budget.addLineage()
-		lineage := entry.Name()
-		dir := filepath.Join(root, lineage)
-		residue, residueErr := authorityRepairHasAtomicResidue(dir)
-		if errors.Is(residueErr, errAuthorityRepairTruncated) {
-			return residueErr
-		}
-		if residueErr != nil || residue {
-			scan.unsupported++
-			continue
-		}
-		payload, readErr := budget.read(filepath.Join(dir, compactStateFileName), authorityRepairMaxEventBytes)
-		if readErr != nil {
-			if errors.Is(readErr, errAuthorityRepairTruncated) {
-				return readErr
-			}
-			scan.unsupported++
-			continue
-		}
-		record, parseErr := parseCompactRecord(payload, lineage)
-		if parseErr != nil {
-			scan.unsupported++
-			continue
-		}
-		scan.compact[lineage] = record
-	}
-	// One count per lineage that actually carries a graph defect. Collapsing
-	// the whole graph into a single increment reported `unsupported_lineages:
-	// 1` while two independent edges were invalid, which understated the work
-	// an operator still had to do and made the assessment disagree with
-	// `review inspect-authority`.
-	violations, _ := compactAuthorityGraphViolations(scan.compact)
-	scan.unsupported += len(violations)
-	return nil
-}
-
-func authorityRepairHasAtomicResidue(dir string) (bool, error) {
-	entries, err := readAuthorityRepairDirectory(dir, authorityRepairMaxOperations)
-	if err != nil {
-		return false, err
-	}
-	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".atomic-") {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-func readAuthorityRepairDirectory(dir string, limit int) ([]os.DirEntry, error) {
-	file, err := os.Open(dir)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	entries, err := file.ReadDir(limit + 1)
-	if err != nil && !errors.Is(err, io.EOF) {
-		return nil, err
-	}
-	if len(entries) > limit {
-		// #3371: entries travels with the error (rather than nil) so a
-		// truncation-counting caller can report exactly how many raw
-		// directory entries it saw before giving up, instead of a bare
-		// refusal that looks identical to a store with nothing to report.
-		return entries, errAuthorityRepairTruncated
-	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
-	return entries, nil
-}
-
-func (scan *authorityRepairScan) finish() {
-	scan.assessment.Counts.UnsupportedLineages = scan.unsupported
-	scan.assessment.Counts.Conflicts = scan.conflicts
-	switch {
-	case scan.truncated:
-		scan.assessment.Status = AuthorityRepairTruncated
-		scan.assessment.Truncated = true
-		scan.assessment.TruncationCap = authorityRepairMaxLineages
-		scan.assessment.TruncationScanned = scan.truncationScanned
-	case scan.conflicts > 0:
-		scan.assessment.Status = AuthorityRepairConflicting
-	default:
-		scan.assessment.Status = AuthorityRepairUnsupported
-	}
-}
-
-func (budget *authorityRepairBudget) addEntry() error {
-	budget.entries++
-	if budget.entries > authorityRepairMaxLineages {
-		budget.truncated = true
-		return errAuthorityRepairTruncated
-	}
-	return nil
-}
-
-func (budget *authorityRepairBudget) addLineage() {
-	budget.counts.Lineages++
-	budget.counts.CompactLineages++
-}
-
-func (budget *authorityRepairBudget) read(path string, limit int64) ([]byte, error) {
-	if err := budget.ctx.Err(); err != nil {
-		return nil, err
-	}
-	budget.proofReads++
-	if budget.proofReads > authorityRepairMaxProofReads {
-		budget.truncated = true
-		return nil, errAuthorityRepairTruncated
-	}
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	_, uniqueFile := budget.uniqueFiles[path]
-	if !info.Mode().IsRegular() || info.Size() < 0 || info.Size() > limit ||
-		budget.proofBytes+int(info.Size()) > authorityRepairMaxProofReadBytes ||
-		!uniqueFile && int64(budget.counts.Bytes)+info.Size() > authorityRepairMaxTotalBytes {
-		budget.truncated = true
-		return nil, errAuthorityRepairTruncated
-	}
-	payload, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(payload)) != info.Size() {
-		return nil, errAuthorityRepairConcurrent
-	}
-	budget.proofBytes += len(payload)
-	if !uniqueFile {
-		budget.uniqueFiles[path] = struct{}{}
-		budget.counts.Bytes += len(payload)
-	}
-	return payload, nil
-}
-
-type authorityRepairLockStatus uint8
-
-const (
-	authorityRepairLockAbsent authorityRepairLockStatus = iota
-	authorityRepairLockReleased
-	authorityRepairLockHeld
-	authorityRepairLockUnknown
-)
-
-func probeAuthorityRepairLock(path string) authorityRepairLockStatus {
-	file, err := os.OpenFile(path, os.O_RDWR, 0)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return authorityRepairLockAbsent
-		}
-		return authorityRepairLockUnknown
-	}
-	defer file.Close()
-	locked, err := tryLockFile(file)
-	if err != nil {
-		return authorityRepairLockUnknown
-	}
-	if !locked {
-		return authorityRepairLockHeld
-	}
-	if err := unlockFile(file); err != nil {
-		return authorityRepairLockUnknown
-	}
-	return authorityRepairLockReleased
-}
-
-func authorityRepairRoot(root string) (string, string, error) {
-	repository, err := filepath.Abs(root)
-	if err != nil {
-		return "", "", err
-	}
-	repository, err = filepath.EvalSymlinks(repository)
-	if err != nil {
-		return "", "", err
-	}
-	dotGit := filepath.Join(repository, ".git")
-	info, err := os.Stat(dotGit)
-	if err != nil {
-		return "", "", err
-	}
-	common := dotGit
-	if !info.IsDir() {
-		payload, err := os.ReadFile(dotGit)
-		if err != nil || len(payload) > 4096 || bytes.Contains(payload, []byte{'\r'}) {
-			return "", "", errors.New("repository worktree metadata is invalid")
-		}
-		line := strings.TrimSuffix(string(payload), "\n")
-		if !strings.HasPrefix(line, "gitdir: ") || strings.Contains(line, "\n") {
-			return "", "", errors.New("repository worktree metadata is invalid")
-		}
-		gitDir := strings.TrimPrefix(line, "gitdir: ")
-		if !filepath.IsAbs(gitDir) {
-			gitDir = filepath.Join(repository, gitDir)
-		}
-		gitDir, err = filepath.EvalSymlinks(gitDir)
-		if err != nil {
-			return "", "", err
-		}
-		common = gitDir
-		if payload, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil {
-			if len(payload) > 4096 || bytes.Contains(payload, []byte{'\r'}) {
-				return "", "", errors.New("repository common-directory metadata is invalid")
-			}
-			value := strings.TrimSuffix(string(payload), "\n")
-			if value == "" || strings.Contains(value, "\n") {
-				return "", "", errors.New("repository common-directory metadata is invalid")
-			}
-			common = value
-			if !filepath.IsAbs(common) {
-				common = filepath.Join(gitDir, common)
-			}
-			common, err = filepath.EvalSymlinks(common)
-			if err != nil {
-				return "", "", err
-			}
-		} else if !os.IsNotExist(err) {
-			return "", "", err
-		}
-	}
-	common, err = filepath.Abs(common)
-	if err != nil {
-		return "", "", err
-	}
-	common = filepath.Clean(common)
-	info, err = os.Stat(common)
-	if err != nil || !info.IsDir() {
-		return "", "", errors.New("repository common directory is invalid")
-	}
-	sum := sha256.Sum256([]byte("lsh.review-repository-binding/v1\n" + common))
-	binding := "sha256:" + hex.EncodeToString(sum[:])
-	return filepath.Join(common, "lsh", "review-transactions"), binding, nil
-}
-
+// Validate checks the assessment's identity, bounds and stop shape.
 func (assessment AuthorityRepairAssessment) Validate() error {
 	if assessment.Schema != AuthorityRepairAssessmentSchema || assessment.AuthorizationSchema != AuthorityRepairAuthorizationSchema ||
-		!reflect.DeepEqual(assessment.SupportedOperations, authorityRepairSupportedOperations) {
+		!slices.Equal(assessment.SupportedOperations, authorityRepairSupportedOperations) {
 		return errors.New("authority repair assessment identity is invalid")
 	}
 	counts := assessment.Counts
-	for _, value := range []int{counts.Lineages, counts.CompactLineages, counts.LegacyLineages, counts.Events, counts.Bytes, counts.EligibleCandidates, counts.UnsupportedLineages, counts.Conflicts} {
-		if value < 0 {
+	for _, count := range []int{counts.Lineages, counts.CompactLineages, counts.LegacyLineages, counts.Events, counts.Bytes,
+		counts.EligibleCandidates, counts.UnsupportedLineages, counts.Conflicts} {
+		if count < 0 {
 			return errors.New("authority repair assessment count is invalid")
 		}
 	}
@@ -486,164 +119,395 @@ func (assessment AuthorityRepairAssessment) Validate() error {
 		counts.CompactLineages+counts.LegacyLineages != counts.Lineages || counts.EligibleCandidates > counts.LegacyLineages {
 		return errors.New("authority repair assessment count exceeds its bound")
 	}
-	if assessment.Status != AuthorityRepairUnsupported && assessment.Status != AuthorityRepairAmbiguous && assessment.Status != AuthorityRepairConflicting && assessment.Status != AuthorityRepairTruncated {
+	switch assessment.Status {
+	case AuthorityRepairUnsupported, AuthorityRepairAmbiguous, AuthorityRepairConflicting, AuthorityRepairTruncated:
+	default:
 		return errors.New("authority repair assessment status is invalid")
 	}
 	if assessment.Class != "" || assessment.Cause != "" || assessment.Disposition != "" || assessment.RepositoryBinding != "" || assessment.Candidate != nil {
 		return errors.New("stopped authority repair assessment contains an executable candidate")
 	}
-	// #3371: a truncated assessment must say so and how far it got, rather
-	// than leaving every Counts field at zero and indistinguishable from a
-	// genuinely healthy store; every other status must carry none of this.
 	if assessment.Status == AuthorityRepairTruncated {
 		if !assessment.Truncated || assessment.TruncationCap != authorityRepairMaxLineages || assessment.TruncationScanned < 1 {
-			// refusal:by-design world-action: this assessment is built by scan.finish() from its own truncation bookkeeping a few lines above; reaching this means a product defect in that producer, not an operator input to fix
+			// refusal:by-design world-action: a malformed assessment is a producer defect; the exit is fixing the code that built it
 			return errors.New("truncated authority repair assessment is missing its scan bound")
 		}
-	} else if assessment.Truncated || assessment.TruncationCap != 0 || assessment.TruncationScanned != 0 {
-		// refusal:by-design world-action: same producer-only invariant as above, for the inverse direction -- these fields are set only inside the scan.truncated branch of finish()
+		return nil
+	}
+	if assessment.Truncated || assessment.TruncationCap != 0 || assessment.TruncationScanned != 0 {
+		// refusal:by-design world-action: a malformed assessment is a producer defect; the exit is fixing the code that built it
 		return errors.New("authority repair assessment truncation fields require a truncated status")
 	}
 	return nil
 }
 
-// repairAuthorityDispositionAtRepo is the production seam that ties
-// disposition plan derivation (authority_disposition_plan.go) to closure
-// executor admission and mutation (authority_disposition_execute.go) behind
-// the shape `review repair` CLI wiring (Slice S3, extended by Wave 6 Slice
-// S3's forward-only resume) calls.
-//
-// Wave 6: a fresh re-derivation is not safe to use unconditionally.
-// executeAuthorityDisposition's own internal resume logic
-// (authorityDispositionClosureIsFresh) already knows to skip re-derivation
-// entirely once ANY closure member has prior progress — but this public
-// entrypoint has to decide WHICH plan to hand it in the first place, and a
-// blind re-derivation from actor/reason on every call would silently
-// produce a smaller, mismatched closure the moment even one member is
-// already quarantined (a missing member contributes no report edge), which
-// is exactly the narrowing re-derivation the resume design forbids. So this
-// checks first whether planDigest already names an in-progress closure —
-// reconstructing the original plan from an already-committed member's own
-// AuthorityDisposition proof, never re-deriving it — and only falls back to
-// a fresh derivation (compared against the caller-supplied planDigest/
-// inventoryRevision) when no such record exists.
-func repairAuthorityDispositionAtRepo(ctx context.Context, repo, planDigest, inventoryRevision, actor, reason, authorization string, selector *AuthorityDispositionSelector) (CompactReclaimRecord, error) {
-	if reconstructed, found, err := reconstructAuthorityDispositionPlanForResume(ctx, repo, planDigest, actor, reason); err != nil {
-		return CompactReclaimRecord{}, err
-	} else if found {
-		if selector != nil && (reconstructed.Selector == nil || *reconstructed.Selector != *selector) {
-			return CompactReclaimRecord{}, fmt.Errorf("%w: submitted exact selector does not match the in-progress plan", ErrConcurrentUpdate)
-		}
-		reconstructed.Authorization = authorization
-		return executeAuthorityDisposition(ctx, repo, reconstructed)
-	}
-	requested := []AuthorityDispositionSelector{}
-	if selector != nil {
-		requested = append(requested, *selector)
-	}
-	plan, err := deriveAuthorityDispositionPlanAtRepo(ctx, repo, actor, reason, requested...)
-	if err != nil {
-		return CompactReclaimRecord{}, err
-	}
-	if err := admitClosureDisposition(plan); err != nil {
-		return CompactReclaimRecord{}, err
-	}
-	if plan.PlanDigest != planDigest || plan.AuthorityInventoryRevision != inventoryRevision {
-		// This wraps ErrConcurrentUpdate (%w) — exempt plumbing propagating an
-		// existing typed error, not a site that needs its own by-design
-		// annotation (the underlying condition is world-action: the graph
-		// changed between --preflight and this call, or the values were
-		// copied from a stale preflight; the fix is running
-		// `review repair --preflight` again).
-		//
-		// Fix cycle 2 (WARNING-4, sdd-verify cycle-2): base bb3c22a9's own
-		// version of this exact refusal ended with a runnable continuation
-		// ("run `lsh review repair --preflight` again for the current
-		// values"); Wave 6 Slice S3 replaced the CLI-level pre-check this
-		// refusal now lives in without carrying that continuation text
-		// forward, so cycle-1's CRITICAL-2 fix (which restored the CAUSE
-		// reaching the operator) still left it silent about what to do next.
-		return CompactReclaimRecord{}, fmt.Errorf("%w: submitted plan_digest/inventory_revision does not match the current provider-derived plan; run `lsh review repair --preflight` again for the current values", ErrConcurrentUpdate)
-	}
-	plan.Authorization = authorization
-	return executeAuthorityDisposition(ctx, repo, plan)
-}
-
-// reconstructAuthorityDispositionPlanForResume scans the quarantine root for
-// any existing record whose AuthorityDisposition.PlanDigest matches
-// planDigest — evidence this exact plan already began — and, if found,
-// reconstructs the full AuthorityDispositionPlan from that record's own
-// proof (Schema, AnomalyClass, SeedSet, Closure, ExpectedRevisions,
-// AuthorityInventoryRevision, PlanDigest all come from the proof; only
-// RepositoryBinding is freshly resolved, and Actor/Reason are the CURRENT
-// call's, not the original attempt's — plan_digest's pre-image excludes
-// both, so this changes nothing about plan identity). It is the resume half
-// of repairAuthorityDispositionAtRepo's fresh-vs-resume decision, mirroring
-// authorityDispositionClosureIsFresh's identical principle one layer up:
-// never attempt a narrowing re-derivation once real progress exists.
-func reconstructAuthorityDispositionPlanForResume(ctx context.Context, repo, planDigest, actor, reason string) (AuthorityDispositionPlan, bool, error) {
+// AssessAuthorityRepair resolves the repository root of repo and assesses it.
+func AssessAuthorityRepair(ctx context.Context, repo string) (AuthorityRepairAssessment, error) {
 	root, err := (SnapshotBuilder{Repo: repo}).ResolveRepositoryRoot(ctx)
 	if err != nil {
-		return AuthorityDispositionPlan{}, false, err
+		return AuthorityRepairAssessment{}, err
 	}
-	base, binding, err := authorityRepairRoot(root)
-	if err != nil {
-		return AuthorityDispositionPlan{}, false, err
-	}
-	quarantineRoot := filepath.Join(base, "quarantine")
-	entries, err := os.ReadDir(quarantineRoot)
-	if os.IsNotExist(err) {
-		return AuthorityDispositionPlan{}, false, nil
-	}
-	if err != nil {
-		return AuthorityDispositionPlan{}, false, fmt.Errorf("inspect authority disposition quarantine for resume: %w", err)
-	}
-	for _, entry := range entries {
-		if err := ctx.Err(); err != nil {
-			return AuthorityDispositionPlan{}, false, err
-		}
-		if !entry.IsDir() {
-			continue
-		}
-		payload, readErr := os.ReadFile(filepath.Join(quarantineRoot, entry.Name(), "reclaim-record.json"))
-		if readErr != nil {
-			continue
-		}
-		var record CompactReclaimRecord
-		if err := json.Unmarshal(payload, &record); err != nil {
-			continue
-		}
-		proof := record.AuthorityDisposition
-		if proof == nil || proof.PlanDigest != planDigest {
-			continue
-		}
-		return AuthorityDispositionPlan{
-			Schema: AuthorityDispositionPlanSchema, RepositoryBinding: binding,
-			AuthorityInventoryRevision: proof.AuthorityInventoryRevision, AnomalyClass: proof.AnomalyClass,
-			Selector: proof.Selector,
-			SeedSet:  append([]string(nil), proof.SeedSet...), Closure: append([]string(nil), proof.Closure...),
-			ExpectedRevisions: cloneAuthorityDispositionRevisions(proof.ExpectedRevisions),
-			Actor:             strings.TrimSpace(actor), Reason: strings.TrimSpace(reason),
-			PlanDigest: proof.PlanDigest,
-		}, true, nil
-	}
-	return AuthorityDispositionPlan{}, false, nil
+	return AssessAuthorityRepairAtRepositoryRoot(ctx, root)
 }
 
-// RepairAuthorityDisposition is the exported form of
-// repairAuthorityDispositionAtRepo — the one public entrypoint Slice S3's
-// `review repair` CLI wiring calls to execute a closure authority
-// disposition plan (rdd-authority-disposition-plan / "No New Public Repair
-// Verb": an exported Go seam behind the existing verb, not a new CLI
-// command). Wave 6: planDigest and inventoryRevision are now required
-// parameters — repairAuthorityDispositionAtRepo needs them to decide
-// fresh-vs-resume; it no longer blindly re-derives from actor/reason alone.
-func RepairAuthorityDisposition(ctx context.Context, repo, planDigest, inventoryRevision, actor, reason, authorization string, selectors ...AuthorityDispositionSelector) (CompactReclaimRecord, error) {
-	if len(selectors) > 1 {
-		return CompactReclaimRecord{}, fmt.Errorf("%w: multiple exact selectors supplied", errAuthorityDispositionPlanNotDerivable)
+// AssessAuthorityRepairAtRepositoryRoot assesses the authority store of an
+// already resolved repository root. It is read-only and creates nothing.
+func AssessAuthorityRepairAtRepositoryRoot(ctx context.Context, root string) (AuthorityRepairAssessment, error) {
+	return assessAuthorityRepairAtRepositoryRoot(ctx, root, false)
+}
+
+// assessAuthorityRepairAtRepositoryRoot is the assessment; maintenanceOwned
+// says the caller already holds the maintenance lock, so it is not probed.
+func assessAuthorityRepairAtRepositoryRoot(ctx context.Context, root string, maintenanceOwned bool) (AuthorityRepairAssessment, error) {
+	base, _, err := authorityRepairRoot(root)
+	if err != nil {
+		return AuthorityRepairAssessment{}, err
 	}
-	if len(selectors) == 1 {
-		return repairAuthorityDispositionAtRepo(ctx, repo, planDigest, inventoryRevision, actor, reason, authorization, &selectors[0])
+	assessment := UnsupportedAuthorityRepairAssessment()
+	if err := ctx.Err(); err != nil {
+		return assessment, err
 	}
-	return repairAuthorityDispositionAtRepo(ctx, repo, planDigest, inventoryRevision, actor, reason, authorization, nil)
+	if _, err := os.Stat(base); os.IsNotExist(err) {
+		return assessment, assessment.Validate()
+	} else if err != nil {
+		return assessment, err
+	}
+	scan := authorityRepairScan{ctx: ctx, base: base}
+	scan.budget.counts = &scan.counts
+	if !maintenanceOwned && probeAuthorityRepairLock(compactMaintenanceLockPath(base)).conflicts() {
+		scan.conflicts++
+	}
+	if _, err := os.Lstat(compactBatchReconcileMarkerPath(base)); err == nil || !os.IsNotExist(err) {
+		scan.conflicts++
+	}
+	if err := scan.scanCompact(); err != nil {
+		return assessment, err
+	}
+	scan.finish(&assessment)
+	if err := assessment.Validate(); err != nil {
+		return assessment, err
+	}
+	return assessment, nil
+}
+
+// authorityRepairScan accumulates the compact store scan.
+type authorityRepairScan struct {
+	ctx         context.Context
+	base        string
+	counts      AuthorityRepairCounts
+	budget      authorityRepairBudget
+	unsupported int
+	conflicts   int
+	truncated   bool
+	listed      int
+}
+
+// scanCompact walks base/v2. Only a context error is returned; every other
+// failure is counted.
+func (scan *authorityRepairScan) scanCompact() error {
+	versionRoot := filepath.Join(scan.base, "v2")
+	entries, err := adReadDirectoryCapped(versionRoot, authorityRepairMaxLineages)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	scan.listed = len(entries)
+	if errors.Is(err, errAuthorityRepairTruncated) {
+		scan.truncated = true
+		return nil
+	}
+	if err != nil {
+		scan.unsupported++
+		return nil
+	}
+	slices.SortFunc(entries, func(left, right os.DirEntry) int { return strings.Compare(left.Name(), right.Name()) })
+	if probeAuthorityRepairLock(filepath.Join(versionRoot, "LOCK")).conflicts() {
+		scan.conflicts++
+	}
+	records := map[string]CompactRecord{}
+	for _, entry := range entries {
+		if err := scan.ctx.Err(); err != nil {
+			return err
+		}
+		if !entry.IsDir() && entry.Name() == "LOCK" {
+			continue
+		}
+		scan.budget.entries++
+		if scan.budget.entries > authorityRepairMaxLineages {
+			scan.truncated = true
+			return nil
+		}
+		stop, err := scan.scanEntry(filepath.Join(versionRoot, entry.Name()), entry, records)
+		if err != nil || stop {
+			return err
+		}
+	}
+	violations, _ := compactAuthorityGraphViolations(records)
+	scan.unsupported += len(violations)
+	return nil
+}
+
+// scanEntry classifies one v2 entry. stop reports a tripped bound.
+func (scan *authorityRepairScan) scanEntry(dir string, entry os.DirEntry, records map[string]CompactRecord) (bool, error) {
+	if !entry.IsDir() || validateLineageID(entry.Name()) != nil {
+		scan.unsupported++
+		return false, nil
+	}
+	scan.counts.Lineages++
+	scan.counts.CompactLineages++
+	names, err := readAuthorityRepairDirectory(dir)
+	if errors.Is(err, errAuthorityRepairTruncated) {
+		scan.truncated = true
+		return true, nil
+	}
+	if err != nil || authorityRepairHasAtomicResidue(names) {
+		scan.unsupported++
+		return false, nil
+	}
+	payload, err := scan.budget.read(scan.ctx, filepath.Join(dir, compactStateFileName))
+	switch {
+	case errors.Is(err, errAuthorityRepairTruncated):
+		scan.truncated = true
+		return true, nil
+	case err != nil && scan.ctx.Err() != nil:
+		return true, err
+	case err != nil:
+		scan.unsupported++
+		return false, nil
+	}
+	record, err := parseCompactRecord(payload, entry.Name())
+	if err != nil {
+		scan.unsupported++
+		return false, nil
+	}
+	records[entry.Name()] = record
+	return false, nil
+}
+
+// finish sets the counters and the stop status.
+func (scan *authorityRepairScan) finish(assessment *AuthorityRepairAssessment) {
+	scan.counts.UnsupportedLineages = scan.unsupported
+	scan.counts.Conflicts = scan.conflicts
+	assessment.Counts = scan.counts
+	switch {
+	case scan.truncated:
+		assessment.Status = AuthorityRepairTruncated
+		assessment.Truncated = true
+		assessment.TruncationCap = authorityRepairMaxLineages
+		assessment.TruncationScanned = max(scan.listed, scan.budget.entries)
+	case scan.conflicts > 0:
+		assessment.Status = AuthorityRepairConflicting
+	default:
+		assessment.Status = AuthorityRepairUnsupported
+	}
+}
+
+// authorityRepairBudget bounds the proof reads of one assessment.
+type authorityRepairBudget struct {
+	counts     *AuthorityRepairCounts
+	reads      int
+	proofBytes int
+	entries    int
+	seen       map[string]bool
+}
+
+// read returns the bytes of one regular file within the budget.
+func (budget *authorityRepairBudget) read(ctx context.Context, path string) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	budget.reads++
+	if budget.reads > authorityRepairMaxProofReads {
+		return nil, errAuthorityRepairTruncated
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	size := int(info.Size())
+	if !info.Mode().IsRegular() || size > authorityRepairMaxEventBytes {
+		return nil, errAuthorityRepairTruncated
+	}
+	budget.proofBytes += size
+	first := !budget.seen[path]
+	if budget.proofBytes > authorityRepairMaxProofReadBytes || first && budget.counts.Bytes+size > authorityRepairMaxTotalBytes {
+		return nil, errAuthorityRepairTruncated
+	}
+	payload, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if len(payload) != size {
+		return nil, errAuthorityRepairConcurrent
+	}
+	if first {
+		if budget.seen == nil {
+			budget.seen = map[string]bool{}
+		}
+		budget.seen[path] = true
+		budget.counts.Bytes += len(payload)
+	}
+	return payload, nil
+}
+
+// authorityRepairLockStatus is the observed state of a lock file.
+type authorityRepairLockStatus int
+
+const (
+	authorityRepairLockAbsent authorityRepairLockStatus = iota
+	authorityRepairLockReleased
+	authorityRepairLockHeld
+	authorityRepairLockUnknown
+)
+
+func (status authorityRepairLockStatus) conflicts() bool {
+	return status == authorityRepairLockHeld || status == authorityRepairLockUnknown
+}
+
+// probeAuthorityRepairLock tries the lock without blocking and releases it
+// at once; it never creates the file.
+func probeAuthorityRepairLock(path string) authorityRepairLockStatus {
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	if os.IsNotExist(err) {
+		return authorityRepairLockAbsent
+	}
+	if err != nil {
+		return authorityRepairLockUnknown
+	}
+	defer func() { _ = file.Close() }()
+	locked, err := tryLockFile(file)
+	if err != nil {
+		return authorityRepairLockUnknown
+	}
+	if !locked {
+		return authorityRepairLockHeld
+	}
+	if unlockFile(file) != nil {
+		return authorityRepairLockUnknown
+	}
+	return authorityRepairLockReleased
+}
+
+// authorityRepairHasAtomicResidue reports an interrupted atomic write.
+func authorityRepairHasAtomicResidue(names []string) bool {
+	return slices.ContainsFunc(names, func(name string) bool { return strings.HasPrefix(name, ".atomic-") })
+}
+
+// readAuthorityRepairDirectory lists at most authorityRepairMaxEvents names.
+func readAuthorityRepairDirectory(dir string) ([]string, error) {
+	entries, err := adReadDirectoryCapped(dir, authorityRepairMaxEvents)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return names, nil
+}
+
+// adReadDirectoryCapped lists at most limit+1 entries in directory order;
+// more than limit returns the entries read and errAuthorityRepairTruncated.
+func adReadDirectoryCapped(dir string, limit int) ([]os.DirEntry, error) {
+	directory, err := os.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = directory.Close() }()
+	entries, err := directory.ReadDir(limit + 1)
+	if err != nil && err != io.EOF {
+		return nil, err
+	}
+	if len(entries) > limit {
+		return entries, errAuthorityRepairTruncated
+	}
+	return entries, nil
+}
+
+// authorityRepairRoot resolves the authority root and the repository binding
+// of a repository root: both derive from the absolute, symlink-resolved Git
+// common directory.
+func authorityRepairRoot(root string) (string, string, error) {
+	absolute, err := filepath.Abs(root)
+	if err != nil {
+		return "", "", err
+	}
+	resolved, err := filepath.EvalSymlinks(absolute)
+	if err != nil {
+		return "", "", err
+	}
+	common, err := adGitCommonDirectory(resolved)
+	if err != nil {
+		return "", "", err
+	}
+	if info, err := os.Stat(common); err != nil || !info.IsDir() {
+		return "", "", errors.New("repository common directory is invalid")
+	}
+	sum := sha256.Sum256([]byte(adRepositoryBindingDomain + common))
+	return filepath.Join(common, "lsh", "review-transactions"), "sha256:" + hex.EncodeToString(sum[:]), nil
+}
+
+// adGitCommonDirectory finds the Git common directory of a resolved root,
+// following worktree metadata when .git is a file.
+func adGitCommonDirectory(root string) (string, error) {
+	dotGit := filepath.Join(root, ".git")
+	info, err := os.Stat(dotGit)
+	if err != nil {
+		return "", err
+	}
+	if info.IsDir() {
+		return dotGit, nil
+	}
+	line, ok, err := adReadGitMetadataLine(dotGit)
+	if err != nil {
+		return "", err
+	}
+	if !ok || !strings.HasPrefix(line, "gitdir: ") {
+		return "", errors.New("repository worktree metadata is invalid")
+	}
+	gitDir, err := adResolveGitPath(root, strings.TrimPrefix(line, "gitdir: "))
+	if err != nil {
+		return "", err
+	}
+	line, ok, err = adReadGitMetadataLine(filepath.Join(gitDir, "commondir"))
+	if os.IsNotExist(err) {
+		return gitDir, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !ok || line == "" {
+		return "", errors.New("repository common-directory metadata is invalid")
+	}
+	return adResolveGitPath(gitDir, line)
+}
+
+// adReadGitMetadataLine reads a small Git metadata file holding one line.
+// ok is false for an oversized file, a CR, or more than one line.
+func adReadGitMetadataLine(path string) (string, bool, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", false, err
+	}
+	defer func() { _ = file.Close() }()
+	payload, err := io.ReadAll(io.LimitReader(file, adGitMetadataMaxBytes+1))
+	if err != nil {
+		return "", false, err
+	}
+	if len(payload) > adGitMetadataMaxBytes || bytes.ContainsRune(payload, '\r') {
+		return "", false, nil
+	}
+	payload = bytes.TrimSuffix(payload, []byte("\n"))
+	if bytes.ContainsRune(payload, '\n') {
+		return "", false, nil
+	}
+	return string(payload), true, nil
+}
+
+// adResolveGitPath joins a relative metadata path to dir and resolves
+// symlinks.
+func adResolveGitPath(dir, path string) (string, error) {
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	return filepath.EvalSymlinks(path)
 }

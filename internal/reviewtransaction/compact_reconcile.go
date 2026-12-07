@@ -1,17 +1,5 @@
 package reviewtransaction
 
-// This file used to also hold ReconcileInvalidRecoveryEdge -- the provider
-// behind the `review reconcile-authority` CLI verb -- and its own
-// authorization-binding renderers. Wave 7 S3a retired the verb (no
-// production caller remained); S3b retires the provider itself, since
-// nothing else called it once the verb was gone (confirmed by the deadcode
-// ratchet's own +4 uptick in S3a's commit, which named exactly these four
-// symbols). What remains here is LIVE, RETAINED code that happened to share
-// this file: the anomaly classifier (three other production callers:
-// authority_disposition_plan.go, compact_inspect.go,
-// compact_batch_reconcile_plan.go) and the abandon-command-text renderers
-// (compact_reclaim.go, compact_inspect.go).
-
 import (
 	"crypto/sha256"
 	"encoding/hex"
@@ -22,35 +10,15 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pathquote"
 )
 
-const compactRecoveryEdgeUnchangedTarget = "unchanged_target"
-const compactRecoveryEdgeMalformedAuthorization = "malformed_recovery_authorization"
-const compactCombinedRecoveryAnomalies = compactRecoveryEdgeUnchangedTarget + "," + compactRecoveryEdgeMalformedAuthorization
+// Historical anomaly classes a single invalid recovery edge can carry.
+const (
+	compactRecoveryEdgeUnchangedTarget        = "unchanged_target"
+	compactRecoveryEdgeMalformedAuthorization = "malformed_recovery_authorization"
+	compactCombinedRecoveryAnomalies          = compactRecoveryEdgeUnchangedTarget + "," + compactRecoveryEdgeMalformedAuthorization
+)
 
-type compactRecoveryEdgeClassification struct {
-	Valid                       bool
-	Anomalies                   []string
-	ValidationError             error
-	RecordedAuthorizationSHA256 string
-	NonReconcilableError        error
-	// DispositionClass names the one closed anomaly class Wave 2's
-	// AuthorityDispositionPlan derivation targets
-	// (authority_disposition_plan.go): a schema-prefixed maintainer
-	// authorization bound to different content than the successor's own
-	// recorded fields. It is deliberately NOT surfaced on
-	// CompactRecoveryEdgeInspection.AnomalyClasses -- that would advertise a
-	// continuation outside that inspection vocabulary (design decision 2) -- so
-	// CompactRecoveryEdgeInspection's JSON stays byte-identical. A caller that
-	// needs it re-derives classification directly from records, exactly as
-	// deriveAuthorityDispositionPlan does; the negotiated failure surface routes
-	// this closed class through `review.repair`.
-	DispositionClass string
-}
-
-// CompactInvalidRecoveryEdgeProof records a natively re-derived edge
-// invalidity, historically inside a reconciliation quarantine audit record.
-// The type itself is retained (compact_reclaim.go's CompactReclaimRecord
-// still carries an optional field of this shape for historical/forensic
-// records already on disk) even though nothing constructs a new one anymore.
+// CompactInvalidRecoveryEdgeProof is a retained proof shape. Nothing writes
+// it any more; it exists so historical reclaim records keep decoding.
 type CompactInvalidRecoveryEdgeProof struct {
 	PredecessorLineageID string `json:"predecessor_lineage_id"`
 	PredecessorRevision  string `json:"predecessor_revision"`
@@ -58,10 +26,9 @@ type CompactInvalidRecoveryEdgeProof struct {
 	ValidationError      string `json:"validation_error"`
 }
 
-// CompactMalformedRecoveryAuthorizationProof records a natively re-derived
-// pre-contract authorization anomaly, historically inside a reconciliation
-// quarantine audit record. Retained for the same reason as
-// CompactInvalidRecoveryEdgeProof above.
+// CompactMalformedRecoveryAuthorizationProof is a retained proof shape.
+// Nothing writes it any more; it exists so historical reclaim records keep
+// decoding.
 type CompactMalformedRecoveryAuthorizationProof struct {
 	PredecessorLineageID        string `json:"predecessor_lineage_id"`
 	PredecessorRevision         string `json:"predecessor_revision"`
@@ -70,77 +37,106 @@ type CompactMalformedRecoveryAuthorizationProof struct {
 	ValidationError             string `json:"validation_error"`
 }
 
-// classifyCompactRecoveryEdgeAnomalies re-derives one recovery edge and
-// admits only the two historical anomaly classes reconciliation used to
-// support. It is pure and records a malformed authorization only by
-// SHA-256 digest.
+// compactRecoveryEdgeClassification is the outcome of classifying one
+// recovery edge. ValidationError is the edge's own validation failure in
+// every invalid case; NonReconcilableError explains why the edge falls
+// outside the reconcilable classes; DispositionClass names the class a
+// disposition plan may quarantine.
+type compactRecoveryEdgeClassification struct {
+	Valid                       bool
+	Anomalies                   []string
+	ValidationError             error
+	RecordedAuthorizationSHA256 string
+	NonReconcilableError        error
+	DispositionClass            string
+}
+
+// classifyCompactRecoveryEdgeAnomalies classifies the edge from predecessor
+// to successor. It is pure and never stores the authorization text.
 func classifyCompactRecoveryEdgeAnomalies(predecessor, successor CompactRecord) compactRecoveryEdgeClassification {
 	edgeErr := validateCompactRecoveryEdge(predecessor, successor.State)
 	if edgeErr == nil {
 		return compactRecoveryEdgeClassification{Valid: true}
 	}
-	classification := compactRecoveryEdgeClassification{ValidationError: edgeErr}
+	result := compactRecoveryEdgeClassification{ValidationError: edgeErr}
 	recovery := successor.State.Recovery
 	switch {
-	case errors.Is(edgeErr, errCompactRecoveryTargetUnchanged):
-		classification.Anomalies = []string{compactRecoveryEdgeUnchangedTarget}
-		exactBinding := compactRecoveryAuthorizationBinding(
-			predecessor.State.LineageID, predecessor.Revision, successor.State.InitialSnapshot.Identity,
-			recovery.Actor, recovery.Reason)
-		if recovery.MaintainerAuthorization == exactBinding {
-			return classification
-		}
-		if strings.HasPrefix(recovery.MaintainerAuthorization, compactRecoveryAuthorizationSchema) {
-			classification.Anomalies = nil
-			classification.NonReconcilableError = fmt.Errorf("unchanged target is not the sole anomaly; successor %q records a %s binding bound to different content, which is corruption rather than a pre-contract authorization", successor.State.LineageID, compactRecoveryAuthorizationSchema)
-			classification.DispositionClass = compactContentMismatchedRecoveryAuthorizationClass
-			return classification
-		}
-		repaired := successor.State
-		provenance := *recovery
-		provenance.MaintainerAuthorization = exactBinding
-		repaired.Recovery = &provenance
-		if residualErr := validateCompactRecoveryEdge(predecessor, repaired); !errors.Is(residualErr, errCompactRecoveryTargetUnchanged) {
-			classification.Anomalies = nil
-			classification.NonReconcilableError = fmt.Errorf("combined recovery anomalies do not re-derive exactly: %v", residualErr)
-			return classification
-		}
-		classification.Anomalies = append(classification.Anomalies, compactRecoveryEdgeMalformedAuthorization)
-		recorded := sha256.Sum256([]byte(recovery.MaintainerAuthorization))
-		classification.RecordedAuthorizationSHA256 = "sha256:" + hex.EncodeToString(recorded[:])
-		return classification
-	case errors.Is(edgeErr, ErrCompactRecoveryAuthorizationInexact):
-		if strings.HasPrefix(recovery.MaintainerAuthorization, compactRecoveryAuthorizationSchema) {
-			classification.NonReconcilableError = fmt.Errorf("successor %q records a %s binding bound to different content; that is corruption, not a pre-contract authorization", successor.State.LineageID, compactRecoveryAuthorizationSchema)
-			classification.DispositionClass = compactContentMismatchedRecoveryAuthorizationClass
-			return classification
-		}
-		exactBinding := compactRecoveryAuthorizationBinding(
-			predecessor.State.LineageID, predecessor.Revision, successor.State.InitialSnapshot.Identity,
-			recovery.Actor, recovery.Reason)
-		repaired := successor.State
-		provenance := *recovery
-		provenance.MaintainerAuthorization = exactBinding
-		repaired.Recovery = &provenance
-		if residualErr := validateCompactRecoveryEdge(predecessor, repaired); residualErr != nil {
-			classification.NonReconcilableError = fmt.Errorf("the pre-contract authorization is not the sole edge anomaly: %v", residualErr)
-			return classification
-		}
-		classification.Anomalies = []string{compactRecoveryEdgeMalformedAuthorization}
-		recorded := sha256.Sum256([]byte(recovery.MaintainerAuthorization))
-		classification.RecordedAuthorizationSHA256 = "sha256:" + hex.EncodeToString(recorded[:])
-		return classification
+	case recovery != nil && errors.Is(edgeErr, errCompactRecoveryTargetUnchanged):
+		adClassifyUnchangedTarget(&result, predecessor, successor)
+	case recovery != nil && errors.Is(edgeErr, ErrCompactRecoveryAuthorizationInexact):
+		adClassifyInexactAuthorization(&result, predecessor, successor)
 	default:
-		classification.NonReconcilableError = fmt.Errorf("recovery edge fails outside the unchanged-target class and the pre-contract authorization class: %v", edgeErr)
-		return classification
+		result.NonReconcilableError = fmt.Errorf("recovery edge fails outside the unchanged-target class and the pre-contract authorization class: %v", edgeErr)
+	}
+	return result
+}
+
+func adClassifyUnchangedTarget(result *compactRecoveryEdgeClassification, predecessor, successor CompactRecord) {
+	recovery := successor.State.Recovery
+	binding := adExactRecoveryBinding(predecessor, successor)
+	switch {
+	case recovery.MaintainerAuthorization == binding:
+		result.Anomalies = []string{compactRecoveryEdgeUnchangedTarget}
+	case adSchemaPrefixedAuthorization(recovery.MaintainerAuthorization):
+		result.DispositionClass = compactContentMismatchedRecoveryAuthorizationClass
+		result.NonReconcilableError = fmt.Errorf("unchanged target is not the sole anomaly; successor %q records a %s binding bound to different content, which is corruption rather than a pre-contract authorization", successor.State.LineageID, compactRecoveryAuthorizationSchema)
+	default:
+		repaired := adRepairedEdgeError(predecessor, successor, binding)
+		if !errors.Is(repaired, errCompactRecoveryTargetUnchanged) {
+			result.NonReconcilableError = fmt.Errorf("combined recovery anomalies do not re-derive exactly: %v", repaired)
+			return
+		}
+		result.Anomalies = []string{compactRecoveryEdgeUnchangedTarget, compactRecoveryEdgeMalformedAuthorization}
+		result.RecordedAuthorizationSHA256 = adTextSHA256(recovery.MaintainerAuthorization)
 	}
 }
 
-// compactAbandonCommandText renders the exact runnable abandonment invocation
-// for one lineage, with the persisted values the abandonment gate verifies and
-// the authorization template it accepts. Only a caller whose own read-only
-// prediction (InspectCompactPristineAbandonment) accepted the lineage may
-// render this, so the command printed is the command that runs.
+func adClassifyInexactAuthorization(result *compactRecoveryEdgeClassification, predecessor, successor CompactRecord) {
+	recovery := successor.State.Recovery
+	if adSchemaPrefixedAuthorization(recovery.MaintainerAuthorization) {
+		result.DispositionClass = compactContentMismatchedRecoveryAuthorizationClass
+		result.NonReconcilableError = fmt.Errorf("successor %q records a %s binding bound to different content; that is corruption, not a pre-contract authorization", successor.State.LineageID, compactRecoveryAuthorizationSchema)
+		return
+	}
+	repaired := adRepairedEdgeError(predecessor, successor, adExactRecoveryBinding(predecessor, successor))
+	if repaired != nil {
+		result.NonReconcilableError = fmt.Errorf("the pre-contract authorization is not the sole edge anomaly: %v", repaired)
+		return
+	}
+	result.Anomalies = []string{compactRecoveryEdgeMalformedAuthorization}
+	result.RecordedAuthorizationSHA256 = adTextSHA256(recovery.MaintainerAuthorization)
+}
+
+// adExactRecoveryBinding is the recovery authorization the successor would
+// carry if it had bound its predecessor exactly.
+func adExactRecoveryBinding(predecessor, successor CompactRecord) string {
+	recovery := successor.State.Recovery
+	return compactRecoveryAuthorizationBinding(predecessor.State.LineageID, predecessor.Revision,
+		successor.State.InitialSnapshot.Identity, recovery.Actor, recovery.Reason)
+}
+
+// adRepairedEdgeError validates the edge again with the successor's recorded
+// authorization replaced by binding.
+func adRepairedEdgeError(predecessor, successor CompactRecord, binding string) error {
+	state := successor.State
+	recovery := *state.Recovery
+	recovery.MaintainerAuthorization = binding
+	state.Recovery = &recovery
+	return validateCompactRecoveryEdge(predecessor, state)
+}
+
+func adSchemaPrefixedAuthorization(authorization string) bool {
+	return strings.HasPrefix(authorization, compactRecoveryAuthorizationSchema)
+}
+
+func adTextSHA256(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// compactAbandonCommandText renders the exact `lsh review abandon`
+// invocation for an entry that is eligible for operator abandonment,
+// followed by the maintainer authorization the operator must supply.
 func compactAbandonCommandText(repo, lineage string, eligibility CompactAbandonEligibility) string {
 	return fmt.Sprintf("`lsh review abandon --cwd %s --lineage %q --expected-revision %q --reason %q --actor \"<actor>\" --maintainer-authorization \"<maintainer-authorization>\"`;"+
 		" the abandonment moves the entry (and every entry listed in the binding) into the audited quarantine and rewrites nothing, so the recorded bytes survive exactly as persisted."+

@@ -12,32 +12,33 @@ import (
 	"strings"
 )
 
-// AuthorityDispositionPlanSchema identifies AuthorityDispositionPlan's shape.
-const AuthorityDispositionPlanSchema = "lsh.review-authority-disposition-plan/v1"
+// Disposition record identities and the anomaly classes a plan can close.
+const (
+	AuthorityDispositionPlanSchema            = "lsh.review-authority-disposition-plan/v1"
+	AuthorityDispositionProofSchema           = "lsh.review-authority-disposition-proof/v1"
+	AuthorityDispositionClosureManifestSchema = "lsh.review-authority-disposition-closure-manifest/v1"
 
-// AuthorityDispositionPlan is the generic, deterministically-derived
-// disposition plan for a closed-classified authority graph anomaly
-// (rdd-authority-disposition-plan). It is the one reusable shape for every
-// future disposition wave: Wave 2's leaf-only executor
-// (authority_disposition_execute.go, Slice S2) admitted only a cardinality-one
-// closure; Wave 6 (#2014, #1656) reuses this exact shape for a larger closure
-// by relaxing admission only (admitClosureDisposition) — never the plan shape
-// or digest domains (design decision 5).
-//
-// Schema is an explicitly-permitted eleventh serialization field beyond the
-// spec's ten (rdd-authority-disposition-plan / "Plan Field Set"). Authorization
-// is populated at execution time from the maintainer input and is EXCLUDED
-// from the plan_digest pre-image, so plan_digest is derivable pre-
-// authorization; the executor validates the populated Authorization against
-// the digest-bound plan at execution time (mandatory obligation (b), Wave 2
-// Slice S2). Actor and Reason are likewise EXCLUDED from the plan_digest
-// pre-image: they are execution-time provenance a maintainer supplies (or,
-// for `review repair --preflight`, cannot yet know), not plan identity —
-// mirroring Authorization's treatment. This makes plan_digest fully
-// derivable read-only, before any actor/reason/authorization exists, and
-// actor/reason-independent, so the digest a read-only preflight publishes is
-// exactly the digest a later execution (with the real actor/reason) validates
-// against, for the same graph state.
+	authorityDispositionAuthorizationSchema = "lsh.review-disposition-authorization/v1"
+	// AuthorityDispositionAuthorizationSchema is the first line of the
+	// maintainer authorization for a disposition plan.
+	AuthorityDispositionAuthorizationSchema = authorityDispositionAuthorizationSchema
+
+	compactContentMismatchedRecoveryAuthorizationClass = "content_mismatched_recovery_authorization"
+	compactHistoricalSnapshotIdentityClass             = "retired_compact_snapshot_identity"
+	RejectedValidatorDispositionClass                  = "rejected_targeted_validator_terminal"
+)
+
+const (
+	adPlanDigestDomain        = "lsh.review-disposition-plan-digest/v1"
+	adInventoryRevisionDomain = "lsh.review-authority-inventory-revision/v1"
+	adRejectedValidatorFailed = "failed"
+)
+
+// refusal:by-design human-authority: the anomaly is not one closed class, so only a maintainer's diagnosis can decide its disposition
+var errAuthorityDispositionPlanNotDerivable = errors.New("authority disposition plan refused: anomaly classification is not closed")
+
+// AuthorityDispositionPlan is a digest-bound plan to quarantine one closed
+// class of authority anomaly.
 type AuthorityDispositionPlan struct {
 	Schema                     string                        `json:"schema"`
 	RepositoryBinding          string                        `json:"repository_id"`
@@ -53,6 +54,8 @@ type AuthorityDispositionPlan struct {
 	Authorization              string                        `json:"authorization"`
 }
 
+// AuthorityDispositionSelector names one anomaly exactly. A selector with
+// only successor fields names a single entry.
 type AuthorityDispositionSelector struct {
 	PredecessorLineageID        string `json:"predecessor_lineage_id"`
 	PredecessorExpectedRevision string `json:"predecessor_expected_revision"`
@@ -60,75 +63,111 @@ type AuthorityDispositionSelector struct {
 	SuccessorExpectedRevision   string `json:"successor_expected_revision"`
 }
 
-// compactContentMismatchedRecoveryAuthorizationClass is the one closed
-// anomaly class Wave 2 derives a plan for: a recovery successor whose
-// persisted maintainer authorization carries the exact
-// lsh.review-recovery-authorization/v1 schema prefix but binds
-// different content than the successor's own recorded fields — corruption
-// rather than a pre-contract legacy authorization
-// (classifyCompactRecoveryEdgeAnomalies, compact_reconcile.go). It is
-// deliberately not one of CompactRecoveryEdgeInspection's AnomalyClasses:
-// that vocabulary makes reconciliation and SanctionedCompactRecoveryExits
-// advertise `review reconcile-authority`, which would then refuse this shape
-// — a dead end (design decision 2).
-const compactContentMismatchedRecoveryAuthorizationClass = "content_mismatched_recovery_authorization"
-
-const compactHistoricalSnapshotIdentityClass = "retired_compact_snapshot_identity"
-
-// A canonical rejection is valid authority, not corruption. This disposition
-// releases only its active claim, retaining its verdict and consumed correction
-// in the existing audit residue; it never produces approval or starts a review.
-const RejectedValidatorDispositionClass = "rejected_targeted_validator_terminal"
-
-func rejectedValidatorDispositionPlanForSelector(report CompactRecoveryInspectionReport, records map[string]CompactRecord, binding, actor, reason string, selector AuthorityDispositionSelector) (AuthorityDispositionPlan, error) {
-	lineage := selector.SuccessorLineageID
-	record, found := records[lineage]
-	if !found || !report.Complete || len(report.EntryDiagnostics) != 0 {
-		return AuthorityDispositionPlan{}, fmt.Errorf("%w: rejected-validator disposition of %q requires complete canonical authority", errAuthorityDispositionPlanNotDerivable, lineage)
-	}
-	if record.Revision != selector.SuccessorExpectedRevision {
-		return AuthorityDispositionPlan{}, fmt.Errorf("%w: exact rejected-validator selector no longer matches %q", ErrConcurrentUpdate, lineage)
-	}
-	state := record.State
-	if state.State != StateEscalated || !state.CorrectionAttemptConsumed() || state.Recovery != nil {
-		return AuthorityDispositionPlan{}, fmt.Errorf("%w: selected authority %q is not an isolated consumed rejected-validator terminal", errAuthorityDispositionPlanNotDerivable, lineage)
-	}
-	for _, edge := range report.Edges {
-		if edge.PredecessorLineageID == lineage || edge.SuccessorLineageID == lineage {
-			return AuthorityDispositionPlan{}, fmt.Errorf("%w: rejected-validator authority %q has a retained recovery dependency", errAuthorityDispositionPlanNotDerivable, lineage)
-		}
-	}
-	request, err := RebuildAdmittedTargetedValidationRequest(state, state.CapturePhaseRevision)
-	if err != nil {
-		return AuthorityDispositionPlan{}, fmt.Errorf("%w: rejected-validator request of %q is not canonical: %v", errAuthorityDispositionPlanNotDerivable, lineage, err)
-	}
-	value, admitted := state.AdmittedRoleResult(CompactRoleTargetedValidator, state.CapturePhaseRevision, request.CorrectionTargetIdentity, request.RequestHash)
-	validator, err := decodeCompactAdmittedTargetedValidatorValue(value)
-	if !admitted || err != nil || validator.Outcome != "failed" {
-		return AuthorityDispositionPlan{}, fmt.Errorf("%w: selected authority %q has no canonical rejected-validator verdict", errAuthorityDispositionPlanNotDerivable, lineage)
-	}
-	inventory, err := authorityInventoryRevision(records, report.historical)
-	if err != nil {
-		return AuthorityDispositionPlan{}, err
-	}
-	plan := AuthorityDispositionPlan{
-		Schema: AuthorityDispositionPlanSchema, RepositoryBinding: binding,
-		AuthorityInventoryRevision: inventory, AnomalyClass: RejectedValidatorDispositionClass,
-		Selector: &selector, SeedSet: []string{lineage}, Closure: []string{lineage},
-		ExpectedRevisions: map[string]string{lineage: record.Revision},
-		Actor:             strings.TrimSpace(actor), Reason: strings.TrimSpace(reason),
-	}
-	plan.PlanDigest, err = authorityDispositionPlanDigest(plan)
-	return plan, err
+// adPlanDigestInput is the digested part of a plan, in its field order.
+type adPlanDigestInput struct {
+	Schema                     string                        `json:"schema"`
+	RepositoryBinding          string                        `json:"repository_id"`
+	AuthorityInventoryRevision string                        `json:"authority_inventory_revision"`
+	AnomalyClass               string                        `json:"anomaly_class"`
+	Selector                   *AuthorityDispositionSelector `json:"selector,omitempty"`
+	SeedSet                    []string                      `json:"ordered_seed_set"`
+	Closure                    []string                      `json:"ordered_closure"`
+	ExpectedRevisions          map[string]string             `json:"expected_revisions"`
 }
 
-// errAuthorityDispositionPlanNotDerivable is returned, always wrapped with a
-// specific cause, whenever derivation refuses to produce a plan: an
-// unclassifiable shape, a mixed/ambiguous set of eligible edges, or a
-// diagnostic affecting the selected closure. There is never a generic
-// fallback plan.
-var errAuthorityDispositionPlanNotDerivable = errors.New("authority disposition plan refused: anomaly classification is not closed") // refusal:by-design human-authority: an unclassifiable or ambiguous graph shape needs a maintainer's diagnosis before any plan can be derived, not a command this refusal can name
+// authorityDispositionDigest is the domain-separated digest of value's JSON.
+func authorityDispositionDigest(domain string, value any) (string, error) {
+	payload, err := json.Marshal(value)
+	if err != nil {
+		return "", err
+	}
+	hash := sha256.New()
+	hash.Write([]byte(domain))
+	hash.Write([]byte{0})
+	hash.Write(payload)
+	return "sha256:" + hex.EncodeToString(hash.Sum(nil)), nil
+}
 
+// authorityDispositionPlanDigest digests everything but the digest itself,
+// the actor, the reason and the authorization.
+func authorityDispositionPlanDigest(plan AuthorityDispositionPlan) (string, error) {
+	return authorityDispositionDigest(adPlanDigestDomain, adPlanDigestInput{
+		Schema: plan.Schema, RepositoryBinding: plan.RepositoryBinding, AuthorityInventoryRevision: plan.AuthorityInventoryRevision,
+		AnomalyClass: plan.AnomalyClass, Selector: plan.Selector, SeedSet: plan.SeedSet, Closure: plan.Closure,
+		ExpectedRevisions: plan.ExpectedRevisions,
+	})
+}
+
+// authorityInventoryRevision digests the revision of every loaded record
+// and the raw digest of every historical entry; a historical entry wins over
+// a loaded record of the same lineage.
+func authorityInventoryRevision(records map[string]CompactRecord, historical map[string]historicalCompactForensicRecord) (string, error) {
+	inventory := make(map[string]string, len(records)+len(historical))
+	for lineage, record := range records {
+		inventory[lineage] = record.Revision
+	}
+	for lineage, entry := range historical {
+		inventory[lineage] = entry.RawDigest
+	}
+	return authorityDispositionDigest(adInventoryRevisionDomain, inventory)
+}
+
+// authorityDispositionAuthorizationBinding is the exact text a maintainer
+// supplies to authorize plan.
+func authorityDispositionAuthorizationBinding(plan AuthorityDispositionPlan) string {
+	return strings.Join([]string{
+		authorityDispositionAuthorizationSchema,
+		"schema=" + plan.Schema,
+		"repository=" + plan.RepositoryBinding,
+		"class=" + plan.AnomalyClass,
+		"plan_digest=" + plan.PlanDigest,
+		"inventory_revision=" + plan.AuthorityInventoryRevision,
+		"actor=" + plan.Actor,
+		"reason=" + plan.Reason,
+	}, "\n")
+}
+
+// validateAuthorityDispositionAuthorization checks the plan against the
+// caller's inventory revision and its authorization text.
+func validateAuthorityDispositionAuthorization(plan AuthorityDispositionPlan, callerAuthorityInventoryRevision string) error {
+	if plan.AuthorityInventoryRevision != callerAuthorityInventoryRevision {
+		return fmt.Errorf("%w: authority inventory revision drifted from %q to %q", ErrConcurrentUpdate, plan.AuthorityInventoryRevision, callerAuthorityInventoryRevision)
+	}
+	if plan.Authorization != authorityDispositionAuthorizationBinding(plan) {
+		// refusal:by-design human-authority: only the maintainer can issue an authorization bound to this plan
+		return errors.New("authority disposition plan refused: authorization does not bind to plan_digest and authority_inventory_revision")
+	}
+	return nil
+}
+
+// authorityDispositionClosure is the post-order walk of seed's successors,
+// children in sorted order; the seed is always last.
+func authorityDispositionClosure(report CompactRecoveryInspectionReport, seed string) []string {
+	children := map[string][]string{}
+	for _, edge := range report.Edges {
+		children[edge.PredecessorLineageID] = append(children[edge.PredecessorLineageID], edge.SuccessorLineageID)
+	}
+	for lineage := range children {
+		slices.Sort(children[lineage])
+	}
+	visited := map[string]bool{}
+	closure := []string{}
+	var walk func(string)
+	walk = func(lineage string) {
+		visited[lineage] = true
+		for _, child := range children[lineage] {
+			if !visited[child] {
+				walk(child)
+			}
+		}
+		closure = append(closure, lineage)
+	}
+	walk(seed)
+	return closure
+}
+
+// authorityDispositionSelectors lists one selector per invalid edge between
+// two loaded records whose classification is the content-mismatch class.
 func authorityDispositionSelectors(report CompactRecoveryInspectionReport, records map[string]CompactRecord) ([]AuthorityDispositionSelector, error) {
 	selectors := []AuthorityDispositionSelector{}
 	for _, edge := range report.Edges {
@@ -137,8 +176,10 @@ func authorityDispositionSelectors(report CompactRecoveryInspectionReport, recor
 		}
 		predecessor, foundPredecessor := records[edge.PredecessorLineageID]
 		successor, foundSuccessor := records[edge.SuccessorLineageID]
-		if !foundPredecessor || !foundSuccessor ||
-			classifyCompactRecoveryEdgeAnomalies(predecessor, successor).DispositionClass != compactContentMismatchedRecoveryAuthorizationClass {
+		if !foundPredecessor || !foundSuccessor {
+			continue
+		}
+		if classifyCompactRecoveryEdgeAnomalies(predecessor, successor).DispositionClass != compactContentMismatchedRecoveryAuthorizationClass {
 			continue
 		}
 		selectors = append(selectors, AuthorityDispositionSelector{
@@ -146,34 +187,27 @@ func authorityDispositionSelectors(report CompactRecoveryInspectionReport, recor
 			SuccessorLineageID: edge.SuccessorLineageID, SuccessorExpectedRevision: successor.Revision,
 		})
 	}
-	slices.SortFunc(selectors, func(left, right AuthorityDispositionSelector) int {
-		return cmp.Or(cmp.Compare(left.PredecessorLineageID, right.PredecessorLineageID), cmp.Compare(left.SuccessorLineageID, right.SuccessorLineageID))
-	})
+	adSortSelectors(selectors)
 	return selectors, nil
 }
 
-// isHistoricalDispositionSelector reports whether selector carries the
-// successor-only shape historicalDispositionSelectors emits (#2995). A
-// historical entry is a forensic byte payload, not a graph node: it names no
-// predecessor whose revision a plan could bind, so its selector's
-// predecessor side stays empty and the entry's own raw-byte digest is the
-// expected revision. Any selector with a predecessor field set is an edge
-// selector; any selector with an empty successor is malformed and never
-// historical.
+func adSortSelectors(selectors []AuthorityDispositionSelector) {
+	slices.SortStableFunc(selectors, func(left, right AuthorityDispositionSelector) int {
+		return cmp.Or(cmp.Compare(left.PredecessorLineageID, right.PredecessorLineageID),
+			cmp.Compare(left.SuccessorLineageID, right.SuccessorLineageID))
+	})
+}
+
+// isHistoricalDispositionSelector reports a successor-only selector.
 func isHistoricalDispositionSelector(selector AuthorityDispositionSelector) bool {
 	return selector.PredecessorLineageID == "" && selector.PredecessorExpectedRevision == "" && selector.SuccessorLineageID != ""
 }
 
-// historicalDispositionSelectors enumerates one exact selector per historical
-// (outdated) authority entry, sorted by lineage — the per-entry analog of
-// authorityDispositionSelectors' per-edge enumeration. Enumeration is always
-// safe: a selector only ever NAMES an entry. Minting stays gated elsewhere —
-// derivation refuses unless the named entry is itself historical, and the
-// selectorless historical gate keeps refusing every multi-diagnostic store.
+// historicalDispositionSelectors lists one selector per historical entry.
 func historicalDispositionSelectors(report CompactRecoveryInspectionReport) []AuthorityDispositionSelector {
-	selectors := make([]AuthorityDispositionSelector, 0, len(report.historical))
-	for lineage, historical := range report.historical {
-		selectors = append(selectors, AuthorityDispositionSelector{SuccessorLineageID: lineage, SuccessorExpectedRevision: historical.RawDigest})
+	selectors := []AuthorityDispositionSelector{}
+	for lineage, entry := range report.historical {
+		selectors = append(selectors, AuthorityDispositionSelector{SuccessorLineageID: lineage, SuccessorExpectedRevision: entry.RawDigest})
 	}
 	slices.SortFunc(selectors, func(left, right AuthorityDispositionSelector) int {
 		return cmp.Compare(left.SuccessorLineageID, right.SuccessorLineageID)
@@ -181,192 +215,182 @@ func historicalDispositionSelectors(report CompactRecoveryInspectionReport) []Au
 	return selectors
 }
 
-// historicalDispositionPlanForSelector mints the historical disposition plan
-// for exactly the entry an exact selector names, even when sibling authority
-// diagnostics exist (#2995): the selector — not diagnostic cardinality — is
-// the scoping device. The selectorless gate
-// (historicalAuthorityDispositionPlanRecord) keeps refusing every store whose
-// total diagnostics exceed one, so the j92 posture is unchanged; only a
-// named entry becomes individually reachable. The named entry MUST be
-// historical (outdated): a malformed, unreadable, missing, or still-loadable
-// entry refuses by name, a stale expected revision refuses as
-// concurrent-update drift, and an entry any retained report edge still
-// references refuses fail-closed (the per-entry plan assumes the forensic
-// entry is edge-detached and verifies that assumption instead of trusting
-// it), a reference reachable in real stores when a loaded successor names
-// the now-historical entry as its edge predecessor (#2995) — mirroring the
-// edge path's exact-selector
-// semantics. The plan binds the selector (Plan Field Set), so its digest
-// covers exactly the entry this derivation scoped — and the executor's
-// fresh re-derivation under lock re-passes the same selector and reproduces
-// the same digest.
-func historicalDispositionPlanForSelector(report CompactRecoveryInspectionReport, records map[string]CompactRecord, binding, actor, reason string, selector AuthorityDispositionSelector) (AuthorityDispositionPlan, error) {
-	lineage := selector.SuccessorLineageID
-	historical, found := report.historical[lineage]
-	if !found {
-		for _, diagnostic := range report.EntryDiagnostics {
-			if diagnostic.LineageID != lineage || diagnostic.Problem == compactInspectionEntryOutdated {
-				continue
-			}
-			return AuthorityDispositionPlan{}, fmt.Errorf("%w: exact historical selector names %s entry %q; only an outdated historical entry admits this plan", errAuthorityDispositionPlanNotDerivable, diagnostic.Problem, lineage)
-		}
-		if _, loaded := records[lineage]; loaded {
-			return AuthorityDispositionPlan{}, fmt.Errorf("%w: exact historical selector names loadable operational authority %q; this plan is scoped to outdated historical entries", errAuthorityDispositionPlanNotDerivable, lineage)
-		}
-		return AuthorityDispositionPlan{}, fmt.Errorf("%w: exact historical selector names lineage %q, which carries no authority entry in this store", errAuthorityDispositionPlanNotDerivable, lineage)
+// historicalAuthorityDispositionPlanRecord returns the single historical
+// entry when it is the only anomaly in the report.
+func historicalAuthorityDispositionPlanRecord(report CompactRecoveryInspectionReport) (string, historicalCompactForensicRecord, bool) {
+	if len(report.historical) != 1 || len(report.EntryDiagnostics) != 1 {
+		return "", historicalCompactForensicRecord{}, false
 	}
-	if selector.SuccessorExpectedRevision != historical.RawDigest {
-		return AuthorityDispositionPlan{}, fmt.Errorf("%w: exact historical selector no longer matches the inspected entry %q", ErrConcurrentUpdate, lineage)
-	}
-	// Fail-closed edge-detachment check: a historical entry any retained
-	// report edge still names (on either side) must not be individually
-	// dispositioned while the graph still references it. The predecessor
-	// side of the reference is reachable in real stores — edges are built
-	// from loaded successors, so a loaded successor naming a now-historical
-	// predecessor produces it (#2995). The successor side stays drift
-	// hardening — a historical entry never loads and can never be an edge
-	// successor — and the guard verifies the derivation's edge-detached
-	// assumption instead of silently trusting it if a future caller ever
-	// desynchronizes the report.
-	for _, edge := range report.Edges {
-		if edge.PredecessorLineageID == lineage || edge.SuccessorLineageID == lineage {
-			return AuthorityDispositionPlan{}, fmt.Errorf("%w: exact historical selector names entry %q, which retained recovery edge %s -> %s still references; resolve that edge before any per-entry disposition", errAuthorityDispositionPlanNotDerivable, lineage, edge.PredecessorLineageID, edge.SuccessorLineageID)
+	for lineage, entry := range report.historical {
+		diagnostic := report.EntryDiagnostics[0]
+		if diagnostic.LineageID != lineage || diagnostic.Problem != compactInspectionEntryOutdated || historicalLineageEdgeReferenced(report, lineage) {
+			return "", historicalCompactForensicRecord{}, false
 		}
+		return lineage, entry, true
 	}
+	return "", historicalCompactForensicRecord{}, false
+}
+
+// adNotDerivable refuses a plan because the anomaly is not one closed class.
+func adNotDerivable(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", errAuthorityDispositionPlanNotDerivable, fmt.Sprintf(format, args...))
+}
+
+// adDrift reports that the store no longer matches what was inspected.
+func adDrift(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrConcurrentUpdate, fmt.Sprintf(format, args...))
+}
+
+// adSingleEntryPlan builds a digest-set plan whose seed and closure are the
+// single lineage.
+func adSingleEntryPlan(report CompactRecoveryInspectionReport, records map[string]CompactRecord, binding, actor, reason, class string,
+	selector *AuthorityDispositionSelector, lineage, revision string) (AuthorityDispositionPlan, error) {
+	return adBuildPlan(report, records, binding, actor, reason, class, selector, []string{lineage}, map[string]string{lineage: revision})
+}
+
+// adBuildPlan assembles a plan with its inventory revision and digest.
+func adBuildPlan(report CompactRecoveryInspectionReport, records map[string]CompactRecord, binding, actor, reason, class string,
+	selector *AuthorityDispositionSelector, closure []string, expected map[string]string) (AuthorityDispositionPlan, error) {
 	inventory, err := authorityInventoryRevision(records, report.historical)
 	if err != nil {
 		return AuthorityDispositionPlan{}, err
 	}
 	plan := AuthorityDispositionPlan{
-		Schema: AuthorityDispositionPlanSchema, RepositoryBinding: binding,
-		AuthorityInventoryRevision: inventory, AnomalyClass: compactHistoricalSnapshotIdentityClass,
-		Selector: &selector,
-		SeedSet:  []string{lineage}, Closure: []string{lineage},
-		ExpectedRevisions: map[string]string{lineage: historical.RawDigest},
-		Actor:             strings.TrimSpace(actor), Reason: strings.TrimSpace(reason),
+		Schema: AuthorityDispositionPlanSchema, RepositoryBinding: binding, AuthorityInventoryRevision: inventory,
+		AnomalyClass: class, Selector: selector, SeedSet: []string{closure[len(closure)-1]}, Closure: closure,
+		ExpectedRevisions: expected, Actor: actor, Reason: reason,
 	}
-	plan.PlanDigest, err = authorityDispositionPlanDigest(plan)
-	return plan, err
+	if plan.PlanDigest, err = authorityDispositionPlanDigest(plan); err != nil {
+		return AuthorityDispositionPlan{}, err
+	}
+	return plan, nil
 }
 
-// historicalAuthorityDispositionPlanRecord returns the one released authority
-// record that can be planned for quarantine. Its own outdated diagnostic is the
-// sole admissible diagnostic: any malformed, unreadable, missing, or unexpected
-// additional authority entry prevents a historical plan from being published.
-// So does a retained report edge still referencing the lineage (either side):
-// the selectorless plan is the per-entry plan without a selector, so it
-// inherits the exact-selector path's edge-detachment requirement — the
-// predecessor side of the reference is reachable in real stores through a
-// loaded successor naming a now-historical predecessor (#2995).
-func historicalAuthorityDispositionPlanRecord(report CompactRecoveryInspectionReport) (string, historicalCompactForensicRecord, bool) {
-	if len(report.historical) != 1 || len(report.EntryDiagnostics) != 1 {
-		return "", historicalCompactForensicRecord{}, false
-	}
-	for lineage, historical := range report.historical {
-		diagnostic := report.EntryDiagnostics[0]
-		if diagnostic.LineageID == lineage && diagnostic.Problem == compactInspectionEntryOutdated && !historicalLineageEdgeReferenced(report, lineage) {
-			return lineage, historical, true
-		}
-	}
-	return "", historicalCompactForensicRecord{}, false
-}
-
-// deriveAuthorityDispositionPlan derives a generic AuthorityDispositionPlan
-// deterministically from report and records — both of which MUST come from
-// the single loadCompactRecoveryRecords seam (compact_inspect.go), so no
-// second, independent record-loading path ever feeds derivation (mandatory
-// obligation (a)). It refuses (no plan) unless the inspection that produced
-// selected closure carries no entry diagnostics and exactly one report edge
-// re-derives into the one closed content_mismatched_recovery_authorization
-// class, except one forensic historical entry whose only diagnostic is outdated.
+// deriveAuthorityDispositionPlan derives, read-only and deterministically,
+// the plan for the one closed anomaly the report carries, or for the exact
+// requested selector.
 func deriveAuthorityDispositionPlan(report CompactRecoveryInspectionReport, records map[string]CompactRecord, binding, actor, reason string, requested ...AuthorityDispositionSelector) (AuthorityDispositionPlan, error) {
+	actor, reason = strings.TrimSpace(actor), strings.TrimSpace(reason)
 	if len(requested) > 1 {
-		return AuthorityDispositionPlan{}, fmt.Errorf("%w: multiple exact content-mismatch selectors supplied", errAuthorityDispositionPlanNotDerivable)
+		return AuthorityDispositionPlan{}, adNotDerivable("multiple exact content-mismatch selectors supplied")
 	}
-	// Successor-only selectors name one entry. Valid rejected terminals require
-	// an explicit selector; selectorless repair never releases their claim.
 	if len(requested) == 1 && isHistoricalDispositionSelector(requested[0]) {
 		if _, loaded := records[requested[0].SuccessorLineageID]; loaded {
 			return rejectedValidatorDispositionPlanForSelector(report, records, binding, actor, reason, requested[0])
 		}
 		return historicalDispositionPlanForSelector(report, records, binding, actor, reason, requested[0])
 	}
-	selectors, err := authorityDispositionSelectors(report, records)
+	edges, err := authorityDispositionSelectors(report, records)
 	if err != nil {
 		return AuthorityDispositionPlan{}, err
 	}
-	if len(requested) == 0 && len(selectors) == 0 {
-		if lineage, historical, eligible := historicalAuthorityDispositionPlanRecord(report); eligible {
-			inventory, err := authorityInventoryRevision(records, report.historical)
-			if err != nil {
-				return AuthorityDispositionPlan{}, err
-			}
-			plan := AuthorityDispositionPlan{Schema: AuthorityDispositionPlanSchema, RepositoryBinding: binding, AuthorityInventoryRevision: inventory, AnomalyClass: compactHistoricalSnapshotIdentityClass, SeedSet: []string{lineage}, Closure: []string{lineage}, ExpectedRevisions: map[string]string{lineage: historical.RawDigest}, Actor: strings.TrimSpace(actor), Reason: strings.TrimSpace(reason)}
-			plan.PlanDigest, err = authorityDispositionPlanDigest(plan)
-			return plan, err
+	if len(requested) == 0 && len(edges) == 0 {
+		if lineage, entry, ok := historicalAuthorityDispositionPlanRecord(report); ok {
+			return adSingleEntryPlan(report, records, binding, actor, reason, compactHistoricalSnapshotIdentityClass, nil, lineage, entry.RawDigest)
 		}
 	}
-	var selector *AuthorityDispositionSelector
+	var selector AuthorityDispositionSelector
+	var requestedSelector *AuthorityDispositionSelector
 	if len(requested) == 1 {
-		if index := slices.Index(selectors, requested[0]); index >= 0 {
-			selector = &selectors[index]
+		if !slices.Contains(edges, requested[0]) {
+			return AuthorityDispositionPlan{}, adDrift("exact content-mismatch selector no longer matches the inspected graph")
 		}
-		if selector == nil {
-			return AuthorityDispositionPlan{}, fmt.Errorf("%w: exact content-mismatch selector no longer matches the inspected graph", ErrConcurrentUpdate)
-		}
-	} else if len(selectors) == 1 {
-		selector = &selectors[0]
+		selector = requested[0]
+		requestedSelector = &selector
 	} else {
-		return AuthorityDispositionPlan{}, fmt.Errorf("%w: found %d closed content-mismatch edge(s), want exactly 1 or an exact selector", errAuthorityDispositionPlanNotDerivable, len(selectors))
+		if len(edges) != 1 {
+			return AuthorityDispositionPlan{}, adNotDerivable("found %d closed content-mismatch edge(s), want exactly 1 or an exact selector", len(edges))
+		}
+		selector = edges[0]
 	}
-	seed := selector.SuccessorLineageID
-	closure := authorityDispositionClosure(report, seed)
-	closureMembers := make(map[string]struct{}, len(closure))
-	for _, lineage := range closure {
-		closureMembers[lineage] = struct{}{}
-	}
+	closure := authorityDispositionClosure(report, selector.SuccessorLineageID)
 	for _, diagnostic := range report.EntryDiagnostics {
-		if _, found := closureMembers[diagnostic.LineageID]; found {
-			return AuthorityDispositionPlan{}, fmt.Errorf("%w: inspection carries %q diagnostic for closure member %q", errAuthorityDispositionPlanNotDerivable, diagnostic.Problem, diagnostic.LineageID)
+		if slices.Contains(closure, diagnostic.LineageID) {
+			return AuthorityDispositionPlan{}, adNotDerivable("inspection carries %q diagnostic for closure member %q", diagnostic.Problem, diagnostic.LineageID)
 		}
 	}
-	expectedRevisions := make(map[string]string, len(closure))
-	for _, lineage := range closure {
-		record, found := records[lineage]
-		if !found {
-			return AuthorityDispositionPlan{}, fmt.Errorf("%w: closure member %q has no loaded record", errAuthorityDispositionPlanNotDerivable, lineage)
+	expected := make(map[string]string, len(closure))
+	for _, member := range closure {
+		record, ok := records[member]
+		if !ok {
+			return AuthorityDispositionPlan{}, adNotDerivable("closure member %q has no loaded record", member)
 		}
-		expectedRevisions[lineage] = record.Revision
+		expected[member] = record.Revision
 	}
-	inventoryRevision, err := authorityInventoryRevision(records, report.historical)
-	if err != nil {
-		return AuthorityDispositionPlan{}, err
-	}
-	plan := AuthorityDispositionPlan{
-		Schema: AuthorityDispositionPlanSchema, RepositoryBinding: binding,
-		AuthorityInventoryRevision: inventoryRevision, AnomalyClass: compactContentMismatchedRecoveryAuthorizationClass,
-		SeedSet: []string{seed}, Closure: closure, ExpectedRevisions: expectedRevisions,
-		Actor: strings.TrimSpace(actor), Reason: strings.TrimSpace(reason),
-	}
-	if len(requested) == 1 {
-		plan.Selector = selector
-	}
-	digest, err := authorityDispositionPlanDigest(plan)
-	if err != nil {
-		return AuthorityDispositionPlan{}, err
-	}
-	plan.PlanDigest = digest
-	return plan, nil
+	return adBuildPlan(report, records, binding, actor, reason, compactContentMismatchedRecoveryAuthorizationClass, requestedSelector, closure, expected)
 }
 
-// deriveAuthorityDispositionPlanAtRepo is the production seam that ties
-// derivation to the exact same read-only record load InspectCompactRecoveryEdges
-// uses: both call loadCompactRecoveryRecords (compact_inspect.go), and
-// nothing else loads compact-v2 records for either purpose (mandatory
-// obligation (a), Wave 2 tasks.md 1.1). It stays unexported: plan derivation
-// has no CLI entrypoint of its own in this slice (rdd-authority-disposition-plan
-// / "No New Public Repair Verb") — Slice S3 wires it behind the existing
-// `review repair` verb.
+// historicalDispositionPlanForSelector plans the quarantine of the single
+// outdated historical entry the selector names.
+func historicalDispositionPlanForSelector(report CompactRecoveryInspectionReport, records map[string]CompactRecord, binding, actor, reason string, selector AuthorityDispositionSelector) (AuthorityDispositionPlan, error) {
+	lineage := selector.SuccessorLineageID
+	entry, historical := report.historical[lineage]
+	if !historical {
+		for _, diagnostic := range report.EntryDiagnostics {
+			if diagnostic.LineageID == lineage && diagnostic.Problem != compactInspectionEntryOutdated {
+				return AuthorityDispositionPlan{}, adNotDerivable("exact historical selector names %s entry %q; only an outdated historical entry admits this plan", diagnostic.Problem, lineage)
+			}
+		}
+		if _, loaded := records[lineage]; loaded {
+			return AuthorityDispositionPlan{}, adNotDerivable("exact historical selector names loadable operational authority %q; this plan is scoped to outdated historical entries", lineage)
+		}
+		return AuthorityDispositionPlan{}, adNotDerivable("exact historical selector names lineage %q, which carries no authority entry in this store", lineage)
+	}
+	if selector.SuccessorExpectedRevision != entry.RawDigest {
+		return AuthorityDispositionPlan{}, adDrift("exact historical selector no longer matches the inspected entry %q", lineage)
+	}
+	for _, edge := range report.Edges {
+		if edge.PredecessorLineageID == lineage || edge.SuccessorLineageID == lineage {
+			return AuthorityDispositionPlan{}, adNotDerivable("exact historical selector names entry %q, which retained recovery edge %s -> %s still references; resolve that edge before any per-entry disposition",
+				lineage, edge.PredecessorLineageID, edge.SuccessorLineageID)
+		}
+	}
+	return adSingleEntryPlan(report, records, binding, actor, reason, compactHistoricalSnapshotIdentityClass, &selector, lineage, entry.RawDigest)
+}
+
+// rejectedValidatorDispositionPlanForSelector plans the quarantine of one
+// isolated, consumed escalation whose targeted validator rejected the fix.
+func rejectedValidatorDispositionPlanForSelector(report CompactRecoveryInspectionReport, records map[string]CompactRecord, binding, actor, reason string, selector AuthorityDispositionSelector) (AuthorityDispositionPlan, error) {
+	lineage := selector.SuccessorLineageID
+	record, loaded := records[lineage]
+	if !loaded || !report.Complete || len(report.EntryDiagnostics) > 0 {
+		return AuthorityDispositionPlan{}, adNotDerivable("rejected-validator disposition of %q requires complete canonical authority", lineage)
+	}
+	if record.Revision != selector.SuccessorExpectedRevision {
+		return AuthorityDispositionPlan{}, adDrift("exact rejected-validator selector no longer matches %q", lineage)
+	}
+	state := record.State
+	if state.State != StateEscalated || !state.CorrectionAttemptConsumed() || state.Recovery != nil {
+		return AuthorityDispositionPlan{}, adNotDerivable("selected authority %q is not an isolated consumed rejected-validator terminal", lineage)
+	}
+	for _, edge := range report.Edges {
+		if edge.PredecessorLineageID == lineage || edge.SuccessorLineageID == lineage {
+			return AuthorityDispositionPlan{}, adNotDerivable("rejected-validator authority %q has a retained recovery dependency", lineage)
+		}
+	}
+	request, err := RebuildAdmittedTargetedValidationRequest(state, state.CapturePhaseRevision)
+	if err != nil {
+		return AuthorityDispositionPlan{}, adNotDerivable("rejected-validator request of %q is not canonical: %v", lineage, err)
+	}
+	if !adRejectedVerdict(state, request) {
+		return AuthorityDispositionPlan{}, adNotDerivable("selected authority %q has no canonical rejected-validator verdict", lineage)
+	}
+	return adSingleEntryPlan(report, records, binding, actor, reason, RejectedValidatorDispositionClass, &selector, lineage, record.Revision)
+}
+
+// adRejectedVerdict reports an admitted targeted-validator result for the
+// request whose outcome is failed.
+func adRejectedVerdict(state CompactState, request TargetedValidationRequest) bool {
+	raw, found := state.AdmittedRoleResult(CompactRoleTargetedValidator, state.CapturePhaseRevision, request.CorrectionTargetIdentity, request.RequestHash)
+	if !found {
+		return false
+	}
+	value, err := decodeCompactAdmittedTargetedValidatorValue(raw)
+	return err == nil && value.Outcome == adRejectedValidatorFailed
+}
+
+// deriveAuthorityDispositionPlanAtRepo derives the plan for the repository
+// containing repo with the package's read-only loader.
 func deriveAuthorityDispositionPlanAtRepo(ctx context.Context, repo, actor, reason string, requested ...AuthorityDispositionSelector) (AuthorityDispositionPlan, error) {
 	root, err := (SnapshotBuilder{Repo: repo}).ResolveRepositoryRoot(ctx)
 	if err != nil {
@@ -383,182 +407,14 @@ func deriveAuthorityDispositionPlanAtRepo(ctx context.Context, repo, actor, reas
 	return deriveAuthorityDispositionPlan(report, records, binding, actor, reason, requested...)
 }
 
-// authorityDispositionClosure derives ordered_closure for one seed by
-// following the same report-only successor→descendant edge the Wave 1 leaf
-// predicate already proved read-only (shadow_authority_health.go): a
-// lineage's descendants are every edge in the same report whose
-// PredecessorLineageID names it. It never re-reads authority state or
-// consults a cache — only the already-loaded report.
-//
-// As of Wave 6 (rdd-authority-disposition-plan / "Deterministic Closure
-// Derivation From the Graph Source of Record"), ordering is normative, not
-// just deterministic: entries emit deepest-descendant-first with the seed
-// last via a post-order depth-first walk over the same children map,
-// visiting each node's children in lexicographic order before appending the
-// node itself — so every prefix of the returned slice is a set of nodes with
-// no not-yet-emitted ancestor, which is exactly what makes each ordered
-// disposition prefix a valid retained graph (rdd-closure-disposition-execution
-// / "Descendant-First Ordered Disposition"). The visited guard doubles as
-// cycle protection, matching the old BFS's guarantee. A leaf seed (no report
-// edge names it as predecessor) derives closure = {seed} exactly — the
-// identity of the pre-Wave-6 lexicographic sort for N=1 — which was Wave 2's
-// whole disposition scope; a seed with descendants derives their full
-// transitive closure so Wave 6's executor can reuse this exact function
-// unchanged (design decision 5).
-func authorityDispositionClosure(report CompactRecoveryInspectionReport, seed string) []string {
-	children := make(map[string][]string, len(report.Edges))
-	for _, edge := range report.Edges {
-		children[edge.PredecessorLineageID] = append(children[edge.PredecessorLineageID], edge.SuccessorLineageID)
-	}
-	for lineage := range children {
-		slices.SortFunc(children[lineage], func(left, right string) int { return cmp.Compare(left, right) })
-	}
-
-	closure := make([]string, 0, len(children)+1)
-	visited := make(map[string]bool, len(children)+1)
-	var visitDescendantsFirst func(node string)
-	visitDescendantsFirst = func(node string) {
-		if visited[node] {
-			return
-		}
-		visited[node] = true
-		for _, child := range children[node] {
-			visitDescendantsFirst(child)
-		}
-		closure = append(closure, node)
-	}
-	visitDescendantsFirst(seed)
-	return closure
-}
-
-// authorityInventoryRevision digests every loaded record's lineage and
-// revision — the whole authority store's revision state at derivation time,
-// not just the plan's closure — so Authorization's CAS-only staleness guard
-// (rdd-authority-disposition-plan / "Authorization Binds to Digest and
-// Revision, No Wall-Clock Expiry") can detect drift anywhere in the store,
-// including outside the closure. encoding/json sorts map keys, so this is
-// already deterministic (the same idiom authorityDispositionDigest's own
-// doc comment relies on).
-func authorityInventoryRevision(records map[string]CompactRecord, historical map[string]historicalCompactForensicRecord) (string, error) {
-	revisions := make(map[string]string, len(records)+len(historical))
-	for lineage, record := range records {
-		revisions[lineage] = record.Revision
-	}
-	for lineage, record := range historical {
-		revisions[lineage] = record.RawDigest
-	}
-	return authorityDispositionDigest("lsh.review-authority-inventory-revision/v1", revisions)
-}
-
-// authorityDispositionPlanDigest computes plan_digest over the seven derived
-// IDENTITY fields only (schema, repository_id, authority_inventory_revision,
-// anomaly_class, ordered_seed_set, ordered_closure, expected_revisions) —
-// never plan_digest itself, never authorization, and never actor/reason. Actor
-// and Reason are execution-time PROVENANCE, not plan identity: they are
-// carried on the plan (Plan Field Set, spec's ten-field carry requirement) and
-// still required non-empty at execution time, but they do not participate in
-// what makes two plans "the same plan". Excluding them means plan_digest is
-// derivable before a maintainer authorizes anything AND before actor/reason
-// are known at all (e.g. `review repair --preflight`, which always derives
-// with empty actor/reason) — the executor validates the populated
-// Authorization against the digest-bound plan at execution time (design
-// decision 1; rdd-authority-disposition-plan / "Plan Digest Binds Exact
-// Content").
-func authorityDispositionPlanDigest(plan AuthorityDispositionPlan) (string, error) {
-	canonical := struct {
-		Schema                     string                        `json:"schema"`
-		RepositoryBinding          string                        `json:"repository_id"`
-		AuthorityInventoryRevision string                        `json:"authority_inventory_revision"`
-		AnomalyClass               string                        `json:"anomaly_class"`
-		Selector                   *AuthorityDispositionSelector `json:"selector,omitempty"`
-		SeedSet                    []string                      `json:"ordered_seed_set"`
-		Closure                    []string                      `json:"ordered_closure"`
-		ExpectedRevisions          map[string]string             `json:"expected_revisions"`
-	}{
-		Schema: plan.Schema, RepositoryBinding: plan.RepositoryBinding,
-		AuthorityInventoryRevision: plan.AuthorityInventoryRevision, AnomalyClass: plan.AnomalyClass,
-		Selector: plan.Selector, SeedSet: plan.SeedSet, Closure: plan.Closure, ExpectedRevisions: plan.ExpectedRevisions,
-	}
-	return authorityDispositionDigest("lsh.review-disposition-plan-digest/v1", canonical)
-}
-
-// authorityDispositionAuthorizationSchema is the first line of the exact
-// seven-line lsh.review-disposition-authorization/v1 binding a
-// maintainer must supply verbatim (rdd-authority-disposition-plan /
-// "Authorization Binds to Digest and Revision, No Wall-Clock Expiry",
-// pending-confirmation assumption 1).
-const authorityDispositionAuthorizationSchema = "lsh.review-disposition-authorization/v1"
-
-// AuthorityDispositionAuthorizationSchema is the exported form of
-// authorityDispositionAuthorizationSchema for Wave 6 Slice S4's negotiated-
-// transition wiring (internal/cli), which needs to publish the disposition
-// collect{}'s schema without duplicating the literal.
-const AuthorityDispositionAuthorizationSchema = authorityDispositionAuthorizationSchema
-
-// authorityDispositionAuthorizationBinding renders the exact authorization
-// text a maintainer must supply for plan to be admitted at execution time,
-// shaped like authorityRepairAuthorizationBinding: schema, repository,
-// class, plan_digest, inventory revision, actor, reason. There is
-// deliberately no expiry timestamp field anywhere in this binding.
-func authorityDispositionAuthorizationBinding(plan AuthorityDispositionPlan) string {
-	return authorityDispositionAuthorizationSchema +
-		"\nschema=" + plan.Schema +
-		"\nrepository=" + plan.RepositoryBinding +
-		"\nclass=" + plan.AnomalyClass +
-		"\nplan_digest=" + plan.PlanDigest +
-		"\ninventory_revision=" + plan.AuthorityInventoryRevision +
-		"\nactor=" + plan.Actor +
-		"\nreason=" + plan.Reason
-}
-
-// validateAuthorityDispositionAuthorization proves an authorized plan's
-// Authorization binds to its own plan_digest AND the
-// authority_inventory_revision named by callerAuthorityInventoryRevision.
-//
-// Fix cycle 2 (WARNING-2, sdd-verify cycle-2): callerAuthorityInventoryRevision
-// is NOT always the live, freshly re-derived revision — its meaning is
-// caller-supplied and depends on the execution path. On a FRESH execution
-// (lockedAuthorityDispositionMutation, authority_disposition_execute.go) the
-// caller passes the just-re-derived current revision, so this genuinely
-// checks the plan against the live store. On a RESUME the caller passes
-// plan.AuthorityInventoryRevision — the plan's own FROZEN value, compared to
-// itself — which makes the drift half of this check a deliberate no-op
-// (a narrowing re-derivation mid-closure is exactly what forward-only resume
-// forbids); CAS-all-N is the live guard for the members a resume actually
-// disposes. Only the binding half (Authorization matching its own frozen
-// plan_digest/inventory_revision) is unconditional on every path — which is
-// what makes a forged or mismatched Authorization refuse regardless of
-// fresh-vs-resume. No elapsed-time expiry check exists anywhere in this
-// function or its caller — CAS on ExpectedRevisions (Slice S2) plus the
-// drift comparison (on the paths where it is live) is the entire staleness
-// guard (rdd-authority-disposition-plan / "Authorization Binds to Digest and
-// Revision, No Wall-Clock Expiry", pending-confirmation assumption 1).
-func validateAuthorityDispositionAuthorization(plan AuthorityDispositionPlan, callerAuthorityInventoryRevision string) error {
-	if plan.AuthorityInventoryRevision != callerAuthorityInventoryRevision {
-		return fmt.Errorf("%w: authority inventory revision drifted from %q to %q", ErrConcurrentUpdate, plan.AuthorityInventoryRevision, callerAuthorityInventoryRevision)
-	}
-	if plan.Authorization != authorityDispositionAuthorizationBinding(plan) {
-		// refusal:by-design human-authority: only a maintainer can supply a correct authorization binding; there is no command that fixes a forged one
-		return errors.New("authority disposition plan refused: authorization does not bind to plan_digest and authority_inventory_revision")
-	}
-	return nil
-}
-
-// DeriveAuthorityDispositionPlanAtRepo is the exported form of
-// deriveAuthorityDispositionPlanAtRepo for Slice S3's `review repair` CLI
-// wiring — a read-only plan derivation with no CLI entrypoint of its own
-// (rdd-authority-disposition-plan / "No New Public Repair Verb": this is a Go
-// API surface behind the existing verb, not a new command).
+// DeriveAuthorityDispositionPlanAtRepo is the exported plan derivation.
 func DeriveAuthorityDispositionPlanAtRepo(ctx context.Context, repo, actor, reason string, requested ...AuthorityDispositionSelector) (AuthorityDispositionPlan, error) {
 	return deriveAuthorityDispositionPlanAtRepo(ctx, repo, actor, reason, requested...)
 }
 
-// ListAuthorityDispositionSelectorsAtRepo exposes exact choices for multi-edge
-// content mismatch (#2014) AND per-entry historical repair (#2995): every
-// closed content-mismatch edge and every historical (outdated) entry yields
-// one exact selector an operator can re-run `review repair --preflight`
-// with. Sorted by (predecessor, successor): historical selectors carry an
-// empty predecessor side, so they enumerate first.
+// ListAuthorityDispositionSelectorsAtRepo lists every exact selector an
+// operator can choose from: content-mismatch edges, historical entries, and
+// rejected-validator terminals.
 func ListAuthorityDispositionSelectorsAtRepo(ctx context.Context, repo string) ([]AuthorityDispositionSelector, error) {
 	root, err := (SnapshotBuilder{Repo: repo}).ResolveRepositoryRoot(ctx)
 	if err != nil {
@@ -568,34 +424,21 @@ func ListAuthorityDispositionSelectorsAtRepo(ctx context.Context, repo string) (
 	if err != nil {
 		return nil, err
 	}
-	edgeSelectors, err := authorityDispositionSelectors(report, records)
+	selectors, err := authorityDispositionSelectors(report, records)
 	if err != nil {
 		return nil, err
 	}
-	selectors := append(edgeSelectors, historicalDispositionSelectors(report)...)
+	selectors = append(selectors, historicalDispositionSelectors(report)...)
 	_, binding, err := authorityRepairRoot(root)
 	if err != nil {
 		return nil, err
 	}
 	for lineage, record := range records {
-		selector := AuthorityDispositionSelector{SuccessorLineageID: lineage, SuccessorExpectedRevision: record.Revision}
-		if _, err := rejectedValidatorDispositionPlanForSelector(report, records, binding, "", "", selector); err == nil {
-			selectors = append(selectors, selector)
+		candidate := AuthorityDispositionSelector{SuccessorLineageID: lineage, SuccessorExpectedRevision: record.Revision}
+		if _, err := rejectedValidatorDispositionPlanForSelector(report, records, binding, "", "", candidate); err == nil {
+			selectors = append(selectors, candidate)
 		}
 	}
-	slices.SortFunc(selectors, func(left, right AuthorityDispositionSelector) int {
-		return cmp.Or(cmp.Compare(left.PredecessorLineageID, right.PredecessorLineageID), cmp.Compare(left.SuccessorLineageID, right.SuccessorLineageID))
-	})
+	adSortSelectors(selectors)
 	return selectors, nil
-}
-
-// authorityDispositionDigest is the domain-separated SHA-256 of a value's
-// canonical JSON encoding.
-func authorityDispositionDigest(domain string, value any) (string, error) {
-	payload, err := json.Marshal(value)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(append([]byte(domain+"\x00"), payload...))
-	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }
