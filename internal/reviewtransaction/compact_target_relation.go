@@ -1,9 +1,7 @@
 package reviewtransaction
 
-// compactTargetRelationKind is the provider-owned authorization vocabulary for
-// comparing one frozen compact target with a newly derived live target. The
-// classification is evidence only: callers still decide which transitions a
-// relation may authorize at recovery, status, or a delivery gate.
+// compactTargetRelationKind names how a live target relates to the frozen
+// target of a compact authority.
 type compactTargetRelationKind string
 
 const (
@@ -14,6 +12,8 @@ const (
 	compactTargetUnsafe              compactTargetRelationKind = "unsafe"
 )
 
+// compactPathSetRelation names how a live path list relates to the genesis
+// path list.
 type compactPathSetRelation string
 
 const (
@@ -24,87 +24,86 @@ const (
 	compactPathsInvalid     compactPathSetRelation = "invalid"
 )
 
+// compactTargetRelationEvidence carries the facts a caller can supply beyond
+// the two snapshots themselves.
 type compactTargetRelationEvidence struct {
-	CompatibleAdvance *BaseAdvanceCompatibility
-	// ExplicitScopeChange records the append-only recovery ceremony that
-	// creates a fresh reviewing successor. It does not transfer approval, so a
-	// disjoint but genuinely changed target may be named without making the
-	// same target applicable during unqualified status or gate selection.
+	CompatibleAdvance   *BaseAdvanceCompatibility
 	ExplicitScopeChange bool
 }
 
+// compactTargetRelation is a comparable classification result.
 type compactTargetRelation struct {
 	Kind  compactTargetRelationKind
 	Paths compactPathSetRelation
 }
 
-// classifyCompactTargetRelation is deliberately pure. Git-derived compatible
-// base evidence is supplied by the caller, while canonical path-set and target
-// relationships are classified identically for recovery, negotiated status,
-// gate authorization, and chain normalization.
-func classifyCompactTargetRelation(frozen, live Snapshot, genesisPaths []string, evidence compactTargetRelationEvidence) compactTargetRelation {
-	paths := classifyCompactPathSetRelation(genesisPaths, live.Paths)
-	relation := compactTargetRelation{Kind: compactTargetUnsafe, Paths: paths}
-	if paths == compactPathsInvalid || !sameRecoveryProjection(frozen.Projection, live.Projection) {
-		return relation
-	}
-	compatibleAdvance := evidence.CompatibleAdvance != nil && evidence.CompatibleAdvance.valid() &&
-		evidence.CompatibleAdvance.OriginalMergeBaseTree == frozen.BaseTree &&
-		(evidence.CompatibleAdvance.OriginalMergeBaseTree == live.BaseTree || evidence.CompatibleAdvance.NewBaseTree == live.BaseTree) &&
-		(frozen.CandidateTree == live.CandidateTree || evidence.CompatibleAdvance.MergedResultTree == live.CandidateTree) &&
-		evidence.CompatibleAdvance.DeliveredPathsDigest == digestPaths(frozen.Paths)
-	substantiveScopeChange := frozen.CandidateTree != live.CandidateTree || !equalStrings(frozen.Paths, live.Paths)
-	if !compactStartTargetKindsCompatible(frozen.Kind, live.Kind) &&
-		!(compatibleAdvance && frozen.Kind == TargetBaseDiff && live.Kind == TargetBaseWorkspaceOverlay) &&
-		!(evidence.ExplicitScopeChange && substantiveScopeChange) {
-		return relation
-	}
-
-	if compatibleAdvance {
-		relation.Kind = compactTargetCompatibleAdvance
-		return relation
-	}
-	if frozen.BaseTree == live.BaseTree && frozen.CandidateTree == live.CandidateTree &&
-		equalStrings(frozen.Paths, live.Paths) {
-		relation.Kind = compactTargetSame
-		return relation
-	}
-	if paths == compactPathsContraction {
-		relation.Kind = compactTargetProvableContraction
-		return relation
-	}
-	// An accepted degenerate recovery wrapper can have an empty path set while
-	// retaining the predecessor candidate exactly. That is related authority,
-	// not an unrelated disjoint target, and chain normalization handles it.
-	if frozen.CandidateTree == live.CandidateTree || paths == compactPathsSame || paths == compactPathsOverlap {
-		relation.Kind = compactTargetChangedScope
-	} else if evidence.ExplicitScopeChange &&
-		(frozen.BaseTree != live.BaseTree || frozen.CandidateTree != live.CandidateTree || !equalStrings(frozen.Paths, live.Paths)) {
-		relation.Kind = compactTargetChangedScope
-	}
-	return relation
-}
-
+// classifyCompactPathSetRelation compares two path lists that must already be
+// canonical; anything else is invalid.
 func classifyCompactPathSetRelation(genesisPaths, livePaths []string) compactPathSetRelation {
-	genesis, genesisErr := canonicalPaths(genesisPaths)
-	live, liveErr := canonicalPaths(livePaths)
-	if genesisErr != nil || liveErr != nil || !equalStrings(genesis, genesisPaths) || !equalStrings(live, livePaths) {
+	if !cbPathsAlreadyCanonical(genesisPaths) || !cbPathsAlreadyCanonical(livePaths) {
 		return compactPathsInvalid
 	}
-	if equalStrings(genesis, live) {
+	if equalStrings(genesisPaths, livePaths) {
 		return compactPathsSame
 	}
-	if len(live) > 0 && len(live) < len(genesis) && pathsAreSubset(live, genesis) == nil {
+	if len(livePaths) > 0 && len(livePaths) < len(genesisPaths) && pathsAreSubset(livePaths, genesisPaths) == nil {
 		return compactPathsContraction
 	}
-	known := make(map[string]struct{}, len(genesis))
-	for _, path := range genesis {
-		known[path] = struct{}{}
+	genesis := make(map[string]bool, len(genesisPaths))
+	for _, path := range genesisPaths {
+		genesis[path] = true
 	}
-	for _, path := range live {
-		if _, ok := known[path]; ok {
+	for _, path := range livePaths {
+		if genesis[path] {
 			return compactPathsOverlap
 		}
 	}
 	return compactPathsDisjoint
+}
+
+func cbPathsAlreadyCanonical(paths []string) bool {
+	canonical, err := canonicalPaths(paths)
+	return err == nil && equalStrings(canonical, paths)
+}
+
+// classifyCompactTargetRelation classifies a live snapshot against the frozen
+// one. It is pure: every input is a value the caller already holds.
+func classifyCompactTargetRelation(frozen, live Snapshot, genesisPaths []string, evidence compactTargetRelationEvidence) compactTargetRelation {
+	relation := compactTargetRelation{Kind: compactTargetUnsafe, Paths: classifyCompactPathSetRelation(genesisPaths, live.Paths)}
+	if relation.Paths == compactPathsInvalid || !sameRecoveryProjection(frozen.Projection, live.Projection) {
+		return relation
+	}
+
+	advance := evidence.CompatibleAdvance
+	compatibleAdvance := advance != nil && advance.valid() &&
+		advance.OriginalMergeBaseTree == frozen.BaseTree &&
+		(live.BaseTree == advance.OriginalMergeBaseTree || live.BaseTree == advance.NewBaseTree) &&
+		(live.CandidateTree == frozen.CandidateTree || live.CandidateTree == advance.MergedResultTree) &&
+		advance.DeliveredPathsDigest == digestPaths(frozen.Paths)
+
+	sameBase := frozen.BaseTree == live.BaseTree
+	sameCandidate := frozen.CandidateTree == live.CandidateTree
+	samePaths := equalStrings(frozen.Paths, live.Paths)
+	substantive := !sameCandidate || !samePaths
+
+	kindsCompatible := compactStartTargetKindsCompatible(frozen.Kind, live.Kind) ||
+		(compatibleAdvance && frozen.Kind == TargetBaseDiff && live.Kind == TargetBaseWorkspaceOverlay) ||
+		(evidence.ExplicitScopeChange && substantive)
+	if !kindsCompatible {
+		return relation
+	}
+
+	switch {
+	case compatibleAdvance:
+		relation.Kind = compactTargetCompatibleAdvance
+	case sameBase && sameCandidate && samePaths:
+		relation.Kind = compactTargetSame
+	case relation.Paths == compactPathsContraction:
+		relation.Kind = compactTargetProvableContraction
+	case sameCandidate || relation.Paths == compactPathsSame || relation.Paths == compactPathsOverlap:
+		relation.Kind = compactTargetChangedScope
+	case evidence.ExplicitScopeChange && (!sameBase || !sameCandidate || !samePaths):
+		relation.Kind = compactTargetChangedScope
+	}
+	return relation
 }
