@@ -70,7 +70,7 @@ lines:
 
 - The retired damaged-store axis: 61 functions, about 1,360 lines in `axis_damaged_store` and
   `axis_damaged_store_closure`.
-- `normalize` (all 81 lines, used only by `normalize_test`).
+- `normalize` (all 81 lines, used only by `normalize_test`). Removed in B0 together with `normalize_test`, so B1 no longer lists it.
 - Unused helpers in `journeys` (also `anchoredContinuationArguments`, used only by `journeys_printed_command_test`),
   `journeys_wave1`, `journeys_wave3`, `journeys_atomic_review`, `journeys_staged_delivery`, `runner`
   (`invokeInteractive`, `runInteractive`, `unavailableProcessTemp`) and `review_declarations`
@@ -90,7 +90,7 @@ After B0 the module is about 14,280 lines.
 
 | Unit | Files | Lines | Risk | Seam |
 |---|---|---|---|---|
-| B1 | classify, metrics, normalize, lock_unix, analyze, record | 1,575 | `lsh-bench.results/v1` schema (`Results`, `JourneyResult`, `MetricSet`, `Dimension` JSON tags); session JSONL format; `ByDesign*` constants parsed by the root ratchet test; `record` runs a shim subprocess and appends to the session log under a file lock | Exports `Observation`, `Classify`/`IsBlock`, `HasRunnableCommand`, `HasEnvelopeContinuation`, `ByDesignDeclaration`, `DeadEndOutcome`, `accumulator`, `sortJourneys`, `SessionRecord`, `lockFile` to every other unit |
+| B1 | classify, metrics, lock_unix, analyze, record | 1,413 | `lsh-bench.results/v1` schema (`Results`, `JourneyResult`, `MetricSet`, `Dimension` JSON tags); session JSONL format; `ByDesign*` constants parsed by the root ratchet test; `record` runs a shim subprocess and appends to the session log under a file lock | Exports `Observation`, `Classify`/`IsBlock`/`IsUnsupported`, `HasRunnableCommand`, `HasEnvelopeContinuation`, `DeadExecuteTransitions`, `ByDesignDeclaration`, `DeadEndOutcome`, `accumulator`, `aggregate`, `sortJourneys`, `firstLine`, `SessionRecord` and the recording entry points to every other unit (spec: `bench-b1.md`) |
 | B2 | runner, main, report | 2,038 | Subprocesses with sandboxed env (`HOME`, `XDG_*`, `SHELL`, `TMPDIR`); pty exchange through `xpty` with goroutines, an inactivity timeout (10s), an overall cap (2m) and a cleanup timeout; git trace counting; exit codes of `run`; the `compare` JSON | Defines `Sandbox` (its methods `invoke*`, `git`, `write`), `Step`, `Journey`, `Capability`, `ReviewPrecondition`, `journeyRun`, `runJourney`, `runTTY*`; calls `Journeys()`, `Axes()`, `selectAxes` |
 | B3 | journeys, axis, review_declarations, journeys_review_helpers, journeys_transition, axis_compatibility, axis_compatibility_runtime_identity | 1,802 | Journey order and IDs (manifest); axis provenance written into results `axes[]`; the word splitter that must match `cli.SplitPrintedCommandWords`; `validateCorpus` | Defines `Journeys()`, `coreJourneys`, `RegisterAxis`, `declareCoreJourneyReviewModes`, and the shared status and capture helpers (`statusEnvelope`, `readStatus*`, `captureAllLenses`, `synthesizeReviewerResult`, `writeScratch`, `proveJSON`) that every journey file calls |
 | B4 | journeys_edge, journeys_review_recovery, journeys_zero_delta, journeys_stop_hook, journeys_lens_context_budget, journeys_wave5, journeys_issue3772, journeys_issue3776, journeys_issue3813 | 1,937 | Git fixtures (linked worktree, detached HEAD, bare repo, submodule, symlink, mode-only change, awkward paths); TTY journeys (3776, 3813) depend on B2's pty runner | Defines `edgeJourneys`, the git helpers `gitOut`/`gitDir`/`gitCommonDir`, the `authorityEntry`/`authorityHead`/`globalModeRecord`/`gateDenial` types, and the `startContractCapability`, `recoverCapability` and `finalize*Capability` vars that later units reuse |
@@ -123,8 +123,9 @@ declarations only, never that a journey runs.
 Keep these through the rewrite. They test behavior through package functions or recorded bytes:
 
 - `classify_test` (recorded `observations.json`: block, unsupported, by-design, dead-end, envelope continuation),
-  `metrics_test` (dimensions, null vs zero, proxy labels, unsupported excluded from aggregates), `normalize_test`,
-  `report_test`, `report_dead_end_test`: the measurement contract and output format.
+  `metrics_test` (dimensions, null vs zero, proxy labels, unsupported excluded from aggregates),
+  `report_test`, `report_dead_end_test`, `bench_b1_contract_test` (spec `bench-b1.md`): the measurement contract
+  and output format.
 - `main_test`: `run` exit codes (nonzero on any failed journey, zero when only unsupported) and `--only` selection.
 - `runner_test`: the pty exchange (timeout kills and reaps, transcript drain, overall cap, slow first frame). This
   is the goroutine and timeout pin for B2.
