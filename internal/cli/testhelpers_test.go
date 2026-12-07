@@ -28,7 +28,7 @@ import (
 
 // Shared test helpers for the cli package. The package sandbox (HOME,
 // USERPROFILE, runtime-dir overrides) lives in the TestMain of
-// protocol_probe_test.go; nothing here replaces it.
+// testmain_test.go; nothing here replaces it.
 
 // ---------------------------------------------------------------------------
 // Repository and git

@@ -247,3 +247,13 @@ func TestDoctorSyncDisagreement_RealCLIBoundary(t *testing.T) {
 	}
 	k23AssertLinkUntouched(t, home, configDir, missing, state, target)
 }
+
+// stubDoctorToolProbe makes every doctor tool execution probe succeed for the
+// rest of the test. Tests that plant fake binaries to check resolution and
+// shadowing use it so they do not also have to make those fakes runnable.
+func stubDoctorToolProbe(t *testing.T) {
+	t.Helper()
+	saved := doctorToolProbeFn
+	doctorToolProbeFn = func(context.Context, string, string) error { return nil }
+	t.Cleanup(func() { doctorToolProbeFn = saved })
+}
