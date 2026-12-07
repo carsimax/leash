@@ -5,14 +5,21 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 )
 
+// ArtifactSubjectSchema names the only accepted artifact-subject layout.
 const ArtifactSubjectSchema = "lsh.review-artifact-subject/v2"
 
-// ArtifactSubject is the provider-owned identity of one reviewer execution.
-// It binds the exact authority revision, immutable Git trees and path manifest,
-// selected lens slot, and (when present) correction target.
+// aaChangedPathManifestDomain separates the manifest digest from every other
+// SHA-256 the package computes.
+const aaChangedPathManifestDomain = "lsh.review-changed-path-manifest/v1"
+
+// ArtifactSubject is the identity of one reviewer execution: the lineage and
+// authority revision it ran under, the frozen trees and changed-path manifest
+// it inspected, the lens slot it filled, and an optional correction target.
+// Every field is a string or an int so the value is comparable with ==.
 type ArtifactSubject struct {
 	Schema                    string `json:"schema"`
 	SubjectHash               string `json:"subject_hash"`
@@ -28,34 +35,71 @@ type ArtifactSubject struct {
 	CorrectionTargetIdentity  string `json:"correction_target_identity,omitempty"`
 }
 
-// ChangedPathManifestDigest returns the canonical provider-owned identity of
-// an ordered immutable changed-path manifest.
+// aaSubjectPreimage is the exact key layout hashed into a subject hash. The
+// trees are always present; the correction target only when set.
+type aaSubjectPreimage struct {
+	Schema                    string `json:"schema"`
+	LineageID                 string `json:"lineage_id"`
+	AuthorityRevision         string `json:"authority_revision"`
+	TargetIdentity            string `json:"target_identity"`
+	BaseTree                  string `json:"base_tree"`
+	CandidateTree             string `json:"candidate_tree"`
+	ChangedPathManifestSHA256 string `json:"changed_path_manifest_sha256"`
+	Lens                      string `json:"lens"`
+	SelectedOrder             int    `json:"selected_order"`
+	CorrectionTargetIdentity  string `json:"correction_target_identity,omitempty"`
+}
+
+// newArtifactSubjectIdentity projects a subject onto its hashed fields; the
+// subject hash itself and the retired candidate diff digest are left out.
+func newArtifactSubjectIdentity(subject ArtifactSubject) aaSubjectPreimage {
+	return aaSubjectPreimage{
+		Schema:                    subject.Schema,
+		LineageID:                 subject.LineageID,
+		AuthorityRevision:         subject.AuthorityRevision,
+		TargetIdentity:            subject.TargetIdentity,
+		BaseTree:                  subject.BaseTree,
+		CandidateTree:             subject.CandidateTree,
+		ChangedPathManifestSHA256: subject.ChangedPathManifestSHA256,
+		Lens:                      subject.Lens,
+		SelectedOrder:             subject.SelectedOrder,
+		CorrectionTargetIdentity:  subject.CorrectionTargetIdentity,
+	}
+}
+
+// aaDomainDigest hashes domain, one NUL byte, then payload.
+func aaDomainDigest(domain string, payload []byte) string {
+	hasher := sha256.New()
+	hasher.Write([]byte(domain))
+	hasher.Write([]byte{0})
+	hasher.Write(payload)
+	return "sha256:" + hex.EncodeToString(hasher.Sum(nil))
+}
+
+// artifactSubjectHash is the domain-separated self-hash of a subject.
+func artifactSubjectHash(subject ArtifactSubject) string {
+	payload, _ := json.Marshal(newArtifactSubjectIdentity(subject))
+	return aaDomainDigest(ArtifactSubjectSchema, payload)
+}
+
+// ChangedPathManifestDigest validates a frozen changed-path manifest and
+// returns its domain-separated digest.
 func ChangedPathManifestDigest(entries []ChangedPathManifestEntry) (string, error) {
 	if err := ValidateChangedPathManifest(entries); err != nil {
 		return "", err
 	}
 	payload, err := json.Marshal(entries)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("encode changed-path manifest: %w", err)
 	}
-	sum := sha256.Sum256(append([]byte("lsh.review-changed-path-manifest/v1\x00"), payload...))
-	return "sha256:" + hex.EncodeToString(sum[:]), nil
+	return aaDomainDigest(aaChangedPathManifestDomain, payload), nil
 }
 
-// NewArtifactSubject derives one slot identity from native compact authority
-// and the exact frozen context already rendered for that authority.
+// NewArtifactSubject binds one selected lens slot of state, at revision, to
+// the frozen candidate context the reviewer will inspect.
 func NewArtifactSubject(state CompactState, revision string, frozen FrozenCandidateContext, lens string, order int, correctionTargetIdentity string) (ArtifactSubject, error) {
-	subject, err := newArtifactSubjectIdentity(state, revision, frozen, lens, order, correctionTargetIdentity)
-	if err != nil {
-		return ArtifactSubject{}, err
-	}
-	subject.Schema = ArtifactSubjectSchema
-	subject.SubjectHash = artifactSubjectHash(subject)
-	return subject, ValidateArtifactSubject(subject)
-}
-
-func newArtifactSubjectIdentity(state CompactState, revision string, frozen FrozenCandidateContext, lens string, order int, correctionTargetIdentity string) (ArtifactSubject, error) {
-	if validateLineageID(state.LineageID) != nil || !validSHA256(revision) || !validSHA256(state.InitialSnapshot.Identity) {
+	snapshot := state.InitialSnapshot
+	if validateLineageID(state.LineageID) != nil || !validSHA256(revision) || !validSHA256(snapshot.Identity) {
 		return ArtifactSubject{}, errors.New("artifact subject authority binding is incomplete")
 	}
 	if order < 0 || order >= len(state.SelectedLenses) || state.SelectedLenses[order] != lens || !isSupportedLens(lens) {
@@ -65,69 +109,59 @@ func newArtifactSubjectIdentity(state CompactState, revision string, frozen Froz
 		return ArtifactSubject{}, errors.New("artifact subject correction identity is invalid")
 	}
 	if !validGitTree(frozen.BaseTree) || !validGitTree(frozen.CandidateTree) ||
-		frozen.BaseTree != state.InitialSnapshot.BaseTree || frozen.CandidateTree != state.InitialSnapshot.CandidateTree {
-		return ArtifactSubject{}, errors.New("artifact subject trees do not match the frozen snapshot") // refusal:by-design world-action: this provider-built subject is inconsistent; the exit is a code fix, not a command
+		frozen.BaseTree != snapshot.BaseTree || frozen.CandidateTree != snapshot.CandidateTree {
+		// refusal:by-design world-action: a frozen context built from other trees is a caller defect; the exit is rebuilding it from the recorded snapshot
+		return ArtifactSubject{}, errors.New("artifact subject trees do not match the frozen snapshot")
 	}
 	manifestDigest, err := ChangedPathManifestDigest(frozen.ChangedPathManifest)
 	if err != nil {
 		return ArtifactSubject{}, err
 	}
-	paths := make([]string, len(frozen.ChangedPathManifest))
-	for index, entry := range frozen.ChangedPathManifest {
-		paths[index] = entry.Path
+	manifestPaths := make([]string, 0, len(frozen.ChangedPathManifest))
+	for _, entry := range frozen.ChangedPathManifest {
+		manifestPaths = append(manifestPaths, entry.Path)
 	}
-	if !reflect.DeepEqual(paths, state.InitialSnapshot.Paths) {
+	if !reflect.DeepEqual(manifestPaths, snapshot.Paths) {
 		return ArtifactSubject{}, errors.New("artifact subject manifest does not match the frozen snapshot paths")
 	}
-	return ArtifactSubject{
-		LineageID: state.LineageID, AuthorityRevision: revision,
-		TargetIdentity: state.InitialSnapshot.Identity, BaseTree: frozen.BaseTree, CandidateTree: frozen.CandidateTree,
-		ChangedPathManifestSHA256: manifestDigest, Lens: lens, SelectedOrder: order,
-		CorrectionTargetIdentity: correctionTargetIdentity,
-	}, nil
+	subject := ArtifactSubject{
+		Schema:                    ArtifactSubjectSchema,
+		LineageID:                 state.LineageID,
+		AuthorityRevision:         revision,
+		TargetIdentity:            snapshot.Identity,
+		BaseTree:                  frozen.BaseTree,
+		CandidateTree:             frozen.CandidateTree,
+		ChangedPathManifestSHA256: manifestDigest,
+		Lens:                      lens,
+		SelectedOrder:             order,
+		CorrectionTargetIdentity:  correctionTargetIdentity,
+	}
+	subject.SubjectHash = artifactSubjectHash(subject)
+	if err := ValidateArtifactSubject(subject); err != nil {
+		return ArtifactSubject{}, err
+	}
+	return subject, nil
 }
 
-// ValidateArtifactSubject verifies the canonical self-hash and every identity
-// field without consulting mutable repository state.
+// ValidateArtifactSubject checks a subject's shape and self-hash without
+// consulting any repository.
 func ValidateArtifactSubject(subject ArtifactSubject) error {
-	if validateLineageID(subject.LineageID) != nil ||
-		!validSHA256(subject.AuthorityRevision) || !validSHA256(subject.TargetIdentity) ||
-		!validSHA256(subject.ChangedPathManifestSHA256) ||
+	if validateLineageID(subject.LineageID) != nil || !validSHA256(subject.AuthorityRevision) ||
+		!validSHA256(subject.TargetIdentity) || !validSHA256(subject.ChangedPathManifestSHA256) ||
 		!isSupportedLens(subject.Lens) || subject.SelectedOrder < 0 ||
 		(subject.CorrectionTargetIdentity != "" && !validSHA256(subject.CorrectionTargetIdentity)) {
 		return errors.New("artifact subject identity is incomplete")
 	}
 	if subject.Schema != ArtifactSubjectSchema {
-		return errors.New("artifact subject schema is unsupported") // refusal:by-design world-action: the immutable provider-owned subject must be replaced with a supported contract identity
+		// refusal:by-design world-action: only one subject schema exists; another value is a producer defect fixed in code
+		return errors.New("artifact subject schema is unsupported")
 	}
 	if subject.CandidateDiffSHA256 != "" || !validGitTree(subject.BaseTree) || !validGitTree(subject.CandidateTree) {
-		return errors.New("artifact subject tree identity is incomplete") // refusal:by-design world-action: the immutable provider-owned native Git identity must be replaced by its producer
+		// refusal:by-design world-action: a subject without both frozen trees is a producer defect fixed in code
+		return errors.New("artifact subject tree identity is incomplete")
 	}
-	if !validSHA256(subject.SubjectHash) || artifactSubjectHash(subject) != subject.SubjectHash {
+	if !validSHA256(subject.SubjectHash) || subject.SubjectHash != artifactSubjectHash(subject) {
 		return errors.New("artifact subject hash does not match its binding")
 	}
 	return nil
-}
-
-func artifactSubjectHash(subject ArtifactSubject) string {
-	preimage := struct {
-		Schema                    string `json:"schema"`
-		LineageID                 string `json:"lineage_id"`
-		AuthorityRevision         string `json:"authority_revision"`
-		TargetIdentity            string `json:"target_identity"`
-		BaseTree                  string `json:"base_tree"`
-		CandidateTree             string `json:"candidate_tree"`
-		ChangedPathManifestSHA256 string `json:"changed_path_manifest_sha256"`
-		Lens                      string `json:"lens"`
-		SelectedOrder             int    `json:"selected_order"`
-		CorrectionTargetIdentity  string `json:"correction_target_identity,omitempty"`
-	}{
-		Schema: subject.Schema, LineageID: subject.LineageID, AuthorityRevision: subject.AuthorityRevision,
-		TargetIdentity: subject.TargetIdentity, BaseTree: subject.BaseTree, CandidateTree: subject.CandidateTree,
-		ChangedPathManifestSHA256: subject.ChangedPathManifestSHA256, Lens: subject.Lens,
-		SelectedOrder: subject.SelectedOrder, CorrectionTargetIdentity: subject.CorrectionTargetIdentity,
-	}
-	payload, _ := json.Marshal(preimage)
-	sum := sha256.Sum256(append([]byte("lsh.review-artifact-subject/v2\x00"), payload...))
-	return "sha256:" + hex.EncodeToString(sum[:])
 }
