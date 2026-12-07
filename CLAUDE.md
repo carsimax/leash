@@ -19,7 +19,7 @@ scripts/deadcode-ratchet.sh               # fails on NEW unreachable functions (
 lsh install --dry-run                                        # smoke test
 ```
 
-Other regeneration flags: `-update` in `internal/components/agentguidance` (skill-routing eval baseline in `testdata/routing/`), `-update-journey-manifest` in `bench`. `internal/gofmtcheck` is a test that enforces gofmt on tracked files, and `internal/cli/refusal_resolution_ratchet_test.go` ratchets against `.refusal-ratchet-baseline.txt`.
+Other regeneration flags: `-update` in `internal/components/agentguidance` (skill-routing eval baseline in `testdata/routing/`), `-update-journey-manifest` in `bench`. `internal/gofmtcheck` is a test that enforces gofmt on tracked files, and `internal/cli/refusal_ratchet_test.go` ratchets against `.refusal-ratchet-baseline.txt`.
 
 Some tests read docs directly (for example `docs/testing/organic-review-testing-guide.md`), so grep for a markdown path before you delete or move it.
 
