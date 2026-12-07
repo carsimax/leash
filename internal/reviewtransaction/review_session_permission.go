@@ -15,43 +15,40 @@ import (
 )
 
 const (
-	// rddSessionPermissionSchema identifies the standing permission recording
-	// that the human chose "Review and allow this session" for one Claude Code
-	// session in this repository.
 	rddSessionPermissionSchema = "lsh.review-session-permission/v1"
 	rddSessionPermissionPrefix = "session-permission-"
 	rddSessionPermissionSuffix = ".json"
 )
 
+// rddSessionPermissionPayload is the exact content of a permission file.
+var rddSessionPermissionPayload = []byte(`{"schema":"` + rddSessionPermissionSchema + `"}` + "\n")
+
+// rddSessionPermissionSafeID is the shape of a session ID a permission can
+// be recorded for.
+var rddSessionPermissionSafeID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+
 var (
-	// ErrRDDSessionPermissionSession reports a session id that cannot scope a
-	// permission. Nothing is persisted for it.
-	//
-	// refusal:by-design world-action: a sentinel the caller guards against by never offering the answer without a resolved session; no command can supply a session id.
+	// ErrRDDSessionPermissionSession refuses a session ID that cannot name a
+	// permission file.
+	// refusal:by-design world-action: the runtime supplies the session id; the exit is running inside a session that has one
 	ErrRDDSessionPermissionSession = errors.New("review session permission needs a usable session id")
 
-	// ErrRDDSessionPermissionCorrupt reports an unreadable permission record.
-	// Callers must treat it as not granted and ask again.
+	// ErrRDDSessionPermissionCorrupt reports a permission file whose bytes
+	// are not the exact payload.
 	ErrRDDSessionPermissionCorrupt = errors.New("clone-local review session permission is corrupt; run `lsh review consent revoke` to clear it")
-
-	rddSessionPermissionPayload = []byte(`{"schema":"` + rddSessionPermissionSchema + `"}` + "\n")
-	rddSessionPermissionSafeID  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 )
-
-// rddSessionPermissionName never matches the gen-%010d.json generation pattern,
-// so the override head scan ignores it. The session id is hashed, so the file
-// name cannot carry path structure.
-func rddSessionPermissionName(sessionID string) string {
-	digest := sha256.Sum256([]byte(sessionID))
-	return rddSessionPermissionPrefix + hex.EncodeToString(digest[:]) + rddSessionPermissionSuffix
-}
 
 func usableRDDSessionID(sessionID string) bool {
 	return rddSessionPermissionSafeID.MatchString(sessionID)
 }
 
-// RDDSessionPermissionGranted reports whether sessionID holds the standing
-// permission in this repository's Git common directory. It never mutates.
+func rddSessionPermissionName(sessionID string) string {
+	sum := sha256.Sum256([]byte(sessionID))
+	return rddSessionPermissionPrefix + hex.EncodeToString(sum[:]) + rddSessionPermissionSuffix
+}
+
+// RDDSessionPermissionGranted reports whether the session holds a standing
+// permission in this clone. It never writes.
 func RDDSessionPermissionGranted(ctx context.Context, repo, sessionID string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -79,8 +76,8 @@ func RDDSessionPermissionGranted(ctx context.Context, repo, sessionID string) (b
 	return true, nil
 }
 
-// RecordRDDSessionPermission persists the standing permission for sessionID.
-// Recording the same session twice is idempotent.
+// RecordRDDSessionPermission records the session's standing permission.
+// Recording the same session again is a no-op.
 func RecordRDDSessionPermission(ctx context.Context, repo, sessionID string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -95,8 +92,8 @@ func RecordRDDSessionPermission(ctx context.Context, repo, sessionID string) err
 	return publishPrivateRARImmutable(filepath.Join(dir, rddSessionPermissionName(sessionID)), rddSessionPermissionPayload)
 }
 
-// RevokeRDDSessionPermissions removes every session's permission for this
-// repository and reports how many were removed.
+// RevokeRDDSessionPermissions removes every session permission of this clone
+// and reports how many were removed. Other mode files are left alone.
 func RevokeRDDSessionPermissions(ctx context.Context, repo string) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
@@ -126,8 +123,11 @@ func RevokeRDDSessionPermissions(ctx context.Context, repo string) (int, error) 
 		}
 		removed++
 	}
-	if removed > 0 {
-		return removed, SyncReviewDirectory(dir)
+	if removed == 0 {
+		return 0, nil
 	}
-	return 0, nil
+	if err := SyncReviewDirectory(dir); err != nil {
+		return removed, err
+	}
+	return removed, nil
 }

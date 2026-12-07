@@ -14,21 +14,24 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pathquote"
 )
 
+// ReviewAuthorityStatusSchema identifies the authority inventory report.
 const ReviewAuthorityStatusSchema = "lsh.review-authority-status/v1"
 
-var probeExistingStoreLock = tryLockFile
-
+// AuthorityStatus is the inventory status of one entry or of the whole store.
 type AuthorityStatus string
 
+// AuthorityVersion names the store format an entry belongs to.
+type AuthorityVersion string
+
+// AuthorityLockStatus classifies the evidence found at a store lock.
+type AuthorityLockStatus string
+
 const (
-	AuthorityStatusClean     AuthorityStatus = "clean"
-	AuthorityStatusActive    AuthorityStatus = "active"
-	AuthorityStatusApproved  AuthorityStatus = "approved"
-	AuthorityStatusEscalated AuthorityStatus = "escalated"
-	AuthorityStatusInvalid   AuthorityStatus = "invalid"
-	// AuthorityStatusInvalidated marks a structurally valid terminal
-	// StateInvalidated record. It remains auditable without poisoning inventory
-	// completeness, but it never qualifies as delivery or gate authority.
+	AuthorityStatusClean       AuthorityStatus = "clean"
+	AuthorityStatusActive      AuthorityStatus = "active"
+	AuthorityStatusApproved    AuthorityStatus = "approved"
+	AuthorityStatusEscalated   AuthorityStatus = "escalated"
+	AuthorityStatusInvalid     AuthorityStatus = "invalid"
 	AuthorityStatusInvalidated AuthorityStatus = "invalidated"
 	AuthorityStatusIncomplete  AuthorityStatus = "incomplete-store-entry"
 	AuthorityStatusReset       AuthorityStatus = "reset-in-progress"
@@ -36,13 +39,8 @@ const (
 	AuthorityStatusRecovered   AuthorityStatus = "recovered"
 )
 
-type AuthorityVersion string
-
-const (
-	AuthorityVersionCompact AuthorityVersion = "compact-v2"
-)
-
-type AuthorityLockStatus string
+// AuthorityVersionCompact is the compact (v2) store format.
+const AuthorityVersionCompact AuthorityVersion = "compact-v2"
 
 const (
 	AuthorityLockOwned     AuthorityLockStatus = "owned"
@@ -50,20 +48,14 @@ const (
 	AuthorityLockAmbiguous AuthorityLockStatus = "ambiguous"
 )
 
+// AuthorityInventoryEntry is one lineage directory of the authority store.
 type AuthorityInventoryEntry struct {
-	Version   AuthorityVersion `json:"version"`
-	LineageID string           `json:"lineage_id,omitempty"`
-	Path      string           `json:"path"`
-	Status    AuthorityStatus  `json:"status"`
-	State     State            `json:"state,omitempty"`
-	Revision  string           `json:"revision,omitempty"`
-	// SnapshotIdentity is the frozen initial snapshot identity of a compact
-	// entry, read from the persisted state alone. Maintainer authorization
-	// bindings are bound over exactly this value, and the live worktree is
-	// never consulted to produce it, so a stale lineage still publishes the
-	// identity its own authority was frozen at. The negotiated target status
-	// cannot serve that role: it recomputes the identity from the worktree
-	// and withholds the authority block entirely once the target drifts.
+	Version          AuthorityVersion             `json:"version"`
+	LineageID        string                       `json:"lineage_id,omitempty"`
+	Path             string                       `json:"path"`
+	Status           AuthorityStatus              `json:"status"`
+	State            State                        `json:"state,omitempty"`
+	Revision         string                       `json:"revision,omitempty"`
 	SnapshotIdentity string                       `json:"snapshot_identity,omitempty"`
 	DiscardedWork    *CompactDiscardedWorkSummary `json:"discarded_work,omitempty"`
 	ChainIdentity    string                       `json:"chain_identity,omitempty"`
@@ -72,6 +64,7 @@ type AuthorityInventoryEntry struct {
 	compact          *CompactRecord
 }
 
+// AuthorityLockEvidence is what a non-blocking probe found at one lock file.
 type AuthorityLockEvidence struct {
 	Version   AuthorityVersion    `json:"version"`
 	LineageID string              `json:"lineage_id,omitempty"`
@@ -81,11 +74,13 @@ type AuthorityLockEvidence struct {
 	Problem   string              `json:"problem,omitempty"`
 }
 
+// AuthorityInventoryDiagnostic is one repository-scope or quarantined finding.
 type AuthorityInventoryDiagnostic struct {
 	Path    string `json:"path"`
 	Problem string `json:"problem"`
 }
 
+// AuthorityStatusReport is the `review status` authority inventory.
 type AuthorityStatusReport struct {
 	Schema        string                         `json:"schema"`
 	Operation     string                         `json:"operation"`
@@ -98,39 +93,59 @@ type AuthorityStatusReport struct {
 	Diagnostics   []AuthorityInventoryDiagnostic `json:"diagnostics"`
 }
 
-// InventoryAuthority reads every recognized authority location in the repository
-// Git common directory. It never creates directories, acquires locks, or repairs
-// interrupted state; callers must treat Complete=false as deny-by-default.
+// probeExistingStoreLock tries a non-blocking exclusive lock; tests replace it.
+var probeExistingStoreLock = tryLockFile
+
+// authorityVersionInventory is what one version root contributed.
+type authorityVersionInventory struct {
+	entries     []AuthorityInventoryEntry
+	locks       []AuthorityLockEvidence
+	diagnostics []AuthorityInventoryDiagnostic
+	complete    bool
+}
+
+// InventoryAuthority lists every review authority entry of repo. It never
+// creates directories, holds no lock and repairs nothing.
 func InventoryAuthority(ctx context.Context, repo string) (AuthorityStatusReport, error) {
-	root, repository, err := reviewAuthorityRoot(ctx, repo)
+	base, repositoryRoot, err := reviewAuthorityRoot(ctx, repo)
 	if err != nil {
 		return AuthorityStatusReport{}, err
 	}
 	report := AuthorityStatusReport{
-		Schema: ReviewAuthorityStatusSchema, Operation: "review/status", Repository: repository,
-		Complete: true, Authoritative: true, Status: AuthorityStatusClean,
-		Entries: []AuthorityInventoryEntry{}, Locks: []AuthorityLockEvidence{}, Diagnostics: []AuthorityInventoryDiagnostic{},
+		Schema:        ReviewAuthorityStatusSchema,
+		Operation:     "review/status",
+		Repository:    repositoryRoot,
+		Complete:      true,
+		Authoritative: true,
+		Status:        AuthorityStatusClean,
+		Entries:       []AuthorityInventoryEntry{},
+		Locks:         []AuthorityLockEvidence{},
+		Diagnostics:   []AuthorityInventoryDiagnostic{},
 	}
-	if _, err := os.Stat(root); err != nil {
-		if os.IsNotExist(err) {
+	if _, err := os.Stat(base); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
 			return report, nil
 		}
-		report.Complete, report.Authoritative, report.Status = false, false, AuthorityStatusInvalid
-		report.Diagnostics = append(report.Diagnostics, AuthorityInventoryDiagnostic{Path: root, Problem: "inspect review authority root: " + err.Error()})
+		report.Complete = false
+		report.Authoritative = false
+		report.Status = AuthorityStatusInvalid
+		report.Diagnostics = append(report.Diagnostics, AuthorityInventoryDiagnostic{Path: base, Problem: "inspect review authority root: " + err.Error()})
 		return report, nil
 	}
-	if err := ensureNoPreparedCompactBatchReconciliation(root); err != nil {
-		report.Complete, report.Authoritative, report.Status = false, false, AuthorityStatusInvalid
+	if ensureNoPreparedCompactBatchReconciliation(base) != nil {
+		report.Complete = false
+		report.Authoritative = false
+		report.Status = AuthorityStatusInvalid
 		report.Diagnostics = append(report.Diagnostics, AuthorityInventoryDiagnostic{
-			Path: compactBatchReconcileMarkerPath(root), Problem: ErrCompactBatchReconcilePrepared.Error(),
+			Path:    compactBatchReconcileMarkerPath(base),
+			Problem: ErrCompactBatchReconcilePrepared.Error(),
 		})
 	}
-
-	compact := inventoryVersion(ctx, repository, root, "v2", AuthorityVersionCompact)
-	report.Entries = append(report.Entries, compact.entries...)
-	report.Locks = append(report.Locks, compact.locks...)
-	report.Diagnostics = append(report.Diagnostics, compact.diagnostics...)
-	if !compact.complete {
+	version := inventoryVersion(ctx, repositoryRoot, base, "v2", AuthorityVersionCompact)
+	report.Entries = append(report.Entries, version.entries...)
+	report.Locks = append(report.Locks, version.locks...)
+	report.Diagnostics = append(report.Diagnostics, version.diagnostics...)
+	if !version.complete {
 		report.Complete = false
 	}
 	for _, lock := range report.Locks {
@@ -139,39 +154,23 @@ func InventoryAuthority(ctx context.Context, repo string) (AuthorityStatusReport
 		}
 	}
 	markCompactGraph(&report)
-	// Completeness is a statement about the INVENTORY, not about every entry
-	// in it. A per-entry defect already has a per-entry home: the entry keeps
-	// its own Invalid/Incomplete/Reset/Collision status and its own problems,
-	// which is where an operator with a damaged lineage has to look anyway.
-	//
-	// Folding those per-entry verdicts back into one repository-wide boolean
-	// is what this removes. Every worktree of a repository shares one review
-	// store through the Git common directory, so that boolean turned one
-	// unreadable historical record into "complete review authority inventory
-	// is unavailable or corrupted" for every unrelated candidate, in every
-	// worktree, with no exit (1892, 2014, 2167, 2234, 2270, 2456). Complete
-	// now flips only for problems that really are repository-scope: an
-	// unreadable authority root, a prepared batch reconciliation, an
-	// unexpected entry directly under a version root, an ambiguous lock, or a
-	// version root that cannot be listed at all.
 	sortAuthorityReport(&report)
 	report.Authoritative = report.Complete
-	if len(report.Entries) == 0 && report.Complete {
+	switch {
+	case len(report.Entries) == 0 && report.Complete:
 		report.Status = AuthorityStatusClean
-	} else if !report.Complete {
+	case !report.Complete:
 		report.Status = AuthorityStatusInvalid
-	} else if len(report.Entries) == 1 {
+	case len(report.Entries) == 1:
 		report.Status = report.Entries[0].Status
-	} else {
+	default:
 		report.Status = AuthorityStatusActive
 	}
 	return report, nil
 }
 
-// InventoryAuthorityForLineage reads authority entries and locks scoped to a single lineage identifier.
-// It validates the lineage ID, runs the full repository inventory, filters entries and locks to those
-// matching the lineage ID, and returns an error if the named lineage does not exist in the inventory.
-func InventoryAuthorityForLineage(ctx context.Context, repo string, lineageID string) (AuthorityStatusReport, error) {
+// InventoryAuthorityForLineage narrows the inventory to one lineage.
+func InventoryAuthorityForLineage(ctx context.Context, repo, lineageID string) (AuthorityStatusReport, error) {
 	if err := validateLineageID(lineageID); err != nil {
 		return AuthorityStatusReport{}, err
 	}
@@ -179,161 +178,139 @@ func InventoryAuthorityForLineage(ctx context.Context, repo string, lineageID st
 	if err != nil {
 		return AuthorityStatusReport{}, err
 	}
-	var matchingEntries []AuthorityInventoryEntry
+	var entries []AuthorityInventoryEntry
 	for _, entry := range report.Entries {
 		if entry.LineageID == lineageID {
-			matchingEntries = append(matchingEntries, entry)
+			entries = append(entries, entry)
 		}
 	}
-	if len(matchingEntries) == 0 {
-		// refusal:by-design operator-knowledge: named lineage was never created or has already been pruned
+	if len(entries) == 0 {
+		// refusal:by-design operator-knowledge: only the operator knows which lineage they meant to inspect
 		return AuthorityStatusReport{}, fmt.Errorf("review authority inventory contains no entries for lineage %q", lineageID)
 	}
-	report.Entries = matchingEntries
-
-	var matchingLocks []AuthorityLockEvidence
+	var locks []AuthorityLockEvidence
 	for _, lock := range report.Locks {
 		if lock.LineageID == lineageID || lock.LineageID == "" {
-			matchingLocks = append(matchingLocks, lock)
+			locks = append(locks, lock)
 		}
 	}
-	report.Locks = matchingLocks
-
-	if len(report.Entries) == 1 {
-		report.Status = report.Entries[0].Status
-	} else if len(report.Entries) == 0 && report.Complete {
+	report.Entries = entries
+	report.Locks = locks
+	switch {
+	case len(entries) == 1:
+		report.Status = entries[0].Status
+	case len(entries) == 0 && report.Complete:
 		report.Status = AuthorityStatusClean
-	} else if !report.Complete {
+	case !report.Complete:
 		report.Status = AuthorityStatusInvalid
-	} else {
+	default:
 		report.Status = AuthorityStatusActive
 	}
 	return report, nil
 }
 
-type authorityVersionInventory struct {
-	entries     []AuthorityInventoryEntry
-	locks       []AuthorityLockEvidence
-	diagnostics []AuthorityInventoryDiagnostic
-	complete    bool
-}
-
-func inventoryVersion(ctx context.Context, repo, root, directory string, version AuthorityVersion) authorityVersionInventory {
-	result := authorityVersionInventory{entries: []AuthorityInventoryEntry{}, locks: []AuthorityLockEvidence{}, diagnostics: []AuthorityInventoryDiagnostic{}, complete: true}
-	versionRoot := filepath.Join(root, directory)
-	entries, err := os.ReadDir(versionRoot)
+func inventoryVersion(ctx context.Context, repositoryRoot, base, name string, version AuthorityVersion) authorityVersionInventory {
+	inventory := authorityVersionInventory{complete: true}
+	root := filepath.Join(base, name)
+	items, err := os.ReadDir(root)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return result
+		if !errors.Is(err, os.ErrNotExist) {
+			inventoryVersionProblem(&inventory, root, err.Error())
 		}
-		return inventoryVersionProblem(result, versionRoot, err)
+		return inventory
 	}
-	if lock, exists := inventoryLock(version, "", filepath.Join(versionRoot, "LOCK")); exists {
-		result.locks = append(result.locks, lock)
+	if evidence, exists := inventoryLock(version, "", filepath.Join(root, "LOCK")); exists {
+		inventory.locks = append(inventory.locks, evidence)
 	}
-	for _, item := range entries {
-		path := filepath.Join(versionRoot, item.Name())
-		if item.Name() == "LOCK" && !item.IsDir() {
-			continue
-		}
+	for _, item := range items {
+		path := filepath.Join(root, item.Name())
 		if !item.IsDir() {
-			result = inventoryUnexpected(result, path, "unexpected authority-root entry")
+			if item.Name() == "LOCK" {
+				continue
+			}
+			inventoryUnexpected(&inventory, path, "unexpected authority-root entry")
 			continue
 		}
 		if validateLineageID(item.Name()) != nil {
-			result = inventoryUnexpected(result, path, "authority directory is not a canonical lineage identifier")
+			inventoryUnexpected(&inventory, path, "authority directory is not a canonical lineage identifier")
 			continue
 		}
-		entry, locks, quarantine := inventoryLineage(ctx, repo, version, path, item.Name())
-		if quarantine != nil {
-			// A semantically corrupt lineage is quarantined out of the entries
-			// table (issue-1813): auditable via this diagnostic, never silently
-			// dropped, but never counted against report.Complete/Authoritative
-			// for every other healthy lineage.
-			result.diagnostics = append(result.diagnostics, *quarantine)
+		entry, diagnostic, quarantined := inventoryLineage(ctx, repositoryRoot, version, path, item.Name())
+		if quarantined {
+			inventory.diagnostics = append(inventory.diagnostics, diagnostic)
 			continue
 		}
-		result.entries = append(result.entries, entry)
-		result.locks = append(result.locks, locks...)
+		inventory.entries = append(inventory.entries, entry)
 	}
-	return result
+	return inventory
 }
 
-func inventoryVersionProblem(result authorityVersionInventory, path string, err error) authorityVersionInventory {
-	result.complete = false
-	result.diagnostics = append(result.diagnostics, AuthorityInventoryDiagnostic{Path: path, Problem: err.Error()})
-	return result
+func inventoryVersionProblem(inventory *authorityVersionInventory, path, problem string) {
+	inventory.complete = false
+	inventory.diagnostics = append(inventory.diagnostics, AuthorityInventoryDiagnostic{Path: path, Problem: problem})
 }
 
-func inventoryUnexpected(result authorityVersionInventory, path, problem string) authorityVersionInventory {
-	result.complete = false
-	result.diagnostics = append(result.diagnostics, AuthorityInventoryDiagnostic{Path: path, Problem: problem})
-	return result
+func inventoryUnexpected(inventory *authorityVersionInventory, path, problem string) {
+	inventoryVersionProblem(inventory, path, problem)
 }
 
-// compactUnreadableEntryProblem states one entry's own failure, the fact that
-// it is one entry's failure, and the read-only diagnosis that names whatever
-// sanctioned exit this particular damage has. No clearing command is guessed
-// here: which one applies depends on what the entry holds, and inspection is
-// the surface that already knows.
-func compactUnreadableEntryProblem(lineage string, cause error) string {
-	return fmt.Sprintf(
-		"%v. Lineage %q alone cannot be read and every other lineage is unaffected; see this entry's own diagnosis and sanctioned exits with `lsh review inspect-authority`",
-		cause, lineage)
-}
-
-func inventoryLineage(ctx context.Context, repo string, version AuthorityVersion, path, lineage string) (AuthorityInventoryEntry, []AuthorityLockEvidence, *AuthorityInventoryDiagnostic) {
+// inventoryLineage describes one lineage directory. The boolean reports a
+// semantic quarantine: no entry, only the returned diagnostic.
+func inventoryLineage(ctx context.Context, repositoryRoot string, version AuthorityVersion, path, lineage string) (AuthorityInventoryEntry, AuthorityInventoryDiagnostic, bool) {
 	entry := AuthorityInventoryEntry{Version: version, LineageID: lineage, Path: path, Problems: []string{}}
 	items, err := os.ReadDir(path)
 	if err != nil {
-		entry.Status, entry.Problems = AuthorityStatusInvalid, []string{err.Error()}
-		return entry, nil, nil
+		entry.Status = AuthorityStatusInvalid
+		entry.Problems = []string{err.Error()}
+		return entry, AuthorityInventoryDiagnostic{}, false
 	}
-	locks := []AuthorityLockEvidence{}
+	residue := false
 	for _, item := range items {
 		if strings.HasPrefix(item.Name(), ".atomic-") {
+			residue = true
 			entry.Status = AuthorityStatusReset
 			entry.Problems = append(entry.Problems, "interrupted atomic authority write residue: "+item.Name())
 		}
 	}
-	if entry.Status == AuthorityStatusReset {
-		return entry, locks, nil
+	if residue {
+		return entry, AuthorityInventoryDiagnostic{}, false
 	}
-	if _, statErr := os.Stat(filepath.Join(path, compactStateFileName)); os.IsNotExist(statErr) && !compactStoreHoldsAuthority(items) {
+	if _, err := os.Stat(filepath.Join(path, compactStateFileName)); errors.Is(err, os.ErrNotExist) && !compactStoreHoldsAuthority(items) {
 		entry.Status = AuthorityStatusIncomplete
-		entry.Problems = []string{"compact store entry has no review-state.json and no authoritative artifacts; declare it lost and quarantine it with lsh review abandon --cwd " + pathquote.Quote(repo) + " --lineage " + lineage}
-		return entry, locks, nil
+		entry.Problems = []string{fmt.Sprintf("compact store entry has no review-state.json and no authoritative artifacts; declare it lost and quarantine it with lsh review abandon --cwd %s --lineage %s",
+			pathquote.Quote(repositoryRoot), lineage)}
+		return entry, AuthorityInventoryDiagnostic{}, false
 	}
-	store := CompactStore{Dir: path, lineageID: lineage, repo: repo}
+	store := CompactStore{Dir: path, lineageID: lineage, repo: repositoryRoot}
 	record, err := store.LoadContext(ctx)
 	if err != nil {
-		// A semantic-validation failure is quarantined regardless of its
-		// lifecycle state (issue-1813): diagnostic-only and excluded from
-		// selector-free inventory. Structural failures (JSON decode, schema,
-		// checksum) still fail this entry closed as AuthorityStatusInvalid.
 		if _, quarantinable := compactLineageQuarantinable(err); quarantinable {
-			return entry, locks, &AuthorityInventoryDiagnostic{Path: path, Problem: "quarantined-semantic-lineage: " + err.Error()}
+			return AuthorityInventoryEntry{}, AuthorityInventoryDiagnostic{Path: path, Problem: "quarantined-semantic-lineage: " + err.Error()}, true
 		}
-		// This entry refuses for itself, and now it has to say how to
-		// leave: it is no longer accompanied by a repository-wide refusal
-		// that somebody else was going to have to diagnose. The exit is
-		// named rather than described, because a refusal whose
-		// continuation is a paraphrase is a dead end with better prose.
-		entry.Status, entry.Problems = AuthorityStatusInvalid, []string{compactUnreadableEntryProblem(lineage, err)}
-		return entry, locks, nil
+		entry.Status = AuthorityStatusInvalid
+		entry.Problems = []string{compactUnreadableEntryProblem(lineage, err)}
+		return entry, AuthorityInventoryDiagnostic{}, false
 	}
-	entry.Revision, entry.State, entry.Recovery = record.Revision, record.State.State, record.State.Recovery
+	entry.Revision = record.Revision
+	entry.State = record.State.State
+	entry.Recovery = record.State.Recovery
 	entry.SnapshotIdentity = record.State.InitialSnapshot.Identity
-	if discarded, summaryErr := compactDiscardedWorkSummary(ctx, store, record); summaryErr == nil {
-		entry.DiscardedWork = &discarded
+	if summary, err := compactDiscardedWorkSummary(ctx, store, record); err != nil {
+		entry.Status = AuthorityStatusInvalid
+		entry.Problems = []string{"inspect discarded work: " + err.Error()}
 	} else {
-		entry.Status, entry.Problems = AuthorityStatusInvalid, []string{"inspect discarded work: " + summaryErr.Error()}
+		entry.DiscardedWork = &summary
 	}
 	entry.compact = &record
 	if entry.Status != AuthorityStatusInvalid {
 		entry.Status = authorityStatusForState(record.State.State)
 	}
-	return entry, locks, nil
+	return entry, AuthorityInventoryDiagnostic{}, false
+}
+
+func compactUnreadableEntryProblem(lineage string, cause error) string {
+	return fmt.Sprintf("%s. Lineage %q alone cannot be read and every other lineage is unaffected; see this entry's own diagnosis and sanctioned exits with `lsh review inspect-authority`",
+		cause.Error(), lineage)
 }
 
 func authorityStatusForState(state State) AuthorityStatus {
@@ -349,145 +326,166 @@ func authorityStatusForState(state State) AuthorityStatus {
 	}
 }
 
+// inventoryLock probes an existing lock file without creating or writing it.
+// The boolean is false only when the file does not exist.
 func inventoryLock(version AuthorityVersion, lineage, path string) (AuthorityLockEvidence, bool) {
+	evidence := AuthorityLockEvidence{Version: version, LineageID: lineage, Path: path}
+	ambiguous := func(problem string) (AuthorityLockEvidence, bool) {
+		evidence.Status = AuthorityLockAmbiguous
+		evidence.Problem = problem
+		return evidence, true
+	}
 	file, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, os.ErrNotExist) {
 			return AuthorityLockEvidence{}, false
 		}
-		return AuthorityLockEvidence{Version: version, LineageID: lineage, Path: path, Status: AuthorityLockAmbiguous, Problem: "open existing lock inode: " + err.Error()}, true
+		return ambiguous("open existing lock inode: " + err.Error())
 	}
 	defer file.Close()
-	lock := AuthorityLockEvidence{Version: version, LineageID: lineage, Path: path, Status: AuthorityLockAmbiguous}
-	locked, err := probeExistingStoreLock(file)
+	acquired, err := probeExistingStoreLock(file)
 	if err != nil {
-		lock.Problem = "probe existing lock inode: " + err.Error()
-		return lock, true
+		return ambiguous("probe existing lock inode: " + err.Error())
 	}
-	if !locked {
-		lock.Status = AuthorityLockOwned
-		return lock, true
+	if !acquired {
+		evidence.Status = AuthorityLockOwned
+		return evidence, true
 	}
-	probeHeld := true
-	defer func() {
-		if probeHeld {
-			_ = unlockFile(file)
-		}
-	}()
+	problem := ttLockOwnerProblem(file)
+	if unlockErr := unlockFile(file); unlockErr != nil && problem == "" {
+		problem = "release existing lock probe: " + unlockErr.Error()
+	}
+	if problem != "" {
+		return ambiguous(problem)
+	}
+	evidence.Status = AuthorityLockReleased
+	return evidence, true
+}
+
+// ttLockOwnerProblem validates the owner metadata of a probed lock file; an
+// empty file is a released lock and yields no problem.
+func ttLockOwnerProblem(file *os.File) string {
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return "parse lock owner: " + err.Error()
+	}
 	decoder := json.NewDecoder(file)
 	decoder.DisallowUnknownFields()
 	var owner storeLockOwner
-	if err := decoder.Decode(&owner); errors.Is(err, io.EOF) {
-		// An empty payload is a clean release (#2504): the holder cleared its
-		// owner record before unlocking, and the probe just proved no holder.
-		if err := unlockFile(file); err != nil {
-			lock.Problem = "release existing lock probe: " + err.Error()
-			return lock, true
+	if err := decoder.Decode(&owner); err != nil {
+		if errors.Is(err, io.EOF) {
+			return ""
 		}
-		probeHeld = false
-		lock.Status = AuthorityLockReleased
-		return lock, true
-	} else if err != nil {
-		lock.Problem = "parse lock owner: " + err.Error()
-		return lock, true
+		return "parse lock owner: " + err.Error()
 	}
-	var extra any
-	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		lock.Problem = "lock owner has multiple JSON values"
-		return lock, true
+	var extra json.RawMessage
+	if !errors.Is(decoder.Decode(&extra), io.EOF) {
+		return "lock owner has multiple JSON values"
 	}
-	if owner.Schema != storeLockSchema || strings.TrimSpace(owner.OwnerID) == "" || owner.PID <= 0 || strings.TrimSpace(owner.Host) == "" || owner.AcquiredAt.IsZero() {
-		lock.Problem = "lock owner metadata is incomplete or invalid"
-		return lock, true
+	if owner.Schema != storeLockSchema || strings.TrimSpace(owner.OwnerID) == "" || strings.TrimSpace(owner.Host) == "" ||
+		owner.PID <= 0 || owner.AcquiredAt.IsZero() {
+		return "lock owner metadata is incomplete or invalid"
 	}
-	if err := unlockFile(file); err != nil {
-		lock.Problem = "release existing lock probe: " + err.Error()
-		return lock, true
-	}
-	probeHeld = false
-	lock.Status = AuthorityLockReleased
-	return lock, true
+	return ""
 }
 
+// markCompactGraph applies the recovery graph to the inventory: recovered and
+// superseded entries, forks and cycles.
 func markCompactGraph(report *AuthorityStatusReport) {
-	byLineage := map[string]int{}
+	entries := report.Entries
+	index := map[string]int{}
+	for position, entry := range entries {
+		if entry.Version != AuthorityVersionCompact {
+			continue
+		}
+		switch entry.Status {
+		case AuthorityStatusReset, AuthorityStatusIncomplete, AuthorityStatusInvalid:
+			continue
+		}
+		index[entry.LineageID] = position
+	}
+	ttInvalidate := func(position int, problem string) {
+		entries[position].Status = AuthorityStatusInvalid
+		entries[position].Problems = append(entries[position].Problems, problem)
+	}
 	children := map[string][]int{}
-	for index := range report.Entries {
-		entry := &report.Entries[index]
-		if entry.Version == AuthorityVersionCompact && entry.Status != AuthorityStatusReset && entry.Status != AuthorityStatusIncomplete &&
-			entry.Status != AuthorityStatusInvalid {
-			byLineage[entry.LineageID] = index
+	for position := range entries {
+		entry := entries[position]
+		if entry.Version != AuthorityVersionCompact || entry.Recovery == nil ||
+			entry.Status == AuthorityStatusInvalid || entry.Status == AuthorityStatusReset {
+			continue
 		}
+		predecessor := entry.Recovery.PredecessorLineageID
+		at, indexed := index[predecessor]
+		if !indexed || entries[at].compact == nil || entry.compact == nil {
+			ttInvalidate(position, "recovery predecessor is missing")
+			continue
+		}
+		if err := validateCompactRecoveryEdge(*entries[at].compact, entry.compact.State); err != nil {
+			ttInvalidate(position, "invalid recovery edge: "+err.Error())
+			continue
+		}
+		entries[position].Status = AuthorityStatusRecovered
+		children[predecessor] = append(children[predecessor], position)
 	}
-	for index := range report.Entries {
-		entry := &report.Entries[index]
-		if entry.Version != AuthorityVersionCompact || entry.Recovery == nil || entry.Status == AuthorityStatusInvalid || entry.Status == AuthorityStatusReset {
-			continue
-		}
-		predecessor, ok := byLineage[entry.Recovery.PredecessorLineageID]
-		if !ok || entry.compact == nil || report.Entries[predecessor].compact == nil {
-			entry.Status = AuthorityStatusInvalid
-			entry.Problems = append(entry.Problems, "recovery predecessor is missing")
-			continue
-		}
-		if err := validateCompactRecoveryEdge(*report.Entries[predecessor].compact, entry.compact.State); err != nil {
-			entry.Status = AuthorityStatusInvalid
-			entry.Problems = append(entry.Problems, "invalid recovery edge: "+err.Error())
-			continue
-		}
-		children[entry.Recovery.PredecessorLineageID] = append(children[entry.Recovery.PredecessorLineageID], index)
-		entry.Status = AuthorityStatusRecovered
+	parents := make([]string, 0, len(children))
+	for parent := range children {
+		parents = append(parents, parent)
 	}
-	for lineage, descendants := range children {
-		if len(descendants) != 1 {
-			for _, index := range descendants {
-				report.Entries[index].Status = AuthorityStatusInvalid
-				report.Entries[index].Problems = append(report.Entries[index].Problems, "recovery graph forks from "+lineage)
+	sort.Strings(parents)
+	for _, parent := range parents {
+		kids := children[parent]
+		if len(kids) > 1 {
+			for _, kid := range kids {
+				ttInvalidate(kid, "recovery graph forks from "+parent)
 			}
 			continue
 		}
-		if predecessor, ok := byLineage[lineage]; ok && report.Entries[predecessor].Status != AuthorityStatusInvalid {
-			report.Entries[predecessor].Status = AuthorityStatusSuperseded
+		if at, indexed := index[parent]; indexed && entries[at].Status != AuthorityStatusInvalid {
+			entries[at].Status = AuthorityStatusSuperseded
 		}
 	}
-	for lineage, start := range byLineage {
+	starts := make([]string, 0, len(index))
+	for lineage := range index {
+		starts = append(starts, lineage)
+	}
+	sort.Strings(starts)
+	for _, start := range starts {
 		seen := map[string]bool{}
-		for current := lineage; current != ""; {
+		walk := []string{}
+		current := start
+		for {
 			if seen[current] {
-				for cycleLineage := range seen {
-					if index, ok := byLineage[cycleLineage]; ok {
-						report.Entries[index].Status = AuthorityStatusInvalid
-						report.Entries[index].Problems = append(report.Entries[index].Problems, "recovery graph contains a cycle")
-					}
+				for _, member := range walk {
+					ttInvalidate(index[member], "recovery graph contains a cycle")
 				}
 				break
 			}
 			seen[current] = true
-			entry := report.Entries[start]
-			if current != lineage {
-				index, ok := byLineage[current]
-				if !ok {
-					break
-				}
-				entry = report.Entries[index]
-			}
-			if entry.Recovery == nil {
+			walk = append(walk, current)
+			recovery := entries[index[current]].Recovery
+			if recovery == nil {
 				break
 			}
-			current = entry.Recovery.PredecessorLineageID
+			next := recovery.PredecessorLineageID
+			if _, indexed := index[next]; !indexed {
+				break
+			}
+			current = next
 		}
 	}
 }
 
+// sortAuthorityReport puts every list of the report in its canonical order.
 func sortAuthorityReport(report *AuthorityStatusReport) {
-	sort.Slice(report.Entries, func(i, j int) bool {
-		if report.Entries[i].LineageID != report.Entries[j].LineageID {
-			return report.Entries[i].LineageID < report.Entries[j].LineageID
+	sort.SliceStable(report.Entries, func(i, j int) bool {
+		a, b := report.Entries[i], report.Entries[j]
+		if a.LineageID != b.LineageID {
+			return a.LineageID < b.LineageID
 		}
-		return report.Entries[i].Version < report.Entries[j].Version
+		return a.Version < b.Version
 	})
-	sort.Slice(report.Locks, func(i, j int) bool { return report.Locks[i].Path < report.Locks[j].Path })
-	sort.Slice(report.Diagnostics, func(i, j int) bool { return report.Diagnostics[i].Path < report.Diagnostics[j].Path })
+	sort.SliceStable(report.Locks, func(i, j int) bool { return report.Locks[i].Path < report.Locks[j].Path })
+	sort.SliceStable(report.Diagnostics, func(i, j int) bool { return report.Diagnostics[i].Path < report.Diagnostics[j].Path })
 	for index := range report.Entries {
 		sort.Strings(report.Entries[index].Problems)
 	}
