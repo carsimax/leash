@@ -21,7 +21,7 @@ Both request formats are live and cross the `internal/cli` boundary as JSON.
 
 Removed: the verification contract (`verification_contract.go`,
 `verification_convergence.go`) was unreachable from the CLI and was deleted
-in commit `<commit>`. Its records (subject, plan registry, applicability,
+(`git log -- internal/reviewtransaction/verification_contract.go` shows the commit). Its records (subject, plan registry, applicability,
 plan, result reference, correction-impact closure), effect gate, native
 classifier and resnapshot check were produced and checked only by their own
 tests. Sections 3.1–3.7 and 4 are kept as headings only so the
