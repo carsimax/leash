@@ -8,6 +8,8 @@ import (
 	"io"
 )
 
+// Vocabulary of the private review authority ("RAR") tree kept under the Git
+// common directory.
 const (
 	RARVerificationAuthoritySchema = "lsh.rar-verification-authority/v1"
 	RARNativeReceiptSchema         = "lsh.rar-native-review-receipt/v1"
@@ -25,6 +27,8 @@ var (
 	ErrRARAuthorityStale    = errors.New("RAR authority no longer matches native review authority")
 )
 
+// RARAuthorityConflictError reports an immutable slot that already holds
+// different bytes.
 type RARAuthorityConflictError struct {
 	Slot string
 }
@@ -35,6 +39,8 @@ func (err *RARAuthorityConflictError) Error() string {
 
 func (err *RARAuthorityConflictError) Unwrap() error { return ErrRARAuthorityConflict }
 
+// decodeStrictRARJSON decodes exactly one JSON value of bounded size into
+// target, refusing unknown fields and any trailing value.
 func decodeStrictRARJSON(payload []byte, target any) error {
 	if len(payload) == 0 || len(payload) > rarAuthorityMaxBytes {
 		return errors.New("RAR authority payload size is invalid")
@@ -44,8 +50,8 @@ func decodeStrictRARJSON(payload []byte, target any) error {
 	if err := decoder.Decode(target); err != nil {
 		return err
 	}
-	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
+	var trailing json.RawMessage
+	if err := decoder.Decode(&trailing); err != io.EOF {
 		return errors.New("RAR authority payload contains multiple JSON values")
 	}
 	return nil

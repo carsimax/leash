@@ -6,21 +6,13 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pathquote"
 )
 
-// UnsupportedAuthorityFilesystemError reports a review authority path -- the
-// Git common directory or a directory under it -- whose filesystem cannot keep
-// review authority private: an SMB/UNC share or mapped
-// network drive (Remote), a local volume without persistent ownership such as
-// exFAT (Filesystem), or a volume whose type could not be proven (Reason).
-//
-// #4670: these refusals used to end in "check the path and rerun", a repair
-// no operator can perform because the path is already correct; the volume is
-// what is wrong. The two continuations that change the outcome are turning
-// reviews off machine-wide, which no longer depends on reading clone-local
-// state, or moving
-// the repository to a local NTFS or ReFS volume.
-//
-// It unwraps to the generic unsafe-path refusal, so every #1918 fail-closed
-// caller matching that sentinel keeps refusing exactly as before.
+// UnsupportedAuthorityFilesystemContinuation is the way out printed when the
+// review authority cannot be kept private on the repository's filesystem.
+const UnsupportedAuthorityFilesystemContinuation = "run `lsh review mode disable --scope global` to turn receipt-driven development off on this machine, or move the repository to a local NTFS or ReFS volume, then rerun the original command"
+
+// UnsupportedAuthorityFilesystemError refuses an authority path on a
+// filesystem that cannot keep review authority private. It always matches the
+// generic unsafe-path sentinel.
 type UnsupportedAuthorityFilesystemError struct {
 	Path       string
 	Filesystem string
@@ -29,24 +21,20 @@ type UnsupportedAuthorityFilesystemError struct {
 }
 
 func (err *UnsupportedAuthorityFilesystemError) Error() string {
+	path := pathquote.Quote(err.Path)
 	var subject string
 	switch {
 	case err.Remote:
-		subject = fmt.Sprintf("the review authority path %s is on a remote filesystem (an SMB/UNC share or mapped network drive)", pathquote.Quote(err.Path))
+		subject = fmt.Sprintf("the review authority path %s is on a remote filesystem (an SMB/UNC share or mapped network drive)", path)
 	case err.Filesystem != "":
-		subject = fmt.Sprintf("the review authority path %s is on filesystem %q, which does not support persistent Windows ownership semantics", pathquote.Quote(err.Path), err.Filesystem)
+		subject = fmt.Sprintf("the review authority path %s is on filesystem %q, which does not support persistent Windows ownership semantics", path, err.Filesystem)
 	default:
-		subject = fmt.Sprintf("the review authority path %s is on a filesystem whose ownership semantics cannot be proven", pathquote.Quote(err.Path))
+		subject = fmt.Sprintf("the review authority path %s is on a filesystem whose ownership semantics cannot be proven", path)
 	}
 	if err.Reason != "" {
-		subject += " (" + err.Reason + ")"
+		subject = fmt.Sprintf("%s (%s)", subject, err.Reason)
 	}
-	return subject + ", so review authority cannot be kept private there; " + UnsupportedAuthorityFilesystemContinuation
+	return fmt.Sprintf("%s, so review authority cannot be kept private there; %s", subject, UnsupportedAuthorityFilesystemContinuation)
 }
 
 func (err *UnsupportedAuthorityFilesystemError) Unwrap() error { return errUnsafeRARAuthorityPath }
-
-// UnsupportedAuthorityFilesystemContinuation is the documented way forward
-// from an UnsupportedAuthorityFilesystemError, shared by every surface that
-// reports one so the continuation cannot drift between them.
-const UnsupportedAuthorityFilesystemContinuation = "run `lsh review mode disable --scope global` to turn receipt-driven development off on this machine, or move the repository to a local NTFS or ReFS volume, then rerun the original command"
