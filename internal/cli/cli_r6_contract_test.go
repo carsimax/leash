@@ -62,6 +62,12 @@ func contractR6Snapshot(t *testing.T, repo string) string {
 	t.Helper()
 	var entries []string
 	_ = filepath.Walk(filepath.Join(repo, ".git"), func(path string, info os.FileInfo, err error) error {
+		// Git's background auto-maintenance may create or remove its own lock
+		// and gc bookkeeping at any time; only lsh's effects are under test.
+		base := filepath.Base(path)
+		if base == "maintenance.lock" || base == "gc.pid" || base == "gc.log" {
+			return nil
+		}
 		if err == nil && !info.IsDir() && !strings.HasSuffix(path, "index") && !strings.Contains(path, string(filepath.Separator)+"logs"+string(filepath.Separator)) {
 			entries = append(entries, path)
 		}
