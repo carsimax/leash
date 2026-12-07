@@ -1,8 +1,11 @@
 package reviewtransaction
 
-// CandidateRelation is the closed relation vocabulary used by compact gate verdicts.
+// CandidateRelation names how a gate verdict relates the candidate it
+// evaluated to the candidate that was reviewed. The vocabulary is closed.
 type CandidateRelation string
 
+// ShadowRelation is the older name of CandidateRelation, kept as an alias so
+// both names denote one type.
 type ShadowRelation = CandidateRelation
 
 const (
