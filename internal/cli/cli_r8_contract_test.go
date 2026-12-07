@@ -87,7 +87,15 @@ func contractR8Snapshot(t *testing.T, root string) map[string]string {
 	t.Helper()
 	files := map[string]string{}
 	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
+		if err != nil {
+			return nil
+		}
+		if info.IsDir() {
+			// Git refreshes its own index when a refused verb reads repository
+			// status; only the working tree and lsh state are under test.
+			if info.Name() == ".git" {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		data, readErr := os.ReadFile(path)
