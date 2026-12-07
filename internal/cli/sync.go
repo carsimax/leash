@@ -882,7 +882,7 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 		if global && adapter.Agent() == model.AgentClaudeCode {
 			paths = append(paths, adapter.SettingsPath(homeDir))
 		}
-		paths = append(paths, nativeReviewBackupTargets(homeDir, workspaceDir, scope, adapter)...)
+		paths = append(paths, syncNativeReviewBackupTargets(homeDir, workspaceDir, scope, adapter)...)
 	}
 	skillTargets, err := syncSkillBackupTargets(homeDir, workspaceDir, scope, selection, adapters)
 	if err != nil {
@@ -958,9 +958,9 @@ func personaOutputStyleBackupPaths(homeDir, workspaceDir string, scope InstallSc
 	return paths
 }
 
-// nativeReviewBackupTargets returns the native review files of an agent: the
+// syncNativeReviewBackupTargets returns the native review files of an agent: the
 // ledger and agent files, and globally the themes and the status line.
-func nativeReviewBackupTargets(homeDir, workspaceDir string, scope InstallScope, adapter agents.Adapter) []string {
+func syncNativeReviewBackupTargets(homeDir, workspaceDir string, scope InstallScope, adapter agents.Adapter) []string {
 	names := reviewassets.NativeAgentFileNames(adapter.Agent())
 	if len(names) == 0 {
 		return nil
@@ -1155,7 +1155,7 @@ func (s componentSyncStep) syncAdapter(adapter agents.Adapter, engramVersion str
 
 func (s componentSyncStep) recordChanged(changed bool, files []string) {
 	if changed {
-		recordChangedFiles(s.changedFiles, files...)
+		syncRecordChangedFiles(s.changedFiles, files...)
 	}
 }
 
@@ -1218,7 +1218,7 @@ func (s *codeGraphGuidanceSyncStep) Rollback() error {
 
 func (s *codeGraphGuidanceSyncStep) record(result communitytool.GuidanceInjectionResult) {
 	if result.Changed {
-		recordChangedFiles(s.changedFiles, result.Files...)
+		syncRecordChangedFiles(s.changedFiles, result.Files...)
 	}
 }
 
@@ -1254,7 +1254,7 @@ func (s *codeGraphRuleCleanupSyncStep) Run() error {
 		return errors.Join(fmt.Errorf("sync CodeGraph rule cleanup: %w", err), restoreSyncFiles(snapshots))
 	}
 	if removed {
-		recordChangedFiles(s.changedFiles, path)
+		syncRecordChangedFiles(s.changedFiles, path)
 	}
 	return nil
 }

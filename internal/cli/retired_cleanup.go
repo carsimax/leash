@@ -61,7 +61,7 @@ func (s retiredGGACleanupStep) ID() string { return retiredGGAStepID }
 
 func (s retiredGGACleanupStep) Run() error {
 	removed, err := retired.RemoveGGA(s.homeDir)
-	recordChangedFiles(s.changedFiles, removed...)
+	syncRecordChangedFiles(s.changedFiles, removed...)
 	return err
 }
 
@@ -75,7 +75,7 @@ func (s retiredContext7CleanupStep) ID() string { return retiredContext7StepID }
 
 func (s retiredContext7CleanupStep) Run() error {
 	removed, err := retired.RemoveContext7(s.homeDir)
-	recordChangedFiles(s.changedFiles, removed...)
+	syncRecordChangedFiles(s.changedFiles, removed...)
 	return err
 }
 
@@ -90,13 +90,13 @@ func (s retiredEngramRuleCleanupStep) ID() string { return retiredEngramRuleStep
 func (s retiredEngramRuleCleanupStep) Run() error {
 	removed, err := claude.RemoveRule(s.homeDir, claude.RuleEngram)
 	if removed {
-		recordChangedFiles(s.changedFiles, claude.RulePath(s.homeDir, claude.RuleEngram))
+		syncRecordChangedFiles(s.changedFiles, claude.RulePath(s.homeDir, claude.RuleEngram))
 	}
 	return err
 }
 
-// recordChangedFiles appends paths to an optional accumulator.
-func recordChangedFiles(changedFiles *[]string, paths ...string) {
+// syncRecordChangedFiles appends paths to an optional accumulator.
+func syncRecordChangedFiles(changedFiles *[]string, paths ...string) {
 	if changedFiles == nil || len(paths) == 0 {
 		return
 	}
