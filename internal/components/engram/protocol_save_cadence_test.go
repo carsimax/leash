@@ -5,12 +5,11 @@ import (
 	"testing"
 )
 
-// The save cadence in the full protocol must agree with the gentle-engram Pi
-// plugin protocol (engram #2348): a request with several fixes is saved once,
-// when the request is done, instead of an immediate save after every trigger.
+// The Engram protocol saves once per request (engram #2348), keeps the rules
+// around that cadence, and uses no emphasis markers.
+
 func TestProtocolFullUsesPerRequestSaveCadence(t *testing.T) {
 	got := protocolFull()
-
 	for _, want := range []string{
 		"Call `mem_save` without being asked after any of these:",
 		"When one request produces several fixes, save once when the request is done, unless a fix has a non-obvious root cause that deserves its own entry. A save can share a turn with other tool calls and does not need a turn of its own.",
@@ -20,7 +19,6 @@ func TestProtocolFullUsesPerRequestSaveCadence(t *testing.T) {
 			t.Errorf("protocolFull() missing cadence text %q", want)
 		}
 	}
-
 	for _, stale := range []string{
 		"Call `mem_save` IMMEDIATELY",
 		"call mem_save NOW",
@@ -31,10 +29,8 @@ func TestProtocolFullUsesPerRequestSaveCadence(t *testing.T) {
 	}
 }
 
-// The cadence change must not drop the rules around it.
 func TestProtocolFullKeepsRulesAroundSaveCadence(t *testing.T) {
 	got := protocolFull()
-
 	for _, want := range []string{
 		"### Proactive save triggers",
 		"- A bug fix is completed, with its root cause",
@@ -56,12 +52,30 @@ func TestProtocolFullKeepsRulesAroundSaveCadence(t *testing.T) {
 	}
 }
 
-// Emphasis markers are dropped from every Engram text leash installs.
 func TestProtocolSurfacesCarryNoEmphasisMarkers(t *testing.T) {
-	for name, got := range map[string]string{"full": protocolFull(), "slim": protocolSlim()} {
-		for _, banned := range []string{"(mandatory", "MANDATORY", "MUST", "NEVER", "ALWAYS", "ACTIVE", "IMMEDIATELY", "PROACTIVELY", "WITHOUT BEING ASKED", "NOT optional"} {
-			if strings.Contains(got, banned) {
-				t.Errorf("protocol %s still carries emphasis %q", name, banned)
+	surfaces := []struct {
+		name string
+		text string
+	}{
+		{name: "full", text: protocolFull()},
+		{name: "slim", text: protocolSlim()},
+	}
+	banned := []string{
+		"(mandatory",
+		"MANDATORY",
+		"MUST",
+		"NEVER",
+		"ALWAYS",
+		"ACTIVE",
+		"IMMEDIATELY",
+		"PROACTIVELY",
+		"WITHOUT BEING ASKED",
+		"NOT optional",
+	}
+	for _, surface := range surfaces {
+		for _, text := range banned {
+			if strings.Contains(surface.text, text) {
+				t.Errorf("protocol %s still carries emphasis %q", surface.name, text)
 			}
 		}
 	}

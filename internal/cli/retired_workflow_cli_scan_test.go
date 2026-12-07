@@ -15,56 +15,48 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// retiredWorkflowText matches SDD and OpenSpec, both retired in v4.0.0.
+// SDD and OpenSpec were retired in v4.0.0. They must not resurface as current
+// features in CLI output or in the string literals of the CLI and TUI code.
 var retiredWorkflowText = regexp.MustCompile(`(?i)sdd|openspec`)
 
-// TestCLIHelpShowsNoRetiredWorkflowText covers help and preview text a user
-// reads: none of it may offer SDD or OpenSpec as a current feature.
 func TestCLIHelpShowsNoRetiredWorkflowText(t *testing.T) {
-	outputs := map[string]string{
-		"dry-run": RenderDryRun(InstallResult{Selection: model.Selection{SDDMode: model.SDDModeMulti}}),
+	var storeReset bytes.Buffer
+	if err := RunReviewStoreReset([]string{"--help"}, &storeReset); err != nil {
+		t.Fatalf("%s: %v", "review store-reset --help", err)
 	}
-	for name, run := range map[string]func(*bytes.Buffer) error{
-		"review store-reset --help": func(out *bytes.Buffer) error { return RunReviewStoreReset([]string{"--help"}, out) },
-	} {
-		var out bytes.Buffer
-		if err := run(&out); err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		outputs[name] = out.String()
+	outputs := []struct {
+		name   string
+		output string
+	}{
+		{name: "dry-run", output: RenderDryRun(InstallResult{Selection: model.Selection{SDDMode: model.SDDModeMulti}})},
+		{name: "review store-reset --help", output: storeReset.String()},
 	}
-	for name, output := range outputs {
-		if match := retiredWorkflowText.FindString(output); match != "" {
-			t.Errorf("%s shows retired workflow text %q:\n%s", name, match, output)
+	for _, out := range outputs {
+		if match := retiredWorkflowText.FindString(out.output); match != "" {
+			t.Errorf("%s shows retired workflow text %q:\n%s", out.name, match, out.output)
 		}
 	}
 }
 
-// retiredWorkflowLiteralAllowlist lists the string literals in internal/cli and
-// internal/tui that may still name SDD, keyed by file and literal. Only
-// retirement inventory qualifies: identifiers that recognize legacy keys or
-// files, and messages that name a legacy file the user must act on. Every
-// entry must still match, so the list can only shrink.
+// retiredWorkflowLiteralAllowlist names the literals that still match, keyed by
+// file and then by exact value, each with its reason. It may only shrink.
 var retiredWorkflowLiteralAllowlist = map[string]map[string]string{
 	"internal/cli/validate.go": {
 		"unsupported sdd-mode %q (valid: single, multi)": "unreachable validation of an install flag field nothing assigns",
 	},
 }
 
-// TestSourceStringsHaveNoRetiredWorkflowText is a ratchet over every string
-// literal in the CLI and TUI packages, so new user-facing text cannot name a
-// retired workflow without an explicit, reviewed allowlist entry.
 func TestSourceStringsHaveNoRetiredWorkflowText(t *testing.T) {
 	seen := map[string]map[string]bool{}
 	scanned := 0
-	for _, root := range []string{".", filepath.Join("..", "tui")} {
-		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil {
-				return err
+	for _, root := range []string{".", "../tui"} {
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
 			}
 			if entry.IsDir() {
-				if root == "." && path != "." {
-					return filepath.SkipDir // internal/cli/*.go only.
+				if root == "." && path != root {
+					return filepath.SkipDir
 				}
 				return nil
 			}
@@ -86,7 +78,7 @@ func TestSourceStringsHaveNoRetiredWorkflowText(t *testing.T) {
 				if err != nil || !retiredWorkflowText.MatchString(value) {
 					return true
 				}
-				if _, ok := retiredWorkflowLiteralAllowlist[key][value]; ok {
+				if _, allowed := retiredWorkflowLiteralAllowlist[key][value]; allowed {
 					if seen[key] == nil {
 						seen[key] = map[string]bool{}
 					}

@@ -12,41 +12,41 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 )
 
-// TestFreshSyncWritesNoRetiredWorkflowReferences extends the embedded-asset
-// and rendered-guidance ratchets to every byte a sync writes for each agent:
-// skills, MCP and runtime configs, and agent YAML at any nesting level. The
-// home starts empty, so any match was written by lsh itself. Backup
-// snapshots are excluded because they copy prior bytes rather than produce new
-// ones.
+// A fresh sync into an empty HOME must not write any byte or path that names a
+// retired workflow, for any agent. Backups are skipped because they copy
+// whatever bytes existed before.
 func TestFreshSyncWritesNoRetiredWorkflowReferences(t *testing.T) {
-	components := []model.ComponentID{}
-	for _, component := range catalog.MVPComponents() {
-		components = append(components, component.ID)
-	}
-	var cases []model.AgentID
 	for _, agent := range catalog.AllAgents() {
-		cases = append(cases, agent.ID)
-	}
-	for _, agentID := range cases {
-		t.Run(string(agentID), func(t *testing.T) {
+		id := string(agent.ID)
+		t.Run(id, func(t *testing.T) {
 			home := t.TempDir()
 			setSyncTestHome(t, home)
+
+			var components []model.ComponentID
+			for _, component := range catalog.MVPComponents() {
+				components = append(components, component.ID)
+			}
 			if err := state.Write(home, state.InstallState{
-				InstalledAgents: []string{string(agentID)}, SelectionConfigured: true,
-				Components: components, Persona: "gentleman",
+				InstalledAgents:     []string{id},
+				SelectionConfigured: true,
+				Components:          components,
+				Persona:             "gentleman",
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := RunSync([]string{"--agents", string(agentID)}); err != nil {
+
+			if _, err := RunSync([]string{"--agents", id}); err != nil {
 				t.Fatalf("RunSync() error = %v", err)
 			}
+
 			backups := filepath.Join(home, ".lsh", "backups")
+			statePath := state.Path(home)
 			scanned := 0
-			err := filepath.WalkDir(home, func(path string, entry fs.DirEntry, err error) error {
-				if err != nil {
-					return err
+			err := filepath.WalkDir(home, func(path string, entry fs.DirEntry, walkErr error) error {
+				if walkErr != nil {
+					return walkErr
 				}
-				if path == backups {
+				if entry.IsDir() && path == backups {
 					return filepath.SkipDir
 				}
 				if retiredWorkflowText.MatchString(entry.Name()) {
@@ -59,8 +59,7 @@ func TestFreshSyncWritesNoRetiredWorkflowReferences(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				// The state file this test seeded proves nothing about what sync wrote.
-				if path != state.Path(home) {
+				if path != statePath {
 					scanned++
 				}
 				for index, line := range strings.Split(string(data), "\n") {
