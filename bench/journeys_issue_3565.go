@@ -8,31 +8,48 @@ import (
 	"strings"
 )
 
-// issue3565ProjectSkillFixture creates a git project with one project-local skill.
+// Journey j3565: skill-registry list and refresh must resolve a literal "."
+// cwd to the project instead of skipping it as the filesystem root.
+
+func issue3565Journeys() []Journey {
+	return []Journey{{
+		ID:     "j3565-skill-registry-dot-cwd",
+		Title:  "#3565: skill-registry list and refresh honor literal dot cwd",
+		Source: "https://github.com/Gentleman-Programming/gentle-ai/issues/3565",
+		Review: reviewUntouched,
+		Steps: []Step{
+			{Name: "fixture: git project with a project-local skill", Fixture: issue3565ProjectSkillFixture},
+			{Name: "list --json --cwd . reports the project skill as project-scoped", Args: issue3565ListDotArgs, After: issue3565VerifyListDot},
+			{Name: "refresh --cwd . writes the project registry instead of filesystem-root skip", Args: issue3565RefreshDotArgs, After: issue3565VerifyRefreshDot},
+		},
+	}}
+}
+
+// b8Issue3565SkillPath is where the fixture puts the project-local skill.
+func b8Issue3565SkillPath(sandbox *Sandbox) string {
+	return filepath.Join(sandbox.Repo, "skills", "project-local", "SKILL.md")
+}
+
+// issue3565ProjectSkillFixture leaves an untracked project-local skill in a
+// fresh repository.
 func issue3565ProjectSkillFixture(sandbox *Sandbox) error {
 	if err := baseRepo(sandbox); err != nil {
 		return err
 	}
-	return sandbox.write(filepath.Join(sandbox.Repo, "skills", "project-local", "SKILL.md"), `---
-name: project-local
-description: project skill visible from literal dot cwd
----
-
-Use the project skill.
-`)
+	return sandbox.write(b8Issue3565SkillPath(sandbox),
+		"---\nname: project-local\ndescription: project skill visible from literal dot cwd\n---\n\nUse the project skill.\n")
 }
 
-// issue3565ListDotArgs runs the public list command with a literal dot cwd.
 func issue3565ListDotArgs(*Sandbox) ([]string, error) {
 	return []string{"skill-registry", "list", "--json", "--cwd", "."}, nil
 }
 
-// issue3565RefreshDotArgs runs the public refresh command with a literal dot cwd.
 func issue3565RefreshDotArgs(*Sandbox) ([]string, error) {
 	return []string{"skill-registry", "refresh", "--cwd", "."}, nil
 }
 
-// issue3565VerifyListDot confirms list output keeps the project skill project-scoped.
+// issue3565VerifyListDot requires exactly the project skill, project-scoped,
+// at an absolute path naming the fixture's file.
 func issue3565VerifyListDot(sandbox *Sandbox, observation Observation) error {
 	if observation.ExitCode != 0 {
 		return fmt.Errorf("list --json --cwd . exited %d: %s", observation.ExitCode, firstLine(observation.Stderr))
@@ -48,28 +65,30 @@ func issue3565VerifyListDot(sandbox *Sandbox, observation Observation) error {
 	if len(rows) != 1 {
 		return fmt.Errorf("list --json --cwd . returned %#v, want exactly the project skill", rows)
 	}
-	wantPath := filepath.Join(sandbox.Repo, "skills", "project-local", "SKILL.md")
-	if rows[0].Name != "project-local" || rows[0].Scope != "project" {
-		return fmt.Errorf("list --json --cwd . row = %#v, want project-local/project/%s", rows[0], wantPath)
+	want := b8Issue3565SkillPath(sandbox)
+	row := rows[0]
+	if row.Name != "project-local" || row.Scope != "project" {
+		return fmt.Errorf("list --json --cwd . row = %#v, want project-local/project/%s", row, want)
 	}
-	if !filepath.IsAbs(rows[0].Path) {
-		return fmt.Errorf("list --json --cwd . path = %q, want an absolute project skill path", rows[0].Path)
+	if !filepath.IsAbs(row.Path) {
+		return fmt.Errorf("list --json --cwd . path = %q, want an absolute project skill path", row.Path)
 	}
-	gotInfo, err := os.Stat(rows[0].Path)
+	listed, err := os.Stat(row.Path)
 	if err != nil {
-		return fmt.Errorf("stat listed skill path %q: %w", rows[0].Path, err)
+		return fmt.Errorf("stat listed skill path %q: %w", row.Path, err)
 	}
-	wantInfo, err := os.Stat(wantPath)
+	expected, err := os.Stat(want)
 	if err != nil {
-		return fmt.Errorf("stat expected skill path %q: %w", wantPath, err)
+		return fmt.Errorf("stat expected skill path %q: %w", want, err)
 	}
-	if !os.SameFile(gotInfo, wantInfo) {
-		return fmt.Errorf("list --json --cwd . path = %q, want same file as %s", rows[0].Path, wantPath)
+	if !os.SameFile(listed, expected) {
+		return fmt.Errorf("list --json --cwd . path = %q, want same file as %s", row.Path, want)
 	}
 	return nil
 }
 
-// issue3565VerifyRefreshDot confirms refresh writes the project registry for #3565.
+// issue3565VerifyRefreshDot requires a reported refresh that wrote the
+// project registry rather than a filesystem-root skip.
 func issue3565VerifyRefreshDot(sandbox *Sandbox, observation Observation) error {
 	if observation.ExitCode != 0 {
 		return fmt.Errorf("refresh --cwd . exited %d: %s", observation.ExitCode, firstLine(observation.Stderr))
@@ -84,19 +103,4 @@ func issue3565VerifyRefreshDot(sandbox *Sandbox, observation Observation) error 
 		return fmt.Errorf("refresh --cwd . did not write the project registry: %w", err)
 	}
 	return nil
-}
-
-// issue3565Journeys returns the public CLI journey required by issue 3565.
-func issue3565Journeys() []Journey {
-	return []Journey{{
-		ID:     "j3565-skill-registry-dot-cwd",
-		Review: reviewUntouched,
-		Title:  "#3565: skill-registry list and refresh honor literal dot cwd",
-		Source: "https://github.com/Gentleman-Programming/gentle-ai/issues/3565",
-		Steps: []Step{
-			{Name: "fixture: git project with a project-local skill", Fixture: issue3565ProjectSkillFixture},
-			{Name: "list --json --cwd . reports the project skill as project-scoped", Args: issue3565ListDotArgs, After: issue3565VerifyListDot},
-			{Name: "refresh --cwd . writes the project registry instead of filesystem-root skip", Args: issue3565RefreshDotArgs, After: issue3565VerifyRefreshDot},
-		},
-	}}
 }
