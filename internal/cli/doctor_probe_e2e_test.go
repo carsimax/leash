@@ -228,14 +228,20 @@ func TestRunDoctorToolExecution(t *testing.T) {
 
 			if row.hangs {
 				data, err := os.ReadFile(pidFile)
-				if err != nil {
+				switch {
+				case row.cancel && errors.Is(err, os.ErrNotExist):
+					// Under load the 1s parent deadline can cancel the probe before the
+					// launcher child starts; then no descendant exists to outlive it.
+					t.Logf("launcher child never started before cancellation; no descendant to check")
+				case err != nil:
 					t.Fatalf("read pid file: %v", err)
+				default:
+					pid, err := strconv.Atoi(string(data))
+					if err != nil {
+						t.Fatalf("parse pid file %q: %v", data, err)
+					}
+					assertDoctorProbeDescendantGone(t, pid)
 				}
-				pid, err := strconv.Atoi(string(data))
-				if err != nil {
-					t.Fatalf("parse pid file %q: %v", data, err)
-				}
-				assertDoctorProbeDescendantGone(t, pid)
 			}
 
 			after, err := os.ReadDir(home)
