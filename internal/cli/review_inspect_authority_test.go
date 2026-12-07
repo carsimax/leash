@@ -3,15 +3,12 @@ package cli
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
@@ -213,73 +210,6 @@ func TestReviewInspectAuthorityPropagatesContextFailure(t *testing.T) {
 	if !errors.Is(err, context.Canceled) || output.Len() != 0 {
 		t.Fatalf("canceled inspection error = %v, output = %q", err, output.String())
 	}
-}
-
-func writeInspectCLIRecoveryPair(t *testing.T, repo, prefix string, unchanged bool, authorization string) {
-	t.Helper()
-	path := "docs/" + prefix + ".md"
-	absolute := filepath.Join(repo, path)
-	if err := os.MkdirAll(filepath.Dir(absolute), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(absolute, []byte("predecessor\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	builder := reviewtransaction.SnapshotBuilder{Repo: repo}
-	predecessorSnapshot, err := builder.Build(context.Background(), reviewtransaction.Target{
-		Kind: reviewtransaction.TargetCurrentChanges, IntendedUntracked: []string{path},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	predecessor := newInspectCLIState(t, builder, prefix+"-predecessor", 1, predecessorSnapshot)
-	predecessor.State = reviewtransaction.StateEscalated
-	predecessorRevision := writeReconcileCLIRecord(t, repo, predecessor)
-
-	if !unchanged {
-		if err := os.WriteFile(absolute, []byte("successor\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	successorSnapshot, err := builder.Build(context.Background(), reviewtransaction.Target{
-		Kind: reviewtransaction.TargetCurrentChanges, IntendedUntracked: []string{path},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	successor := newInspectCLIState(t, builder, prefix+"-successor", 2, successorSnapshot)
-	successor.Recovery = &reviewtransaction.CompactRecoveryProvenance{
-		PredecessorLineageID: predecessor.LineageID, PredecessorRevision: predecessorRevision,
-		Disposition: reviewtransaction.RecoveryEscalated, Reason: "retry", Actor: "maintainer@example.com",
-		RecoveredAt: time.Date(2026, 7, 21, 12, 0, 0, 0, time.UTC), MaintainerAuthorization: authorization,
-	}
-	if authorization == "" {
-		successor.Recovery.MaintainerAuthorization = "lsh.review-recovery-authorization/v1\npredecessor_lineage=" + predecessor.LineageID +
-			"\npredecessor_revision=" + predecessorRevision + "\ntarget_identity=" + successor.InitialSnapshot.Identity +
-			"\nactor=maintainer@example.com\nreason=retry"
-	}
-	writeReconcileCLIRecord(t, repo, successor)
-	if err := os.Remove(absolute); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func newInspectCLIState(t *testing.T, builder reviewtransaction.SnapshotBuilder, lineage string, generation int, snapshot reviewtransaction.Snapshot) reviewtransaction.CompactState {
-	t.Helper()
-	risk, lines, err := builder.ClassifySnapshotRisk(context.Background(), snapshot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	policy := sha256.Sum256([]byte("inspect-authority-policy-" + lineage))
-	state, err := reviewtransaction.NewCompactState(reviewtransaction.Start{
-		LineageID: lineage, Mode: reviewtransaction.ModeOrdinaryBounded, Generation: generation,
-		Snapshot: snapshot, PolicyHash: "sha256:" + hex.EncodeToString(policy[:]), RiskLevel: risk,
-		SelectedLenses: []string{}, OriginalChangedLines: &lines,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return state
 }
 
 func inspectCLIAuthorityTree(t *testing.T, root string) map[string]string {

@@ -173,11 +173,11 @@ Shared dependencies that stay where they are (kept files or production): `newCom
 
 - `compactAtomicRequestForState(t, ctx context.Context, repo string, state CompactState) CompactAtomicStartRequest`
   (closure). Opens `OpenRepositoryIdentityLease(ctx, repo)` (fatal on error). Builds a selector `Target` from
-  `state.InitialSnapshot`: same `Kind` and `Projection`, copies of `IntendedUntracked` and `LedgerIDs`, and
+  `state.InitialSnapshot`: same `Kind` and `Projection`, copies of `IntendedUntracked` and `LedgerIDs` (an empty list becomes nil, which the store's idempotent replay depends on), and
   `BaseRef = BaseTree` only when the kind is `TargetBaseDiff`, `TargetBaseWorkspaceOverlay` or `TargetFixDiff`.
   Returns the request with `State: state` and a binding of: lineage = `state.LineageID`, worktree identity =
   `lease.Identity().RepositoryRef`, target identity = the snapshot identity, the selector, `PolicyHash`,
-  `Tier = RiskLevel`, a copy of `SelectedLenses`, `OriginalChangedLines`, `CorrectionBudget`,
+  `Tier = RiskLevel`, a copy of `SelectedLenses` (empty becomes nil), `OriginalChangedLines`, `CorrectionBudget`,
   `CorrectionBudgetPolicy`.
 - `compactAtomicStartFixture(t, repo, lineage string) CompactAtomicStartRequest`. Users: `rt_t2_contract` (C).
   `newCompactTestState(t, repo, lineage)`, then the same request as above with `context.Background()`, lineage
@@ -499,8 +499,8 @@ engram download. K0 adds no TestMain here.
   "--scope", "global"])` to `io.Discard`, fatal on error. **Writes the global review mode under the current HOME.**
 - `stubReviewConsole(t, interactive bool, answer string) *bytes.Buffer`. Users: 5 kept files. Replaces the package
   seam `reviewConsole` with a function returning `reviewConsentSession{Interactive: interactive, Input:
-  strings.NewReader(answer), Output: buf}`, restored at cleanup. The same reader is returned on every call, so the
-  answer is consumed once. Returns `buf`.
+  strings.NewReader(answer), Output: buf}`, restored at cleanup. Each call gets a fresh reader over the same answer
+  (`TestReviewConsentNotNowIsNotPersisted` needs the answer on its second start). Returns `buf`.
 - `recordingProviderAdapter(t, answers ...func() ([]byte, error)) *[][]byte`. Users: `review_last_event_closure`.
   Replaces the seam `reviewProviderAdapterFor` (restored at cleanup). For an agent other than `model.AgentClaudeCode`
   it returns the error `unexpected runtime`. Otherwise it returns a `providerTestAdapterFunc` (kept file

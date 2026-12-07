@@ -7,52 +7,6 @@ import (
 	"testing"
 )
 
-func admittedArtifactFixture(t *testing.T) (ArtifactSubject, FrozenCandidateContext, ArtifactAdmissionRequest) {
-	t.Helper()
-	requireSnapshotGit(t)
-	repo := initSnapshotRepo(t)
-	writeSnapshotFile(t, repo, "internal/a.go", "package internal\n\nconst value = 1\n")
-	writeSnapshotFile(t, repo, "internal/secret.go", "package internal\n")
-	writeSnapshotFile(t, repo, "secret.go", "package secret\n")
-	gitSnapshot(t, repo, "add", "-A", "--")
-	gitSnapshot(t, repo, "commit", "-m", "add admission fixtures")
-	writeSnapshotFile(t, repo, "internal/a.go", "package internal\n\nconst value = 2\n")
-	writeSnapshotFile(t, repo, "internal/b.go", "package internal\n")
-	gitSnapshot(t, repo, "add", "-A", "--")
-	gitSnapshot(t, repo, "commit", "-m", "candidate")
-	snapshot, err := (SnapshotBuilder{Repo: repo}).Build(t.Context(), Target{Kind: TargetExactRevision, Revision: strings.TrimSpace(gitSnapshot(t, repo, "rev-parse", "HEAD"))})
-	if err != nil {
-		t.Fatal(err)
-	}
-	context, err := (SnapshotBuilder{Repo: repo}).FrozenCandidateContext(t.Context(), snapshot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	state := CompactState{LineageID: "review-artifact-subject", SelectedLenses: []string{LensReliability, LensReadability}, InitialSnapshot: snapshot}
-	subject, err := NewArtifactSubject(state, "sha256:"+strings.Repeat("2", 64), context, LensReliability, 0, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := LensResult{
-		Lens: LensReliability,
-		Findings: []Finding{{
-			ID: "R3-001", Lens: "reliability", Location: "internal/a.go:7", Severity: "WARNING",
-			Claim: "the candidate loses the retry error", ProofRefs: []string{"diff: internal/a.go:7"},
-		}},
-		Evidence: []string{"inspection: internal/a.go:7 and internal/b.go:1", "test: go test ./internal/reviewtransaction"},
-	}
-	request := ArtifactAdmissionRequest{
-		ExpectedSubject:      subject,
-		FrozenContext:        context,
-		CanonicalSubjectHash: subject.SubjectHash,
-		Inspection:           ArtifactInspection{Status: ArtifactInspectionCompleted, Paths: []string{"internal/a.go", "internal/b.go"}},
-		Result:               result,
-		RawPayload:           []byte("review complete\n{\"subject_hash\":\"" + subject.SubjectHash + "\"}"),
-		CanonicalPayload:     []byte("{\"findings\":[],\"evidence\":[\"inspection\"]}\n"),
-	}
-	return subject, context, request
-}
-
 func TestExtractBoundedSingleJSONObject(t *testing.T) {
 	payload := []byte("I inspected the frozen candidate.\n{\"findings\":[],\"evidence\":[\"brace } inside string\"]}\nDone.")
 	extracted, decision, err := ExtractBoundedSingleJSONObject(payload, 4096)

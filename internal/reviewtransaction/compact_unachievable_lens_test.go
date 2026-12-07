@@ -7,33 +7,6 @@ import (
 	"testing"
 )
 
-// newUnachievableLensFixtureState builds a StateReviewing authority that
-// selects the full canonical four-lens set, regardless of what the fixture
-// repository would actually classify -- RiskHigh only requires the declared
-// selection to match the canonical order (validateSelectedLenses), so a
-// forced high tier keeps this fixture small while still exercising more than
-// one selected order.
-func newUnachievableLensFixtureState(t *testing.T, repo, lineage string) CompactState {
-	t.Helper()
-	snapshot, err := (SnapshotBuilder{Repo: repo}).Build(context.Background(), Target{Kind: TargetCurrentChanges, IntendedUntracked: []string{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, lines, err := (SnapshotBuilder{Repo: repo}).ClassifySnapshotRisk(context.Background(), snapshot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	state, err := NewCompactState(Start{
-		LineageID: lineage, Mode: ModeOrdinaryBounded, Generation: 1, Snapshot: snapshot,
-		PolicyHash: hash("1"), RiskLevel: RiskHigh, SelectedLenses: append([]string{}, supportedLenses...),
-		OriginalChangedLines: &lines,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return state
-}
-
 // TestRecordUnachievableLensAttemptReplaysAndRefusesMismatch is the
 // reviewtransaction-level regression for issue #3442: a host that reports one
 // bound selected lens slot unachievable gets that exact answer back on exact

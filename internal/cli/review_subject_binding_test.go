@@ -2,22 +2,10 @@ package cli
 
 import (
 	"bytes"
-	"path/filepath"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
-
-func writeReviewerOutputWithOptionalEcho(t *testing.T, result facadeReviewerResult, echo string) string {
-	t.Helper()
-	fields := map[string]any{"inspection": result.Inspection, "findings": result.Findings, "evidence": result.Evidence}
-	if echo != "" {
-		fields["subject_hash"] = echo
-	}
-	input := filepath.Join(t.TempDir(), "result.json")
-	writeReviewCLIJSON(t, input, fields)
-	return input
-}
 
 func TestReviewCaptureResultSubjectSelection(t *testing.T) {
 	reviewEnabledHome(t)

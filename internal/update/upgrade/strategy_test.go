@@ -2,41 +2,12 @@ package upgrade
 
 import (
 	"context"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/testenv"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
 )
-
-func TestMain(m *testing.M) {
-	// Neutralize ambient agent runtime-dir overrides (PI_CODING_AGENT_DIR,
-	// up front: this package's executor tests resolve agent config paths
-	// through the real adapters, which honor these overrides directly from the
-	// environment. Individual tests keep their own explicit t.Setenv("", "")
-	// resets, which still work fine on top of this baseline.
-	testenv.Isolate()
-	if err := os.Unsetenv("LSH_CHANNEL"); err != nil {
-		panic(err)
-	}
-	// Hermetic: never resolve a managed tool from the developer's PATH.
-	toolLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
-	// Hermetic: an engram upgrade must never download and install the live
-	// release over the developer's real ~/.local/bin/engram.
-	scratch, err := os.MkdirTemp("", "upgrade-test-engram-*")
-	if err != nil {
-		panic(err)
-	}
-	engramDownloadFn = func(system.PlatformProfile) (string, error) {
-		return filepath.Join(scratch, "engram"), nil
-	}
-	code := m.Run()
-	_ = os.RemoveAll(scratch)
-	os.Exit(code)
-}
 
 // --- TestRunStrategy_GoInstallUpgrade ---
 

@@ -11,21 +11,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/managedownership"
 )
 
-const abcHash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-
-func emptyLedger() managedownership.Ledger {
-	return managedownership.Ledger{Version: managedownership.Version, Files: map[string]string{}}
-}
-
-func writeLedger(t *testing.T, body string) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "ledger.json")
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
 func TestHashIsLowercaseSHA256(t *testing.T) {
 	if got := managedownership.Hash([]byte("abc")); got != abcHash {
 		t.Fatalf("Hash(abc) = %s", got)

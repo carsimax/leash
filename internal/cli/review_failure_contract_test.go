@@ -710,20 +710,6 @@ func TestEscalatedRecoveryAuthorizationInexactUsesCurrentRepairRoute(t *testing.
 	}
 }
 
-func decodeReviewIntegrationFailure(t *testing.T, payload []byte) ReviewIntegrationFailure {
-	t.Helper()
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.DisallowUnknownFields()
-	var failure ReviewIntegrationFailure
-	if err := decoder.Decode(&failure); err != nil {
-		t.Fatalf("decode failure envelope %q: %v", payload, err)
-	}
-	if err := failure.Validate(); err != nil {
-		t.Fatalf("validate failure envelope: %v\n%s", err, payload)
-	}
-	return failure
-}
-
 // TestNewReviewIntegrationFailureCauseIsUniversal is root 8's structural fix
 // (#2471): Cause used to be per-branch opt-in, and 17 of 25 return sites
 // forgot it, so a caller read a constant Message while the native reason sat

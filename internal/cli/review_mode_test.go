@@ -9,10 +9,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
@@ -838,96 +836,6 @@ func TestNonInteractiveReviewStartNoticeShownOnlyOnce(t *testing.T) {
 	if asked, err := reviewtransaction.RDDConsentAsked(context.Background(), repo); err != nil || asked {
 		t.Fatalf("notice rate-limiting must not consume the one-time consent question: asked=%v err=%v", asked, err)
 	}
-}
-
-// reviewConsentChoicePattern matches one numbered answer the question offers.
-// The count is asserted, because turning reviews off for good must never be
-// reachable by pressing a number in a hurried moment.
-var reviewConsentChoicePattern = regexp.MustCompile(`(?m)^\s*\d+\)\s`)
-
-// assertReviewConsentPrompt checks the shared shape of the question: the value
-// framing, exactly the two offered answers, the deliberate off path named as a
-// trailing line rather than a choice, and the tier-specific reason. It also
-// rejects internal vocabulary, because the question is for a human.
-func assertReviewConsentPrompt(t *testing.T, prompt, reason string) string {
-	t.Helper()
-	for _, want := range []string{
-		reason,
-		"takes a little longer",
-		"result safer",
-		"1) Review this change",
-		"2) Skip this time",
-		"lsh review mode disable",
-	} {
-		if !strings.Contains(prompt, want) {
-			t.Fatalf("consent prompt missing %q:\n%s", want, prompt)
-		}
-	}
-	if choices := reviewConsentChoicePattern.FindAllString(prompt, -1); len(choices) != 2 {
-		t.Fatalf("consent prompt offers %d numbered choices, want exactly 2:\n%s", len(choices), prompt)
-	}
-	for _, forbidden := range []string{"Never ask again", "never ask again", "3)"} {
-		if strings.Contains(prompt, forbidden) {
-			t.Fatalf("consent prompt still offers a permanent disable %q:\n%s", forbidden, prompt)
-		}
-	}
-	for _, forbidden := range []string{"lsh.", "sha256:", "lineage", "schema", "contract", "lens"} {
-		if strings.Contains(prompt, forbidden) {
-			t.Fatalf("consent prompt leaked internal vocabulary %q:\n%s", forbidden, prompt)
-		}
-	}
-	return prompt
-}
-
-// stubReviewConsole replaces the console seam so the one-time question can be
-// driven without a terminal. It returns the buffer the question is written to.
-func stubReviewConsole(t *testing.T, interactive bool, answer string) *bytes.Buffer {
-	t.Helper()
-	previous := reviewConsole
-	buffer := &bytes.Buffer{}
-	reviewConsole = func() reviewConsentSession {
-		return reviewConsentSession{Interactive: interactive, Input: strings.NewReader(answer), Output: buffer}
-	}
-	t.Cleanup(func() { reviewConsole = previous })
-	return buffer
-}
-
-func reviewModeHome(t *testing.T) string {
-	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	return home
-}
-
-// reviewEnabledHome supplies an explicit global ON for lifecycle tests so
-// their preconditions remain independent of the ON default. It writes the same
-// global opinion that `lsh review mode enable` persists.
-//
-// The opinion lives in the user's home directory, which is process-wide state
-// reached through t.Setenv. Go forbids t.Setenv in a test that also calls
-// t.Parallel, so a test that opts in cannot be parallel: there is no
-// repository-scoped way to assert "on" (a clone may only ever assert "off").
-func reviewEnabledHome(t *testing.T) string {
-	t.Helper()
-	home := reviewModeHome(t)
-	recordedAt := time.Now().UTC()
-	if err := state.Write(home, state.InstallState{
-		RDDMode:           string(reviewtransaction.RDDModeOn),
-		RDDModeRecordedAt: &recordedAt,
-	}); err != nil {
-		t.Fatalf("enable review mode for this test: %v", err)
-	}
-	return home
-}
-
-func decodeReviewModeResult(t *testing.T, payload []byte) ReviewModeResult {
-	t.Helper()
-	var result ReviewModeResult
-	if err := json.Unmarshal(payload, &result); err != nil {
-		t.Fatalf("decode review mode result: %v\n%s", err, payload)
-	}
-	return result
 }
 
 // A no-op clone enable inherits default ON without persisting either opinion

@@ -7,22 +7,7 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
-
-// runtimeBudgetRolePromptRequest builds the smallest refuter request whose
-// complete serialized prompt size is controlled by one evidence content
-// string. Plain ASCII grows the JSON payload byte for byte, so the boundary
-// tests below can place the finished prompt exactly at the approved runtime
-// cap and one byte over it.
-func runtimeBudgetRolePromptRequest(content string) reviewProviderRefuterRequest {
-	return reviewProviderRefuterRequest{
-		Schema: "lsh.review-provider-refuter-request/v1", LineageID: "lineage",
-		AuthorityVersion: "revision", TargetIdentity: "target", SnapshotIdentity: "target",
-		Claims:   []reviewtransaction.RefuterClaim{},
-		Evidence: []reviewProviderEvidence{{Path: "path.txt", Content: content}},
-	}
-}
 
 // TestReviewProviderRolePromptBoundsTheCompletePromptAtTheRuntimeCap pins the
 // complete-prompt input ceiling to the approved runtime budget: the value the

@@ -15,28 +15,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-// reviewStopHookTestPayload builds one Stop hook stdin payload. Extra fields
-// are accepted through overrides so a test can assert unknown keys are
-// ignored.
-func reviewStopHookTestPayload(t *testing.T, sessionID, cwd string, stopHookActive bool, extra map[string]any) string {
-	t.Helper()
-	fields := map[string]any{
-		"session_id":       sessionID,
-		"transcript_path":  "/tmp/does-not-matter.jsonl",
-		"cwd":              cwd,
-		"hook_event_name":  "Stop",
-		"stop_hook_active": stopHookActive,
-	}
-	for key, value := range extra {
-		fields[key] = value
-	}
-	payload, err := json.Marshal(fields)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(payload)
-}
-
 // reviewStopHookTestSessionStartPayload builds one SessionStart hook stdin
 // payload.
 func reviewStopHookTestSessionStartPayload(t *testing.T, sessionID, cwd, source string) string {
@@ -60,16 +38,6 @@ func runReviewStopHookSessionStartTest(t *testing.T, sessionID, repo string) (st
 		t.Fatalf("SessionStart run: %v\nstderr: %s", err, stderr.String())
 	}
 	return stdout, stderr
-}
-
-// stageReviewStopHookCandidate stages a high-risk candidate: only high risk is
-// review_due, so only it earns a reminder (verify-always-rdd-high S2).
-func stageReviewStopHookCandidate(t *testing.T, repo string) {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("changed\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	writeReviewStartCandidate(t, repo, "service-token.ts", "export const token = 1;\n", 0o644)
 }
 
 // TestReviewStopHookStaysSilentForAMediumCandidate is verify-always-rdd-high
@@ -96,13 +64,6 @@ func TestReviewStopHookStaysSilentForAMediumCandidate(t *testing.T) {
 	}
 }
 
-func enableReviewStopHookRDD(t *testing.T, repo string) {
-	t.Helper()
-	if err := RunReviewMode([]string{"enable", "--cwd", repo, "--scope", "global"}, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func decodeReviewStopHookResult(t *testing.T, stdout []byte) reviewStopHookOutput {
 	t.Helper()
 	var result reviewStopHookOutput
@@ -110,10 +71,6 @@ func decodeReviewStopHookResult(t *testing.T, stdout []byte) reviewStopHookOutpu
 		t.Fatalf("decode stop-hook output: %v\n%s", err, stdout)
 	}
 	return result
-}
-
-func reviewStopHookStateFile(home, sessionID string) string {
-	return filepath.Join(home, ".lsh", "review-stop-hook", "v1", sessionID+".json")
 }
 
 func TestReviewStopHookFailedWriteDoesNotPersistReminder(t *testing.T) {

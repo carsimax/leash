@@ -22,22 +22,6 @@ import (
 	"testing"
 )
 
-// truncateCompactStateFile leaves the first half of a persisted record, which
-// is what a process killed mid-write leaves behind: bytes that no longer parse
-// at all.
-func truncateCompactStateFile(t *testing.T, store CompactStore) []byte {
-	t.Helper()
-	payload, err := os.ReadFile(store.StatePath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	truncated := payload[:len(payload)/2]
-	if err := os.WriteFile(store.StatePath(), truncated, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return truncated
-}
-
 // abandonPerEligibility runs the abandonment exactly as an operator following
 // a refusal's printed command would: only the lineage, actor and reason.
 func abandonPerEligibility(t *testing.T, repo, lineage, _ string) CompactReclaimRecord {

@@ -218,20 +218,6 @@ func TestRepositoryIdentityLeaseSupportsConcurrentValidation(t *testing.T) {
 	}
 }
 
-func initRepositoryIdentityLeaseWorktree(t *testing.T) (string, string) {
-	t.Helper()
-	requireSnapshotGit(t)
-	primary := initSnapshotRepo(t)
-	linked := filepath.Join(t.TempDir(), "linked")
-	if err := runSnapshotGit(primary, "worktree", "add", "-b", "identity-lease-linked", linked, "HEAD"); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = runSnapshotGit(primary, "worktree", "remove", "--force", linked)
-	})
-	return primary, linked
-}
-
 func assertRepositoryIdentityStorageKey(t *testing.T, lease *RepositoryIdentityLease) {
 	t.Helper()
 	key := lease.StorageKey()

@@ -20,32 +20,6 @@ import (
 // refuses. Machine callers can therefore classify the refusal as not started
 // instead of mistaking empty stdout for an unknown mutation outcome.
 
-// decodeCaptureRefusalEnvelope decodes the single stdout document a refused
-// capture operation must emit and asserts the caller-facing typed error
-// carries the same envelope.
-func decodeCaptureRefusalEnvelope(t *testing.T, err error, output []byte) ReviewIntegrationFailure {
-	t.Helper()
-	if err == nil {
-		t.Fatal("capture refusal returned success")
-	}
-	var typed *ReviewIntegrationFailureError
-	if !errors.As(err, &typed) {
-		t.Fatalf("capture refusal error is not a negotiated failure: %v", err)
-	}
-	if len(bytes.TrimSpace(output)) == 0 {
-		t.Fatalf("capture refusal printed empty stdout; machine callers classify that as mutation outcome unknown: %v", err)
-	}
-	var failure ReviewIntegrationFailure
-	decodeStrictReviewJSON(t, output, &failure)
-	if failure.Code != typed.Failure.Code || failure.Operation != typed.Failure.Operation {
-		t.Fatalf("stdout envelope %#v does not match typed error envelope %#v", failure, typed.Failure)
-	}
-	if failure.Schema != ReviewIntegrationFailureSchemaV2 || failure.Contract != ReviewIntegrationContractV2 {
-		t.Fatalf("capture refusal envelope identity = %q/%q, want failure/v2", failure.Schema, failure.Contract)
-	}
-	return failure
-}
-
 // TestCaptureResultRefusalsEmitTypedFailureEnvelopes covers the reviewer-lens
 // collection: the request-shape refusal takes the shared preflight code, and
 // the binding refusal earns the typed capture_binding_mismatch whose

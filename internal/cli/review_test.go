@@ -2,9 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -39,15 +36,6 @@ func TestReviewGateActionScopeChangedRequiresExplicitMaintainerAction(t *testing
 	}
 }
 
-func configureCLIReviewPublicationRemote(t *testing.T, repo, branch string) {
-	t.Helper()
-	remote := filepath.Join(t.TempDir(), "origin.git")
-	runReviewCLIGit(t, repo, "clone", "--bare", repo, remote)
-	runReviewCLIGit(t, repo, "remote", "add", "origin", remote)
-	runReviewCLIGit(t, repo, "config", "branch."+branch+".remote", "origin")
-	runReviewCLIGit(t, repo, "config", "branch."+branch+".merge", "refs/heads/"+branch)
-}
-
 func assertReviewGateResult(t *testing.T, payload []byte, want reviewtransaction.GateResult) {
 	t.Helper()
 	var result ReviewValidateResult
@@ -59,55 +47,6 @@ func assertReviewGateResult(t *testing.T, payload []byte, want reviewtransaction
 	}
 }
 
-// canonicalReviewCLITempDir returns t.TempDir() in its canonical spelling.
-// Production resolvers answer with the canonical form, so a fixture that keeps
-// the raw spelling compares unequal to its own repository: on the Windows
-// runners TEMP is an 8.3 short name, and on macOS /var symlinks /private/var.
-func canonicalReviewCLITempDir(t *testing.T) string {
-	t.Helper()
-	dir, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return dir
-}
-
-func initReviewCLIRepo(t *testing.T) string {
-	t.Helper()
-	repo := canonicalReviewCLITempDir(t)
-	runReviewCLIGit(t, repo, "init", "-q")
-	runReviewCLIGit(t, repo, "config", "user.email", "test@example.com")
-	runReviewCLIGit(t, repo, "config", "user.name", "Test")
-	runReviewCLIGit(t, repo, "config", "core.autocrlf", "false")
-	if err := os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("base\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runReviewCLIGit(t, repo, "add", "tracked.txt")
-	runReviewCLIGit(t, repo, "commit", "-qm", "base")
-	return repo
-}
-
-func runReviewCLIGit(t *testing.T, repo string, args ...string) string {
-	t.Helper()
-	command := exec.Command("git", append([]string{"-C", repo}, args...)...)
-	output, err := command.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v: %s", args, err, output)
-	}
-	return string(output)
-}
-
-func writeReviewCLIJSON(t *testing.T, path string, value any) {
-	t.Helper()
-	payload, err := json.MarshalIndent(value, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, append(payload, '\n'), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // reviewCLIAuthorityRoot and writeReconcileCLIRecord used to live in
 // review_reconcile_test.go, retired in Wave 7 S3a along with the CLI verb it
 // tested — both helpers are shared, reused across review_repair_test.go,
@@ -116,33 +55,3 @@ func writeReviewCLIJSON(t *testing.T, path string, value any) {
 // review_reconcile_batch_test.go, and review_repair_transition_test.go
 // (confirmed by grep before the retiring commit), so they moved here rather
 // than dying with their original home.
-
-func reviewCLIAuthorityRoot(t *testing.T, repo string) string {
-	t.Helper()
-	commonDir := filepath.Clean(strings.TrimSpace(runReviewCLIGit(t, repo, "rev-parse", "--path-format=absolute", "--git-common-dir")))
-	return filepath.Join(commonDir, "lsh", "review-transactions")
-}
-
-// writeReconcileCLIRecord persists one compact-v2 record directly to disk
-// (bypassing the product's own write path) so a fixture can seed an exact,
-// already-known revision for a test to bind against.
-func writeReconcileCLIRecord(t *testing.T, repo string, state reviewtransaction.CompactState) string {
-	t.Helper()
-	revision, err := reviewtransaction.CompactRevisionForState(state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	record := reviewtransaction.CompactRecord{Schema: "lsh.review-state-record/v2", Revision: revision, State: state}
-	payload, err := json.MarshalIndent(record, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := filepath.Join(reviewCLIAuthorityRoot(t, repo), "v2", state.LineageID)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "review-state.json"), append(payload, '\n'), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return revision
-}

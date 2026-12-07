@@ -1,16 +1,12 @@
 package cli
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
 // The defect these tests pin: on the provider-issued repository-context path
@@ -251,39 +247,6 @@ func assertPairwiseDistinct(t *testing.T, messages map[string]string, want int) 
 	}
 }
 
-func reviewCLICompactStoreDir(repo, lineage string) string {
-	return filepath.Join(repo, ".git", "lsh", "review-transactions", "v2", lineage)
-}
-
 func reviewCLICompactStatePath(repo, lineage string) string {
 	return filepath.Join(reviewCLICompactStoreDir(repo, lineage), "review-state.json")
-}
-
-// admissibleOpaqueReviewerResult writes a reviewer result the native admission
-// accepts for the supplied opaque binding, reading the subject hash and the
-// inspected manifest back from the product's own preflight.
-func admissibleOpaqueReviewerResult(t *testing.T, binding []string, evidence string) string {
-	t.Helper()
-	var preflightOutput bytes.Buffer
-	if err := RunReviewCaptureResult(append(append([]string{}, binding...), "--preflight"), &preflightOutput); err != nil {
-		t.Fatalf("capture preflight failed: %v", err)
-	}
-	var preflight reviewCapturePreflightResult
-	if err := json.Unmarshal(preflightOutput.Bytes(), &preflight); err != nil {
-		t.Fatal(err)
-	}
-	paths := make([]string, len(preflight.ChangedPathManifest))
-	for index, entry := range preflight.ChangedPathManifest {
-		paths[index] = entry.Path
-	}
-	path := filepath.Join(t.TempDir(), "reviewer-result.json")
-	writeReviewCLIJSON(t, path, facadeReviewerResult{
-		SubjectHash: preflight.ArtifactSubject.SubjectHash,
-		Inspection: reviewtransaction.ArtifactInspection{
-			Status: reviewtransaction.ArtifactInspectionCompleted, Paths: paths,
-		},
-		Findings: []facadeFinding{},
-		Evidence: []string{evidence},
-	})
-	return path
 }

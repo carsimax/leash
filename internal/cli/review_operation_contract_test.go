@@ -69,17 +69,6 @@ func TestNegotiatedReviewOperationsRejectInvalidContractsBeforeMutation(t *testi
 	}
 }
 
-func startReviewOperationFixture(t *testing.T, repo, lineage string) ReviewFacadeStartResult {
-	t.Helper()
-	startedBytes, err := runLegacyFacadeStartForTestBytes(t, []string{"--cwd", repo, "--lineage", lineage})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var started ReviewFacadeStartResult
-	decodeStrictReviewJSON(t, startedBytes, &started)
-	return started
-}
-
 func writeNegotiatedOperationChange(t *testing.T, repo, change string) {
 	t.Helper()
 	for path, content := range map[string]string{
@@ -97,15 +86,6 @@ func decodeReviewOperationEnvelope(t *testing.T, payload []byte) ReviewIntegrati
 		t.Fatal(err)
 	}
 	return envelope
-}
-
-func decodeStrictReviewJSON(t *testing.T, payload []byte, target any) {
-	t.Helper()
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func strictReviewJSONFields(t *testing.T, payload []byte) []string {
@@ -134,15 +114,6 @@ func assertNoPrivateReviewOperationFields(t *testing.T, payload []byte) {
 	if field := findCapabilityForbiddenField(document, forbidden); field != "" {
 		t.Fatalf("negotiated operation exposed private field %q: %s", field, payload)
 	}
-}
-
-func readReviewOperationFile(t *testing.T, path string) []byte {
-	t.Helper()
-	payload, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return payload
 }
 
 func reviewOperationBindingPath(store reviewtransaction.CompactStore, change string) string {

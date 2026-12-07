@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,42 +47,6 @@ func corruptReviewAuthorityInventory(t *testing.T, repo string) {
 	if err := os.WriteFile(filepath.Join(broken, "review-state.json"), []byte("{\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// assertDisabledUnmanagedGate is the single shape EVERY reclassified discovery
-// outcome must produce while disabled (Wave 5 Slice 2, design decision 4):
-// exit 0, no denial error, no approval, no invented receipt, the fixed
-// generic disabled reason (reviewDisabledUnmanagedReason, byte-identical
-// regardless of what authority-store damage or ambiguity exists — discovery
-// never runs while disabled, so there is nothing scenario-specific to carry),
-// and no Denial/discovery-kind detail at all. The discovery-kind-specific
-// visibility this helper used to assert (a `wantCode` parameter) moved to
-// each scenario's "...WhileEnabled" sibling test, where discovery genuinely
-// still runs and the property is still true.
-func assertDisabledUnmanagedGate(t *testing.T, runErr error, payload []byte) ReviewValidateResult {
-	t.Helper()
-	if runErr != nil {
-		t.Fatalf("disabled gate vetoed delivery instead of reporting it: %v\n%s", runErr, string(payload))
-	}
-	var denied ReviewGateDeniedError
-	if errors.As(runErr, &denied) {
-		t.Fatalf("disabled gate reported a denial: %#v", denied)
-	}
-	var result ReviewValidateResult
-	decodeStrictReviewJSON(t, payload, &result)
-	if result.Delivery != reviewtransaction.RDDDeliveryDisabledUnmanaged {
-		t.Fatalf("disabled gate delivery = %q, want %q\n%s", result.Delivery, reviewtransaction.RDDDeliveryDisabledUnmanaged, string(payload))
-	}
-	if result.Allowed || result.Result == reviewtransaction.GateAllow {
-		t.Fatalf("disabled gate fabricated an approval: %#v", result)
-	}
-	if result.Context.Denial != nil {
-		t.Fatalf("disabled gate leaked discovery-kind detail: %#v (design decision 4: no discovery kind while disabled)", result.Context.Denial)
-	}
-	if result.Reason != reviewDisabledUnmanagedReason {
-		t.Fatalf("disabled gate reason = %q, want the fixed generic sentence %q", result.Reason, reviewDisabledUnmanagedReason)
-	}
-	return result
 }
 
 // TestReviewValidateReportsDisabledUnmanagedDeliveryAtPostApply preserves the
@@ -303,19 +266,6 @@ func recoverFacadeReview(t *testing.T, repo, predecessor, successorLineage strin
 	var recovered ReviewRecoverResult
 	decodeStrictReviewJSON(t, output.Bytes(), &recovered)
 	return recovered
-}
-
-// startFacadeReviewResult runs one START over the live candidate and returns
-// the typed result.
-func startFacadeReviewResult(t *testing.T, repo, lineage string) ReviewFacadeStartResult {
-	t.Helper()
-	var output bytes.Buffer
-	if err := RunReviewFacadeStart([]string{"--cwd", repo, "--lineage", lineage}, &output); err != nil {
-		t.Fatalf("start facade review %q: %v\n%s", lineage, err, output.String())
-	}
-	var started ReviewFacadeStartResult
-	decodeStrictReviewJSON(t, output.Bytes(), &started)
-	return started
 }
 
 // liveFacadeSnapshotIdentity computes the current workspace candidate's

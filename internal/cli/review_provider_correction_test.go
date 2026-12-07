@@ -51,28 +51,6 @@ func reviewerPayloadWithNestedLens(t *testing.T, valid []byte) []byte {
 	return payload
 }
 
-// recordingProviderAdapter installs a fake in-process reviewer that answers
-// the scripted payloads in order and records every prompt it received.
-func recordingProviderAdapter(t *testing.T, answers ...func() ([]byte, error)) *[][]byte {
-	t.Helper()
-	prompts := &[][]byte{}
-	previous := reviewProviderAdapterFor
-	reviewProviderAdapterFor = func(_ reviewerprovider.Contract, agent model.AgentID) (reviewerprovider.Adapter, error) {
-		if agent != model.AgentClaudeCode {
-			return nil, errors.New("unexpected runtime")
-		}
-		return providerTestAdapterFunc(func(_ context.Context, invocation reviewerprovider.Invocation) ([]byte, error) {
-			*prompts = append(*prompts, invocation.Prompt())
-			if len(*prompts) > len(answers) {
-				t.Fatalf("provider reviewer was invoked %d times, want at most %d", len(*prompts), len(answers))
-			}
-			return answers[len(*prompts)-1]()
-		}), nil
-	}
-	t.Cleanup(func() { reviewProviderAdapterFor = previous })
-	return prompts
-}
-
 func rejectedResultsDir(t *testing.T, repo, lineage string) string {
 	t.Helper()
 	lease, err := reviewtransaction.OpenRepositoryIdentityLease(context.Background(), repo)

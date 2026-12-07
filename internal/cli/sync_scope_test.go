@@ -1,10 +1,6 @@
 package cli
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,55 +51,6 @@ func TestRunSyncRejectsUnsupportedScope(t *testing.T) {
 }
 
 // ─── Workspace scope regression (issue #1074) ────────────────────────────────
-
-// snapshotTree records every file below root as "permissions:sha256" (or its
-// symlink target) and every directory as "dir:permissions", keyed by
-// root-relative path, so a before/after comparison detects byte, permission,
-// creation, and deletion differences for files AND directories.
-func snapshotTree(t *testing.T, root string) map[string]string {
-	t.Helper()
-	snapshot := map[string]string{}
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, relErr := filepath.Rel(root, path)
-		if relErr != nil {
-			return relErr
-		}
-		if d.IsDir() {
-			info, statErr := d.Info()
-			if statErr != nil {
-				return statErr
-			}
-			snapshot[rel] = fmt.Sprintf("dir:%o", info.Mode().Perm())
-			return nil
-		}
-		if d.Type()&fs.ModeSymlink != 0 {
-			target, linkErr := os.Readlink(path)
-			if linkErr != nil {
-				return linkErr
-			}
-			snapshot[rel] = "symlink:" + target
-			return nil
-		}
-		info, statErr := d.Info()
-		if statErr != nil {
-			return statErr
-		}
-		data, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return readErr
-		}
-		sum := sha256.Sum256(data)
-		snapshot[rel] = fmt.Sprintf("%o:%s", info.Mode().Perm(), hex.EncodeToString(sum[:]))
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("snapshot tree %q: %v", root, err)
-	}
-	return snapshot
-}
 
 // TestSyncWorkspaceScopeDeclaresAndVerifiesPersonaWorkspaceTarget pins the
 // persona half of the #1074 ownership contract: a workspace sync must declare

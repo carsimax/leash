@@ -375,16 +375,3 @@ func compiledRuntimeIdentityExpression(expression ast.Expr, identities map[strin
 	}
 	return "", false
 }
-
-// withoutReplayRuntimeIdentity verifies that an unbound continuation is already
-// executable while retaining every frozen selector the direct route emitted.
-func withoutReplayRuntimeIdentity(t *testing.T, arguments []string) []string {
-	t.Helper()
-
-	for _, argument := range arguments {
-		if argument == "--agent" || strings.Contains(argument, reviewUndeclaredRuntimeIdentitySlot) {
-			t.Fatalf("unbound printed command contains a runtime identity segment: %v", arguments)
-		}
-	}
-	return append([]string(nil), arguments...)
-}

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
@@ -25,8 +24,6 @@ func assumeEngramCommandsResolveForTest(t *testing.T) {
 }
 
 // ─── #1635 A: concurrency drift guards on classify and rollback ─────────────
-
-func claudeAdapter() agents.Adapter { return claude.NewAdapter() }
 
 // assertArgsHaveToolsAgent is a shared helper that validates a JSON file
 // contains the MCP "engram" entry with --tools=agent in args.

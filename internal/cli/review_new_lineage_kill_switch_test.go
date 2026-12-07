@@ -2,10 +2,8 @@ package cli
 
 import (
 	"bytes"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"testing"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
@@ -15,55 +13,6 @@ import (
 // "Kill-Switch-Off Is Structurally Unfailable and Creates Nothing" -> "Kill
 // switch off produces no side effect". The facade is exercised at its five observed gate call sites. No production
 // behavior changes here — this is a new test only.
-
-// snapshotAuthorityTree returns a canonical, comparable representation of
-// every regular file under root — relative path plus exact byte content —
-// so two snapshots are identical if and only if nothing anywhere in the
-// subtree changed. A directory-existence check alone would miss a write
-// into an already-existing sibling record (e.g. the rdd-mode override this
-// same fixture creates by disabling the kill switch); walking the whole
-// tree and comparing bytes is the only assertion strong enough to prove
-// "zero side effect" rather than "no new top-level entry".
-func snapshotAuthorityTree(t *testing.T, root string) string {
-	t.Helper()
-	if _, statErr := os.Stat(root); os.IsNotExist(statErr) {
-		return ""
-	}
-	type record struct {
-		relative string
-		payload  []byte
-	}
-	var records []record
-	if err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		relative, relErr := filepath.Rel(root, path)
-		if relErr != nil {
-			return relErr
-		}
-		payload, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return readErr
-		}
-		records = append(records, record{relative: relative, payload: payload})
-		return nil
-	}); err != nil {
-		t.Fatalf("walk %s: %v", root, err)
-	}
-	sort.Slice(records, func(i, j int) bool { return records[i].relative < records[j].relative })
-	var buf bytes.Buffer
-	for _, r := range records {
-		buf.WriteString(r.relative)
-		buf.WriteByte('\n')
-		buf.Write(r.payload)
-		buf.WriteString("\n---\n")
-	}
-	return buf.String()
-}
 
 // TestNewLineageKillSwitchOffProducesZeroSideEffectsAcrossEntrySurfaces
 // drives every new-lineage-adjacent read surface — all five `review

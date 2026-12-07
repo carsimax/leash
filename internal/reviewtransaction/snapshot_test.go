@@ -19,32 +19,10 @@ import (
 )
 
 var (
-	snapshotRepoTemplateOnce sync.Once
-	snapshotRepoTemplateDir  string
-	snapshotRepoTemplateErr  error
-	mergeTreeProbeOnce       sync.Once
-	mergeTreeWriteTree       bool
-	mergeTreeProbeErr        error
+	mergeTreeProbeOnce sync.Once
+	mergeTreeWriteTree bool
+	mergeTreeProbeErr  error
 )
-
-func TestMain(m *testing.M) {
-	testHome, err := os.MkdirTemp("", "lsh-reviewtransaction-test-home-*")
-	if err != nil {
-		panic(err)
-	}
-	if err := os.Setenv("HOME", testHome); err != nil {
-		panic(err)
-	}
-	if err := os.Setenv("USERPROFILE", testHome); err != nil {
-		panic(err)
-	}
-	code := m.Run()
-	if snapshotRepoTemplateDir != "" {
-		_ = os.RemoveAll(snapshotRepoTemplateDir)
-	}
-	_ = os.RemoveAll(testHome)
-	os.Exit(code)
-}
 
 func TestCanonicalPathsRejectsDuplicateInput(t *testing.T) {
 	if _, err := canonicalPaths([]string{"tracked.txt", "tracked.txt"}); err == nil {
@@ -2068,65 +2046,6 @@ func TestSnapshotBuilderRejectsFirstIgnoredIntendedPathInCanonicalOrder(t *testi
 	}
 }
 
-func initSnapshotRepo(t *testing.T) string {
-	t.Helper()
-	template, err := snapshotRepoTemplate()
-	if err != nil {
-		t.Fatalf("snapshot repo template: %v", err)
-	}
-	// canonicalTempDir, not t.TempDir: every production resolver answers with
-	// the resolved spelling, so a fixture that keeps the raw one compares
-	// unequal to its own repository. On a Windows runner TEMP is reached
-	// through an 8.3 short name and the raw path says RUNNER~1 where the
-	// resolver correctly says runneradmin; on Darwin the same gap appears as
-	// /var versus /private/var.
-	repo := canonicalTempDir(t)
-	if err := os.CopyFS(repo, os.DirFS(template)); err != nil {
-		t.Fatalf("CopyFS(snapshot repo template): %v", err)
-	}
-	return repo
-}
-
-func snapshotRepoTemplate() (string, error) {
-	snapshotRepoTemplateOnce.Do(func() {
-		template, err := os.MkdirTemp("", "lsh-snapshot-repo-*")
-		if err != nil {
-			snapshotRepoTemplateErr = fmt.Errorf("create template directory: %w", err)
-			return
-		}
-		for _, args := range [][]string{{"init"}, {"config", "--local", "maintenance.auto", "false"}, {"config", "user.email", "snapshot@example.com"}, {"config", "user.name", "Snapshot Test"}, {"config", "core.autocrlf", "false"}} {
-			if snapshotRepoTemplateErr = runSnapshotGit(template, args...); snapshotRepoTemplateErr != nil {
-				_ = os.RemoveAll(template)
-				return
-			}
-		}
-		for name, content := range map[string]string{"tracked.txt": "base\n", "deleted.txt": "delete me\n"} {
-			if err := os.WriteFile(filepath.Join(template, name), []byte(content), 0o644); err != nil {
-				snapshotRepoTemplateErr = fmt.Errorf("write %s fixture: %w", name, err)
-				_ = os.RemoveAll(template)
-				return
-			}
-		}
-		for _, args := range [][]string{{"add", "--", "tracked.txt", "deleted.txt"}, {"commit", "-m", "base"}} {
-			if snapshotRepoTemplateErr = runSnapshotGit(template, args...); snapshotRepoTemplateErr != nil {
-				_ = os.RemoveAll(template)
-				return
-			}
-		}
-		snapshotRepoTemplateDir = template
-	})
-	return snapshotRepoTemplateDir, snapshotRepoTemplateErr
-}
-
-func runSnapshotGit(repo string, args ...string) error {
-	cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("git %v: %w\n%s", args, err, output)
-	}
-	return nil
-}
-
 func initUnbornSnapshotRepo(t *testing.T) string {
 	t.Helper()
 	repo := t.TempDir()
@@ -2134,24 +2053,6 @@ func initUnbornSnapshotRepo(t *testing.T) string {
 	gitSnapshot(t, repo, "config", "user.email", "snapshot@example.com")
 	gitSnapshot(t, repo, "config", "user.name", "Snapshot Test")
 	return repo
-}
-
-func gitSnapshotEmptyTree(t *testing.T, repo string) string {
-	t.Helper()
-	cmd := exec.Command("git", "-C", repo, "mktree")
-	cmd.Stdin = strings.NewReader("")
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git mktree: %v\n%s", err, output)
-	}
-	return strings.TrimSpace(string(output))
-}
-
-func requireSnapshotGit(t *testing.T) {
-	t.Helper()
-	if testing.Short() {
-		t.Skip("uses real git commands")
-	}
 }
 
 func requireMergeTreeWriteTree(t *testing.T) {
@@ -2223,27 +2124,6 @@ func TestMergeTreeProbeExitHelper(t *testing.T) {
 	case "23":
 		os.Exit(23)
 	}
-}
-
-func writeSnapshotFile(t *testing.T, repo, name, content string) {
-	t.Helper()
-	path := filepath.Join(repo, name)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatalf("MkdirAll(%s): %v", path, err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatalf("WriteFile(%s): %v", path, err)
-	}
-}
-
-func gitSnapshot(t *testing.T, repo string, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, output)
-	}
-	return string(output)
 }
 
 func gitSnapshotSucceeds(repo string, args ...string) bool {

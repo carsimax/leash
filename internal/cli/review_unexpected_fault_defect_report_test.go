@@ -26,15 +26,6 @@ import (
 
 const reviewTestZeroTarget = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
-func reviewDefectReportDir(t *testing.T, repo string) string {
-	t.Helper()
-	commonDir := strings.TrimSpace(runReviewCLIGit(t, repo, "rev-parse", "--git-common-dir"))
-	if !filepath.IsAbs(commonDir) {
-		commonDir = filepath.Join(repo, commonDir)
-	}
-	return filepath.Join(commonDir, "lsh", reviewDefectReportDirName)
-}
-
 // injectReviewStartFault forces an unanticipated internal fault at the
 // negotiated command runner to test unclaimed-error residue. START's candidate
 // freeze failures now produce a typed candidate_context_unavailable refusal,

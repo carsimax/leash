@@ -127,12 +127,6 @@ func TestInstallReviewModeDoesNotPersistAfterFailedInstallation(t *testing.T) {
 }
 
 func updateModel(m Model, msg tea.Msg) Model { next, _ := m.Update(msg); return next.(Model) }
-func installingModel(labels []string, runID uint64) Model {
-	m := NewModel(system.DetectionResult{}, "dev")
-	m.Screen, m.pipelineRunning, m.installRunID = ScreenInstalling, runID != 0, runID
-	m.progressRun, m.Progress = newInstallProgressRun(), NewProgressState(labels)
-	return m
-}
 
 func succeededExecution(stepID string) pipeline.ExecutionResult {
 	return pipeline.ExecutionResult{Apply: pipeline.StageResult{Success: true, Steps: []pipeline.StepResult{{StepID: stepID, Status: pipeline.StepStatusSucceeded}}}}

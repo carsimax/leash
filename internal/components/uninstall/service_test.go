@@ -14,7 +14,6 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
@@ -152,8 +151,6 @@ func TestCompleteUninstallPreservesNativeReviewAndJudgmentDayAgents(t *testing.T
 	}
 }
 
-type stubSnapshotter struct{}
-
 func mustReadServiceFile(t *testing.T, path string) []byte {
 	t.Helper()
 	data, err := os.ReadFile(path)
@@ -191,16 +188,6 @@ func readJSONFileForTest(t *testing.T, path string) map[string]any {
 		t.Fatalf("Unmarshal(%q) error = %v", path, err)
 	}
 	return root
-}
-
-func (stubSnapshotter) Create(snapshotDir string, paths []string) (backup.Manifest, error) {
-	if err := os.MkdirAll(snapshotDir, 0o755); err != nil {
-		return backup.Manifest{}, err
-	}
-	return backup.Manifest{
-		ID:        "snapshot-001",
-		CreatedAt: time.Now().UTC(),
-	}, nil
 }
 
 func TestExecutePlanReportsManualCleanupForNonEmptyDirectory(t *testing.T) {

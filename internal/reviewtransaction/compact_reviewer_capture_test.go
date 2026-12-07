@@ -2,100 +2,12 @@ package reviewtransaction
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 )
-
-type compactReviewerCaptureFixture struct {
-	store   CompactStore
-	state   CompactState
-	request CompactAdmittedReviewerResultRequest
-}
-
-func captureAdmittedCorrectionFinding(t *testing.T, store CompactStore, state CompactState, finding Finding) LensResult {
-	t.Helper()
-	frozen, err := (SnapshotBuilder{Repo: store.repo}).FrozenCandidateContext(t.Context(), state.InitialSnapshot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	lens := state.SelectedLenses[0]
-	subject, err := NewArtifactSubject(state, state.CapturePhaseRevision, frozen, lens, 0, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := LensResult{Lens: lens, Findings: []Finding{finding}, Evidence: []string{"inspected the complete frozen candidate scope"}}
-	inspection := ArtifactInspection{Status: ArtifactInspectionCompleted, Paths: append([]string(nil), state.InitialSnapshot.Paths...)}
-	raw, err := json.Marshal(compactProviderReviewerResult{SubjectHash: subject.SubjectHash, Inspection: inspection, Lens: lens, Findings: result.Findings, Evidence: result.Evidence})
-	if err != nil {
-		t.Fatal(err)
-	}
-	capture, err := store.CaptureAdmittedReviewerResult(t.Context(), CompactAdmittedReviewerResultRequest{
-		ExpectedRevision: state.CapturePhaseRevision, TargetIdentity: state.InitialSnapshot.Identity,
-		FrozenContext: frozen, ArtifactSubject: subject, Inspection: inspection, Result: result,
-		CandidateCausalFindingIDs: []string{finding.ID}, RawPayload: append(raw, '\n'),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return capture.LensResult
-}
-
-func newCompactReviewerCaptureFixture(t *testing.T, lineage string) compactReviewerCaptureFixture {
-	t.Helper()
-	repo := initSnapshotRepo(t)
-	if err := os.MkdirAll(filepath.Join(repo, "internal"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"a.go", "b.go"} {
-		if err := os.WriteFile(filepath.Join(repo, "internal", name), []byte("package internal\n\nfunc Value() int { return 1 }\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	gitSnapshot(t, repo, "add", "--", "internal/a.go", "internal/b.go")
-	gitSnapshot(t, repo, "commit", "-m", "add go fixture")
-	for _, name := range []string{"a.go", "b.go"} {
-		if err := os.WriteFile(filepath.Join(repo, "internal", name), []byte("package internal\n\nfunc Value() int { return 2 }\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	state := newCompactTestState(t, repo, lineage)
-	if len(state.SelectedLenses) != 1 || state.SelectedLenses[0] != LensReliability {
-		t.Fatalf("fixture lenses = %v", state.SelectedLenses)
-	}
-	store, err := CompactAuthoritativeStore(context.Background(), repo, lineage)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.Replace("", "review/start", state); err != nil {
-		t.Fatal(err)
-	}
-	frozen, err := (SnapshotBuilder{Repo: repo}).FrozenCandidateContext(context.Background(), state.InitialSnapshot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	subject, err := NewArtifactSubject(state, state.CapturePhaseRevision, frozen, LensReliability, 0, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	inspection := ArtifactInspection{Status: ArtifactInspectionCompleted, Paths: append([]string(nil), state.InitialSnapshot.Paths...)}
-	result := LensResult{Lens: LensReliability, Findings: []Finding{}, Evidence: []string{"inspected internal/a.go:1 against the complete frozen candidate"}}
-	raw, err := json.Marshal(compactProviderReviewerResult{SubjectHash: subject.SubjectHash, Inspection: inspection, Lens: subject.Lens, Findings: result.Findings, Evidence: result.Evidence})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return compactReviewerCaptureFixture{
-		store: store, state: state,
-		request: CompactAdmittedReviewerResultRequest{
-			ExpectedRevision: state.CapturePhaseRevision, TargetIdentity: state.InitialSnapshot.Identity,
-			FrozenContext: frozen, ArtifactSubject: subject, Inspection: inspection, Result: result,
-			CandidateCausalFindingIDs: []string{}, RawPayload: append(raw, '\n'),
-		},
-	}
-}
 
 // TestCompactReviewerResultSidecarOwnersAreAbsent prevents the retired result
 // directory from becoming a lifecycle owner again. Lens result bytes and their

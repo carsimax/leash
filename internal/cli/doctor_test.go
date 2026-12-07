@@ -333,38 +333,6 @@ func TestCheckInstalledAssetVersion_SkewWarning(t *testing.T) {
 
 // --- checkEngramReachable ---
 
-// setStdioProbeForTest pins the stdio MCP probe outcome for one test.
-func setStdioProbeForTest(t *testing.T, err error) {
-	t.Helper()
-	orig := engramProbeStdioFn
-	engramProbeStdioFn = func(context.Context, time.Duration, string, ...string) error { return err }
-	t.Cleanup(func() { engramProbeStdioFn = orig })
-}
-
-func writeDoctorEngramConfig(t *testing.T, homeDir, command string, args []string) string {
-	t.Helper()
-	path := filepath.Join(homeDir, ".claude.json")
-	content := fmt.Sprintf(`{"mcpServers":{"engram":{"command":%q,"args":[`, command)
-	for i, arg := range args {
-		if i > 0 {
-			content += ","
-		}
-		content += fmt.Sprintf("%q", arg)
-	}
-	content += `]}}}`
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
-func doctorStdioConfig(t *testing.T) (string, []string) {
-	t.Helper()
-	homeDir := t.TempDir()
-	writeDoctorEngramConfig(t, homeDir, "engram", []string{"mcp", "--tools=agent"})
-	return homeDir, []string{"claude-code"}
-}
-
 // TestCheckEngramReachable_ExplicitHTTP_OK is matrix cell (c) of #2078: the
 // user declared an HTTP deployment via ENGRAM_BASE_URL, so the check probes
 // exactly that URL. Uses a real listener, not a stubbed httpGetFn, to prove

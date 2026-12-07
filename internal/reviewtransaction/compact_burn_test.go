@@ -22,31 +22,6 @@ func approvedCompactBurnFixture(t *testing.T, lineage string) (string, string, C
 	return repo, base, store, record
 }
 
-func approvedCompactAcknowledgementFixture(t *testing.T, lineage string) (string, string, CompactStore, ApprovedCompactAcknowledgement) {
-	t.Helper()
-	repo := initSnapshotRepo(t)
-	base, _, err := reviewAuthorityRoot(context.Background(), repo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	state, store := startReviewingCompactAuthority(t, repo, newCompactTestState(t, repo, lineage))
-	results := make([]LensResult, len(state.SelectedLenses))
-	for index, lens := range state.SelectedLenses {
-		results[index] = LensResult{Lens: lens, Findings: []Finding{}, Evidence: []string{"reviewed"}}
-	}
-	state, record := captureAndCompleteCompactReview(t, store, state, CompactReviewInput{
-		LensResults: results, Classifications: []FindingEvidence{}, RefuterOutcomes: []EvidenceResult{},
-	})
-	if err := state.CloseCleanReviewOnLastEvent(); err != nil {
-		t.Fatal(err)
-	}
-	acknowledgement, err := CommitApprovedCompactAcknowledgement(context.Background(), store, record.Revision, "review/complete-review", state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return repo, base, store, acknowledgement
-}
-
 func TestAcknowledgeApprovedCompactAuthorityRefusesInvalidBindingsWithoutMutation(t *testing.T) {
 	const lineage = "pending-acknowledgement-refusal"
 	repo, _, store, acknowledgement := approvedCompactAcknowledgementFixture(t, lineage)

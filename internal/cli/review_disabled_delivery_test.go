@@ -69,14 +69,3 @@ func TestReviewValidateReportsDisabledUnmanagedDeliveryWhenNoUpstreamConfigured(
 		t.Fatalf("disabled pre-push validation without upstream created review authority: %v", err)
 	}
 }
-
-func disableReviewForClone(t *testing.T, repo string) {
-	t.Helper()
-	var output bytes.Buffer
-	if err := RunReviewMode([]string{"disable", "--cwd", repo, "--scope", "clone", "--json"}, &output); err != nil {
-		t.Fatalf("disable receipt-driven development: %v\n%s", err, output.String())
-	}
-	if status := decodeReviewModeResult(t, output.Bytes()).Status; status.Effective != reviewtransaction.RDDModeOff {
-		t.Fatalf("kill switch did not take effect: %#v", status)
-	}
-}

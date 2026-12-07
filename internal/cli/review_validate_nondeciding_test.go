@@ -113,34 +113,6 @@ func runShippedNonDecidingReviewValidate(t *testing.T, repo string, gate reviewt
 	return append([]byte(nil), output.Bytes()...)
 }
 
-func assertEnabledUnmanagedGatePayload(t *testing.T, payload []byte, gate reviewtransaction.GateKind) {
-	t.Helper()
-	var result struct {
-		Schema   string         `json:"schema"`
-		Result   string         `json:"result"`
-		Allowed  bool           `json:"allowed"`
-		Action   string         `json:"action"`
-		Context  map[string]any `json:"context"`
-		Delivery string         `json:"delivery"`
-	}
-	if err := json.Unmarshal(payload, &result); err != nil {
-		t.Fatalf("decode enabled unmanaged payload: %v\n%s", err, payload)
-	}
-	if result.Schema != ReviewValidateSchema || result.Result != string(reviewtransaction.GateInvalidated) || result.Allowed ||
-		result.Action != reviewDeliveryPolicyAction || result.Delivery != string(reviewtransaction.RDDDeliveryUnmanaged) {
-		t.Fatalf("enabled unmanaged result = %#v\n%s", result, payload)
-	}
-	if len(result.Context) != 1 || result.Context["gate"] != string(gate) {
-		t.Fatalf("enabled unmanaged context = %#v, want only gate %q", result.Context, gate)
-	}
-	compact := strings.NewReplacer(" ", "", "\n", "", "\t", "", "\r", "").Replace(strings.ToLower(string(payload)))
-	for _, forbidden := range []string{"\"result\":\"allow\"", "\"allowed\":true", "approved", "receipt", "lineage", "receipt_governed", "disabled"} {
-		if strings.Contains(compact, forbidden) {
-			t.Fatalf("enabled unmanaged output contains forbidden %q:\n%s", forbidden, payload)
-		}
-	}
-}
-
 // TestShippedReviewValidatePrePushIgnoresExplicitBaseRefAndNeverTouchesNetwork
 // pins the resolution of issue #2893 (advertised-remote credential prompting
 // misclassifying an existing branch as missing/ambiguous during pre-push
