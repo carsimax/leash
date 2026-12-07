@@ -2,10 +2,13 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"strings"
 	"testing"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/update/upgrade"
 )
 
@@ -14,15 +17,50 @@ func renderUpgradeReportForTest(results []upgrade.ToolUpgradeResult, dryRun bool
 	return upgrade.RenderUpgradeReport(upgrade.UpgradeReport{Results: results, DryRun: dryRun})
 }
 
-// The four RunArgs tests below replace no seam. They run the real platform
-// gate, detection and engram release check (network), and the two without
-// --dry-run run the real executor too. When the network is up and the engram
-// on PATH is older than the latest release, that executor downloads engram
-// and installs it into /usr/local/bin if writable, otherwise under the
-// throwaway HOME. Replacing the executor or adding --dry-run would remove
-// that hazard; that change is the owner's call and is not made here.
+// The four RunArgs tests below replace the update check with a fixed answer,
+// so they never reach the network. The two without --dry-run also replace the
+// executor, so no test downloads or installs a binary.
+
+// k26StubEngramAvailable answers every filtered check with an engram update
+// and records the tool filter it was asked for.
+func k26StubEngramAvailable(t *testing.T) *[]string {
+	t.Helper()
+	var filter []string
+	k9Swap(t, &updateCheckFiltered, func(_ context.Context, _ string, _ system.PlatformProfile, tools []string) []update.UpdateResult {
+		filter = append([]string(nil), tools...)
+		return []update.UpdateResult{{
+			Tool:             update.ToolInfo{Name: "engram"},
+			InstalledVersion: "1.0.0",
+			LatestVersion:    "1.1.0",
+			Status:           update.UpdateAvailable,
+		}}
+	})
+	return &filter
+}
+
+// k26RecordExecutor replaces the executor and records whether it ran in
+// dry-run mode.
+func k26RecordExecutor(t *testing.T) (calls *int, dryRun *bool) {
+	t.Helper()
+	var n int
+	var dry bool
+	k9Swap(t, &upgradeExecuteWithOptions, func(_ context.Context, results []update.UpdateResult, _ system.PlatformProfile, _ string, d bool, _ upgrade.ExecuteOptions) upgrade.UpgradeReport {
+		n++
+		dry = d
+		report := upgrade.UpgradeReport{DryRun: d}
+		for _, r := range results {
+			report.Results = append(report.Results, upgrade.ToolUpgradeResult{
+				ToolName: r.Tool.Name, OldVersion: r.InstalledVersion, NewVersion: r.LatestVersion,
+				Status: upgrade.UpgradeSucceeded,
+			})
+		}
+		return report
+	})
+	return &n, &dry
+}
 
 func TestRunArgs_UpgradeDryRun(t *testing.T) {
+	k26StubEngramAvailable(t)
 	var out bytes.Buffer
 	if err := RunArgs([]string{"upgrade", "--dry-run"}, &out); err != nil && !strings.Contains(err.Error(), "update check failed") {
 		t.Fatalf("RunArgs(upgrade --dry-run) error = %v", err)
@@ -38,22 +76,32 @@ func TestRunArgs_UpgradeDryRun(t *testing.T) {
 }
 
 func TestRunArgs_UpgradeNoArgs(t *testing.T) {
+	k26StubEngramAvailable(t)
+	calls, dryRun := k26RecordExecutor(t)
 	var out bytes.Buffer
 	if err := RunArgs([]string{"upgrade"}, &out); err != nil {
-		if strings.Contains(err.Error(), "unknown command") {
-			t.Fatalf("upgrade command is not registered: %v", err)
-		}
-		t.Logf("upgrade got non-fatal error (likely network): %v", err)
+		t.Fatalf("RunArgs(upgrade) error = %v", err)
+	}
+	if *calls != 1 || *dryRun {
+		t.Fatalf("executor calls = %d, dryRun = %v; want one real (non-dry-run) call", *calls, *dryRun)
+	}
+	if !strings.Contains(out.String(), "engram") {
+		t.Errorf("upgrade report should name engram; got: %s", out.String())
 	}
 }
 
 func TestRunArgs_UpgradeToolFilter(t *testing.T) {
+	filter := k26StubEngramAvailable(t)
+	calls, _ := k26RecordExecutor(t)
 	var out bytes.Buffer
 	if err := RunArgs([]string{"upgrade", "engram"}, &out); err != nil {
-		if strings.Contains(err.Error(), "unknown command") {
-			t.Fatalf("upgrade command is not registered: %v", err)
-		}
-		t.Logf("upgrade engram got non-fatal error (likely network/not installed): %v", err)
+		t.Fatalf("RunArgs(upgrade engram) error = %v", err)
+	}
+	if len(*filter) != 1 || (*filter)[0] != "engram" {
+		t.Fatalf("check filter = %q, want [engram]", *filter)
+	}
+	if *calls != 1 {
+		t.Fatalf("executor calls = %d, want 1", *calls)
 	}
 
 	// Soft check: engram may be missing. The fixed manual hint names lsh in
@@ -65,6 +113,7 @@ func TestRunArgs_UpgradeToolFilter(t *testing.T) {
 }
 
 func TestRunArgs_UpgradeOutput_BinariesOnly(t *testing.T) {
+	k26StubEngramAvailable(t)
 	var out bytes.Buffer
 	if err := RunArgs([]string{"upgrade", "--dry-run"}, &out); err != nil && !strings.Contains(err.Error(), "update check failed") {
 		t.Fatalf("upgrade --dry-run: %v", err)

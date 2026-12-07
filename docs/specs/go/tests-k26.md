@@ -952,3 +952,10 @@ The one similar Go name, `TestRenderUpgradeReport_DryRunManualHintNotCountedAsPe
   the plan in the test files; `components-agentguidance.md` 3.8 and 3.9 describe the production behavior they pin.
 - Mode assertions compare `info.Mode()` in full. A file the test writes at `0o640` or `0o600` must keep that exact mode
   after an update; that is the behavior pinned by M3 and M6.
+
+## Owner decision (2026-12-07)
+
+The owner resolved the upgrade hazard and the missing isolation:
+
+- All four `RunArgs` upgrade tests replace `updateCheckFiltered` with a fixed engram `UpdateAvailable` answer, so none reaches the network. `TestRunArgs_UpgradeNoArgs` and `TestRunArgs_UpgradeToolFilter` also replace `upgradeExecuteWithOptions` with a recorder. The first asserts exactly one call that is not a dry run. The second asserts that the check filter is exactly `[engram]` and that the executor is called once. Both now fail on any error instead of logging it. The two dry-run tests keep the real executor, whose dry-run path returns before it downloads anything.
+- The app `TestMain` calls `testenv.Isolate()` before it sets `HOME`.
