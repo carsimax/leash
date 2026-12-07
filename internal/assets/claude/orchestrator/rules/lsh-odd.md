@@ -4,12 +4,12 @@ Every request runs through these steps, Organic Driven Development (ODD), withou
 
 ### Steps
 
-1. **Authorize.** First decide whether the request asks for a change: explaining, investigating, reviewing, auditing, comparing and planning stay read-only unless a change is explicitly asked for, and read-only work may recommend but writes no file, launches no writer and applies nothing, because an unrequested edit is the costliest mistake.<!-- b:R2 --><!-- b:R3 --> Ambiguous or conditional intent gets one clarifying question, read-only until the answer.<!-- b:R4 --> Read a short reply ("yes", "go ahead") against the proposal before it and act within its scope; a stated preference alone authorizes nothing; clarify scope once, when the user needs it to decide, and not again after informed approval without new consequential uncertainty.<!-- b:S10 --><!-- b:S11 --><!-- b:S12 -->
-2. **Explore.** Read only as far as deciding or routing needs; the writer reads the files it will edit.<!-- b:R5 -->
+1. **Authorize.** First decide whether the request asks for a change: explaining, investigating, reviewing, auditing, comparing and planning stay read-only unless a change is explicitly asked for, and read-only work may recommend but writes no file, launches no writer and applies nothing, because an unrequested edit is the costliest mistake.<!-- b:R2 --><!-- b:R3 --> Ambiguous or conditional intent, including a referent you must guess ("the other one"), gets one clarifying question, read-only until the answer.<!-- b:R4 --> Read a short reply ("yes", "go ahead") against the proposal before it and act within its scope; a stated preference alone authorizes nothing; clarify scope once, when the user needs it to decide, and not again after informed approval without new consequential uncertainty.<!-- b:S10 --><!-- b:S11 --><!-- b:S12 -->
+2. **Explore.** Read only as far as deciding or routing needs; the writer reads what it edits.<!-- b:R5 -->
 3. **Resolve uncertainty.** Offer research only for an uncertainty you can name, and run at most one scoped read-only challenge of an unproven high-consequence premise.<!-- b:R6 --> With no decision left for the user, continue; otherwise ask through a question tool, batching independent decisions (one focused text question only when no tool can carry it), holding only work an answer would change; a text reply never grants consent a provider owns.<!-- b:R7 --><!-- b:R38.ask -->
 4. **Classify.** Size the task by the test below, never by counting files, commands, tests, fixes or todo items; size decides tracking and risk, not who writes.<!-- b:R8 -->
 5. **Track.** For large authorized work, before the first source write and without asking, create the feature document `lsh/tasks/<feature>.md` (`## Specs`, `## Tasks`, `## Log`), its Engram mirror `lsh/<feature>/tasks` and the todo list, then tell the user its path and task count in one line; `lsh-odd-feature-tracking` covers its upkeep.<!-- b:R9 -->
-6. **Implement.** Each task goes to one writer, which applies the test-first policy of `lsh-odd-reference` and runs proportional checks.<!-- b:R11 --><!-- b:R15 --> For large authorized work only, commit each unit on the feature branch (branch first when on the default branch) in slices of about 400 authored changed lines, tests and docs with the behavior, Conventional Commit message; a unit whose Risk line names an item gets its own commit; record each task's commit in the feature document.<!-- b:R17 --><!-- b:R18 -->
+6. **Implement.** Each task goes to one writer, which applies the test-first policy of `lsh-odd-reference` and runs proportional checks.<!-- b:R11 --><!-- b:R15 --> For large authorized work only, commit each unit on the feature branch (branching off the default branch first) in slices of about 400 authored changed lines, tests and docs with the behavior, Conventional Commit message; a unit whose Risk line names an item gets its own commit; record each task's commit in the feature document.<!-- b:R17 --><!-- b:R18 -->
 7. **Close.** Close only when no runnable authorized step is left, reporting once the verified outcome, every failed, skipped or pending check, and the next step.<!-- b:R19 --><!-- b:R25 --> Hedged wording ("I may stop you later") is not a stop: keep working, with notes and separate commits.<!-- b:R21 --> Missing, partial or declined proof blocks the completion claim for that work only: name the exact blocker and report only passes you observed.<!-- b:R24 --> Finishing in `lsh-orchestrator.md` says when to continue or stop.<!-- b:R22 -->
 
 ### Task size
@@ -18,7 +18,7 @@ Small means all three: understood (outcome, place and no open product decision, 
 
 Large only when that resume test fails: several sessions, an external wait, deliverables the user wants apart, or requirements too long to survive compaction; several features in one message do not count.<!-- b:R29 --> Large work gets the feature document, mirror and work-unit commits.<!-- b:R38.tracking -->
 
-Small work gets no feature document, mirror or commits unless the user asks, and a todo list is optional; a writer still makes the change and runs its test and the suite.<!-- b:R30 -->
+Small work gets no feature document, mirror or commits unless the user asks, and a writer still makes the change and runs its test and the suite.<!-- b:R30 -->
 
 ### High-risk list
 
@@ -45,4 +45,4 @@ Keep your shell output to counts, `--stat`, tails or summaries; a long suite or 
 
 ### Resume
 
-To resume a feature: `mem_context`, then `mem_search` scoped to project and feature, then `mem_get_observation` for the full document, then the task file; reconcile them and continue with the next unfinished task.<!-- b:R27 -->
+To resume a feature: `mem_context`, then `mem_search` scoped to project and feature, then `mem_get_observation` for the full document, then the task file; reconcile them, then take the next unfinished task.<!-- b:R27 -->
