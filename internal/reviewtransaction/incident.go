@@ -1,8 +1,7 @@
 package reviewtransaction
 
-// IncidentTarget freezes every delivery boundary that operational recovery is
-// allowed to observe but not change. A target change belongs to a new review
-// lineage rather than a separate incident transaction.
+// IncidentTarget identifies the code, configuration and artifacts an
+// incident concerns.
 type IncidentTarget struct {
 	CodeTree               string `json:"code_tree"`
 	ConfigHash             string `json:"config_hash"`
@@ -11,6 +10,8 @@ type IncidentTarget struct {
 }
 
 func validIncidentTarget(target IncidentTarget) bool {
-	return validGitTree(target.CodeTree) && validSHA256(target.ConfigHash) &&
-		validSHA256(target.GeneratedArtifactsHash) && validSHA256(target.ProvenanceHash)
+	return validGitTree(target.CodeTree) &&
+		validSHA256(target.ConfigHash) &&
+		validSHA256(target.GeneratedArtifactsHash) &&
+		validSHA256(target.ProvenanceHash)
 }

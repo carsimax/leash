@@ -12,13 +12,10 @@ import (
 	"strings"
 )
 
+// ReceiptSchema names the published v1 receipt record.
 const ReceiptSchema = "lsh.review-receipt/v1"
 
-var EmptyFixDeltaHash = func() string {
-	sum := sha256.Sum256(nil)
-	return "sha256:" + hex.EncodeToString(sum[:])
-}()
-
+// TerminalState is the final state a receipt records.
 type TerminalState string
 
 const (
@@ -26,6 +23,57 @@ const (
 	TerminalEscalated TerminalState = "escalated"
 )
 
+// PublicationState describes a release publication boundary.
+type PublicationState string
+
+const PublicationStateSealed PublicationState = "sealed"
+
+// EvidenceFreshnessState describes release evidence freshness.
+type EvidenceFreshnessState string
+
+const EvidenceFreshnessCurrent EvidenceFreshnessState = "current"
+
+// GateResult is a gate verdict.
+type GateResult string
+
+const (
+	GateAllow        GateResult = "allow"
+	GateScopeChanged GateResult = "scope-changed"
+	GateInvalidated  GateResult = "invalidated"
+	GateEscalated    GateResult = "escalated"
+)
+
+// GateKind names the delivery step a gate guards.
+type GateKind string
+
+const (
+	GatePostApply GateKind = "post-apply"
+	GatePreCommit GateKind = "pre-commit"
+	GatePrePush   GateKind = "pre-push"
+	GatePrePR     GateKind = "pre-pr"
+	GateRelease   GateKind = "release"
+)
+
+// ExternalEvidenceDisposition records how outside evidence affects a gate.
+type ExternalEvidenceDisposition string
+
+const (
+	ExternalEvidenceNone         ExternalEvidenceDisposition = ""
+	ExternalEvidenceInvalidating ExternalEvidenceDisposition = "invalidating"
+	ExternalEvidenceEscalating   ExternalEvidenceDisposition = "escalating"
+)
+
+// RecoveryScopeCommittedBaseDiff is the recovery scope of a committed base
+// diff.
+const RecoveryScopeCommittedBaseDiff = "committed-base-diff"
+
+// gitTreePattern matches a SHA-1 or SHA-256 object name in lowercase hex.
+var gitTreePattern = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
+
+// EmptyFixDeltaHash is the plain digest of zero bytes.
+var EmptyFixDeltaHash = txPlainDigest(nil)
+
+// Receipt is the published v1 receipt shape.
 type Receipt struct {
 	Schema             string           `json:"schema"`
 	LineageID          string           `json:"lineage_id"`
@@ -47,14 +95,7 @@ type Receipt struct {
 	TerminalState      TerminalState    `json:"terminal_state"`
 }
 
-type PublicationState string
-
-const PublicationStateSealed PublicationState = "sealed"
-
-type EvidenceFreshnessState string
-
-const EvidenceFreshnessCurrent EvidenceFreshnessState = "current"
-
+// ReleaseEvidence binds a release to its sealed and current evidence.
 type ReleaseEvidence struct {
 	ReleaseTree             string                 `json:"release_tree"`
 	ConfigurationHash       string                 `json:"configuration_hash"`
@@ -66,95 +107,48 @@ type ReleaseEvidence struct {
 	EvidenceFreshnessState  EvidenceFreshnessState `json:"evidence_freshness_state"`
 }
 
-type GateResult string
-
-const (
-	GateAllow        GateResult = "allow"
-	GateScopeChanged GateResult = "scope-changed"
-	GateInvalidated  GateResult = "invalidated"
-	GateEscalated    GateResult = "escalated"
-)
-
-type GateKind string
-
-const (
-	GatePostApply GateKind = "post-apply"
-	GatePreCommit GateKind = "pre-commit"
-	GatePrePush   GateKind = "pre-push"
-	GatePrePR     GateKind = "pre-pr"
-	GateRelease   GateKind = "release"
-)
-
-type ExternalEvidenceDisposition string
-
-const (
-	ExternalEvidenceNone         ExternalEvidenceDisposition = ""
-	ExternalEvidenceInvalidating ExternalEvidenceDisposition = "invalidating"
-	ExternalEvidenceEscalating   ExternalEvidenceDisposition = "escalating"
-)
-
+// GateContext is the evidence a gate decision was made on. Its encoding and
+// ParseGateContext together form an on-disk round trip.
 type GateContext struct {
-	Gate                  GateKind                    `json:"gate"`
-	LineageID             string                      `json:"lineage_id"`
-	Generation            int                         `json:"generation"`
-	StoreRevision         string                      `json:"store_revision,omitempty"`
-	GenesisRevision       string                      `json:"genesis_revision,omitempty"`
-	ChainIdentity         string                      `json:"chain_identity,omitempty"`
-	BundleDigest          string                      `json:"bundle_digest,omitempty"`
-	BaseTree              string                      `json:"base_tree"`
-	CandidateTree         string                      `json:"candidate_tree"`
-	PathsDigest           string                      `json:"paths_digest"`
-	FixDeltaHash          string                      `json:"fix_delta_hash"`
-	PolicyHash            string                      `json:"policy_hash"`
-	LedgerHash            string                      `json:"ledger_hash"`
-	EvidenceHash          string                      `json:"evidence_hash"`
-	BaseRelationshipValid bool                        `json:"base_relationship_valid"`
-	ExternalEvidence      ExternalEvidenceDisposition `json:"external_evidence,omitempty"`
-	// ReceiptBaseTree names the tree the review was actually performed
-	// against, and is emitted only when BaseTree above is not that tree.
-	//
-	// BaseTree is the base of the target this gate derived and compared. For
-	// an ordinary receipt the two are the same value and this field stays
-	// absent, so absence is the statement "base_tree IS the reviewed base".
-	// After a correction they diverge: the derived target is a fix diff whose
-	// base is the pre-correction candidate, so a successful pre-commit
-	// publishes a base_tree that is not the receipt's base_tree. Both values
-	// are legitimate and both are called a base tree, which is exactly how an
-	// operator takes "the base" from a successful gate, builds a publication
-	// there, and meets a refusal that echoes their own value back. Naming the
-	// reviewed base beside the derived one removes the ambiguity at the point
-	// where it is read, without changing what base_tree means or what any
-	// gate permits.
-	ReceiptBaseTree string                      `json:"receipt_base_tree,omitempty"`
-	BaseAdvance     *BaseAdvanceCompatibility   `json:"base_advanced_compatible,omitempty"`
-	Release         *ReleaseEvidence            `json:"release,omitempty"`
-	PrePRBoundary   *PrePRBoundarySelection     `json:"pre_pr_boundary,omitempty"`
-	Denial          *GateDenial                 `json:"denial,omitempty"`
-	ScopeChange     *GateScopeChangeDiagnostics `json:"scope_change,omitempty"`
-	// BaseMismatch carries the expected/actual pair for a `base-mismatch`
-	// denial, the way ScopeChange already does for its sibling
-	// `candidate-or-paths-mismatch`. Expected is the exact comparand this
-	// gate used — the receipt's reviewed base at pre-PR, the bound current
-	// snapshot's base at the strict gates — never a value the gate did not
-	// require. A denial that publishes only what it found leaves the operator
-	// no way to tell what it wanted.
-	BaseMismatch *GateBaseMismatchDiagnostics `json:"base_mismatch,omitempty"`
+	Gate                  GateKind                     `json:"gate"`
+	LineageID             string                       `json:"lineage_id"`
+	Generation            int                          `json:"generation"`
+	StoreRevision         string                       `json:"store_revision,omitempty"`
+	GenesisRevision       string                       `json:"genesis_revision,omitempty"`
+	ChainIdentity         string                       `json:"chain_identity,omitempty"`
+	BundleDigest          string                       `json:"bundle_digest,omitempty"`
+	BaseTree              string                       `json:"base_tree"`
+	CandidateTree         string                       `json:"candidate_tree"`
+	PathsDigest           string                       `json:"paths_digest"`
+	FixDeltaHash          string                       `json:"fix_delta_hash"`
+	PolicyHash            string                       `json:"policy_hash"`
+	LedgerHash            string                       `json:"ledger_hash"`
+	EvidenceHash          string                       `json:"evidence_hash"`
+	BaseRelationshipValid bool                         `json:"base_relationship_valid"`
+	ExternalEvidence      ExternalEvidenceDisposition  `json:"external_evidence,omitempty"`
+	ReceiptBaseTree       string                       `json:"receipt_base_tree,omitempty"`
+	BaseAdvance           *BaseAdvanceCompatibility    `json:"base_advanced_compatible,omitempty"`
+	Release               *ReleaseEvidence             `json:"release,omitempty"`
+	PrePRBoundary         *PrePRBoundarySelection      `json:"pre_pr_boundary,omitempty"`
+	Denial                *GateDenial                  `json:"denial,omitempty"`
+	ScopeChange           *GateScopeChangeDiagnostics  `json:"scope_change,omitempty"`
+	BaseMismatch          *GateBaseMismatchDiagnostics `json:"base_mismatch,omitempty"`
 }
 
-// GateBaseMismatchDiagnostics states both sides of a base-tree comparison that
-// failed. Its presence never changes the gate result.
+// GateBaseMismatchDiagnostics names the base the gate required and the one
+// it found.
 type GateBaseMismatchDiagnostics struct {
 	Expected string `json:"expected"`
 	Actual   string `json:"actual"`
 }
 
-// GateDenial identifies the non-authorizing validation stage that rejected a
-// gate request. Its presence never changes the gate result.
+// GateDenial names the stage and reason code of a denied gate.
 type GateDenial struct {
 	Stage string `json:"stage"`
 	Code  string `json:"code"`
 }
 
+// GateTargetEvidence is one side of a scope-change comparison.
 type GateTargetEvidence struct {
 	BaseTree      string   `json:"base_tree"`
 	CandidateTree string   `json:"candidate_tree"`
@@ -162,13 +156,7 @@ type GateTargetEvidence struct {
 	Paths         []string `json:"paths"`
 }
 
-// RecoveryScopeCommittedBaseDiff names the successor scope a recovery must
-// freeze when the blocked delivery is already committed and the gate binds a
-// publication range: `review recover --base-ref <RecoveryBaseRef>
-// --committed-only`. The empty scope means the default current-changes
-// successor a bare `review recover` already freezes.
-const RecoveryScopeCommittedBaseDiff = "committed-base-diff"
-
+// GateScopeChangeDiagnostics explains a scope change and how to recover.
 type GateScopeChangeDiagnostics struct {
 	Expected               GateTargetEvidence `json:"expected"`
 	Actual                 GateTargetEvidence `json:"actual"`
@@ -179,138 +167,56 @@ type GateScopeChangeDiagnostics struct {
 	PredecessorRevision    string             `json:"predecessor_revision"`
 	RecoveryOperation      string             `json:"recovery_operation"`
 	RecoveryRequiredInputs []string           `json:"recovery_required_inputs"`
-	// RecoveryScope and RecoveryBaseRef carry the gate-conditional half of
-	// the recovery: which successor scope this gate will actually accept,
-	// and the derived publication boundary it must be frozen against. They
-	// are deliberately NOT projected into the negotiated
-	// lsh.review-integration/v1 failure envelope, whose published
-	// failure.schema.json pins `scope_change` to
-	// `additionalProperties: false` and `recovery_required_inputs` to
-	// exactly six items. Both stay empty for every gate whose bare
-	// current-changes recovery already works, so the existing wire bytes are
-	// unchanged wherever the recommendation is unchanged.
-	RecoveryScope   string `json:"recovery_scope,omitempty"`
-	RecoveryBaseRef string `json:"recovery_base_ref,omitempty"`
-	// RecoveryDerivedInputs names the subset of RecoveryRequiredInputs the
-	// recovery command self-mints for this predecessor shape, so a human
-	// surface can list only what an operator must actually supply. Listing an
-	// input the command derives is a false instruction: it sends an operator
-	// hunting for a value that does not exist. Like RecoveryScope and
-	// RecoveryBaseRef this stays out of the negotiated
-	// lsh.review-integration/v1 failure envelope, whose published
-	// failure.schema.json pins recovery_required_inputs to exactly six items;
-	// the complete operation input set keeps travelling on the wire unscoped.
-	RecoveryDerivedInputs []string `json:"recovery_derived_inputs,omitempty"`
+	RecoveryScope          string             `json:"recovery_scope,omitempty"`
+	RecoveryBaseRef        string             `json:"recovery_base_ref,omitempty"`
+	RecoveryDerivedInputs  []string           `json:"recovery_derived_inputs,omitempty"`
 }
 
-// RecoverySelfDerivedInputs names the recovery inputs the review recovery
-// command mints for itself when they are omitted, for a predecessor in the
-// given state. It is the single source of truth for that closed set: the
-// command consults it to decide whether it may self-derive, and denial
-// diagnostics consult it to decide what to ask an operator for, so the two can
-// never drift into promising or demanding different things.
-//
-// Absence, not value, is what triggers self-minting, and self-minting never
-// widens authority: RecoverCompactAuthority still applies every legality check
-// to derived values exactly as it does to supplied ones. A state outside this
-// set (an ACTIVE reviewing attempt, or the zero state a legacy transaction
-// projects) derives nothing and must supply all of them explicitly.
+// RecoverySelfDerivedInputs lists the recovery inputs the operator supplies
+// directly for a predecessor in the given state, or nil when none apply.
 func RecoverySelfDerivedInputs(predecessor State) []string {
 	switch predecessor {
 	case StateInvalidated, StateCorrectionRequired, StateApproved, StateEscalated:
 		return []string{"reason", "actor"}
-	default:
-		return nil
 	}
+	return nil
 }
 
-// baseAdvanceStatusAllowedForGate keeps evaluation and persisted contexts aligned.
-func baseAdvanceStatusAllowedForGate(gate GateKind, status string) bool {
-	switch gate {
-	case GatePrePR:
-		return status == baseAdvanceCompatibleStatus || status == baseAdvanceCompatibleLocalStatus || status == currentChangesBoundaryCompatibleStatus
-	case GatePreCommit, GatePrePush:
-		return status == baseAdvanceCompatibleLocalStatus
-	default:
+// FixDeltaHashForSnapshot digests the parts of a snapshot that identify a
+// fix delta under the lsh.fix-delta/v1 domain.
+func FixDeltaHashForSnapshot(snapshot Snapshot) string {
+	digest := sha256.New()
+	digest.Write([]byte("lsh.fix-delta/v1\x00"))
+	for _, value := range []string{snapshot.BaseTree, snapshot.CandidateTree, snapshot.PathsDigest, snapshot.IntendedUntrackedProof} {
+		writeLengthPrefixed(digest, []byte(value))
+	}
+	for _, id := range snapshot.LedgerIDs {
+		writeLengthPrefixed(digest, []byte(id))
+	}
+	return "sha256:" + hex.EncodeToString(digest.Sum(nil))
+}
+
+// validSHA256 accepts "sha256:" followed by exactly 64 lowercase hex digits.
+func validSHA256(value string) bool {
+	const prefix = "sha256:"
+	if !strings.HasPrefix(value, prefix) || len(value) != len(prefix)+64 || value != strings.ToLower(value) {
 		return false
 	}
+	_, err := hex.DecodeString(value[len(prefix):])
+	return err == nil
 }
 
-func ParseGateContext(payload []byte) (GateContext, error) {
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.DisallowUnknownFields()
-	var context GateContext
-	if err := decoder.Decode(&context); err != nil {
-		return GateContext{}, err
-	}
-	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
-		return GateContext{}, errors.New("multiple JSON values in review gate context")
-	}
-	if validateLineageID(context.LineageID) != nil || context.Generation < 1 || !validGitTree(context.BaseTree) || !validGitTree(context.CandidateTree) {
-		return GateContext{}, errors.New("gate context requires lineage, generation, base tree, and candidate tree")
-	}
-	for _, identity := range []string{context.StoreRevision, context.GenesisRevision, context.ChainIdentity, context.BundleDigest, context.PathsDigest, context.FixDeltaHash, context.PolicyHash, context.LedgerHash, context.EvidenceHash} {
-		if !validSHA256(identity) {
-			return GateContext{}, errors.New("gate context hashes must be lowercase SHA-256 identities")
-		}
-	}
-	if context.Release != nil {
-		if err := validateReleaseEvidence(*context.Release); err != nil {
-			return GateContext{}, err
-		}
-	}
-	if context.BaseAdvance != nil {
-		if !context.BaseAdvance.valid() || !baseAdvanceStatusAllowedForGate(context.Gate, context.BaseAdvance.Status) {
-			return GateContext{}, errors.New("gate context contains invalid compatible base advance evidence")
-		}
-	}
-	if context.PrePRBoundary != nil {
-		boundary := context.PrePRBoundary
-		unavailable := boundary.Commit == "" && context.Denial != nil && context.Denial.Stage == "boundary-selection" && context.Denial.Code == "unavailable"
-		if context.Gate != GatePrePR || (unavailable && boundary.MergeBase != "") || ((!validGitTree(boundary.Commit) || !validGitTree(boundary.MergeBase)) && !unavailable) || strings.TrimSpace(boundary.Selector) == "" ||
-			(boundary.Source != PrePRBoundaryExplicit && boundary.Source != PrePRBoundaryPublicationDefault) {
-			return GateContext{}, errors.New("gate context contains invalid pre-PR boundary evidence")
-		}
-	}
-	if context.Denial != nil && (strings.TrimSpace(context.Denial.Stage) == "" || strings.TrimSpace(context.Denial.Code) == "") {
-		return GateContext{}, errors.New("gate context denial requires stage and code")
-	}
-	if context.ReceiptBaseTree != "" && (!validGitTree(context.ReceiptBaseTree) || context.ReceiptBaseTree == context.BaseTree) {
-		// Repeating base_tree under a second name would turn the field from a
-		// signal into noise, so the "absent means identical" contract is
-		// enforced here rather than only documented.
-		return GateContext{}, errors.New("gate context reviewed base tree must be a distinct tree identity")
-	}
-	if context.BaseMismatch != nil {
-		mismatch := context.BaseMismatch
-		if context.Denial == nil || context.Denial.Code != "base-mismatch" ||
-			!validGitTree(mismatch.Expected) || mismatch.Actual != context.BaseTree || mismatch.Expected == mismatch.Actual {
-			return GateContext{}, errors.New("gate context contains invalid base mismatch evidence")
-		}
-	}
-	switch context.ExternalEvidence {
-	case ExternalEvidenceNone, ExternalEvidenceInvalidating, ExternalEvidenceEscalating:
-	default:
-		return GateContext{}, fmt.Errorf("invalid external evidence disposition %q", context.ExternalEvidence)
-	}
-	return context, nil
+// validGitTree accepts a lowercase object name that is not all zeros.
+func validGitTree(value string) bool {
+	return gitTreePattern.MatchString(value) && strings.Trim(value, "0") != ""
 }
-
-var gitTreePattern = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 
 func validateReleaseEvidence(release ReleaseEvidence) error {
 	if !validGitTree(release.ReleaseTree) {
 		return errors.New("release evidence requires an immutable release tree")
 	}
-	for _, identity := range []string{
-		release.ConfigurationHash,
-		release.GeneratedArtifactHash,
-		release.ProvenanceHash,
-		release.PublicationBoundaryHash,
-		release.EvidenceFreshnessHash,
-	} {
-		if !validSHA256(identity) {
+	for _, hash := range []string{release.ConfigurationHash, release.GeneratedArtifactHash, release.ProvenanceHash, release.PublicationBoundaryHash, release.EvidenceFreshnessHash} {
+		if !validSHA256(hash) {
 			return errors.New("release evidence hashes must be lowercase SHA-256 identities")
 		}
 	}
@@ -323,16 +229,87 @@ func validateReleaseEvidence(release ReleaseEvidence) error {
 	return nil
 }
 
-func validSHA256(value string) bool {
-	if !strings.HasPrefix(value, "sha256:") || len(value) != len("sha256:")+64 {
-		return false
+// ParseGateContext strictly decodes one gate context and validates it. Any
+// failure returns the zero context.
+func ParseGateContext(payload []byte) (GateContext, error) {
+	decoder := json.NewDecoder(bytes.NewReader(payload))
+	decoder.DisallowUnknownFields()
+	var context GateContext
+	if err := decoder.Decode(&context); err != nil {
+		return GateContext{}, err
 	}
-	_, err := hex.DecodeString(strings.TrimPrefix(value, "sha256:"))
-	return err == nil && strings.ToLower(value) == value
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return GateContext{}, errors.New("multiple JSON values in review gate context")
+	}
+	if err := txValidateGateContext(context); err != nil {
+		return GateContext{}, err
+	}
+	return context, nil
 }
 
-func validGitTree(value string) bool {
-	// Git reserves the all-zero OID as the null object; it never names a real
-	// tree or commit, so it is rejected even though it is syntactically hex.
-	return gitTreePattern.MatchString(value) && strings.Trim(value, "0") != ""
+// txValidateGateContext applies the gate context rules in their fixed order.
+func txValidateGateContext(context GateContext) error {
+	if validateLineageID(context.LineageID) != nil || context.Generation < 1 || !validGitTree(context.BaseTree) || !validGitTree(context.CandidateTree) {
+		return errors.New("gate context requires lineage, generation, base tree, and candidate tree")
+	}
+	for _, hash := range []string{
+		context.StoreRevision, context.GenesisRevision, context.ChainIdentity, context.BundleDigest,
+		context.PathsDigest, context.FixDeltaHash, context.PolicyHash, context.LedgerHash, context.EvidenceHash,
+	} {
+		if !validSHA256(hash) {
+			return errors.New("gate context hashes must be lowercase SHA-256 identities")
+		}
+	}
+	if context.Release != nil {
+		if err := validateReleaseEvidence(*context.Release); err != nil {
+			return err
+		}
+	}
+	if advance := context.BaseAdvance; advance != nil && (!advance.valid() || !baseAdvanceStatusAllowedForGate(context.Gate, advance.Status)) {
+		return errors.New("gate context contains invalid compatible base advance evidence")
+	}
+	if boundary := context.PrePRBoundary; boundary != nil && !txGateBoundaryAdmissible(context, *boundary) {
+		return errors.New("gate context contains invalid pre-PR boundary evidence")
+	}
+	if denial := context.Denial; denial != nil && (strings.TrimSpace(denial.Stage) == "" || strings.TrimSpace(denial.Code) == "") {
+		return errors.New("gate context denial requires stage and code")
+	}
+	if context.ReceiptBaseTree != "" && (!validGitTree(context.ReceiptBaseTree) || context.ReceiptBaseTree == context.BaseTree) {
+		return errors.New("gate context reviewed base tree must be a distinct tree identity")
+	}
+	if mismatch := context.BaseMismatch; mismatch != nil {
+		if context.Denial == nil || context.Denial.Code != "base-mismatch" || !validGitTree(mismatch.Expected) ||
+			mismatch.Actual != context.BaseTree || mismatch.Expected == mismatch.Actual {
+			return errors.New("gate context contains invalid base mismatch evidence")
+		}
+	}
+	switch context.ExternalEvidence {
+	case ExternalEvidenceNone, ExternalEvidenceInvalidating, ExternalEvidenceEscalating:
+	default:
+		return fmt.Errorf("invalid external evidence disposition %q", context.ExternalEvidence)
+	}
+	return nil
+}
+
+// txGateBoundaryAdmissible reports whether a recorded pre-PR boundary is
+// acceptable. A boundary whose selection was denied as unavailable carries
+// no commit and no merge base.
+func txGateBoundaryAdmissible(context GateContext, boundary PrePRBoundarySelection) bool {
+	if context.Gate != GatePrePR {
+		return false
+	}
+	unavailable := boundary.Commit == "" && context.Denial != nil &&
+		context.Denial.Stage == "boundary-selection" && context.Denial.Code == "unavailable"
+	if unavailable {
+		if boundary.MergeBase != "" {
+			return false
+		}
+	} else if !validGitTree(boundary.Commit) || !validGitTree(boundary.MergeBase) {
+		return false
+	}
+	if strings.TrimSpace(boundary.Selector) == "" {
+		return false
+	}
+	return boundary.Source == PrePRBoundaryExplicit || boundary.Source == PrePRBoundaryPublicationDefault
 }

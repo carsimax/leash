@@ -10,27 +10,19 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
 )
 
-// ReviewerResultSchema is the published input schema for one reviewer result.
-// It lives beside AdmitArtifact on purpose: admission is the authority for the
-// shape, and every consumer that describes that shape to a model -- the
-// `lsh review schema reviewer` command and the generated lens agent
-// prompts -- derives its wording from this document instead of restating it.
-// Three independent prose copies of this envelope are what let a lens agent
-// emit findings/evidence with no subject_hash and no inspection (community
-// report, PR #1801).
+// ReviewerResultSchema is the provider's published lens result schema.
 const ReviewerResultSchema = reviewerprovider.LensResultSchema
 
-// ReviewerResult is the JSON result shape a reviewer submits before native
-// admission binds it to a frozen candidate.
+// ReviewerResult is the envelope a reviewer returns for one lens.
 type ReviewerResult struct {
 	SubjectHash string             `json:"subject_hash"`
 	Inspection  ArtifactInspection `json:"inspection"`
-	// Lens may be omitted or name the selected lens in either published form.
-	Lens     string    `json:"lens,omitempty"`
-	Findings []Finding `json:"findings"`
-	Evidence []string  `json:"evidence"`
+	Lens        string             `json:"lens,omitempty"`
+	Findings    []Finding          `json:"findings"`
+	Evidence    []string           `json:"evidence"`
 }
 
+// reviewerResultShapeError carries an admission decision with its message.
 type reviewerResultShapeError struct {
 	decision ArtifactAdmissionDecision
 	message  string
@@ -40,50 +32,70 @@ func (err *reviewerResultShapeError) Error() string {
 	return err.message
 }
 
-// CanonicalizeReviewerResult shares lens-form canonicalization; authority admission remains caller-owned.
+// findingIDPrefixByLens maps long lens names to their finding ID prefixes.
+var findingIDPrefixByLens = map[string]string{
+	LensRisk:        "R1-",
+	LensReadability: "R2-",
+	LensReliability: "R3-",
+	LensResilience:  "R4-",
+}
+
+// FindingIDPrefixForLens returns the finding ID prefix of a long lens name,
+// or "" for anything else.
+func FindingIDPrefixForLens(lens string) string {
+	return findingIDPrefixByLens[lens]
+}
+
+// CanonicalizeReviewerResult decodes a reviewer envelope and canonicalizes
+// it against the lens the reviewer was asked for. The subject hash and the
+// inspection pass through unchecked.
 func CanonicalizeReviewerResult(payload []byte, expectedLens string) (ReviewerResult, error) {
-	result, fields, err := decodeReviewerResult(payload)
+	members, result, err := decodeReviewerResult(payload)
 	if err != nil {
 		return ReviewerResult{}, err
 	}
-	return canonicalizeReviewerResult(result, fields, expectedLens)
+	return canonicalizeReviewerResult(members, result, expectedLens)
 }
 
-func decodeReviewerResult(payload []byte) (ReviewerResult, map[string]json.RawMessage, error) {
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(payload, &fields); err != nil {
-		// refusal:by-design operator-knowledge: a reviewer must resubmit one schema-conformant JSON object
-		return ReviewerResult{}, nil, fmt.Errorf("reviewer result does not match the required schema fields")
+func decodeReviewerResult(payload []byte) (map[string]json.RawMessage, ReviewerResult, error) {
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &members); err != nil {
+		// refusal:by-design operator-knowledge: only the reviewer that produced the payload knows what it meant to send
+		return nil, ReviewerResult{}, fmt.Errorf("reviewer result does not match the required schema fields")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.DisallowUnknownFields()
 	var result ReviewerResult
 	if err := decoder.Decode(&result); err != nil {
-		return ReviewerResult{}, nil, fmt.Errorf("decode reviewer result: %w", err)
+		return nil, ReviewerResult{}, fmt.Errorf("decode reviewer result: %w", err)
 	}
-	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
-		// refusal:by-design world-action: the reviewer must return exactly one JSON object, not run a command
-		return ReviewerResult{}, nil, fmt.Errorf("reviewer result must contain exactly one JSON object")
+	var trailing json.RawMessage
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		// refusal:by-design world-action: the reviewer has to resend a single JSON object
+		return nil, ReviewerResult{}, fmt.Errorf("reviewer result must contain exactly one JSON object")
 	}
-	if result.Findings == nil || result.Evidence == nil {
-		// refusal:by-design world-action: the reviewer must resubmit explicit findings and evidence arrays, not run a command
-		return ReviewerResult{}, nil, fmt.Errorf("reviewer result requires explicit findings and evidence arrays")
+	if txMissingOrNull(members, "findings") || txMissingOrNull(members, "evidence") {
+		// refusal:by-design world-action: the reviewer has to resend explicit findings and evidence arrays
+		return nil, ReviewerResult{}, fmt.Errorf("reviewer result requires explicit findings and evidence arrays")
 	}
-	return result, fields, nil
+	return members, result, nil
 }
 
-func canonicalizeReviewerResult(result ReviewerResult, fields map[string]json.RawMessage, expectedLens string) (ReviewerResult, error) {
-	canonicalLens, err := canonicalReviewerLens(fields, expectedLens)
+// txMissingOrNull reports whether a top-level member is absent or null.
+func txMissingOrNull(members map[string]json.RawMessage, name string) bool {
+	raw, ok := members[name]
+	return !ok || string(bytes.TrimSpace(raw)) == "null"
+}
+
+func canonicalizeReviewerResult(members map[string]json.RawMessage, result ReviewerResult, expectedLens string) (ReviewerResult, error) {
+	lens, err := canonicalReviewerLens(members, expectedLens)
 	if err != nil {
 		return ReviewerResult{}, err
 	}
-	if err := validateExplicitReviewerFindingFields(fields["findings"]); err != nil {
+	if err := validateExplicitReviewerFindingFields(members); err != nil {
 		return ReviewerResult{}, err
 	}
-	canonical, err := canonicalReviewerResult(LensResult{
-		Lens: canonicalLens, Findings: result.Findings, Evidence: result.Evidence,
-	}, expectedLens)
+	canonical, err := canonicalReviewerResult(LensResult{Lens: lens, Findings: result.Findings, Evidence: result.Evidence}, expectedLens)
 	if err != nil {
 		return ReviewerResult{}, err
 	}
@@ -93,91 +105,71 @@ func canonicalizeReviewerResult(result ReviewerResult, fields map[string]json.Ra
 	return result, nil
 }
 
-// canonicalReviewerLens is the shared omission rule for direct capture and
-// advisory validation. It deliberately checks presence before canonicalizing:
-// an explicit empty or malformed value is never equivalent to an omission.
-func canonicalReviewerLens(fields map[string]json.RawMessage, expectedLens string) (string, error) {
-	raw, present := fields["lens"]
-	if !present {
+// canonicalReviewerLens accepts an omitted lens, or the expected lens in its
+// long or short spelling, and always answers with the expected lens.
+func canonicalReviewerLens(members map[string]json.RawMessage, expectedLens string) (string, error) {
+	raw, ok := members["lens"]
+	if !ok {
 		return expectedLens, nil
 	}
-	var lens string
-	if err := json.Unmarshal(raw, &lens); err != nil || (lens != expectedLens && lens != strings.TrimPrefix(expectedLens, "review-")) {
-		// refusal:by-design world-action: an explicit reviewer binding must match the selected subject exactly
+	var reported string
+	if err := json.Unmarshal(raw, &reported); err != nil || (reported != expectedLens && reported != txShortLens(expectedLens)) {
+		// refusal:by-design world-action: the reviewer has to resend the result for the lens it was given
 		return "", fmt.Errorf("reviewer result does not report the required selected-lens binding")
 	}
 	return expectedLens, nil
 }
 
-func validateExplicitReviewerFindingFields(raw json.RawMessage) error {
+// validateExplicitReviewerFindingFields checks the lens a finding names
+// explicitly, before canonicalization fills in defaults.
+func validateExplicitReviewerFindingFields(members map[string]json.RawMessage) error {
 	var findings []map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &findings); err != nil {
-		// refusal:by-design operator-knowledge: a reviewer must resubmit a schema-conformant findings array
+	if err := json.Unmarshal(members["findings"], &findings); err != nil {
+		// refusal:by-design operator-knowledge: only the reviewer knows which findings it meant to report
 		return fmt.Errorf("reviewer result findings do not match the required schema")
 	}
-	for index, fields := range findings {
-		if rawLens, present := fields["lens"]; present {
-			var lens string
-			if err := json.Unmarshal(rawLens, &lens); err != nil || !isPublishedReviewerFindingLens(lens) {
-				// refusal:by-design operator-knowledge: an explicit finding lens must use one published form or be omitted for canonical assignment
-				return fmt.Errorf("reviewer result finding[%d] has an invalid explicit lens", index)
-			}
+	for index, finding := range findings {
+		raw, ok := finding["lens"]
+		if !ok {
+			continue
+		}
+		var lens string
+		if err := json.Unmarshal(raw, &lens); err != nil || !isPublishedReviewerFindingLens(lens) {
+			// refusal:by-design operator-knowledge: only the reviewer knows which lens the finding belongs to
+			return fmt.Errorf("reviewer result finding[%d] has an invalid explicit lens", index)
 		}
 	}
 	return nil
 }
 
+// isPublishedReviewerFindingLens accepts a lens in its long or short form.
 func isPublishedReviewerFindingLens(lens string) bool {
 	return isSupportedLens(lens) || isSupportedLens("review-"+lens)
 }
 
-// findingIDPrefixByLens is the single authoritative lens-to-finding-ID-prefix
-// mapping: admission enforces it and START publishes it, so the two cannot
-// drift apart.
-var findingIDPrefixByLens = map[string]string{
-	LensRisk: "R1-", LensReadability: "R2-", LensReliability: "R3-", LensResilience: "R4-",
-}
-
-// FindingIDPrefixForLens returns the prefix an explicit finding ID must carry
-// to be admitted for the given lens, or "" for an unsupported lens. The
-// published reviewer schema regex admits any R[1-4]- prefix, so this mapping
-// is the machine-readable source of the per-lens namespace.
-func FindingIDPrefixForLens(lens string) string {
-	return findingIDPrefixByLens[lens]
-}
-
-// canonicalReviewerResult contains the result-shape checks shared by native
-// admission and read-only advisory transport validation.
+// canonicalReviewerResult canonicalizes a lens result and then checks that
+// it is bound to the expected lens and that its findings are admissible.
 func canonicalReviewerResult(result LensResult, expectedLens string) (LensResult, error) {
 	canonical, err := CanonicalCompactLensResult(result)
 	if err != nil {
 		return LensResult{}, err
 	}
 	if canonical.Lens != expectedLens {
-		return LensResult{}, &reviewerResultShapeError{
-			decision: ArtifactAdmissionBindingMismatch,
-			message:  "reviewer result is not bound to the selected lens",
-		}
+		return LensResult{}, &reviewerResultShapeError{decision: ArtifactAdmissionBindingMismatch, message: "reviewer result is not bound to the selected lens"}
 	}
-	wantPrefix := FindingIDPrefixForLens(canonical.Lens)
+	prefix := FindingIDPrefixForLens(expectedLens)
 	for _, finding := range canonical.Findings {
 		if !artifactFindingID.MatchString(finding.ID) {
-			return LensResult{}, &reviewerResultShapeError{
-				decision: ArtifactAdmissionBindingMismatch,
-				message:  "reviewer finding ID does not match the native ASCII schema",
-			}
+			return LensResult{}, &reviewerResultShapeError{decision: ArtifactAdmissionBindingMismatch, message: "reviewer finding ID does not match the native ASCII schema"}
 		}
-		if !strings.HasPrefix(finding.ID, wantPrefix) {
+		if !strings.HasPrefix(finding.ID, prefix) {
 			return LensResult{}, &reviewerResultShapeError{
 				decision: ArtifactAdmissionBindingMismatch,
-				message:  fmt.Sprintf("reviewer finding ID is not bound to the selected lens: expected_prefix=%s received_id=%s", wantPrefix, finding.ID),
+				message:  fmt.Sprintf("reviewer finding ID is not bound to the selected lens: expected_prefix=%s received_id=%s", prefix, finding.ID),
 			}
 		}
 		if isSevereSeverity(finding.Severity) && (!isSupportedEvidenceClass(finding.EvidenceClass) || !isSupportedCausalDisposition(finding.CausalDisposition)) {
-			return LensResult{}, &reviewerResultShapeError{
-				decision: ArtifactAdmissionIncomplete,
-				message:  "severe reviewer finding requires supported evidence_class and causal_disposition",
-			}
+			return LensResult{}, &reviewerResultShapeError{decision: ArtifactAdmissionIncomplete, message: "severe reviewer finding requires supported evidence_class and causal_disposition"}
 		}
 	}
 	return canonical, nil

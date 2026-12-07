@@ -2,8 +2,16 @@ package reviewtransaction
 
 import "strings"
 
-// BaseAdvanceCompatibility is derived gate evidence. It never mutates or
-// extends the review receipt.
+// Statuses a base-advance proof may carry.
+const (
+	baseAdvanceCompatibleStatus            = "base-advanced-compatible"
+	baseAdvanceCompatibleLocalStatus       = "base-advanced-compatible-local"
+	currentChangesBoundaryCompatibleStatus = "current-changes-boundary-compatible"
+	currentChangesBoundaryCIStatus         = "not-required"
+)
+
+// BaseAdvanceCompatibility proves that a reviewed patch still applies
+// unchanged after its base moved.
 type BaseAdvanceCompatibility struct {
 	Status                    string `json:"status"`
 	Compatible                bool   `json:"compatible"`
@@ -20,27 +28,33 @@ type BaseAdvanceCompatibility struct {
 	CIStatus                  string `json:"ci_status"`
 }
 
-const (
-	baseAdvanceCompatibleStatus = "base-advanced-compatible"
-	// baseAdvanceCompatibleLocalStatus records native content proof without CI attestation.
-	baseAdvanceCompatibleLocalStatus       = "base-advanced-compatible-local"
-	currentChangesBoundaryCompatibleStatus = "current-changes-boundary-compatible"
-	currentChangesBoundaryCIStatus         = "not-required"
-)
-
+// valid checks the common proof and then the CI rules of its status.
 func (proof BaseAdvanceCompatibility) valid() bool {
-	core := proof.Compatible && validGitTree(proof.OriginalMergeBaseTree) && validGitTree(proof.NewBaseTree) &&
+	core := proof.Compatible &&
+		validGitTree(proof.OriginalMergeBaseTree) && validGitTree(proof.NewBaseTree) && validGitTree(proof.MergedResultTree) &&
 		validSHA256(proof.OriginalPatchIdentity) && proof.OriginalPatchIdentity == proof.DeliveredPatchIdentity &&
-		validSHA256(proof.DeliveredPathsDigest) && validSHA256(proof.BaseAdvancePathsDigest) && proof.PathsDisjoint &&
-		validGitTree(proof.MergedResultTree)
-	switch proof.Status {
-	case baseAdvanceCompatibleStatus:
-		return core && validSHA256(proof.CIAttestationArtifactHash) &&
-			strings.TrimSpace(proof.CIAttestationIssuer) != "" && proof.CIStatus == "success"
-	case baseAdvanceCompatibleLocalStatus, currentChangesBoundaryCompatibleStatus:
-		return core && proof.CIAttestationArtifactHash == "" && proof.CIAttestationIssuer == "" &&
-			proof.CIStatus == currentChangesBoundaryCIStatus
-	default:
+		validSHA256(proof.DeliveredPathsDigest) && validSHA256(proof.BaseAdvancePathsDigest) &&
+		proof.PathsDisjoint
+	if !core {
 		return false
 	}
+	switch proof.Status {
+	case baseAdvanceCompatibleStatus:
+		return validSHA256(proof.CIAttestationArtifactHash) && strings.TrimSpace(proof.CIAttestationIssuer) != "" && proof.CIStatus == "success"
+	case baseAdvanceCompatibleLocalStatus, currentChangesBoundaryCompatibleStatus:
+		return proof.CIAttestationArtifactHash == "" && proof.CIAttestationIssuer == "" && proof.CIStatus == currentChangesBoundaryCIStatus
+	}
+	return false
+}
+
+// baseAdvanceStatusAllowedForGate reports which proof statuses each gate
+// accepts.
+func baseAdvanceStatusAllowedForGate(gate GateKind, status string) bool {
+	switch gate {
+	case GatePrePR:
+		return status == baseAdvanceCompatibleStatus || status == baseAdvanceCompatibleLocalStatus || status == currentChangesBoundaryCompatibleStatus
+	case GatePreCommit, GatePrePush:
+		return status == baseAdvanceCompatibleLocalStatus
+	}
+	return false
 }

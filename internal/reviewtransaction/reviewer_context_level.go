@@ -1,50 +1,20 @@
 package reviewtransaction
 
-// ReviewerContextLevel names the mechanism that put the immutable candidate
-// evidence in front of a reviewer. It is recorded so a receipt stays
-// classifiable forever; it is never a gate input, and nothing in this product
-// compares two levels or ranks them.
-//
-// On READ it is open: a persisted level is validated for shape only, never
-// for membership, so a binary built today reads a receipt written by a
-// later release that records a mechanism this one has never heard of. Every
-// other closed vocabulary on the receipt (terminal_state, risk_level,
-// evidence_outcome) rejects its default case; this one must not, because a
-// receipt is issued once and read for the rest of its life.
-//
-// A level is never inferred. An absent level means "not recorded" — which is
-// also what every receipt issued before this field existed carries — and never
-// means "the weakest mechanism".
+// ReviewerContextLevel records how reviewer context reached the reviewer.
 type ReviewerContextLevel string
 
 const (
-	// ReviewerContextLevelProviderCommand: a caller ran the provider's own
-	// lens-context command and relayed its exact output. The provider authored
-	// every machine field; the caller is trusted only to relay bytes.
-	ReviewerContextLevelProviderCommand ReviewerContextLevel = "provider_command"
-	// ReviewerContextLevelRuntimeInterception: a runtime adapter replaced
-	// whatever the caller produced with the provider's own output before the
-	// reviewer ran, so relaying is not trusted at all.
+	ReviewerContextLevelProviderCommand     ReviewerContextLevel = "provider_command"
 	ReviewerContextLevelRuntimeInterception ReviewerContextLevel = "runtime_interception"
-	// ReviewerContextLevelProviderContract records Go-materialized and
-	// Go-admitted output delivered through the live provider transport after its
-	// immutable slot is durable. It records transport provenance, not UI
-	// provenance or a claim about how a user interface displayed the result.
-	ReviewerContextLevelProviderContract ReviewerContextLevel = "provider_contract"
+	ReviewerContextLevelProviderContract    ReviewerContextLevel = "provider_contract"
 )
 
-// lensMandate is the canonical role of one review lens: what the reviewer is
-// and what it is charged with inspecting. It lives here, beside the frozen
-// candidate machinery, because two independent surfaces need the identical
-// words — the runtime agent definitions this product installs, and the
-// provider-owned lens context a runtime with no agent definitions consumes.
-// A reviewer whose mandate depends on which surface launched it is not the
-// same reviewer.
 type lensMandate struct {
 	title string
 	focus string
 }
 
+// lensMandates holds the frozen title and focus of each long lens name.
 var lensMandates = map[string]lensMandate{
 	LensRisk: {
 		title: "R1 Risk",
@@ -64,12 +34,11 @@ var lensMandates = map[string]lensMandate{
 	},
 }
 
-// LensMandate returns the canonical title and inspection focus of one lens.
-// It fails closed for an unknown lens rather than inventing a mandate: a
-// reviewer launched with no charge would review whatever it felt like.
+// LensMandate returns the title and focus of a long lens name; ok is false
+// for anything else, short names included.
 func LensMandate(lens string) (string, string, bool) {
-	mandate, found := lensMandates[lens]
-	if !found {
+	mandate, ok := lensMandates[lens]
+	if !ok {
 		return "", "", false
 	}
 	return mandate.title, mandate.focus, true

@@ -2,8 +2,6 @@ package reviewtransaction
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -11,8 +9,39 @@ import (
 	"strings"
 )
 
+// GateRequestSchema names the published v1 gate request record.
 const GateRequestSchema = "lsh.review-gate-request/v1"
 
+// PrePRBoundarySource says how a pre-PR boundary was chosen.
+type PrePRBoundarySource string
+
+const (
+	PrePRBoundaryExplicit             PrePRBoundarySource = "explicit"
+	PrePRBoundaryPublicationDefault   PrePRBoundarySource = "publication-default"
+	PrePRBoundaryEmptyRemoteBootstrap PrePRBoundarySource = "empty-remote-bootstrap"
+)
+
+// shellUnsafeBoundaryRefCharacters may never appear in a boundary selector.
+const shellUnsafeBoundaryRefCharacters = "|&;<>()$`\\\"'*?[]{}!"
+
+var errCommandLikeBoundaryRef = errors.New("boundary ref must be a structured ref, not a command")
+
+// ErrMalformedAdvertisedRemoteOutput matches every malformed ls-remote
+// answer.
+//
+// refusal:by-design world-action: the remote's advertisement has to change; no local command repairs it
+var ErrMalformedAdvertisedRemoteOutput = errors.New("malformed advertised remote output")
+
+// ErrReviewedDeliveryNotOneCommit is kept as published vocabulary.
+var ErrReviewedDeliveryNotOneCommit = errors.New("reviewed delivery is not exactly one commit from its reviewed base")
+
+// Hooks kept as published seams; nothing calls or replaces them.
+var (
+	finalGateAuthorizationHook = func() {}
+	artifactPreimagesReadHook  = func() {}
+)
+
+// GateRequest is the published v1 gate request.
 type GateRequest struct {
 	Schema           string                      `json:"schema"`
 	Gate             GateKind                    `json:"gate"`
@@ -37,6 +66,7 @@ type GateRequest struct {
 	preimages        *gateArtifactPreimages
 }
 
+// PrePRRequest carries the pre-PR boundary and push target.
 type PrePRRequest struct {
 	CIAttestationArtifact string                  `json:"ci_attestation_artifact"`
 	Boundary              *PrePRBoundarySelection `json:"boundary,omitempty"`
@@ -44,32 +74,17 @@ type PrePRRequest struct {
 	PushRemoteIdentity    string                  `json:"push_remote_identity,omitempty"`
 }
 
+// PushRequest carries the pre-push boundary and push target.
 type PushRequest struct {
 	Boundary           PrePRBoundarySelection `json:"boundary"`
 	MergeBase          string                 `json:"merge_base"`
 	PushRemote         string                 `json:"push_remote"`
 	PushRemoteIdentity string                 `json:"push_remote_identity"`
 	DeliveryBaseTree   string                 `json:"delivery_base_tree,omitempty"`
-	// ReviewedBaseTree is set only for empty-remote bootstrap boundaries and
-	// carries the authoritative reviewed base tree so re-derivation can locate
-	// the same delivery base without a remote publication boundary.
-	ReviewedBaseTree string `json:"reviewed_base_tree,omitempty"`
+	ReviewedBaseTree   string                 `json:"reviewed_base_tree,omitempty"`
 }
 
-type PrePRBoundarySource string
-
-const (
-	PrePRBoundaryExplicit           PrePRBoundarySource = "explicit"
-	PrePRBoundaryPublicationDefault PrePRBoundarySource = "publication-default"
-	// PrePRBoundaryEmptyRemoteBootstrap marks a pre-push first-publication
-	// boundary: the configured upstream remote advertises no refs at all, so
-	// the publication base is the explicit zero OID instead of an advertised
-	// remote commit.
-	PrePRBoundaryEmptyRemoteBootstrap PrePRBoundarySource = "empty-remote-bootstrap"
-)
-
-// PrePRBoundarySelection records how the immutable pre-PR range boundary was
-// selected. It is evidence only; receipt binding still authorizes the range.
+// PrePRBoundarySelection is a resolved publication boundary.
 type PrePRBoundarySelection struct {
 	Source         PrePRBoundarySource `json:"source"`
 	Selector       string              `json:"selector"`
@@ -80,6 +95,7 @@ type PrePRBoundarySelection struct {
 	RemoteIdentity string              `json:"remote_identity,omitempty"`
 }
 
+// ReleaseRequest carries the release evidence artifacts.
 type ReleaseRequest struct {
 	Revision                    string                 `json:"revision"`
 	ConfigurationArtifact       string                 `json:"configuration_artifact"`
@@ -96,223 +112,40 @@ type ReleaseRequest struct {
 	EvidenceFreshnessState      EvidenceFreshnessState `json:"evidence_freshness_state"`
 }
 
+// gateArtifactPreimages holds the raw bytes of each gate artifact.
 type gateArtifactPreimages struct {
 	policy, ledger, fixDelta, evidence                    []byte
 	configuration, generated, provenance                  []byte
 	publicationBoundary, evidenceFreshness, ciAttestation []byte
 }
 
+// NativeGateEvaluation is a gate verdict with its context.
 type NativeGateEvaluation struct {
-	Result  GateResult
-	Reason  string
-	Context GateContext
-	Cause   error `json:"-"`
-	// Contended reports that this evaluation reached no verdict at all: the
-	// read-only final-authorization window could not obtain the advisory
-	// authority lock within its bounded wait, so nothing about the candidate
-	// was decided (1861). A gate that lost a lock has not found damage, so the
-	// caller must surface Cause — an *AuthorityLockTimeoutError — instead of
-	// publishing Result, which stays `invalidated` only so an emitter that has
-	// not been taught about contention degrades to the previous behavior
-	// rather than to an unpublished enum value.
-	Contended bool `json:"-"`
-	// Relation and Next are Wave 5 (Gate Cutover) Slice 3's additive fields
-	// (design decision 3, gate.go composite literals stay keyed and compile
-	// untouched). Relation is the CandidateRelation gateVerdict classified
-	// this evaluation's denial as; Next is gateVerdict's own executable
-	// continuation. Both are populated only where Slice 3's wiring
-	// (attachGateVerdictRelation, compact_gate.go) can prove the
-	// classification through the real evaluation path today — the
-	// "changed" relation denials (candidate-or-paths-mismatch,
-	// base-mismatch). Every other outcome leaves these at their zero value
-	// this slice: gateVerdict is total and already defines an answer for
-	// every (gate, relation) pair (TestGateVerdict_TotalFunction_35Cells),
-	// but classifying every OTHER live outcome into a relation requires the
-	// legacy-through-algebra projection Slice 4 delivers and the
-	// composition/decline removals Slices 5-6 deliver; wiring more now
-	// would mean guessing at a classification this slice cannot yet prove
-	// correct through production code, which is exactly what the matrix
-	// harness's "never a fabricated pass" rule (Slice 1) forbids.
-	Relation CandidateRelation `json:"relation,omitempty"`
-	Next     *GateNextStep     `json:"next,omitempty"`
+	Result    GateResult
+	Reason    string
+	Context   GateContext
+	Cause     error             `json:"-"`
+	Contended bool              `json:"-"`
+	Relation  CandidateRelation `json:"relation,omitempty"`
+	Next      *GateNextStep     `json:"next,omitempty"`
 }
 
-// GateNextStep is a denial's executable continuation (design's Interfaces /
-// Contracts sketch): either a named Transition the caller can run next, or —
-// when no single operation resolves the denial (ambiguous authority, an
-// unresolvable target) — Transition stays empty and ReasonCode alone
-// explains why, which is still "never a bare denial" (task 4.1) because a
-// caller always has SOMETHING to read, never nothing. Transition names a
-// real top-level `review` operation (see runReviewCommand's dispatch table,
-// internal/cli/review_facade.go) rather than a fully-rendered command line
-// with dynamic flag values (lineage, revision, etc.) baked in — exactly the
-// Wave 4 CRITICAL-A livelock lesson: a printed command whose flags were
-// wrong or incomplete was worse than none, so this field names an operation
-// the caller is proven able to invoke (verified against the CLI's own flag
-// validation in the deny-golden tests), never a guessed invocation string.
+// GateNextStep names the transition that follows a gate verdict.
 type GateNextStep struct {
 	Transition string `json:"transition,omitempty"`
 	ReasonCode string `json:"reason_code"`
 }
 
-var finalGateAuthorizationHook = func() {}
-var artifactPreimagesReadHook = func() {}
-
+// resolvedPrePRRefs is kept as published vocabulary.
 type resolvedPrePRRefs struct {
-	Selection            PrePRBoundarySelection
-	TrackingBoundary     PrePRBoundarySelection
-	TrackingPresent      bool
-	HeadCommit           string
-	BaseCommit           string
-	DeliveredCommitCount int
-	PushRemote           string
+	Selection, TrackingBoundary PrePRBoundarySelection
+	TrackingPresent             bool
+	HeadCommit, BaseCommit      string
+	DeliveredCommitCount        int
+	PushRemote                  string
 }
 
-// shellUnsafeBoundaryRefCharacters lists every POSIX shell metacharacter plus
-// the glob and brace-expansion characters. The gate binds boundary selectors as
-// structured fields and launches Git only through an argv, but a bound selector
-// is replayed verbatim into whatever process consumes it (`check-ref-format`,
-// `ls-remote`, `merge-base`, `rev-list`), so a selector that carries `;`,
-// `&&`, `$(...)`, a backtick, a redirection, or a glob would become a composed
-// command the moment any consumer is less careful than the gate. Git ref names
-// never need these characters, so rejecting the whole set costs nothing and
-// fails closed.
-const shellUnsafeBoundaryRefCharacters = "|&;<>()$`\\\"'*?[]{}!"
-
-// errCommandLikeBoundaryRef marks a publication-boundary selector that only
-// means something to a shell or an argument parser, never to Git.
-var errCommandLikeBoundaryRef = errors.New("boundary ref must be a structured ref, not a command")
-
-// validateBoundaryRefSelector hardens the refs that name the PR head and its
-// destination — the "PR commands" threat-matrix boundary. Beyond the ordinary
-// token rules (printable ASCII, no surrounding whitespace, bounded length) it
-// rejects three families that only mean something to a shell or an argument
-// parser:
-//
-//  1. Composed-shell forms, via shellUnsafeBoundaryRefCharacters.
-//     Environment-prefix forms (`env VAR=x refs/heads/main`,
-//     `GIT_DIR=/tmp refs/heads/main`) are already rejected by the token rule
-//     because they contain whitespace.
-//  2. Argument injection: a leading `-` would still be read as an option by a
-//     structured argument list, so `--upload-pack=id` can never be a ref.
-//  3. Selector and traversal forms Git itself forbids in ref names: `..`
-//     escapes the ref namespace and `@{` is a reflog/upstream selector.
-//
-// The rule deliberately keeps `:`, `/`, `.`, `-`, `_`, `+`, `,`, `%` and `@`
-// legal, because it is a shell/argument boundary, not a ref-name policy;
-// `git check-ref-format` still governs branch resolution downstream.
-func validateBoundaryRefSelector(name, value string) error {
-	if value == "" || value != strings.TrimSpace(value) || len(value) > 512 {
-		return fmt.Errorf("%w: %s", errCommandLikeBoundaryRef, name)
-	}
-	for _, character := range value {
-		if character < 0x21 || character > 0x7e {
-			return fmt.Errorf("%w: %s", errCommandLikeBoundaryRef, name)
-		}
-	}
-	if strings.ContainsAny(value, shellUnsafeBoundaryRefCharacters) ||
-		strings.HasPrefix(value, "-") ||
-		strings.Contains(value, "..") || strings.Contains(value, "@{") {
-		return fmt.Errorf("%w: %s", errCommandLikeBoundaryRef, name)
-	}
-	return nil
-}
-
-func selectPrePRBoundary(ctx context.Context, repo, selector string) (PrePRBoundarySelection, error) {
-	selector = strings.TrimSpace(selector)
-	var selection PrePRBoundarySelection
-	var err error
-	if selector != "" {
-		if filepath.IsAbs(selector) {
-			return PrePRBoundarySelection{}, errors.New("explicit pre-PR base selector must not be an absolute path")
-		}
-		if err := validateBoundaryRefSelector("pre-PR base selector", selector); err != nil {
-			return PrePRBoundarySelection{}, err
-		}
-		selection, err = resolveAdvertisedSelector(ctx, repo, selector, PrePRBoundaryExplicit)
-	} else {
-		var ref, remote, commit string
-		ref, remote, commit, err = resolveAuthoritativePublicationBase(ctx, repo)
-		identity, identityErr := remoteRepositoryIdentity(ctx, repo, remote)
-		if err == nil {
-			err = identityErr
-		}
-		selection = PrePRBoundarySelection{Source: PrePRBoundaryPublicationDefault, Selector: ref, Commit: commit, Remote: remote, RemoteRef: ref, RemoteIdentity: identity}
-	}
-	if err != nil {
-		return PrePRBoundarySelection{}, err
-	}
-	head, err := resolveCommit(ctx, repo, "HEAD")
-	if err != nil {
-		return PrePRBoundarySelection{}, err
-	}
-	bases, mergeErr := runGit(ctx, repo, nil, nil, "merge-base", "--all", head, selection.Commit)
-	if mergeBases := strings.Fields(string(bases)); mergeErr != nil || len(mergeBases) != 1 {
-		message := fmt.Sprintf("publication base has %d merge bases; pass --base-ref <remote>/<branch>", len(mergeBases))
-		if mergeErr != nil {
-			// A Git fault says nothing about the selector, so it keeps failing
-			// closed instead of promising that a flag resolves it.
-			return PrePRBoundarySelection{}, errors.New(message)
-		}
-		return PrePRBoundarySelection{}, baseRefTargetResolutionError(message)
-	}
-	selection.MergeBase = strings.TrimSpace(string(bases))
-	return selection, nil
-}
-
-func buildPrePRTarget(ctx context.Context, repo, selector, ciAttestation string, intendedUntracked []string) (Target, *PrePRRequest, error) {
-	selection, err := selectPrePRBoundary(ctx, repo, selector)
-	if err != nil {
-		return Target{}, nil, err
-	}
-	pushRemote, _, _ := publicationRemote(ctx, repo)
-	pushIdentity, err := pushRepositoryIdentity(ctx, repo, pushRemote)
-	if err != nil {
-		return Target{}, nil, err
-	}
-	return Target{Kind: TargetBaseDiff, BaseRef: selection.MergeBase, IntendedUntracked: append([]string(nil), intendedUntracked...)},
-		&PrePRRequest{CIAttestationArtifact: ciAttestation, Boundary: &selection, PushRemote: pushRemote, PushRemoteIdentity: pushIdentity}, nil
-}
-
-// BuildPrePRTarget binds an advertised publication boundary to its unique merge-base.
-func BuildPrePRTarget(ctx context.Context, repo, selector, ciAttestation string, intendedUntracked []string) (Target, *PrePRRequest, error) {
-	return buildPrePRTarget(ctx, repo, selector, ciAttestation, intendedUntracked)
-}
-
-func publicationRemoteConfigured(ctx context.Context, repo string) (bool, error) {
-	_, configured, err := publicationRemote(ctx, repo)
-	return configured, err
-}
-
-func resolveAuthoritativePublicationBase(ctx context.Context, repo string) (string, string, string, error) {
-	remote, configured, err := publicationRemote(ctx, repo)
-	if err != nil || !configured {
-		return "", "", "", baseRefTargetResolutionError("publication target remote is not configured; pass --base-ref <remote>/<branch>")
-	}
-	output, err := runGit(ctx, repo, nil, nil, "ls-remote", "--symref", remote, "HEAD")
-	if err != nil {
-		return "", "", "", fmt.Errorf("query publication target default branch: %w", err)
-	}
-	ref := ""
-	for _, line := range strings.Split(string(output), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 3 && fields[0] == "ref:" && fields[2] == "HEAD" && strings.HasPrefix(fields[1], "refs/heads/") {
-			ref = fields[1]
-		}
-	}
-	if ref == "" {
-		return "", "", "", baseRefTargetResolutionError("publication target default branch is unavailable; pass --base-ref <remote>/<branch>")
-	}
-	selection, err := advertisedRemoteRef(ctx, repo, remote, ref, remote+"/"+strings.TrimPrefix(ref, "refs/heads/"), PrePRBoundaryPublicationDefault)
-	if err != nil {
-		return "", "", "", err
-	}
-	return selection.RemoteRef, selection.Remote, selection.Commit, nil
-}
-
-// GateTargetResolutionError reports a semantic target-selection failure that
-// the caller can correct by supplying the named input. It does not represent
-// receipt-authority corruption or a Git process failure.
+// GateTargetResolutionError reports which input a gate target needs.
 type GateTargetResolutionError struct {
 	RequiredInput string
 	Err           error
@@ -320,7 +153,7 @@ type GateTargetResolutionError struct {
 
 func (err *GateTargetResolutionError) Error() string {
 	if err == nil || err.Err == nil {
-		// refusal:by-design world-action: this sentence renders only for a degenerately constructed error with no cause, which no operator command can reach; the exit is a code fix at the construction site.
+		// refusal:by-design world-action: an empty resolution error has no cause to act on; the caller supplies the cause
 		return "review gate target resolution failed"
 	}
 	return err.Err.Error()
@@ -333,34 +166,17 @@ func (err *GateTargetResolutionError) Unwrap() error {
 	return err.Err
 }
 
-// GateRemoteFetchRequiredError reports that boundary selection resolved an
-// advertised remote tip whose commit is absent from the local object store
-// (issue #3342). The review authority store is untouched by this condition:
-// the local clone is merely behind the remote it publishes to, and
-// `git fetch <remote>` followed by re-running the identical gate resolves it.
-// It is typed so receipt discovery can classify the denial as retry-safe
-// instead of collapsing it into authority corruption.
+// GateRemoteFetchRequiredError says an advertised commit is missing locally.
 type GateRemoteFetchRequiredError struct {
 	Remote string
 }
 
-func (err *GateRemoteFetchRequiredError) Error() string {
+func (*GateRemoteFetchRequiredError) Error() string {
 	return "advertised base commit is not available locally; fetch before validation"
 }
 
-// baseRefTargetResolutionError types a publication-boundary failure the caller
-// resolves by supplying --base-ref <remote>/<branch>. Every producer of that
-// sentence types itself here: an untyped one is classified downstream as an
-// unexplained assessment failure and reported as a damaged authority store,
-// which is a repair instruction for a repository that needs a flag (#1861
-// sibling).
-func baseRefTargetResolutionError(message string) error {
-	return &GateTargetResolutionError{RequiredInput: "base_ref", Err: errors.New(message)}
-}
-
-// refusal:by-design world-action: malformed remote output cannot be repaired by a review command; the operator must correct the remote boundary.
-var ErrMalformedAdvertisedRemoteOutput = errors.New("malformed advertised remote output")
-
+// GitAdvertisedRemoteOutputError reports an ls-remote answer that is not one
+// exact advertisement.
 type GitAdvertisedRemoteOutputError struct {
 	Remote string
 	Ref    string
@@ -371,70 +187,150 @@ func (err *GitAdvertisedRemoteOutputError) Error() string {
 	return fmt.Sprintf("git ls-remote --heads %s %s returned malformed advertised remote output: %q", err.Remote, err.Ref, err.Output)
 }
 
-func (err *GitAdvertisedRemoteOutputError) Unwrap() error { return ErrMalformedAdvertisedRemoteOutput }
+func (err *GitAdvertisedRemoteOutputError) Unwrap() error {
+	return ErrMalformedAdvertisedRemoteOutput
+}
 
-func resolveAdvertisedSelector(ctx context.Context, repo, selector string, source PrePRBoundarySource) (PrePRBoundarySelection, error) {
-	if validGitTree(selector) {
-		return PrePRBoundarySelection{}, baseRefTargetResolutionError(fmt.Sprintf("explicit pre-PR base %q must name an advertised remote branch; pass --base-ref <remote>/<branch>", selector))
+// baseRefTargetResolutionError asks the caller for an explicit base ref.
+func baseRefTargetResolutionError(message string) error {
+	return &GateTargetResolutionError{RequiredInput: "base_ref", Err: errors.New(message)}
+}
+
+// validateBoundaryRefSelector refuses anything a shell or Git option parser
+// could treat as more than a ref name.
+func validateBoundaryRefSelector(name, value string) error {
+	refused := value == "" || value != strings.TrimSpace(value) || len(value) > 512 ||
+		strings.ContainsAny(value, shellUnsafeBoundaryRefCharacters) || strings.HasPrefix(value, "-") ||
+		strings.Contains(value, "..") || strings.Contains(value, "@{")
+	if !refused {
+		for _, r := range value {
+			if r < 0x21 || r > 0x7e {
+				refused = true
+				break
+			}
+		}
 	}
-	output, err := runGit(ctx, repo, nil, nil, "remote")
+	if refused {
+		return fmt.Errorf("%w: %s", errCommandLikeBoundaryRef, name)
+	}
+	return nil
+}
+
+// BuildPrePRTarget resolves the pre-PR boundary and returns the base-diff
+// target with its pre-PR request.
+func BuildPrePRTarget(ctx context.Context, repo string, selector string, ciAttestation string, intendedUntracked []string) (Target, *PrePRRequest, error) {
+	return buildPrePRTarget(ctx, repo, selector, ciAttestation, intendedUntracked)
+}
+
+func buildPrePRTarget(ctx context.Context, repo string, selector string, ciAttestation string, intendedUntracked []string) (Target, *PrePRRequest, error) {
+	selection, err := selectPrePRBoundary(ctx, repo, selector)
+	if err != nil {
+		return Target{}, nil, err
+	}
+	pushRemote, _, _ := publicationRemote(ctx, repo)
+	pushIdentity, err := pushRepositoryIdentity(ctx, repo, pushRemote)
+	if err != nil {
+		return Target{}, nil, err
+	}
+	var untracked []string
+	if intendedUntracked != nil {
+		untracked = append([]string{}, intendedUntracked...)
+	}
+	target := Target{Kind: TargetBaseDiff, BaseRef: selection.MergeBase, IntendedUntracked: untracked}
+	request := &PrePRRequest{
+		CIAttestationArtifact: ciAttestation,
+		Boundary:              &selection,
+		PushRemote:            pushRemote,
+		PushRemoteIdentity:    pushIdentity,
+	}
+	return target, request, nil
+}
+
+// selectPrePRBoundary resolves an explicit selector, or the publication
+// remote's default branch when the selector is blank, and binds the merge
+// base with HEAD.
+func selectPrePRBoundary(ctx context.Context, repo, selector string) (PrePRBoundarySelection, error) {
+	selector = strings.TrimSpace(selector)
+	var selection PrePRBoundarySelection
+	if selector != "" {
+		if filepath.IsAbs(selector) {
+			return PrePRBoundarySelection{}, errors.New("explicit pre-PR base selector must not be an absolute path")
+		}
+		if err := validateBoundaryRefSelector("pre-PR base selector", selector); err != nil {
+			return PrePRBoundarySelection{}, err
+		}
+		resolved, err := resolveAdvertisedSelector(ctx, repo, selector, PrePRBoundaryExplicit)
+		if err != nil {
+			return PrePRBoundarySelection{}, err
+		}
+		selection = resolved
+	} else {
+		ref, remote, commit, baseErr := resolveAuthoritativePublicationBase(ctx, repo)
+		identity, identityErr := remoteRepositoryIdentity(ctx, repo, remote)
+		if baseErr != nil {
+			return PrePRBoundarySelection{}, baseErr
+		}
+		if identityErr != nil {
+			return PrePRBoundarySelection{}, identityErr
+		}
+		selection = PrePRBoundarySelection{
+			Source:         PrePRBoundaryPublicationDefault,
+			Selector:       ref,
+			Commit:         commit,
+			Remote:         remote,
+			RemoteRef:      ref,
+			RemoteIdentity: identity,
+		}
+	}
+
+	head, err := resolveCommit(ctx, repo, "HEAD")
 	if err != nil {
 		return PrePRBoundarySelection{}, err
 	}
-	remotes := strings.Fields(string(output))
-	matches := []PrePRBoundarySelection{}
-	operationalErrors := []error{}
-	for _, remote := range remotes {
-		branch := selector
-		if strings.HasPrefix(selector, remote+"/") {
-			branch = strings.TrimPrefix(selector, remote+"/")
-		} else if strings.Contains(selector, "/") {
-			continue
+	output, err := runGit(ctx, repo, nil, nil, "merge-base", "--all", head, selection.Commit)
+	bases := strings.Fields(string(output))
+	if err != nil || len(bases) != 1 {
+		message := fmt.Sprintf("publication base has %d merge bases; pass --base-ref <remote>/<branch>", len(bases))
+		if err != nil {
+			return PrePRBoundarySelection{}, errors.New(message)
 		}
-		if _, err := runGit(ctx, repo, nil, nil, "check-ref-format", "--branch", branch); err != nil {
-			continue
-		}
-		identity, identityErr := remoteRepositoryIdentity(ctx, repo, remote)
-		if identityErr != nil {
-			if strings.Contains(selector, "/") {
-				return PrePRBoundarySelection{}, identityErr
-			}
-			operationalErrors = append(operationalErrors, identityErr)
-			continue
-		}
-		remoteOutput, queryErr := runGit(ctx, repo, nil, nil, "ls-remote", "--heads", remote, branch)
-		if queryErr != nil {
-			if strings.Contains(selector, "/") {
-				return PrePRBoundarySelection{}, queryErr
-			}
-			operationalErrors = append(operationalErrors, queryErr)
-			continue
-		}
-		advertisedOutput := strings.TrimSpace(string(remoteOutput))
-		if advertisedOutput == "" {
-			continue
-		}
-		for _, line := range strings.Split(advertisedOutput, "\n") {
-			fields := strings.Fields(line)
-			if len(fields) != 2 || !validGitTree(fields[0]) || fields[1] != "refs/heads/"+branch {
-				return PrePRBoundarySelection{}, &GitAdvertisedRemoteOutputError{Remote: remote, Ref: branch, Output: strings.TrimSpace(line)}
-			}
-			matches = append(matches, PrePRBoundarySelection{Source: source, Selector: selector, Commit: fields[0], Remote: remote, RemoteRef: fields[1], RemoteIdentity: identity})
-		}
+		return PrePRBoundarySelection{}, baseRefTargetResolutionError(message)
 	}
-	if len(matches) == 0 && len(operationalErrors) > 0 {
-		return PrePRBoundarySelection{}, errors.Join(operationalErrors...)
-	}
-	if len(matches) != 1 {
-		return PrePRBoundarySelection{}, baseRefTargetResolutionError(fmt.Sprintf("explicit pre-PR base %q is missing or ambiguous on advertised remote branches; pass --base-ref <remote>/<branch>", selector))
-	}
-	local, err := resolveCommit(ctx, repo, matches[0].Commit)
-	if err != nil || local != matches[0].Commit {
-		return PrePRBoundarySelection{}, &GateRemoteFetchRequiredError{Remote: matches[0].Remote}
-	}
-	return matches[0], nil
+	selection.MergeBase = strings.TrimSpace(string(output))
+	return selection, nil
 }
 
+// resolveAuthoritativePublicationBase reads the default branch the
+// publication remote advertises and resolves it locally.
+func resolveAuthoritativePublicationBase(ctx context.Context, repo string) (string, string, string, error) {
+	remote, configured, _ := publicationRemote(ctx, repo)
+	if !configured {
+		return "", "", "", baseRefTargetResolutionError("publication target remote is not configured; pass --base-ref <remote>/<branch>")
+	}
+	output, err := runGit(ctx, repo, nil, nil, "ls-remote", "--symref", remote, "HEAD")
+	if err != nil {
+		return "", "", "", fmt.Errorf("query publication target default branch: %w", err)
+	}
+	ref := ""
+	for _, line := range strings.Split(string(output), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 3 && fields[0] == "ref:" && strings.HasPrefix(fields[1], "refs/heads/") && fields[2] == "HEAD" {
+			ref = fields[1]
+		}
+	}
+	if ref == "" {
+		return "", "", "", baseRefTargetResolutionError("publication target default branch is unavailable; pass --base-ref <remote>/<branch>")
+	}
+	selector := remote + "/" + strings.TrimPrefix(ref, "refs/heads/")
+	selection, err := advertisedRemoteRef(ctx, repo, remote, ref, selector, PrePRBoundaryPublicationDefault)
+	if err != nil {
+		return "", "", "", err
+	}
+	return selection.RemoteRef, selection.Remote, selection.Commit, nil
+}
+
+// advertisedRemoteRef reads one full branch ref from a remote and requires
+// its commit to exist locally.
 func advertisedRemoteRef(ctx context.Context, repo, remote, ref, selector string, source PrePRBoundarySource) (PrePRBoundarySelection, error) {
 	identity, err := remoteRepositoryIdentity(ctx, repo, remote)
 	if err != nil {
@@ -444,71 +340,121 @@ func advertisedRemoteRef(ctx context.Context, repo, remote, ref, selector string
 	if err != nil {
 		return PrePRBoundarySelection{}, fmt.Errorf("query base remote %q: %w", remote, err)
 	}
-	advertisedOutput := strings.TrimSpace(string(output))
-	if advertisedOutput == "" {
+	trimmed := strings.TrimSpace(string(output))
+	if trimmed == "" {
 		return PrePRBoundarySelection{}, baseRefTargetResolutionError(fmt.Sprintf("base selector %q is not a current advertised remote branch; pass --base-ref <remote>/<branch>", selector))
 	}
-	// A direct lookup must receive one complete record; strings.Fields would
-	// otherwise merge an OID and ref split across record separators.
-	if strings.ContainsAny(advertisedOutput, "\r\n\x00") {
-		return PrePRBoundarySelection{}, &GitAdvertisedRemoteOutputError{Remote: remote, Ref: ref, Output: advertisedOutput}
+	malformed := &GitAdvertisedRemoteOutputError{Remote: remote, Ref: ref, Output: trimmed}
+	if strings.ContainsAny(trimmed, "\r\n\x00") {
+		return PrePRBoundarySelection{}, malformed
 	}
-	fields := strings.Fields(advertisedOutput)
+	fields := strings.Fields(trimmed)
 	if len(fields) != 2 || fields[1] != ref || !validGitTree(fields[0]) {
-		return PrePRBoundarySelection{}, &GitAdvertisedRemoteOutputError{Remote: remote, Ref: ref, Output: advertisedOutput}
+		return PrePRBoundarySelection{}, malformed
 	}
-	local, err := resolveCommit(ctx, repo, fields[0])
-	if err != nil || local != fields[0] {
+	if commit, err := resolveCommit(ctx, repo, fields[0]); err != nil || commit != fields[0] {
 		return PrePRBoundarySelection{}, &GateRemoteFetchRequiredError{Remote: remote}
 	}
-	return PrePRBoundarySelection{Source: source, Selector: selector, Commit: fields[0], Remote: remote, RemoteRef: ref, RemoteIdentity: identity}, nil
+	return PrePRBoundarySelection{
+		Source:         source,
+		Selector:       selector,
+		Commit:         fields[0],
+		Remote:         remote,
+		RemoteRef:      ref,
+		RemoteIdentity: identity,
+	}, nil
 }
 
-func remoteRepositoryIdentity(ctx context.Context, repo, remote string) (string, error) {
-	output, err := runGit(ctx, repo, nil, nil, "config", "--get", "remote."+remote+".url")
+// resolveAdvertisedSelector finds exactly one advertised remote branch for
+// an explicit selector, either "<remote>/<branch>" or a bare branch name.
+func resolveAdvertisedSelector(ctx context.Context, repo, selector string, source PrePRBoundarySource) (PrePRBoundarySelection, error) {
+	if validGitTree(selector) {
+		return PrePRBoundarySelection{}, baseRefTargetResolutionError(fmt.Sprintf("explicit pre-PR base %q must name an advertised remote branch; pass --base-ref <remote>/<branch>", selector))
+	}
+	output, err := runGit(ctx, repo, nil, nil, "remote")
+	if err != nil {
+		return PrePRBoundarySelection{}, err
+	}
+	qualified := strings.Contains(selector, "/")
+	var candidates []PrePRBoundarySelection
+	var skipped []error
+	for _, remote := range strings.Fields(string(output)) {
+		branch := selector
+		if strings.HasPrefix(selector, remote+"/") {
+			branch = strings.TrimPrefix(selector, remote+"/")
+		} else if qualified {
+			continue
+		}
+		if _, err := runGit(ctx, repo, nil, nil, "check-ref-format", "--branch", branch); err != nil {
+			continue
+		}
+		identity, err := remoteRepositoryIdentity(ctx, repo, remote)
+		if err != nil {
+			if qualified {
+				return PrePRBoundarySelection{}, err
+			}
+			skipped = append(skipped, err)
+			continue
+		}
+		listed, err := runGit(ctx, repo, nil, nil, "ls-remote", "--heads", remote, branch)
+		if err != nil {
+			if qualified {
+				return PrePRBoundarySelection{}, err
+			}
+			skipped = append(skipped, err)
+			continue
+		}
+		trimmed := strings.TrimSpace(string(listed))
+		if trimmed == "" {
+			continue
+		}
+		ref := "refs/heads/" + branch
+		for _, line := range strings.Split(trimmed, "\n") {
+			line = strings.TrimSpace(line)
+			fields := strings.Fields(line)
+			if len(fields) != 2 || !validGitTree(fields[0]) || fields[1] != ref {
+				return PrePRBoundarySelection{}, &GitAdvertisedRemoteOutputError{Remote: remote, Ref: branch, Output: line}
+			}
+			candidates = append(candidates, PrePRBoundarySelection{
+				Source:         source,
+				Selector:       selector,
+				Commit:         fields[0],
+				Remote:         remote,
+				RemoteRef:      ref,
+				RemoteIdentity: identity,
+			})
+		}
+	}
+	if len(candidates) == 0 && len(skipped) > 0 {
+		return PrePRBoundarySelection{}, errors.Join(skipped...)
+	}
+	if len(candidates) != 1 {
+		return PrePRBoundarySelection{}, baseRefTargetResolutionError(fmt.Sprintf("explicit pre-PR base %q is missing or ambiguous on advertised remote branches; pass --base-ref <remote>/<branch>", selector))
+	}
+	selection := candidates[0]
+	if commit, err := resolveCommit(ctx, repo, selection.Commit); err != nil || commit != selection.Commit {
+		return PrePRBoundarySelection{}, &GateRemoteFetchRequiredError{Remote: selection.Remote}
+	}
+	return selection, nil
+}
+
+// resolveCommit peels a revision to a commit object name.
+func resolveCommit(ctx context.Context, repo string, revision string) (string, error) {
+	output, err := runGit(ctx, repo, nil, nil, "rev-parse", "--verify", strings.TrimSpace(revision)+"^{commit}")
 	if err != nil {
 		return "", err
 	}
-	if strings.TrimSpace(string(output)) == "" {
-		return "", errors.New("publication remote URL is not configured")
-	}
-	return repositoryLocationIdentity(ctx, repo, strings.TrimSpace(string(output)))
+	return strings.TrimSpace(string(output)), nil
 }
 
-func pushRepositoryIdentity(ctx context.Context, repo, remote string) (string, error) {
-	output, err := runGit(ctx, repo, nil, nil, "config", "--get", "remote."+remote+".pushurl")
-	if err != nil || strings.TrimSpace(string(output)) == "" {
-		return remoteRepositoryIdentity(ctx, repo, remote)
-	}
-	return repositoryLocationIdentity(ctx, repo, strings.TrimSpace(string(output)))
-}
-
-func repositoryLocationIdentity(ctx context.Context, repo, value string) (string, error) {
-	if parsed, parseErr := url.Parse(value); parseErr == nil && parsed.Scheme != "" && parsed.Opaque == "" {
-		value = strings.ToLower(parsed.Host) + "/" + strings.Trim(parsed.Path, "/")
-	} else {
-		if colon := strings.Index(value, ":"); colon > 0 && !strings.Contains(value[:colon], "/") {
-			host := value[:colon]
-			if at := strings.LastIndex(host, "@"); at >= 0 {
-				host = host[at+1:]
-			}
-			value = strings.ToLower(host) + "/" + value[colon+1:]
-		} else if !filepath.IsAbs(value) {
-			root, rootErr := runGit(ctx, repo, nil, nil, "rev-parse", "--show-toplevel")
-			if rootErr != nil {
-				return "", errors.New("publication remote identity cannot be derived")
-			}
-			value = filepath.Clean(filepath.Join(strings.TrimSpace(string(root)), value))
-		}
-	}
-	sum := sha256.Sum256([]byte(strings.TrimSuffix(strings.TrimRight(value, "/"), ".git")))
-	return "sha256:" + hex.EncodeToString(sum[:]), nil
-}
-
+// publicationRemote picks the remote a push would publish to. It never
+// fails, and it does not check that the chosen name is a configured remote.
 func publicationRemote(ctx context.Context, repo string) (string, bool, error) {
-	branchOutput, _ := runGit(ctx, repo, nil, nil, "symbolic-ref", "--quiet", "--short", "HEAD")
-	branch := strings.TrimSpace(string(branchOutput))
-	keys := make([]string, 0, 4)
+	branch := ""
+	if output, err := runGit(ctx, repo, nil, nil, "symbolic-ref", "--quiet", "--short", "HEAD"); err == nil {
+		branch = strings.TrimSpace(string(output))
+	}
+	var keys []string
 	if branch != "" {
 		keys = append(keys, "branch."+branch+".pushRemote")
 	}
@@ -517,118 +463,74 @@ func publicationRemote(ctx context.Context, repo string) (string, bool, error) {
 		keys = append(keys, "branch."+branch+".remote")
 	}
 	for _, key := range keys {
-		output, err := runGit(ctx, repo, nil, nil, "config", "--get", key)
-		if err == nil && strings.TrimSpace(string(output)) != "" {
-			return strings.TrimSpace(string(output)), true, nil
+		if value, ok := txGitConfigValue(ctx, repo, key); ok {
+			return value, true, nil
 		}
 	}
-	output, err := runGit(ctx, repo, nil, nil, "config", "--get", "remote.origin.url")
-	if err == nil && strings.TrimSpace(string(output)) != "" {
+	if _, ok := txGitConfigValue(ctx, repo, "remote.origin.url"); ok {
 		return "origin", true, nil
 	}
 	return "", false, nil
 }
 
-// ErrReviewedDeliveryNotOneCommit reports the deterministic pre-push delivery
-// shape rule for current-changes receipts: the candidate publishes a range
-// that is not exactly one commit beyond the reviewed base the receipt froze.
-// It is a typed statement about candidate shape versus the reviewed receipt —
-// never about authority integrity — so receipt discovery can classify it as a
-// receipt/scope mismatch instead of corruption. Infrastructure or derivation
-// failures while computing the shape stay untyped and keep failing closed.
-var ErrReviewedDeliveryNotOneCommit = errors.New("reviewed delivery is not exactly one commit from its reviewed base")
+// txGitConfigValue reads a config key and reports whether it holds a
+// non-blank value.
+func txGitConfigValue(ctx context.Context, repo, key string) (string, bool) {
+	output, err := runGit(ctx, repo, nil, nil, "config", "--get", key)
+	if err != nil {
+		return "", false
+	}
+	value := strings.TrimSpace(string(output))
+	return value, value != ""
+}
 
-// validateBootstrapAncestryDisclosure enforces the bootstrap publication
-// invariant for pre-base history. A push to an empty remote transfers every
-// object reachable from HEAD, including ancestry behind the reviewed delivery
-// base that no publication gate ever examined. That ancestry is admissible
-// only under two disclosure rules bound to the reviewed base tree — exactly
-// the immutable context the receipt binds:
-//
-//  1. Path disclosure: every path pre-base history ever named must exist in
-//     the reviewed base tree, so no published tree entry carries a file name
-//     review never saw.
-//  2. Blob disclosure: every blob object reachable from the reviewed base
-//     commit must be byte-identical to some blob the reviewed base tree
-//     contains, path-agnostic. Renaming disclosed content is admissible; any
-//     historical content revision absent from the base tree — for example a
-//     secret later overwritten at the same path — fails closed even though
-//     its path is disclosed.
-//
-// Symlink entries are blobs and participate in both rules. Gitlink
-// (submodule) entries disclose only their path: their commit OIDs reference
-// external objects that history traversal never transfers, so they are
-// excluded from blob disclosure. Failing either rule requires squashing
-// pre-publication history (or re-creating an orphan first commit) so the
-// first publication contains only reviewed content.
-//
-// Scope: disclosure covers repository CONTENT — tracked paths and blob bytes
-// — and nothing else. Commit and tag metadata (messages, author/committer
-// identities, timestamps) is not review-bound anywhere in the gate model: no
-// receipt hashes or binds message text, and an ordinary (non-bootstrap)
-// pre-push equally publishes the reviewed delivery commit's message without
-// any review binding it. A pre-base commit created with `git commit
-// --allow-empty` therefore passes both rules even when its message contains a
-// secret, and the bootstrap push transfers that commit object; bootstrap does
-// not widen a guarantee that never existed. Operators who need message
-// hygiene should follow the same remediation the deny messages give — squash
-// pre-publication history or re-create an orphan first commit — which reduces
-// pre-base history to messages the operator wrote deliberately at publication
-// time. TestBootstrapDisclosureScopeExcludesCommitMetadata pins this
-// boundary.
-// reviewedBaseTreeDisclosure lists the reviewed base tree once and returns
-// its canonical path set and its blob OID set. Symlink entries are blobs and
-// join both sets; gitlink entries contribute only their path because their
-// commit OIDs reference objects outside this repository.
-// validateBootstrapReachableBlobs enforces blob-level disclosure: every blob
-// object reachable from the reviewed base commit must be a member of the
-// reviewed base tree's blob set. The subprocess count stays constant
-// regardless of history size: rev-list enumerates each reachable object once
-// with a representative path, and one cat-file batch resolves every object
-// type; anything unresolvable fails closed.
-//
-// The cat-file --batch-check pass exists deliberately: do not "simplify" this
-// to `git rev-list --objects --filter=object:type=blob`. Filter semantics
-// proved version-shaky during design probing — git 2.55 dropped a traversed
-// commit's line while keeping the provided one — so type resolution through
-// one batch-check invocation is the version-stable approach.
-func resolveCommit(ctx context.Context, repo, revision string) (string, error) {
-	output, err := runGit(ctx, repo, nil, nil, "rev-parse", "--verify", strings.TrimSpace(revision)+"^{commit}")
+func publicationRemoteConfigured(ctx context.Context, repo string) (bool, error) {
+	_, configured, err := publicationRemote(ctx, repo)
+	return configured, err
+}
+
+// remoteRepositoryIdentity digests the location a remote's URL names.
+func remoteRepositoryIdentity(ctx context.Context, repo, remote string) (string, error) {
+	output, err := runGit(ctx, repo, nil, nil, "config", "--get", "remote."+remote+".url")
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(string(output)), nil
+	value := strings.TrimSpace(string(output))
+	if value == "" {
+		return "", errors.New("publication remote URL is not configured")
+	}
+	return repositoryLocationIdentity(ctx, repo, value)
 }
 
-// EscalationAccountingReasonTemplate is the single source of truth for the
-// escalation accounting sentence. The organic gate surface renders it through
-// compactEscalatedGateReason, the SDD-bound surface through
-// sddstatus.resolveBoundedRemediation (which aliases this constant), and the
-// organic-dx narration registry samples it, so the surfaces cannot drift.
-const EscalationAccountingReasonTemplate = "compact review authority is escalated (%s): spent %d, remaining %d, total %d correction lines"
+// pushRepositoryIdentity prefers the remote's push URL over its URL.
+func pushRepositoryIdentity(ctx context.Context, repo, remote string) (string, error) {
+	if value, ok := txGitConfigValue(ctx, repo, "remote."+remote+".pushurl"); ok {
+		return repositoryLocationIdentity(ctx, repo, value)
+	}
+	return remoteRepositoryIdentity(ctx, repo, remote)
+}
 
-// compactEscalatedGateReason names why a compact authority is terminally
-// escalated in the numbers the frozen state already carries, instead of the
-// bare terminal sentence that told an operator nothing about the budget they
-// crossed. A state with no derivable escalation cause keeps that bare sentence
-// rather than reporting accounting this cannot prove.
-// gateVerdict is Wave 5 (Gate Cutover) Slice 3's total function over the
-// 5 gates x 7 CandidateRelation values (task 4.4; design's Interfaces /
-// Contracts sketch, extended with a GateContext parameter to carry the
-// absorbed N2 per-gate preconditions -- design.md's literal two-argument
-// signature cannot express a per-gate boundary precondition at all, so this
-// is a disclosed, documented extension of it, not a silent deviation).
-//
-// Every one of the 35 (gate, relation) pairings resolves (task 4.1,
-// TestGateVerdict_TotalFunction_35Cells); an unrecognized relation value
-// (impossible from the closed CandidateRelation vocabulary, but the
-// function must still be total) fails closed to invalidated rather than
-// panicking or falling through to allow -- default deny.
-//
-// Absorbed N2 (W3 verify, PR0 task 4.7): the per-gate preconditions
-// reproduce validateDerivedGate's own contract (receipt.go:279-321) instead
-// of newLineageGateEvaluation's uniform continue->allow for every gate
-// (review_governing_authority.go:240-261, the exact gap N2 identified) --
-// BaseRelationshipValid is gated to pre-pr/release only (receipt.go:304),
-// with the identical compatible_base_advance exemption; release evidence is
-// gated to release only (receipt.go:307-314).
+// repositoryLocationIdentity normalizes a URL, scp-like address or path and
+// returns the plain digest of the result.
+func repositoryLocationIdentity(ctx context.Context, repo, value string) (string, error) {
+	var location string
+	if parsed, err := url.Parse(value); err == nil && parsed.Scheme != "" && parsed.Opaque == "" {
+		location = strings.ToLower(parsed.Host) + "/" + strings.Trim(parsed.Path, "/")
+	} else if colon := strings.Index(value, ":"); colon > 0 && !strings.Contains(value[:colon], "/") {
+		host := value[:colon]
+		if at := strings.LastIndex(host, "@"); at >= 0 {
+			host = host[at+1:]
+		}
+		location = strings.ToLower(host) + "/" + value[colon+1:]
+	} else if !filepath.IsAbs(value) {
+		output, err := runGit(ctx, repo, nil, nil, "rev-parse", "--show-toplevel")
+		if err != nil {
+			return "", errors.New("publication remote identity cannot be derived")
+		}
+		location = filepath.Clean(filepath.Join(strings.TrimSpace(string(output)), value))
+	} else {
+		location = value
+	}
+	location = strings.TrimSuffix(strings.TrimRight(location, "/"), ".git")
+	return txPlainDigest([]byte(location)), nil
+}

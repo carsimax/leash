@@ -10,8 +10,15 @@ import (
 	"strings"
 )
 
+// TransactionSchema names the published v1 transaction record.
 const TransactionSchema = "lsh.review-transaction/v1"
 
+// EscalationAccountingReasonTemplate is formatted by the CLI narration with,
+// in order: the escalation cause, the spent, remaining and total correction
+// line counts.
+const EscalationAccountingReasonTemplate = "compact review authority is escalated (%s): spent %d, remaining %d, total %d correction lines"
+
+// Mode selects how many lenses a review runs.
 type Mode string
 
 const (
@@ -19,6 +26,7 @@ const (
 	ModeOrdinaryBounded Mode = "ordinary_bounded"
 )
 
+// Long lens names. The short form drops the "review-" prefix.
 const (
 	LensRisk        = "review-risk"
 	LensResilience  = "review-resilience"
@@ -26,8 +34,11 @@ const (
 	LensReliability = "review-reliability"
 )
 
+// supportedLenses is the canonical 4R order used for lens sets. It differs
+// from the R-number order of finding ID prefixes on purpose.
 var supportedLenses = []string{LensRisk, LensResilience, LensReadability, LensReliability}
 
+// State is a review transaction state.
 type State string
 
 const (
@@ -45,6 +56,7 @@ const (
 	StateInvalidated            State = "invalidated"
 )
 
+// EvidenceClass grades how a finding is supported.
 type EvidenceClass string
 
 const (
@@ -53,6 +65,7 @@ const (
 	EvidenceInsufficient  EvidenceClass = "insufficient"
 )
 
+// CausalDisposition relates a finding to the reviewed change.
 type CausalDisposition string
 
 const (
@@ -64,6 +77,7 @@ const (
 	CausalUnknown           CausalDisposition = "unknown"
 )
 
+// EvidenceOutcome is the result of checking one finding's evidence.
 type EvidenceOutcome string
 
 const (
@@ -73,6 +87,27 @@ const (
 	OutcomeInfo         EvidenceOutcome = "info"
 )
 
+// Finding is one structured reviewer finding.
+type Finding struct {
+	ID                string            `json:"id"`
+	Lens              string            `json:"lens,omitempty"`
+	Location          string            `json:"location,omitempty"`
+	Severity          string            `json:"severity,omitempty"`
+	Claim             string            `json:"claim,omitempty"`
+	ProofRefs         []string          `json:"proof_refs,omitempty"`
+	EvidenceClass     EvidenceClass     `json:"evidence_class,omitempty"`
+	CausalDisposition CausalDisposition `json:"causal_disposition,omitempty"`
+}
+
+// LensResult is the outcome of one lens over one snapshot.
+type LensResult struct {
+	Lens       string    `json:"lens"`
+	Findings   []Finding `json:"findings"`
+	Evidence   []string  `json:"evidence"`
+	ResultHash string    `json:"result_hash"`
+}
+
+// Counters tracks how many review steps a transaction has spent.
 type Counters struct {
 	FullReviews           int `json:"full_reviews"`
 	RefuterBatches        int `json:"refuter_batches"`
@@ -85,45 +120,7 @@ type Counters struct {
 	ReliabilityExecutions int `json:"reliability_executions,omitempty"`
 }
 
-type Start struct {
-	LineageID  string
-	Mode       Mode
-	Generation int
-	Snapshot   Snapshot
-	PolicyHash string
-	// PolicyContent preserves the exact bytes START already read and hashed when
-	// creating compact authority. Nil is retained only for historical authority.
-	PolicyContent  *string
-	RiskLevel      RiskLevel
-	SelectedLenses []string
-	// LensSelectionReason, when set, marks SelectedLenses as the agent's own
-	// START --lenses choice (any non-empty canonical subset on a reviewed
-	// tier) and records why it chose them.
-	LensSelectionReason  string
-	OriginalChangedLines *int
-	// RuntimeAgent is the validated runtime identity START was bound to, or
-	// empty on the manual/non-agent route. It is frozen with the lineage.
-	RuntimeAgent string
-}
-
-type LensResult struct {
-	Lens       string    `json:"lens"`
-	Findings   []Finding `json:"findings"`
-	Evidence   []string  `json:"evidence"`
-	ResultHash string    `json:"result_hash"`
-}
-
-type Finding struct {
-	ID                string            `json:"id"`
-	Lens              string            `json:"lens,omitempty"`
-	Location          string            `json:"location,omitempty"`
-	Severity          string            `json:"severity,omitempty"`
-	Claim             string            `json:"claim,omitempty"`
-	ProofRefs         []string          `json:"proof_refs,omitempty"`
-	EvidenceClass     EvidenceClass     `json:"evidence_class,omitempty"`
-	CausalDisposition CausalDisposition `json:"causal_disposition,omitempty"`
-}
-
+// ScopedValidationResult is the targeted validator's verdict on a fix.
 type ScopedValidationResult struct {
 	LedgerIDs                     []string        `json:"ledger_ids"`
 	Approved                      bool            `json:"approved"`
@@ -135,22 +132,20 @@ type ScopedValidationResult struct {
 	CorrectionTargetIdentity      string          `json:"correction_target_identity,omitempty"`
 }
 
+// ValidationCheck binds one validation check to its evidence and fix delta.
 type ValidationCheck struct {
 	EvidenceHash string `json:"evidence_hash"`
 	FixDeltaHash string `json:"fix_delta_hash"`
 	Passed       bool   `json:"passed"`
 }
 
+// FollowUp is a non-blocking observation with its proof.
 type FollowUp struct {
 	Observation string   `json:"observation"`
 	ProofRefs   []string `json:"proof_refs"`
 }
 
-// Regression names one observed regression backing a failed
-// correction_regression verdict (issue #4214): a targeted validator that
-// reports the check failed without naming what regressed produced no
-// verdict, and admitting it anyway escalated lineages on false alarms.
-// Location, Claim, and ProofRefs are mandatory; only ID may be omitted.
+// Regression is a defect a correction introduced.
 type Regression struct {
 	ID        string   `json:"id,omitempty"`
 	Location  string   `json:"location"`
@@ -158,6 +153,7 @@ type Regression struct {
 	ProofRefs []string `json:"proof_refs"`
 }
 
+// FindingEvidence classifies one finding.
 type FindingEvidence struct {
 	FindingID string            `json:"finding_id"`
 	Severity  string            `json:"severity,omitempty"`
@@ -166,26 +162,49 @@ type FindingEvidence struct {
 	Proof     string            `json:"proof"`
 }
 
+// RefuterClaim asks a refuter to check one finding against a snapshot.
 type RefuterClaim struct {
 	FindingID        string `json:"finding_id"`
 	SnapshotIdentity string `json:"snapshot_identity"`
 	Proof            string `json:"proof"`
-	// Claim is the finding's own assertion. Without it the refuter has no
-	// proposition to corroborate or refute (issue #3482).
-	Claim string `json:"claim,omitempty"`
+	Claim            string `json:"claim,omitempty"`
 }
 
+// EvidenceRoute splits findings between refutation and automatic fixing.
 type EvidenceRoute struct {
 	RefuterClaims     []RefuterClaim `json:"refuter_claims"`
 	AutoFixFindingIDs []string       `json:"auto_fix_finding_ids"`
 }
 
+// EvidenceResult is a refuter's outcome for one finding.
 type EvidenceResult struct {
 	FindingID string          `json:"finding_id"`
 	Outcome   EvidenceOutcome `json:"outcome"`
 	Proof     string          `json:"proof"`
 }
 
+// Start carries a START request into compact authority. It is never encoded.
+type Start struct {
+	LineageID  string
+	Mode       Mode
+	Generation int
+	Snapshot   Snapshot
+	PolicyHash string
+	// PolicyContent holds the exact policy bytes START hashed; it is nil only
+	// for historical authority.
+	PolicyContent *string
+	RiskLevel     RiskLevel
+	// SelectedLenses and LensSelectionReason: the reason is set when the
+	// agent chose the lenses itself.
+	SelectedLenses       []string
+	LensSelectionReason  string
+	OriginalChangedLines *int
+	// RuntimeAgent is the validated runtime identity, or empty on the manual
+	// route.
+	RuntimeAgent string
+}
+
+// Transaction is the published v1 transaction shape.
 type Transaction struct {
 	Schema                  string                     `json:"schema"`
 	LineageID               string                     `json:"lineage_id"`
@@ -223,89 +242,119 @@ type Transaction struct {
 	CorrectionBudget        *int                       `json:"correction_budget,omitempty"`
 	ProposedCorrectionLines *int                       `json:"proposed_correction_lines,omitempty"`
 	ActualCorrectionLines   *int                       `json:"actual_correction_lines,omitempty"`
-	legacyCausality         bool
-	legacyCorrectionBudget  bool
+	// Two historical flags; nothing sets them and they are never encoded.
+	legacyCausality        bool
+	legacyCorrectionBudget bool
 }
 
-// LensResultHash binds a complete native lens result to its lens and content.
+// addFixFinding records id once and keeps FixFindingIDs sorted.
+func (transaction *Transaction) addFixFinding(id string) {
+	if stringIndex(transaction.FixFindingIDs, id) < 0 {
+		transaction.FixFindingIDs = append(transaction.FixFindingIDs, id)
+	}
+	sort.Strings(transaction.FixFindingIDs)
+}
+
+// LensResultHash digests the lens, findings and evidence of a result under
+// the lsh.lens-result/v1 domain. ResultHash itself is not covered.
 func LensResultHash(result LensResult) string {
-	payload, _ := json.Marshal(struct {
+	content := struct {
 		Lens     string    `json:"lens"`
 		Findings []Finding `json:"findings"`
 		Evidence []string  `json:"evidence"`
-	}{Lens: result.Lens, Findings: result.Findings, Evidence: result.Evidence})
-	sum := sha256.Sum256(append([]byte("lsh.lens-result/v1\x00"), payload...))
+	}{Lens: result.Lens, Findings: result.Findings, Evidence: result.Evidence}
+	// These field types always marshal, so the error is impossible.
+	payload, _ := json.Marshal(content)
+	return txPlainDigest(append([]byte("lsh.lens-result/v1\x00"), payload...))
+}
+
+// txPlainDigest is "sha256:" plus the lowercase hex SHA-256 of payload.
+func txPlainDigest(payload []byte) string {
+	sum := sha256.Sum256(payload)
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
+// CanonicalCompactLensResult canonicalizes a lens result for compact
+// authority, which tolerates a severe finding without a location.
+func CanonicalCompactLensResult(result LensResult) (LensResult, error) {
+	return canonicalLensResult(result, true)
+}
+
 func canonicalLensResult(result LensResult, allowMissingSevereLocation bool) (LensResult, error) {
-	result.Lens = strings.TrimSpace(result.Lens)
-	if !isSupportedLens(result.Lens) {
-		return LensResult{}, fmt.Errorf("unknown review lens %q", result.Lens)
+	lens := strings.TrimSpace(result.Lens)
+	if !isSupportedLens(lens) {
+		return LensResult{}, fmt.Errorf("unknown review lens %q", lens)
 	}
-	if result.Findings == nil || result.Evidence == nil || len(result.Evidence) == 0 {
+	if result.Findings == nil || len(result.Evidence) == 0 {
 		return LensResult{}, errors.New("lens result requires explicit findings and concrete evidence")
 	}
-	wantFindingLens := strings.TrimPrefix(result.Lens, "review-")
-	idPrefix := strings.TrimSuffix(FindingIDPrefixForLens(result.Lens), "-")
+	short := txShortLens(lens)
+	prefix := strings.TrimSuffix(FindingIDPrefixForLens(lens), "-")
+
 	findings := make([]Finding, len(result.Findings))
 	for index, finding := range result.Findings {
 		finding.ID = strings.TrimSpace(finding.ID)
 		if finding.ID == "" {
-			finding.ID = fmt.Sprintf("%s-%03d", idPrefix, index+1)
+			finding.ID = fmt.Sprintf("%s-%03d", prefix, index+1)
 		}
 		finding.Lens = strings.TrimSpace(finding.Lens)
-		if isSupportedLens(finding.Lens) {
-			finding.Lens = strings.TrimPrefix(finding.Lens, "review-")
-		}
-		if finding.Lens == "" {
-			finding.Lens = wantFindingLens
+		switch {
+		case isSupportedLens(finding.Lens):
+			finding.Lens = txShortLens(finding.Lens)
+		case finding.Lens == "":
+			finding.Lens = short
 		}
 		finding.Location = strings.TrimSpace(finding.Location)
-		finding.Severity = strings.ToUpper(strings.TrimSpace(finding.Severity))
 		finding.Claim = strings.TrimSpace(finding.Claim)
+		finding.Severity = strings.ToUpper(strings.TrimSpace(finding.Severity))
 		if finding.EvidenceClass != "" && !isSupportedEvidenceClass(finding.EvidenceClass) {
 			return LensResult{}, fmt.Errorf("lens result finding[%d] has unsupported evidence class %q", index, finding.EvidenceClass)
 		}
 		if finding.CausalDisposition != "" && !isSupportedCausalDisposition(finding.CausalDisposition) {
 			return LensResult{}, fmt.Errorf("lens result finding[%d] has unsupported causal disposition %q", index, finding.CausalDisposition)
 		}
-		finding.ProofRefs = append([]string(nil), finding.ProofRefs...)
-		for proofIndex := range finding.ProofRefs {
-			finding.ProofRefs[proofIndex] = strings.TrimSpace(finding.ProofRefs[proofIndex])
+		if finding.ProofRefs != nil {
+			refs := make([]string, len(finding.ProofRefs))
+			for refIndex, ref := range finding.ProofRefs {
+				refs[refIndex] = strings.TrimSpace(ref)
+			}
+			finding.ProofRefs = refs
 		}
 		if err := validateLensFinding(finding, allowMissingSevereLocation); err != nil {
 			return LensResult{}, fmt.Errorf("lens result finding[%d]: %w", index, err)
 		}
-		if finding.Lens != wantFindingLens {
-			return LensResult{}, fmt.Errorf("lens result finding[%d] is not bound to %q", index, result.Lens)
+		if finding.Lens != short {
+			return LensResult{}, fmt.Errorf("lens result finding[%d] is not bound to %q", index, lens)
 		}
 		findings[index] = finding
 	}
+
 	evidence := make([]string, len(result.Evidence))
-	for index, item := range result.Evidence {
-		item = strings.TrimSpace(item)
-		if !isConcreteEvidence(item) {
+	for index, entry := range result.Evidence {
+		entry = strings.TrimSpace(entry)
+		if !isConcreteEvidence(entry) {
 			return LensResult{}, fmt.Errorf("lens result evidence[%d] must be concrete", index)
 		}
-		evidence[index] = item
+		evidence[index] = entry
 	}
-	result.Findings = findings
-	result.Evidence = evidence
-	derived := LensResultHash(result)
-	if result.ResultHash != "" && result.ResultHash != derived {
+
+	canonical := LensResult{Lens: lens, Findings: findings, Evidence: evidence}
+	hash := LensResultHash(canonical)
+	if result.ResultHash != "" && result.ResultHash != hash {
 		return LensResult{}, errors.New("lens result_hash does not match canonical structured result content")
 	}
-	result.ResultHash = derived
-	return result, nil
+	canonical.ResultHash = hash
+	return canonical, nil
 }
 
-// CanonicalCompactLensResult preserves malformed severe findings so compact
-// native routing can downgrade unsupported candidate-causality claims.
-func CanonicalCompactLensResult(result LensResult) (LensResult, error) {
-	return canonicalLensResult(result, true)
+// txShortLens drops the "review-" prefix of a long lens name.
+func txShortLens(lens string) string {
+	return strings.TrimPrefix(lens, "review-")
 }
 
+// validateLensFinding runs the structured finding rules. When the caller
+// tolerates it, a severe finding without a location is checked as if it had
+// one; the finding itself is not changed.
 func validateLensFinding(finding Finding, allowMissingSevereLocation bool) error {
 	if allowMissingSevereLocation && isSevereSeverity(finding.Severity) && finding.Location == "" {
 		finding.Location = "<missing>"
@@ -313,23 +362,80 @@ func validateLensFinding(finding Finding, allowMissingSevereLocation bool) error
 	return validateStructuredFinding(finding)
 }
 
-// FixDeltaHashForSnapshot is derived solely from the authoritative fix
-// snapshot boundary. Narrative patches and caller-provided artifact hashes are
-// not evidence of the correction that changed the candidate tree.
-func FixDeltaHashForSnapshot(snapshot Snapshot) string {
-	hash := sha256.New()
-	hash.Write([]byte("lsh.fix-delta/v1\x00"))
-	for _, value := range []string{snapshot.BaseTree, snapshot.CandidateTree, snapshot.PathsDigest, snapshot.IntendedUntrackedProof} {
-		writeLengthPrefixed(hash, []byte(value))
+func validateStructuredFinding(finding Finding) error {
+	for _, value := range []string{finding.ID, finding.Lens, finding.Location, finding.Severity, finding.Claim} {
+		if strings.TrimSpace(value) == "" {
+			return errors.New("id, lens, location, severity, and neutral claim are required")
+		}
 	}
-	for _, value := range snapshot.LedgerIDs {
-		writeLengthPrefixed(hash, []byte(value))
+	if len(finding.ProofRefs) == 0 {
+		return errors.New("at least one proof reference is required")
 	}
-	return "sha256:" + hex.EncodeToString(hash.Sum(nil))
+	if !isSupportedSeverity(finding.Severity) {
+		return errors.New("severity must be BLOCKER, CRITICAL, WARNING, or SUGGESTION")
+	}
+	for _, ref := range finding.ProofRefs {
+		if !isConcreteEvidence(ref) {
+			return errors.New("proof references must be concrete")
+		}
+	}
+	return nil
 }
 
+func isSupportedSeverity(severity string) bool {
+	switch severity {
+	case "BLOCKER", "CRITICAL", "WARNING", "SUGGESTION":
+		return true
+	}
+	return false
+}
+
+func isSevereSeverity(severity string) bool {
+	return severity == "BLOCKER" || severity == "CRITICAL"
+}
+
+func isSupportedLens(lens string) bool {
+	return stringIndex(supportedLenses, lens) >= 0
+}
+
+func isSupportedEvidenceClass(class EvidenceClass) bool {
+	switch class {
+	case EvidenceDeterministic, EvidenceInferential, EvidenceInsufficient:
+		return true
+	}
+	return false
+}
+
+func isSupportedCausalDisposition(disposition CausalDisposition) bool {
+	switch disposition {
+	case CausalIntroduced, CausalBehaviorActivated, CausalWorsened, CausalPreExisting, CausalBaseOnly, CausalUnknown:
+		return true
+	}
+	return false
+}
+
+// isConcreteEvidence refuses blank values and the usual placeholders.
+func isConcreteEvidence(value string) bool {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return false
+	}
+	switch strings.ToLower(trimmed) {
+	case "n/a", "na", "none", "todo", "tbd", "pass", "passed", "success", "placeholder":
+		return false
+	}
+	return true
+}
+
+// validateTargetedValidation checks that both validation checks bind to the
+// immutable fix delta and that the request binding is complete. The checks
+// are visited in map order, so with two failures either may be reported.
 func validateTargetedValidation(result ScopedValidationResult, fixDeltaHash string) error {
-	for name, check := range map[string]ValidationCheck{"original criteria": result.OriginalCriteria, "correction regression": result.CorrectionRegression} {
+	checks := map[string]ValidationCheck{
+		"original criteria":     result.OriginalCriteria,
+		"correction regression": result.CorrectionRegression,
+	}
+	for name, check := range checks {
 		if !validSHA256(check.EvidenceHash) || !validSHA256(check.FixDeltaHash) {
 			return fmt.Errorf("%s check requires SHA-256 evidence and fix-delta identities", name)
 		}
@@ -337,24 +443,15 @@ func validateTargetedValidation(result ScopedValidationResult, fixDeltaHash stri
 			return fmt.Errorf("%s check is stale for the immutable fix delta", name)
 		}
 	}
-	if (result.TargetedValidationRequestHash == "") != (result.CorrectionTargetIdentity == "") {
+	hasRequest := result.TargetedValidationRequestHash != ""
+	hasTarget := result.CorrectionTargetIdentity != ""
+	if hasRequest != hasTarget {
 		return errors.New("targeted validation request binding is partial")
 	}
-	if result.TargetedValidationRequestHash != "" &&
-		(!validSHA256(result.TargetedValidationRequestHash) || !validSHA256(result.CorrectionTargetIdentity)) {
+	if hasRequest && (!validSHA256(result.TargetedValidationRequestHash) || !validSHA256(result.CorrectionTargetIdentity)) {
 		return errors.New("targeted validation request binding is invalid")
 	}
 	return nil
-}
-
-func (transaction *Transaction) addFixFinding(id string) {
-	for _, existing := range transaction.FixFindingIDs {
-		if existing == id {
-			return
-		}
-	}
-	transaction.FixFindingIDs = append(transaction.FixFindingIDs, id)
-	sort.Strings(transaction.FixFindingIDs)
 }
 
 func validateCompactSnapshot(snapshot Snapshot) error {
@@ -362,24 +459,25 @@ func validateCompactSnapshot(snapshot Snapshot) error {
 }
 
 func validateSnapshotKinds(snapshot Snapshot, allowStagedOverlay bool) error {
-	projection, err := canonicalProjection(snapshot.Projection)
-	if err != nil || projection != snapshot.Projection {
+	if projection, err := canonicalProjection(snapshot.Projection); err != nil || projection != snapshot.Projection {
 		return errors.New("snapshot projection is unsupported or non-canonical")
 	}
-	if projection == ProjectionStaged && snapshot.Kind != TargetCurrentChanges && snapshot.Kind != TargetBaseDiff &&
-		snapshot.Kind != TargetFixDiff && (!allowStagedOverlay || snapshot.Kind != TargetBaseWorkspaceOverlay) {
-		return errors.New("staged snapshot projection kind is unsupported")
-	}
-	if projection == ProjectionStaged && len(snapshot.IntendedUntracked) != 0 {
-		return errors.New("staged snapshot projection cannot contain intended-untracked paths")
+	if snapshot.Projection == ProjectionStaged {
+		switch {
+		case snapshot.Kind == TargetCurrentChanges, snapshot.Kind == TargetBaseDiff, snapshot.Kind == TargetFixDiff:
+		case allowStagedOverlay && snapshot.Kind == TargetBaseWorkspaceOverlay:
+		default:
+			return errors.New("staged snapshot projection kind is unsupported")
+		}
+		if len(snapshot.IntendedUntracked) != 0 {
+			return errors.New("staged snapshot projection cannot contain intended-untracked paths")
+		}
 	}
 	if snapshot.Kind == "" || !validGitTree(snapshot.BaseTree) || !validGitTree(snapshot.CandidateTree) {
 		return errors.New("snapshot requires kind, base_tree, and candidate_tree")
 	}
-	for _, value := range []string{snapshot.PathsDigest, snapshot.IntendedUntrackedProof, snapshot.Identity} {
-		if !validSHA256(value) {
-			return errors.New("snapshot digests must be lowercase SHA-256 identities")
-		}
+	if !validSHA256(snapshot.PathsDigest) || !validSHA256(snapshot.IntendedUntrackedProof) || !validSHA256(snapshot.Identity) {
+		return errors.New("snapshot digests must be lowercase SHA-256 identities")
 	}
 	if snapshot.IntendedUntracked == nil || snapshot.Paths == nil {
 		return errors.New("snapshot path lists must be explicit arrays")
@@ -387,49 +485,16 @@ func validateSnapshotKinds(snapshot Snapshot, allowStagedOverlay bool) error {
 	return nil
 }
 
-// validateAgentSelectedLenses admits the agent's own lens choice
-// (verify-always-rdd-high S8): one to four supported lenses on a medium or
-// high tier, without repeats, in canonical 4R order.
-// ValidateAgentSelectedLenses is validateAgentSelectedLenses for callers
-// outside the transaction that check a published lens set.
-func ValidateAgentSelectedLenses(riskLevel RiskLevel, lenses []string) error {
-	_, err := validateAgentSelectedLenses(riskLevel, lenses)
-	return err
-}
-
-func validateAgentSelectedLenses(riskLevel RiskLevel, lenses []string) ([]string, error) {
-	if riskLevel != RiskMedium && riskLevel != RiskHigh {
-		return nil, fmt.Errorf("an agent lens selection needs a medium or high risk review, not %q", riskLevel) // refusal:by-design world-action: START validates the agent selection and names the rerun command before this provider-owned check can refuse
-	}
-	if len(lenses) == 0 || len(lenses) > len(supportedLenses) {
-		return nil, errors.New("an agent lens selection names one to four lenses") // refusal:by-design world-action: START validates the agent selection and names the rerun command before this provider-owned check can refuse
-	}
-	next := 0
-	for _, lens := range lenses {
-		position := -1
-		for index := next; index < len(supportedLenses); index++ {
-			if supportedLenses[index] == lens {
-				position = index
-				break
-			}
-		}
-		if position < 0 {
-			return nil, fmt.Errorf("agent-selected lens %q is unknown, repeated, or out of canonical 4R order", lens) // refusal:by-design world-action: START validates the agent selection and names the rerun command before this provider-owned check can refuse
-		}
-		next = position + 1
-	}
-	return append([]string{}, lenses...), nil
-}
-
+// validateSelectedLenses checks a bounded review's lens set against its risk
+// level and returns a copy of it.
 func validateSelectedLenses(mode Mode, riskLevel RiskLevel, lenses []string) ([]string, error) {
 	if mode != ModeOrdinaryBounded {
-		if riskLevel != "" || len(lenses) != 0 {
-			return nil, errors.New("selected lenses require ordinary_bounded mode")
+		if riskLevel == "" && len(lenses) == 0 {
+			return nil, nil
 		}
-		return nil, nil
+		return nil, errors.New("selected lenses require ordinary_bounded mode")
 	}
-	validated := append([]string{}, lenses...)
-	want := -1
+	var want int
 	switch riskLevel {
 	case RiskLow:
 		want = 0
@@ -440,22 +505,49 @@ func validateSelectedLenses(mode Mode, riskLevel RiskLevel, lenses []string) ([]
 	default:
 		return nil, errors.New("ordinary_bounded requires a native low, medium, or high risk classification")
 	}
-	if len(validated) != want {
+	if len(lenses) != want {
 		return nil, fmt.Errorf("ordinary_bounded %s risk requires exactly %d selected lenses", riskLevel, want)
 	}
-	for index, lens := range validated {
-		if strings.TrimSpace(lens) != lens || !isSupportedLens(lens) {
+	for _, lens := range lenses {
+		if lens != strings.TrimSpace(lens) || !isSupportedLens(lens) {
 			return nil, fmt.Errorf("unknown review lens %q", lens)
 		}
-		if len(validated) == len(supportedLenses) && lens != supportedLenses[index] {
-			return nil, errors.New("the full selected lens set must use canonical 4R order")
-		}
 	}
-	return validated, nil
+	if len(lenses) == len(supportedLenses) && !equalStrings(lenses, supportedLenses) {
+		return nil, errors.New("the full selected lens set must use canonical 4R order")
+	}
+	return append([]string{}, lenses...), nil
 }
 
-func isSupportedLens(lens string) bool {
-	return stringIndex(supportedLenses, lens) >= 0
+// ValidateAgentSelectedLenses reports whether an agent's own lens choice is
+// acceptable for the given risk level.
+func ValidateAgentSelectedLenses(riskLevel RiskLevel, lenses []string) error {
+	_, err := validateAgentSelectedLenses(riskLevel, lenses)
+	return err
+}
+
+func validateAgentSelectedLenses(riskLevel RiskLevel, lenses []string) ([]string, error) {
+	if riskLevel != RiskMedium && riskLevel != RiskHigh {
+		return nil, fmt.Errorf("an agent lens selection needs a medium or high risk review, not %q", riskLevel) // refusal:by-design world-action: the agent has to pick a different risk level or lens set, which is an edit to its own request
+	}
+	if len(lenses) == 0 || len(lenses) > len(supportedLenses) {
+		return nil, errors.New("an agent lens selection names one to four lenses") // refusal:by-design world-action: the agent has to resend a lens list of a valid size
+	}
+	previous := -1
+	for _, lens := range lenses {
+		position := -1
+		for index := previous + 1; index < len(supportedLenses); index++ {
+			if supportedLenses[index] == lens {
+				position = index
+				break
+			}
+		}
+		if position < 0 {
+			return nil, fmt.Errorf("agent-selected lens %q is unknown, repeated, or out of canonical 4R order", lens) // refusal:by-design world-action: the agent has to resend the lenses spelled and ordered as published
+		}
+		previous = position
+	}
+	return append([]string{}, lenses...), nil
 }
 
 func stringIndex(values []string, value string) int {
@@ -475,30 +567,19 @@ func stringSet(values []string) map[string]struct{} {
 	return set
 }
 
-func hasStringIntersection(left, right []string) bool {
+// hasStringIntersection reports whether any element of right is in left.
+func hasStringIntersection(left []string, right []string) bool {
 	set := stringSet(left)
 	for _, value := range right {
-		if _, exists := set[value]; exists {
+		if _, ok := set[value]; ok {
 			return true
 		}
 	}
 	return false
 }
 
-func isSupportedSeverity(severity string) bool {
-	switch severity {
-	case "BLOCKER", "CRITICAL", "WARNING", "SUGGESTION":
-		return true
-	default:
-		return false
-	}
-}
-
-func isSevereSeverity(severity string) bool {
-	return severity == "BLOCKER" || severity == "CRITICAL"
-}
-
-func equalStrings(left, right []string) bool {
+// equalStrings compares element by element; nil and empty are equal.
+func equalStrings(left []string, right []string) bool {
 	if len(left) != len(right) {
 		return false
 	}
@@ -510,62 +591,15 @@ func equalStrings(left, right []string) bool {
 	return true
 }
 
-func isConcreteEvidence(value string) bool {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return false
-	}
-	switch strings.ToLower(trimmed) {
-	case "n/a", "na", "none", "todo", "tbd", "pass", "passed", "success", "placeholder":
-		return false
-	}
-	return true
-}
-
-func isSupportedCausalDisposition(disposition CausalDisposition) bool {
-	switch disposition {
-	case CausalIntroduced, CausalBehaviorActivated, CausalWorsened, CausalPreExisting, CausalBaseOnly, CausalUnknown:
-		return true
-	default:
-		return false
-	}
-}
-
-func isSupportedEvidenceClass(class EvidenceClass) bool {
-	switch class {
-	case EvidenceDeterministic, EvidenceInferential, EvidenceInsufficient:
-		return true
-	default:
-		return false
-	}
-}
-
+// causalFollowUp turns a finding into a follow-up that cites proof.
 func causalFollowUp(finding Finding, proof string) FollowUp {
 	observation := strings.TrimSpace(finding.Claim)
 	if observation == "" {
 		observation = finding.ID
 	}
-	proofRefs := append([]string{}, finding.ProofRefs...)
-	if stringIndex(proofRefs, proof) < 0 {
-		proofRefs = append(proofRefs, proof)
+	refs := append([]string{}, finding.ProofRefs...)
+	if stringIndex(refs, proof) < 0 {
+		refs = append(refs, proof)
 	}
-	return FollowUp{Observation: observation, ProofRefs: proofRefs}
-}
-
-func validateStructuredFinding(finding Finding) error {
-	if strings.TrimSpace(finding.ID) == "" || strings.TrimSpace(finding.Lens) == "" || strings.TrimSpace(finding.Location) == "" || strings.TrimSpace(finding.Severity) == "" || strings.TrimSpace(finding.Claim) == "" {
-		return errors.New("id, lens, location, severity, and neutral claim are required")
-	}
-	if len(finding.ProofRefs) == 0 {
-		return errors.New("at least one proof reference is required")
-	}
-	if !isSupportedSeverity(finding.Severity) {
-		return errors.New("severity must be BLOCKER, CRITICAL, WARNING, or SUGGESTION")
-	}
-	for _, proof := range finding.ProofRefs {
-		if !isConcreteEvidence(proof) {
-			return errors.New("proof references must be concrete")
-		}
-	}
-	return nil
+	return FollowUp{Observation: observation, ProofRefs: refs}
 }
