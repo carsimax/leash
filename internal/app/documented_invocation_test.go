@@ -102,13 +102,14 @@ func collectDocumentedInvocations(t *testing.T) []documentedInvocation {
 		t.Fatal(err)
 	}
 	// docs/: the human-facing instruction surface. Historical audit snapshots
+	// and the rewrite specifications (which describe commands, often elided)
 	// are not runnable guidance.
 	err = filepath.WalkDir(filepath.Join("..", "..", "docs"), func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
 		if entry.IsDir() {
-			if entry.Name() == "audits" {
+			if entry.Name() == "audits" || entry.Name() == "specs" {
 				return filepath.SkipDir
 			}
 			return nil
