@@ -1,0 +1,665 @@
+path	lines	package	category	reason
+bench/axes_test.go	15	bench	covered	bench-partition.md: drop (only asserts that a retired axis stays unregistered)
+bench/axis_compatibility_test.go	94	bench	unsure	bench-partition.md keeps it as a behavior pin until bench unit B3 is rewritten; replace with that unit's contract test
+bench/axis_real_world_test.go	11	bench	covered	bench-partition.md: drop (only asserts that a retired axis stays unregistered)
+bench/axis_test.go	108	bench	unsure	bench-partition.md keeps it as a behavior pin until bench unit B3 is rewritten; replace with that unit's contract test
+bench/classify_test.go	499	bench	unsure	bench-partition.md keeps it as a behavior pin until bench unit B1 is rewritten; replace with that unit's contract test
+bench/journeys_id_collision_test.go	212	bench	unsure	bench-partition.md keeps it as a behavior pin until bench unit B3 is rewritten; replace with that unit's contract test
+bench/journeys_issue_3565_test.go	54	bench	unsure	bench-partition.md keeps it as a behavior pin until bench unit B8 is rewritten; replace with that unit's contract test
+bench/journeys_manifest_test.go	106	bench	unsure	bench-partition.md keeps it as a behavior pin until bench unit B3 is rewritten; replace with that unit's contract test
+bench/journeys_review_authority_test.go	114	bench	unsure	bench-partition.md keeps it as a behavior pin until bench unit B3 is rewritten; replace with that unit's contract test
+bench/journeys_reviewed_superset_test.go	86	bench	unsure	bench-partition.md keeps it as a behavior pin until bench unit B8 is rewritten; replace with that unit's contract test
+bench/journeys_transition_test.go	10	bench	unsure	bench-partition.md keeps it as a behavior pin until bench unit B3 is rewritten; replace with that unit's contract test
+bench/main_test.go	198	bench	unsure	bench-partition.md keeps it as a behavior pin until bench unit B2 is rewritten; replace with that unit's contract test
+bench/metrics_test.go	303	bench	unsure	bench-partition.md keeps it as a behavior pin until bench unit B1 is rewritten; replace with that unit's contract test
+bench/report_dead_end_test.go	114	bench	unsure	bench-partition.md keeps it as a behavior pin until bench unit B2 is rewritten; replace with that unit's contract test
+bench/report_test.go	110	bench	unsure	bench-partition.md keeps it as a behavior pin until bench unit B2 is rewritten; replace with that unit's contract test
+e2e/organicruntime/claude_fork_comparison_test.go	343	e2e/organicruntime	e2e	drives a built lsh binary and a real agent runtime end to end
+e2e/organicruntime/claude_subagent_tools_test.go	278	e2e/organicruntime	e2e	drives a built lsh binary and a real agent runtime end to end
+e2e/organicruntime/organic_runtime_real_agent_detection_test.go	77	e2e/organicruntime	e2e	drives a built lsh binary and a real agent runtime end to end
+e2e/organicruntime/organic_runtime_test.go	2574	e2e/organicruntime	e2e	drives a built lsh binary and a real agent runtime end to end
+eval/orchestration/grade_test.go	254	eval/orchestration	unsure	[owner-written, license-clean] owner-written module nothing uses; bench-partition.md recommends deleting it with its tests
+eval/orchestration/report_test.go	128	eval/orchestration	unsure	[owner-written, license-clean] owner-written module nothing uses; bench-partition.md recommends deleting it with its tests
+eval/orchestration/runner_test.go	206	eval/orchestration	unsure	[owner-written, license-clean] owner-written module nothing uses; bench-partition.md recommends deleting it with its tests
+eval/orchestration/tasks/ambiguous/fixture/store_test.go	11	eval/orchestration/tasks/ambiguous/fixture	unsure	[owner-written, license-clean] eval task fixture (corpus a model edits), owner-written; goes with the eval/orchestration decision (bench-partition.md recommends deleting the module)
+eval/orchestration/tasks/broad-map/fixture/server_test.go	15	eval/orchestration/tasks/broad-map/fixture	unsure	[owner-written, license-clean] eval task fixture (corpus a model edits), owner-written; goes with the eval/orchestration decision (bench-partition.md recommends deleting the module)
+eval/orchestration/tasks/project-conventions/fixture/golden_test.go	26	eval/orchestration/tasks/project-conventions/fixture	unsure	[owner-written, license-clean] eval task fixture (corpus a model edits), owner-written; goes with the eval/orchestration decision (bench-partition.md recommends deleting the module)
+eval/orchestration/tasks/readonly-question/fixture/stats_test.go	12	eval/orchestration/tasks/readonly-question/fixture	unsure	[owner-written, license-clean] eval task fixture (corpus a model edits), owner-written; goes with the eval/orchestration decision (bench-partition.md recommends deleting the module)
+eval/orchestration/tasks/small-bugfix/fixture/window_test.go	24	eval/orchestration/tasks/small-bugfix/fixture	unsure	[owner-written, license-clean] eval task fixture (corpus a model edits), owner-written; goes with the eval/orchestration decision (bench-partition.md recommends deleting the module)
+eval/orchestration/tasks/small-feature/fixture/greet_test.go	9	eval/orchestration/tasks/small-feature/fixture	unsure	[owner-written, license-clean] eval task fixture (corpus a model edits), owner-written; goes with the eval/orchestration decision (bench-partition.md recommends deleting the module)
+eval/orchestration/tasks/two-independent/fixture/util_test.go	15	eval/orchestration/tasks/two-independent/fixture	unsure	[owner-written, license-clean] eval task fixture (corpus a model edits), owner-written; goes with the eval/orchestration decision (bench-partition.md recommends deleting the module)
+evals/config_test.go	139	evals	unsure	[owner-written, license-clean] evals/ is the owner's own harness, out of scope per bench-partition.md; keep as is
+evals/grader_test.go	146	evals	unsure	[owner-written, license-clean] evals/ is the owner's own harness, out of scope per bench-partition.md; keep as is
+evals/hook_test.go	104	evals	unsure	[owner-written, license-clean] evals/ is the owner's own harness, out of scope per bench-partition.md; keep as is
+evals/pi_policy_test.go	423	evals	unsure	[owner-written, license-clean] evals/ is the owner's own harness, out of scope per bench-partition.md; keep as is
+evals/pi_test.go	477	evals	unsure	[owner-written, license-clean] evals/ is the owner's own harness, out of scope per bench-partition.md; keep as is
+evals/pi_transcript_test.go	277	evals	unsure	[owner-written, license-clean] evals/ is the owner's own harness, out of scope per bench-partition.md; keep as is
+evals/products_test.go	533	evals	unsure	[owner-written, license-clean] evals/ is the owner's own harness, out of scope per bench-partition.md; keep as is
+evals/regrade_test.go	134	evals	unsure	[owner-written, license-clean] evals/ is the owner's own harness, out of scope per bench-partition.md; keep as is
+evals/report_test.go	56	evals	unsure	[owner-written, license-clean] evals/ is the owner's own harness, out of scope per bench-partition.md; keep as is
+evals/transcript_test.go	164	evals	unsure	[owner-written, license-clean] evals/ is the owner's own harness, out of scope per bench-partition.md; keep as is
+internal/agents/adapter_forbidden_construction_guard_test.go	193	internal/agents	source-scan	scans adapter production source for forbidden construction shapes
+internal/agents/capability_manifest_test.go	114	internal/agents	covered	unit behavior pinned by the agents contract test and spec
+internal/agents/capabilitymanifest/manifest_test.go	344	internal/agents/capabilitymanifest	covered	unit behavior pinned by the capabilitymanifest contract test and spec
+internal/agents/claude/adapter_test.go	212	internal/agents/claude	regression	pins lsh#5006(F5): OAuth file forced to 0600 on merge
+internal/agents/claude/rules_probe_test.go	83	internal/agents/claude	covered	[owner-written, license-clean] unit behavior pinned by the agents-claude contract test and spec
+internal/agents/claude/rules_test.go	98	internal/agents/claude	covered	[owner-written, license-clean] unit behavior pinned by the agents-claude contract test and spec
+internal/agents/discovery_test.go	288	internal/agents	covered	unit behavior pinned by the agents contract test and spec
+internal/agents/factory_test.go	61	internal/agents	covered	unit behavior pinned by the agents contract test and spec
+internal/agents/registry_test.go	113	internal/agents	covered	unit behavior pinned by the agents contract test and spec
+internal/agents/settings_path_test.go	53	internal/agents	covered	unit behavior pinned by the agents contract test and spec
+internal/app/app_test.go	1477	internal/app	e2e	builds cmd/lsh and runs it; app spec says post-detection dispatch (install/sync/update/upgrade/restore/doctor) is only checked here
+internal/app/codegraph_help_test.go	44	internal/app	covered	unit behavior pinned by the app contract test and spec
+internal/app/docs_inventory_test.go	173	internal/app	source-scan	checks docs component trees against packages
+internal/app/documented_provenance_test.go	157	internal/app	source-scan	rendered surfaces must name only their own runtime (#2524/#2440 provenance rule over assets)
+internal/app/help_test.go	211	internal/app	covered	unit behavior pinned by the app contract test and spec
+internal/app/install_modifier_preflight_test.go	72	internal/app	unsure	app spec: post-detection dispatch is not pinned by the contract test; this file is one of its only checks (also #535 forwarding)
+internal/app/install_prepared_dispatch_test.go	41	internal/app	unsure	app spec: post-detection dispatch is not pinned by the contract test; this file is one of its only checks (also #535 forwarding)
+internal/app/isolation_env_test.go	61	internal/app	covered	unit behavior pinned by the app contract test and spec
+internal/app/main_test.go	21	internal/app	unsure	[owner-written, license-clean] HELPER: TestMain sets a temporary HOME for the whole package, contract tests included; must survive or move
+internal/app/parity_test.go	210	internal/app	unsure	app spec: post-detection dispatch is not pinned by the contract test; this file is one of its only checks (also #535 forwarding)
+internal/app/review_validate_nondeciding_test.go	327	internal/app	e2e	drives RunArgs review validate across gates on real repos against the published schema
+internal/app/skill_registry_contract_test.go	423	internal/app	covered	unit behavior pinned by the app contract test and spec
+internal/app/skill_registry_guard_test.go	268	internal/app	covered	unit behavior pinned by the app contract test and spec
+internal/app/state_lock_test.go	62	internal/app	regression	pins #1809 lost update: assignments re-read latest state under lock
+internal/app/tty_boundary_test.go	256	internal/app	e2e	builds the binary and checks closed-stdin refusal before Bubble Tea
+internal/app/update_test.go	365	internal/app	unsure	app spec: post-detection dispatch is not pinned by the contract test; this file is one of its only checks (also #535 forwarding)
+internal/app/upgrade_args_test.go	141	internal/app	regression	issue #535 upgrade argument parser and pre-effect gate
+internal/app/upgrade_test.go	273	internal/app	unsure	app spec: post-detection dispatch is not pinned by the contract test; this file is one of its only checks (also #535 forwarding)
+internal/app/version_test.go	89	internal/app	covered	unit behavior pinned by the app contract test and spec
+internal/assets/bundled_skills_test.go	27	internal/assets	source-scan	checks the prose of embedded skill/guidance assets (wording, retired terms, frontmatter)
+internal/assets/judgment_day_standalone_test.go	121	internal/assets	source-scan	checks the prose of embedded skill/guidance assets (wording, retired terms, frontmatter)
+internal/assets/managed_digest_test.go	84	internal/assets	covered	unit behavior pinned by the assets contract test and spec
+internal/assets/rdd_defect_workflow_skill_test.go	60	internal/assets	source-scan	checks the prose of embedded skill/guidance assets (wording, retired terms, frontmatter)
+internal/assets/retired_workflow_ratchet_test.go	63	internal/assets	source-scan	checks the prose of embedded skill/guidance assets (wording, retired terms, frontmatter)
+internal/assets/review_ledger_continuations_test.go	56	internal/assets	source-scan	[owner-written, license-clean] checks the prose of embedded skill/guidance assets (wording, retired terms, frontmatter)
+internal/assets/runtime_identity_test.go	97	internal/assets	source-scan	checks the prose of embedded skill/guidance assets (wording, retired terms, frontmatter)
+internal/assets/shared_skill_files_test.go	121	internal/assets	source-scan	checks the prose of embedded skill/guidance assets (wording, retired terms, frontmatter)
+internal/assets/skill_registry_contract_test.go	23	internal/assets	source-scan	checks the prose of embedded skill/guidance assets (wording, retired terms, frontmatter)
+internal/assets/skill_text_parity_test.go	93	internal/assets	source-scan	checks the prose of embedded skill/guidance assets (wording, retired terms, frontmatter)
+internal/assets/skills_frontmatter_test.go	249	internal/assets	source-scan	checks the prose of embedded skill/guidance assets (wording, retired terms, frontmatter)
+internal/assets/store_branching_absence_test.go	44	internal/assets	source-scan	checks the prose of embedded skill/guidance assets (wording, retired terms, frontmatter)
+internal/backup/absent_ancestor_test.go	98	internal/backup	covered	unit behavior pinned by the backup contract test and spec
+internal/backup/compression_test.go	387	internal/backup	covered	unit behavior pinned by the backup contract test and spec
+internal/backup/manifest_test.go	814	internal/backup	compat	OldManifestRemainsReadable: manifests written by earlier releases must still load
+internal/backup/restore_test.go	836	internal/backup	regression	pins #2451 restore scope containment, lsh#5006 mode restore and PR #2021 path-kind review findings
+internal/backup/retention_test.go	511	internal/backup	covered	unit behavior pinned by the backup contract test and spec
+internal/backup/snapshot_dir_fsync_test.go	283	internal/backup	compat	LegacyManifestWithUnknownKindDoesNotDelete: legacy manifests on disk
+internal/backup/snapshot_test.go	220	internal/backup	covered	unit behavior pinned by the backup contract test and spec
+internal/catalog/agents_docs_test.go	88	internal/catalog	source-scan	checks docs agent table against the catalog
+internal/catalog/agents_test.go	33	internal/catalog	covered	unit behavior pinned by the catalog contract test and spec
+internal/catalog/retired_components_test.go	11	internal/catalog	covered	[owner-written, license-clean] unit behavior pinned by the catalog contract test and spec
+internal/catalog/skills_test.go	81	internal/catalog	covered	unit behavior pinned by the catalog contract test and spec
+internal/cli/backup_metadata_test.go	169	internal/cli	covered	unit behavior pinned by the ? contract test and spec
+internal/cli/beta_engram_preflight_test.go	167	internal/cli	covered	unit behavior pinned by the ? contract test and spec
+internal/cli/channel_test.go	44	internal/cli	covered	unit behavior pinned by the C1 contract test and spec
+internal/cli/child_cwd_test.go	100	internal/cli	regression	issue #2148: commands survive a deleted working directory
+internal/cli/claude_hooks_scope_test.go	170	internal/cli	covered	unit behavior pinned by the ? contract test and spec
+internal/cli/claude_module_optin_test.go	258	internal/cli	covered	unit behavior pinned by the ? contract test and spec
+internal/cli/claude_module_pipeline_rollback_test.go	262	internal/cli	covered	unit behavior pinned by the ? contract test and spec
+internal/cli/claude_odd_routing_test.go	90	internal/cli	covered	unit behavior pinned by the ? contract test and spec
+internal/cli/claude_rules_sync_test.go	295	internal/cli	compat	[owner-written, license-clean] sync migrates persona/Engram blocks already in CLAUDE.md into rule files, with rollback
+internal/cli/codegraph_test.go	493	internal/cli	covered	unit behavior pinned by the C3 contract test and spec
+internal/cli/command_output_test.go	55	internal/cli	covered	unit behavior pinned by the ? contract test and spec
+internal/cli/dedup_prune_test.go	265	internal/cli	covered	unit behavior pinned by the ? contract test and spec
+internal/cli/doctor_agent_configs_test.go	122	internal/cli	covered	unit behavior pinned by the C3 contract test and spec
+internal/cli/doctor_asset_remediation_test.go	113	internal/cli	covered	unit behavior pinned by the C3 contract test and spec
+internal/cli/doctor_engram_timeout_test.go	78	internal/cli	regression	#3068: Engram deadline reported as a deadline
+internal/cli/doctor_invoked_binary_test.go	226	internal/cli	covered	unit behavior pinned by the C3 contract test and spec
+internal/cli/doctor_state_errors_test.go	101	internal/cli	covered	unit behavior pinned by the C3 contract test and spec
+internal/cli/doctor_status_test.go	139	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the C3 contract test and spec
+internal/cli/doctor_test.go	1115	internal/cli	covered	unit behavior pinned by the C3 contract test and spec
+internal/cli/doctor_tool_execution_test.go	186	internal/cli	e2e	real child processes; C3 spec names it as the only check of the 5 s probe deadline and descendant killing
+internal/cli/doctor_tool_probe_test.go	29	internal/cli	unsure	HELPER: checkToolBinaries/checkOneTool/stubDoctorToolProbe wrappers used by doctor tests
+internal/cli/doctor_tool_probe_unix_test.go	24	internal/cli	e2e	HELPER for doctor_tool_execution (process-exit assertion); C3 spec names it
+internal/cli/dryrun_test.go	32	internal/cli	covered	unit behavior pinned by the C1 contract test and spec
+internal/cli/engram_offpath_test.go	148	internal/cli	regression	[owner-written, license-clean] Repro4020: install uses an off-PATH Engram
+internal/cli/guard_floor_test.go	164	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the C4 contract test and spec
+internal/cli/guard_population_test.go	308	internal/cli	source-scan	go/ast analyzer over production guard-population markers
+internal/cli/guard_test.go	206	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the C4 contract test and spec
+internal/cli/help_request_test.go	149	internal/cli	covered	unit behavior pinned by the C4 contract test and spec
+internal/cli/install_claude_command_namespace_test.go	83	internal/cli	compat	user-edited legacy Claude command files on disk are preserved
+internal/cli/install_state_lock_test.go	133	internal/cli	regression	#3926 RED-first: install-state lock accepts a symlinked home
+internal/cli/install_sync_convergence_test.go	166	internal/cli	e2e	install then sync converges (idempotency invariant across two commands)
+internal/cli/install_test.go	371	internal/cli	covered	unit behavior pinned by the C1 contract test and spec
+internal/cli/isolation_env_test.go	181	internal/cli	covered	unit behavior pinned by the ? contract test and spec
+internal/cli/nonbrew_test.go	106	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the ? contract test and spec
+internal/cli/orchestrator_mode_test.go	178	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the C2 contract test and spec
+internal/cli/orphan_modifiers_test.go	79	internal/cli	covered	unit behavior pinned by the ? contract test and spec
+internal/cli/persona_language_contract_test.go	11	internal/cli	covered	unit behavior pinned by the ? contract test and spec
+internal/cli/protocol_forwarding_test.go	326	internal/cli	covered	unit behavior pinned by the ? contract test and spec
+internal/cli/protocol_probe_test.go	154	internal/cli	unsure	HELPER: TestMain sandboxes HOME, calls testenv.Isolate and hosts the CLI stand-in re-exec (#4434) for the whole cli package
+internal/cli/protocol_slug_verdict_test.go	21	internal/cli	covered	unit behavior pinned by the ? contract test and spec
+internal/cli/rdd_agents_install_test.go	59	internal/cli	covered	unit behavior pinned by the ? contract test and spec
+internal/cli/refusal_resolution_ratchet_test.go	1358	internal/cli	source-scan	refusal-resolution ratchet over source against .refusal-ratchet-baseline.txt
+internal/cli/restore_roots_test.go	148	internal/cli	covered	unit behavior pinned by the C4 contract test and spec
+internal/cli/restore_test.go	455	internal/cli	covered	unit behavior pinned by the C4 contract test and spec
+internal/cli/retired_agents_rejected_test.go	34	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the ? contract test and spec
+internal/cli/retired_cleanup_test.go	250	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the C2 contract test and spec
+internal/cli/retired_codex_test.go	32	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the ? contract test and spec
+internal/cli/retired_context7_test.go	231	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the ? contract test and spec
+internal/cli/retired_gemini_antigravity_test.go	34	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the ? contract test and spec
+internal/cli/retired_opencode_test.go	48	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the ? contract test and spec
+internal/cli/retired_pi_test.go	44	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the ? contract test and spec
+internal/cli/retired_shared_reference_test.go	29	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the ? contract test and spec
+internal/cli/retired_workflow_sync_ratchet_test.go	81	internal/cli	source-scan	fresh sync writes no retired workflow references
+internal/cli/retired_workflow_text_test.go	115	internal/cli	source-scan	CLI help and source strings carry no retired workflow text
+internal/cli/review_abandon_disabled_test.go	274	internal/cli	regression	issues #2528 and #3124: abandon while the kill switch is disabled
+internal/cli/review_abandon_message_test.go	187	internal/cli	e2e	successful abandon/reclaim/repair/inspect on a populated store; R8 spec defers them to these tests
+internal/cli/review_abandon_test.go	170	internal/cli	e2e	successful abandon/reclaim/repair/inspect on a populated store; R8 spec defers them to these tests
+internal/cli/review_acknowledged_restart_test.go	94	internal/cli	e2e	negotiated STATUS steps 8-33 on real repositories; R1b/R2 specs defer them to the existing status and next-transition tests
+internal/cli/review_artifact_test.go	1029	internal/cli	e2e	review lifecycle on a real repository through the CLI (start, capture, status); R6/R7 specs defer success paths to these lifecycle tests
+internal/cli/review_assess_escalation_test.go	94	internal/cli	covered	unit behavior pinned by the R3 contract test and spec
+internal/cli/review_assess_test.go	486	internal/cli	e2e	R3 spec names it for consumed-candidate and passive-predecessor assess on real repos
+internal/cli/review_asset_provenance_test.go	862	internal/cli	e2e	R5 spec defers the managed-asset gate to these tests; re-execs the test binary as the CLI
+internal/cli/review_atomic_start_integration_test.go	421	internal/cli	e2e	atomic START write and replay across real repositories; R2 spec defers it to these integration tests
+internal/cli/review_audit_actor_test.go	186	internal/cli	covered	unit behavior pinned by the R5 contract test and spec
+internal/cli/review_bare_repository_test.go	121	internal/cli	e2e	real git edge cases: unborn HEAD, bare repository, local git bootstrap, cross-cwd repository context
+internal/cli/review_base_mismatch_message_test.go	62	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_binary_acceptance_test.go	43	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_binding_mismatch_recapture_test.go	139	internal/cli	e2e	review lifecycle on a real repository through the CLI (start, capture, status); R6/R7 specs defer success paths to these lifecycle tests
+internal/cli/review_boolean_flag_spacing_test.go	74	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_boundary_advancement_test.go	427	internal/cli	e2e	committed-range correction and boundary lifecycles over real git history
+internal/cli/review_budget_before_consent_test.go	177	internal/cli	e2e	real-repo lens-context and runtime-budget flows; R7 spec names this file as the cover of the budget probes
+internal/cli/review_candidate_decline_delivery_test.go	54	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_candidate_decline_downgrade_test.go	166	internal/cli	source-scan	zero-caller guard over source
+internal/cli/review_candidate_decline_test.go	86	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_capabilities_start_inputs_test.go	144	internal/cli	compat	released capabilities artifacts (v2.1-v2.6) must stay readable
+internal/cli/review_capabilities_test.go	443	internal/cli	compat	released capabilities artifacts (v2.1-v2.6) must stay readable
+internal/cli/review_capture_refusal_envelope_test.go	380	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_capture_result_lifecycle_test.go	115	internal/cli	e2e	review lifecycle on a real repository through the CLI (start, capture, status); R6/R7 specs defer success paths to these lifecycle tests
+internal/cli/review_capture_validation_budget_preflight_test.go	175	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_capture_validation_retry_test.go	253	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_captured_lens_helper_test.go	80	internal/cli	unsure	HELPER: shared review CLI test helpers
+internal/cli/review_collect_transition_token_test.go	197	internal/cli	source-scan	collect operation kinds classified from source
+internal/cli/review_committed_base_diff_acknowledgement_test.go	107	internal/cli	e2e	committed-range correction and boundary lifecycles over real git history
+internal/cli/review_committed_base_diff_correction_test.go	223	internal/cli	e2e	committed-range correction and boundary lifecycles over real git history
+internal/cli/review_committed_correction_explicit_bound_test.go	158	internal/cli	e2e	committed-range correction and boundary lifecycles over real git history
+internal/cli/review_committed_correction_pinned_base_test.go	269	internal/cli	e2e	committed-range correction and boundary lifecycles over real git history
+internal/cli/review_committed_correction_test.go	520	internal/cli	e2e	committed-range correction and boundary lifecycles over real git history
+internal/cli/review_committed_range_base_test.go	278	internal/cli	e2e	committed-range correction and boundary lifecycles over real git history
+internal/cli/review_consent_envelope_bytes_test.go	60	internal/cli	compat	serialized consent envelope bytes must stay unchanged
+internal/cli/review_consent_locale_test.go	39	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_consent_relay_test.go	637	internal/cli	e2e	START from step 10 on (empty candidate, direct route, consent, evidence); R1a spec defers it to the existing start tests
+internal/cli/review_consent_runtime_identity_test.go	107	internal/cli	compat	historical consent envelope shapes must still validate
+internal/cli/review_context_entrypoints_test.go	21	internal/cli	unsure	HELPER: shared review CLI test helpers
+internal/cli/review_correction_context_convergence_test.go	194	internal/cli	e2e	correction lineage end to end (plan request, untracked binding, context convergence)
+internal/cli/review_correction_plan_request_test.go	345	internal/cli	e2e	correction lineage end to end (plan request, untracked binding, context convergence)
+internal/cli/review_correction_request_unavailable_test.go	215	internal/cli	e2e	correction lineage end to end (plan request, untracked binding, context convergence)
+internal/cli/review_correction_untracked_binding_test.go	352	internal/cli	e2e	correction lineage end to end (plan request, untracked binding, context convergence)
+internal/cli/review_corrupt_status_test.go	39	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the R8 contract test and spec
+internal/cli/review_cross_repository_lifecycle_root_test.go	239	internal/cli	e2e	real git edge cases: unborn HEAD, bare repository, local git bootstrap, cross-cwd repository context
+internal/cli/review_damaged_store_denial_test.go	1	internal/cli	covered	empty file (package clause only)
+internal/cli/review_damaged_store_kill_switch_test.go	1	internal/cli	covered	empty file (package clause only)
+internal/cli/review_defect_report_scrub_test.go	28	internal/cli	covered	unit behavior pinned by the R4 contract test and spec
+internal/cli/review_defect_report_test.go	14	internal/cli	covered	unit behavior pinned by the R4 contract test and spec
+internal/cli/review_disabled_delivery_test.go	82	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_disabled_mutation_test.go	233	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_disabled_reach_test.go	449	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_due_single_truth_test.go	126	internal/cli	source-scan	single-source-of-truth guard over source
+internal/cli/review_empty_file_evidence_test.go	67	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_escalated_committed_scope_test.go	142	internal/cli	e2e	committed-range correction and boundary lifecycles over real git history
+internal/cli/review_escalation_test.go	241	internal/cli	covered	unit behavior pinned by the R3 contract test and spec
+internal/cli/review_facade_invalidated_test.go	74	internal/cli	covered	unit behavior pinned by the R1 contract test and spec
+internal/cli/review_facade_test.go	1	internal/cli	covered	empty file (package clause only)
+internal/cli/review_failure_contract_test.go	776	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_flag_help_test.go	44	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_frozen_manifest_binding_test.go	190	internal/cli	compat	historical generated-manifest binding on stored reviews
+internal/cli/review_frozen_runtime_inheritance_test.go	138	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_frozen_status_test.go	419	internal/cli	e2e	negotiated STATUS steps 8-33 on real repositories; R1b/R2 specs defer them to the existing status and next-transition tests
+internal/cli/review_gate_denied_message_test.go	211	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_git_trust_test.go	148	internal/cli	unsure	R4 spec: TestNegotiatedGitOwnershipRefusalMapsToTypedTrustCode lives near here; git ownership row only checked by a real refusal
+internal/cli/review_incident_recapture_test.go	297	internal/cli	e2e	review lifecycle on a real repository through the CLI (start, capture, status); R6/R7 specs defer success paths to these lifecycle tests
+internal/cli/review_inconclusive_validation_test.go	1	internal/cli	covered	empty file (package clause only)
+internal/cli/review_input_discoverability_test.go	54	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_inspect_authority_test.go	323	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_inspect_candidate_test.go	333	internal/cli	e2e	successful abandon/reclaim/repair/inspect on a populated store; R8 spec defers them to these tests
+internal/cli/review_integration_contract_guard_test.go	623	internal/cli	source-scan	checks documented schema identities, commands and testing-guide fields against code (reads docs)
+internal/cli/review_intended_untracked_test.go	805	internal/cli	e2e	R3 spec names it as the cover of intended-untracked scope against a real workspace
+internal/cli/review_invalidate_test.go	76	internal/cli	e2e	RunReviewRecover / invalidate from step 3-6 on; R1b spec defers them to the recovery tests
+internal/cli/review_last_event_closure_test.go	1151	internal/cli	e2e	review lifecycle on a real repository through the CLI (start, capture, status); R6/R7 specs defer success paths to these lifecycle tests
+internal/cli/review_legacy_start_test_helper_test.go	459	internal/cli	unsure	HELPER: historical/legacy start and approval seeding used by last_event_closure, low_risk_lifecycle and budget tests
+internal/cli/review_legacy_v1_ignored_test.go	1	internal/cli	covered	empty file (package clause only)
+internal/cli/review_lens_context_test.go	1305	internal/cli	e2e	real-repo lens-context and runtime-budget flows; R7 spec names this file as the cover of the budget probes; NOTE: 3 helpers used by cli_r7 contract
+internal/cli/review_lens_selection_test.go	255	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_lock_contention_test.go	33	internal/cli	unsure	HELPER: shared review CLI test helpers
+internal/cli/review_low_risk_lifecycle_test.go	179	internal/cli	e2e	review lifecycle on a real repository through the CLI (start, capture, status); R6/R7 specs defer success paths to these lifecycle tests
+internal/cli/review_manifest_line_budget_test.go	261	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_missing_runtime_identity_test.go	157	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_mode_damaged_authority_test.go	94	internal/cli	covered	unit behavior pinned by the R5 contract test and spec
+internal/cli/review_mode_global_only_test.go	181	internal/cli	covered	unit behavior pinned by the R5 contract test and spec
+internal/cli/review_mode_global_only_unix_test.go	118	internal/cli	covered	unit behavior pinned by the R5 contract test and spec
+internal/cli/review_mode_recovery_test.go	215	internal/cli	covered	unit behavior pinned by the R5 contract test and spec
+internal/cli/review_mode_test.go	1106	internal/cli	covered	pinned by R5 contract; NOTE: reviewEnabledHome is used by cli_r7 contract test
+internal/cli/review_mode_tui_test.go	29	internal/cli	covered	unit behavior pinned by the R5 contract test and spec
+internal/cli/review_named_continuation_test.go	362	internal/cli	source-scan	structural check that every named continuation is real (parses source)
+internal/cli/review_narration_test.go	190	internal/cli	covered	unit behavior pinned by the R5 contract test and spec
+internal/cli/review_negotiated_privacy_test.go	174	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_negotiated_stderr_silence_test.go	302	internal/cli	e2e	negotiated STATUS steps 8-33 on real repositories; R1b/R2 specs defer them to the existing status and next-transition tests
+internal/cli/review_new_lineage_kill_switch_test.go	118	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_new_lineage_switch_test.go	99	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_newer_authority_test.go	58	internal/cli	compat	authority from a newer release is named, not treated as refreshable
+internal/cli/review_next_transition_docs_test.go	378	internal/cli	source-scan	every stop reason code has a docs and shipped continuation
+internal/cli/review_next_transition_empty_candidate_test.go	565	internal/cli	e2e	negotiated STATUS steps 8-33 on real repositories; R1b/R2 specs defer them to the existing status and next-transition tests
+internal/cli/review_next_transition_scope_recovery_test.go	97	internal/cli	e2e	negotiated STATUS steps 8-33 on real repositories; R1b/R2 specs defer them to the existing status and next-transition tests
+internal/cli/review_next_transition_terminal_test.go	232	internal/cli	e2e	negotiated STATUS steps 8-33 on real repositories; R1b/R2 specs defer them to the existing status and next-transition tests
+internal/cli/review_next_transition_test.go	1000	internal/cli	e2e	negotiated STATUS steps 8-33 on real repositories; R1b/R2 specs defer them to the existing status and next-transition tests
+internal/cli/review_nonblocking_findings_test.go	183	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_offer_absence_guard_test.go	132	internal/cli	source-scan	AST guard: no review offer shapes in scoped CLI files
+internal/cli/review_opaque_typed_cause_nonwindows_test.go	13	internal/cli	covered	helper with no remaining caller outside review_opaque_typed_cause_test.go (covered); delete together
+internal/cli/review_opaque_typed_cause_test.go	289	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_operation_contract_test.go	320	internal/cli	covered	unit behavior pinned by the R4 contract test and spec
+internal/cli/review_partial_capture_deadend_test.go	139	internal/cli	e2e	review lifecycle on a real repository through the CLI (start, capture, status); R6/R7 specs defer success paths to these lifecycle tests
+internal/cli/review_pre_pr_composition_deletion_test.go	117	internal/cli	source-scan	zero-caller guard over source
+internal/cli/review_preflight_reason_test.go	23	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_process_boundary_test.go	190	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_provider_artifact_contract_test.go	666	internal/cli	compat	pins released provider artifact contracts (V1, V20, V21, V25)
+internal/cli/review_provider_correction_test.go	482	internal/cli	covered	unit behavior pinned by the R6 contract test and spec
+internal/cli/review_provider_role_materialize_test.go	208	internal/cli	e2e	review lifecycle on a real repository through the CLI (start, capture, status); R6/R7 specs defer success paths to these lifecycle tests
+internal/cli/review_provider_roles_test.go	103	internal/cli	covered	unit behavior pinned by the R6 contract test and spec
+internal/cli/review_provider_runtime_model_test.go	224	internal/cli	covered	unit behavior pinned by the R6 contract test and spec
+internal/cli/review_provider_test.go	1	internal/cli	covered	empty file (package clause only)
+internal/cli/review_published_schema_conformance_test.go	148	internal/cli	compat	outputs validated against the published (released) schemas
+internal/cli/review_rctx2_error_codes_test.go	193	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_reclaim_test.go	137	internal/cli	e2e	successful abandon/reclaim/repair/inspect on a populated store; R8 spec defers them to these tests
+internal/cli/review_recover_convergence_test.go	189	internal/cli	e2e	RunReviewRecover / invalidate from step 3-6 on; R1b spec defers them to the recovery tests
+internal/cli/review_recover_intended_untracked_test.go	106	internal/cli	e2e	HELPER fixtures for the recovery e2e tests (escalated recovery on real repos)
+internal/cli/review_recover_predecessor_base_test.go	72	internal/cli	e2e	RunReviewRecover / invalidate from step 3-6 on; R1b spec defers them to the recovery tests
+internal/cli/review_recover_selector_replay_test.go	335	internal/cli	e2e	RunReviewRecover / invalidate from step 3-6 on; R1b spec defers them to the recovery tests
+internal/cli/review_recover_self_derivation_test.go	267	internal/cli	e2e	RunReviewRecover / invalidate from step 3-6 on; R1b spec defers them to the recovery tests
+internal/cli/review_recovery_collect_binding_test.go	146	internal/cli	e2e	RunReviewRecover / invalidate from step 3-6 on; R1b spec defers them to the recovery tests
+internal/cli/review_recovery_target_kind_test.go	187	internal/cli	e2e	HELPER fixtures for the recovery e2e tests (escalated recovery on real repos)
+internal/cli/review_refusal_wording_test.go	103	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_rejected_disposition_test.go	382	internal/cli	e2e	builds the compiled CLI and drives the rejected-validator disposition
+internal/cli/review_reopen_admitted_test.go	51	internal/cli	e2e	review lifecycle on a real repository through the CLI (start, capture, status); R6/R7 specs defer success paths to these lifecycle tests
+internal/cli/review_reopen_results_test.go	97	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_repair_flag_surface_test.go	15	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_repair_issue2995_test.go	246	internal/cli	compat	issue #2995 historical selectors in stored authority (released data)
+internal/cli/review_repair_test.go	657	internal/cli	e2e	successful abandon/reclaim/repair/inspect on a populated store; R8 spec defers them to these tests
+internal/cli/review_repair_transition_test.go	223	internal/cli	e2e	successful abandon/reclaim/repair/inspect on a populated store; R8 spec defers them to these tests
+internal/cli/review_repository_bootstrap_test.go	130	internal/cli	e2e	real git edge cases: unborn HEAD, bare repository, local git bootstrap, cross-cwd repository context
+internal/cli/review_repository_context_test.go	479	internal/cli	e2e	real git edge cases: unborn HEAD, bare repository, local git bootstrap, cross-cwd repository context
+internal/cli/review_request_context_test.go	339	internal/cli	covered	unit behavior pinned by the R3 contract test and spec
+internal/cli/review_restricted_process_temp_test.go	267	internal/cli	e2e	negotiated STATUS steps 8-33 on real repositories; R1b/R2 specs defer them to the existing status and next-transition tests
+internal/cli/review_retired_verb_test.go	150	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_reviewer_result_order_test.go	34	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_root_action_test.go	36	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_run_test.go	530	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the R9 contract test and spec
+internal/cli/review_runtime_budget_test.go	689	internal/cli	e2e	real-repo lens-context and runtime-budget flows; R7 spec names this file as the cover of the budget probes
+internal/cli/review_schema_test.go	42	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_scope_change_situation_test.go	54	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_selector_transition_test.go	1182	internal/cli	e2e	negotiated STATUS steps 8-33 on real repositories; R1b/R2 specs defer them to the existing status and next-transition tests
+internal/cli/review_self_recovery_reason_test.go	71	internal/cli	covered	unit behavior pinned by the R5 contract test and spec
+internal/cli/review_session_permission_test.go	468	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the R5 contract test and spec
+internal/cli/review_slot_conflict_classification_test.go	172	internal/cli	e2e	review lifecycle on a real repository through the CLI (start, capture, status); R6/R7 specs defer success paths to these lifecycle tests
+internal/cli/review_start_context_test.go	466	internal/cli	e2e	START from step 10 on (empty candidate, direct route, consent, evidence); R1a spec defers it to the existing start tests
+internal/cli/review_start_contract_test.go	1137	internal/cli	e2e	START from step 10 on (empty candidate, direct route, consent, evidence); R1a spec defers it to the existing start tests
+internal/cli/review_start_direct_route_refusal_test.go	62	internal/cli	e2e	START from step 10 on (empty candidate, direct route, consent, evidence); R1a spec defers it to the existing start tests
+internal/cli/review_start_empty_candidate_test.go	221	internal/cli	e2e	START from step 10 on (empty candidate, direct route, consent, evidence); R1a spec defers it to the existing start tests
+internal/cli/review_start_evidence_test.go	469	internal/cli	e2e	START from step 10 on (empty candidate, direct route, consent, evidence); R1a spec defers it to the existing start tests
+internal/cli/review_start_excluded_untracked_reentry_test.go	73	internal/cli	e2e	START from step 10 on (empty candidate, direct route, consent, evidence); R1a spec defers it to the existing start tests
+internal/cli/review_start_nested_worktree_test.go	96	internal/cli	e2e	START from step 10 on (empty candidate, direct route, consent, evidence); R1a spec defers it to the existing start tests
+internal/cli/review_start_oversized_candidate_test.go	105	internal/cli	e2e	START from step 10 on (empty candidate, direct route, consent, evidence); R1a spec defers it to the existing start tests
+internal/cli/review_start_preflight_test.go	414	internal/cli	covered	unit behavior pinned by the R2 contract test and spec
+internal/cli/review_start_runtime_identity_test.go	390	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_start_status_continuation_test.go	137	internal/cli	e2e	START from step 10 on (empty candidate, direct route, consent, evidence); R1a spec defers it to the existing start tests
+internal/cli/review_start_target_evidence_test.go	443	internal/cli	e2e	START from step 10 on (empty candidate, direct route, consent, evidence); R1a spec defers it to the existing start tests
+internal/cli/review_start_transition_test.go	461	internal/cli	e2e	START from step 10 on (empty candidate, direct route, consent, evidence); R1a spec defers it to the existing start tests
+internal/cli/review_status_baseref_untracked_test.go	111	internal/cli	e2e	negotiated STATUS steps 8-33 on real repositories; R1b/R2 specs defer them to the existing status and next-transition tests
+internal/cli/review_status_contract_test.go	101	internal/cli	compat	historical receipt status must remain readable
+internal/cli/review_status_cwd_test.go	106	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_status_lineage_test.go	179	internal/cli	e2e	negotiated STATUS steps 8-33 on real repositories; R1b/R2 specs defer them to the existing status and next-transition tests
+internal/cli/review_status_rdd_mode_test.go	175	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_status_selectorless_untracked_schema_test.go	38	internal/cli	compat	outputs validated against the published (released) schemas
+internal/cli/review_status_start_convergence_test.go	219	internal/cli	e2e	negotiated STATUS steps 8-33 on real repositories; R1b/R2 specs defer them to the existing status and next-transition tests
+internal/cli/review_status_timing_test.go	102	internal/cli	unsure	R1a spec names it as the only check of the STATUS phase-timing branch
+internal/cli/review_status_version_boundaries_test.go	42	internal/cli	compat	outputs validated against the published (released) schemas
+internal/cli/review_stop_discoverability_test.go	71	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_stop_hook_terminal_test.go	40	internal/cli	covered	unit behavior pinned by the R9 contract test and spec
+internal/cli/review_stop_hook_test.go	716	internal/cli	covered	unit behavior pinned by the R9 contract test and spec
+internal/cli/review_stop_hook_verifier_test.go	124	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the R9 contract test and spec
+internal/cli/review_stop_invariant_test.go	328	internal/cli	source-scan	stop invariant classification agrees with docs and shipped contract
+internal/cli/review_store_reset_test.go	407	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_subject_binding_test.go	64	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_subject_boundary_regression_test.go	136	internal/cli	regression	named regression on capture subject boundary
+internal/cli/review_submission_descriptor_test.go	29	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_test_helpers_test.go	184	internal/cli	unsure	HELPER: shared review CLI test helpers
+internal/cli/review_test.go	148	internal/cli	covered	pinned by R8 contract; NOTE: initReviewCLIRepo/runReviewCLIGit are used by cli_r3 and cli_r7 contract tests
+internal/cli/review_trace_test.go	129	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_transition_command_test.go	652	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_transition_schema_drift_test.go	381	internal/cli	source-scan	V2 transition schemas stay identical across local, shared and packaged copies
+internal/cli/review_transport_admission_test.go	132	internal/cli	covered	unit behavior pinned by the R4 contract test and spec
+internal/cli/review_transport_capability_test.go	243	internal/cli	covered	unit behavior pinned by the R4 contract test and spec
+internal/cli/review_unachievable_lens_slot_test.go	328	internal/cli	e2e	review lifecycle on a real repository through the CLI (start, capture, status); R6/R7 specs defer success paths to these lifecycle tests
+internal/cli/review_unborn_test.go	188	internal/cli	e2e	real git edge cases: unborn HEAD, bare repository, local git bootstrap, cross-cwd repository context
+internal/cli/review_unexpected_fault_defect_report_test.go	165	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_untracked_scope_test.go	143	internal/cli	e2e	START from step 10 on (empty candidate, direct route, consent, evidence); R1a spec defers it to the existing start tests
+internal/cli/review_validate_nondeciding_test.go	345	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_validation_inconclusive_test.go	452	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_validator_digest_continuity_test.go	55	internal/cli	compat	targeted validator digest continuity across stored versions
+internal/cli/review_validator_inspection_recipe_test.go	325	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_version_consistency_test.go	42	internal/cli	unsure	R4 spec names it as the only check of reviewLshVersionAndCommit build-info (stamped and dev) paths
+internal/cli/review_wave5_characterization_test.go	76	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_wave5_kill_switch_ordering_test.go	197	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/review_wrong_exits_test.go	207	internal/cli	covered	unit behavior pinned by the R8 contract test and spec
+internal/cli/rollback_roots_test.go	83	internal/cli	covered	unit behavior pinned by the ? contract test and spec
+internal/cli/run_community_tool_test.go	397	internal/cli	covered	unit behavior pinned by the C1 contract test and spec
+internal/cli/run_engram_download_test.go	310	internal/cli	unsure	C1 spec: Engram download / go install branches are not pinned; this is their only check
+internal/cli/run_failed_verification_note_test.go	57	internal/cli	covered	unit behavior pinned by the C1 contract test and spec
+internal/cli/run_install_test.go	12	internal/cli	unsure	HELPER: RunInstall wrapper used by branch-changed tests
+internal/cli/run_integration_test.go	1122	internal/cli	e2e	real install pipeline end to end; covers C1 verification rollback and state-persistence failures the spec leaves unpinned
+internal/cli/run_notes_test.go	25	internal/cli	covered	unit behavior pinned by the C1 contract test and spec
+internal/cli/run_path_guidance_test.go	128	internal/cli	covered	unit behavior pinned by the C1 contract test and spec
+internal/cli/run_preflight_test.go	202	internal/cli	covered	unit behavior pinned by the C1 contract test and spec
+internal/cli/run_ready_agent_note_test.go	55	internal/cli	covered	unit behavior pinned by the C1 contract test and spec
+internal/cli/run_state_test.go	261	internal/cli	covered	unit behavior pinned by the C1 contract test and spec
+internal/cli/run_test.go	28	internal/cli	unsure	HELPER: stubEngramLookPath used by branch-changed tests
+internal/cli/run_xdg_test.go	1	internal/cli	covered	empty file (package clause only)
+internal/cli/scope_test.go	136	internal/cli	covered	unit behavior pinned by the C2 contract test and spec
+internal/cli/session_features_test.go	167	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the C4 contract test and spec
+internal/cli/standalone_restore_test.go	139	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the ? contract test and spec
+internal/cli/statusline_test.go	97	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the C4 contract test and spec
+internal/cli/sync_agent_selection_scope_test.go	80	internal/cli	covered	unit behavior pinned by the C2 contract test and spec
+internal/cli/sync_claude_jsonc_settings_test.go	47	internal/cli	covered	unit behavior pinned by the C2 contract test and spec
+internal/cli/sync_engram_rule_test.go	137	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the C2 contract test and spec
+internal/cli/sync_failed_verification_note_test.go	47	internal/cli	covered	unit behavior pinned by the C2 contract test and spec
+internal/cli/sync_jsonc_comments_test.go	139	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the C2 contract test and spec
+internal/cli/sync_noop_backup_test.go	216	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the C2 contract test and spec
+internal/cli/sync_permissions_workspace_test.go	59	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the C2 contract test and spec
+internal/cli/sync_scope_test.go	364	internal/cli	covered	pinned by C2 contract; NOTE: snapshotTree is used by branch-changed claude_module_lifecycle_test.go
+internal/cli/testhome_test.go	56	internal/cli	unsure	[owner-written, license-clean] HELPER: installTestHome/setTestHome used by branch-changed tests
+internal/cli/theme_snapshot_test.go	135	internal/cli	covered	[owner-written, license-clean] unit behavior pinned by the ? contract test and spec
+internal/cli/uninstall_report_header_test.go	32	internal/cli	covered	unit behavior pinned by the C4 contract test and spec
+internal/cli/uninstall_test.go	14	internal/cli	covered	unit behavior pinned by the C4 contract test and spec
+internal/cli/validate_test.go	73	internal/cli	covered	unit behavior pinned by the C2 contract test and spec
+internal/components/agentguidance/claude_global_legacy_test.go	89	internal/components/agentguidance	compat	[owner-written, license-clean] legacy Claude global modules and ledger already on disk are retired or kept
+internal/components/agentguidance/orchestrator_module_delivery_test.go	83	internal/components/agentguidance	covered	unit behavior pinned by the components-agentguidance contract test and spec
+internal/components/agentguidance/orchestrator_module_install_test.go	491	internal/components/agentguidance	unsure	agentguidance spec names this as the only check of the module plan/core transaction internals (3.8, 3.9) and both rollback outcomes
+internal/components/agentguidance/orchestrator_module_transaction_test.go	130	internal/components/agentguidance	unsure	agentguidance spec names this as the only check of the module plan/core transaction internals (3.8, 3.9) and both rollback outcomes
+internal/components/agentguidance/orchestrator_module_uninstall_test.go	205	internal/components/agentguidance	covered	unit behavior pinned by the components-agentguidance contract test and spec
+internal/components/agentguidance/routing_paths_test.go	119	internal/components/agentguidance	covered	unit behavior pinned by the components-agentguidance contract test and spec
+internal/components/agenthooks/claude_test.go	286	internal/components/agenthooks	covered	unit behavior pinned by the components-agenthooks contract test and spec
+internal/components/agenthooks/jsonc_test.go	110	internal/components/agenthooks	covered	unit behavior pinned by the components-agenthooks contract test and spec
+internal/components/agenthooks/skill_registry_test.go	206	internal/components/agenthooks	covered	unit behavior pinned by the components-agenthooks contract test and spec
+internal/components/communitytool/codegraph_contract_test.go	235	internal/components/communitytool	covered	unit behavior pinned by the components-communitytool contract test and spec
+internal/components/communitytool/codegraph_native_test.go	1	internal/components/communitytool	covered	empty file (package clause only)
+internal/components/communitytool/codegraph_version_test.go	196	internal/components/communitytool	covered	unit behavior pinned by the components-communitytool contract test and spec
+internal/components/communitytool/guidance_rule_test.go	112	internal/components/communitytool	covered	[owner-written, license-clean] unit behavior pinned by the components-communitytool contract test and spec
+internal/components/communitytool/tool_test.go	1227	internal/components/communitytool	covered	pinned by communitytool contract; NOTE: holds TestMain (testenv.Isolate, codegraph helper process, npm LookPath stubs) that the contract test runs under
+internal/components/delivery_guarantee_installed_test.go	134	internal/components	source-scan	checks prose of rendered installed outputs (delivery guarantee wording)
+internal/components/engram/caller_binary_test.go	81	internal/components/engram	covered	unit behavior pinned by the components-engram contract test and spec
+internal/components/engram/delivery_guarantee_test.go	122	internal/components/engram	source-scan	checks the wording of the rendered Engram protocol surfaces
+internal/components/engram/download_durability_test.go	207	internal/components/engram	covered	unit behavior pinned by the components-engram contract test and spec
+internal/components/engram/download_test.go	1084	internal/components/engram	covered	pinned by engram contract (Download*); NOTE: TestMain fake-go re-exec branch
+internal/components/engram/healthprobe_process_unix_test.go	26	internal/components/engram	covered	helper used only by healthprobe_test.go (covered); delete together
+internal/components/engram/healthprobe_test.go	782	internal/components/engram	covered	unit behavior pinned by the components-engram contract test and spec
+internal/components/engram/healthprobe_timeout_test.go	125	internal/components/engram	covered	unit behavior pinned by the components-engram contract test and spec
+internal/components/engram/inject_test.go	637	internal/components/engram	covered	unit behavior pinned by the components-engram contract test and spec
+internal/components/engram/protocol_cadence_test.go	68	internal/components/engram	source-scan	checks the wording of the rendered Engram protocol surfaces
+internal/components/engram/protocol_test.go	163	internal/components/engram	source-scan	checks the wording of the rendered Engram protocol surfaces
+internal/components/engram/protocol_version_floor_test.go	45	internal/components/engram	covered	unit behavior pinned by the components-engram contract test and spec
+internal/components/engram/rule_configured_test.go	89	internal/components/engram	covered	[owner-written, license-clean] unit behavior pinned by the components-engram contract test and spec
+internal/components/engram/rules_probe_test.go	35	internal/components/engram	covered	[owner-written, license-clean] unit behavior pinned by the components-engram contract test and spec
+internal/components/engram/rules_test.go	92	internal/components/engram	covered	[owner-written, license-clean] unit behavior pinned by the components-engram contract test and spec
+internal/components/engram/setup_race_test.go	66	internal/components/engram	covered	unit behavior pinned by the components-engram contract test and spec
+internal/components/engram/setup_test.go	163	internal/components/engram	covered	unit behavior pinned by the components-engram contract test and spec
+internal/components/engram/startup_resolution_test.go	166	internal/components/engram	source-scan	checks the wording of the rendered Engram protocol surfaces
+internal/components/engram/verify_test.go	70	internal/components/engram	covered	unit behavior pinned by the components-engram contract test and spec
+internal/components/filemerge/existing_mode_test.go	93	internal/components/filemerge	covered	unit behavior pinned by the components-filemerge contract test and spec
+internal/components/filemerge/json_merge_bom_test.go	207	internal/components/filemerge	covered	unit behavior pinned by the components-filemerge contract test and spec
+internal/components/filemerge/json_merge_test.go	704	internal/components/filemerge	covered	unit behavior pinned by the components-filemerge contract test and spec
+internal/components/filemerge/jsonc_members_test.go	209	internal/components/filemerge	covered	unit behavior pinned by the components-filemerge contract test and spec
+internal/components/filemerge/section_test.go	367	internal/components/filemerge	covered	unit behavior pinned by the components-filemerge contract test and spec
+internal/components/filemerge/stream_test.go	265	internal/components/filemerge	covered	unit behavior pinned by the components-filemerge contract test and spec
+internal/components/filemerge/writer_landed_test.go	185	internal/components/filemerge	covered	unit behavior pinned by the components-filemerge contract test and spec
+internal/components/filemerge/writer_test.go	423	internal/components/filemerge	covered	unit behavior pinned by the components-filemerge contract test and spec
+internal/components/golden_test.go	254	internal/components	compat	golden files pin exact installed config bytes users already have on disk
+internal/components/mutationjournal/journal_test.go	354	internal/components/mutationjournal	covered	unit behavior pinned by the components-mutationjournal contract test and spec
+internal/components/mutationjournal/rollback_after_replacement_test.go	149	internal/components/mutationjournal	covered	unit behavior pinned by the components-mutationjournal contract test and spec
+internal/components/permissions/inject_jsonc_test.go	125	internal/components/permissions	covered	[owner-written, license-clean] unit behavior pinned by the components-permissions contract test and spec
+internal/components/permissions/inject_test.go	627	internal/components/permissions	covered	unit behavior pinned by the components-permissions contract test and spec
+internal/components/persona/inject_test.go	904	internal/components/persona	covered	unit behavior pinned by the components-persona contract test and spec
+internal/components/persona/main_test.go	18	internal/components/persona	unsure	HELPER: TestMain calls testenv.Isolate for the package, contract tests included
+internal/components/persona/persona_language_contract_test.go	1	internal/components/persona	covered	empty file (package clause only)
+internal/components/persona/resources_test.go	39	internal/components/persona	covered	unit behavior pinned by the components-persona contract test and spec
+internal/components/persona/rules_test.go	76	internal/components/persona	covered	[owner-written, license-clean] unit behavior pinned by the components-persona contract test and spec
+internal/components/retired/gga_test.go	66	internal/components/retired	covered	[owner-written, license-clean] unit behavior pinned by the components-retired contract test and spec
+internal/components/retired/lsh_prefix_test.go	95	internal/components/retired	covered	[owner-written, license-clean] unit behavior pinned by the components-retired contract test and spec
+internal/components/reviewassets/concurrent_group_test.go	46	internal/components/reviewassets	covered	[owner-written, license-clean] unit behavior pinned by the components-reviewassets contract test and spec
+internal/components/reviewassets/contract_v2_test.go	28	internal/components/reviewassets	source-scan	checks the wording of rendered review contracts
+internal/components/reviewassets/install_options_test.go	346	internal/components/reviewassets	covered	unit behavior pinned by the components-reviewassets contract test and spec
+internal/components/reviewassets/lens_selection_contract_test.go	70	internal/components/reviewassets	source-scan	checks the wording of rendered review contracts
+internal/components/reviewassets/odd_agents_test.go	48	internal/components/reviewassets	covered	[owner-written, license-clean] unit behavior pinned by the components-reviewassets contract test and spec
+internal/components/reviewassets/omit_claude_md_test.go	144	internal/components/reviewassets	covered	[owner-written, license-clean] unit behavior pinned by the components-reviewassets contract test and spec
+internal/components/reviewassets/ownership_reuse_test.go	226	internal/components/reviewassets	covered	unit behavior pinned by the components-reviewassets contract test and spec
+internal/components/reviewassets/rdd_agents_test.go	54	internal/components/reviewassets	covered	unit behavior pinned by the components-reviewassets contract test and spec
+internal/components/reviewassets/retired_review_agents_test.go	152	internal/components/reviewassets	covered	[owner-written, license-clean] unit behavior pinned by the components-reviewassets contract test and spec
+internal/components/reviewassets/reviewassets_test.go	30	internal/components/reviewassets	covered	unit behavior pinned by the components-reviewassets contract test and spec
+internal/components/reviewassets/statusline_test.go	252	internal/components/reviewassets	covered	[owner-written, license-clean] unit behavior pinned by the components-reviewassets contract test and spec
+internal/components/reviewassets/themes_test.go	99	internal/components/reviewassets	covered	[owner-written, license-clean] unit behavior pinned by the components-reviewassets contract test and spec
+internal/components/reviewassets/worker_agent_qualifiers_test.go	44	internal/components/reviewassets	covered	[owner-written, license-clean] unit behavior pinned by the components-reviewassets contract test and spec
+internal/components/skills/inject_test.go	423	internal/components/skills	covered	unit behavior pinned by the components-skills contract test and spec
+internal/components/skills/presets_test.go	103	internal/components/skills	covered	unit behavior pinned by the components-skills contract test and spec
+internal/components/uninstall/claude_module_partial_error_test.go	57	internal/components/uninstall	covered	unit behavior pinned by the components-uninstall contract test and spec
+internal/components/uninstall/cleaners_test.go	403	internal/components/uninstall	covered	unit behavior pinned by the components-uninstall contract test and spec
+internal/components/uninstall/helpers_test.go	17	internal/components/uninstall	unsure	[owner-written, license-clean] HELPER: writeBatchFile used by the branch-changed rules_test.go
+internal/components/uninstall/main_test.go	18	internal/components/uninstall	unsure	HELPER: TestMain calls testenv.Isolate for the package, contract tests included
+internal/components/uninstall/restore_roots_test.go	106	internal/components/uninstall	covered	unit behavior pinned by the components-uninstall contract test and spec
+internal/components/uninstall/retained_hooks_jsonc_test.go	104	internal/components/uninstall	covered	unit behavior pinned by the components-uninstall contract test and spec
+internal/components/uninstall/retired_shared_reference_test.go	40	internal/components/uninstall	covered	[owner-written, license-clean] unit behavior pinned by the components-uninstall contract test and spec
+internal/components/uninstall/service_test.go	753	internal/components/uninstall	covered	pinned by components-uninstall contract; NOTE: stubSnapshotter used by branch-changed rules_test.go
+internal/consentenvelope/envelope_test.go	51	internal/consentenvelope	covered	unit behavior pinned by the consentenvelope contract test and spec
+internal/contextbridge/contextbridge_test.go	134	internal/contextbridge	covered	[owner-written, license-clean] unit behavior pinned by the contextbridge contract test and spec
+internal/doctor/doctor_test.go	74	internal/doctor	covered	unit behavior pinned by the doctor contract test and spec
+internal/filecoord/lock_backend_test.go	287	internal/filecoord	covered	unit behavior pinned by the filecoord contract test and spec
+internal/filecoord/lock_test.go	140	internal/filecoord	covered	unit behavior pinned by the filecoord contract test and spec
+internal/gofmtcheck/main_test.go	119	internal/gofmtcheck	source-scan	gofmt check over tracked files (project infrastructure)
+internal/guard/conflictmarkers_test.go	394	internal/guard	covered	[owner-written, license-clean] unit behavior pinned by the guard-oddsignal-g1 contract test and spec
+internal/guard/destructive_test.go	331	internal/guard	covered	[owner-written, license-clean] unit behavior pinned by the guard-oddsignal-g1 contract test and spec
+internal/guard/floor_test.go	163	internal/guard	covered	[owner-written, license-clean] unit behavior pinned by the guard-oddsignal-g1 contract test and spec
+internal/guard/injection_probe_test.go	29	internal/guard	covered	[owner-written, license-clean] unit behavior pinned by the guard-oddsignal-g1 contract test and spec
+internal/guard/injection_test.go	93	internal/guard	covered	[owner-written, license-clean] unit behavior pinned by the guard-oddsignal-g1 contract test and spec
+internal/guard/sensitive_test.go	242	internal/guard	covered	[owner-written, license-clean] unit behavior pinned by the guard-oddsignal-g1 contract test and spec
+internal/guard/shrink_probe_test.go	75	internal/guard	covered	[owner-written, license-clean] unit behavior pinned by the guard-oddsignal-g1 contract test and spec
+internal/guard/shrink_test.go	164	internal/guard	covered	[owner-written, license-clean] unit behavior pinned by the guard-oddsignal-g1 contract test and spec
+internal/installcmd/nonbrew_test.go	24	internal/installcmd	covered	[owner-written, license-clean] unit behavior pinned by the installcmd contract test and spec
+internal/installcmd/resolver_test.go	304	internal/installcmd	covered	unit behavior pinned by the installcmd contract test and spec
+internal/managedownership/ledger_test.go	99	internal/managedownership	covered	pinned by managedownership contract; NOTE: abcHash/emptyLedger/writeLedger are used by ledger_contract_test.go
+internal/model/claude_model_test.go	188	internal/model	covered	unit behavior pinned by the model contract test and spec
+internal/model/presets_catalog_test.go	20	internal/model	covered	[owner-written, license-clean] unit behavior pinned by the model contract test and spec
+internal/model/rdd_test.go	24	internal/model	covered	unit behavior pinned by the model contract test and spec
+internal/model/selection_test.go	42	internal/model	covered	unit behavior pinned by the model contract test and spec
+internal/oddsignal/phase_test.go	69	internal/oddsignal	covered	[owner-written, license-clean] unit behavior pinned by the guard-oddsignal-g1 contract test and spec
+internal/pathidentity/identity_test.go	181	internal/pathidentity	covered	unit behavior pinned by the pathidentity contract test and spec
+internal/pathquote/quote_test.go	65	internal/pathquote	covered	unit behavior pinned by the pathquote contract test and spec
+internal/pipeline/orchestrator_test.go	409	internal/pipeline	covered	unit behavior pinned by the pipeline contract test and spec
+internal/pipeline/skip_test.go	31	internal/pipeline	covered	unit behavior pinned by the pipeline contract test and spec
+internal/planner/order_test.go	146	internal/planner	covered	unit behavior pinned by the planner contract test and spec
+internal/planner/resolver_test.go	188	internal/planner	covered	unit behavior pinned by the planner contract test and spec
+internal/planner/review_test.go	228	internal/planner	covered	unit behavior pinned by the planner contract test and spec
+internal/reviewerprovider/adapter_minimality_guard_test.go	296	internal/reviewerprovider	source-scan	scans reviewer adapter source for semantic ownership
+internal/reviewerprovider/capture_runtimes_test.go	36	internal/reviewerprovider	covered	unit behavior pinned by the reviewerprovider contract test and spec
+internal/reviewerprovider/claude_adapter_test.go	214	internal/reviewerprovider	covered	unit behavior pinned by the reviewerprovider contract test and spec
+internal/reviewerprovider/contract_test.go	166	internal/reviewerprovider	covered	unit behavior pinned by the reviewerprovider contract test and spec
+internal/reviewerprovider/invocation_test.go	28	internal/reviewerprovider	covered	unit behavior pinned by the reviewerprovider contract test and spec
+internal/reviewtransaction/acknowledged_predecessor_test.go	120	internal/reviewtransaction	covered	pinned by its unit contract; NOTE: defines helpers used by rt_t8 contract test
+internal/reviewtransaction/advisory_disposition_test.go	111	internal/reviewtransaction	covered	unit behavior pinned by the T7 contract test and spec
+internal/reviewtransaction/artifact_admission_test.go	882	internal/reviewtransaction	covered	pinned by its unit contract; NOTE: defines helpers used by rt_t7 contract test
+internal/reviewtransaction/artifact_subject_test.go	107	internal/reviewtransaction	covered	unit behavior pinned by the T7 contract test and spec
+internal/reviewtransaction/authority_disposition_closure_execute_test.go	429	internal/reviewtransaction	e2e	multi-node disposition closure on real stores; T9 spec names authority_disposition_*
+internal/reviewtransaction/authority_disposition_execute_test.go	523	internal/reviewtransaction	e2e	multi-node disposition closure on real stores; T9 spec names authority_disposition_*
+internal/reviewtransaction/authority_disposition_plan_test.go	609	internal/reviewtransaction	e2e	multi-node disposition closure on real stores; T9 spec names authority_disposition_*
+internal/reviewtransaction/authority_disposition_resume_test.go	569	internal/reviewtransaction	e2e	multi-node disposition closure on real stores; T9 spec names authority_disposition_*
+internal/reviewtransaction/authority_repair_test.go	129	internal/reviewtransaction	covered	unit behavior pinned by the T9 contract test and spec
+internal/reviewtransaction/bundle_test.go	1	internal/reviewtransaction	covered	empty file (package clause only)
+internal/reviewtransaction/candidate_decline_parser_test.go	80	internal/reviewtransaction	covered	unit behavior pinned by the T8 contract test and spec
+internal/reviewtransaction/candidate_readonly_guard_test.go	52	internal/reviewtransaction	source-scan	guard over promoted files: candidate read-only
+internal/reviewtransaction/canonical_temp_dir_test.go	25	internal/reviewtransaction	unsure	HELPER: canonicalTempDir used by five rt contract tests
+internal/reviewtransaction/compact_abandon_authorization_test.go	203	internal/reviewtransaction	covered	unit behavior pinned by the T10 contract test and spec
+internal/reviewtransaction/compact_abandon_cascade_probe_test.go	104	internal/reviewtransaction	e2e	abandon cascades on real records; T10 spec names it
+internal/reviewtransaction/compact_abandon_test.go	949	internal/reviewtransaction	e2e	abandon cascades on real records; T10 spec names it
+internal/reviewtransaction/compact_active_authority_test.go	300	internal/reviewtransaction	e2e	capture/reopen against the only authority; T1 spec names it; NOTE helpers used by rt_t8
+internal/reviewtransaction/compact_atomic_start_test.go	511	internal/reviewtransaction	covered	pinned by its unit contract; NOTE: defines helpers used by rt_t2 contract test
+internal/reviewtransaction/compact_batch_reconcile_journal_test.go	46	internal/reviewtransaction	covered	unit behavior pinned by the T2 contract test and spec
+internal/reviewtransaction/compact_burn_test.go	249	internal/reviewtransaction	covered	pinned by its unit contract; NOTE: defines helpers used by rt_t8 contract test
+internal/reviewtransaction/compact_causality_test.go	164	internal/reviewtransaction	compat	loads historical out-of-genesis causality from stored records
+internal/reviewtransaction/compact_correction_added_path_test.go	428	internal/reviewtransaction	covered	unit behavior pinned by the T1 contract test and spec
+internal/reviewtransaction/compact_damaged_store_exit_test.go	187	internal/reviewtransaction	covered	unit behavior pinned by the T1 contract test and spec
+internal/reviewtransaction/compact_escalation_accounting_test.go	181	internal/reviewtransaction	e2e	escalated outcomes from admitted values; T1/T7 specs name it
+internal/reviewtransaction/compact_fixture_test.go	595	internal/reviewtransaction	covered	pinned by its unit contract; NOTE: defines helpers used by rt_t1/rt_t8 contract test
+internal/reviewtransaction/compact_floor_two_budget_test.go	255	internal/reviewtransaction	compat	floor-two budget preserves legacy historical state validation
+internal/reviewtransaction/compact_forged_authorization_test.go	251	internal/reviewtransaction	e2e	RecoverCompactAuthority end to end; T2 spec names it
+internal/reviewtransaction/compact_forward_authority_test.go	73	internal/reviewtransaction	compat	authority from a newer release and retired-field compatibility
+internal/reviewtransaction/compact_historical_compat_test.go	61	internal/reviewtransaction	compat	historical compact record compatibility; partition doc keeps it untouched
+internal/reviewtransaction/compact_inspect_test.go	307	internal/reviewtransaction	e2e	inspect/status over real authority; T10 spec defers to the existing abandon, inspect and status tests
+internal/reviewtransaction/compact_issue2995_classification_test.go	267	internal/reviewtransaction	compat	released v2.2.0 fixtures (issue #2995); partition doc keeps it untouched
+internal/reviewtransaction/compact_last_event_closure_test.go	34	internal/reviewtransaction	covered	unit behavior pinned by the T1 contract test and spec
+internal/reviewtransaction/compact_ledger_binding_test.go	41	internal/reviewtransaction	covered	unit behavior pinned by the T1 contract test and spec
+internal/reviewtransaction/compact_lineage_scoped_authority_test.go	1	internal/reviewtransaction	covered	empty file (package clause only)
+internal/reviewtransaction/compact_receipt_gate_removal_guard_test.go	79	internal/reviewtransaction	source-scan	guard over source: receipt/gate APIs absent from production packages
+internal/reviewtransaction/compact_reclaim_classified_audit_test.go	28	internal/reviewtransaction	compat	historical classified reclaim audit records
+internal/reviewtransaction/compact_reclaim_test.go	478	internal/reviewtransaction	covered	unit behavior pinned by the T9 contract test and spec
+internal/reviewtransaction/compact_recovered_evidence_test.go	219	internal/reviewtransaction	covered	pinned by its unit contract; NOTE: defines helpers used by rt_t8 contract test
+internal/reviewtransaction/compact_recovery_disposition_gap_test.go	133	internal/reviewtransaction	covered	unit behavior pinned by the T1 contract test and spec
+internal/reviewtransaction/compact_release_scope_parent_test.go	52	internal/reviewtransaction	covered	unit behavior pinned by the T1 contract test and spec
+internal/reviewtransaction/compact_result_reopen_test.go	143	internal/reviewtransaction	e2e	reopen on real records; T1 spec names it
+internal/reviewtransaction/compact_reviewer_capture_test.go	332	internal/reviewtransaction	covered	pinned by its unit contract; NOTE: defines helpers used by rt_t7 contract test
+internal/reviewtransaction/compact_revision_conflict_test.go	70	internal/reviewtransaction	covered	unit behavior pinned by the T2 contract test and spec
+internal/reviewtransaction/compact_scope_recovery_test.go	447	internal/reviewtransaction	e2e	RecoverCompactAuthority end to end; T2 spec names it
+internal/reviewtransaction/compact_scoped_walks_test.go	291	internal/reviewtransaction	e2e	RecoverCompactAuthority end to end; T2 spec names it
+internal/reviewtransaction/compact_semantic_quarantine_test.go	1	internal/reviewtransaction	covered	empty file (package clause only)
+internal/reviewtransaction/compact_store_conflict_message_test.go	13	internal/reviewtransaction	covered	unit behavior pinned by the T2 contract test and spec
+internal/reviewtransaction/compact_store_test.go	494	internal/reviewtransaction	e2e	store-level recovery and validator capture over real authority; T7/T8 specs name it; NOTE newCompactTestState used by rt_t2/rt_t8
+internal/reviewtransaction/compact_target_relation_test.go	99	internal/reviewtransaction	covered	unit behavior pinned by the T8 contract test and spec
+internal/reviewtransaction/compact_terminal_consumption_test.go	80	internal/reviewtransaction	covered	unit behavior pinned by the T8 contract test and spec
+internal/reviewtransaction/compact_test.go	277	internal/reviewtransaction	covered	unit behavior pinned by the T1 contract test and spec
+internal/reviewtransaction/compact_unachievable_lens_test.go	426	internal/reviewtransaction	covered	pinned by its unit contract; NOTE: defines helpers used by rt_t8 contract test
+internal/reviewtransaction/correction_plan_request_test.go	266	internal/reviewtransaction	e2e	success paths need complete compact authority; T5 spec names it
+internal/reviewtransaction/frozen_candidate_binary_patch_test.go	90	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/frozen_candidate_context_test.go	994	internal/reviewtransaction	compat	changed-path manifest preserves legacy JSON and digest; T8 names it for rename partners; NOTE helpers used by rt_t8
+internal/reviewtransaction/gate_test.go	1	internal/reviewtransaction	covered	empty file (package clause only)
+internal/reviewtransaction/gate_verdict_test.go	1	internal/reviewtransaction	covered	empty file (package clause only)
+internal/reviewtransaction/gate_write_guard_test.go	103	internal/reviewtransaction	source-scan	call-absence guard: no gate writes authority
+internal/reviewtransaction/git_authority_path_test.go	410	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/git_budget_test.go	63	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/git_identity_memo_test.go	162	internal/reviewtransaction	covered	[owner-written, license-clean] unit behavior pinned by the T3 contract test and spec
+internal/reviewtransaction/git_output_test.go	171	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/git_process_control_test.go	89	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/git_timeout_test.go	113	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/invalidated_status_test.go	39	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/invalidation_test.go	67	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/legacy_history_opaque_test.go	73	internal/reviewtransaction	compat	committed legacy repair records stay readable; partition doc keeps it untouched
+internal/reviewtransaction/legacy_readonly_guard_test.go	205	internal/reviewtransaction	source-scan	guard over source: legacy mutation verbs unreachable (partition doc lists it with compat)
+internal/reviewtransaction/legacy_store_test.go	52	internal/reviewtransaction	compat	[owner-written, license-clean] removes the legacy gentle-ai review store; partition doc keeps it untouched
+internal/reviewtransaction/lineage_occupancy_test.go	45	internal/reviewtransaction	covered	unit behavior pinned by the T10 contract test and spec
+internal/reviewtransaction/maintenance_lock_test.go	347	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/new_lineage_switch_identity_test.go	40	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/nonblocking_findings_test.go	106	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/path_quote_render_test.go	39	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/pr_command_boundary_test.go	123	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/prepr_base_advance_characterization_test.go	1	internal/reviewtransaction	covered	empty file (package clause only)
+internal/reviewtransaction/projection_compatibility_test.go	181	internal/reviewtransaction	compat	projection compatibility governance; partition doc keeps it untouched
+internal/reviewtransaction/publish_immutable_darwin_test.go	153	internal/reviewtransaction	covered	unit behavior pinned by the T12 contract test and spec
+internal/reviewtransaction/rar_path_safety_create_rollback_unix_test.go	177	internal/reviewtransaction	covered	unit behavior pinned by the T14 contract test and spec
+internal/reviewtransaction/rar_path_safety_export_unix_test.go	40	internal/reviewtransaction	unsure	HELPER: test-only exports SetRARPrivate*ForTest used by rt_t14 contract
+internal/reviewtransaction/rar_path_safety_fuse_unix_test.go	102	internal/reviewtransaction	covered	unit behavior pinned by the T14 contract test and spec
+internal/reviewtransaction/rar_path_safety_private_mode_capability_unix_test.go	191	internal/reviewtransaction	covered	unit behavior pinned by the T14 contract test and spec
+internal/reviewtransaction/rar_unsupported_filesystem_test.go	53	internal/reviewtransaction	covered	unit behavior pinned by the T14 contract test and spec
+internal/reviewtransaction/rdd_mode_continuation_test.go	74	internal/reviewtransaction	covered	unit behavior pinned by the T14 contract test and spec
+internal/reviewtransaction/rdd_mode_off_test.go	139	internal/reviewtransaction	covered	unit behavior pinned by the T14 contract test and spec
+internal/reviewtransaction/rdd_mode_test.go	553	internal/reviewtransaction	covered	unit behavior pinned by the T14 contract test and spec
+internal/reviewtransaction/receipt_test.go	1	internal/reviewtransaction	covered	empty file (package clause only)
+internal/reviewtransaction/rejected_validator_disposition_test.go	109	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/repository_alias_identity_test.go	106	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/repository_bootstrap_test.go	87	internal/reviewtransaction	covered	unit behavior pinned by the T12 contract test and spec
+internal/reviewtransaction/repository_context_test.go	285	internal/reviewtransaction	compat	historical rctx1 context read-only; partition doc keeps it untouched
+internal/reviewtransaction/repository_identity_lease_test.go	247	internal/reviewtransaction	covered	pinned by its unit contract; NOTE: defines helpers used by rt_t12 contract test
+internal/reviewtransaction/repository_selection_boundary_test.go	153	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/review_mode_disable_guidance_cli_unix_test.go	130	internal/reviewtransaction	unsure	R5 spec defers real-store private-mode/unsafe-path CLI refusals to these unix tests
+internal/reviewtransaction/review_mode_private_mode_capability_cli_unix_test.go	135	internal/reviewtransaction	unsure	R5 spec defers real-store private-mode/unsafe-path CLI refusals to these unix tests
+internal/reviewtransaction/review_session_permission_test.go	115	internal/reviewtransaction	covered	[owner-written, license-clean] unit behavior pinned by the T10 contract test and spec
+internal/reviewtransaction/reviewer_envelope_test.go	136	internal/reviewtransaction	covered	unit behavior pinned by the T6 contract test and spec
+internal/reviewtransaction/risk_argv_batching_test.go	393	internal/reviewtransaction	covered	unit behavior pinned by the T4 contract test and spec
+internal/reviewtransaction/risk_dangerous_sink_test.go	120	internal/reviewtransaction	covered	unit behavior pinned by the T4 contract test and spec
+internal/reviewtransaction/risk_empty_content_test.go	50	internal/reviewtransaction	covered	unit behavior pinned by the T4 contract test and spec
+internal/reviewtransaction/risk_gated_test.go	403	internal/reviewtransaction	covered	unit behavior pinned by the T4 contract test and spec
+internal/reviewtransaction/risk_process_boundary_test.go	375	internal/reviewtransaction	unsure	T4 spec names it as the only check of diff-scan output limits and TestProcessBoundaryDiffScanIgnoresUserDiffPresentation
+internal/reviewtransaction/risk_test.go	1047	internal/reviewtransaction	covered	unit behavior pinned by the T4 contract test and spec
+internal/reviewtransaction/secure_open_leaf_darwin_test.go	328	internal/reviewtransaction	covered	unit behavior pinned by the T13 contract test and spec
+internal/reviewtransaction/selectorless_committed_correction_binding_test.go	277	internal/reviewtransaction	e2e	selectorless corrections with real authority (T11 leaves them unpinned)
+internal/reviewtransaction/shadow_readonly_guard_test.go	249	internal/reviewtransaction	source-scan	guard over source: shadow read-only mutation shapes (partition doc lists it with compat)
+internal/reviewtransaction/snapshot_empty_tree_guard_test.go	190	internal/reviewtransaction	unsure	T3 spec names it as the cover of the defensive empty-tree guards (via stubs)
+internal/reviewtransaction/snapshot_inventory_test.go	55	internal/reviewtransaction	covered	unit behavior pinned by the T3 contract test and spec
+internal/reviewtransaction/snapshot_nested_worktree_test.go	90	internal/reviewtransaction	covered	unit behavior pinned by the T3 contract test and spec
+internal/reviewtransaction/snapshot_test.go	2357	internal/reviewtransaction	covered	pinned by T3 contract; NOTE: package TestMain (temporary HOME) and initSnapshotRepo/requireSnapshotGit/gitSnapshot/writeSnapshotFile used by 8 rt contract tests
+internal/reviewtransaction/status_phase_timings_test.go	82	internal/reviewtransaction	covered	unit behavior pinned by the T10 contract test and spec
+internal/reviewtransaction/status_test.go	371	internal/reviewtransaction	e2e	inspect/status over real authority; T10 spec defers to the existing abandon, inspect and status tests
+internal/reviewtransaction/store_lock_alias_unix_test.go	133	internal/reviewtransaction	covered	unit behavior pinned by the T13 contract test and spec
+internal/reviewtransaction/store_lock_release_test.go	39	internal/reviewtransaction	covered	unit behavior pinned by the T13 contract test and spec
+internal/reviewtransaction/store_lock_unix_test.go	291	internal/reviewtransaction	covered	unit behavior pinned by the T13 contract test and spec
+internal/reviewtransaction/store_reset_test.go	1077	internal/reviewtransaction	unsure	T13 spec names it as the only check of staged-admin bytes and residual accounting; NOTE 8 helpers used by rt_t13
+internal/reviewtransaction/store_test.go	342	internal/reviewtransaction	covered	unit behavior pinned by the T12 contract test and spec
+internal/reviewtransaction/target_status_test.go	1115	internal/reviewtransaction	e2e	classification against real compact authority; T3/T7/T8/T11 specs name it as the cover
+internal/reviewtransaction/targeted_validation_request_test.go	527	internal/reviewtransaction	e2e	success paths need complete compact authority; T5 spec names it
+internal/reviewtransaction/transaction_test.go	13	internal/reviewtransaction	unsure	HELPER: hash/tree used by rt contract tests
+internal/reviewtransaction/validation_check_inconclusive_test.go	27	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/reviewtransaction/verification_evidence_test.go	105	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
+internal/session/session_test.go	201	internal/session	covered	[owner-written, license-clean] unit behavior pinned by the session contract test and spec
+internal/skillregistry/guard_test.go	76	internal/skillregistry	covered	unit behavior pinned by the skillregistry contract test and spec
+internal/skillregistry/registry_test.go	584	internal/skillregistry	covered	unit behavior pinned by the skillregistry contract test and spec
+internal/state/home_test.go	66	internal/state	covered	unit behavior pinned by the state contract test and spec
+internal/state/known_components_parity_test.go	53	internal/state	covered	[owner-written, license-clean] unit behavior pinned by the state contract test and spec
+internal/state/manifest_test.go	123	internal/state	covered	unit behavior pinned by the state contract test and spec
+internal/state/state_test.go	1195	internal/state	compat	LegacyStateWithRetiredAgentsLoads / LegacySDDDecodes: state.json from earlier releases
+internal/statecoord/statecoord_test.go	34	internal/statecoord	covered	unit behavior pinned by the statecoord contract test and spec
+internal/storage/space_test.go	98	internal/storage	covered	unit behavior pinned by the storage contract test and spec
+internal/system/config_scan_test.go	151	internal/system	covered	unit behavior pinned by the system contract test and spec
+internal/system/cwd_test.go	144	internal/system	covered	unit behavior pinned by the system contract test and spec
+internal/system/deps_test.go	304	internal/system	covered	unit behavior pinned by the system contract test and spec
+internal/system/detect_test.go	65	internal/system	covered	unit behavior pinned by the system contract test and spec
+internal/system/guard_test.go	54	internal/system	covered	unit behavior pinned by the system contract test and spec
+internal/system/install_deps_test.go	46	internal/system	covered	unit behavior pinned by the system contract test and spec
+internal/system/nonbrew_test.go	94	internal/system	covered	[owner-written, license-clean] unit behavior pinned by the system contract test and spec
+internal/system/path_test.go	97	internal/system	covered	unit behavior pinned by the system contract test and spec
+internal/system/probe_skip_test.go	88	internal/system	covered	unit behavior pinned by the system contract test and spec
+internal/testenv/isolate_test.go	24	internal/testenv	unsure	testenv has no spec; tiny test of an inherited helper that contract TestMains rely on; rewrite with isolate.go
+internal/tui/cooldown_release_test.go	178	internal/tui	covered	unit behavior pinned by the U1 contract test and spec
+internal/tui/install_flow_test.go	94	internal/tui	covered	[owner-written, license-clean] unit behavior pinned by the U1 contract test and spec
+internal/tui/installer_failure_reproduction_test.go	158	internal/tui	regression	reproduction of a reported installer-failure rollback that left the TUI without control
+internal/tui/model_test.go	3656	internal/tui	covered	unit behavior pinned by the U1 contract test and spec
+internal/tui/navigation_safety_test.go	87	internal/tui	covered	unit behavior pinned by the U1 contract test and spec
+internal/tui/progress_test.go	65	internal/tui	covered	unit behavior pinned by the U1 contract test and spec
+internal/tui/restore_test.go	178	internal/tui	covered	unit behavior pinned by the U1 contract test and spec
+internal/tui/review_mode_test.go	94	internal/tui	covered	unit behavior pinned by the U1 contract test and spec
+internal/tui/review_store_reset_test.go	381	internal/tui	covered	unit behavior pinned by the U1 contract test and spec
+internal/tui/screens/backups_test.go	367	internal/tui/screens	covered	unit behavior pinned by the S1 contract test and spec
+internal/tui/screens/claude_model_picker_test.go	259	internal/tui/screens	covered	unit behavior pinned by the S1 contract test and spec
+internal/tui/screens/complete_test.go	20	internal/tui/screens	covered	unit behavior pinned by the S1 contract test and spec
+internal/tui/screens/dependency_tree_test.go	19	internal/tui/screens	covered	unit behavior pinned by the S1 contract test and spec
+internal/tui/screens/installing_skip_test.go	34	internal/tui/screens	covered	unit behavior pinned by the S1 contract test and spec
+internal/tui/screens/retired_workflow_text_test.go	23	internal/tui/screens	source-scan	screens show no retired workflow text
+internal/tui/screens/review_test.go	94	internal/tui/screens	covered	unit behavior pinned by the S2 contract test and spec
+internal/tui/screens/sync_screen_test.go	140	internal/tui/screens	covered	unit behavior pinned by the S2 contract test and spec
+internal/tui/screens/uninstall_result_test.go	97	internal/tui/screens	covered	unit behavior pinned by the S2 contract test and spec
+internal/tui/screens/upgrade_sync_test.go	241	internal/tui/screens	covered	unit behavior pinned by the S2 contract test and spec
+internal/tui/screens/upgrade_test.go	202	internal/tui/screens	covered	unit behavior pinned by the S2 contract test and spec
+internal/tui/screens/welcome_internal_test.go	96	internal/tui/screens	covered	unit behavior pinned by the S1 contract test and spec
+internal/tui/screens/welcome_test.go	81	internal/tui/screens	covered	unit behavior pinned by the S1 contract test and spec
+internal/tui/styles/styles_test.go	27	internal/tui/styles	covered	[owner-written, license-clean] unit behavior pinned by the tui-styles contract test and spec
+internal/update/check_test.go	1249	internal/update	covered	pinned by update contract; NOTE: TestMain unsets LSH_CHANNEL, stubs gh and sets GITHUB_TOKEN for the package
+internal/update/cooldown_concurrency_test.go	229	internal/update	covered	unit behavior pinned by the update contract test and spec
+internal/update/cooldown_report_test.go	47	internal/update	covered	unit behavior pinned by the update contract test and spec
+internal/update/cooldown_test.go	309	internal/update	covered	unit behavior pinned by the update contract test and spec
+internal/update/instructions_test.go	45	internal/update	covered	unit behavior pinned by the update contract test and spec
+internal/update/lsh_manual_test.go	56	internal/update	covered	[owner-written, license-clean] unit behavior pinned by the update contract test and spec
+internal/update/render_test.go	86	internal/update	covered	unit behavior pinned by the update contract test and spec
+internal/update/upgrade/lsh_manual_test.go	15	internal/update/upgrade	covered	[owner-written, license-clean] unit behavior pinned by the update-upgrade contract test and spec
+internal/update/upgrade/nonbrew_test.go	87	internal/update/upgrade	covered	[owner-written, license-clean] unit behavior pinned by the update-upgrade contract test and spec
+internal/update/upgrade/shared_asset_deployment_test.go	59	internal/update/upgrade	covered	unit behavior pinned by the update-upgrade contract test and spec
+internal/update/upgrade/spinner_test.go	66	internal/update/upgrade	covered	unit behavior pinned by the update-upgrade contract test and spec
+internal/update/upgrade/strategy_test.go	224	internal/update/upgrade	covered	pinned by update-upgrade contract; NOTE: holds a TestMain
+internal/update/upgrade/symlink_test.go	229	internal/update/upgrade	covered	unit behavior pinned by the update-upgrade contract test and spec
+internal/verify/failure_message_test.go	60	internal/verify	covered	unit behavior pinned by the verify contract test and spec
+internal/verify/ready_message_test.go	25	internal/verify	covered	unit behavior pinned by the verify contract test and spec
+internal/verify/rollback_test.go	231	internal/verify	covered	unit behavior pinned by the verify contract test and spec
+internal/verify/scenario_test.go	160	internal/verify	covered	unit behavior pinned by the verify contract test and spec
