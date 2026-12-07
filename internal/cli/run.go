@@ -1,29 +1,20 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"log"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
-	"sort"
 	"strings"
-	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/claude"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agenthooks"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/permissions"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/retired"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -34,6 +25,53 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/verify"
 )
 
+// AppVersion is the running lsh version; internal/app sets it before any
+// command runs.
+var AppVersion = "dev"
+
+// Seams over the process and the outside world. Tests replace them; only
+// these defaults touch real programs, the network or the environment.
+var (
+	osUserHomeDir = os.UserHomeDir
+	cmdLookPath   = exec.LookPath
+	osStat        = os.Stat
+	osSetenv      = os.Setenv
+
+	runCommand          = executeCommand
+	streamCommandOutput = true
+	goEnv               = defaultGoEnv
+	addUserPath         = system.AddToUserPath
+
+	engramDownloadFn = func(profile system.PlatformProfile) (string, error) {
+		return engram.DownloadLatestBinary(profile, false)
+	}
+	verifyEngramVersion            = engram.VerifyVersion
+	verifyEngramVersionCommand     = engram.VerifyVersionCommand
+	probeEngramProtocolFlag        = engram.ProbeProtocolFlag
+	probeEngramProtocolFlagCommand = engram.ProbeProtocolFlagCommand
+
+	installCommunityTool            = communitytool.Install
+	installCommunityToolWithHome    = communitytool.InstallWithHome
+	installCommunityToolWithOptions = communitytool.InstallWithOptions
+
+	injectInstallPersona          = persona.Inject
+	injectInstallPersonaWorkspace = persona.InjectWorkspace
+	injectSyncPersona             = persona.InjectForSync
+	injectSyncPersonaWorkspace    = persona.InjectForSyncWorkspace
+
+	deriveManagedAssetWriter = managedAssetDigest
+
+	routingReviewContract agentguidance.ReviewContractSource = reviewassets.ReviewContractFor
+
+	installStagePlan    = func(runtime *installRuntime) pipeline.StagePlan { return runtime.stagePlan() }
+	tuiInstallStagePlan = func(runtime *installRuntime) pipeline.StagePlan { return runtime.stagePlan() }
+)
+
+const globalScopeWarning = "WARNING: installing with --scope=global (default). Agent config files (system prompts, skills/, agents/, etc.)\n" +
+	"will be written to each selected agent's global config directory and will affect ALL workspaces for those agents on this machine.\n" +
+	"To install only into the current workspace, rerun with --scope=workspace.\n\n"
+
+// InstallResult is what `lsh install` planned, ran and verified.
 type InstallResult struct {
 	Selection     model.Selection
 	Resolved      planner.ResolvedPlan
@@ -43,95 +81,29 @@ type InstallResult struct {
 	Verify        verify.Report
 	Dependencies  system.DependencyReport
 	ManualActions []string
-	// Warnings lists non-fatal notices from the injectors, each once.
-	Warnings []string
-	DryRun   bool
+	Warnings      []string
+	DryRun        bool
 }
 
-var (
-	osUserHomeDir                = os.UserHomeDir
-	osSetenv                     = os.Setenv
-	osStat                       = os.Stat
-	runCommand                   = executeCommand
-	cmdLookPath                  = exec.LookPath
-	streamCommandOutput          = true
-	goEnv                        = defaultGoEnv
-	installCommunityTool         = communitytool.Install
-	installCommunityToolWithHome = communitytool.InstallWithHome
-	// installCommunityToolWithOptions carries the --force-community-tools
-	// opt-in down into the installer. The unforced seam above stays in place so
-	// every caller that never forces keeps its existing behaviour.
-	installCommunityToolWithOptions = communitytool.InstallWithOptions
-	injectInstallPersona            = persona.Inject
-	injectSyncPersona               = persona.InjectForSync
-	injectInstallPersonaWorkspace   = persona.InjectWorkspace
-	injectSyncPersonaWorkspace      = persona.InjectForSyncWorkspace
-	addUserPath                     = system.AddToUserPath
-
-	// engramDownloadFn is the function used to download the engram binary on every platform.
-	// Package-level var for testability — tests can replace this to avoid real HTTP calls.
-	// Always uses the stable (release) path; beta channel at install time is handled
-	// separately via installBetaEngramFromMain.
-	engramDownloadFn = func(profile system.PlatformProfile) (string, error) {
-		return engram.DownloadLatestBinary(profile, false)
-	}
-
-	// verifyEngramVersion resolves the installed engram binary version, threaded
-	// into InjectOptions.Version (Decision 1 gate) and used to compute the
-	// per-slug --protocol forwarding verdict. Package-level var for
-	// testability — tests replace this to avoid depending on a real
-	// installed engram binary. Overridden to a safe fake for the whole
-	// package's test run (see TestMain in protocol_probe_test.go).
-	verifyEngramVersion        = engram.VerifyVersion
-	verifyEngramVersionCommand = engram.VerifyVersionCommand
-
-	// probeEngramProtocolFlag detects whether the installed engram binary
-	// supports the --protocol verbosity flag (design.md Decision 4).
-	// Package-level var for testability — same rationale as verifyEngramVersion.
-	probeEngramProtocolFlag        = engram.ProbeProtocolFlag
-	probeEngramProtocolFlagCommand = engram.ProbeProtocolFlagCommand
-
-	// AppVersion is the lsh version that will be written into backup manifests.
-	// It is set by app.go before any CLI operation so that every backup created during
-	// an install or sync records which version of lsh made it.
-	// Default "dev" matches the ldflags default in app.Version.
-	AppVersion = "dev"
-)
-
-// SetCommandOutputStreaming toggles whether command stdout/stderr is streamed
-// directly to the terminal. It returns a restore function.
-func SetCommandOutputStreaming(enabled bool) func() {
-	previous := streamCommandOutput
-	streamCommandOutput = enabled
-	return func() {
-		streamCommandOutput = previous
-	}
-}
-
-// Test seams are restored with t.Cleanup; their tests are not parallel.
-var deriveManagedAssetWriter = managedAssetDigest
-var installStagePlan = func(runtime *installRuntime) pipeline.StagePlan { return runtime.stagePlan() }
-
-// PreparedInstall is a validated install plan, ready for execution after app preflight.
-// Its fields stay private so dispatch reuses the exact parsed and resolved input.
+// PreparedInstall is a validated install request; RunPreparedInstall runs
+// exactly what was validated.
 type PreparedInstall struct {
 	flags    InstallFlags
 	input    InstallInput
 	resolved planner.ResolvedPlan
 }
 
-// PrepareInstall resolves and validates without reading or writing install state.
+// PrepareInstall parses, normalizes, resolves and validates an install
+// request. It reads and writes nothing.
 func PrepareInstall(args []string, detection system.DetectionResult) (PreparedInstall, error) {
 	flags, err := ParseInstallFlags(args)
 	if err != nil {
 		return PreparedInstall{}, err
 	}
-
 	input, err := NormalizeInstallFlags(flags, detection)
 	if err != nil {
 		return PreparedInstall{}, err
 	}
-
 	resolved, err := planner.NewResolver(planner.MVPGraph()).Resolve(input.Selection)
 	if err != nil {
 		return PreparedInstall{}, err
@@ -142,92 +114,92 @@ func PrepareInstall(args []string, detection system.DetectionResult) (PreparedIn
 	return PreparedInstall{flags: flags, input: input, resolved: resolved}, nil
 }
 
-// RunPreparedInstall executes a plan returned by PrepareInstall.
+// ResolveInstallProfile returns the detected platform profile, or a
+// supported macOS profile when detection reported none.
+func ResolveInstallProfile(detection system.DetectionResult) system.PlatformProfile {
+	profile := detection.System.Profile
+	if profile.OS == "" {
+		return system.PlatformProfile{OS: "darwin", Supported: true}
+	}
+	return profile
+}
+
+// RunPreparedInstall previews or performs a prepared install.
 func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResult) (InstallResult, error) {
-	flags, input, resolved := prepared.flags, prepared.input, prepared.resolved
+	input := prepared.input
+	selection := input.Selection
+	resolved := prepared.resolved
 	profile := ResolveInstallProfile(detection)
 	resolved.PlatformDecision = planner.PlatformDecisionFromProfile(profile)
+
 	homeDir, err := osUserHomeDir()
 	if err != nil {
 		return InstallResult{}, fmt.Errorf("resolve user home directory: %w", err)
 	}
-	preflightState, stateErr := state.Read(homeDir)
-	if stateErr != nil && !errors.Is(stateErr, os.ErrNotExist) {
-		return InstallResult{}, fmt.Errorf("persist install state preflight: %w", stateErr)
+	persisted, err := readPersistedInstallState(homeDir)
+	if err != nil {
+		return InstallResult{}, fmt.Errorf("persist install state preflight: %w", err)
 	}
-
-	review := planner.BuildReviewPayload(input.Selection, resolved)
-	stagePlan := buildStagePlan(input.Selection, resolved)
-	if input.DryRun && input.Scope == ScopeGlobal && retiredGGAListed(preflightState) {
-		stagePlan.Apply = append(stagePlan.Apply, retiredGGACleanupStep{homeDir: homeDir})
-	}
-	if input.DryRun && input.Scope == ScopeGlobal && retiredContext7Listed(preflightState) {
-		stagePlan.Apply = append(stagePlan.Apply, retiredContext7CleanupStep{homeDir: homeDir})
-	}
+	global := input.Scope == ScopeGlobal
+	cleanupGGA := global && retiredGGAListed(persisted)
+	cleanupContext7 := global && retiredContext7Listed(persisted)
 
 	result := InstallResult{
-		Selection:    input.Selection,
+		Selection:    selection,
 		Resolved:     resolved,
-		Review:       review,
-		Plan:         stagePlan,
+		Review:       planner.BuildReviewPayload(selection, resolved),
+		Plan:         buildStagePlan(selection, resolved),
 		Dependencies: detection.Dependencies,
 		DryRun:       input.DryRun,
 	}
-
 	if input.DryRun {
+		if cleanupGGA {
+			result.Plan.Apply = append(result.Plan.Apply, retiredGGACleanupStep{homeDir: homeDir})
+		}
+		if cleanupContext7 {
+			result.Plan.Apply = append(result.Plan.Apply, retiredContext7CleanupStep{homeDir: homeDir})
+		}
 		return result, nil
 	}
+
 	if err := validateCallerEngramRuns(resolved.OrderedComponents); err != nil {
 		return result, err
 	}
-
-	if input.Scope == ScopeGlobal {
-		fmt.Fprintf(os.Stderr,
-			"WARNING: installing with --scope=global (default). Agent config files (system prompts, skills/, agents/, etc.)\n"+
-				"will be written to each selected agent's global config directory and will affect ALL workspaces for those agents on this machine.\n"+
-				"To install only into the current workspace, rerun with --scope=workspace.\n\n")
+	if global {
+		fmt.Fprint(os.Stderr, globalScopeWarning)
 	}
-	runtime, err := newInstallRuntime(homeDir, input.Scope, input.Channel, input.Selection, resolved, profile)
+
+	runtime, err := newInstallRuntime(homeDir, input.Scope, input.Channel, selection, resolved, profile)
 	if err != nil {
 		return result, err
 	}
-	// --force-community-tools is a CLI opt-in: it must reach the community-tool
-	// step through the runtime so the installer re-runs @latest instead of
-	// taking the reconcile short-circuit.
-	runtime.forceCommunityTools = flags.ForceCommunityTools
-	runtime.cleanupRetiredGGA = input.Scope == ScopeGlobal && retiredGGAListed(preflightState)
-	runtime.cleanupRetiredContext7 = input.Scope == ScopeGlobal && retiredContext7Listed(preflightState)
 	defer runtime.state.cleanupCompatibilityTransaction()
 	defer runtime.state.cleanupRollbackSnapshot()
-
-	// Print dependency warnings before the pipeline starts (CLI only).
-	// The TUI surfaces these on the complete screen instead.
-	if !detection.Dependencies.AllPresent {
-		fmt.Fprintf(os.Stderr, "WARNING: missing dependencies: %s\n\n%s\n",
-			strings.Join(detection.Dependencies.MissingRequired, ", "),
-			system.FormatMissingDepsMessage(detection.Dependencies))
-	}
+	runtime.forceCommunityTools = prepared.flags.ForceCommunityTools
+	runtime.cleanupRetiredGGA = cleanupGGA
+	runtime.cleanupRetiredContext7 = cleanupContext7
 	runtime.claudeOrchestratorModules = input.ClaudeOrchestratorModules
 
-	stagePlan = installStagePlan(runtime)
-	result.Plan = stagePlan
+	warnMissingDependencies(detection.Dependencies)
 
+	result.Plan = installStagePlan(runtime)
 	orchestrator := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy())
-	result.Execution = orchestrator.Execute(stagePlan)
+	result.Execution = orchestrator.Execute(result.Plan)
 	if result.Execution.Err != nil {
 		return result, fmt.Errorf("execute install pipeline: %w", result.Execution.Err)
 	}
 	result.ManualActions = append(result.ManualActions, runtime.state.nativeReviewActions...)
 	result.Warnings = append(result.Warnings, runtime.state.warnings...)
-	result.Verify = runPostApplyVerification(postApplyVerificationInput{
+
+	report := runPostApplyVerification(postApplyVerificationInput{
 		HomeDir:      homeDir,
 		WorkspaceDir: runtime.workspaceDir,
 		Scope:        input.Scope,
-		Selection:    input.Selection,
+		Selection:    selection,
 		Resolved:     resolved,
 		State:        runtime.state,
 	})
-	result.Verify = withPostInstallNotes(result.Verify, resolved)
+	result.Verify = withPostInstallNotes(report, resolved)
 	var verificationErr error
 	if !result.Verify.Ready {
 		verificationErr = fmt.Errorf("post-apply verification failed:\n%s", verify.RenderReport(result.Verify))
@@ -236,285 +208,41 @@ func RunPreparedInstall(prepared PreparedInstall, detection system.DetectionResu
 		}
 	}
 
-	// Persist the user's agent selection and model assignments so that future
-	// `sync` runs target only the installed agents and preserve model choices.
-	agentIDs := make([]string, 0, len(input.Selection.Agents))
-	for _, a := range input.Selection.Agents {
-		agentIDs = append(agentIDs, string(a))
-	}
-
-	// When the user ran `lsh install --agent X` (explicit agent flag),
-	// merge into the existing state so that previously installed agents and
-	// model assignments are preserved. A full install (no --agent flag) keeps
-	// overwrite semantics so the TUI selection is the source of truth.
-	claudePhaseState := claudePhaseAssignmentsToState(input.Selection.ClaudePhaseAssignments)
-	newState := state.InstallState{
-		InstalledAgents:          agentIDs,
-		InstalledBinaryVersion:   AppVersion,
-		CommunityTools:           communityToolIDsToStrings(input.Selection.CommunityTools),
-		CommunityToolsConfigured: true,
-		ClaudeModelAssignments:   claudeLegacyAssignmentsForState(input.Selection.ClaudeModelAssignments, claudePhaseState),
-		ClaudePhaseAssignments:   claudePhaseState,
-		Persona:                  string(input.Selection.Persona),
-	}
-	newState.SetSelection(input.Selection)
 	writer, err := deriveManagedAssetWriter()
 	if err != nil {
 		return result, rollbackPostApplyError(orchestrator, result.Execution, fmt.Errorf("derive managed asset writer identity: %w", err))
 	}
-	err = persistInstallState(homeDir, newState, agentIDs, flags, writer)
-	if err != nil {
-		persistErr := fmt.Errorf("persist install state: %w", err)
-		rollback := orchestrator.Rollback(result.Execution)
-		if rollback.Err != nil {
-			persistErr = errors.Join(persistErr, rollback.Err)
-		}
-		return result, persistErr
+	newState := installStateFor(selection)
+	if err := persistInstallState(homeDir, newState, agentIDsToStrings(selection.Agents), prepared.flags, writer); err != nil {
+		return result, rollbackPostApplyError(orchestrator, result.Execution, fmt.Errorf("persist install state: %w", err))
 	}
-
 	return result, verificationErr
 }
 
-func rollbackPostApplyError(orchestrator *pipeline.Orchestrator, execution pipeline.ExecutionResult, cause error) error {
-	rollback := orchestrator.Rollback(execution)
-	return errors.Join(cause, rollback.Err)
+// readPersistedInstallState reads the install state; a missing file is an
+// empty state.
+func readPersistedInstallState(homeDir string) (state.InstallState, error) {
+	persisted, err := state.Read(homeDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return state.InstallState{}, nil
+	}
+	return persisted, err
 }
 
-func persistInstallState(homeDir string, newState state.InstallState, agentIDs []string, flags InstallFlags, writer string) error {
-	return withInstallStateLock(homeDir, func() error {
-		if len(flags.Agents) > 0 {
-			merged, mergeErr := mergeExplicitAgentInstallState(homeDir, newState, agentIDs, flags)
-			if mergeErr != nil {
-				return fmt.Errorf("merge explicit agent install state: %w", mergeErr)
-			}
-			newState = merged
-		} else {
-			existing, err := state.Read(homeDir)
-			if errors.Is(err, os.ErrNotExist) {
-				existing = state.InstallState{}
-			} else if err != nil {
-				return err
-			}
-			newState = mergeFullInstallState(existing, newState)
-		}
-		newState.ManagedAssetDigest = writer
-		newState.DropRetiredComponents()
-		return state.WriteReconciled(homeDir, newState)
-	})
+// warnMissingDependencies prints the dependency warning whenever detection
+// says not everything is present, even with an empty missing list.
+func warnMissingDependencies(deps system.DependencyReport) {
+	if deps.AllPresent {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "WARNING: missing dependencies: %s\n\n%s\n", strings.Join(deps.MissingRequired, ", "), system.FormatMissingDepsMessage(deps))
 }
 
-func mergeFullInstallState(existing, fresh state.InstallState) state.InstallState {
-	merged := existing
-	merged.InstalledAgents = fresh.InstalledAgents
-	merged.SelectionConfigured, merged.Components, merged.Skills = fresh.SelectionConfigured, fresh.Components, fresh.Skills
-	merged.Preset, merged.SDDMode, merged.StrictTDD = fresh.Preset, fresh.SDDMode, false
-	merged.CommunityTools, merged.CommunityToolsConfigured = fresh.CommunityTools, fresh.CommunityToolsConfigured
-	merged.ClaudeModelAssignments, merged.ClaudePhaseAssignments = fresh.ClaudeModelAssignments, fresh.ClaudePhaseAssignments
-	merged.Persona = fresh.Persona
-	return merged
-}
-
-// mergeExplicitAgentInstallState merges a fresh single-agent install's state
-// into the previously persisted ~/.lsh/state.json (so `install --agent
-// X` preserves other previously installed agents and model assignments).
-//
-// When the existing state file is simply absent (first install, or an agent
-// installed before state persistence existed), there is nothing to merge
-// from — newState is used as-is. Any OTHER read failure (corrupted JSON,
-// unreadable file) returns an error instead of silently falling through: the
-// caller must not report a successful install while never persisting state
-// (install/sync surface audit finding 2). Blindly merging from unreadable
-// data would itself be wrong, so this does not attempt best-effort recovery
-// — it fails loudly instead, matching the original conservative intent of
-// refusing to merge from data that cannot be trusted.
-func mergeExplicitAgentInstallState(homeDir string, newState state.InstallState, agentIDs []string, flags InstallFlags) (state.InstallState, error) {
-	existing, readErr := state.Read(homeDir)
-	if readErr != nil {
-		if errors.Is(readErr, os.ErrNotExist) {
-			return newState, nil
-		}
-		return state.InstallState{}, fmt.Errorf("read existing install state to merge agents %v: %w", agentIDs, readErr)
-	}
-
-	merged := state.MergeAgents(existing, agentIDs)
-	if newState.ClaudeModelAssignments != nil {
-		merged.ClaudeModelAssignments = newState.ClaudeModelAssignments
-	}
-	if newState.ClaudePhaseAssignments != nil {
-		merged.ClaudePhaseAssignments = newState.ClaudePhaseAssignments
-		merged.ClaudeModelAssignments = nil
-	}
-	if !merged.SelectionConfigured && newState.SelectionConfigured {
-		// A metadata-only or legacy state has no selection to preserve.
-		merged.SelectionConfigured = true
-		merged.Components, merged.Skills = newState.Components, newState.Skills
-		merged.Preset, merged.SDDMode = newState.Preset, newState.SDDMode
-	} else if merged.SelectionConfigured {
-		if len(flags.Components) > 0 {
-			merged.Components = newState.Components
-		}
-		if len(flags.Skills) > 0 {
-			merged.Skills = newState.Skills
-		}
-		if flags.SDDMode != "" {
-			merged.SDDMode = newState.SDDMode
-		}
-	}
-	// Install always writes the neutral persona, replacing any legacy value.
-	if newState.Persona != "" {
-		merged.Persona = newState.Persona
-	}
-	return merged, nil
-}
-
-func withPostInstallNotes(report verify.Report, resolved planner.ResolvedPlan) verify.Report {
-	report = withReadyAgentRunNote(report, resolved)
-	report = withFailedVerificationNote(report, resolved)
-	report = withGoInstallPathNote(report, resolved)
-	return report
-}
-
-// readyAgentRunCommands is the fixed, ordered set of installable agents that
-// have a standalone runnable CLI command a user types to start building, and
-// the exact command name checked by each adapter's own Detect (e.g.
-// claude/adapter.go's lookPath("claude")). Kept intentionally narrow to the
-// two agents the completion line originally named -- fisidj's finding
-// (organic-dx Phase 3f task 3f.4) was specifically about those two, and
-// expanding to every agent with a CLI binary is a separate, unreviewed
-// decision left for a future task.
-var readyAgentRunCommands = []struct {
-	ID      model.AgentID
-	Command string
-}{
-	{model.AgentClaudeCode, "claude"},
-}
-
-// withReadyAgentRunNote replaces the generic verify.ReadyMessage with one
-// naming only the runnable agent commands actually selected this run. It is
-// scoped to exactly that generic text so it never clobbers a FinalNote that
-// was already customized (by a test fixture or an earlier note-builder).
-func withReadyAgentRunNote(report verify.Report, resolved planner.ResolvedPlan) verify.Report {
-	if !report.Ready || report.FinalNote != verify.ReadyMessage {
-		return report
-	}
-	report.FinalNote = verify.ReadyMessageForCommands(runnableAgentCommands(resolved.Agents))
-	return report
-}
-
-// withFailedVerificationNote replaces the generic verify.VerificationIssuesMessage
-// with one naming the concrete command that retries the install for the
-// agents that were actually resolved this run: `lsh install --agent
-// <agent1>,<agent2>`. There is no `repair` case in the CLI dispatcher
-// (internal/app/app.go), so the old generic text named a command that could
-// never succeed -- a false continuation worse than no note at all.
-//
-// It is scoped to exactly the generic failure text so it never clobbers a
-// FinalNote that was already customized (by a test fixture or an earlier
-// note-builder), mirroring withReadyAgentRunNote's ready-path guard.
-func withFailedVerificationNote(report verify.Report, resolved planner.ResolvedPlan) verify.Report {
-	if report.Ready || report.FinalNote != verify.VerificationIssuesMessage {
-		return report
-	}
-	if len(resolved.Agents) == 0 {
-		return report
-	}
-	names := make([]string, len(resolved.Agents))
-	for i, agent := range resolved.Agents {
-		names[i] = string(agent)
-	}
-	report.FinalNote = verify.VerificationIssuesMessageForCommand("lsh install --agent " + strings.Join(names, ","))
-	return report
-}
-
-func runnableAgentCommands(agentIDs []model.AgentID) []string {
-	selected := make(map[model.AgentID]bool, len(agentIDs))
-	for _, id := range agentIDs {
-		selected[id] = true
-	}
-	commands := make([]string, 0, len(readyAgentRunCommands))
-	for _, entry := range readyAgentRunCommands {
-		if selected[entry.ID] {
-			commands = append(commands, entry.Command)
-		}
-	}
-	return commands
-}
-
-// withGoInstallPathNote appends a PATH guidance note when engram was installed
-// on any platform. Since engram is installed via direct binary download to
-// /usr/local/bin or ~/.local/bin, this note helps
-// users who may need to add the install directory to their PATH.
-func withGoInstallPathNote(report verify.Report, resolved planner.ResolvedPlan) verify.Report {
-	if !hasComponent(resolved.OrderedComponents, model.ComponentEngram) {
-		return report
-	}
-	binDir := goInstallBinDir()
-	if isInPATH(binDir) {
-		return report
-	}
-	report.FinalNote = report.FinalNote + fmt.Sprintf(
-		"\n\nThe engram binary was installed to %s via `go install`.\nAdd it to your PATH: %s",
-		binDir,
-		engramPathGuidance(os.Getenv("SHELL")),
-	)
-	return report
-}
-
-// goInstallBinDir returns the directory where `go install` places binaries.
-// Resolution order: $GOBIN > $GOPATH/bin > $HOME/go/bin.
-func goInstallBinDir() string {
-	if gobin := os.Getenv("GOBIN"); gobin != "" {
-		return gobin
-	}
-	if gopath := os.Getenv("GOPATH"); gopath != "" {
-		return filepath.Join(gopath, "bin")
-	}
-	if home, err := osUserHomeDir(); err == nil {
-		return filepath.Join(home, "go", "bin")
-	}
-	return filepath.Join("~", "go", "bin")
-}
-
-func defaultGoEnv(keys ...string) (map[string]string, error) {
-	args := append([]string{"env"}, keys...)
-	cmd := exec.Command("go", args...)
-	system.EnsureCommandDir(cmd)
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, err
-	}
-
-	lines := strings.Split(strings.TrimRight(string(out), "\r\n"), "\n")
-	values := make(map[string]string, len(keys))
-	for i, key := range keys {
-		if i < len(lines) {
-			values[key] = strings.TrimSpace(lines[i])
-		}
-	}
-	return values, nil
-}
-
-func goInstallBinDirFromGoEnv() (string, error) {
-	values, err := goEnv("GOBIN", "GOPATH")
-	if err != nil {
-		return "", err
-	}
-	if gobin := strings.TrimSpace(values["GOBIN"]); gobin != "" {
-		return gobin, nil
-	}
-	if gopath := strings.TrimSpace(values["GOPATH"]); gopath != "" {
-		return filepath.Join(gopath, "bin"), nil
-	}
-	return "", fmt.Errorf("go env returned empty GOBIN and GOPATH")
-}
-
-const engramBetaGoInstallPackage = "github.com/Gentleman-Programming/engram/cmd/engram@main"
-
-// validateCallerEngramRuns proves a caller-supplied Engram binary runs before
-// anything is installed, when the plan applies Engram.
+// validateCallerEngramRuns proves an Engram supplied through LSH_ENGRAM_BIN
+// runs before anything is written, when Engram is in the plan.
 func validateCallerEngramRuns(components []model.ComponentID) error {
 	bin, ok := engram.CallerBinary()
-	if !ok || !slices.Contains(components, model.ComponentEngram) {
+	if !ok || !containsComponent(components, model.ComponentEngram) {
 		return nil
 	}
 	if err := engram.ValidateCallerBinary(); err != nil {
@@ -526,677 +254,45 @@ func validateCallerEngramRuns(components []model.ComponentID) error {
 	return nil
 }
 
-func betaEngramRequiresGo(channel InstallChannel, component model.ComponentID) bool {
-	if _, ok := engram.CallerBinary(); ok {
-		return false
+// rollbackPostApplyError compensates the applied steps after a failure that
+// followed a successful pipeline run, and joins any rollback failure to cause.
+func rollbackPostApplyError(orchestrator *pipeline.Orchestrator, execution pipeline.ExecutionResult, cause error) error {
+	rollback := orchestrator.Rollback(execution)
+	if rollback.Err != nil {
+		return errors.Join(cause, rollback.Err)
 	}
-	return channel.IsBeta() && component == model.ComponentEngram
+	return cause
 }
 
-func installBetaEngramFromMain() (string, error) {
-	if err := runCommand("go", "install", engramBetaGoInstallPackage); err != nil {
-		return "", err
-	}
-
-	binDir, err := goInstallBinDirFromGoEnv()
+// ExecuteTUIInstall runs the install pipeline for the TUI: global scope,
+// stable channel, progress events and no verification or state. The caller
+// persists the selection, and settles the returned orchestrator with Finish
+// or Rollback.
+func ExecuteTUIInstall(homeDir string, selection model.Selection, resolved planner.ResolvedPlan, profile system.PlatformProfile, onProgress pipeline.ProgressFunc) (pipeline.ExecutionResult, *pipeline.Orchestrator) {
+	runtime, err := newInstallRuntime(homeDir, ScopeGlobal, ChannelStable, selection, resolved, profile)
 	if err != nil {
-		return "", fmt.Errorf("resolve go install bin dir: %w", err)
+		return pipeline.ExecutionResult{Err: err}, nil
 	}
-
-	binaryPath := filepath.Join(binDir, "engram")
-	if err := prependToPath(binDir); err != nil {
-		return "", err
+	runtime.progress = onProgress
+	if persisted, err := state.Read(homeDir); err == nil {
+		runtime.cleanupRetiredGGA = retiredGGAListed(persisted)
+		runtime.cleanupRetiredContext7 = retiredContext7Listed(persisted)
 	}
-	return binaryPath, nil
+	orchestrator := pipeline.NewOrchestrator(
+		pipeline.DefaultRollbackPolicy(),
+		pipeline.WithFailurePolicy(pipeline.ContinueOnError),
+		pipeline.WithProgressFunc(onProgress),
+		pipeline.WithTerminalCleanup(func() {
+			runtime.state.cleanupRollbackSnapshot()
+			runtime.state.cleanupCompatibilityTransaction()
+		}),
+	)
+	result := orchestrator.Execute(tuiInstallStagePlan(runtime))
+	result.ManualActions = append(result.ManualActions, runtime.state.nativeReviewActions...)
+	return result, orchestrator
 }
 
-func prependToPath(dir string) error {
-	if dir == "" {
-		return nil
-	}
-	if isInPATH(dir) {
-		return nil
-	}
-	path := os.Getenv("PATH")
-	if path == "" {
-		return osSetenv("PATH", dir)
-	}
-	return osSetenv("PATH", dir+string(os.PathListSeparator)+path)
-}
-
-// isInPATH reports whether dir is present in the current PATH.
-func isInPATH(dir string) bool {
-	for _, entry := range filepath.SplitList(os.Getenv("PATH")) {
-		if entry == dir {
-			return true
-		}
-	}
-	return false
-}
-
-func buildStagePlan(selection model.Selection, resolved planner.ResolvedPlan) pipeline.StagePlan {
-	prepare := []pipeline.Step{
-		noopStep{id: "prepare:system-check"},
-		noopStep{id: "prepare:check-dependencies"},
-	}
-	apply := make([]pipeline.Step, 0, len(resolved.Agents)+len(resolved.OrderedComponents))
-
-	for _, agent := range resolved.Agents {
-		apply = append(apply, noopStep{id: "agent:" + string(agent)})
-	}
-
-	for _, component := range resolved.OrderedComponents {
-		apply = append(apply, noopStep{id: "component:" + string(component)})
-	}
-	if len(selection.Agents) == 0 && len(resolved.OrderedComponents) == 0 {
-		prepare = nil
-	}
-
-	return pipeline.StagePlan{Prepare: prepare, Apply: apply}
-}
-
-type installRuntime struct {
-	homeDir      string
-	workspaceDir string
-	scope        InstallScope
-	selection    model.Selection
-	resolved     planner.ResolvedPlan
-	profile      system.PlatformProfile
-	channel      InstallChannel
-	backupRoot   string
-	state        *runtimeState
-
-	progress pipeline.ProgressFunc
-
-	// claudeOrchestratorModules is the explicit install opt-in for the
-	// user-global Claude module pilot. stagePlan hands it to both the backup
-	// planner and the routing step, so it must be set before the plan is built.
-	claudeOrchestratorModules bool
-
-	// forceCommunityTools is the --force-community-tools opt-in. stagePlan
-	// hands it to every community-tool step so the installer reinstalls the
-	// tool at @latest even when the installed CLI is current and reconciled.
-	forceCommunityTools bool
-
-	// cleanupRetiredGGA is set when the loaded state still lists the retired
-	// gga component, so the plan removes its files once.
-	cleanupRetiredGGA bool
-	// cleanupRetiredContext7 is the same for the retired context7 component.
-	cleanupRetiredContext7 bool
-}
-
-type runtimeState struct {
-	manifest backup.Manifest
-	// createdSnapshot is the persistent snapshot this run created under the
-	// backup root (nil when the run reused a backup or used a temp directory).
-	createdSnapshot *backup.Manifest
-	// pendingPruneRoot is set when retention pruning was deferred until the
-	// run outcome is known, so a no-op run cannot evict a real backup.
-	pendingPruneRoot    string
-	rollbackSnapshotDir string
-	nativeReviewActions []string
-	// warnings collects injector warnings, deduplicated, for the run report.
-	warnings                 []string
-	compatibilityTransaction compatibilityRefreshTransaction
-
-	// engramVersionResolved, engramVersion, and engramVersionErr cache the
-	// single `engram version` invocation performed by componentApplyStep.Run
-	// for ComponentEngram (Decision 1 gate), so the post-apply health check
-	// (engramHealthChecks) can reuse the result instead of shelling out to
-	// `engram version` a second time (JD-016).
-	engramVersionResolved bool
-	engramVersion         string
-	engramVersionErr      error
-}
-
-// addWarnings records injector warnings once each; nil-safe.
-func (s *runtimeState) addWarnings(warnings ...string) {
-	if s == nil {
-		return
-	}
-	for _, w := range warnings {
-		if strings.TrimSpace(w) == "" || slices.Contains(s.warnings, w) {
-			continue
-		}
-		s.warnings = append(s.warnings, w)
-	}
-}
-
-func (s *runtimeState) cleanupRollbackSnapshot() {
-	if s == nil || s.rollbackSnapshotDir == "" {
-		return
-	}
-	if err := os.RemoveAll(s.rollbackSnapshotDir); err != nil {
-		log.Printf("backup: remove transaction snapshot: %v", err)
-		return
-	}
-	s.rollbackSnapshotDir = ""
-}
-
-// finalizeSnapshot settles the persistent snapshot created by this run.
-// When discard is true (the run changed nothing) the fresh, unpinned snapshot
-// is deleted; otherwise deferred retention pruning runs. Failures are
-// non-fatal and logged.
-func (s *runtimeState) finalizeSnapshot(discard bool) {
-	if s == nil {
-		return
-	}
-	created, pruneRoot := s.createdSnapshot, s.pendingPruneRoot
-	s.createdSnapshot, s.pendingPruneRoot = nil, ""
-	if discard && created != nil && created.RootDir != "" && !snapshotPinnedOnDisk(*created) {
-		if err := backup.DeleteBackup(*created); err != nil {
-			log.Printf("backup: discard no-op snapshot: %v", err)
-		} else {
-			return
-		}
-	}
-	if pruneRoot != "" {
-		if _, err := backup.Prune(pruneRoot, backup.DefaultRetentionCount); err != nil {
-			log.Printf("backup: prune: %v", err)
-		}
-	}
-}
-
-// snapshotPinnedOnDisk reports whether the snapshot is pinned right now. The
-// pin is read from the stored manifest because it can be set after creation
-// (for example from the backups screen while this run is in progress). An
-// unreadable manifest counts as pinned so that nothing is deleted on doubt.
-func snapshotPinnedOnDisk(created backup.Manifest) bool {
-	if created.Pinned {
-		return true
-	}
-	current, err := backup.ReadManifest(filepath.Join(created.RootDir, backup.ManifestFilename))
-	if err != nil {
-		log.Printf("backup: read snapshot manifest, keeping it: %v", err)
-		return true
-	}
-	return current.Pinned
-}
-
-func (s *runtimeState) cleanupCompatibilityTransaction() {
-	if s == nil || s.compatibilityTransaction == nil {
-		return
-	}
-	transaction := s.compatibilityTransaction
-	s.compatibilityTransaction = nil
-	if err := transaction.Close(); err != nil {
-		log.Printf("compatibility: close transaction: %v", err)
-	}
-}
-
-func (s *runtimeState) compatibilityChangedFiles() []string {
-	if s == nil || s.compatibilityTransaction == nil {
-		return nil
-	}
-	return s.compatibilityTransaction.ChangedFiles()
-}
-
-func newInstallRuntime(homeDir string, scope InstallScope, channel InstallChannel, selection model.Selection, resolved planner.ResolvedPlan, profile system.PlatformProfile) (*installRuntime, error) {
-	backupRoot := state.BackupsDir(homeDir)
-	compatibilityTransaction, err := newCompatibilityRefreshTransaction(homeDir, resolved.OrderedComponents, selection)
-	if err != nil {
-		return nil, err
-	}
-	state := &runtimeState{compatibilityTransaction: compatibilityTransaction}
-	if err := os.MkdirAll(backupRoot, 0o755); err != nil {
-		state.cleanupCompatibilityTransaction()
-		return nil, fmt.Errorf("create backup root directory %q: %w", backupRoot, err)
-	}
-
-	workspaceDir, _ := os.Getwd()
-
-	return &installRuntime{
-		homeDir:      homeDir,
-		workspaceDir: workspaceDir,
-		scope:        scope,
-		selection:    selection,
-		resolved:     resolved,
-		profile:      profile,
-		channel:      channel,
-		backupRoot:   backupRoot,
-		state:        state,
-	}, nil
-}
-
-func (r *installRuntime) stagePlan() pipeline.StagePlan {
-	targets, targetErr := installBackupTargets(r.homeDir, r.workspaceDir, r.scope, r.selection, r.resolved, r.claudeOrchestratorModules)
-	if r.cleanupRetiredGGA {
-		targets = append(targets, retired.GGAPaths(r.homeDir)...)
-	}
-	if r.cleanupRetiredContext7 {
-		targets = append(targets, retired.Context7ConfigPath(r.homeDir))
-	}
-	cleanupEngramRule := staleEngramRule(r.homeDir, r.scope, r.resolved.OrderedComponents, r.resolved.Agents)
-	if cleanupEngramRule {
-		targets = append(targets, claude.RulePath(r.homeDir, claude.RuleEngram))
-	}
-	prepare := []pipeline.Step{
-		prepareBackupStep{
-			id:          "prepare:backup-snapshot",
-			snapshotter: backup.NewSnapshotter(),
-			snapshotDir: filepath.Join(r.backupRoot, time.Now().UTC().Format("20060102150405.000000000")),
-			targets:     targets,
-			targetErr:   targetErr,
-			state:       r.state,
-			backupRoot:  r.backupRoot,
-			source:      backup.BackupSourceInstall,
-			description: "pre-install snapshot",
-			appVersion:  AppVersion,
-		},
-	}
-
-	apply := make([]pipeline.Step, 0, len(r.resolved.Agents)+len(r.selection.CommunityTools)+len(r.resolved.OrderedComponents)+1)
-	// Check prerequisites before any other prepare step.
-	prepare = append([]pipeline.Step{checkDependenciesStep{id: "prepare:check-dependencies", profile: r.profile, homeDir: r.homeDir, selection: r.selection, resolved: r.resolved, channel: r.channel}}, prepare...)
-	apply = append(apply, rollbackRestoreStep{id: "apply:rollback-restore", state: r.state, homeDir: r.homeDir, workspaceDir: r.workspaceDir})
-	// Before every prompt writer.
-
-	if r.cleanupRetiredGGA {
-		apply = append(apply, retiredGGACleanupStep{homeDir: r.homeDir})
-	}
-	if r.cleanupRetiredContext7 {
-		apply = append(apply, retiredContext7CleanupStep{homeDir: r.homeDir})
-	}
-	if cleanupEngramRule {
-		apply = append(apply, retiredEngramRuleCleanupStep{homeDir: r.homeDir})
-	}
-
-	// One progress step per selected agent; agent config is written by the
-	// component steps below, so the step itself has nothing left to do.
-	for _, agent := range r.resolved.Agents {
-		apply = append(apply, noopStep{id: "agent:" + string(agent)})
-	}
-
-	for _, component := range r.resolved.OrderedComponents {
-		if component == model.ComponentSDD {
-			continue
-		}
-		step := componentApplyStep{
-			id:           "component:" + string(component),
-			component:    component,
-			homeDir:      r.homeDir,
-			workspaceDir: r.workspaceDir,
-			scope:        r.scope,
-			agents:       r.resolved.Agents,
-			selection:    r.selection,
-			profile:      r.profile,
-			channel:      r.channel,
-			state:        r.state,
-		}
-		apply = append(apply, step)
-	}
-	for _, agent := range r.resolved.Agents {
-		if nativeReviewAgentSupported(agent) {
-			apply = append(apply, nativeReviewAgentStep{id: "agent:native-review:" + string(agent), agent: agent, homeDir: r.homeDir, workspaceDir: r.workspaceDir, scope: r.scope, selection: r.selection, state: r.state})
-		}
-	}
-
-	// Routing guidance is scheduled per agent and outside the component loop:
-	// an agent that cannot choose between direct and delegated work is unusable,
-	// so guidance must not depend on a component selection. It runs after the
-	// components so their managed assets are in place before guidance is merged.
-	for _, agent := range r.resolved.Agents {
-		apply = append(apply, agentRoutingGuidanceStep{
-			claudeModels:  r.selection.ClaudeModelAssignments,
-			claudePhases:  r.selection.ClaudePhaseAssignments,
-			id:            "agent-guidance:" + string(agent),
-			agent:         agent,
-			homeDir:       r.homeDir,
-			workspaceDir:  r.workspaceDir,
-			scope:         r.scope,
-			claudeModules: r.claudeOrchestratorModules,
-		})
-	}
-
-	// Community tools run after persona and routing guidance, matching sync:
-	// persona replaces whole prompt files for some agents, so CodeGraph guidance
-	// injected before it would be dropped and re-added by the first sync.
-	for _, tool := range r.selection.CommunityTools {
-		apply = append(apply, communityToolInstallStep{id: "community-tool:" + string(tool), tool: tool, workspaceDir: r.workspaceDir, homeDir: r.homeDir, agents: r.resolved.Agents, state: r.state, forceCommunityTools: r.forceCommunityTools})
-	}
-
-	// After every prompt writer, including community-tool guidance.
-
-	if needsCompatibilitySkillsRefresh(r.resolved.OrderedComponents) {
-		apply = append(apply, compatibilitySkillsRefreshStep{
-			id:          "component:compatibility-skills-refresh",
-			homeDir:     r.homeDir,
-			components:  r.resolved.OrderedComponents,
-			selection:   r.selection,
-			transaction: r.state.compatibilityTransaction,
-			anchored:    usesAnchoredCompatibilityTransaction(),
-		})
-	}
-
-	return pipeline.StagePlan{Prepare: prepare, Apply: apply}
-}
-
-type nativeReviewAgentStep struct {
-	id, homeDir, workspaceDir string
-	agent                     model.AgentID
-	scope                     InstallScope
-	selection                 model.Selection
-	changedFiles              *[]string
-	state                     *runtimeState
-}
-
-func (s nativeReviewAgentStep) ID() string { return s.id }
-
-func nativeReviewAgentSupported(agent model.AgentID) bool {
-	return reviewassets.NativeAgentsSupported(agent)
-}
-
-func (s nativeReviewAgentStep) Run() error {
-	adapter := resolveAdapters([]model.AgentID{s.agent})[0]
-	target := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
-	res, err := reviewassets.InstallNativeAgents(target, adapter, reviewassets.InstallOptions{
-		ClaudeModelAssignments:    s.selection.ClaudeModelAssignments,
-		ClaudePhaseAssignments:    s.selection.ClaudePhaseAssignments,
-		CodeGraphGuidanceMarkdown: nativeReviewCodeGraphGuidanceMarkdown(s.homeDir, s.selection.CommunityTools),
-		SkipThemes:                s.scope != ScopeGlobal,
-	})
-	if err != nil {
-		return fmt.Errorf("install native review agents for %q: %w", s.agent, err)
-	}
-	if s.scope == ScopeGlobal {
-		line, err := reviewassets.InstallStatusLine(target, adapter)
-		if err != nil {
-			return fmt.Errorf("install status line for %q: %w", s.agent, err)
-		}
-		res.Files = append(res.Files, line.Files...)
-	}
-	if s.changedFiles != nil {
-		*s.changedFiles = append(*s.changedFiles, res.Files...)
-	}
-	if s.state != nil {
-		for _, path := range res.Skipped {
-			s.state.nativeReviewActions = append(s.state.nativeReviewActions, nativeReviewPreservedAction(path))
-		}
-	}
-	return nil
-}
-
-func nativeReviewPreservedAction(path string) string {
-	return fmt.Sprintf("Native review agent %s was preserved, not updated: ownership cannot be verified (missing ledger entry or differing recorded hash). This does not mean you customized the file. Keeping it unchanged is valid. To opt into management, back up this file and verify the backup, remove only this warned file, then rerun your existing lsh install or lsh sync command with the same runtime, scope, and model choices. See docs/rollback.md for per-file recovery. lsh will not adopt or delete it automatically.", path)
-}
-
-// routingReviewContract renders the native review execution contract the
-// orchestrator guidance embeds. reviewassets already depends on agentguidance,
-// so the installer passes it through RoutingOptions.ReviewContract instead of
-// agentguidance importing it. It is a variable only so tests can prove the
-// routing step fails closed without it.
-var routingReviewContract agentguidance.ReviewContractSource = reviewassets.ReviewContractFor
-
-// agentRoutingGuidanceStep delivers the routing guidance for one agent.
-//
-// It is deliberately not a component step. Routing guidance is what lets an
-// agent know when a request may change files and who makes the change, so every
-// configured agent receives it whether or not the optional SDD component was
-// selected (issue #1794).
-type agentRoutingGuidanceStep struct {
-	claudeModels map[string]model.ClaudeModelAlias
-	claudePhases map[string]model.ClaudePhaseAssignment
-	promptOnly   bool // refresh prompt guidance only, installing no hooks
-	id           string
-	agent        model.AgentID
-	homeDir      string
-	workspaceDir string
-	scope        InstallScope
-
-	// claudeModules is install's explicit opt-in for the user-global Claude
-	// module pilot. Sync leaves it false and only continues an installed pilot.
-	claudeModules bool
-
-	// changedFiles is the shared sync accumulator. Install leaves it nil and
-	// reports progress through the pipeline instead.
-	changedFiles *[]string
-}
-
-func (s agentRoutingGuidanceStep) ID() string { return s.id }
-
-func (s agentRoutingGuidanceStep) Run() error {
-	adapter, err := agents.NewAdapter(s.agent)
-	if err != nil {
-		return fmt.Errorf("create adapter for %q: %w", s.agent, err)
-	}
-	// Resolve delivery before any write, so a Claude module pilot that cannot
-	// be inspected fails this step with nothing changed.
-	options, err := scopedRoutingGuidanceOptions(s.homeDir, s.workspaceDir, s.scope, adapter, s.claudeModules)
-	if err != nil {
-		return err
-	}
-
-	if s.promptOnly {
-		return s.applyGuidance(adapter, options)
-	}
-
-	// Claude loads both global and project settings. Keep its hooks within
-	// the selected scope without changing any home-level hook delivery.
-	hookRoot := s.homeDir
-	if adapter.Agent() == model.AgentClaudeCode {
-		hookRoot = ResolveAgentConfigDir(s.scope, s.homeDir, s.workspaceDir)
-	}
-	retainedHooks, err := agenthooks.InstallRetainedClaudeHooks(hookRoot, adapter)
-	if err != nil {
-		return fmt.Errorf("install retained Claude hooks for %q: %w", s.agent, err)
-	}
-	if s.changedFiles != nil && retainedHooks.Changed {
-		*s.changedFiles = append(*s.changedFiles, retainedHooks.Files...)
-	}
-	hooks, err := agenthooks.RetireSkillRegistryHook(hookRoot, adapter)
-	if err != nil {
-		return fmt.Errorf("retire skill-registry hook for %q: %w", s.agent, err)
-	}
-	if s.changedFiles != nil && hooks.Changed {
-		*s.changedFiles = append(*s.changedFiles, hooks.Files...)
-	}
-	return s.applyGuidance(adapter, options)
-}
-
-func (s agentRoutingGuidanceStep) applyGuidance(adapter agents.Adapter, options agentguidance.RoutingOptions) error {
-	if !adapter.SupportsSystemPrompt() {
-		return nil
-	}
-
-	targetDir := routingGuidanceDir(s.homeDir, s.workspaceDir, s.scope, adapter)
-
-	if s.agent == model.AgentClaudeCode {
-		options.ClaudeModelAssignments = s.claudeModels
-		options.ClaudePhaseAssignments = s.claudePhases
-	}
-	injected, err := agentguidance.InjectRoutingWithOptions(targetDir, s.agent, options)
-	if err != nil {
-		return fmt.Errorf("inject routing guidance for %q: %w", s.agent, err)
-	}
-
-	s.recordChanged(injected)
-	return nil
-}
-
-func (s agentRoutingGuidanceStep) recordChanged(result agentguidance.Result) {
-	if s.changedFiles == nil || !result.Changed {
-		return
-	}
-	*s.changedFiles = append(*s.changedFiles, result.Files...)
-}
-
-// publishedGuidanceStep runs a publisher whose output file names depend on
-// the guidance the prompt writers staged, which does not exist when the run's
-// backup is taken. It snapshots exactly what the publisher may touch right
-// before it runs and restores that on rollback: files this run created are
-// removed, previous ones come back byte for byte, and an emptied directory
-// this run created is removed.
-type publishedGuidanceStep struct {
-	id           string
-	dir          string
-	paths        func() []string
-	publish      func() ([]string, error)
-	changedFiles *[]string
-	before       map[string]syncFileSnapshot
-	createdDir   bool
-}
-
-type prepareBackupStep struct {
-	id          string
-	snapshotter backup.Snapshotter
-	snapshotDir string
-	targets     []string
-	targetErr   error
-	state       *runtimeState
-
-	// backupRoot is the parent directory of all backup snapshots.
-	// When set, deduplication (DuplicateManifest) and retention pruning (Prune) are
-	// enabled. When empty, both are skipped (backward-compatible default).
-	backupRoot string
-
-	// deferPrune postpones retention pruning to runtimeState.finalizeSnapshot.
-	deferPrune bool
-
-	// source and description are optional metadata written into the manifest.
-	// When set, they help users identify what created the backup.
-	source      backup.BackupSource
-	description string
-
-	// appVersion is the lsh version that created this backup.
-	// When set, it is written into the manifest as CreatedByVersion.
-	appVersion string
-}
-
-func (s prepareBackupStep) ID() string {
-	return s.id
-}
-
-func manifestTargetsMatch(manifest backup.Manifest, targets []string) bool {
-	current := make(map[string]struct{}, len(targets))
-	for _, target := range targets {
-		current[filepath.Clean(target)] = struct{}{}
-	}
-	historical := make(map[string]struct{}, len(manifest.Entries))
-	for _, entry := range manifest.Entries {
-		historical[entry.OriginalPath] = struct{}{}
-	}
-	if len(current) != len(historical) {
-		return false
-	}
-	for target := range current {
-		if _, ok := historical[target]; !ok {
-			return false
-		}
-	}
-	return true
-}
-
-func (s prepareBackupStep) Run() error {
-	if s.targetErr != nil {
-		return fmt.Errorf("resolve backup targets: %w", s.targetErr)
-	}
-	// Deduplication: skip snapshot creation when content is identical to the
-	// most recent backup. Only active when backupRoot is set.
-	if s.backupRoot != "" {
-		checksum, err := backup.ComputeChecksum(s.targets)
-		if err == nil && checksum != "" {
-			if manifest, duplicate, dupErr := backup.DuplicateManifest(s.backupRoot, checksum); dupErr != nil {
-				log.Printf("backup: check duplicate: %v", dupErr)
-			} else if duplicate && manifestTargetsMatch(manifest, s.targets) {
-				rollbackDir, err := os.MkdirTemp("", "lsh-rollback-*")
-				if err != nil {
-					return fmt.Errorf("create transaction snapshot directory: %w", err)
-				}
-				manifest, err := s.snapshotter.Create(rollbackDir, s.targets)
-				if err != nil {
-					_ = os.RemoveAll(rollbackDir)
-					return fmt.Errorf("create transaction snapshot: %w", err)
-				}
-				s.state.manifest = manifest
-				s.state.rollbackSnapshotDir = rollbackDir
-				return nil
-			}
-		}
-	}
-
-	manifest, err := s.snapshotter.Create(s.snapshotDir, s.targets)
-	if err != nil {
-		return fmt.Errorf("create backup snapshot: %w", err)
-	}
-
-	// Annotate with source metadata and version when provided, then re-write.
-	// FileCount is already populated by Snapshotter.Create.
-	if s.source != "" || s.appVersion != "" {
-		manifest.Source = s.source
-		manifest.Description = s.description
-		manifest.CreatedByVersion = s.appVersion
-		manifestPath := filepath.Join(s.snapshotDir, backup.ManifestFilename)
-		if err := backup.WriteManifest(manifestPath, manifest); err != nil {
-			// Non-fatal: metadata annotation failed but the snapshot is intact.
-			// The backup is still usable — restore will work. We just lose the label.
-			log.Printf("backup: annotate manifest: %v", err)
-		}
-	}
-
-	s.state.manifest = manifest
-	if s.backupRoot != "" && manifest.RootDir != "" && filepath.Dir(filepath.Clean(manifest.RootDir)) == filepath.Clean(s.backupRoot) {
-		created := manifest
-		s.state.createdSnapshot = &created
-	}
-
-	// Retention pruning: remove oldest unpinned backups beyond the limit.
-	// Non-fatal: a prune failure must not prevent the install/sync from succeeding.
-	if s.backupRoot != "" && s.deferPrune {
-		s.state.pendingPruneRoot = s.backupRoot
-	} else if s.backupRoot != "" {
-		if _, pruneErr := backup.Prune(s.backupRoot, backup.DefaultRetentionCount); pruneErr != nil {
-			log.Printf("backup: prune: %v", pruneErr)
-		}
-	}
-
-	return nil
-}
-
-type rollbackRestoreStep struct {
-	id           string
-	state        *runtimeState
-	homeDir      string
-	workspaceDir string
-}
-
-func (s rollbackRestoreStep) ID() string {
-	return s.id
-}
-
-func (s rollbackRestoreStep) Run() error {
-	return nil
-}
-
-func (s rollbackRestoreStep) Rollback() error {
-	defer s.state.cleanupRollbackSnapshot()
-	manifest := s.state.manifest
-	roots := rollbackRoots(s.homeDir, s.workspaceDir)
-	if len(manifest.Entries) == 0 {
-		return nil
-	}
-	return (backup.RestoreService{Roots: roots}).Restore(manifest)
-}
-
-// rollbackRoots returns the directories this install/sync run could
-// legitimately have written under, for validating rollback's manifest
-// entries against a caller-known root instead of anything the manifest
-// itself declares.
-//
-// homeDir is always included. workspaceDir is included too when set and
-// distinct from homeDir: componentInjectionDirScoped resolves most
-// component targets there under ScopeWorkspace, while project tools retain
-// their cwd independently of agent artifact scope.
-// Both values are exactly what backupTargets/syncBackupTargets used to
-// compute what this run actually snapshotted, so allowing rollback to
-// write within them is not wider than what this run could already do.
-func rollbackRoots(homeDir, workspaceDir string) []string {
-	roots := []string{homeDir}
-	if workspaceDir != "" && workspaceDir != homeDir {
-		roots = append(roots, workspaceDir)
-	}
-	return roots
-}
-
+// componentApplyStep installs one component for every adapter of the run.
 type componentApplyStep struct {
 	id           string
 	component    model.ComponentID
@@ -1210,981 +306,119 @@ type componentApplyStep struct {
 	state        *runtimeState
 }
 
-type communityToolInstallStep struct {
-	id                  string
-	tool                model.CommunityToolID
-	workspaceDir        string
-	homeDir             string
-	agents              []model.AgentID
-	state               *runtimeState
-	forceCommunityTools bool
-}
-
-func (s communityToolInstallStep) ID() string { return s.id }
-
-func (s communityToolInstallStep) Run() error {
-	if _, err := s.install(); err != nil {
-		return fmt.Errorf("install community tool %q: %w", s.tool, err)
-	}
-	return nil
-}
-
-// install keeps the unforced installer seam for every run that did not ask for
-// --force-community-tools and only routes through the options seam when the
-// flag is set.
-func (s communityToolInstallStep) install() (communitytool.Result, error) {
-	runner := communitytool.RunnerFunc(runCommand)
-	detector := communitytool.DetectorFunc(cmdLookPath)
-	if s.forceCommunityTools {
-		return installCommunityToolWithOptions(s.tool, s.workspaceDir, communitytool.InstallOptions{HomeDir: s.homeDir, ForceCommunityTools: true}, runner, detector)
-	}
-	return installCommunityToolWithHome(s.tool, s.workspaceDir, s.homeDir, runner, detector)
-}
-
-func (s componentApplyStep) ID() string {
-	return s.id
-}
-
-// computeSlugSlimVerdicts implements the Per-slug forwarding semantics
-// (design.md Decision 4): a slug only forwards --protocol=slim when every
-// adapter sharing it independently verifies slim (safest-wins AND
-// semantics). isSlim is injected so tests can pin the AND logic with a
-// synthetic slim+full pair sharing a slug (JD-017), independent of the real
-// IsVerifiedSlimAdapter matrix (which today only ever verifies Claude Code).
-func computeSlugSlimVerdicts(agentIDs []model.AgentID, isSlim func(model.AgentID) bool) map[string]bool {
-	verdicts := make(map[string]bool, len(agentIDs))
-	seen := make(map[string]bool, len(agentIDs))
-	for _, agent := range agentIDs {
-		slug, ok := engram.SetupAgentSlug(agent)
-		if !ok {
-			continue
-		}
-		verdict := isSlim(agent)
-		if !seen[slug] {
-			verdicts[slug] = verdict
-			seen[slug] = true
-		} else {
-			verdicts[slug] = verdicts[slug] && verdict
-		}
-	}
-	return verdicts
-}
-
-// resolveAdapters creates adapters for each agent ID, skipping unsupported ones.
-func resolveAdapters(agentIDs []model.AgentID) []agents.Adapter {
-	adapters := make([]agents.Adapter, 0, len(agentIDs))
-	for _, id := range agentIDs {
-		adapter, err := agents.NewAdapter(id)
-		if err != nil {
-			continue
-		}
-		adapters = append(adapters, adapter)
-	}
-	return adapters
-}
-
-func resolveEngramVersion(command string) (string, error) {
-	if strings.TrimSpace(command) == "" || command == "engram" {
-		return verifyEngramVersion()
-	}
-	return verifyEngramVersionCommand(command)
-}
-
-func resolveEngramProtocolFlag(ctx context.Context, command string) (string, error) {
-	if strings.TrimSpace(command) == "" || command == "engram" {
-		return probeEngramProtocolFlag(ctx)
-	}
-	return probeEngramProtocolFlagCommand(ctx, command)
-}
+func (s componentApplyStep) ID() string { return s.id }
 
 func (s componentApplyStep) Run() error {
 	adapters := resolveAdapters(s.agents)
-
 	switch s.component {
 	case model.ComponentEngram:
-		engramCommand := "engram"
-		var installErr error
-		if callerBinary, ok := engram.CallerBinary(); ok {
-			// A caller-supplied Engram is used as is: no download, go
-			// install or PATH change. RunPreparedInstall already checked it runs.
-			engramCommand = callerBinary
-		} else if betaEngramRequiresGo(s.channel, s.component) {
-			binaryPath, err := installBetaEngramFromMain()
-			if err != nil {
-				return fmt.Errorf("install beta engram from main: %w", err)
-			}
-			engramCommand = binaryPath
-		} else if installedPath, found := resolveEngramInstalledPath(s.profile); !found {
-			// Engram not on PATH — install it.
-			if binaryPath, err := engramDownloadFn(s.profile); err != nil {
-				// Download the pre-built binary from GitHub Releases (all platforms).
-				// No Go required — engram ships pre-built binaries.
-				installErr = fmt.Errorf("download engram binary: %w", err)
-			} else {
-				// Add the install directory to PATH so subsequent commands
-				// (engram setup, engram.Inject → preferredStableEngramCommand) can find it.
-				binDir := filepath.Dir(binaryPath)
-				if err := addUserPath(binDir); err != nil {
-					// Non-fatal: warn but continue — the binary was downloaded successfully.
-					fmt.Fprintf(os.Stderr, "WARNING: could not add %s to PATH: %v\n", binDir, err)
-				}
-				engramCommand = binaryPath
-			}
-			if installErr != nil {
-				if s.selection.HasComponent(model.ComponentEngram) {
-					return installErr
-				}
-				// engram was auto-added as an sdd dependency, not requested. Its
-				// failure must not abort the components the user asked for, and
-				// no configuration may point at a binary that does not exist:
-				// report the missing binary as a warning with its own install
-				// command and leave the engram step entirely (#3725).
-				fmt.Fprintf(os.Stderr, "WARNING: engram could not be installed: %v\nInstall it with `%s`.\n", installErr, engramInstallCommand(s.agents))
-				if s.state != nil {
-					s.state.engramVersionResolved = true
-					s.state.engramVersionErr = installErr
-				}
-				return nil
-			}
-		} else {
-			warnIfHomebrewManaged("engram", installedPath)
-			engramCommand = installedPath
-		}
-		setupMode := engram.ParseSetupMode(os.Getenv(engram.SetupModeEnvVar))
-		setupStrict := engram.ParseSetupStrict(os.Getenv(engram.SetupStrictEnvVar))
-
-		// Resolve the installed engram version once (Decision 1 gate). Errors are
-		// intentionally ignored for gating purposes: an empty version string
-		// safely falls back to the full protocol section and the full setup
-		// verdict for every adapter. The result (including the error) is cached
-		// on s.state so the post-apply health check reuses it instead of
-		// shelling out to `engram version` a second time (JD-016).
-		engramVersion, versionErr := resolveEngramVersion(engramCommand)
-		if s.state != nil {
-			s.state.engramVersionResolved = true
-			s.state.engramVersion = engramVersion
-			s.state.engramVersionErr = versionErr
-		}
-
-		// Probe --protocol support once before the adapter loop (Decision 4),
-		// but only when at least one selected adapter will actually attempt
-		// `engram setup` under setupMode (JD-013): under
-		// LSH_ENGRAM_SETUP_MODE=off, ShouldAttemptSetup is false for
-		// every adapter, no setup invocation ever happens, and the probe's
-		// result would never be used — so skip the (up to 5s) probe
-		// entirely rather than run it unconditionally.
-		willAttemptSetup := false
-		for _, adapter := range adapters {
-			if installErr == nil && engram.ShouldAttemptSetup(setupMode, adapter.Agent()) {
-				willAttemptSetup = true
-				break
-			}
-		}
-		protocolFlagSupported := false
-		if willAttemptSetup {
-			if stdout, err := resolveEngramProtocolFlag(context.Background(), engramCommand); err == nil {
-				protocolFlagSupported = strings.Contains(stdout, "--protocol")
-			}
-		}
-
-		// Compute the safest-wins verdict per setup slug (Per-slug
-		// forwarding semantics, design.md): a slug only forwards
-		// --protocol=slim when every adapter sharing it independently
-		// verifies slim. Extracted into computeSlugSlimVerdicts (JD-017) so
-		// the AND semantics can be pinned with a synthetic divergent-slug
-		// case independent of the RunInstall integration path.
-		agentIDs := make([]model.AgentID, 0, len(adapters))
-		for _, adapter := range adapters {
-			agentIDs = append(agentIDs, adapter.Agent())
-		}
-		slugSlimVerdict := computeSlugSlimVerdicts(agentIDs, func(agent model.AgentID) bool {
-			return engram.IsVerifiedSlimAdapter(agent, engramVersion)
-		})
-
-		attemptedSlugs := make(map[string]struct{}, len(adapters))
-		for _, adapter := range adapters {
-			if willAttemptSetup && engram.ShouldAttemptSetup(setupMode, adapter.Agent()) {
-				slug, _ := engram.SetupAgentSlug(adapter.Agent())
-				if _, seen := attemptedSlugs[slug]; !seen {
-					setupArgs := []string{"setup", slug}
-					if protocolFlagSupported {
-						mode := "full"
-						if slugSlimVerdict[slug] {
-							mode = "slim"
-						}
-						setupArgs = append(setupArgs, "--protocol="+mode)
-					}
-					if err := runCommand(engramCommand, setupArgs...); err != nil {
-						if setupStrict {
-							return fmt.Errorf("engram setup for %q: %w", adapter.Agent(), err)
-						}
-					}
-					attemptedSlugs[slug] = struct{}{}
-				}
-			}
-			engramOpts := engram.InjectOptions{
-				Version: engramVersion,
-			}
-			var err error
-			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
-			if s.scope == ScopeWorkspace {
-				_, err = engram.InjectWorkspaceWithOptions(targetDir, adapter, engramOpts)
-			} else {
-				_, err = engram.InjectWithOptions(targetDir, adapter, engramOpts)
-			}
-			if err != nil {
-				return fmt.Errorf("inject engram for %q: %w", adapter.Agent(), err)
-			}
-		}
-		return nil
+		return s.applyEngram(adapters)
 	case model.ComponentPersona:
-		for _, adapter := range adapters {
-			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
-			inject := injectInstallPersona
-			if s.scope == ScopeWorkspace {
-				inject = injectInstallPersonaWorkspace
-			}
-			res, err := inject(targetDir, adapter, s.selection.Persona)
-			if err != nil {
-				return fmt.Errorf("inject persona for %q: %w", adapter.Agent(), err)
-			}
-			s.state.addWarnings(res.Warnings...)
-		}
-		return nil
+		return s.applyPersona(adapters)
 	case model.ComponentPermission:
-		for _, adapter := range adapters {
-			res, err := permissions.Inject(s.homeDir, adapter)
-			if err != nil {
-				return fmt.Errorf("inject permissions for %q: %w", adapter.Agent(), err)
-			}
-			s.state.addWarnings(res.Warnings...)
-		}
-		return nil
-	case model.ComponentSDD:
-		// Legacy persisted selections are readable, but their retired assets are not reinstalled.
-		return nil
+		return s.applyPermissions(adapters)
 	case model.ComponentSkills:
-		skillIDs := selectedSkillIDs(s.selection)
-		if len(skillIDs) == 0 {
-			return nil
-		}
-		for _, adapter := range adapters {
-			targetDir := componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
-			if _, err := skills.Inject(targetDir, adapter, skillIDs); err != nil {
-				return fmt.Errorf("inject skills for %q: %w", adapter.Agent(), err)
-			}
-		}
+		return s.applySkills(adapters)
+	case model.ComponentSDD:
 		return nil
 	default:
 		return fmt.Errorf("component %q is not supported in install runtime", s.component)
 	}
 }
 
-// The seam lets native tests add a post-publication failure while still using
-// the public TUI execution boundary and the real compatibility writer.
-var tuiInstallStagePlan = func(runtime *installRuntime) pipeline.StagePlan {
-	return runtime.stagePlan()
+func (s componentApplyStep) targetDir(adapter agents.Adapter) string {
+	return componentInjectionDirScoped(s.homeDir, s.workspaceDir, s.scope, adapter)
 }
 
-// ExecuteTUIInstall runs a TUI install and returns its result plus the orchestrator.
-func ExecuteTUIInstall(homeDir string, selection model.Selection, resolved planner.ResolvedPlan, profile system.PlatformProfile, onProgress pipeline.ProgressFunc) (pipeline.ExecutionResult, *pipeline.Orchestrator) {
-	runtime, err := newInstallRuntime(homeDir, ScopeGlobal, ChannelStable, selection, resolved, profile)
-	if err != nil {
-		return pipeline.ExecutionResult{Err: err}, nil
+func (s componentApplyStep) applyPersona(adapters []agents.Adapter) error {
+	inject := injectInstallPersona
+	if s.scope == ScopeWorkspace {
+		inject = injectInstallPersonaWorkspace
 	}
-	defer runtime.state.cleanupCompatibilityTransaction()
-	if persisted, readErr := state.Read(homeDir); readErr == nil {
-		runtime.cleanupRetiredGGA = retiredGGAListed(persisted)
-		runtime.cleanupRetiredContext7 = retiredContext7Listed(persisted)
-	}
-	runtime.progress = onProgress
-	orchestrator := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy(), pipeline.WithFailurePolicy(pipeline.ContinueOnError), pipeline.WithProgressFunc(onProgress), pipeline.WithTerminalCleanup(runtime.state.cleanupRollbackSnapshot))
-	result := orchestrator.Execute(tuiInstallStagePlan(runtime))
-	result.ManualActions = append(result.ManualActions, runtime.state.nativeReviewActions...)
-	return result, orchestrator
-}
-
-// RenderInstallManualActions renders non-fatal completion actions after the
-// normal verification report so CLI users receive the same drift guidance.
-func RenderInstallManualActions(result InstallResult) string {
-	var out string
-	if len(result.Warnings) > 0 {
-		out += "\nWarnings:\n- " + strings.Join(result.Warnings, "\n- ") + "\n"
-	}
-	actions := append([]string(nil), result.ManualActions...)
-	if len(actions) == 0 {
-		return out
-	}
-	return out + "\nManual actions required:\n- " + strings.Join(actions, "\n- ") + "\n"
-}
-
-// ResolveInstallProfile returns the platform profile from detection, defaulting to darwin.
-func ResolveInstallProfile(detection system.DetectionResult) system.PlatformProfile {
-	if detection.System.Profile.OS != "" {
-		return detection.System.Profile
-	}
-
-	return system.PlatformProfile{
-		OS:        "darwin",
-		Supported: true,
-	}
-}
-
-func isExecutableFile(path string) bool {
-	info, err := osStat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return false
-	}
-	return info.Mode().Perm()&0o111 != 0
-}
-
-func standardHomebrewExecutable(name string) (string, bool) {
-	for _, binDir := range []string{
-		"/opt/homebrew/bin",
-		"/usr/local/bin",
-	} {
-		path := filepath.Join(binDir, name)
-		if isExecutableFile(path) {
-			return path, true
+	for _, adapter := range adapters {
+		res, err := inject(s.targetDir(adapter), adapter, s.selection.Persona)
+		if err != nil {
+			return fmt.Errorf("inject persona for %q: %w", adapter.Agent(), err)
 		}
+		s.state.addWarnings(res.Warnings...)
 	}
-	return "", false
-}
-
-// resolveEngramInstalledPath finds an existing Engram even when the installer's
-// inherited PATH omits the directory it lives in (#4020).
-func resolveEngramInstalledPath(profile system.PlatformProfile) (string, bool) {
-	if path, err := cmdLookPath("engram"); err == nil {
-		return path, true
-	}
-	if profile.OS == "darwin" {
-		return standardHomebrewExecutable("engram")
-	}
-	return "", false
-}
-
-// warnIfHomebrewManaged prints the Homebrew warning when an existing tool
-// resolves to a Homebrew-managed path. lsh never installs over it and
-// never runs brew; the user decides whether to uninstall it.
-func warnIfHomebrewManaged(tool, path string) bool {
-	if !system.IsHomebrewManagedPath(path) {
-		return false
-	}
-	fmt.Fprintf(os.Stderr, "WARNING: %s (%s)\n", system.HomebrewManagedWarning(tool), path)
-	return true
-}
-
-func executeCommand(name string, args ...string) error {
-	cmd := exec.Command(name, args...)
-	system.EnsureCommandDir(cmd)
-
-	if streamCommandOutput {
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		return cmd.Run()
-	}
-
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		if len(output) > 0 {
-			return fmt.Errorf("%w\noutput:\n%s", err, strings.TrimSpace(string(output)))
-		}
-		return err
-	}
-
 	return nil
 }
 
-// selectedSkillIDs returns the skill IDs to install. If the selection
-// has explicit skills, those are used; otherwise skills are derived from the preset.
-func selectedSkillIDs(selection model.Selection) []model.SkillID {
-	if len(selection.Skills) > 0 {
-		// Persisted state may name skills removed from the catalog; drop them so
-		// inject and verification agree (an all-retired list installs nothing).
-		known := map[model.SkillID]bool{}
-		for _, s := range catalog.MVPSkills() {
-			known[s.ID] = true
-		}
-		var kept []model.SkillID
-		for _, id := range selection.Skills {
-			if known[id] {
-				kept = append(kept, id)
-			}
-		}
-		return kept
-	}
-
-	return skills.DefaultSkills()
-}
-
-// installBackupTargets lists every path an install is about to rewrite. An
-// install that carries the explicit Claude module opt-in also plans every
-// pilot path, so the snapshot can restore it.
-func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, resolved planner.ResolvedPlan, claudeModules bool) ([]string, error) {
-	paths := map[string]struct{}{}
-	adapters := resolveAdapters(resolved.Agents)
-	for _, component := range resolved.OrderedComponents {
-		if component == model.ComponentSDD {
-			continue
-		}
-		for _, path := range componentPathsWithWorkspaceScoped(homeDir, workspaceDir, scope, selection, adapters, component) {
-			paths[path] = struct{}{}
-		}
-		for _, path := range claudePromptMigrationBackupTargets(homeDir, scope, adapters, component) {
-			paths[path] = struct{}{}
-		}
-		// Persona backup captures every managed output-style file, not just the
-		// selected one, so a failed persona switch can restore the file its
-		// cleanup removed. Backup-only: verification stays on the selected file.
-		if component == model.ComponentPersona {
-			plan := persona.ResourcePlanFor(selection.Persona)
-			for _, adapter := range adapters {
-				if !adapter.SupportsOutputStyles() {
-					continue
-				}
-				for _, path := range plan.OutputStylePaths(adapter.OutputStyleDir(componentPathDirScoped(homeDir, workspaceDir, scope, adapter, model.ComponentPersona))).Backup {
-					paths[path] = struct{}{}
-				}
-			}
-		}
-	}
-	// Routing guidance is delivered per agent outside the component loop, so a
-	// selection whose components do not happen to cover the same file would be
-	// rewritten without ever having been snapshotted (issue #1794).
-	for _, path := range routingGuidancePathsWithClaudeModules(homeDir, workspaceDir, scope, adapters, claudeModules) {
-		paths[path] = struct{}{}
-	}
+func (s componentApplyStep) applyPermissions(adapters []agents.Adapter) error {
 	for _, adapter := range adapters {
-		// Retained Claude hooks are installed independently of optional
-		// components. Snapshot the same scoped settings their writer uses.
-		if adapter.Agent() == model.AgentClaudeCode {
-			if path := adapter.SettingsPath(ResolveAgentConfigDir(scope, homeDir, workspaceDir)); path != "" {
-				paths[path] = struct{}{}
-			}
-		}
-		// Native review and Judgment Day agents are installed independently of SDD.
-		// Retired review agents are listed too: the installer may remove them.
-		if names := reviewassets.NativeAgentFileNames(adapter.Agent()); len(names) > 0 {
-			dir := adapter.SubAgentsDir(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))
-			paths[filepath.Join(dir, reviewassets.OwnershipLedgerFilename)] = struct{}{}
-			for _, name := range names {
-				paths[filepath.Join(dir, name)] = struct{}{}
-			}
-			if scope == ScopeGlobal {
-				themesDir := reviewassets.ThemesDir(adapter, componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))
-				for _, name := range reviewassets.ThemeFileNames(adapter.Agent()) {
-					paths[filepath.Join(themesDir, name)] = struct{}{}
-				}
-			}
-			// The status line lives in the global config only (global scope).
-			if scope == ScopeGlobal && reviewassets.StatusLineSupported(adapter.Agent()) {
-				paths[reviewassets.StatusLineScriptPath(adapter, homeDir)] = struct{}{}
-				paths[adapter.SettingsPath(homeDir)] = struct{}{}
-			}
-		}
-	}
-	adapterSkillPaths, err := adapterSkillBackupTargets(homeDir, workspaceDir, scope, selection, adapters)
-	if err != nil {
-		return nil, err
-	}
-	for _, path := range adapterSkillPaths {
-		paths[path] = struct{}{}
-	}
-	if !usesAnchoredCompatibilityTransaction() && needsCompatibilitySkillsRefresh(resolved.OrderedComponents) {
-		skillDir, ok, err := compatibilitySkillsDir(homeDir)
+		res, err := permissions.Inject(s.homeDir, adapter)
 		if err != nil {
-			return nil, err
+			return fmt.Errorf("inject permissions for %q: %w", adapter.Agent(), err)
 		}
-		if ok {
-			compatibilityPaths, err := compatibilitySkillFiles(skillDir, resolved.OrderedComponents, selection)
-			if err != nil {
-				return nil, err
-			}
-			for _, path := range compatibilityPaths {
-				paths[path] = struct{}{}
-			}
-		}
+		s.state.addWarnings(res.Warnings...)
 	}
-	if selection.HasCommunityTool(model.CommunityToolCodeGraph) {
-		for _, path := range communitytool.CodeGraphManagedPaths(homeDir) {
-			paths[path] = struct{}{}
-		}
-	}
-
-	targets := make([]string, 0, len(paths))
-	for path := range paths {
-		targets = append(targets, path)
-	}
-	sort.Strings(targets)
-	return targets, nil
-}
-
-// claudeRulesDelivery reports whether the adapter's always-on guidance for
-// engram and persona is delivered as lsh-owned files under ~/.claude/rules
-// (Claude Code, global scope) instead of marker blocks in the prompt file.
-func claudeRulesDelivery(adapter agents.Adapter, scope InstallScope) bool {
-	return scope == ScopeGlobal && adapter.Agent() == model.AgentClaudeCode
-}
-
-// claudePromptMigrationBackupTargets lists CLAUDE.md for the Claude global
-// scope so the migration that strips moved marker blocks out of it is covered
-// by the same snapshot and rollback as every other managed write.
-func claudePromptMigrationBackupTargets(homeDir string, scope InstallScope, adapters []agents.Adapter, component model.ComponentID) []string {
-	if component != model.ComponentEngram && component != model.ComponentPersona {
-		return nil
-	}
-	var paths []string
-	for _, adapter := range adapters {
-		if claudeRulesDelivery(adapter, scope) && adapter.SupportsSystemPrompt() {
-			paths = append(paths, adapter.SystemPromptFile(homeDir))
-		}
-	}
-	return paths
-}
-
-func adapterSkillBackupTargets(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, adapters []agents.Adapter) ([]string, error) {
-	var paths []string
-	for _, adapter := range adapters {
-		if !adapter.SupportsSkills() {
-			continue
-		}
-		skillDir := adapter.SkillsDir(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter))
-		if skillDir == "" {
-			continue
-		}
-		if slices.Contains(selection.Components, model.ComponentSkills) {
-			ordinary, err := skills.DirectoryPaths(skillDir, selectedSkillIDs(selection), "")
-			if err != nil {
-				return nil, fmt.Errorf("enumerate %s skill backup targets: %w", adapter.Agent(), err)
-			}
-			paths = append(paths, ordinary...)
-			support, err := skillSupportBackupTargets(componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter), adapter, selection)
-			if err != nil {
-				return nil, err
-			}
-			paths = append(paths, support...)
-		}
-	}
-	return paths, nil
-}
-
-// skillSupportBackupTargets declares the shared references, skill commands,
-// and obsolete shared marker the skills component writes or removes.
-func skillSupportBackupTargets(targetDir string, adapter agents.Adapter, selection model.Selection) ([]string, error) {
-	support, err := skills.SupportFilePaths(targetDir, adapter, selectedSkillIDs(selection))
-	if err != nil {
-		return nil, fmt.Errorf("enumerate %s skill support backup targets: %w", adapter.Agent(), err)
-	}
-	// Sync removes the retired shared references, so they are snapshotted too.
-	if skillDir := adapter.SkillsDir(targetDir); skillDir != "" {
-		support = append(support, skills.RetiredSharedReferencePaths(skillDir)...)
-	}
-	return support, nil
-}
-
-// routingGuidancePaths declares the files agentRoutingGuidanceStep rewrites for
-// the given adapters.
-//
-// The target directory is resolved exactly the way that step resolves it, and
-// the paths themselves come from the injector's own delivery dispatch, so the
-// backup contract cannot drift from what is actually written.
-func routingGuidancePaths(homeDir, workspaceDir string, scope InstallScope, adapters []agents.Adapter) []string {
-	return routingGuidancePathsWithClaudeModules(homeDir, workspaceDir, scope, adapters, false)
-}
-
-// routingGuidancePathsWithClaudeModules also takes install's explicit Claude
-// module opt-in.
-func routingGuidancePathsWithClaudeModules(homeDir, workspaceDir string, scope InstallScope, adapters []agents.Adapter, claudeModules bool) []string {
-	paths := []string{}
-	for _, adapter := range adapters {
-		// Mirrors the same skip agentRoutingGuidanceStep.Run() applies: an
-		// agent without a managed system prompt gets no routing guidance
-		// write, so it must not be declared as a backup target either.
-		if !adapter.SupportsSystemPrompt() {
-			continue
-		}
-		targetDir := routingGuidanceDir(homeDir, workspaceDir, scope, adapter)
-		options, err := scopedRoutingGuidanceOptions(homeDir, workspaceDir, scope, adapter, claudeModules)
-		if err != nil {
-			// The guidance step runs the same detection before any write and
-			// fails loudly, so there is nothing of this agent to snapshot.
-			continue
-		}
-		// Always with options: an empty SettingsPath must not drop the Claude
-		// module delivery the step will use.
-		routing, err := agentguidance.RoutingPathsWithOptions(targetDir, adapter.Agent(), options)
-		if err != nil {
-			// The guidance step resolves the same delivery and fails loudly when
-			// it runs. Declaring a target we could not resolve would only add a
-			// path to the snapshot that is never written.
-			continue
-		}
-		paths = append(paths, routing...)
-	}
-	return paths
-}
-
-func componentPathsWithWorkspaceScoped(homeDir, workspaceDir string, scope InstallScope, selection model.Selection, adapters []agents.Adapter, component model.ComponentID) []string {
-	paths := []string{}
-	for _, adapter := range adapters {
-		targetDir := componentPathDirScoped(homeDir, workspaceDir, scope, adapter, component)
-		switch component {
-		case model.ComponentEngram:
-			switch adapter.MCPStrategy() {
-			case model.StrategySeparateMCPFiles:
-				if adapter.Agent() == model.AgentClaudeCode && scope == ScopeGlobal {
-					paths = append(paths, claude.UserConfigPath(homeDir))
-				} else {
-					paths = append(paths, adapter.MCPConfigPath(targetDir, "engram"))
-				}
-			}
-			if claudeRulesDelivery(adapter, scope) {
-				paths = append(paths, claude.RulePath(targetDir, claude.RuleEngram))
-			} else if adapter.SystemPromptStrategy() == model.StrategyMarkdownSections {
-				paths = append(paths, adapter.SystemPromptFile(targetDir))
-			}
-		case model.ComponentSkills:
-			for _, skillID := range selectedSkillIDs(selection) {
-				if skills.IsSDDSkill(skillID) {
-					continue
-				}
-				path := skills.SkillPathForAgent(targetDir, adapter, skillID)
-				if path != "" {
-					paths = append(paths, path)
-				}
-			}
-			if len(selectedSkillIDs(selection)) > 0 {
-				// Enumeration only fails on a corrupt build; the skills step then
-				// fails loudly while writing, so no path is declared here.
-				if support, err := skills.SupportFilePaths(targetDir, adapter, selectedSkillIDs(selection)); err == nil {
-					paths = append(paths, support...)
-				}
-			}
-		case model.ComponentPersona:
-			if claudeRulesDelivery(adapter, scope) {
-				paths = append(paths, claude.RulePath(targetDir, claude.RuleCommits))
-			} else if adapter.SupportsSystemPrompt() {
-				paths = append(paths, adapter.SystemPromptFile(targetDir))
-			}
-			if adapter.SupportsOutputStyles() {
-				if stylePaths := persona.ResourcePlanFor(selection.Persona).OutputStylePaths(adapter.OutputStyleDir(targetDir)); stylePaths.Write != "" {
-					paths = append(paths, stylePaths.Write)
-					if p := adapter.SettingsPath(targetDir); p != "" {
-						paths = append(paths, p)
-					}
-				}
-			}
-		case model.ComponentPermission:
-			p := permissions.TargetPath(homeDir, adapter)
-			if p != "" {
-				paths = append(paths, p)
-			}
-		}
-	}
-
-	return paths
-}
-
-// routingGuidanceOptions gives every runtime the review contract source its
-// orchestrator render needs.
-func routingGuidanceOptions(homeDir, workspaceDir string, adapter agents.Adapter) agentguidance.RoutingOptions {
-	return agentguidance.RoutingOptions{ReviewContract: routingReviewContract}
-}
-
-// scopedRoutingGuidanceOptions extends routingGuidanceOptions with global-only
-// module delivery. Global Claude always uses it. The Claude ledger is always looked up, so a
-// ledger that cannot be inspected is an error with or without the opt-in.
-//
-// The routing step and the install/sync snapshot planner both resolve through
-// here, so the snapshot covers the core, every module and the ledger. After a
-// failure, install and sync restore those files from that snapshot like any
-// other: an edit made while the run was in progress can be overwritten and a
-// file created meanwhile removed. Nothing here makes that restore concurrency
-// safe or atomic.
-func scopedRoutingGuidanceOptions(homeDir, workspaceDir string, scope InstallScope, adapter agents.Adapter, _ bool) (agentguidance.RoutingOptions, error) {
-	options := routingGuidanceOptions(homeDir, workspaceDir, adapter)
-	if scope != ScopeGlobal {
-		return options, nil
-	}
-	if adapter.Agent() != model.AgentClaudeCode {
-		return options, nil
-	}
-	if _, err := agentguidance.ClaudeGlobalModulePaths(homeDir); err != nil {
-		return agentguidance.RoutingOptions{}, fmt.Errorf("detect installed Claude module pilot: %w", err)
-	}
-	// The core plus on-demand modules is the default global Claude delivery;
-	// the explicit flag (claudeModules) is now redundant.
-	options.ClaudeGlobalModules = true
-	return options, nil
-}
-
-// routingGuidanceDir resolves the installation root routing guidance is
-// delivered under. The guidance step and the backup contract both resolve
-// through here so the snapshot cannot drift from what the injector writes.
-func routingGuidanceDir(homeDir, workspaceDir string, scope InstallScope, adapter agents.Adapter) string {
-	return componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)
-}
-
-// componentInjectionDirScoped returns the directory to inject component files for the given adapter,
-// taking the install scope into account. When scope is ScopeWorkspace, agent-scoped
-// components write to workspaceDir instead of the selected agent's global config root.
-func componentInjectionDirScoped(homeDir, workspaceDir string, scope InstallScope, adapter agents.Adapter) string {
-	return ResolveAgentConfigDir(scope, homeDir, workspaceDir)
-}
-
-func nativeReviewCodeGraphGuidanceMarkdown(homeDir string, selected []model.CommunityToolID) string {
-	if !shouldInjectNativeReviewCodeGraphGuidance(homeDir, selected) {
-		return ""
-	}
-	return communitytool.CodeGraphGuidanceMarkdown()
-}
-
-func shouldInjectNativeReviewCodeGraphGuidance(homeDir string, selected []model.CommunityToolID) bool {
-	for _, tool := range selected {
-		if tool == model.CommunityToolCodeGraph {
-			return true
-		}
-	}
-	return false
-}
-
-func communityToolIDsToStrings(tools []model.CommunityToolID) []string {
-	if tools == nil {
-		return nil
-	}
-	result := make([]string, 0, len(tools))
-	for _, tool := range tools {
-		result = append(result, string(tool))
-	}
-	return result
-}
-
-func componentPathDir(homeDir, workspaceDir string, adapter agents.Adapter, component model.ComponentID) string {
-	return componentPathDirScoped(homeDir, workspaceDir, ScopeGlobal, adapter, component)
-}
-
-func componentPathDirScoped(homeDir, workspaceDir string, scope InstallScope, adapter agents.Adapter, component model.ComponentID) string {
-	switch component {
-	case model.ComponentEngram, model.ComponentSDD, model.ComponentPersona, model.ComponentSkills:
-		return componentInjectionDirScoped(homeDir, workspaceDir, scope, adapter)
-	default:
-		return homeDir
-	}
-}
-
-type postApplyVerificationInput struct {
-	HomeDir      string
-	WorkspaceDir string
-	Scope        InstallScope
-	Selection    model.Selection
-	Resolved     planner.ResolvedPlan
-	State        *runtimeState
-}
-
-func runPostApplyVerification(input postApplyVerificationInput) verify.Report {
-	checks := make([]verify.Check, 0)
-	adapters := resolveAdapters(input.Resolved.Agents)
-
-	seenPath := make(map[string]struct{})
-	var uniqueFilePaths []string
-	for _, component := range input.Resolved.OrderedComponents {
-		if component == model.ComponentEngram && !input.Selection.HasComponent(model.ComponentEngram) &&
-			input.State != nil && input.State.engramVersionErr != nil {
-			// An auto-added engram that could not be installed wrote nothing
-			// (#3725); its health check below carries the warning and the
-			// install command, so its files are not required here.
-			continue
-		}
-		for _, path := range componentPathsWithWorkspaceScoped(input.HomeDir, input.WorkspaceDir, input.Scope, input.Selection, adapters, component) {
-			if path == "" {
-				continue
-			}
-			if _, dup := seenPath[path]; dup {
-				continue
-			}
-			seenPath[path] = struct{}{}
-			uniqueFilePaths = append(uniqueFilePaths, path)
-		}
-	}
-
-	for _, currentPath := range uniqueFilePaths {
-		path := currentPath
-		checks = append(checks, verify.Check{
-			ID:          "verify:file:" + path,
-			Description: "required file exists",
-			Run: func(context.Context) error {
-				if _, err := os.Stat(path); err != nil {
-					return err
-				}
-				return nil
-			},
-		})
-	}
-
-	if hasComponent(input.Resolved.OrderedComponents, model.ComponentEngram) {
-		checks = append(checks, engramHealthChecks(input.State, input.Resolved.Agents)...)
-	}
-
-	results := verify.RunChecks(context.Background(), checks)
-	return verify.BuildReport(results)
-}
-
-func hasComponent(components []model.ComponentID, target model.ComponentID) bool {
-	for _, c := range components {
-		if c == target {
-			return true
-		}
-	}
-	return false
-}
-
-func containsAgent(agents []model.AgentID, target model.AgentID) bool {
-	for _, agent := range agents {
-		if agent == target {
-			return true
-		}
-	}
-	return false
-}
-
-// engramHealthChecks builds the post-apply engram soft checks. When state
-// already carries a resolved `engram version` result (componentApplyStep.Run
-// resolves it once for the Decision 1 gate whenever ComponentEngram is
-// applied), the version check reuses that result instead of shelling out to
-// `engram version` a second time (JD-016). The fallback path (state nil or
-// not yet resolved) still routes through the verifyEngramVersion seam var
-// rather than calling engram.VerifyVersion() directly, so it stays fakeable
-// in tests.
-func engramHealthChecks(state *runtimeState, agentIDs []model.AgentID) []verify.Check {
-	return []verify.Check{
-		{
-			ID:          "verify:engram:binary",
-			Description: "engram binary on PATH (restart shell if missing)",
-			Soft:        true,
-			Run: func(context.Context) error {
-				if err := engram.VerifyInstalled(); err != nil {
-					return fmt.Errorf("%w\nInstall it with `%s`.\nIf engram was installed via `go install`, add it to PATH:\n  %s", err, engramInstallCommand(agentIDs), engramPathGuidance(os.Getenv("SHELL")))
-				}
-				return nil
-			},
-		},
-		{
-			ID:          "verify:engram:version",
-			Description: "engram version returns valid output",
-			Soft:        true,
-			Run: func(context.Context) error {
-				if err := engram.VerifyInstalled(); err != nil {
-					// Binary not on PATH — skip version check gracefully.
-					return nil
-				}
-				if state != nil && state.engramVersionResolved {
-					return state.engramVersionErr
-				}
-				_, err := verifyEngramVersion()
-				return err
-			},
-		},
-	}
-}
-
-// engramInstallCommand names the install continuation for a missing engram
-// binary so the warning that reports it is actionable on its own.
-func engramInstallCommand(agentIDs []model.AgentID) string {
-	return fmt.Sprintf("lsh install --agent %s --components engram", joinAgentIDs(agentIDs))
-}
-
-func engramPathGuidance(shellPath string) string {
-	binDir := goInstallBinDir()
-	if strings.Contains(shellPath, "fish") {
-		return fmt.Sprintf("set -Ux fish_user_paths %s $fish_user_paths", binDir)
-	}
-	if strings.Contains(shellPath, "zsh") {
-		return fmt.Sprintf("echo 'export PATH=\"%s:$PATH\"' >> ~/.zshrc && source ~/.zshrc", binDir)
-	}
-	if strings.Contains(shellPath, "bash") {
-		return fmt.Sprintf("echo 'export PATH=\"%s:$PATH\"' >> ~/.bashrc && source ~/.bashrc", binDir)
-	}
-	return fmt.Sprintf("Add %s to your shell PATH and restart the terminal.", binDir)
-}
-
-// checkDependenciesStep verifies that required system dependencies are present.
-// It logs warnings for missing optional deps but only fails if required deps are missing.
-type checkDependenciesStep struct {
-	id        string
-	profile   system.PlatformProfile
-	homeDir   string
-	selection model.Selection
-	resolved  planner.ResolvedPlan
-	channel   InstallChannel
-}
-
-func (s checkDependenciesStep) ID() string {
-	return s.id
-}
-
-func (s checkDependenciesStep) Run() error {
-	for _, component := range s.resolved.OrderedComponents {
-		if betaEngramRequiresGo(s.channel, component) {
-			if _, err := cmdLookPath("go"); err != nil {
-				return fmt.Errorf("beta Engram requires Go; stopped before backup or component apply. Run `%s`, restart the terminal, then rerun your original `lsh install` command", system.InstallHintForDep("go", s.profile))
-			}
-			break
-		}
-	}
-
 	return nil
 }
 
-type noopStep struct {
-	id string
-}
-
-func (s noopStep) ID() string {
-	return s.id
-}
-
-func (s noopStep) Run() error {
+func (s componentApplyStep) applySkills(adapters []agents.Adapter) error {
+	skillIDs := selectedSkillIDs(s.selection)
+	if len(skillIDs) == 0 {
+		return nil
+	}
+	for _, adapter := range adapters {
+		if _, err := skills.Inject(s.targetDir(adapter), adapter, skillIDs); err != nil {
+			return fmt.Errorf("inject skills for %q: %w", adapter.Agent(), err)
+		}
+	}
 	return nil
 }
 
-// claudeAliasesToStrings converts a typed ClaudeModelAlias map to plain strings
-// for JSON serialisation in state.json.
-func claudeAliasesToStrings(m map[string]model.ClaudeModelAlias) map[string]string {
-	if len(m) == 0 {
-		return nil
+// installBetaEngramFromMain builds Engram from its main branch with
+// `go install`, puts the Go bin directory on PATH and returns the binary.
+func installBetaEngramFromMain() (string, error) {
+	if err := runCommand("go", "install", "github.com/Gentleman-Programming/engram/cmd/engram@main"); err != nil {
+		return "", err
 	}
-	out := make(map[string]string, len(m))
-	for k, v := range m {
-		// Claude Code owns the main session/orchestrator model; do not persist it
-		// as a lsh model assignment.
-		if k == "orchestrator" {
-			continue
+	binDir, err := goEnvBinDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve go install bin dir: %w", err)
+	}
+	if !isInPATH(binDir) {
+		if err := osSetenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH")); err != nil {
+			return "", err
 		}
-		out[k] = string(v)
 	}
-	return out
+	return filepath.Join(binDir, "engram"), nil
 }
 
-func claudeLegacyAssignmentsForState(
-	legacy map[string]model.ClaudeModelAlias,
-	phase map[string]state.ClaudePhaseAssignmentState,
-) map[string]string {
-	if len(phase) > 0 {
-		return nil
+// goEnvBinDir asks the Go toolchain where `go install` puts binaries.
+func goEnvBinDir() (string, error) {
+	values, err := goEnv("GOBIN", "GOPATH")
+	if err != nil {
+		return "", err
 	}
-	return claudeAliasesToStrings(legacy)
+	if gobin := strings.TrimSpace(values["GOBIN"]); gobin != "" {
+		return gobin, nil
+	}
+	if entries := filepath.SplitList(strings.TrimSpace(values["GOPATH"])); len(entries) > 0 && entries[0] != "" {
+		return filepath.Join(entries[0], "bin"), nil
+	}
+	return "", errors.New("go env returned empty GOBIN and GOPATH")
 }
 
-func claudePhaseAssignmentsToState(m map[string]model.ClaudePhaseAssignment) map[string]state.ClaudePhaseAssignmentState {
-	if len(m) == 0 {
-		return nil
+// componentPathDir is the global-scope variant of componentPathDirScoped.
+// Nothing calls it (it is frozen in the deadcode baseline).
+func componentPathDir(homeDir string, adapter agents.Adapter, component model.ComponentID) string {
+	return componentPathDirScoped(homeDir, "", ScopeGlobal, adapter, component)
+}
+
+// installStateFor builds the state a successful install records.
+func installStateFor(selection model.Selection) state.InstallState {
+	next := state.InstallState{
+		InstalledAgents:          agentIDsToStrings(selection.Agents),
+		InstalledBinaryVersion:   AppVersion,
+		CommunityTools:           communityToolIDsToStrings(selection.CommunityTools),
+		CommunityToolsConfigured: true,
+		ClaudeModelAssignments:   claudeLegacyAssignmentsForState(selection),
+		ClaudePhaseAssignments:   claudePhaseAssignmentsToState(selection.ClaudePhaseAssignments),
+		Persona:                  string(selection.Persona),
 	}
-	out := make(map[string]state.ClaudePhaseAssignmentState, len(m))
-	for k, v := range m {
-		if k == "orchestrator" || !v.Valid() {
-			continue
-		}
-		out[k] = state.ClaudePhaseAssignmentState{Model: string(v.Model), Effort: string(v.Effort)}
-	}
-	return out
+	next.SetSelection(selection)
+	return next
 }

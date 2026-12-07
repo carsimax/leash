@@ -7,24 +7,55 @@ import (
 	"strings"
 )
 
+const installChannelHelp = "lsh channel: stable (default), beta, or nightly (alias for beta) — env: LSH_CHANNEL"
+
+// InstallFlags holds the parsed `lsh install` command line. No value is
+// validated here; NormalizeInstallFlags does that.
 type InstallFlags struct {
-	Agents     []string
-	Components []string
-	Skills     []string
-	SDDMode    string
-	Scope      string
-	Channel    string
-	DryRun     bool
-
-	ForceCommunityTools bool
-
+	Agents                    []string
+	Components                []string
+	Skills                    []string
+	SDDMode                   string
+	Scope                     string
+	Channel                   string
+	DryRun                    bool
+	ForceCommunityTools       bool
 	ClaudeOrchestratorModules bool
 }
 
-const installChannelHelp = "lsh channel: stable (default), beta, or nightly (alias for beta) — env: LSH_CHANNEL"
+// ParseInstallFlags parses the arguments that follow `lsh install`.
+func ParseInstallFlags(args []string) (InstallFlags, error) {
+	var flags InstallFlags
+	fs := flag.NewFlagSet("install", flag.ContinueOnError)
+	fs.SetOutput(ioDiscard{})
 
+	registerListFlag(fs, "agent", &flags.Agents)
+	registerListFlag(fs, "agents", &flags.Agents)
+	registerListFlag(fs, "component", &flags.Components)
+	registerListFlag(fs, "components", &flags.Components)
+	registerListFlag(fs, "skill", &flags.Skills)
+	registerListFlag(fs, "skills", &flags.Skills)
+	fs.StringVar(&flags.Scope, "scope", "", "install scope: global (default) or workspace — env: LSH_INSTALL_SCOPE")
+	fs.StringVar(&flags.Channel, "channel", "", installChannelHelp)
+	fs.BoolVar(&flags.ClaudeOrchestratorModules, "claude-orchestrator-modules", false, "global Claude only: install the orchestrator as a core plus on-demand modules")
+	fs.BoolVar(&flags.ForceCommunityTools, "force-community-tools", false, "reinstall the selected community tools at @latest and re-run their reconcile even when the installed CLI is current")
+	fs.BoolVar(&flags.DryRun, "dry-run", false, "preview plan without executing")
+
+	if err := fs.Parse(args); err != nil {
+		return InstallFlags{}, err
+	}
+	if fs.NArg() > 0 {
+		return InstallFlags{}, fmt.Errorf("unexpected install argument %q", fs.Arg(0))
+	}
+	return flags, nil
+}
+
+// PrintInstallHelp writes the `lsh install --help` text.
 func PrintInstallHelp(w io.Writer) {
-	fmt.Fprint(w, `USAGE
+	fmt.Fprint(w, installHelpText)
+}
+
+const installHelpText = `USAGE
   lsh install [flags]
 
 FLAGS
@@ -48,66 +79,37 @@ ISOLATED INSTALLS (absolute paths; all unset by default)
 ORPHAN MODIFIERS
   Rerun lsh install with the required consumer added to your existing
   component list, or remove the modifier. Components are not added automatically.
-`)
-}
+`
 
-func ParseInstallFlags(args []string) (InstallFlags, error) {
-	var opts InstallFlags
-
-	fs := flag.NewFlagSet("install", flag.ContinueOnError)
-	fs.SetOutput(ioDiscard{})
-	registerListFlag(fs, "agent", &opts.Agents)
-	registerListFlag(fs, "agents", &opts.Agents)
-	registerListFlag(fs, "component", &opts.Components)
-	registerListFlag(fs, "components", &opts.Components)
-	registerListFlag(fs, "skill", &opts.Skills)
-	registerListFlag(fs, "skills", &opts.Skills)
-	fs.StringVar(&opts.Scope, "scope", "", "install scope: global (default) or workspace — env: LSH_INSTALL_SCOPE")
-	fs.StringVar(&opts.Channel, "channel", "", installChannelHelp)
-	fs.BoolVar(&opts.ClaudeOrchestratorModules, "claude-orchestrator-modules", false, "global Claude only: install the orchestrator as a core plus on-demand modules")
-	fs.BoolVar(&opts.ForceCommunityTools, "force-community-tools", false, "reinstall the selected community tools at @latest and re-run their reconcile even when the installed CLI is current")
-	fs.BoolVar(&opts.DryRun, "dry-run", false, "preview plan without executing")
-
-	if err := fs.Parse(args); err != nil {
-		return InstallFlags{}, err
-	}
-
-	if fs.NArg() > 0 {
-		return InstallFlags{}, fmt.Errorf("unexpected install argument %q", fs.Arg(0))
-	}
-	return opts, nil
-}
-
+// csvListFlag is a repeatable flag whose every occurrence holds a
+// comma-separated list. Items are trimmed and blank ones dropped.
 type csvListFlag struct {
-	values *[]string
+	target *[]string
 }
 
-func (f csvListFlag) String() string {
-	if f.values == nil {
+func (f *csvListFlag) String() string {
+	if f == nil || f.target == nil {
 		return ""
 	}
-
-	return strings.Join(*f.values, ",")
+	return strings.Join(*f.target, ",")
 }
 
-func (f csvListFlag) Set(value string) error {
-	for _, part := range strings.Split(value, ",") {
-		item := strings.TrimSpace(part)
-		if item == "" {
-			continue
+func (f *csvListFlag) Set(value string) error {
+	for _, item := range strings.Split(value, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			*f.target = append(*f.target, item)
 		}
-		*f.values = append(*f.values, item)
 	}
-
 	return nil
 }
 
+// registerListFlag adds a comma-separated list flag; aliases registered with
+// the same target share it.
 func registerListFlag(fs *flag.FlagSet, name string, values *[]string) {
-	fs.Var(csvListFlag{values: values}, name, "comma-separated list")
+	fs.Var(&csvListFlag{target: values}, name, "comma-separated list")
 }
 
+// ioDiscard is a writer that accepts and drops everything.
 type ioDiscard struct{}
 
-func (ioDiscard) Write(p []byte) (int, error) {
-	return len(p), nil
-}
+func (ioDiscard) Write(p []byte) (int, error) { return len(p), nil }
