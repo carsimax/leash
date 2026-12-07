@@ -1,22 +1,27 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 
-	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/skills"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
-// compatibilitySkillsRefreshStep refreshes the registry-scanned shared skills
-// path once after adapter-specific component injection has completed. The path
-// remains opt-in: installs and syncs never create it when it is absent.
+// defaultCompatibilityStepID is the step ID when the caller sets none.
+const defaultCompatibilityStepID = "compatibility-skills-refresh"
+
+// lstatCompatibilityDestination inspects a path of the compatibility tree
+// without following a final symlink. Every inspection goes through it.
+var lstatCompatibilityDestination = os.Lstat
+
+// compatibilitySkillsRefreshStep refreshes the shared skills directory
+// <home>/.agents/skills when the user already has it.
 type compatibilitySkillsRefreshStep struct {
 	id           string
 	homeDir      string
@@ -27,137 +32,11 @@ type compatibilitySkillsRefreshStep struct {
 	anchored     bool
 }
 
-var lstatCompatibilityDestination = os.Lstat
-
-type compatibilityDirectoryWriter interface {
-	Write(string, []byte, fs.FileMode) (filemerge.WriteResult, error)
-	Close() error
-}
-
-// compatibilityRefreshTransaction owns the Windows compatibility tree for an
-// entire pipeline run. The generic snapshotter must never inspect these paths.
-type compatibilityRefreshTransaction interface {
-	Run() error
-	Rollback() error
-	ChangedFiles() []string
-	Close() error
-}
-
 func (s compatibilitySkillsRefreshStep) ID() string {
-	if s.id != "" {
-		return s.id
+	if s.id == "" {
+		return defaultCompatibilityStepID
 	}
-	return "compatibility-skills-refresh"
-}
-
-func needsCompatibilitySkillsRefresh(components []model.ComponentID) bool {
-	return slices.Contains(components, model.ComponentSkills)
-}
-
-func compatibilitySkillsDir(homeDir string) (string, bool, error) {
-	agentsDir := filepath.Join(homeDir, ".agents")
-	skillDir := filepath.Join(agentsDir, "skills")
-	parent, err := lstatCompatibilityDestination(agentsDir)
-	if os.IsNotExist(err) || err == nil && !parent.IsDir() {
-		return skillDir, false, nil
-	}
-	if err != nil {
-		return skillDir, false, fmt.Errorf("stat compatibility skills parent directory %q: %w", agentsDir, err)
-	}
-	info, err := lstatCompatibilityDestination(skillDir)
-	if os.IsNotExist(err) || err == nil && !info.IsDir() {
-		return skillDir, false, nil
-	}
-	if err != nil {
-		return skillDir, false, fmt.Errorf("stat compatibility skills directory %q: %w", skillDir, err)
-	}
-	return skillDir, true, nil
-}
-
-func compatibilitySkillsRefreshable(homeDir string, selection model.Selection) (bool, error) {
-	_, ok, err := compatibilitySkillsDir(homeDir)
-	if err != nil || !ok {
-		return false, err
-	}
-	return slices.Contains(selection.Components, model.ComponentSkills) && len(selectedSkillIDs(selection)) > 0, nil
-}
-
-func compatibilitySkillFiles(skillDir string, components []model.ComponentID, selection model.Selection) ([]string, error) {
-	files, err := compatibilitySkillPaths(skillDir, components, selection)
-	if err != nil {
-		return nil, err
-	}
-	if err := validateCompatibilityDestinations(skillDir, files); err != nil {
-		return nil, err
-	}
-	return files, nil
-}
-
-// compatibilitySkillPaths lists the paths that the embedded asset injectors
-// will target without inspecting the destination filesystem.
-func compatibilitySkillPaths(skillDir string, components []model.ComponentID, selection model.Selection) ([]string, error) {
-	paths := map[string]struct{}{}
-	if slices.Contains(components, model.ComponentSkills) {
-		prospective, err := skills.DirectoryPaths(skillDir, selectedSkillIDs(selection), "")
-		if err != nil {
-			return nil, fmt.Errorf("enumerate compatibility skills: %w", err)
-		}
-		for _, path := range prospective {
-			paths[path] = struct{}{}
-		}
-		// The compatibility refresh also owns the shared references (#4471).
-		shared, err := skills.SharedReferencePaths(skillDir)
-		if err != nil {
-			return nil, fmt.Errorf("enumerate compatibility shared references: %w", err)
-		}
-		for _, path := range shared {
-			paths[path] = struct{}{}
-		}
-		// Retired references are removed by the same refresh, so they are backed up too.
-		for _, path := range skills.RetiredSharedReferencePaths(skillDir) {
-			paths[path] = struct{}{}
-		}
-	}
-	files := make([]string, 0, len(paths))
-	for path := range paths {
-		files = append(files, path)
-	}
-	sort.Strings(files)
-	return files, nil
-}
-
-func validateCompatibilityDestinations(root string, destinations []string) error {
-	for _, destination := range destinations {
-		relative, err := filepath.Rel(root, destination)
-		if err != nil || relative == "." || filepath.IsAbs(relative) || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-			return fmt.Errorf("compatibility destination %q escapes %q; remove the escaping destination, then rerun lsh install or lsh sync", destination, root)
-		}
-		current := root
-		for _, part := range strings.Split(filepath.Dir(relative), string(filepath.Separator)) {
-			if part == "." || part == "" {
-				continue
-			}
-			current = filepath.Join(current, part)
-			info, err := lstatCompatibilityDestination(current)
-			if os.IsNotExist(err) {
-				break
-			}
-			if err != nil {
-				return fmt.Errorf("stat compatibility destination ancestor %q: %w", current, err)
-			}
-			if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-				return fmt.Errorf("compatibility destination ancestor %q must be a physical directory; replace it with a physical directory, then rerun lsh install or lsh sync", current)
-			}
-		}
-		info, err := lstatCompatibilityDestination(destination)
-		if err == nil && (info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular()) {
-			return fmt.Errorf("compatibility destination %q must be a regular file; replace it with a regular file or remove it, then rerun lsh install or lsh sync", destination)
-		}
-		if err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("stat compatibility destination %q: %w", destination, err)
-		}
-	}
-	return nil
+	return s.id
 }
 
 func (s compatibilitySkillsRefreshStep) Run() error {
@@ -165,54 +44,186 @@ func (s compatibilitySkillsRefreshStep) Run() error {
 		if s.transaction == nil {
 			return nil
 		}
-		if err := s.transaction.Run(); err != nil {
-			return err
-		}
-		return nil
+		return s.transaction.Run()
 	}
-
-	skillDir, ok, err := compatibilitySkillsDir(s.homeDir)
-	if err != nil {
+	skillDir, exists, err := compatibilitySkillsDir(s.homeDir)
+	if err != nil || !exists {
 		return err
 	}
-	if !ok {
-		return nil
-	}
-
 	writer, err := newCompatibilityDirectoryWriter(s.homeDir, skillDir)
 	if err != nil {
 		return err
 	}
 	defer writer.Close()
-
-	_, err = compatibilitySkillFiles(skillDir, s.components, s.selection)
-	if err != nil {
+	if _, err := compatibilitySkillFiles(skillDir, s.components, s.selection); err != nil {
 		return err
 	}
-
-	var changed []string
-	if slices.Contains(s.components, model.ComponentSkills) {
-		skillIDs := selectedSkillIDs(s.selection)
-		if len(skillIDs) > 0 {
-			result, injectErr := skills.InjectDirectoryWithWriter(skillDir, skillIDs, writer.Write)
-			if injectErr != nil {
-				return fmt.Errorf("refresh compatibility skills: %w", injectErr)
-			}
-			if result.Changed {
-				changed = append(changed, result.Files...)
-			}
-		}
+	skillIDs := selectedSkillIDs(s.selection)
+	if !needsCompatibilitySkillsRefresh(s.components) || len(skillIDs) == 0 {
+		return nil
 	}
-
-	if s.changedFiles != nil {
-		*s.changedFiles = append(*s.changedFiles, changed...)
+	result, err := skills.InjectDirectoryWithWriter(skillDir, skillIDs, writer.Write)
+	if err != nil {
+		return fmt.Errorf("refresh compatibility skills: %w", err)
+	}
+	if result.Changed && s.changedFiles != nil {
+		*s.changedFiles = append(*s.changedFiles, result.Files...)
 	}
 	return nil
 }
 
+// Rollback undoes nothing on its own when unanchored: the caller restores
+// the planned paths from its backup.
 func (s compatibilitySkillsRefreshStep) Rollback() error {
 	if !s.anchored || s.transaction == nil {
 		return nil
 	}
 	return s.transaction.Rollback()
+}
+
+// needsCompatibilitySkillsRefresh reports whether the components include
+// the skills component.
+func needsCompatibilitySkillsRefresh(components []model.ComponentID) bool {
+	for _, component := range components {
+		if component == model.ComponentSkills {
+			return true
+		}
+	}
+	return false
+}
+
+// compatibilitySkillsDir returns <home>/.agents/skills and whether it exists
+// as a physical directory below a physical .agents directory.
+func compatibilitySkillsDir(homeDir string) (string, bool, error) {
+	parent := filepath.Join(homeDir, ".agents")
+	dir := filepath.Join(parent, "skills")
+	isDir, err := isPhysicalCompatibilityDirectory(parent)
+	if err != nil {
+		return dir, false, fmt.Errorf("stat compatibility skills parent directory %q: %w", parent, err)
+	}
+	if !isDir {
+		return dir, false, nil
+	}
+	isDir, err = isPhysicalCompatibilityDirectory(dir)
+	if err != nil {
+		return dir, false, fmt.Errorf("stat compatibility skills directory %q: %w", dir, err)
+	}
+	return dir, isDir, nil
+}
+
+// isPhysicalCompatibilityDirectory reports whether path is a directory and
+// not a symlink. A missing path is not an error.
+func isPhysicalCompatibilityDirectory(path string) (bool, error) {
+	info, err := lstatCompatibilityDestination(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return info.IsDir(), nil
+}
+
+// compatibilitySkillsRefreshable reports whether a refresh for selection
+// would do anything.
+func compatibilitySkillsRefreshable(homeDir string, selection model.Selection) (bool, error) {
+	_, exists, err := compatibilitySkillsDir(homeDir)
+	if err != nil || !exists {
+		return false, err
+	}
+	return needsCompatibilitySkillsRefresh(selection.Components) && len(selectedSkillIDs(selection)) > 0, nil
+}
+
+// compatibilitySkillPaths lists, without touching the disk, every file a
+// refresh may write or remove, sorted and without duplicates.
+func compatibilitySkillPaths(skillDir string, components []model.ComponentID, selection model.Selection) ([]string, error) {
+	if !needsCompatibilitySkillsRefresh(components) {
+		return nil, nil
+	}
+	skillFiles, err := skills.DirectoryPaths(skillDir, selectedSkillIDs(selection), "")
+	if err != nil {
+		return nil, fmt.Errorf("enumerate compatibility skills: %w", err)
+	}
+	shared, err := skills.SharedReferencePaths(skillDir)
+	if err != nil {
+		return nil, fmt.Errorf("enumerate compatibility shared references: %w", err)
+	}
+	all := append(append(append([]string{}, skillFiles...), shared...), skills.RetiredSharedReferencePaths(skillDir)...)
+	sort.Strings(all)
+	paths := all[:0]
+	for i, path := range all {
+		if i == 0 || path != all[i-1] {
+			paths = append(paths, path)
+		}
+	}
+	return paths, nil
+}
+
+// compatibilitySkillFiles returns the planned paths after checking that
+// every one of them can be written safely.
+func compatibilitySkillFiles(skillDir string, components []model.ComponentID, selection model.Selection) ([]string, error) {
+	paths, err := compatibilitySkillPaths(skillDir, components, selection)
+	if err != nil {
+		return nil, err
+	}
+	for _, path := range paths {
+		if err := validateCompatibilityDestination(skillDir, path); err != nil {
+			return nil, err
+		}
+	}
+	return paths, nil
+}
+
+// validateCompatibilityDestination refuses a destination outside skillDir,
+// below a symlinked or non-directory component, or that is not a regular
+// file.
+func validateCompatibilityDestination(skillDir, path string) error {
+	parts, inside := compatibilityRelativeParts(skillDir, path)
+	if !inside {
+		return fmt.Errorf("compatibility destination %q escapes %q; remove the escaping destination, then rerun lsh install or lsh sync", path, skillDir)
+	}
+	if err := validateCompatibilityAncestors(skillDir, parts[:len(parts)-1]); err != nil {
+		return err
+	}
+	info, err := lstatCompatibilityDestination(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("stat compatibility destination %q: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("compatibility destination %q must be a regular file; replace it with a regular file or remove it, then rerun lsh install or lsh sync", path)
+	}
+	return nil
+}
+
+// validateCompatibilityAncestors checks the directories below skillDir from
+// the top down, stopping at the first one that does not exist.
+func validateCompatibilityAncestors(skillDir string, dirs []string) error {
+	current := skillDir
+	for _, name := range dirs {
+		current = filepath.Join(current, name)
+		info, err := lstatCompatibilityDestination(current)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("stat compatibility destination ancestor %q: %w", current, err)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("compatibility destination ancestor %q must be a physical directory; replace it with a physical directory, then rerun lsh install or lsh sync", current)
+		}
+	}
+	return nil
+}
+
+// compatibilityRelativeParts splits path into its components below root,
+// and reports whether path lies strictly inside root (lexically).
+func compatibilityRelativeParts(root, path string) ([]string, bool) {
+	rel, err := filepath.Rel(root, path)
+	if err != nil || rel == "." || rel == ".." || filepath.IsAbs(rel) || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return nil, false
+	}
+	return strings.Split(rel, string(filepath.Separator)), true
 }

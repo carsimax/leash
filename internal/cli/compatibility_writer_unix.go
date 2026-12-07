@@ -6,116 +6,97 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
-	"strings"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
-	"golang.org/x/sys/unix"
 )
 
-const maxCompatibilityAtomicFileSize = 16 << 20
+const (
+	// compatibilityMaxCompareSize caps the destination read for comparison.
+	compatibilityMaxCompareSize = 16 << 20
+	// compatibilityTempAttempts bounds the search for an unused temp name.
+	compatibilityTempAttempts = 10
+	// compatibilityCreatedDirMode is the mode of directories the writer adds.
+	compatibilityCreatedDirMode = 0o700
+)
 
-type unixCompatibilityDirectoryWriter struct {
-	root   string
-	rootFD int
+// compatibilityDirectoryWriter writes files below the compatibility skills
+// directory without following symlinks.
+type compatibilityDirectoryWriter interface {
+	Write(string, []byte, fs.FileMode) (filemerge.WriteResult, error)
+	Close() error
 }
 
+// physicalCompatibilityWriter holds a descriptor of the skills directory;
+// every operation is relative to it, so a path component swapped for a
+// symlink after validation cannot redirect a write.
+type physicalCompatibilityWriter struct {
+	skillDir string
+	rootFD   int
+}
+
+// newCompatibilityDirectoryWriter opens homeDir, then .agents and skills
+// inside it without following symlinks.
 func newCompatibilityDirectoryWriter(homeDir, skillDir string) (compatibilityDirectoryWriter, error) {
 	homeFD, err := unix.Open(homeDir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, fmt.Errorf("open compatibility home directory %q: %w", homeDir, err)
 	}
-	defer unix.Close(homeFD)
-
-	agentsFD, err := openPhysicalCompatibilityDirectoryAt(homeFD, ".agents")
+	agentsFD, err := openPhysicalCompatibilityDirectory(homeFD, ".agents")
+	_ = unix.Close(homeFD)
 	if err != nil {
 		return nil, err
 	}
-	defer unix.Close(agentsFD)
-
-	skillsFD, err := openPhysicalCompatibilityDirectoryAt(agentsFD, "skills")
+	skillsFD, err := openPhysicalCompatibilityDirectory(agentsFD, "skills")
+	_ = unix.Close(agentsFD)
 	if err != nil {
 		return nil, err
 	}
-	return &unixCompatibilityDirectoryWriter{root: skillDir, rootFD: skillsFD}, nil
+	return &physicalCompatibilityWriter{skillDir: skillDir, rootFD: skillsFD}, nil
 }
 
-func openPhysicalCompatibilityDirectoryAt(parentFD int, name string) (int, error) {
-	fd, err := unix.Openat(parentFD, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return -1, fmt.Errorf("open physical compatibility directory %q: %w", name, err)
+func (w *physicalCompatibilityWriter) Close() error {
+	if w.rootFD < 0 {
+		return nil
 	}
-	return fd, nil
+	err := unix.Close(w.rootFD)
+	w.rootFD = -1
+	return err
 }
 
-func (w *unixCompatibilityDirectoryWriter) Close() error {
-	return unix.Close(w.rootFD)
-}
-
-func (w *unixCompatibilityDirectoryWriter) Write(path string, content []byte, perm fs.FileMode) (filemerge.WriteResult, error) {
-	parts, err := compatibilityPathParts(w.root, path)
-	if err != nil {
-		return filemerge.WriteResult{}, err
+func (w *physicalCompatibilityWriter) Write(path string, content []byte, perm fs.FileMode) (filemerge.WriteResult, error) {
+	parts, inside := compatibilityRelativeParts(w.skillDir, path)
+	if !inside {
+		// refusal:by-design operator-knowledge: only the caller knows which destination it meant inside the skills directory
+		return filemerge.WriteResult{}, fmt.Errorf("compatibility destination %q escapes %q", path, w.skillDir)
 	}
-
-	dirFD, err := w.openParent(parts[:len(parts)-1])
+	dirFD, err := w.openParentDirectory(parts[:len(parts)-1])
 	if err != nil {
 		return filemerge.WriteResult{}, err
 	}
-	if dirFD != w.rootFD {
-		defer unix.Close(dirFD)
-	}
+	defer unix.Close(dirFD)
 
 	name := parts[len(parts)-1]
-	existing, exists, err := readPhysicalCompatibilityFile(dirFD, name)
+	current, exists, err := readPhysicalCompatibilityFile(dirFD, name)
 	if err != nil {
 		return filemerge.WriteResult{}, err
 	}
-	if exists && bytes.Equal(existing, content) {
+	if exists && bytes.Equal(current, content) {
 		return filemerge.WriteResult{}, nil
 	}
-
-	tmpName, tmp, err := createCompatibilityTempFile(dirFD, perm)
-	if err != nil {
+	if err := replaceCompatibilityFile(dirFD, name, path, content, perm); err != nil {
 		return filemerge.WriteResult{}, err
 	}
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = unix.Unlinkat(dirFD, tmpName, 0)
-		}
-	}()
-
-	if _, err := tmp.Write(content); err != nil {
-		_ = tmp.Close()
-		return filemerge.WriteResult{}, fmt.Errorf("write compatibility temp file %q: %w", path, err)
-	}
-	if err := tmp.Chmod(perm); err != nil {
-		_ = tmp.Close()
-		return filemerge.WriteResult{}, fmt.Errorf("set compatibility temp file permissions for %q: %w", path, err)
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return filemerge.WriteResult{}, fmt.Errorf("sync compatibility temp file %q: %w", path, err)
-	}
-	if err := tmp.Close(); err != nil {
-		return filemerge.WriteResult{}, fmt.Errorf("close compatibility temp file %q: %w", path, err)
-	}
-	if err := unix.Renameat(dirFD, tmpName, dirFD, name); err != nil {
-		return filemerge.WriteResult{}, fmt.Errorf("replace compatibility destination %q: %w", path, err)
-	}
-	cleanup = false
-
 	result := filemerge.WriteResult{Changed: true, Created: !exists}
-	readBack, readBackExists, err := readPhysicalCompatibilityFile(dirFD, name)
+	landed, found, err := readPhysicalCompatibilityFile(dirFD, name)
 	if err != nil {
 		return result, err
 	}
-	if !readBackExists || !bytes.Equal(readBack, content) {
-		// refusal:by-design world-action: publication did not produce the staged bytes at the anchored destination.
+	if !found || !bytes.Equal(landed, content) {
+		// refusal:by-design world-action: something else changed the destination between the rename and the read-back
 		return result, fmt.Errorf("replace compatibility destination %q: the replacement did not land", path)
 	}
 	if err := unix.Fsync(dirFD); err != nil {
@@ -124,97 +105,167 @@ func (w *unixCompatibilityDirectoryWriter) Write(path string, content []byte, pe
 	return result, nil
 }
 
-func compatibilityPathParts(root, path string) ([]string, error) {
-	relative, err := filepath.Rel(root, path)
-	if err != nil || relative == "." || filepath.IsAbs(relative) || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		// refusal:by-design operator-knowledge: embedded compatibility destinations must stay below the anchored skills root.
-		return nil, fmt.Errorf("compatibility destination %q escapes %q", path, root)
+// openParentDirectory opens, below the root, each directory of dirs in turn,
+// creating the missing ones. The caller closes the returned descriptor.
+func (w *physicalCompatibilityWriter) openParentDirectory(dirs []string) (int, error) {
+	current, err := unix.Dup(w.rootFD)
+	if err != nil {
+		return -1, fmt.Errorf("open physical compatibility directory %q: %w", ".", err)
 	}
-	return strings.Split(relative, string(filepath.Separator)), nil
-}
-
-func (w *unixCompatibilityDirectoryWriter) openParent(parts []string) (int, error) {
-	currentFD := w.rootFD
-	for _, part := range parts {
-		nextFD, err := openPhysicalCompatibilityDirectoryAt(currentFD, part)
-		if err != nil && !errors.Is(err, unix.ENOENT) {
-			if currentFD != w.rootFD {
-				_ = unix.Close(currentFD)
-			}
+	for _, name := range dirs {
+		next, err := openOrCreateCompatibilityDirectory(current, name)
+		_ = unix.Close(current)
+		if err != nil {
 			return -1, err
 		}
-		if errors.Is(err, unix.ENOENT) {
-			if err := unix.Mkdirat(currentFD, part, 0o700); err != nil && err != unix.EEXIST {
-				if currentFD != w.rootFD {
-					_ = unix.Close(currentFD)
-				}
-				return -1, fmt.Errorf("create physical compatibility directory %q: %w", part, err)
-			}
-			nextFD, err = openPhysicalCompatibilityDirectoryAt(currentFD, part)
-			if err != nil {
-				if currentFD != w.rootFD {
-					_ = unix.Close(currentFD)
-				}
-				return -1, err
-			}
-		}
-		if currentFD != w.rootFD {
-			_ = unix.Close(currentFD)
-		}
-		currentFD = nextFD
+		current = next
 	}
-	return currentFD, nil
+	return current, nil
 }
 
-func readPhysicalCompatibilityFile(dirFD int, name string) ([]byte, bool, error) {
-	fd, err := unix.Openat(dirFD, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err == unix.ENOENT {
+func openOrCreateCompatibilityDirectory(parentFD int, name string) (int, error) {
+	fd, err := openDirectoryNoFollow(parentFD, name)
+	if errors.Is(err, unix.ENOENT) {
+		if mkErr := unix.Mkdirat(parentFD, name, compatibilityCreatedDirMode); mkErr != nil && !errors.Is(mkErr, unix.EEXIST) {
+			return -1, fmt.Errorf("create physical compatibility directory %q: %w", name, mkErr)
+		}
+		fd, err = openDirectoryNoFollow(parentFD, name)
+	}
+	if err != nil {
+		return -1, fmt.Errorf("open physical compatibility directory %q: %w", name, err)
+	}
+	return fd, nil
+}
+
+func openPhysicalCompatibilityDirectory(parentFD int, name string) (int, error) {
+	fd, err := openDirectoryNoFollow(parentFD, name)
+	if err != nil {
+		return -1, fmt.Errorf("open physical compatibility directory %q: %w", name, err)
+	}
+	return fd, nil
+}
+
+func openDirectoryNoFollow(parentFD int, name string) (int, error) {
+	return unix.Openat(parentFD, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+}
+
+// readPhysicalCompatibilityFile reads name inside dirFD without following a
+// symlink. A missing file reports exists == false.
+func readPhysicalCompatibilityFile(dirFD int, name string) (content []byte, exists bool, err error) {
+	fd, err := unix.Openat(dirFD, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if errors.Is(err, unix.ENOENT) {
 		return nil, false, nil
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("open physical compatibility destination %q: %w", name, err)
 	}
-	file := os.NewFile(uintptr(fd), name)
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
+	defer unix.Close(fd)
+
+	var stat unix.Stat_t
+	if err := unix.Fstat(fd, &stat); err != nil {
 		return nil, false, fmt.Errorf("stat compatibility destination %q: %w", name, err)
 	}
-	if !info.Mode().IsRegular() {
-		// refusal:by-design world-action: a non-regular destination must be replaced before a safe atomic refresh can continue.
+	if stat.Mode&unix.S_IFMT != unix.S_IFREG {
+		// refusal:by-design world-action: the fix is replacing the non-file at the destination, which no lsh command does
 		return nil, false, fmt.Errorf("compatibility destination %q must be a regular file", name)
 	}
-	if info.Size() > maxCompatibilityAtomicFileSize {
-		// refusal:by-design world-action: an oversized destination cannot be safely compared before replacement.
-		return nil, false, fmt.Errorf("compatibility destination %q exceeds max atomic compare size %d bytes", name, maxCompatibilityAtomicFileSize)
+	if stat.Size > compatibilityMaxCompareSize {
+		// refusal:by-design world-action: the oversized destination must be inspected and shrunk or removed by hand
+		return nil, false, fmt.Errorf("compatibility destination %q exceeds max atomic compare size %d bytes", name, compatibilityMaxCompareSize)
 	}
-	data, err := io.ReadAll(io.LimitReader(file, maxCompatibilityAtomicFileSize+1))
-	if err != nil {
-		return nil, false, fmt.Errorf("read compatibility destination %q: %w", name, err)
-	}
-	if len(data) > maxCompatibilityAtomicFileSize {
-		// refusal:by-design world-action: an oversized destination cannot be safely compared before replacement.
-		return nil, false, fmt.Errorf("compatibility destination %q exceeds max atomic compare size %d bytes", name, maxCompatibilityAtomicFileSize)
+	data := make([]byte, 0, stat.Size)
+	chunk := make([]byte, 32<<10)
+	for {
+		n, err := unix.Read(fd, chunk)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil {
+			return nil, false, fmt.Errorf("read compatibility destination %q: %w", name, err)
+		}
+		if n == 0 {
+			break
+		}
+		data = append(data, chunk[:n]...)
+		if len(data) > compatibilityMaxCompareSize {
+			// refusal:by-design world-action: the destination grew past the limit while it was read and must be inspected by hand
+			return nil, false, fmt.Errorf("compatibility destination %q exceeds max atomic compare size %d bytes", name, compatibilityMaxCompareSize)
+		}
 	}
 	return data, true, nil
 }
 
-func createCompatibilityTempFile(dirFD int, perm fs.FileMode) (string, *os.File, error) {
-	for range 10 {
-		var token [12]byte
-		if _, err := rand.Read(token[:]); err != nil {
-			return "", nil, fmt.Errorf("generate compatibility temp file name: %w", err)
+// replaceCompatibilityFile writes content to a fresh temporary file next to
+// name, gives it exactly perm, syncs it and renames it over name. The
+// temporary file is removed on every failure before the rename.
+func replaceCompatibilityFile(dirFD int, name, path string, content []byte, perm fs.FileMode) error {
+	tempName, fd, err := createCompatibilityTempFile(dirFD)
+	if err != nil {
+		return err
+	}
+	tempPath := filepath.Join(filepath.Dir(path), tempName)
+	open, renamed := true, false
+	defer func() {
+		if open {
+			_ = unix.Close(fd)
 		}
-		name := ".lsh-" + hex.EncodeToString(token[:]) + ".tmp"
-		fd, err := unix.Openat(dirFD, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, uint32(perm))
-		if err == unix.EEXIST {
+		if !renamed {
+			_ = unix.Unlinkat(dirFD, tempName, 0)
+		}
+	}()
+
+	if err := writeAllCompatibility(fd, content); err != nil {
+		return fmt.Errorf("write compatibility temp file %q: %w", tempPath, err)
+	}
+	if err := unix.Fchmod(fd, uint32(perm.Perm())); err != nil {
+		return fmt.Errorf("set compatibility temp file permissions for %q: %w", tempPath, err)
+	}
+	if err := unix.Fsync(fd); err != nil {
+		return fmt.Errorf("sync compatibility temp file %q: %w", tempPath, err)
+	}
+	open = false
+	if err := unix.Close(fd); err != nil {
+		return fmt.Errorf("close compatibility temp file %q: %w", tempPath, err)
+	}
+	if err := unix.Renameat(dirFD, tempName, dirFD, name); err != nil {
+		return fmt.Errorf("replace compatibility destination %q: %w", path, err)
+	}
+	renamed = true
+	return nil
+}
+
+// createCompatibilityTempFile creates a new .lsh-<24 hex>.tmp file inside
+// dirFD exclusively.
+func createCompatibilityTempFile(dirFD int) (string, int, error) {
+	for attempt := 0; attempt < compatibilityTempAttempts; attempt++ {
+		random := make([]byte, 12)
+		if _, err := rand.Read(random); err != nil {
+			return "", -1, fmt.Errorf("generate compatibility temp file name: %w", err)
+		}
+		name := ".lsh-" + hex.EncodeToString(random) + ".tmp"
+		fd, err := unix.Openat(dirFD, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+		if errors.Is(err, unix.EEXIST) {
 			continue
 		}
 		if err != nil {
-			return "", nil, fmt.Errorf("create compatibility temp file: %w", err)
+			return "", -1, fmt.Errorf("create compatibility temp file: %w", err)
 		}
-		return name, os.NewFile(uintptr(fd), name), nil
+		return name, fd, nil
 	}
-	// refusal:by-design world-action: repeated random-name collisions prevent a safe temporary file publication.
-	return "", nil, fmt.Errorf("create compatibility temp file: exhausted unique names")
+	// refusal:by-design world-action: every generated name already existed, so the directory needs inspection by hand
+	return "", -1, errors.New("create compatibility temp file: exhausted unique names")
+}
+
+func writeAllCompatibility(fd int, content []byte) error {
+	for len(content) > 0 {
+		n, err := unix.Write(fd, content)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		content = content[n:]
+	}
+	return nil
 }
