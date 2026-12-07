@@ -15,89 +15,81 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/session"
 )
 
-const (
-	reviewConsentAnswerRunSession      = "3"
-	reviewConsentAnswerRunSessionLabel = "Review and allow this session"
-	reviewConsentAnswersWithSession    = reviewConsentAnswers + "  3) " + reviewConsentAnswerRunSessionLabel + "\n"
-	reviewConsentQuestionWithSession   = "Choose 1, 2, or 3 [1]: "
+const r5ReviewConsentUsage = "Usage: lsh review consent <status|revoke>\n" +
+	"Flag: --cwd <repo> selects the repository (default: the current directory).\n" +
+	"Manages the 'Review and allow this session' answer to the review consent question. status is read-only and reports whether the current Claude Code session holds the permission in this repository. revoke removes the permission for every session in this repository. 'lsh review mode disable' also clears it.\n"
 
-	reviewConsentSessionGrantedEffect = "Reviews this change and skips this question for the rest of this Claude Code session in this repository; every other review gate still applies. Revoke with 'lsh review consent revoke'."
+const r5ReviewConsentDetails = "Inspect or revoke the review session permission."
 
-	reviewSessionPermissionNoSession = "no Claude Code session could be resolved"
-)
+const r5ReviewSessionUnavailableText = "review session permission is unavailable: no Claude Code session could be resolved"
+
+// errReviewSessionUnavailable reports that no Claude Code session owns this
+// process, so a session answer cannot be stored.
+var errReviewSessionUnavailable = errors.New(r5ReviewSessionUnavailableText)
+
+var r5ReviewSessionUnavailableReason = reviewPreflightReason{
+	Code:       "session_permission_unavailable",
+	Message:    "The review session permission cannot be remembered because no Claude Code session could be resolved; answer this candidate with the granted or declined choice instead.",
+	NextAction: "review.start",
+}
 
 var (
-	// reviewSessionScratchName and reviewSessionSafeID mirror the session hook's
-	// own naming rules: a ledger or scratch directory that does not follow them
-	// never identifies a session.
-	reviewSessionScratchName = regexp.MustCompile(`^lsh[A-Za-z0-9]{6}$`)
-	reviewSessionSafeID      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-
-	errReviewSessionUnavailable = errors.New("review session permission is unavailable: " + reviewSessionPermissionNoSession)
-
-	// reviewPreflightSessionUnavailableReason classifies a granted-session answer
-	// that cannot be remembered because no Claude Code session resolves. Nothing
-	// has started and nothing was persisted, so the same candidate can be
-	// answered again with the granted or declined choice.
-	reviewPreflightSessionUnavailableReason = reviewPreflightReason{
-		Code:       "session_permission_unavailable",
-		Message:    "The review session permission cannot be remembered because no Claude Code session could be resolved; answer this candidate with the granted or declined choice instead.",
-		NextAction: "review.start",
-	}
+	r5ReviewSessionScratchName = regexp.MustCompile(`^lsh[A-Za-z0-9]{6}$`)
+	r5ReviewSessionLedgerID    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 )
 
-// resolveReviewSessionID names the Claude Code session this process runs in, or
-// "" when it cannot be proven. The SessionStart hook records a ledger
-// (~/.lsh/scratch/<session_id>.json) naming the private scratch directory it
-// exports as TMPDIR into every Bash tool call, so the session is the ledger
-// whose scratch directory is this process's TMPDIR. Anything short of an exact
-// match fails closed: the third consent answer is then not offered.
-//
-// The ledger is user-writable and its owner process is not re-checked here, so
-// this identifies the session for convenience only: a forged ledger can at most
-// skip a prompt the same agent could already answer.
+// resolveReviewSessionID names the Claude Code session this process runs in,
+// or "" when none can be matched exactly.
 func resolveReviewSessionID() string {
 	tmp := strings.TrimSpace(os.Getenv("TMPDIR"))
 	if tmp == "" || !filepath.IsAbs(tmp) {
 		return ""
 	}
-	realTmp, err := filepath.EvalSymlinks(tmp)
-	if err != nil || !reviewSessionScratchName.MatchString(filepath.Base(realTmp)) {
+	scratch, err := filepath.EvalSymlinks(tmp)
+	if err != nil {
+		return ""
+	}
+	scratch = filepath.Clean(scratch)
+	if !r5ReviewSessionScratchName.MatchString(filepath.Base(scratch)) {
 		return ""
 	}
 	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
+	if err != nil {
 		return ""
 	}
-	dir := filepath.Join(home, ".lsh", "scratch")
-	entries, err := os.ReadDir(dir)
+	ledgers := filepath.Join(home, ".lsh", "scratch")
+	entries, err := os.ReadDir(ledgers)
 	if err != nil {
 		return ""
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		id, ok := strings.CutSuffix(name, ".json")
-		if !ok || entry.IsDir() || !reviewSessionSafeID.MatchString(id) {
+		if !entry.Type().IsRegular() || !strings.HasSuffix(name, ".json") {
 			continue
 		}
-		payload, err := os.ReadFile(filepath.Join(dir, name))
+		id := strings.TrimSuffix(name, ".json")
+		if !r5ReviewSessionLedgerID.MatchString(id) {
+			continue
+		}
+		payload, err := os.ReadFile(filepath.Join(ledgers, name))
 		if err != nil {
 			continue
 		}
 		var ledger session.Ledger
-		if json.Unmarshal(payload, &ledger) != nil || ledger.SessionID != id {
+		if json.Unmarshal(payload, &ledger) != nil || ledger.SessionID != id || ledger.ScratchDir == "" {
 			continue
 		}
-		if scratch, err := filepath.EvalSymlinks(ledger.ScratchDir); err == nil && scratch == realTmp {
-			return id
+		owned, err := filepath.EvalSymlinks(ledger.ScratchDir)
+		if err != nil || filepath.Clean(owned) != scratch {
+			continue
 		}
+		return id
 	}
 	return ""
 }
 
 // reviewSessionPermissionHeld reports whether the current session holds the
-// standing permission for repo. Every failure reads as not held, so the
-// question is asked as it is today.
+// permission in repo; any failure counts as not held.
 func reviewSessionPermissionHeld(ctx context.Context, repo string) bool {
 	id := resolveReviewSessionID()
 	if id == "" {
@@ -107,12 +99,12 @@ func reviewSessionPermissionHeld(ctx context.Context, repo string) bool {
 	return err == nil && granted
 }
 
-// rememberReviewSessionPermission persists the permission for the current
-// session, or refuses when no session can be resolved.
+// rememberReviewSessionPermission stores the permission for the current
+// session in repo.
 func rememberReviewSessionPermission(ctx context.Context, repo string) error {
 	id := resolveReviewSessionID()
 	if id == "" {
-		return reviewPreflightRefusal(reviewPreflightSessionUnavailableReason, errReviewSessionUnavailable)
+		return reviewPreflightRefusal(r5ReviewSessionUnavailableReason, errReviewSessionUnavailable)
 	}
 	if err := reviewtransaction.RecordRDDSessionPermission(ctx, repo, id); err != nil {
 		return fmt.Errorf("remember the review session permission: %w", err)
@@ -120,28 +112,26 @@ func rememberReviewSessionPermission(ctx context.Context, repo string) error {
 	return nil
 }
 
-// RunReviewConsent runs `lsh review consent <status|revoke>`: the read-only
-// view of, and the way out of, the "Review and allow this session" answer.
+// RunReviewConsent shows or revokes the review session permission.
 func RunReviewConsent(args []string, stdout io.Writer) error {
-	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
-		_, _ = fmt.Fprintln(stdout, "Usage: lsh review consent <status|revoke>")
-		_, _ = fmt.Fprintln(stdout, "Flag: --cwd <repo> selects the repository (default: the current directory).")
-		_, _ = fmt.Fprintln(stdout, "Manages the 'Review and allow this session' answer to the review consent question. status is read-only and reports whether the current Claude Code session holds the permission in this repository. revoke removes the permission for every session in this repository. 'lsh review mode disable' also clears it.")
-		return nil
+	if len(args) == 0 || r5IsHelpWord(args[0]) {
+		_, err := io.WriteString(stdout, r5ReviewConsentUsage)
+		return err
 	}
 	operation := args[0]
 	if operation != "status" && operation != "revoke" {
 		return fmt.Errorf("unknown review consent command %q; run `lsh review consent help` for the supported commands", operation)
 	}
-	flags := newReviewFlagSet("review consent "+operation, stdout, "Inspect or revoke the review session permission.")
+	rest := args[1:]
+	flags := newReviewFlagSet("review consent "+operation, stdout, r5ReviewConsentDetails)
 	cwd := flags.String("cwd", ".", "repository path")
-	if err := parseReviewFlags(flags, args[1:]); err != nil {
+	if err := parseReviewFlags(flags, rest); err != nil {
 		return err
 	}
-	if reviewHelpRequested(args[1:]) {
+	if reviewHelpRequested(rest) {
 		return nil
 	}
-	if flags.NArg() != 0 {
+	if flags.NArg() > 0 {
 		return fmt.Errorf("unexpected review consent argument %q; run `lsh review consent help` for usage", flags.Arg(0))
 	}
 	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
@@ -151,25 +141,25 @@ func RunReviewConsent(args []string, stdout io.Writer) error {
 			return fmt.Errorf("revoke the review session permission: %w", err)
 		}
 		if removed == 0 {
-			_, _ = fmt.Fprintln(stdout, "review session permission: nothing to revoke for this repository")
-			return nil
+			_, err = io.WriteString(stdout, "review session permission: nothing to revoke for this repository\n")
+			return err
 		}
-		_, _ = fmt.Fprintf(stdout, "review session permission: revoked for this repository (%d removed)\n", removed)
-		return nil
+		_, err = fmt.Fprintf(stdout, "review session permission: revoked for this repository (%d removed)\n", removed)
+		return err
 	}
 	id := resolveReviewSessionID()
 	if id == "" {
-		_, _ = fmt.Fprintln(stdout, "review session permission: unavailable, "+reviewSessionPermissionNoSession)
-		return nil
+		_, err := io.WriteString(stdout, "review session permission: unavailable, no Claude Code session could be resolved\n")
+		return err
 	}
 	granted, err := reviewtransaction.RDDSessionPermissionGranted(ctx, *cwd, id)
 	if err != nil {
 		return fmt.Errorf("read the review session permission: %w", err)
 	}
+	line := "review session permission: not granted for this session\n"
 	if granted {
-		_, _ = fmt.Fprintln(stdout, "review session permission: granted for this session")
-	} else {
-		_, _ = fmt.Fprintln(stdout, "review session permission: not granted for this session")
+		line = "review session permission: granted for this session\n"
 	}
-	return nil
+	_, err = io.WriteString(stdout, line)
+	return err
 }

@@ -10,29 +10,35 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const ReviewIntegrationConsentSchemaV2 = "lsh.review-integration.consent/v2"
-const ReviewIntegrationConsentSchemaIDV2 = "https://lsh.dev/contracts/review-integration/v2/schemas/consent.schema.json"
-const ReviewIntegrationConsentSchemaV3 = "lsh.review-integration.consent/v3"
-const ReviewIntegrationConsentSchemaIDV3 = "https://lsh.dev/contracts/review-integration/v2/schemas/consent-v3.schema.json"
+// Schema identities of the relayed consent question. v2 is historical: it is
+// still accepted by Validate but never built.
+const (
+	ReviewIntegrationConsentSchemaV2   = "lsh.review-integration.consent/v2"
+	ReviewIntegrationConsentSchemaV3   = "lsh.review-integration.consent/v3"
+	ReviewIntegrationConsentSchemaIDV2 = "https://lsh.dev/contracts/review-integration/v2/schemas/consent.schema.json"
+	ReviewIntegrationConsentSchemaIDV3 = "https://lsh.dev/contracts/review-integration/v2/schemas/consent-v3.schema.json"
+)
 
-// ReviewIntegrationConsentResult is the typed per-candidate consent question a
-// relay-declared negotiated START answers with instead of proceeding. It is a
-// blocking decision envelope in the sense of the orchestrator contract's
-// Lossless Blocking Prompts rule: it carries WHY input is required (the same
-// human phrases the interactive question speaks), the COMPLETE choice set, and
-// the EXACT runnable way to answer, scoped to the one frozen candidate.
-//
-// It exists only behind the --consent relay declaration. A caller that
-// declares nothing never sees this shape, which is what keeps every already
-// shipped negotiated flow byte-for-byte unchanged.
+const (
+	reviewConsentActionRequired = "consent_required"
+	r5ReviewConsentOperation    = "review.start"
+	r5ReviewConsentDefaultAgent = "claude-code"
+)
+
+// ReviewIntegrationConsentChoice is one answer of the consent question.
+type ReviewIntegrationConsentChoice = consentenvelope.Choice
+
+// ReviewIntegrationConsentOffPath documents the way to turn reviews off.
+type ReviewIntegrationConsentOffPath = consentenvelope.OffPath
+
+// ReviewIntegrationConsentResult is the typed blocking consent question a
+// runtime relays to its user before START.
 type ReviewIntegrationConsentResult struct {
-	Schema    string `json:"schema"`
-	Contract  string `json:"contract"`
-	Operation string `json:"operation"`
-	Action    string `json:"action"`
-	Agent     string `json:"agent,omitempty"`
-	// Blocking marks this envelope as a decision the caller must relay before
-	// any review work starts; nothing has been persisted.
+	Schema         string                           `json:"schema"`
+	Contract       string                           `json:"contract"`
+	Operation      string                           `json:"operation"`
+	Action         string                           `json:"action"`
+	Agent          string                           `json:"agent,omitempty"`
 	Blocking       bool                             `json:"blocking"`
 	TargetIdentity string                           `json:"target_identity"`
 	Projection     reviewtransaction.Projection     `json:"projection"`
@@ -44,256 +50,106 @@ type ReviewIntegrationConsentResult struct {
 	Value          string                           `json:"value"`
 	RiskEvidence   []string                         `json:"risk_evidence"`
 	Choices        []ReviewIntegrationConsentChoice `json:"choices"`
-	// OffPath documents the permanent disable outside the choice set, exactly
-	// as the interactive prompt does: a decline is deliberately not the kill
-	// switch, and turning reviews off for good must cost more than answering
-	// a relayed question in a hurry.
-	OffPath ReviewIntegrationConsentOffPath `json:"off_path"`
+	OffPath        ReviewIntegrationConsentOffPath  `json:"off_path"`
 }
 
-// ReviewIntegrationConsentChoice is one allowed answer: its token, the human
-// label the interactive prompt uses, what choosing it does, and the exact
-// runnable follow-up invocation scoped to this candidate. It is an alias of
-// the shared consent-envelope core's Choice (#2554): the JSON field names are
-// shipped contract bytes, pinned byte-for-byte by
-// TestReviewConsentEnvelopeSerializedBytesUnchanged.
-type ReviewIntegrationConsentChoice = consentenvelope.Choice
-
-// ReviewIntegrationConsentOffPath names the documented permanent-disable
-// command that is deliberately not part of the choice set. Alias of the
-// shared core's OffPath under the same byte pin.
-type ReviewIntegrationConsentOffPath = consentenvelope.OffPath
-
-const reviewConsentActionRequired = "consent_required"
-
-const (
-	reviewConsentGrantedEffect  = "Reviews only this change; later medium- or high-risk changes ask again, and delivery needs separate approval."
-	reviewConsentDeclinedEffect = "Skips only this change; no review record is created, and future reviews stay enabled."
-)
-
-type reviewConsentEnvelopeText struct {
-	headline, reason, value                    string
-	evidence                                   []string
-	grantedLabel, grantedEffect                string
-	declinedLabel, declinedEffect, offPathNote string
-	sessionLabel, sessionEffect                string
+// r5ConsentWording is one language's set of question texts.
+type r5ConsentWording struct {
+	headline       string
+	value          string
+	grantedLabel   string
+	declinedLabel  string
+	sessionLabel   string
+	grantedEffect  string
+	declinedEffect string
+	sessionEffect  string
+	offPathNote    string
+	reason         func(reviewtransaction.RiskAssessment) string
+	evidence       func(reviewtransaction.RiskAssessment) []string
 }
 
-func reviewConsentEnvelopeTextFor(locale reviewConsentLocale, assessment reviewtransaction.RiskAssessment) reviewConsentEnvelopeText {
-	if locale != reviewConsentLocaleSpanish {
-		return reviewConsentEnvelopeText{
-			headline: reviewConsentHeadline, reason: reviewConsentReason(assessment), value: reviewConsentValue,
-			evidence: reviewConsentRiskEvidence(assessment), grantedLabel: reviewConsentAnswerRunLabel,
-			grantedEffect: reviewConsentGrantedEffect, declinedLabel: reviewConsentAnswerNotNowLabel,
-			declinedEffect: reviewConsentDeclinedEffect, offPathNote: reviewConsentOffPathNote,
-			sessionLabel: reviewConsentAnswerRunSessionLabel, sessionEffect: reviewConsentSessionGrantedEffect,
-		}
-	}
-	return reviewConsentEnvelopeText{
-		headline:       "lsh puede revisar este cambio antes de que lo des por terminado.",
-		reason:         reviewConsentSpanishReason(assessment),
-		value:          "La revisión lleva un poco más de tiempo y hace que el resultado sea considerablemente más seguro.",
-		evidence:       reviewConsentSpanishRiskEvidence(assessment),
-		grantedLabel:   "Revisar este cambio",
-		grantedEffect:  "Revisa solo este cambio; los cambios posteriores de riesgo medio o alto vuelven a pedir confirmación y la entrega requiere otra aprobación.",
-		declinedLabel:  "Omitir esta vez",
-		declinedEffect: "Omite solo este cambio; no crea un registro de revisión y las revisiones futuras siguen activas.",
-		offPathNote:    "Para desactivar las revisiones de forma permanente, ejecuta '" + reviewConsentOffPathCommand + "'.",
-		sessionLabel:   "Revisar y permitir esta sesión",
-		sessionEffect:  "Revisa este cambio y no vuelve a preguntar durante el resto de esta sesión de Claude Code en este repositorio; el resto de las comprobaciones de revisión siguen aplicando. Se revoca con 'lsh review consent revoke'.",
-	}
+var r5EnglishConsentWording = r5ConsentWording{
+	headline:       r5ReviewConsentHeadline,
+	value:          r5ReviewConsentValue,
+	grantedLabel:   r5ReviewConsentRunLabel,
+	declinedLabel:  r5ReviewConsentNotNowLabel,
+	sessionLabel:   r5ReviewConsentSessionLabel,
+	grantedEffect:  "Reviews only this change; later medium- or high-risk changes ask again, and delivery needs separate approval.",
+	declinedEffect: "Skips only this change; no review record is created, and future reviews stay enabled.",
+	sessionEffect:  "Reviews this change and skips this question for the rest of this Claude Code session in this repository; every other review gate still applies. Revoke with 'lsh review consent revoke'.",
+	offPathNote:    r5ReviewConsentOffPathNote,
+	reason:         reviewConsentReason,
+	evidence:       reviewConsentRiskEvidence,
 }
 
-func reviewConsentSpanishReason(assessment reviewtransaction.RiskAssessment) string {
-	switch reviewConsentReasonCategoryFor(assessment.Reasons) {
-	case reviewConsentReasonSecurity:
-		return "La revisión puede ayudar a identificar posibles problemas de seguridad."
-	case reviewConsentReasonExecution:
-		return "La revisión puede ayudar a detectar problemas de ejecución en estos cambios."
-	case reviewConsentReasonUpdates:
-		return "La revisión puede ayudar a detectar problemas relacionados con las actualizaciones."
-	default:
-		return "La revisión puede ayudar a detectar regresiones en estos cambios."
-	}
+var r5SpanishConsentWording = r5ConsentWording{
+	headline:       "lsh puede revisar este cambio antes de que lo des por terminado.",
+	value:          "La revisión lleva un poco más de tiempo y hace que el resultado sea considerablemente más seguro.",
+	grantedLabel:   "Revisar este cambio",
+	declinedLabel:  "Omitir esta vez",
+	sessionLabel:   "Revisar y permitir esta sesión",
+	grantedEffect:  "Revisa solo este cambio; los cambios posteriores de riesgo medio o alto vuelven a pedir confirmación y la entrega requiere otra aprobación.",
+	declinedEffect: "Omite solo este cambio; no crea un registro de revisión y las revisiones futuras siguen activas.",
+	sessionEffect:  "Revisa este cambio y no vuelve a preguntar durante el resto de esta sesión de Claude Code en este repositorio; el resto de las comprobaciones de revisión siguen aplicando. Se revoca con 'lsh review consent revoke'.",
+	offPathNote:    "Para desactivar las revisiones de forma permanente, ejecuta '" + reviewConsentOffPathCommand + "'.",
+	reason:         reviewConsentSpanishReason,
+	evidence:       reviewConsentSpanishRiskEvidence,
 }
 
-func reviewConsentSpanishRiskEvidence(assessment reviewtransaction.RiskAssessment) []string {
-	switch assessment.Level {
-	case reviewtransaction.RiskHigh:
-		return reviewConsentSpanishEvidencePhrases(assessment.Reasons)
-	case reviewtransaction.RiskMedium:
-		return append([]string{"este cambio no es documentación puramente pasiva, por lo que recibe una revisión consolidada."}, reviewConsentSpanishEvidencePhrases(assessment.Reasons)...)
-	default:
-		return nil
-	}
-}
-
-func reviewConsentSpanishEvidencePhrases(reasons []reviewtransaction.RiskReason) []string {
-	var phrases []string
-	for _, reason := range reasons {
-		if phrase := reviewConsentSpanishEvidencePhrase(reason); phrase != "" {
-			phrases = append(phrases, phrase)
-		}
-	}
-	return phrases
-}
-
-func reviewConsentSpanishEvidencePhrase(reason reviewtransaction.RiskReason) string {
-	if reason.Code == reviewtransaction.RiskReasonEmptyContent {
-		if strings.TrimSpace(reason.Path) == "" {
-			return ""
-		}
-		return fmt.Sprintf("%s, un archivo vacío cuyo tipo no puede determinarse por su contenido", reason.Path)
-	}
-	subject := reviewConsentSpanishEvidenceSubject(reason)
-	if subject == "" || strings.TrimSpace(reason.Path) == "" {
-		return subject
-	}
-	return fmt.Sprintf("%s en %s", subject, reason.Path)
-}
-
-func reviewConsentSpanishEvidenceSubject(reason reviewtransaction.RiskReason) string {
-	switch reason.Code {
-	case reviewtransaction.RiskReasonServiceToken:
-		return "credenciales de servicio"
-	case reviewtransaction.RiskReasonShellSource:
-		return "scripts de shell"
-	case reviewtransaction.RiskReasonProcessBoundary, reviewtransaction.RiskReasonProcessScanLimit:
-		return "código que inicia otros procesos"
-	case reviewtransaction.RiskReasonDangerousSink:
-		return "un patrón de código peligroso"
-	case reviewtransaction.RiskReasonAgentEscalation:
-		return "el agente que hizo este cambio lo marcó como de alto riesgo"
-	case reviewtransaction.RiskReasonExecutableMode:
-		return "un cambio de permiso ejecutable"
-	case reviewtransaction.RiskReasonExecutableChange:
-		return "un cambio ejecutable"
-	case reviewtransaction.RiskReasonConfigurationChange:
-		return "un cambio de configuración"
-	case reviewtransaction.RiskReasonHotPath:
-		return reviewConsentSpanishSignalSubject(reason.Signal)
-	default:
-		return ""
-	}
-}
-
-func reviewConsentSpanishSignalSubject(signal reviewtransaction.RiskSignal) string {
-	switch signal {
-	case reviewtransaction.SignalAuth:
-		return "autenticación"
-	case reviewtransaction.SignalSecurity:
-		return "seguridad"
-	case reviewtransaction.SignalPayments:
-		return "pagos"
-	case reviewtransaction.SignalDataExposure:
-		return "exposición de datos"
-	case reviewtransaction.SignalDataLoss:
-		return "pérdida de datos"
-	case reviewtransaction.SignalPermissions:
-		return "permisos"
-	case reviewtransaction.SignalUpdate:
-		return "la ruta de actualización"
-	case reviewtransaction.SignalShellProcess:
-		return "ejecución de shell o procesos"
-	default:
-		return "un área sensible"
-	}
-}
-
-// newReviewIntegrationConsentResult projects the frozen candidate, its risk
-// assessment, and the caller's own invocation into the typed consent question.
-// Every phrase comes from the same wording sources the interactive prompt
-// uses, so the relayed question and the terminal question cannot drift.
-//
-// runtimeAgent is the exact generated runtime identity the caller's own
-// negotiated START already validated (review_facade.go's
-// reviewRuntimeWithImmutableTransport gate runs before this constructor is
-// ever reached whenever a runtime is declared at all), never a re-parse of
-// followUpBase: parsing a rendered command back into structured data is
-// exactly the class of bug this repo refuses. An undeclared runtime (the
-// manual/non-agent compatibility path -- see review_facade.go's own comment
-// on that path being "not gated") keeps today's compatibility default.
-func newReviewIntegrationConsentResult(
-	snapshot reviewtransaction.Snapshot,
-	assessment reviewtransaction.RiskAssessment,
-	followUpBase string,
-	runtimeAgent string,
-	locale reviewConsentLocale,
-) (ReviewIntegrationConsentResult, error) {
-	// The third answer is offered only when the current Claude Code session can
-	// be resolved; otherwise the question stays exactly the two-answer question.
+// newReviewIntegrationConsentResult builds the question, offering the session
+// answer exactly when a Claude Code session resolves.
+func newReviewIntegrationConsentResult(snapshot reviewtransaction.Snapshot, assessment reviewtransaction.RiskAssessment, followUpBase string, runtimeAgent string, locale reviewConsentLocale) (ReviewIntegrationConsentResult, error) {
 	return newReviewIntegrationConsentResultOffering(snapshot, assessment, followUpBase, runtimeAgent, locale, resolveReviewSessionID() != "")
 }
 
-func newReviewIntegrationConsentResultOffering(
-	snapshot reviewtransaction.Snapshot,
-	assessment reviewtransaction.RiskAssessment,
-	followUpBase string,
-	runtimeAgent string,
-	locale reviewConsentLocale,
-	offerSession bool,
-) (ReviewIntegrationConsentResult, error) {
-	// The evidence phrases may legitimately be empty (a large change with no
-	// sensitive path still escalates); the reason sentence always explains the
-	// tier, and an empty list must encode as [] rather than null.
-	copy := reviewConsentEnvelopeTextFor(locale, assessment)
-	if copy.evidence == nil {
-		copy.evidence = []string{}
+func newReviewIntegrationConsentResultOffering(snapshot reviewtransaction.Snapshot, assessment reviewtransaction.RiskAssessment, followUpBase string, runtimeAgent string, locale reviewConsentLocale, offerSession bool) (ReviewIntegrationConsentResult, error) {
+	wording := r5EnglishConsentWording
+	if locale == reviewConsentLocaleSpanish {
+		wording = r5SpanishConsentWording
+	}
+	evidence := wording.evidence(assessment)
+	if evidence == nil {
+		evidence = []string{}
+	}
+	projection := facadeProjection(snapshot.Projection)
+	if projection == "" {
+		projection = reviewtransaction.ProjectionWorkspace
+	}
+	agent := strings.TrimSpace(runtimeAgent)
+	if agent == "" {
+		agent = r5ReviewConsentDefaultAgent
+	}
+	invocation := func(answer reviewStartConsentMode) string {
+		return followUpBase + " --consent " + string(answer)
+	}
+	choices := []ReviewIntegrationConsentChoice{
+		{Answer: string(reviewConsentModeGranted), Label: wording.grantedLabel, Effect: wording.grantedEffect, Invocation: invocation(reviewConsentModeGranted)},
+		{Answer: string(reviewConsentModeDeclined), Label: wording.declinedLabel, Effect: wording.declinedEffect, Invocation: invocation(reviewConsentModeDeclined)},
+	}
+	if offerSession {
+		choices = append(choices, ReviewIntegrationConsentChoice{
+			Answer: string(reviewConsentModeGrantedSession), Label: wording.sessionLabel, Effect: wording.sessionEffect, Invocation: invocation(reviewConsentModeGrantedSession),
+		})
 	}
 	result := ReviewIntegrationConsentResult{
 		Schema:         ReviewIntegrationConsentSchemaV3,
 		Contract:       ReviewIntegrationContractV2,
-		Operation:      "review.start",
+		Operation:      r5ReviewConsentOperation,
 		Action:         reviewConsentActionRequired,
+		Agent:          agent,
 		Blocking:       true,
 		TargetIdentity: snapshot.Identity,
-		Projection:     facadeProjection(snapshot.Projection),
+		Projection:     projection,
 		RiskLevel:      assessment.Level,
 		ChangedFiles:   len(snapshot.Paths),
 		ChangedLines:   assessment.ChangedLines,
-		Headline:       copy.headline,
-		Reason:         copy.reason,
-		Value:          copy.value,
-		RiskEvidence:   copy.evidence,
-		Choices: []ReviewIntegrationConsentChoice{
-			{
-				Answer:     string(reviewConsentModeGranted),
-				Label:      copy.grantedLabel,
-				Effect:     copy.grantedEffect,
-				Invocation: followUpBase + " --consent " + string(reviewConsentModeGranted),
-			},
-			{
-				Answer:     string(reviewConsentModeDeclined),
-				Label:      copy.declinedLabel,
-				Effect:     copy.declinedEffect,
-				Invocation: followUpBase + " --consent " + string(reviewConsentModeDeclined),
-			},
-		},
-		OffPath: ReviewIntegrationConsentOffPath{
-			Note:    copy.offPathNote,
-			Command: reviewConsentOffPathCommand,
-		},
+		Headline:       wording.headline,
+		Reason:         wording.reason(assessment),
+		Value:          wording.value,
+		RiskEvidence:   evidence,
+		Choices:        choices,
+		OffPath:        ReviewIntegrationConsentOffPath{Note: wording.offPathNote, Command: reviewConsentOffPathCommand},
 	}
-	if offerSession {
-		result.Choices = append(result.Choices, ReviewIntegrationConsentChoice{
-			Answer:     string(reviewConsentModeGrantedSession),
-			Label:      copy.sessionLabel,
-			Effect:     copy.sessionEffect,
-			Invocation: followUpBase + " --consent " + string(reviewConsentModeGrantedSession),
-		})
-	}
-	// Issue #2676: this literal used to be unconditional, so a negotiated
-	// START explicitly bound to another runtime still
-	// reported "claude-code" here while its own follow-up invocations
-	// below were already rendered from the real binding. Bind the same
-	// declared identity the caller proved eligible; only the undeclared
-	// compatibility path (no runtime named at all) keeps the historical
-	// default, matching every existing manual-caller test and fixture.
-	agent := strings.TrimSpace(runtimeAgent)
-	if agent == "" {
-		agent = "claude-code"
-	}
-	result.Agent = agent
 	if err := result.Validate(); err != nil {
 		return ReviewIntegrationConsentResult{}, fmt.Errorf("validate consent question: %w", err)
 	}
@@ -303,80 +159,76 @@ func newReviewIntegrationConsentResultOffering(
 	return result, nil
 }
 
-// validateReviewConsentInvocations compares provider-owned command bytes with
-// the same renderer that created the consent request. It never parses a command
-// supplied by a caller, so duplicate or substituted runtime flags cannot pass.
+// validateReviewConsentInvocations requires every choice to carry exactly the
+// command the provider asked for, plus its answer.
 func validateReviewConsentInvocations(result ReviewIntegrationConsentResult, followUpBase string) error {
 	for _, choice := range result.Choices {
-		expected := followUpBase + " --consent " + choice.Answer
-		if choice.Invocation != expected {
-			return fmt.Errorf("consent choice %q invocation does not match the provider-owned request", choice.Answer) // refusal:by-design world-action: provider-owned bytes are an internal invariant; the exit is a code fix, not a command
+		if choice.Invocation != followUpBase+" --consent "+choice.Answer {
+			// refusal:by-design world-action: the builder bound a command other than the provider's request; only a code change corrects it
+			return fmt.Errorf("consent choice %q invocation does not match the provider-owned request", choice.Answer)
 		}
 	}
 	return nil
 }
 
+// Validate checks the identity, target, tier, choices and off path of the
+// question; the first broken rule is returned.
 func (result ReviewIntegrationConsentResult) Validate() error {
-	historicalNativeGitContract := result.Schema == ReviewIntegrationConsentSchemaV2 && result.Contract == ReviewIntegrationContractV2 && result.Agent == ""
-	// The v3 shape must name a runtime that can actually carry immutable
-	// receipt-review transport -- the exact same authority
-	// reviewRuntimeWithImmutableTransport gates negotiated START on (Wave 4
-	// S4's fixed review policy) -- rather than a fresh allowlist that could drift
-	// from it. This accepts every declared runtime proven eligible at START
-	// (claude-code today), and fail-closed rejects an empty
-	// identity, an unknown string, and a runtime that is eligible under the
-	// review policy but still dormant for this contract (a runtime with no
-	// proven fresh-reviewer boundary), because none of those can ever
-	// legitimately reach this envelope.
-	currentNativeGitContract := result.Schema == ReviewIntegrationConsentSchemaV3 && result.Contract == ReviewIntegrationContractV2 &&
+	historical := result.Schema == ReviewIntegrationConsentSchemaV2 && result.Contract == ReviewIntegrationContractV2 && result.Agent == ""
+	current := result.Schema == ReviewIntegrationConsentSchemaV3 && result.Contract == ReviewIntegrationContractV2 && result.Agent != "" &&
 		reviewImmutableRuntimeCapability(model.AgentID(result.Agent)).supportsImmutableReceiptReview()
-	if (!historicalNativeGitContract && !currentNativeGitContract) ||
-		result.Operation != "review.start" || result.Action != reviewConsentActionRequired || !result.Blocking {
-		return errors.New("invalid consent question identity") // refusal:by-design world-action: this envelope is built and validated by the same file; the exit is a code fix, not a command
+	if !(historical || current) || result.Operation != r5ReviewConsentOperation || result.Action != reviewConsentActionRequired || !result.Blocking {
+		// refusal:by-design world-action: the builder emitted a question shape this contract does not define; only a code change corrects it
+		return errors.New("invalid consent question identity")
 	}
 	if !validReviewCapabilitySHA256(result.TargetIdentity) {
-		return errors.New("consent question requires the exact frozen target identity") // refusal:by-design world-action: this envelope is built and validated by the same file; the exit is a code fix, not a command
+		// refusal:by-design world-action: the builder left the frozen candidate unnamed; only a code change binds it
+		return errors.New("consent question requires the exact frozen target identity")
 	}
 	if result.Projection != reviewtransaction.ProjectionWorkspace && result.Projection != reviewtransaction.ProjectionStaged {
-		return fmt.Errorf("unsupported consent question projection %q", result.Projection) // refusal:by-design world-action: this envelope is built and validated by the same file; the exit is a code fix, not a command
+		// refusal:by-design world-action: the builder named a projection the question cannot describe; only a code change corrects it
+		return fmt.Errorf("unsupported consent question projection %q", result.Projection)
 	}
 	if result.RiskLevel != reviewtransaction.RiskMedium && result.RiskLevel != reviewtransaction.RiskHigh {
-		return fmt.Errorf("consent question tier %q asks no question", result.RiskLevel) // refusal:by-design world-action: this envelope is built and validated by the same file; the exit is a code fix, not a command
+		// refusal:by-design world-action: a tier that asks nothing must not be turned into a question; only a code change stops that
+		return fmt.Errorf("consent question tier %q asks no question", result.RiskLevel)
 	}
 	if result.ChangedFiles < 0 || result.ChangedLines < 0 {
-		return errors.New("consent question change counts cannot be negative") // refusal:by-design world-action: this envelope is built and validated by the same file; the exit is a code fix, not a command
+		// refusal:by-design world-action: the builder counted the change wrongly; only a code change corrects it
+		return errors.New("consent question change counts cannot be negative")
 	}
-	// The completeness half (non-empty triple, evidence non-nil, exactly the
-	// two token choices with label, effect, and a runnable invocation, off
-	// path documented) is the shared core's contract (#2554); everything
-	// around it in this method is review identity and stays here.
-	core := consentenvelope.Core{
-		Headline: result.Headline, Reason: result.Reason, Value: result.Value,
-		Evidence: result.RiskEvidence, Choices: result.Choices, OffPath: result.OffPath,
-	}
-	// The shared core owns exactly the granted/declined pair. The optional
-	// third choice is review identity (its token is a review answer), so it is
-	// validated here and only on the current schema.
-	if len(result.Choices) == 3 {
-		third := result.Choices[2]
+	core := result.Choices
+	if len(core) == 3 {
+		third := core[2]
 		if result.Schema != ReviewIntegrationConsentSchemaV3 || third.Answer != string(reviewConsentModeGrantedSession) ||
 			third.Label == "" || third.Effect == "" || third.Invocation == "" {
-			return errors.New("consent question allows only a complete granted-session third choice on the current schema") // refusal:by-design world-action: this envelope is built and validated by the same file; the exit is a code fix, not a command
+			// refusal:by-design world-action: the builder emitted an extra choice the schema does not allow; only a code change removes it
+			return errors.New("consent question allows only a complete granted-session third choice on the current schema")
 		}
-		core.Choices = core.Choices[:2]
+		core = core[:2]
 	}
-	if err := core.ValidateCompleteness(string(reviewConsentModeGranted), string(reviewConsentModeDeclined)); err != nil {
+	envelope := consentenvelope.Core{
+		Headline: result.Headline,
+		Reason:   result.Reason,
+		Value:    result.Value,
+		Evidence: result.RiskEvidence,
+		Choices:  core,
+		OffPath:  result.OffPath,
+	}
+	if err := envelope.ValidateCompleteness(string(reviewConsentModeGranted), string(reviewConsentModeDeclined)); err != nil {
 		return err
 	}
 	for _, choice := range result.Choices {
 		if !strings.HasPrefix(choice.Invocation, "lsh review start ") ||
 			!strings.Contains(choice.Invocation, " --target "+result.TargetIdentity) ||
 			!strings.Contains(choice.Invocation, " --consent "+choice.Answer) {
-			return fmt.Errorf("consent choice %q does not name a runnable candidate-scoped invocation", choice.Answer) // refusal:by-design world-action: this envelope is built and validated by the same file; the exit is a code fix, not a command
+			// refusal:by-design world-action: the builder attached a command that does not start this exact candidate; only a code change corrects it
+			return fmt.Errorf("consent choice %q does not name a runnable candidate-scoped invocation", choice.Answer)
 		}
 	}
 	if result.OffPath.Note == "" || result.OffPath.Command != reviewConsentOffPathCommand {
-		return errors.New("consent question must document the deliberate off path") // refusal:by-design world-action: this envelope is built and validated by the same file; the exit is a code fix, not a command
+		// refusal:by-design world-action: the builder documented a different way out; only a code change restores it
+		return errors.New("consent question must document the deliberate off path")
 	}
 	return nil
 }
