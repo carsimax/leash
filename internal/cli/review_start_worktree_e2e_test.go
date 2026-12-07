@@ -1,19 +1,5 @@
 package cli
 
-// Issue #1881: a nested, non-gitignored git worktree (`git worktree add
-// .wt/test`) made `review start` fail hard with "logical path is not
-// canonical: \".wt/test/\"" -- exit 1 and, in the plain form, an empty stdout.
-// These tests pin the fix end to end: START succeeds with the nested worktree
-// present and provably excludes the worktree's contents from the frozen
-// changed-path manifest.
-//
-// Issue #2394 removed the second half of the original story. START no longer
-// enumerates untracked workspace content at all, so neither a nested worktree
-// nor an embedded foreign repository can reach the candidate, and the
-// untracked-scope refusal that used to fire here has nothing left to refuse.
-// The refusal still exists where the question is still asked: the delivery
-// gates, which do inspect the live worktree.
-
 import (
 	"bytes"
 	"encoding/json"
@@ -23,6 +9,10 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
+
+// A nested, non-ignored linked worktree once made START fail with "logical
+// path is not canonical" (#1881); START no longer enumerates untracked
+// workspace content (#2394).
 
 func TestReviewStartExcludesNestedWorktreeFromFrozenManifest(t *testing.T) {
 	reviewEnabledHome(t)
@@ -36,45 +26,43 @@ func TestReviewStartExcludesNestedWorktreeFromFrozenManifest(t *testing.T) {
 	if err := RunReview(boundNegotiatedStartArgs(t, []string{
 		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", "nested-worktree-1881",
 	}), &output); err != nil {
-		t.Fatalf("negotiated review start with a nested non-ignored worktree: %v\n%s", err, output.String())
+		t.Fatalf("START beside a nested worktree: %v\n%s", err, output.String())
 	}
-	result := decodeNegotiatedReviewStart(t, output.Bytes())
-	if result.ChangedPathManifest == nil {
-		t.Fatalf("negotiated START carries no changed-path manifest:\n%s", output.String())
+	started := decodeNegotiatedReviewStart(t, output.Bytes())
+	if started.ChangedPathManifest == nil {
+		t.Fatal("START published no changed path manifest")
 	}
-	manifest := map[string]bool{}
-	for _, entry := range *result.ChangedPathManifest {
-		manifest[entry.Path] = true
+	present := map[string]bool{}
+	for _, entry := range *started.ChangedPathManifest {
 		if entry.Path == ".wt/test" || strings.HasPrefix(entry.Path, ".wt/test/") {
-			t.Fatalf("frozen manifest admitted nested worktree content %q", entry.Path)
+			t.Fatalf("manifest reaches into the nested worktree: %q", entry.Path)
 		}
+		present[entry.Path] = true
 	}
 	for _, want := range []string{"tracked.txt", "extra-notes.txt", ".wt/stray-note.txt"} {
-		if !manifest[want] {
-			t.Fatalf("frozen manifest %v is missing %q", *result.ChangedPathManifest, want)
+		if !present[want] {
+			t.Fatalf("manifest omits %q: %#v", want, *started.ChangedPathManifest)
 		}
 	}
 }
 
-// #2652 intentionally preserves the nested-repository boundary even when an
-// explicit untracked-scope preflight precedes snapshot construction.
 func TestNegotiatedReviewStartRejectsEmbeddedForeignRepository(t *testing.T) {
 	repo := initReviewCLIRepo(t)
 	runReviewCLIGit(t, repo, "init", "-q", filepath.Join(repo, "vendor", "embedded"))
 	writeReviewStartCandidate(t, repo, "tracked.txt", "candidate\n", 0o644)
 
 	var output bytes.Buffer
-	err := RunReview(boundNegotiatedStartArgs(t, []string{
+	if err := RunReview(boundNegotiatedStartArgs(t, []string{
 		"start", "--contract", ReviewIntegrationContractV2, "--cwd", repo, "--lineage", "embedded-repository-2394",
-	}), &output)
-	if err == nil {
-		t.Fatal("negotiated review start beside an embedded foreign repository succeeded")
+	}), &output); err == nil {
+		t.Fatalf("START accepted an embedded foreign repository: %s", output.String())
 	}
 	failure := decodeReviewIntegrationFailure(t, output.Bytes())
 	if failure.Code != "invalid_request" || !strings.Contains(failure.Cause, "another Git repository") {
-		t.Fatalf("embedded repository failure = %#v, want invalid request naming the nested repository", failure)
+		t.Fatalf("failure code %q cause %q", failure.Code, failure.Cause)
 	}
 }
+
 func TestReviewStartKeepsSiblingLinkedWorktreeWorking(t *testing.T) {
 	reviewEnabledHome(t)
 	repo := initReviewCLIRepo(t)
@@ -84,13 +72,13 @@ func TestReviewStartKeepsSiblingLinkedWorktreeWorking(t *testing.T) {
 
 	var output bytes.Buffer
 	if err := RunReviewFacadeStart([]string{"--cwd", repo, "--lineage", "sibling-worktree-1881"}, &output); err != nil {
-		t.Fatalf("review start with a sibling linked worktree: %v", err)
+		t.Fatalf("START beside a sibling worktree: %v\n%s", err, output.String())
 	}
 	var started ReviewFacadeStartResult
 	if err := json.Unmarshal(output.Bytes(), &started); err != nil {
-		t.Fatal(err)
+		t.Fatalf("decode START: %v\n%s", err, output.String())
 	}
 	if started.State != reviewtransaction.StateReviewing && started.State != reviewtransaction.StateApproved {
-		t.Fatalf("sibling-worktree start state = %q", started.State)
+		t.Fatalf("START state = %q", started.State)
 	}
 }
