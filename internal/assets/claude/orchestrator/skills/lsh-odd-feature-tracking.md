@@ -27,16 +27,16 @@ Objective: <one line>. Branch: <name>. Delivery: ask-on-risk. Runner: <test comm
 
 - `## Specs` numbers `S1` to `Sn`. Quote the user's strings, error messages, commands and examples verbatim in the user's language, add nothing the user did not ask for, and mark assumptions as such, because a paraphrased spec loses requirements.
 - `## Tasks` has one line per `T#`: id, linked `S#`, route (the writer), `status:` and the status, then the commit or the RED and GREEN evidence. The session-start hook lists a feature as open from the first task whose `status:` is neither done nor dropped, so keep that word and the dash after the status.
-- `## Log` comes last. `L1` is the original request verbatim; later user corrections are logged verbatim with their date, and analysis, reasons for accepted changes, evidence, progress and the next step are appended briefly; it is not an exhaustive journal of every decision.
+- `## Log` comes last. `L1` is the original request verbatim; later user corrections are logged verbatim with their date, and analysis, reasons for accepted changes, evidence, progress and the next step are appended briefly.
 
 A requirement change appends its verbatim log entry, rewrites only the affected `S#` and reopens only its linked task.<!-- b:R10 -->
 
 #### Before the first writer
 
-Run these checks before any writer starts, because a gap is cheaper to fix in the document than in a diff.
+Run these checks before any writer starts, because a gap is cheaper to fix in the document than in a diff. They never stall authorized work: in one turn, send one batched clarification, launch the cold read and start writers for tasks no answer can change.
 
-- Edge probe: from the eight edge categories (boundary, adjacency, empty, encoding, ordering, precision, idempotency, concurrency), keep those relevant to each spec's input and ask the open ones in a single batched clarification. Never add them as requirements yourself, since edges are the user's decisions; log each answer verbatim in `## Log` before rewriting an `S#`, and log an edge dismissed as irrelevant with its reason.<!-- b:G24 -->
-- Cold read: launch one fresh `lsh-explore` with the document path, to read it as a builder who has no way to question its author and return, ranked, only the questions where a wrong guess would matter, or say nothing important is left. Each question is already answered, minor (decide it and log the decision as an `L#` entry), or for the user, joining the edge-probe clarification.<!-- b:G25 -->
+- Edge probe: from the eight edge categories (boundary, adjacency, empty, encoding, ordering, precision, idempotency, concurrency), keep those relevant to each spec's input and ask the open ones in that clarification. Never add them as requirements yourself, since edges are the user's decisions; log each answer verbatim in `## Log` before rewriting an `S#`, and log a dismissed edge with its reason.<!-- b:G24 -->
+- Cold read: launch one fresh `lsh-explore` with the document path, to read it as a builder who cannot question its author, returning, ranked, only the questions where a wrong guess would matter, or say nothing important is left. Settle minor ones with a logged `L#` default; only a question whose wrong guess would block a task joins the clarification.<!-- b:G25 -->
 - Plan check: every `S#` is linked by a task, every task names a runnable check (a test name or a command), and tasks planned in parallel declare disjoint edit surfaces and share no state (files, generated goldens, helpers). Fix gaps before the launch.<!-- b:G26 -->
 
 Before implementing or resuming, read the file and the full mirror observation, reconcile them, and pass the writer the locator, the task ids and their linked `S#`, because the writer trusts what the handoff names.<!-- b:G23 -->
@@ -55,11 +55,11 @@ Check a task off only after its outcome and checks were observed, recording fail
 
 A tracked task may end a turn pending only while launched work is running or at a stop listed in Finishing of `lsh-orchestrator.md`. A failure with no permitted route is recorded on its task as incomplete, and independent tasks go on.<!-- b:R23 -->
 
-About 400 authored changed lines per slice is a planning heuristic, not a cap, gate, stop or forced split. When the right solution is larger, say briefly why and continue; never save lines by stripping spaces, blank lines or comments, dropping tests, minifying, adding gratuitous abstractions or splitting artificially, and forward the same wording to writers. The delivery budget reads the whole branch, not this per-slice figure, and existing pull-request size gates stay. A line limit from the user is a ceiling, not an exact count.<!-- b:G18 -->
+About 400 authored changed lines per slice is a planning heuristic, not a cap, gate, stop or forced split. When the right solution is larger, say briefly why and continue; never save lines by stripping whitespace or comments, dropping tests, minifying, adding abstractions or splitting artificially, and forward the same wording to writers. The delivery budget reads the whole branch, not this per-slice figure, and existing pull-request size gates stay. A line limit from the user is a ceiling, not an exact count.<!-- b:G18 -->
 
 #### Pausing and resuming
 
-When a session stops with a tracked feature unfinished, append one log entry named `Handoff`: done (task ids and commits), pending (task ids), the next action as a runnable step, and gotchas (decisions with reasons, blockers, uncommitted state); then refresh the mirror. Task statuses stay as they are, with no paused status, because the next session starts from this entry.<!-- b:G27 -->
+When a session stops with a tracked feature unfinished, append one log entry named `Handoff`: done (task ids and commits), pending (task ids), the next action as a runnable step, and gotchas (decisions with reasons, blockers, uncommitted state); then refresh the mirror. Task statuses stay as they are (no paused status): the next session starts from this entry.<!-- b:G27 -->
 
 To resume, make the calls named in Resume of `lsh-odd.md`. Never take the active work from the newest memory, which is often another feature; reconcile requirements, code and proof before the next unfinished task, keep pending mirrors and conflicting edits, and start from the latest `Handoff` entry.<!-- b:G22 -->
 

@@ -190,7 +190,7 @@ func TestInstalledFilesCarryNoPlaceholderOrAuthoringMarker(t *testing.T) {
 // are mostly the rendered review contract (1725 and 691 words).
 var installedCeilings = map[string]struct{ words, lines int }{
 	"rules/lsh-orchestrator.md":                 {760, 54},
-	"rules/lsh-odd.md":                          {849, 48},
+	"rules/lsh-odd.md":                          {848, 48},
 	"rules/lsh-safety.md":                       {286, 12},
 	"skills/lsh-review-lifecycle/SKILL.md":      {1999, 114},
 	"skills/lsh-review-stop-codes/SKILL.md":     {718, 28},
