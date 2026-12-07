@@ -8,15 +8,13 @@ import (
 	"unicode"
 )
 
-// Port of gentle-shell lib/sensitive-paths.ts and the sensitive-path tool rule
-// in extensions/gentle-ai.ts. The desktop-folder guard is gentle-shell specific
-// and is not ported.
-
 var (
-	envPathPattern      = regexp.MustCompile(`(^|/)\.env(?:$|[./_-])`)
-	envFileName         = regexp.MustCompile(`(^|/)\.env(?:[._-][^/]*)?$`)
 	sshDirectoryPattern = regexp.MustCompile(`(^|/)\.ssh(?:/|$)`)
-	sensitivePatterns   = []*regexp.Regexp{
+	envPathPattern      = regexp.MustCompile(`(^|/)\.env(?:$|[./_-])`)
+
+	// sensitivePatterns are matched against a normalized (lower-case,
+	// forward-slash) path.
+	sensitivePatterns = []*regexp.Regexp{
 		sshDirectoryPattern,
 		regexp.MustCompile(`(^|/)\.credentials(?:/|$)`),
 		regexp.MustCompile(`(^|/)library/keychains(?:/|$)`),
@@ -28,9 +26,43 @@ var (
 		regexp.MustCompile(`(^|/)auth\.json$`),
 		regexp.MustCompile(`\.(?:pem|key|p12|pfx)$`),
 	}
+
+	envFileName = regexp.MustCompile(`(^|/)\.env(?:[._-][^/]*)?$`)
+
+	g1Continuation   = regexp.MustCompile(`\\\r?\n`)
+	g1VarRef         = regexp.MustCompile(`\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})`)
+	g1LeadingVarRef  = regexp.MustCompile(`^\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})`)
+	g1NameSeparators = regexp.MustCompile("[\\s$()`]+")
+	g1ScriptSyntax   = regexp.MustCompile("[\\s;|&<>(){}$`'\"\\\\]")
+
+	// exposingCommands are command names that can reveal, copy, send, edit
+	// or remove a file's content when one of their words is a sensitive path.
+	exposingCommands = setOf(
+		"cat", "tac", "nl", "head", "tail", "less", "more", "bat", "strings", "xxd", "hexdump", "od", "base64",
+		"grep", "egrep", "fgrep", "rg", "ag", "sed", "awk", "cut", "sort", "uniq", "paste", "column", "diff", "cmp",
+		"jq", "yq", "wc", "sha256sum", "shasum", "sha1sum", "md5sum", "md5", "zcat", "zless", "gsed", "gawk", "ggrep",
+		"openssl", "find", "fd", "xargs", "parallel", "gpg", "sops", "age", "ansible-vault", "printenv", "env",
+		"cd", "pushd",
+		"cp", "mv", "ln", "dd", "tee", "tar", "zip", "unzip", "gzip", "bzip2", "xz", "zstd", "7z", "ditto",
+		"rsync", "pbcopy", "xclip", "wl-copy",
+		"scp", "sftp", "curl", "wget", "http", "xh", "nc", "ncat", "socat", "ftp", "rclone", "aws", "gsutil", "gh", "git",
+		"kubectl",
+		"vi", "vim", "nvim", "view", "vimdiff", "nano", "emacs", "code", "cursor", "subl", "zed", "hx", "micro", "open",
+		"xdg-open",
+		"rm", "shred", "truncate", "unlink",
+	)
+
+	g1SSHWriters = setOf("install", "touch", "ssh-keygen", "ssh-copy-id", "mkdir")
 )
 
-// matchesSensitivePathPattern matches a path already lowercased with forward slashes.
+func setOf(items ...string) map[string]bool {
+	m := make(map[string]bool, len(items))
+	for _, it := range items {
+		m[it] = true
+	}
+	return m
+}
+
 func matchesSensitivePathPattern(normalized string) bool {
 	for _, p := range sensitivePatterns {
 		if p.MatchString(normalized) {
@@ -40,13 +72,16 @@ func matchesSensitivePathPattern(normalized string) bool {
 	return false
 }
 
-// isEnvFilePath: the last component is an env file name and no other pattern denies it.
+// isEnvFilePath reports a dotenv file that no stricter pattern also covers.
 func isEnvFilePath(normalized string) bool {
 	if !envFileName.MatchString(normalized) {
 		return false
 	}
 	for _, p := range sensitivePatterns {
-		if p != envPathPattern && p.MatchString(normalized) {
+		if p == envPathPattern {
+			continue
+		}
+		if p.MatchString(normalized) {
 			return false
 		}
 	}
@@ -60,7 +95,8 @@ func normalizePolicyPath(value string) string {
 			v = home + v[1:]
 		}
 	}
-	return strings.ToLower(strings.ReplaceAll(v, `\`, "/"))
+	v = strings.ReplaceAll(v, `\`, "/")
+	return strings.ToLower(v)
 }
 
 func sensitivePathBlock(path string) Decision {
@@ -73,20 +109,19 @@ func sensitivePathBlock(path string) Decision {
 	return Decision{Action: Ask, Reason: "lsh safety policy requires confirmation to access sensitive path: " + clean}
 }
 
-// checkSensitivePaths asks for confirmation on file tools and Bash commands that touch a sensitive path.
 func checkSensitivePaths(in Input) Decision {
-	key := ""
+	var key string
 	switch in.ToolName {
 	case "Read", "Edit", "Write", "MultiEdit":
 		key = "file_path"
 	case "NotebookEdit":
 		key = "notebook_path"
-	case "Grep", "Glob", "LS": // gentle-shell guards the path of grep, find and ls too
+	case "Grep", "Glob", "LS":
 		key = "path"
 	case "Bash":
 		cmd, _ := in.ToolInput["command"].(string)
-		if p, ok := findSensitiveCommandPath(cmd); ok {
-			return sensitivePathBlock(p)
+		if path, ok := findSensitiveCommandPath(cmd); ok {
+			return sensitivePathBlock(path)
 		}
 		return Decision{}
 	default:
@@ -99,7 +134,6 @@ func checkSensitivePaths(in Input) Decision {
 	if matchesSensitivePathPattern(normalizePolicyPath(path)) {
 		return sensitivePathBlock(path)
 	}
-	// A relative path may sit under a sensitive working directory.
 	if in.Cwd != "" && !filepath.IsAbs(path) && !strings.HasPrefix(path, "~") {
 		if matchesSensitivePathPattern(normalizePolicyPath(filepath.Join(in.Cwd, path))) {
 			return sensitivePathBlock(path)
@@ -108,47 +142,18 @@ func checkSensitivePaths(in Input) Decision {
 	return Decision{}
 }
 
-var exposingCommands = setOf(
-	"cat", "tac", "nl", "head", "tail", "less", "more", "bat", "strings", "xxd", "hexdump", "od", "base64",
-	"grep", "egrep", "fgrep", "rg", "ag", "sed", "awk", "cut", "sort", "uniq", "paste", "column", "diff", "cmp",
-	"jq", "yq", "wc", "sha256sum", "shasum", "sha1sum", "md5sum", "md5", "zcat", "zless", "gsed", "gawk", "ggrep",
-	"openssl", "find", "fd", "xargs", "parallel", "gpg", "sops", "age", "ansible-vault", "printenv", "env",
-	"cd", "pushd",
-	"cp", "mv", "ln", "dd", "tee", "tar", "zip", "unzip", "gzip", "bzip2", "xz", "zstd", "7z", "ditto",
-	"rsync", "pbcopy", "xclip", "wl-copy",
-	"scp", "sftp", "curl", "wget", "http", "xh", "nc", "ncat", "socat", "ftp", "rclone", "aws", "gsutil", "gh", "git",
-	"kubectl",
-	"vi", "vim", "nvim", "view", "vimdiff", "nano", "emacs", "code", "cursor", "subl", "zed", "hx", "micro", "open",
-	"xdg-open",
-	"rm", "shred", "truncate", "unlink",
-)
-
-var sshWriterCommands = setOf("install", "touch", "ssh-keygen", "ssh-copy-id", "mkdir")
-
-func setOf(items ...string) map[string]bool {
-	m := make(map[string]bool, len(items))
-	for _, i := range items {
-		m[i] = true
-	}
-	return m
-}
-
-var (
-	// A word with whitespace or shell syntax left after quote removal is a script, not a path.
-	shellScriptSyntax        = regexp.MustCompile("[\\s;|&<>(){}$`'\"\\\\]")
-	leadingVariableReference = regexp.MustCompile(`^\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})`)
-	variableReference        = regexp.MustCompile(`\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})`)
-	lineContinuation         = regexp.MustCompile(`\\\r?\n`)
-	nameSplit                = regexp.MustCompile("[\\s$()`]+")
-)
-
+// commandName is the base name of a word, lower-cased.
 func commandName(word string) string {
-	return strings.ToLower(word[strings.LastIndex(word, "/")+1:])
+	if i := strings.LastIndex(word, "/"); i >= 0 {
+		word = word[i+1:]
+	}
+	return strings.ToLower(word)
 }
 
-// dropQuoteDollar removes the `$` of bash's $'...' and $"..." quoting, keeping an escaped `\$`.
+// dropQuoteDollar removes the `$` of `$'...'` and `$"..."` unless escaped.
 func dropQuoteDollar(s string) string {
 	var b strings.Builder
+	b.Grow(len(s))
 	for i := 0; i < len(s); i++ {
 		if s[i] == '$' && i+1 < len(s) && (s[i+1] == '\'' || s[i+1] == '"') && (i == 0 || s[i-1] != '\\') {
 			continue
@@ -158,11 +163,14 @@ func dropQuoteDollar(s string) string {
 	return b.String()
 }
 
+// commandLineNames lists every word piece of the command as a possible
+// command name, not only the segment heads.
 func commandLineNames(command string) []string {
+	cleaned := dropQuoteDollar(g1Continuation.ReplaceAllString(command, ""))
 	var names []string
-	words := shellCommandWords(dropQuoteDollar(lineContinuation.ReplaceAllString(command, "")))
-	for _, w := range words {
-		for _, piece := range nameSplit.Split(variableReference.ReplaceAllString(w, " "), -1) {
+	for _, word := range shellCommandWords(cleaned) {
+		word = g1VarRef.ReplaceAllString(word, " ")
+		for _, piece := range g1NameSeparators.Split(word, -1) {
 			if piece != "" {
 				names = append(names, commandName(piece))
 			}
@@ -172,76 +180,67 @@ func commandLineNames(command string) []string {
 }
 
 func shellCommandWords(command string) []string {
-	var out []string
-	for _, seg := range shellCommandSegments(command) {
-		out = append(out, seg...)
-	}
-	return out
-}
-
-func isShellSeparator(r rune) bool {
-	return strings.ContainsRune(";|&()<>\n\r", r)
-}
-
-func shellCommandSegments(command string) [][]string {
-	var segments [][]string
 	var words []string
-	var word []rune
-	started := false
-	flush := func() {
+	for _, seg := range shellCommandSegments(command) {
+		words = append(words, seg...)
+	}
+	return words
+}
+
+// shellCommandSegments splits a command into segments of words with a small
+// shell-like lexer: quotes group, a backslash escapes one rune, and any of
+// `;|&()<>` or a line break ends the segment.
+func shellCommandSegments(command string) [][]string {
+	var (
+		segments [][]string
+		words    []string
+		cur      []rune
+		started  bool
+	)
+	endWord := func() {
 		if started {
-			words = append(words, string(word))
+			words = append(words, string(cur))
 		}
-		word, started = nil, false
+		cur = cur[:0]
+		started = false
 	}
 	endSegment := func() {
-		flush()
+		endWord()
 		if len(words) > 0 {
 			segments = append(segments, words)
 		}
 		words = nil
 	}
-	c := []rune(command)
-	indexFrom := func(ch rune, from int) int {
-		for i := from; i < len(c); i++ {
-			if c[i] == ch {
-				return i
-			}
-		}
-		return -1
-	}
-	for i := 0; i < len(c); i++ {
-		ch := c[i]
+	rs := []rune(command)
+	for i := 0; i < len(rs); i++ {
+		r := rs[i]
 		switch {
-		case ch == '\'':
+		case r == '\'':
 			started = true
-			closing := indexFrom('\'', i+1)
-			if closing < 0 {
-				closing = len(c)
+			j := i + 1
+			for j < len(rs) && rs[j] != '\'' {
+				cur = append(cur, rs[j])
+				j++
 			}
-			word = append(word, c[i+1:closing]...)
-			i = closing
-		case ch == '"':
+			i = j
+		case r == '"':
 			started = true
-			closing := indexFrom('"', i+1)
-			for closing > 0 && c[closing-1] == '\\' {
-				closing = indexFrom('"', closing+1)
+			j := i + 1
+			for j < len(rs) && !(rs[j] == '"' && rs[j-1] != '\\') {
+				cur = append(cur, rs[j])
+				j++
 			}
-			if closing < 0 {
-				closing = len(c)
-			}
-			word = append(word, c[i+1:closing]...)
-			i = closing
-		case ch == '\\' && i+1 < len(c):
+			i = j
+		case r == '\\' && i+1 < len(rs):
+			cur = append(cur, rs[i+1])
+			started = true
 			i++
-			word = append(word, c[i])
-			started = true
-		case isShellSeparator(ch):
+		case strings.ContainsRune(";|&()<>\n\r", r):
 			endSegment()
-		case unicode.IsSpace(ch):
-			flush()
+		case unicode.IsSpace(r):
+			endWord()
 		default:
-			word = append(word, ch)
+			cur = append(cur, r)
 			started = true
 		}
 	}
@@ -249,13 +248,22 @@ func shellCommandSegments(command string) [][]string {
 	return segments
 }
 
+// findSensitiveCommandPath returns the first word of a Bash command that names
+// a sensitive path in a position where it could be read, run or written.
 func findSensitiveCommandPath(command string) (string, bool) {
 	segments := shellCommandSegments(command)
-	var exposed, sourced, namesSSHWriter bool
-	for _, n := range commandLineNames(command) {
-		exposed = exposed || exposingCommands[n]
-		sourced = sourced || n == "." || n == "source"
-		namesSSHWriter = namesSSHWriter || sshWriterCommands[n]
+	names := commandLineNames(command)
+	exposed, sourced, sshWriter := false, false, false
+	for _, n := range names {
+		if exposingCommands[n] {
+			exposed = true
+		}
+		if n == "." || n == "source" {
+			sourced = true
+		}
+		if g1SSHWriters[n] {
+			sshWriter = true
+		}
 	}
 	for _, words := range segments {
 		isSSHSegment := commandName(words[0]) == "ssh"
@@ -265,11 +273,11 @@ func findSensitiveCommandPath(command string) (string, bool) {
 			if !matchesSensitivePathPattern(normalized) {
 				continue
 			}
-			isScript := shellScriptSyntax.MatchString(leadingVariableReference.ReplaceAllString(word, ""))
-			sourcesNonEnv := sourced && !isEnvFilePath(normalized)
-			isSSHIdentity := isSSHSegment && i > 0 && words[i-1] == "-i"
-			isSSHWrite := namesSSHWriter && sshDirectoryPattern.MatchString(normalized) && !isSSHIdentity
-			if i == 0 || exposed || isScript || sourcesNonEnv || isSSHWrite {
+			isScript := g1ScriptSyntax.MatchString(g1LeadingVarRef.ReplaceAllString(word, ""))
+			identity := isSSHSegment && i > 0 && words[i-1] == "-i"
+			if i == 0 || exposed || isScript ||
+				(sourced && !isEnvFilePath(normalized)) ||
+				(sshWriter && sshDirectoryPattern.MatchString(normalized) && !identity) {
 				return path, true
 			}
 		}

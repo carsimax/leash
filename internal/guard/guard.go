@@ -1,45 +1,42 @@
-// Package guard evaluates Claude Code PreToolUse hook input against leash's
-// runtime safety rules, ported from gentle-shell. It is not a sandbox: it
-// recognizes literal, executable forms only.
+// Package guard holds the PreToolUse rules that lsh installs into Claude
+// Code. Each rule inspects one tool call and either stays silent, asks the
+// user for confirmation, or denies the call. The rules recognize literal
+// command and path shapes only; they are not a sandbox.
 package guard
 
-// Input is the subset of the Claude Code PreToolUse hook payload the guard reads.
+// Input is the subset of a PreToolUse hook payload the rules read.
+// FullDelegation and Home are filled in by the CLI glue, never decoded.
 type Input struct {
-	ToolName  string         `json:"tool_name"`
-	ToolInput map[string]any `json:"tool_input"`
-	Cwd       string         `json:"cwd"`
-	// TranscriptPath lets the verifier admission measure the parent's context.
-	TranscriptPath string `json:"transcript_path"`
-	// AgentID is set when the call comes from a subagent; subagents get the
-	// stricter child-safety rule (every recognized destructive command is denied).
-	AgentID string `json:"agent_id,omitempty"`
-	// FullDelegation and Home are set by the CLI glue, never by the payload.
-	FullDelegation bool   `json:"-"`
-	Home           string `json:"-"`
+	ToolName       string         `json:"tool_name"`
+	ToolInput      map[string]any `json:"tool_input"`
+	Cwd            string         `json:"cwd"`
+	TranscriptPath string         `json:"transcript_path"`
+	AgentID        string         `json:"agent_id,omitempty"`
+	FullDelegation bool           `json:"-"`
+	Home           string         `json:"-"`
 }
 
-// Action is the permission decision returned to Claude Code.
+// Action is a rule outcome.
 type Action string
 
 const (
-	Allow Action = "" // no opinion: Claude Code's own permission flow continues
-	// Ask hands the call to the human: Claude Code shows the reason and waits
-	// for a confirmation. Only the sensitive-path and feature-document shrink rules ask; every other rule denies.
-	Ask  Action = "ask"
+	// Allow means the rule has no opinion.
+	Allow Action = ""
+	// Ask requests a human confirmation.
+	Ask Action = "ask"
+	// Deny blocks the call.
 	Deny Action = "deny"
 )
 
-// Decision is one check's verdict. A zero Decision means no opinion.
+// Decision is the outcome of one rule or of the whole evaluation.
 type Decision struct {
 	Action Action
 	Reason string
 }
 
-// check is one rule. Checks run in order; the first Deny wins over any Ask.
 type check func(Input) Decision
 
-// checks are defined in the rule files (destructive.go, sensitive.go, shrink.go,
-// testlint.go, conflictmarkers.go).
+// checks runs in this order; the first deny ends the evaluation.
 var checks = []check{
 	checkSensitivePaths,
 	checkFullDelegation,
@@ -51,26 +48,27 @@ var checks = []check{
 	checkVerifierAdmission,
 }
 
-// Evaluate runs every check in order and returns the first Deny. When no check
-// denies, it returns the first Ask so a human confirms; an Ask never
-// short-circuits a later Deny. leash runs in gentle-shell's Super-YOLO mode, so
-// the sensitive-path rule is the only one that asks for confirmation.
+// Evaluate runs every rule in order. A deny is returned immediately; otherwise
+// the earliest ask is returned, or the zero Decision when no rule objected.
 func Evaluate(in Input) Decision {
-	var ask Decision
-	for _, c := range checks {
-		switch d := c(in); d.Action {
+	var firstAsk Decision
+	asked := false
+	for _, rule := range checks {
+		d := rule(in)
+		switch d.Action {
 		case Deny:
 			return d
 		case Ask:
-			if ask.Action != Ask {
-				ask = d
+			if !asked {
+				firstAsk = d
+				asked = true
 			}
 		}
 	}
-	return ask
+	return firstAsk
 }
 
-// shellCommand returns the command of a Bash tool call, or "" for any other tool.
+// shellCommand returns the command string of a Bash call, or "".
 func shellCommand(in Input) string {
 	if in.ToolName != "Bash" {
 		return ""

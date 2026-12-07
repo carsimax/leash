@@ -5,15 +5,6 @@ import (
 	"strings"
 )
 
-// Port of gentle-shell lib/destructive-command-guard.ts plus the code-level
-// dgCatastrophic decision of evaluateGuardedCommand and the child-safety rule.
-// Recognizable dgExecutable forms only: no expansion, script loading or remote
-// inspection, so this is not a shell/SQL interpreter or a sandbox. Offsets are
-// byte offsets (gentle-shell uses UTF-16 units); they only locate triggers.
-//
-// shortcut: dgHeredoc delimiters are matched whole, never as a shorter prefix the
-// way JS regex backtracking could; upgrade if a bypass is reported.
-
 type destructionKind string
 
 const (
@@ -22,33 +13,43 @@ const (
 	kindGit        destructionKind = "git"
 )
 
+// destructiveMatch is one recognized destructive command.
 type destructiveMatch struct {
-	Kind         destructionKind
-	TriggerIndex int
-	HardDeny     bool
-	// RemovalTargets are the literal targets of a direct, top-level, unwrapped
-	// and unquoted recursive `rm` that runs before every other segment; nil otherwise.
+	Kind           destructionKind
+	TriggerIndex   int
+	HardDeny       bool
 	RemovalTargets []string
 }
 
+// dgToken is one shell word or operator. index is the byte offset of raw.
 type dgToken struct {
 	value, raw string
 	operator   bool
 	index      int
 }
 
+// dgRng is a [start, end) byte range.
 type dgRng [2]int
 
-var (
-	dgSeparators         = map[string]bool{";": true, "&&": true, "||": true, "|": true, "&": true, "\n": true, "(": true, ")": true}
-	sequentialSeparators = map[string]bool{"": true, ";": true, "&&": true, "||": true, "\n": true}
+type dgHeredoc struct{ start, bodyStart, delimStart, end int }
 
+type dgBacktick struct {
+	body  string
+	index int
+}
+
+const (
+	dgReasonPrefix = "lsh safety policy blocked "
+	dgReasonSuffix = " Ask the user for an explicit safer plan."
+)
+
+var (
 	dgTokenRE    = regexp.MustCompile(`(?:"(?:\\[^\n\r]|[^"\\])*"|'[^']*'|\\[^\n\r]|[^\s;&|()'"\\])+|&&|\|\||[;&|()\n]`)
 	unquoteRE    = regexp.MustCompile(`"((?:\\[^\n\r]|[^"\\])*)"|'([^']*)'|\\([^\n\r])`)
-	dblEscapeRE  = regexp.MustCompile(`\\(["\\$` + "`" + `\n])`)
+	dblEscapeRE  = regexp.MustCompile("\\\\([\"\\\\$`\\n])")
 	heredocHead  = regexp.MustCompile(`<<-?\s*(['"]?)([A-Za-z_]\w*)(['"]?)[^\n]*\n`)
 	dgAssignRE   = regexp.MustCompile(`^[A-Za-z_][A-Za-z_0-9]*=`)
-	simpleSubRE  = regexp.MustCompile(`\$\(([^()'"` + "`" + `$\\]*)\)`)
+	simpleSubRE  = regexp.MustCompile("\\$\\(([^()'\"`$\\\\]*)\\)")
 	procSubRE    = regexp.MustCompile("`|[<>]\\(")
 	shellFlagRE  = regexp.MustCompile(`^-[a-z]*c[a-z]*$`)
 	recursiveRE  = regexp.MustCompile(`^-[^-]*[rR]`)
@@ -56,7 +57,7 @@ var (
 	forceRE      = regexp.MustCompile(`^--force(?:-with-lease|=|$)|^-[^-]*f`)
 	shortDeleteD = regexp.MustCompile(`^-[^-]*D`)
 	shortDeleted = regexp.MustCompile(`^-[^-]*d`)
-	sqlMaskRE    = regexp.MustCompile("--[^\n]*|/\\*[\\s\\S]*?\\*/|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|`(?:``|[^`])*`|\\[(?:\\]\\]|[^\\]])*\\]")
+	sqlMaskRE    = regexp.MustCompile("--[^\\n]*|/\\*[\\s\\S]*?\\*/|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|`(?:``|[^`])*`|\\[(?:\\]\\]|[^\\]])*\\]")
 	sqlDropRE    = regexp.MustCompile(`(?i)^\s*(?:DROP\s+(?:TABLE|DATABASE|SCHEMA|INDEX|VIEW)\b|TRUNCATE\s+(?:TABLE\s+)?\S)`)
 	sqlDeleteRE  = regexp.MustCompile(`(?i)^\s*DELETE\s+FROM\s+\S`)
 	sqlWhereRE   = regexp.MustCompile(`(?i)\bWHERE\b`)
@@ -66,203 +67,261 @@ var (
 	backtickEsc  = regexp.MustCompile("\\\\([\\\\$`])")
 )
 
-type dgHeredoc struct{ start, bodyStart, delimStart, end int }
+const gitGlobalFlags = `(?:\s+--?\S+(?:\s+[^-\s]\S*)?)*\s+`
 
-// dgFindHeredocs returns the literal, named heredocs of command (start is the `<<`).
+// deniedBashPatterns are matched on the raw command. Each condition must
+// match the text that follows the core match.
+var deniedBashPatterns = []struct {
+	core       *regexp.Regexp
+	conditions []*regexp.Regexp
+}{
+	{core: regexp.MustCompile(`\brm\s+-rf\s+(?:/(?:\s|$)|~(?:/|\s|$)|[$]HOME(?:/|\s|$)|\.\.?(?:\s|$))`)},
+	{core: regexp.MustCompile(`\bgit\s+reset\s+--hard\b`)},
+	{core: regexp.MustCompile(`\bgit\s+clean\b`), conditions: []*regexp.Regexp{
+		regexp.MustCompile(`^[^\n]*(?:-[^\n]*f|--force)`),
+		regexp.MustCompile(`^[^\n]*(?:-[^\n]*d|--directories)`),
+	}},
+	{core: regexp.MustCompile(`\bgit` + gitGlobalFlags + `push\b`), conditions: []*regexp.Regexp{
+		regexp.MustCompile(`^[^\r\n;&|]*\s--force(?:-with-lease)?\b`),
+	}},
+	{core: regexp.MustCompile(`\bgit` + gitGlobalFlags + `push\b`), conditions: []*regexp.Regexp{
+		regexp.MustCompile(`^[^\r\n;&|]*\s-[^\s-]*f`),
+	}},
+	{core: regexp.MustCompile(`\bchmod\s+-R\s+777\b`)},
+	{core: regexp.MustCompile(`\bchown\s+-R\b`)},
+}
+
+var (
+	g1ReservedWords = setOf("then", "else", "elif", "do", "{", "!", "if", "while", "until")
+	g1Wrappers      = setOf("env", "sudo", "command", "exec", "nohup", "timeout", "xargs")
+	g1WrapperValue  = map[string]map[string]bool{
+		"env":     setOf("-u", "--unset", "-C", "--chdir"),
+		"sudo":    setOf("-u", "-g", "-h", "-p", "-C", "-D", "--user", "--group", "--host", "--prompt", "--chdir"),
+		"timeout": setOf("-s", "--signal", "-k", "--kill-after"),
+		"xargs":   setOf("-n", "-I", "-P", "--max-args", "--replace", "--max-procs"),
+	}
+	g1Shells        = setOf("sh", "bash", "zsh", "dash")
+	g1SQLClients    = setOf("psql", "mysql", "mariadb", "sqlite3")
+	g1Operators     = setOf(";", "&&", "||", "|", "&", "\n", "(", ")")
+	g1LeadingSeps   = setOf("", ";", "&&", "||", "\n")
+	g1GitValueOpts  = setOf("-C", "-c", "--git-dir", "--work-tree", "--namespace")
+	g1GitPlainActs  = setOf("reset", "clean", "restore", "rebase")
+	g1DataSkipHeads = setOf("cd", "pwd", "true", "false", "test", "[", "mkdir", "touch")
+	g1DataHeads     = setOf("grep", "egrep", "fgrep", "rg", "ag", "ack", "echo", "printf", "cat", "head", "tail",
+		"less", "more", "wc", "sort", "uniq", "cut", "tr", "jq", "diff", "ls", "file", "stat")
+	g1GitReadOnly = setOf("status", "log", "diff", "show", "rev-parse", "rev-list", "ls-files", "describe", "push", "rebase")
+	g1GhReadOnly  = map[string]map[string]bool{
+		"pr":    setOf("view", "list", "checks", "diff", "status"),
+		"issue": setOf("view", "list", "status"),
+		"run":   setOf("view", "list"),
+	}
+)
+
+// dgFindHeredocs locates heredocs whose delimiter line closes them exactly.
 func dgFindHeredocs(command string) []dgHeredoc {
 	var out []dgHeredoc
-	for pos := 0; pos < len(command); {
-		m := heredocHead.FindStringSubmatchIndex(command[pos:])
-		if m == nil {
+	pos := 0
+	for pos <= len(command) {
+		loc := heredocHead.FindStringSubmatchIndex(command[pos:])
+		if loc == nil {
 			break
 		}
-		start := pos + m[0]
-		quote, name, closing := command[pos+m[2]:pos+m[3]], command[pos+m[4]:pos+m[5]], command[pos+m[6]:pos+m[7]]
-		bodyStart := pos + m[1]
-		if quote == "" || closing == quote {
-			needle := "\n" + name
-			for from := bodyStart; ; {
-				i := strings.Index(command[from:], needle)
-				if i < 0 {
-					break
-				}
-				at := from + i
-				if end := at + len(needle); end == len(command) || command[end] == '\n' {
-					out = append(out, dgHeredoc{start, bodyStart, at, end})
-					pos = end
-					goto next
-				}
-				from = at + 1
+		start := pos + loc[0]
+		bodyStart := pos + loc[1]
+		open := command[pos+loc[2] : pos+loc[3]]
+		name := command[pos+loc[4] : pos+loc[5]]
+		closing := command[pos+loc[6] : pos+loc[7]]
+		if open == "" || open == closing {
+			if delim, ok := g1HeredocClose(command, bodyStart, name); ok {
+				end := delim + 1 + len(name)
+				out = append(out, dgHeredoc{start: start, bodyStart: bodyStart, delimStart: delim, end: end})
+				pos = end
+				continue
 			}
 		}
 		pos = start + 1
-	next:
 	}
 	return out
 }
 
-// dgBlankHeredocs blanks dgHeredoc bodies (data, not shell segments), keeping offsets.
+// g1HeredocClose finds "\n"+name at a line of its own, searching from from.
+func g1HeredocClose(command string, from int, name string) (int, bool) {
+	needle := "\n" + name
+	k := from
+	for k <= len(command) {
+		idx := strings.Index(command[k:], needle)
+		if idx < 0 {
+			return 0, false
+		}
+		at := k + idx
+		after := at + len(needle)
+		if after == len(command) || command[after] == '\n' {
+			return at, true
+		}
+		k = at + 1
+	}
+	return 0, false
+}
+
+// dgBlankHeredocs replaces heredoc bodies and delimiters with spaces.
 func dgBlankHeredocs(command string) string {
 	hs := dgFindHeredocs(command)
 	if len(hs) == 0 {
 		return command
 	}
+	b := []byte(command)
+	for _, h := range hs {
+		for i := h.bodyStart; i < h.end; i++ {
+			b[i] = ' '
+		}
+	}
+	return string(b)
+}
+
+func g1DgUnquote(raw string) string {
+	locs := unquoteRE.FindAllStringSubmatchIndex(raw, -1)
+	if locs == nil {
+		return raw
+	}
 	var b strings.Builder
 	last := 0
-	for _, h := range hs {
-		b.WriteString(command[last:h.bodyStart])
-		b.WriteString(strings.Repeat(" ", h.end-h.bodyStart))
-		last = h.end
+	for _, l := range locs {
+		b.WriteString(raw[last:l[0]])
+		switch {
+		case l[2] >= 0:
+			b.WriteString(dblEscapeRE.ReplaceAllStringFunc(raw[l[2]:l[3]], func(m string) string {
+				if m[1] == '\n' {
+					return ""
+				}
+				return m[1:]
+			}))
+		case l[4] >= 0:
+			b.WriteString(raw[l[4]:l[5]])
+		default:
+			b.WriteString(raw[l[6]:l[7]])
+		}
+		last = l[1]
 	}
-	b.WriteString(command[last:])
+	b.WriteString(raw[last:])
 	return b.String()
 }
 
-// dgTokenize keeps quoted arguments intact so harmless prose is never a command.
 func dgTokenize(command string, blank bool) []dgToken {
 	if blank {
 		command = dgBlankHeredocs(command)
 	}
-	var tokens []dgToken
-	for _, m := range dgTokenRE.FindAllStringIndex(command, -1) {
-		raw := command[m[0]:m[1]]
-		value := unquoteRE.ReplaceAllStringFunc(raw, func(r string) string {
-			sm := unquoteRE.FindStringSubmatchIndex(r)
-			switch {
-			case sm[2] >= 0:
-				return dblEscapeRE.ReplaceAllStringFunc(r[sm[2]:sm[3]], func(e string) string {
-					if e[1] == '\n' {
-						return ""
-					}
-					return e[1:]
-				})
-			case sm[4] >= 0:
-				return r[sm[4]:sm[5]]
-			default:
-				return r[sm[6]:sm[7]]
-			}
-		})
-		tokens = append(tokens, dgToken{value, raw, dgSeparators[raw], m[0]})
+	var out []dgToken
+	for _, loc := range dgTokenRE.FindAllStringIndex(command, -1) {
+		raw := command[loc[0]:loc[1]]
+		out = append(out, dgToken{value: g1DgUnquote(raw), raw: raw, operator: g1Operators[raw], index: loc[0]})
 	}
-	return tokens
+	return out
 }
 
-func dgExecutable(value string) string { return value[strings.LastIndex(value, "/")+1:] }
-
-var (
-	wrapperValueOptions = map[string][]string{
-		"env":     {"-u", "--unset", "-C", "--chdir"},
-		"sudo":    {"-u", "-g", "-h", "-p", "-C", "-D", "--user", "--group", "--host", "--prompt", "--chdir"},
-		"timeout": {"-s", "--signal", "-k", "--kill-after"},
-		"xargs":   {"-n", "-I", "-P", "--max-args", "--replace", "--max-procs"},
+func dgExecutable(value string) string {
+	if i := strings.LastIndex(value, "/"); i >= 0 {
+		return value[i+1:]
 	}
-	dgWrappers    = []string{"env", "sudo", "command", "exec", "nohup", "timeout", "xargs"}
-	reservedWords = map[string]bool{"then": true, "else": true, "elif": true, "do": true, "{": true, "!": true, "if": true, "while": true, "until": true}
-)
+	return value
+}
 
-func dgContains(list []string, v string) bool {
-	for _, s := range list {
-		if s == v {
-			return true
+// dgHeadCursor skips reserved words, assignments and wrapper commands and
+// returns the index of the token that is actually executed.
+func dgHeadCursor(segment []dgToken) int {
+	i := 0
+	for i < len(segment) && segment[i].raw == segment[i].value && g1ReservedWords[segment[i].value] {
+		i++
+	}
+	for i < len(segment) {
+		v := segment[i].value
+		if dgAssignRE.MatchString(v) {
+			i++
+			continue
 		}
+		w := dgExecutable(v)
+		if !g1Wrappers[w] {
+			break
+		}
+		i++
+		for i < len(segment) && strings.HasPrefix(segment[i].value, "-") {
+			flag := segment[i].value
+			i++
+			if flag == "--" {
+				break
+			}
+			if g1WrapperValue[w][flag] {
+				i++
+			}
+		}
+		if w == "timeout" {
+			i++
+		}
+	}
+	if i > len(segment) {
+		i = len(segment)
+	}
+	return i
+}
+
+// g1Segment is the tokens between two operators plus the terminating
+// operator token (nil at the end of the command).
+type g1Segment struct {
+	tokens []dgToken
+	sep    *dgToken
+}
+
+func g1SplitSegments(toks []dgToken) []g1Segment {
+	var out []g1Segment
+	start := 0
+	for i := 0; i <= len(toks); i++ {
+		if i < len(toks) && !toks[i].operator {
+			continue
+		}
+		seg := g1Segment{tokens: toks[start:i]}
+		if i < len(toks) {
+			seg.sep = &toks[i]
+		}
+		out = append(out, seg)
+		start = i + 1
+	}
+	return out
+}
+
+func readOnlyVcsSegment(segment []dgToken, cursor int, pipedInto, literal bool) bool {
+	if pipedInto || !literal || cursor != 0 || len(segment) == 0 {
+		return false
+	}
+	for _, t := range segment {
+		if t.raw != t.value {
+			return false
+		}
+	}
+	switch segment[0].value {
+	case "gh":
+		if len(segment) < 3 {
+			return false
+		}
+		return g1GhReadOnly[segment[1].value][segment[2].value]
+	case "git":
+		i := 1
+		for i < len(segment) {
+			if segment[i].value == "--no-pager" {
+				i++
+				continue
+			}
+			if segment[i].value == "-C" && i+1 < len(segment) {
+				i += 2
+				continue
+			}
+			break
+		}
+		return i < len(segment) && g1GitReadOnly[segment[i].value]
 	}
 	return false
 }
 
-// dgHeadCursor is the index of the dgExecutable dgToken after reserved words,
-// assignments and familiar dgWrappers.
-func dgHeadCursor(segment []dgToken) int {
-	cursor := 0
-	for cursor < len(segment) && segment[cursor].raw == segment[cursor].value && reservedWords[segment[cursor].value] {
-		cursor++
-	}
-	for cursor < len(segment) {
-		if dgAssignRE.MatchString(segment[cursor].value) {
-			cursor++
-			continue
-		}
-		name := dgExecutable(segment[cursor].value)
-		if !dgContains(dgWrappers, name) {
-			break
-		}
-		cursor++
-		for cursor < len(segment) && strings.HasPrefix(segment[cursor].value, "-") {
-			flag := segment[cursor].value
-			cursor++
-			if flag == "--" {
-				break
-			}
-			if dgContains(wrapperValueOptions[name], flag) {
-				cursor++
-			}
-		}
-		if name == "timeout" {
-			cursor++
-		}
-	}
-	return cursor
-}
-
-func dgSetOf(words ...string) map[string]bool {
-	m := map[string]bool{}
-	for _, w := range words {
-		m[w] = true
-	}
-	return m
-}
-
-// Commands whose arguments are searched, printed or viewed text, never
-// executed (`sed` is absent on purpose: GNU sed executes scripts).
-var (
-	dataCommands = dgSetOf("grep", "egrep", "fgrep", "rg", "ag", "ack", "echo", "printf", "cat", "head", "tail", "less", "more",
-		"wc", "sort", "uniq", "cut", "tr", "jq", "diff", "ls", "file", "stat")
-	inertCommands = dgSetOf("cd", "pwd", "true", "false", "test", "[", "mkdir", "touch")
-	readOnlyGit   = dgSetOf("status", "log", "diff", "show", "rev-parse", "rev-list", "ls-files", "describe")
-	literalGit    = dgSetOf("push", "rebase")
-	readOnlyGh    = map[string][]string{"pr": {"view", "list", "checks", "diff", "status"}, "issue": {"view", "list", "status"}, "run": {"view", "list"}}
-)
-
-// readOnlyVcsSegment: a top-level, literal `git`/`gh` command that reads only
-// (or a literal push/rebase judged on its own), so it cannot turn a sibling
-// data argument into an action.
-func readOnlyVcsSegment(segment []dgToken, cursor int, pipedInto, literal bool) bool {
-	if pipedInto || !literal || cursor != 0 {
-		return false
-	}
-	name := segment[0].value
-	if name != "git" && name != "gh" {
-		return false
-	}
-	for _, t := range segment {
-		if t.value != t.raw {
-			return false
-		}
-	}
-	if name == "gh" {
-		if len(segment) < 3 {
-			return false
-		}
-		return dgContains(readOnlyGh[segment[1].value], segment[2].value)
-	}
-	i := 1
-	for i < len(segment) {
-		if segment[i].value == "--no-pager" {
-			i++
-		} else if segment[i].value == "-C" && i+1 < len(segment) {
-			i += 2
-		} else {
-			break
-		}
-	}
-	if i >= len(segment) {
-		return false
-	}
-	return readOnlyGit[segment[i].value] || literalGit[segment[i].value]
-}
-
-// maskDataSubstitutions replaces each simple `$(...)` whose body is only data
-// and inert commands with same-length placeholders. ok is false when any
-// substitution is not provably data, or a dgHeredoc could expand one.
+// maskDataSubstitutions replaces each simple `$(...)` by underscores and
+// returns the data ranges found inside the substituted commands.
 func maskDataSubstitutions(command string) (masked string, ranges []dgRng, ok bool) {
 	if !strings.Contains(command, "$(") {
 		return command, nil, true
@@ -270,33 +329,27 @@ func maskDataSubstitutions(command string) (masked string, ranges []dgRng, ok bo
 	if strings.Contains(command, "<<") {
 		return "", nil, false
 	}
-	opaque := false
-	var b strings.Builder
-	last := 0
-	for _, m := range simpleSubRE.FindAllStringSubmatchIndex(command, -1) {
-		b.WriteString(command[last:m[0]])
-		inner, innerOK := dataRanges(command[m[2]:m[3]], true)
+	b := []byte(command)
+	for _, loc := range simpleSubRE.FindAllStringSubmatchIndex(command, -1) {
+		inner, innerOK := dataRanges(command[loc[2]:loc[3]], true)
 		if !innerOK {
-			opaque = true
+			return "", nil, false
 		}
+		shift := loc[0] + 2
 		for _, r := range inner {
-			ranges = append(ranges, dgRng{m[0] + 2 + r[0], m[0] + 2 + r[1]})
+			ranges = append(ranges, dgRng{r[0] + shift, r[1] + shift})
 		}
-		b.WriteString(strings.Repeat("_", m[1]-m[0]))
-		last = m[1]
+		for i := loc[0]; i < loc[1]; i++ {
+			b[i] = '_'
+		}
 	}
-	b.WriteString(command[last:])
-	masked = b.String()
-	if opaque || strings.Contains(masked, "$(") {
+	masked = string(b)
+	if strings.Contains(masked, "$(") {
 		return "", nil, false
 	}
 	return masked, ranges, true
 }
 
-// dataArgumentRanges are the byte ranges that are plain arguments of a known
-// data command. A hard-denied pattern matching only inside them is prose.
-// Opaque commands (non-data substitutions, process substitution, backticks, an
-// interpreter anywhere, unaccountable quoting) yield no ranges.
 func dataArgumentRanges(command string) []dgRng {
 	r, ok := dataRanges(command, false)
 	if !ok {
@@ -305,94 +358,97 @@ func dataArgumentRanges(command string) []dgRng {
 	return r
 }
 
-func dgIsSpace(c byte) bool {
-	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v'
+func g1IsBlank(c byte) bool {
+	switch c {
+	case ' ', '\t', '\n', '\r', '\f', '\v':
+		return true
+	}
+	return false
 }
 
+// dataRanges returns the byte ranges of a command that are plain data
+// arguments of known read-only commands. ok is false whenever the command has
+// a shape the analysis cannot see through.
 func dataRanges(original string, nested bool) ([]dgRng, bool) {
-	command, ranges, ok := maskDataSubstitutions(original)
-	if !ok || procSubRE.MatchString(command) {
+	masked, ranges, ok := maskDataSubstitutions(original)
+	if !ok {
 		return nil, false
 	}
-	// A dgHeredoc counts only when its `<<` starts an unquoted dgToken of the raw command.
-	rawStarts := map[int]bool{}
-	for _, t := range dgTokenize(command, false) {
-		if strings.HasPrefix(t.raw, "<<") {
-			rawStarts[t.index] = true
-		}
+	if procSubRE.MatchString(masked) {
+		return nil, false
 	}
-	heredocs := dgFindHeredocs(command)
+	starts := map[int]bool{}
+	for _, t := range dgTokenize(masked, false) {
+		starts[t.index] = true
+	}
+	heredocs := dgFindHeredocs(masked)
 	for _, h := range heredocs {
-		if !rawStarts[h.start] {
+		if !starts[h.start] {
 			return nil, false
 		}
 	}
-	blanked := dgBlankHeredocs(command)
-	tokens := dgTokenize(command, true)
+	blanked := dgBlankHeredocs(masked)
+	toks := dgTokenize(masked, true)
 	covered := make([]bool, len(blanked))
-	for _, t := range tokens {
+	for _, t := range toks {
 		for i := t.index; i < t.index+len(t.raw); i++ {
 			covered[i] = true
 		}
 	}
 	for i := 0; i < len(blanked); i++ {
-		if !covered[i] && !dgIsSpace(blanked[i]) {
+		if !covered[i] && !g1IsBlank(blanked[i]) {
 			return nil, false
 		}
 	}
-	start := 0
-	for end := 0; end <= len(tokens); end++ {
-		if end < len(tokens) && !tokens[end].operator {
-			continue
-		}
-		segment := tokens[start:end]
-		segStart := start
-		start = end + 1
-		if len(segment) == 0 {
-			continue
-		}
-		// Only plain assignments, optionally after a flagless `env`, may precede the head.
-		cursor := 0
-		if segment[0].value == "env" {
-			cursor++
-		}
-		for cursor < len(segment) && dgAssignRE.MatchString(segment[cursor].value) {
-			cursor++
-		}
-		if cursor >= len(segment) {
-			if cursor > 0 && segment[0].value != "env" {
-				continue // plain assignments only run no command
+
+	var data []dgRng
+	piped := false
+	for _, seg := range g1SplitSegments(toks) {
+		if len(seg.tokens) > 0 {
+			pipedInto := piped
+			piped = false
+			end := len(masked)
+			if seg.sep != nil {
+				end = seg.sep.index
 			}
-			return nil, false
-		}
-		head := segment[cursor]
-		if head.value != head.raw {
-			return nil, false
-		}
-		if inertCommands[head.value] {
-			continue
-		}
-		if !dataCommands[head.value] {
-			pipedInto := false
-			for back := segStart - 1; back >= 0 && tokens[back].operator; back-- {
-				pipedInto = pipedInto || tokens[back].raw == "|"
+			s := seg.tokens
+			j := 0
+			hadEnv := false
+			if s[0].value == "env" {
+				j, hadEnv = 1, true
 			}
-			last := segment[len(segment)-1]
-			literal := !strings.Contains(original[segment[0].index:last.index+len(last.raw)], "$")
-			if !nested && readOnlyVcsSegment(segment, cursor, pipedInto, literal) {
-				continue
+			for j < len(s) && dgAssignRE.MatchString(s[j].value) {
+				j++
 			}
-			return nil, false
+			if j >= len(s) {
+				if hadEnv {
+					return nil, false
+				}
+			} else {
+				head := s[j]
+				switch {
+				case head.raw != head.value:
+					return nil, false
+				case g1DataSkipHeads[head.value]:
+				case g1DataHeads[head.value]:
+					data = append(data, dgRng{head.index + len(head.raw), end})
+				default:
+					last := s[len(s)-1]
+					literal := !strings.Contains(original[s[0].index:last.index+len(last.raw)], "$")
+					if nested || !readOnlyVcsSegment(s, j, pipedInto, literal) {
+						return nil, false
+					}
+				}
+			}
 		}
-		to := len(command)
-		if end < len(tokens) {
-			to = tokens[end].index
+		if seg.sep != nil && seg.sep.value == "|" {
+			piped = true
 		}
-		ranges = append(ranges, dgRng{head.index + len(head.raw), to})
 	}
-	// A dgHeredoc body belongs to the segment of its `<<` header.
+
+	ranges = append(ranges, data...)
 	for _, h := range heredocs {
-		for _, r := range ranges {
+		for _, r := range data {
 			if h.start >= r[0] && h.start < r[1] {
 				ranges = append(ranges, dgRng{h.bodyStart, h.end})
 				break
@@ -402,307 +458,288 @@ func dataRanges(original string, nested bool) ([]dgRng, bool) {
 	return ranges, true
 }
 
+// sqlDestroys reports a statement that drops, truncates or deletes without
+// a meaningful WHERE clause.
 func sqlDestroys(sql string) bool {
-	// Mask quoted identifiers as non-keyword atoms; drop comments and strings.
-	code := sqlMaskRE.ReplaceAllStringFunc(sql, func(raw string) string {
-		if raw[0] == '"' || raw[0] == '`' || raw[0] == '[' {
+	masked := sqlMaskRE.ReplaceAllStringFunc(sql, func(m string) string {
+		switch m[0] {
+		case '"', '`', '[':
 			return "identifier"
 		}
 		return " "
 	})
-	for _, st := range strings.Split(code, ";") {
-		if sqlDropRE.MatchString(st) {
+	for _, stmt := range strings.Split(masked, ";") {
+		if sqlDropRE.MatchString(stmt) {
 			return true
 		}
-		if !sqlDeleteRE.MatchString(st) {
+		if sqlDeleteRE.MatchString(stmt) {
+			if !sqlWhereRE.MatchString(stmt) || sqlTrivialRE.MatchString(strings.TrimSpace(stmt)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// removalTargets lists the plain operands of an `rm` invocation, or nil when
+// any operand is quoted or escaped or the root guard is disabled.
+func removalTargets(args []dgToken) []string {
+	for _, t := range args {
+		if t.raw != t.value || t.value == "--no-preserve-root" {
+			return nil
+		}
+	}
+	var out []string
+	afterDashes := false
+	for _, t := range args {
+		switch {
+		case afterDashes:
+			out = append(out, t.value)
+		case t.value == "--":
+			afterDashes = true
+		case !strings.HasPrefix(t.value, "-"):
+			out = append(out, t.value)
+		}
+	}
+	return out
+}
+
+// backtickBodies returns the bodies of backtick substitutions outside single
+// quotes, with their escapes removed.
+func backtickBodies(command string) []dgBacktick {
+	s := dgBlankHeredocs(command)
+	var out []dgBacktick
+	inSingle, inDouble := false, false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if inSingle {
+			if c == '\'' {
+				inSingle = false
+			}
 			continue
 		}
-		if !sqlWhereRE.MatchString(st) || sqlTrivialRE.MatchString(strings.TrimSpace(st)) {
+		switch c {
+		case '\\':
+			i++
+		case '\'':
+			if !inDouble {
+				inSingle = true
+			}
+		case '"':
+			inDouble = !inDouble
+		case '`':
+			j := i + 1
+			for j < len(s) {
+				if s[j] == '\\' {
+					j += 2
+					continue
+				}
+				if s[j] == '`' {
+					break
+				}
+				j++
+			}
+			if j >= len(s) {
+				return out
+			}
+			out = append(out, dgBacktick{body: backtickEsc.ReplaceAllString(s[i+1:j], "$1"), index: i})
+			i = j
+		}
+	}
+	return out
+}
+
+func g1HasValue(values []string, want string) bool {
+	for _, v := range values {
+		if v == want {
 			return true
 		}
 	}
 	return false
 }
 
-// removalTargets are the operands of a plain `rm`, or nil when any argument is
-// quoted, escaped or disables root protection.
-func removalTargets(args []dgToken) []string {
-	var targets []string
-	options := true
-	for _, a := range args {
-		if a.raw != a.value || a.value == "--no-preserve-root" {
-			return nil
-		}
-		if options && a.value == "--" {
-			options = false
-		} else if options && strings.HasPrefix(a.value, "-") {
-			continue
-		} else {
-			targets = append(targets, a.value)
+func g1AnyMatch(re *regexp.Regexp, values []string) bool {
+	for _, v := range values {
+		if re.MatchString(v) {
+			return true
 		}
 	}
-	return targets
+	return false
 }
 
-type dgBacktick struct {
-	body  string
-	index int
-}
+// recognizeDestructiveCommands finds destructive commands in executable
+// positions, following shells, eval, find -exec, $(...) and backticks up to
+// depth 4.
+func recognizeDestructiveCommands(command string, depth int) []destructiveMatch {
+	if depth > 4 {
+		return nil
+	}
+	var out []destructiveMatch
+	leadingRemovals := depth == 0
+	var prevTokens []dgToken
+	prevSep := ""
+	for _, seg := range g1SplitSegments(dgTokenize(command, true)) {
+		tokens := seg.tokens
+		sepRaw, sepValue := "", ""
+		if seg.sep != nil {
+			sepRaw, sepValue = seg.sep.raw, seg.sep.value
+		}
+		cursor := dgHeadCursor(tokens)
+		var head dgToken
+		var args []string
+		if cursor < len(tokens) {
+			head = tokens[cursor]
+			for _, t := range tokens[cursor+1:] {
+				args = append(args, t.value)
+			}
+		}
+		name := dgExecutable(head.value)
+		add := func(m destructiveMatch) {
+			m.TriggerIndex = head.index
+			out = append(out, m)
+		}
+		nested := func(c string) {
+			for _, m := range recognizeDestructiveCommands(c, depth+1) {
+				m.TriggerIndex = head.index
+				out = append(out, m)
+			}
+		}
+		recorded := false
 
-// backtickBodies are the bodies of dgBacktick substitutions outside single
-// quotes, with the escapes backticks remove. Unterminated ones yield nothing.
-func backtickBodies(command string) []dgBacktick {
-	var out []dgBacktick
-	text := dgBlankHeredocs(command)
-	var quote byte
-	for i := 0; i < len(text); i++ {
-		c := text[i]
 		switch {
-		case quote == '\'':
-			if c == '\'' {
-				quote = 0
-			}
-		case c == '\\':
-			i++
-		case c == '\'' && quote == 0:
-			quote = '\''
-		case c == '"':
-			if quote == '"' {
-				quote = 0
-			} else {
-				quote = '"'
-			}
-		case c == '`':
-			end := i + 1
-			for end < len(text) && text[end] != '`' {
-				if text[end] == '\\' {
-					end += 2
-				} else {
-					end++
+		case g1Shells[name]:
+			for k, a := range args {
+				if shellFlagRE.MatchString(a) {
+					if k+1 < len(args) && args[k+1] != "" {
+						nested(args[k+1])
+					}
+					break
 				}
 			}
-			if end >= len(text) {
-				return out
+		case name == "eval":
+			rest := args
+			if len(rest) > 0 && rest[0] == "--" {
+				rest = rest[1:]
 			}
-			out = append(out, dgBacktick{backtickEsc.ReplaceAllString(text[i+1:end], "$1"), i})
-			i = end
+			nested(strings.Join(rest, " "))
+		case g1SQLClients[name]:
+			var payloads []string
+			for _, a := range args {
+				payloads = append(payloads, cmdPrefixRE.ReplaceAllString(a, ""))
+			}
+			text := command[head.index:]
+			firstLineEnd := strings.IndexByte(text, '\n')
+			if firstLineEnd < 0 {
+				firstLineEnd = len(text)
+			}
+			for _, h := range dgFindHeredocs(text) {
+				if h.start < firstLineEnd {
+					payloads = append(payloads, text[h.bodyStart:h.delimStart])
+				}
+				break
+			}
+			if prevSep == "|" && len(prevTokens) > 0 {
+				if exe := dgExecutable(prevTokens[0].value); exe == "echo" || exe == "printf" {
+					var parts []string
+					for _, t := range prevTokens[1:] {
+						parts = append(parts, t.value)
+					}
+					payloads = append(payloads, pctSRE.ReplaceAllString(strings.Join(parts, " "), ""))
+				}
+			}
+			for _, p := range payloads {
+				if sqlDestroys(p) {
+					add(destructiveMatch{Kind: kindDatabase})
+					break
+				}
+			}
+		case name == "rm":
+			if g1AnyMatch(recursiveRE, args) || g1HasValue(args, "--recursive") {
+				m := destructiveMatch{Kind: kindFilesystem, HardDeny: g1AnyMatch(rootTargetRE, args)}
+				if leadingRemovals && g1LeadingSeps[sepRaw] && cursor == 0 && head.raw == "rm" {
+					if targets := removalTargets(tokens[1:]); targets != nil {
+						m.RemovalTargets = targets
+						recorded = true
+					}
+				}
+				add(m)
+			}
+		case name == "find":
+			if g1HasValue(args, "-delete") {
+				add(destructiveMatch{Kind: kindFilesystem})
+			}
+			rest := tokens[cursor+1:]
+			for k := 0; k < len(rest); k++ {
+				if rest[k].value != "-exec" && rest[k].value != "-execdir" {
+					continue
+				}
+				invocation := rest[k+1:]
+				end := -1
+				for q, t := range invocation {
+					if t.value == ";" || t.value == "+" {
+						end = q
+						break
+					}
+				}
+				if end < 0 {
+					nested(g1JoinRaw(invocation))
+					break
+				}
+				nested(g1JoinRaw(invocation[:end]))
+				k += 1 + end
+			}
+		case name == "git":
+			k := 0
+			for k < len(args) && strings.HasPrefix(args[k], "-") {
+				if g1GitValueOpts[args[k]] {
+					k++
+				}
+				k++
+			}
+			action := ""
+			var flags []string
+			if k < len(args) {
+				action = args[k]
+				flags = args[k+1:]
+			}
+			force := g1AnyMatch(forceRE, flags)
+			hard := (action == "reset" && g1HasValue(flags, "--hard")) ||
+				(action == "clean" && force) || (action == "push" && force)
+			branchDelete := action == "branch" && (g1AnyMatch(shortDeleteD, flags) ||
+				(force && (g1HasValue(flags, "--delete") || g1AnyMatch(shortDeleted, flags))))
+			if hard || branchDelete || g1GitPlainActs[action] ||
+				(action == "checkout" && (force || g1HasValue(flags, "--"))) ||
+				(action == "stash" && len(flags) > 0 && (flags[0] == "drop" || flags[0] == "clear")) {
+				add(destructiveMatch{Kind: kindGit, HardDeny: hard})
+			}
+		}
+
+		if !recorded && !(len(tokens) == 0 && sepRaw == "\n") {
+			leadingRemovals = false
+		}
+		prevTokens = tokens
+		prevSep = sepValue
+	}
+
+	for _, b := range backtickBodies(command) {
+		for _, m := range recognizeDestructiveCommands(b.body, depth+1) {
+			m.TriggerIndex = b.index
+			out = append(out, m)
 		}
 	}
 	return out
 }
 
-func recognizeDestructiveCommands(command string, depth int) []destructiveMatch {
-	if depth > 4 {
-		return nil
+func g1JoinRaw(toks []dgToken) string {
+	parts := make([]string, len(toks))
+	for i, t := range toks {
+		parts[i] = t.raw
 	}
-	tokens := dgTokenize(command, true)
-	var matches []destructiveMatch
-	var previous []dgToken
-	previousSeparator := ""
-	leadingRemovals := depth == 0 // every earlier segment was a leading literal recursive `rm`
-	retrigger := func(nested []destructiveMatch, at int) {
-		for _, m := range nested {
-			m.TriggerIndex = at
-			matches = append(matches, m)
-		}
-	}
-	start := 0
-	for end := 0; end <= len(tokens); end++ {
-		if end < len(tokens) && !tokens[end].operator {
-			continue
-		}
-		segment := tokens[start:end]
-		cursor := dgHeadCursor(segment)
-		var head dgToken
-		if cursor < len(segment) {
-			head = segment[cursor]
-		}
-		name := dgExecutable(head.value)
-		var args []string
-		for i := cursor + 1; i < len(segment); i++ {
-			args = append(args, segment[i].value)
-		}
-		sepRaw := ""
-		if end < len(tokens) {
-			sepRaw = tokens[end].raw
-		}
-		add := func(kind destructionKind, hard bool) {
-			matches = append(matches, destructiveMatch{Kind: kind, HardDeny: hard, TriggerIndex: head.index})
-		}
-		if dgContains([]string{"sh", "bash", "zsh", "dash"}, name) {
-			for i, a := range args {
-				if shellFlagRE.MatchString(a) {
-					if i+1 < len(args) && args[i+1] != "" {
-						retrigger(recognizeDestructiveCommands(args[i+1], depth+1), head.index)
-					}
-					break
-				}
-			}
-		}
-		if name == "eval" {
-			payload := args
-			if len(args) > 0 && args[0] == "--" {
-				payload = args[1:]
-			}
-			retrigger(recognizeDestructiveCommands(strings.Join(payload, " "), depth+1), head.index)
-		}
-		if dgContains([]string{"psql", "mysql", "mariadb", "sqlite3"}, name) {
-			var payloads []string
-			for _, a := range args {
-				payloads = append(payloads, cmdPrefixRE.ReplaceAllString(a, ""))
-			}
-			rest := command[head.index:]
-			firstLine := len(rest)
-			if i := strings.IndexByte(rest, '\n'); i >= 0 {
-				firstLine = i
-			}
-			for _, h := range dgFindHeredocs(rest) {
-				if h.start < firstLine {
-					payloads = append(payloads, rest[h.bodyStart:h.delimStart])
-					break
-				}
-			}
-			if previousSeparator == "|" && len(previous) > 0 && dgContains([]string{"echo", "printf"}, dgExecutable(previous[0].value)) {
-				var vals []string
-				for _, t := range previous[1:] {
-					vals = append(vals, t.value)
-				}
-				payloads = append(payloads, pctSRE.ReplaceAllString(strings.Join(vals, " "), ""))
-			}
-			for _, p := range payloads {
-				if sqlDestroys(p) {
-					add(kindDatabase, false)
-					break
-				}
-			}
-		}
-		recursive := false
-		for _, a := range args {
-			if recursiveRE.MatchString(a) || a == "--recursive" {
-				recursive = true
-			}
-		}
-		if name == "rm" && recursive {
-			rootTarget := false
-			for _, a := range args {
-				rootTarget = rootTarget || rootTargetRE.MatchString(a)
-			}
-			add(kindFilesystem, rootTarget)
-			var targets []string
-			if leadingRemovals && sequentialSeparators[sepRaw] && cursor == 0 && head.raw == "rm" {
-				targets = removalTargets(segment[1:])
-			}
-			if targets != nil {
-				matches[len(matches)-1].RemovalTargets = targets
-			} else {
-				leadingRemovals = false
-			}
-		} else if len(segment) > 0 || sepRaw != "\n" {
-			// Only blank lines may sit between leading removals.
-			leadingRemovals = false
-		}
-		if name == "find" {
-			if dgContains(args, "-delete") {
-				add(kindFilesystem, false)
-			}
-			for ei := 0; ei < len(args); ei++ {
-				if args[ei] != "-exec" && args[ei] != "-execdir" {
-					continue
-				}
-				var invocation []dgToken
-				if cursor+ei+2 <= len(segment) {
-					invocation = segment[cursor+ei+2:]
-				}
-				term := -1
-				for i, a := range invocation {
-					if a.value == ";" || a.value == "+" {
-						term = i
-						break
-					}
-				}
-				body := invocation
-				if term >= 0 {
-					body = invocation[:term]
-				}
-				raws := make([]string, len(body))
-				for i, a := range body {
-					raws[i] = a.raw
-				}
-				retrigger(recognizeDestructiveCommands(strings.Join(raws, " "), depth+1), head.index)
-				if term < 0 {
-					break
-				}
-				ei += term + 1
-			}
-		}
-		if name == "git" {
-			i := 0
-			for i < len(args) && strings.HasPrefix(args[i], "-") {
-				flag := args[i]
-				i++
-				if dgContains([]string{"-C", "-c", "--git-dir", "--work-tree", "--namespace"}, flag) {
-					i++
-				}
-			}
-			action := ""
-			var flags []string
-			if i < len(args) {
-				action = args[i]
-				flags = args[i+1:]
-			}
-			force := false
-			for _, f := range flags {
-				force = force || forceRE.MatchString(f)
-			}
-			has := func(re *regexp.Regexp) bool {
-				for _, f := range flags {
-					if re.MatchString(f) {
-						return true
-					}
-				}
-				return false
-			}
-			hard := (action == "reset" && dgContains(flags, "--hard")) || (action == "clean" && force) || (action == "push" && force)
-			branchDelete := action == "branch" && (has(shortDeleteD) || (force && (dgContains(flags, "--delete") || has(shortDeleted))))
-			if hard || branchDelete || dgContains([]string{"reset", "clean", "restore", "rebase"}, action) ||
-				(action == "checkout" && (force || dgContains(flags, "--"))) ||
-				(action == "stash" && len(flags) > 0 && (flags[0] == "drop" || flags[0] == "clear")) {
-				add(kindGit, hard)
-			}
-		}
-		previous = segment
-		previousSeparator = ""
-		if end < len(tokens) {
-			previousSeparator = tokens[end].value
-		}
-		start = end + 1
-	}
-	// Backtick substitutions run like `$(...)`, also inside double quotes.
-	for _, b := range backtickBodies(command) {
-		retrigger(recognizeDestructiveCommands(b.body, depth+1), b.index)
-	}
-	return matches
+	return strings.Join(parts, " ")
 }
 
-const gitGlobalFlags = `(?:\s+--?\S+(?:\s+[^-\s]\S*)?)*\s+`
-
-// deniedBashPatterns are gentle-shell's DENIED_BASH_PATTERNS. RE2 has no
-// lookahead, so each is a core match plus conditions anchored at its end.
-var deniedBashPatterns = []struct {
-	core  *regexp.Regexp
-	ahead []*regexp.Regexp
-}{
-	{regexp.MustCompile(`\brm\s+-rf\s+(?:/(?:\s|$)|~(?:/|\s|$)|[$]HOME(?:/|\s|$)|\.\.?(?:\s|$))`), nil},
-	{regexp.MustCompile(`\bgit\s+reset\s+--hard\b`), nil},
-	{regexp.MustCompile(`\bgit\s+clean\b`), []*regexp.Regexp{regexp.MustCompile(`^[^\n]*(?:-[^\n]*f|--force)`), regexp.MustCompile(`^[^\n]*(?:-[^\n]*d|--directories)`)}},
-	{regexp.MustCompile(`\bgit` + gitGlobalFlags + `push\b`), []*regexp.Regexp{regexp.MustCompile(`^[^\r\n;&|]*\s--force(?:-with-lease)?\b`)}},
-	{regexp.MustCompile(`\bgit` + gitGlobalFlags + `push\b`), []*regexp.Regexp{regexp.MustCompile(`^[^\r\n;&|]*\s-[^\s-]*f`)}},
-	{regexp.MustCompile(`\bchmod\s+-R\s+777\b`), nil},
-	{regexp.MustCompile(`\bchown\s+-R\b`), nil},
-}
-
-// dgCatastrophic reports the code-level denies that survive Super-YOLO: a
-// hard-denied recognizer match, or a denied pattern outside data arguments.
+// dgCatastrophic reports a command that must never run without the user:
+// a hard recognizer match, or a denied pattern outside any data argument.
 func dgCatastrophic(command string) bool {
 	for _, m := range recognizeDestructiveCommands(command, 0) {
 		if m.HardDeny {
@@ -711,17 +748,17 @@ func dgCatastrophic(command string) bool {
 	}
 	ranges := dataArgumentRanges(command)
 	for _, p := range deniedBashPatterns {
-	candidates:
 		for _, loc := range p.core.FindAllStringIndex(command, -1) {
-			for _, a := range p.ahead {
-				if !a.MatchString(command[loc[1]:]) {
-					continue candidates
+			rest := command[loc[1]:]
+			ok := true
+			for _, c := range p.conditions {
+				if !c.MatchString(rest) {
+					ok = false
+					break
 				}
 			}
-			for _, r := range ranges {
-				if loc[0] >= r[0] && loc[0] < r[1] {
-					continue candidates
-				}
+			if !ok || g1InRanges(loc[0], ranges) {
+				continue
 			}
 			return true
 		}
@@ -729,30 +766,31 @@ func dgCatastrophic(command string) bool {
 	return false
 }
 
-const (
-	dgReasonPrefix = "lsh safety policy blocked "
-	dgReasonSuffix = " Ask the user for an explicit safer plan."
-)
+func g1InRanges(pos int, ranges []dgRng) bool {
+	for _, r := range ranges {
+		if pos >= r[0] && pos < r[1] {
+			return true
+		}
+	}
+	return false
+}
 
-// checkDestructive: dgCatastrophic commands are denied; any other recognized
-// destructive command asks in the primary session and is denied in a subagent.
+// checkDestructive denies catastrophic commands everywhere and every
+// recognized destructive command in a subagent.
 func checkDestructive(in Input) Decision {
 	command := shellCommand(in)
 	if command == "" {
 		return Decision{}
 	}
-	cat := dgCatastrophic(command)
-	matches := recognizeDestructiveCommands(command, 0)
-	if !cat && len(matches) == 0 {
+	catastrophic := dgCatastrophic(command)
+	if !catastrophic && len(recognizeDestructiveCommands(command, 0)) == 0 {
 		return Decision{}
 	}
 	if in.AgentID != "" {
-		return Decision{Deny, dgReasonPrefix + "a recognized destructive command; children cannot authorize data loss." + dgReasonSuffix}
+		return Decision{Action: Deny, Reason: dgReasonPrefix + "a recognized destructive command; children cannot authorize data loss." + dgReasonSuffix}
 	}
-	if cat {
-		return Decision{Deny, dgReasonPrefix + "a catastrophic command (root or home removal, hard reset, force push or recursive permission change)." + dgReasonSuffix}
+	if catastrophic {
+		return Decision{Action: Deny, Reason: dgReasonPrefix + "a catastrophic command (root or home removal, hard reset, force push or recursive permission change)." + dgReasonSuffix}
 	}
-	// Super-YOLO (leash's only mode): the primary session runs every other
-	// destructive command without confirmation; only the sensitive-path rule asks.
 	return Decision{}
 }

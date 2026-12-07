@@ -5,35 +5,11 @@ import (
 	"strings"
 )
 
-// InferPhase ports gentle-shell's inferOddPhase to Claude Code tool names: it
-// returns the ODD phase a tool call implies, or "" when the call carries no
-// reliable signal and the recorded phase must stay as it is.
-func InferPhase(tool string, input map[string]any) string {
-	arg := func(k string) string { s, _ := input[k].(string); return s }
-	switch tool {
-	case "Read", "Grep", "Glob", "LS", "WebFetch", "WebSearch", "mcp__codegraph__codegraph_explore", "mcp__codegraph__codegraph_query":
-		return "exploring"
-	case "AskUserQuestion":
-		return "deciding"
-	case "TodoWrite", "TaskCreate", "TaskUpdate":
-		return "planning"
-	case "Edit", "Write", "MultiEdit", "NotebookEdit":
-		if oddTaskPath.MatchString(strings.ReplaceAll(arg("file_path"), `\`, "/")) {
-			return "planning"
-		}
-		return "implementing"
-	case "Agent", "Task":
-		return delegatedPhases[arg("subagent_type")]
-	case "Bash":
-		return shellPhase(arg("command"))
-	}
-	return ""
-}
-
 var (
-	oddTaskPath     = regexp.MustCompile(`(^|/)(odd|lsh)/tasks/`)
-	delegatedPhases = map[string]string{"lsh-explore": "exploring", "lsh-work": "implementing", "lsh-fix": "implementing", "lsh-verify": "checking"}
-	checking        = []*regexp.Regexp{
+	g1TaskDocPath = regexp.MustCompile(`(^|/)(odd|lsh)/tasks/`)
+
+	// g1CheckingPatterns recognize test, build, lint and CI-status commands.
+	g1CheckingPatterns = []*regexp.Regexp{
 		regexp.MustCompile(`^(pnpm|npm|yarn|bun)\s+(run\s+)?(test|typecheck|lint|build|check)\b`),
 		regexp.MustCompile(`^((npx|pnpx|bunx)\s+|(pnpm|yarn)\s+exec\s+)?(vitest|jest|mocha|tsc|eslint|pytest)\b`),
 		regexp.MustCompile(`^python3?\s+-m\s+pytest\b`),
@@ -47,11 +23,45 @@ var (
 	}
 )
 
-// shellPhase: any checker segment checks; otherwise read-only inspection explores; else unknown.
-// shortcut: $(...) segments are not classified separately (see ExploringCommand).
+// InferPhase maps a finished tool call to an ODD phase name, or "".
+func InferPhase(tool string, input map[string]any) string {
+	str := func(key string) string {
+		s, _ := input[key].(string)
+		return s
+	}
+	switch tool {
+	case "Read", "Grep", "Glob", "LS", "WebFetch", "WebSearch",
+		"mcp__codegraph__codegraph_explore", "mcp__codegraph__codegraph_query":
+		return "exploring"
+	case "AskUserQuestion":
+		return "deciding"
+	case "TodoWrite", "TaskCreate", "TaskUpdate":
+		return "planning"
+	case "Edit", "Write", "MultiEdit", "NotebookEdit":
+		if g1TaskDocPath.MatchString(strings.ReplaceAll(str("file_path"), `\`, "/")) {
+			return "planning"
+		}
+		return "implementing"
+	case "Agent", "Task":
+		switch str("subagent_type") {
+		case "lsh-explore":
+			return "exploring"
+		case "lsh-work", "lsh-fix":
+			return "implementing"
+		case "lsh-verify":
+			return "checking"
+		}
+		return ""
+	case "Bash":
+		return shellPhase(str("command"))
+	}
+	return ""
+}
+
+// shellPhase classifies a shell command as checking, exploring or neither.
 func shellPhase(command string) string {
 	for _, seg := range splitSegments(command) {
-		if matchesAny(checking, strip(seg)) {
+		if matchesAny(g1CheckingPatterns, strip(seg)) {
 			return "checking"
 		}
 	}

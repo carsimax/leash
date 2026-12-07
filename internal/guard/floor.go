@@ -8,10 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-// Floor guard: detects checks weakened to turn red into green. The functions
-// here are pure over a parsed diff; collecting the diff is the caller's job.
-
-// Floor rule names, stable because they appear in the command output.
+// Floor rule names, stable output of `lsh guard floor`.
 const (
 	FloorTestSkipped      = "test-skipped"
 	FloorAssertionRemoved = "assertion-removed"
@@ -20,14 +17,13 @@ const (
 	FloorUnfinished       = "unfinished-stand-in"
 )
 
-// FloorLine is one added or removed line with its line number (new file for
-// added lines, base file for removed lines).
+// FloorLine is one changed line with its line number on its side of the diff.
 type FloorLine struct {
 	N    int
 	Text string
 }
 
-// FloorFile is the change to one path.
+// FloorFile is the changed lines of one file.
 type FloorFile struct {
 	Path    string
 	Deleted bool
@@ -35,7 +31,7 @@ type FloorFile struct {
 	Removed []FloorLine
 }
 
-// FloorFinding is one weakened-check signal.
+// FloorFinding is one weakened check.
 type FloorFinding struct {
 	Path string `json:"path"`
 	Line int    `json:"line"`
@@ -53,25 +49,34 @@ var (
 	floorHunk       = regexp.MustCompile(`^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 )
 
-// ParseFloorDiff parses `git diff --no-color --unified=0 --no-renames` output.
+// g1FloorHeaderPath extracts the path from the text after "diff --git ".
+func g1FloorHeaderPath(rest string) string {
+	n := (len(rest) - 5) / 2
+	if n > 0 && len(rest) == 2*n+5 && strings.HasPrefix(rest, "a/") {
+		return rest[2 : 2+n]
+	}
+	return strings.TrimPrefix(rest, "a/")
+}
+
+// ParseFloorDiff parses a `git diff --unified=0` into per-file changed lines.
 func ParseFloorDiff(diff string) []FloorFile {
 	var files []FloorFile
-	var cur *FloorFile
-	oldN, newN := 0, 0
 	inHunk := false
+	oldN, newN := 0, 0
 	for _, line := range strings.Split(diff, "\n") {
-		if rest, ok := strings.CutPrefix(line, "diff --git "); ok {
-			files = append(files, FloorFile{Path: floorHeaderPath(rest)})
-			cur = &files[len(files)-1]
+		if strings.HasPrefix(line, "diff --git ") {
+			files = append(files, FloorFile{Path: g1FloorHeaderPath(strings.TrimPrefix(line, "diff --git "))})
 			inHunk = false
 			continue
 		}
-		if cur == nil {
+		if len(files) == 0 {
 			continue
 		}
+		f := &files[len(files)-1]
 		if !inHunk {
 			if strings.HasPrefix(line, "deleted file mode") {
-				cur.Deleted = true
+				f.Deleted = true
+				continue
 			}
 			if m := floorHunk.FindStringSubmatch(line); m != nil {
 				oldN, _ = strconv.Atoi(m[1])
@@ -87,90 +92,33 @@ func ParseFloorDiff(diff string) []FloorFile {
 				newN, _ = strconv.Atoi(m[2])
 			}
 		case strings.HasPrefix(line, "+"):
-			cur.Added = append(cur.Added, FloorLine{N: newN, Text: line[1:]})
+			f.Added = append(f.Added, FloorLine{N: newN, Text: line[1:]})
 			newN++
 		case strings.HasPrefix(line, "-"):
-			cur.Removed = append(cur.Removed, FloorLine{N: oldN, Text: line[1:]})
+			f.Removed = append(f.Removed, FloorLine{N: oldN, Text: line[1:]})
 			oldN++
 		}
 	}
 	return files
 }
 
-// floorHeaderPath extracts P from `a/P b/P` (no renames, so both sides match).
-func floorHeaderPath(rest string) string {
-	if n := (len(rest) - len("a/ b/")) / 2; n > 0 && len(rest) == 2*n+len("a/ b/") && rest[:2] == "a/" {
-		return rest[2 : 2+n]
-	}
-	return strings.TrimPrefix(rest, "a/")
-}
-
-// UntrackedFloorFile treats the whole content of an untracked file as added lines.
+// UntrackedFloorFile treats every line of an untracked file as added.
 func UntrackedFloorFile(path, content string) FloorFile {
 	f := FloorFile{Path: path}
-	for i, l := range strings.Split(strings.TrimSuffix(content, "\n"), "\n") {
-		f.Added = append(f.Added, FloorLine{N: i + 1, Text: l})
+	for i, line := range strings.Split(strings.TrimSuffix(content, "\n"), "\n") {
+		f.Added = append(f.Added, FloorLine{N: i + 1, Text: line})
 	}
 	return f
 }
 
-// FloorFindings applies the weakened-check rules to the changed files.
-func FloorFindings(files []FloorFile) []FloorFinding {
-	var out []FloorFinding
-	for _, f := range files {
-		isTest := isTestFilePath(f.Path)
-		if f.Deleted && isTest {
-			out = append(out, FloorFinding{Path: f.Path, Rule: FloorTestDeleted, Text: "test file deleted"})
-		}
-		for _, l := range f.Added {
-			if rule := floorAddedRule(isTest, l.Text); rule != "" {
-				out = append(out, FloorFinding{Path: f.Path, Line: l.N, Rule: rule, Text: floorTruncate(l.Text)})
-			}
-		}
-		if isTest && !f.Deleted {
-			if fd, ok := floorNetAssertionLoss(f); ok {
-				out = append(out, fd)
-			}
-		}
-	}
-	return out
-}
-
-// floorNetAssertionLoss reports one finding per test file whose removed
-// assertion lines outnumber its added ones; an assertion edited in place
-// (one removed, one added) is not a loss. The finding points at the first
-// removed assertion (base line number) and states the net count.
-func floorNetAssertionLoss(f FloorFile) (FloorFinding, bool) {
-	var first *FloorLine
-	removed, added := 0, 0
-	for i, l := range f.Removed {
-		if floorAssertGone.MatchString(l.Text) {
-			if first == nil {
-				first = &f.Removed[i]
-			}
-			removed++
-		}
-	}
-	for _, l := range f.Added {
-		if floorAssertGone.MatchString(l.Text) {
-			added++
-		}
-	}
-	if removed <= added {
-		return FloorFinding{}, false
-	}
-	return FloorFinding{Path: f.Path, Line: first.N, Rule: FloorAssertionRemoved,
-		Text: fmt.Sprintf("net %d assertions removed (removed %d, added %d): %s", removed-added, removed, added, floorTruncate(first.Text))}, true
-}
-
+// floorAddedRule classifies one added line: skip, then silencer, then stand-in.
 func floorAddedRule(isTest bool, text string) string {
-	if isTest && floorSkipAdded.MatchString(text) {
+	switch {
+	case isTest && floorSkipAdded.MatchString(text):
 		return FloorTestSkipped
-	}
-	if floorSilenced.MatchString(text) {
+	case floorSilenced.MatchString(text):
 		return FloorCheckSilenced
-	}
-	if !isTest && floorUnfinished.MatchString(text) {
+	case !isTest && floorUnfinished.MatchString(text):
 		return FloorUnfinished
 	}
 	return ""
@@ -178,8 +126,49 @@ func floorAddedRule(isTest bool, text string) string {
 
 func floorTruncate(s string) string {
 	s = strings.TrimSpace(s)
-	if utf8.RuneCountInString(s) <= floorTextMax {
-		return s
+	if utf8.RuneCountInString(s) > floorTextMax {
+		return string([]rune(s)[:floorTextMax]) + "..."
 	}
-	return string([]rune(s)[:floorTextMax]) + "..."
+	return s
+}
+
+// FloorFindings flags weakened checks in the parsed files.
+func FloorFindings(files []FloorFile) []FloorFinding {
+	var out []FloorFinding
+	for _, f := range files {
+		isTest := isTestFilePath(f.Path)
+		if f.Deleted && isTest {
+			out = append(out, FloorFinding{Path: f.Path, Line: 0, Rule: FloorTestDeleted, Text: "test file deleted"})
+		}
+		for _, l := range f.Added {
+			if rule := floorAddedRule(isTest, l.Text); rule != "" {
+				out = append(out, FloorFinding{Path: f.Path, Line: l.N, Rule: rule, Text: floorTruncate(l.Text)})
+			}
+		}
+		if !isTest || f.Deleted {
+			continue
+		}
+		var removed []FloorLine
+		for _, l := range f.Removed {
+			if floorAssertGone.MatchString(l.Text) {
+				removed = append(removed, l)
+			}
+		}
+		added := 0
+		for _, l := range f.Added {
+			if floorAssertGone.MatchString(l.Text) {
+				added++
+			}
+		}
+		if len(removed) > added {
+			out = append(out, FloorFinding{
+				Path: f.Path,
+				Line: removed[0].N,
+				Rule: FloorAssertionRemoved,
+				Text: fmt.Sprintf("net %d assertions removed (removed %d, added %d): %s",
+					len(removed)-added, len(removed), added, floorTruncate(removed[0].Text)),
+			})
+		}
+	}
+	return out
 }

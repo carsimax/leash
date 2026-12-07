@@ -11,14 +11,14 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 )
 
-const maxAge = 7 * 24 * time.Hour
+const g1StateMaxAge = 7 * 24 * time.Hour
 
-var validSession = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+var g1SessionID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
-// Store keeps one small JSON file per session under Dir (~/.lsh/odd-signal).
+// Store keeps one JSON state file per session in Dir. It does no locking.
 type Store struct{ Dir string }
 
-// DefaultStore resolves ~/.lsh/odd-signal.
+// DefaultStore is the store under ~/.lsh/odd-signal.
 func DefaultStore() (Store, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -27,22 +27,30 @@ func DefaultStore() (Store, error) {
 	return Store{Dir: filepath.Join(home, ".lsh", "odd-signal")}, nil
 }
 
-// Load returns the session state; a missing or corrupt file is a fresh state.
+func (s Store) g1StatePath(session string) string {
+	return filepath.Join(s.Dir, session+".json")
+}
+
+// Load returns the saved state of a session, or a zero State when the id is
+// invalid or the file is missing, unreadable or corrupt.
 func (s Store) Load(session string) State {
-	var st State
-	if !validSession.MatchString(session) {
-		return st
+	if !g1SessionID.MatchString(session) {
+		return State{}
 	}
-	if data, err := os.ReadFile(filepath.Join(s.Dir, session+".json")); err == nil && json.Unmarshal(data, &st) != nil {
+	data, err := os.ReadFile(s.g1StatePath(session))
+	if err != nil {
+		return State{}
+	}
+	var st State
+	if err := json.Unmarshal(data, &st); err != nil {
 		return State{}
 	}
 	return st
 }
 
-// Save writes the state atomically. shortcut: concurrent hooks of one session
-// may lose an update (read-modify-write without a lock); a notice is advisory.
+// Save writes the state of a session atomically.
 func (s Store) Save(session string, st State) error {
-	if !validSession.MatchString(session) {
+	if !g1SessionID.MatchString(session) {
 		return errors.New("oddsignal: invalid session id")
 	}
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
@@ -52,15 +60,26 @@ func (s Store) Save(session string, st State) error {
 	if err != nil {
 		return err
 	}
-	_, err = filemerge.WriteFileAtomic(filepath.Join(s.Dir, session+".json"), data, 0o600)
+	_, err = filemerge.WriteFileAtomic(s.g1StatePath(session), data, 0o600)
 	return err
 }
 
-// Prune removes state files older than 7 days.
+// Prune removes every non-directory entry of Dir last modified more than
+// seven days before now. Errors are ignored.
 func (s Store) Prune(now time.Time) {
-	entries, _ := os.ReadDir(s.Dir)
+	entries, err := os.ReadDir(s.Dir)
+	if err != nil {
+		return
+	}
 	for _, e := range entries {
-		if info, err := e.Info(); err == nil && !e.IsDir() && now.Sub(info.ModTime()) > maxAge {
+		if e.IsDir() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		if now.Sub(info.ModTime()) > g1StateMaxAge {
 			_ = os.Remove(filepath.Join(s.Dir, e.Name()))
 		}
 	}

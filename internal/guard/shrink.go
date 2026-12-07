@@ -7,19 +7,17 @@ import (
 	"strings"
 )
 
-const (
-	// shrinkMinLines is the smallest document the line-ratio rule applies to.
-	shrinkMinLines = 10
-	// A result keeping fewer than 1/2 of the lines (after*2 < before) is a shrink.
-	shrinkKeepNumerator, shrinkKeepDenominator = 1, 2
-)
+const shrinkMinLines = 10
 
+// A rewrite shrinks a document when it keeps fewer than
+// shrinkKeepNumerator/shrinkKeepDenominator of its lines.
+const shrinkKeepNumerator, shrinkKeepDenominator = 1, 2
+
+// shrinkHeadings are the core headings of a feature document.
 var shrinkHeadings = []string{"## Specs", "## Tasks", "## Log"}
 
-// checkDocShrink asks for confirmation when a write would leave an existing
-// feature document (`<cwd>/lsh/tasks/*.md` or `<cwd>/odd/tasks/*.md`) almost
-// empty or without one of its core headings. It is stateless per call and
-// fails open: a new, unreadable or unparsable target gives no opinion.
+// checkDocShrink asks before a write would gut a feature document under
+// lsh/tasks or odd/tasks, or drop one of its core headings.
 func checkDocShrink(in Input) Decision {
 	switch in.ToolName {
 	case "Write", "Edit", "MultiEdit":
@@ -30,18 +28,15 @@ func checkDocShrink(in Input) Decision {
 	if path == "" || in.Cwd == "" || !strings.HasSuffix(path, ".md") {
 		return Decision{}
 	}
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(in.Cwd, path)
-	}
-	path = filepath.Clean(path)
 	if !inFeatureDocDir(path, in.Cwd) {
 		return Decision{}
 	}
-	raw, err := os.ReadFile(path)
+	abs := g1AbsUnder(path, in.Cwd)
+	data, err := os.ReadFile(abs)
 	if err != nil {
 		return Decision{}
 	}
-	before := string(raw)
+	before := string(data)
 	after, ok := textAfterTool(in, before)
 	if !ok {
 		return Decision{}
@@ -58,26 +53,29 @@ func checkDocShrink(in Input) Decision {
 		return Decision{}
 	}
 	reason := fmt.Sprintf("lsh safety policy requires confirmation: this %s would rewrite feature document %s (%d lines before, %d lines after)",
-		in.ToolName, path, oldLines, newLines)
+		in.ToolName, abs, oldLines, newLines)
 	if len(lost) > 0 {
 		reason += " and remove the heading " + strings.Join(lost, ", ")
 	}
-	return Decision{Action: Ask, Reason: reason + ". Approve it if the rewrite is intended; otherwise edit only the affected lines."}
+	reason += ". Approve it if the rewrite is intended; otherwise edit only the affected lines."
+	return Decision{Action: Ask, Reason: reason}
 }
 
-// inFeatureDocDir reports whether path sits directly in <cwd>/lsh/tasks or
-// <cwd>/odd/tasks, the same directory test as fullDelegationAllowed.
-func inFeatureDocDir(path, cwd string) bool {
-	for _, dir := range []string{"lsh/tasks", "odd/tasks"} {
-		if filepath.Dir(path) == filepath.Join(cwd, dir) {
-			return true
-		}
+func g1AbsUnder(path, cwd string) string {
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(cwd, path)
 	}
-	return false
+	return filepath.Clean(path)
 }
 
-// textAfterTool returns the file text the tool call would leave, or false
-// when the input cannot be applied (missing fields, old_string not found).
+// inFeatureDocDir reports whether path sits directly in lsh/tasks or
+// odd/tasks under cwd (no subdirectories, no symlink resolution).
+func inFeatureDocDir(path, cwd string) bool {
+	dir := filepath.Dir(g1AbsUnder(path, cwd))
+	return dir == filepath.Join(cwd, "lsh/tasks") || dir == filepath.Join(cwd, "odd/tasks")
+}
+
+// textAfterTool computes the file text the tool call would leave behind.
 func textAfterTool(in Input, before string) (string, bool) {
 	switch in.ToolName {
 	case "Write":
@@ -85,28 +83,30 @@ func textAfterTool(in Input, before string) (string, bool) {
 		return content, ok
 	case "Edit":
 		return applyEdit(before, in.ToolInput)
-	}
-	edits, ok := in.ToolInput["edits"].([]any)
-	if !ok || len(edits) == 0 {
-		return "", false
-	}
-	text := before
-	for _, e := range edits {
-		m, ok := e.(map[string]any)
-		if !ok {
+	case "MultiEdit":
+		edits, ok := in.ToolInput["edits"].([]any)
+		if !ok || len(edits) == 0 {
 			return "", false
 		}
-		if text, ok = applyEdit(text, m); !ok {
-			return "", false
+		text := before
+		for _, raw := range edits {
+			e, ok := raw.(map[string]any)
+			if !ok {
+				return "", false
+			}
+			if text, ok = applyEdit(text, e); !ok {
+				return "", false
+			}
 		}
+		return text, true
 	}
-	return text, true
+	return "", false
 }
 
 func applyEdit(text string, e map[string]any) (string, bool) {
-	oldS, ok1 := e["old_string"].(string)
-	newS, ok2 := e["new_string"].(string)
-	if !ok1 || !ok2 || oldS == "" || !strings.Contains(text, oldS) {
+	oldS, okOld := e["old_string"].(string)
+	newS, okNew := e["new_string"].(string)
+	if !okOld || !okNew || oldS == "" || !strings.Contains(text, oldS) {
 		return "", false
 	}
 	if all, _ := e["replace_all"].(bool); all {
@@ -115,7 +115,6 @@ func applyEdit(text string, e map[string]any) (string, bool) {
 	return strings.Replace(text, oldS, newS, 1), true
 }
 
-// countLines counts text lines; a final newline does not start another line.
 func countLines(s string) int {
 	if s == "" {
 		return 0
