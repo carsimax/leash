@@ -11,60 +11,70 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 )
 
-// reviewProviderAdapter resolves a compiled runtime only after the role's
-// canonical contract has declared the shared transport capability. Execution
-// can therefore never bypass the role registry that owns the schema, budget,
-// prompt, and immutable storage binding.
+// reviewProviderAdapterFor builds the compiled adapter of one runtime. Tests
+// replace it so no real reviewer client ever runs.
+var reviewProviderAdapterFor = func(contract reviewerprovider.Contract, agent model.AgentID) (reviewerprovider.Adapter, error) {
+	if !reviewProviderCaptureRuntime(agent) {
+		// refusal:by-design world-action: only a runtime compiled into this binary has an adapter; adding one is a code change
+		return nil, fmt.Errorf("reviewer provider runtime %q has no registered adapter", agent)
+	}
+	return reviewerprovider.NewClaudeAdapter(), nil
+}
+
+// reviewProviderAdapter resolves the adapter of one role for agent. For the
+// Claude runtime it applies the saved model and effort of the role, or of the
+// lens named by the optional lens argument.
 func reviewProviderAdapter(role string, agent model.AgentID, lens ...string) (reviewerprovider.Adapter, error) {
 	contract, err := reviewProviderRoleContractFor(role)
 	if err != nil {
 		return nil, err
 	}
 	if !slices.Contains(contract.RequiredCapabilities, reviewProviderTransportCapability) {
-		return nil, fmt.Errorf("reviewer provider role %q does not permit the compiled transport", contract.Role) // refusal:by-design world-action: a role must explicitly opt in to the compiled provider transport
+		// refusal:by-design world-action: a role contract without the compiled transport is a code defect, not an operator condition
+		return nil, fmt.Errorf("provider role %q does not require the compiled transport capability", role)
 	}
 	adapter, err := reviewProviderAdapterFor(contract, agent)
 	if err != nil {
 		return nil, err
 	}
-	if agent != model.AgentClaudeCode {
-		return adapter, nil
-	}
-	key := ""
-	switch role {
-	case reviewProviderRoleLens:
-		if len(lens) == 1 {
-			key = strings.TrimPrefix(lens[0], "review-")
-			switch key {
-			case "risk", "readability", "reliability", "resilience":
-			default:
-				key = ""
-			}
-		}
-	case reviewProviderRoleRefuter:
-		key = "refuter"
-	case reviewProviderRoleTargetedValidator:
-		key = "validator"
-	}
 	if claude, ok := adapter.(*reviewerprovider.ClaudeAdapter); ok {
-		assignment := savedClaudeReviewAssignment(key)
-		claude.Model = assignment.Model
-		claude.Effort = assignment.Effort
+		assignment := savedClaudeReviewAssignment(r6AssignmentKey(role, lens))
+		claude.Model, claude.Effort = assignment.Model, assignment.Effort
 	}
 	return adapter, nil
 }
 
-// savedClaudeReviewAssignment resolves a review role for the claude -p reviewers
-// (no review agent files exist): a valid phase assignment, then the legacy model-only value
-// (default effort), then the built-in role default. An unreadable state uses
-// the role default, so a reviewer never runs without --model (upstream #6085).
+// r6AssignmentKey names the saved assignment of a role: refuter, validator, or
+// one of the four lens names without the review- prefix.
+func r6AssignmentKey(role string, lens []string) string {
+	switch role {
+	case reviewProviderRoleRefuter:
+		return "refuter"
+	case reviewProviderRoleTargetedValidator:
+		return "validator"
+	}
+	if len(lens) == 0 {
+		return ""
+	}
+	name := strings.TrimPrefix(lens[0], "review-")
+	if slices.Contains([]string{"risk", "readability", "reliability", "resilience"}, name) {
+		return name
+	}
+	return ""
+}
+
+// savedClaudeReviewAssignment returns the model and effort saved for role in
+// the install state, falling back to the built-in default of the role. An
+// unreadable state counts as empty, and an empty role resolves nothing.
 func savedClaudeReviewAssignment(role string) model.ClaudePhaseAssignment {
 	if role == "" {
 		return model.ClaudePhaseAssignment{}
 	}
 	var installed state.InstallState
 	if home, err := os.UserHomeDir(); err == nil {
-		installed, _ = state.Read(home)
+		if read, readErr := state.Read(home); readErr == nil {
+			installed = read
+		}
 	}
 	legacy := make(map[string]model.ClaudeModelAlias, len(installed.ClaudeModelAssignments))
 	for key, alias := range installed.ClaudeModelAssignments {
@@ -77,23 +87,14 @@ func savedClaudeReviewAssignment(role string) model.ClaudePhaseAssignment {
 	return model.ResolveClaudeAssignment(legacy, phases, role)
 }
 
-var reviewProviderAdapterFor = func(contract reviewerprovider.Contract, agent model.AgentID) (reviewerprovider.Adapter, error) {
-	if !slices.Contains(contract.RequiredCapabilities, reviewerprovider.TransportCapability) {
-		return nil, fmt.Errorf("reviewer provider role %q does not permit the compiled transport", contract.Role) // refusal:by-design world-action: a role must explicitly opt in to the compiled provider transport
-	}
-	switch agent {
-	case model.AgentClaudeCode:
-		return reviewerprovider.NewClaudeAdapter(), nil
-	default:
-		return nil, fmt.Errorf("reviewer provider runtime %q has no registered adapter", agent) // refusal:by-design world-action: immutable reviewer execution requires a compiled adapter binding
-	}
-}
-
-// reviewProviderCaptureRuntime reads the one canonical answer rather than
-// restating it. The installed orchestrator contract renders from the same
-// predicate, so the transport this dispatcher will execute and the transport
-// the contract tells a parent to use can never describe different runtimes
-// (issue #3825).
+// reviewProviderCaptureRuntime reports whether the capture command itself runs
+// the reviewer for agent.
 func reviewProviderCaptureRuntime(agent model.AgentID) bool {
 	return reviewerprovider.CapturesInProcess(agent)
+}
+
+// reviewProviderRefutesDeterministic reports whether deterministic findings
+// reach the refuter on this runtime.
+func reviewProviderRefutesDeterministic(runtime string) bool {
+	return reviewProviderCaptureRuntime(model.AgentID(runtime))
 }

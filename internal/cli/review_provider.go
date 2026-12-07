@@ -3,190 +3,169 @@ package cli
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const (
-	reviewProviderRoleLens              = string(reviewerprovider.RoleLens)
-	reviewProviderRoleRefuter           = string(reviewerprovider.RoleRefuter)
-	reviewProviderRoleTargetedValidator = string(reviewerprovider.RoleTargetedValidator)
-)
-
-const reviewProviderTransportCapability = reviewerprovider.TransportCapability
-
-// reviewProviderRoleContract is the Go-owned registry for every provider role.
-// Runtime adapters receive only its materialized Invocation and never select a
-// prompt, schema, byte policy, admission rule, or durable slot.
-type reviewProviderRoleContract = reviewerprovider.Contract
-
-func reviewProviderRoleContractFor(role string) (reviewProviderRoleContract, error) {
-	contract, err := reviewerprovider.ContractFor(reviewerprovider.Role(role))
-	if err != nil {
-		return reviewProviderRoleContract{}, fmt.Errorf("unsupported review provider role %q; add its Go-owned contract before it can be invoked", role) // refusal:by-design world-action: provider roles are compiled authority, not runtime-selected extensions
-	}
-	if !json.Valid(contract.ResultSchema) {
-		return reviewProviderRoleContract{}, fmt.Errorf("review provider role %q has invalid result schema; repair the compiled contract before invoking this role", role) // refusal:by-design world-action: invalid Go-owned schema cannot be fixed by a runtime retry
-	}
-	return contract, nil
+// reviewProviderEvidence is one changed path of a role request: its complete
+// patch, or a metadata summary for generated content.
+type reviewProviderEvidence struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
 }
 
-// reviewProviderRequest is the materialized lens invocation. Its fields remain
-// inside Go; adapters receive only Invocation.
+// reviewProviderRequest is one materialized lens invocation bound to its
+// compact authority slot.
 type reviewProviderRequest struct {
 	Store      reviewtransaction.CompactStore
 	Binding    reviewLensContextBinding
 	Subject    reviewtransaction.ArtifactSubject
-	Frozen     reviewtransaction.FrozenCandidateContext
 	Invocation reviewerprovider.Invocation
 }
 
-// reviewProviderAdmittedResult is the complete native interpretation of raw
-// reviewer bytes before immutable capture selects the role slot.
-type reviewProviderAdmittedResult struct {
-	Frozen                    reviewtransaction.FrozenCandidateContext
-	Subject                   reviewtransaction.ArtifactSubject
-	Result                    facadeReviewerResult
-	NativeResult              reviewtransaction.LensResult
-	CandidateCausalFindingIDs []string
-	Admission                 reviewtransaction.ArtifactAdmission
-}
-
-// reviewProviderMaterialize deliberately delegates to the current lens-context
-// assembly. It does not emit a delivery descriptor or mutate review authority.
-func reviewProviderMaterialize(ctx context.Context, deps reviewLensContextDeps, repo, repositoryContext, lens string, requested reviewtransaction.ReviewRepositoryContextBinding) (request reviewProviderRequest, err error) {
-	authority, err := resolveReviewLensAuthority(ctx, deps, repo, repositoryContext, lens, requested)
+// reviewProviderMaterialize resolves the lens slot named by the repository
+// context and renders its lens context block as the provider invocation.
+func reviewProviderMaterialize(
+	ctx context.Context, deps reviewLensContextDeps, repo, handle, lens string, binding reviewtransaction.ReviewRepositoryContextBinding,
+) (reviewProviderRequest, error) {
+	if deps.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, deps.timeout)
+		defer cancel()
+	}
+	authority, err := resolveReviewLensAuthority(ctx, deps, repo, handle, lens, binding)
 	if err != nil {
 		return reviewProviderRequest{}, err
 	}
-	prompt, err := reviewLensContextBlock(ctx, deps, authority.Inspector, authority.Binding, authority.Subject, authority.Frozen, authority.RuntimeAgent)
-	if err != nil {
-		return reviewLensContextCleanup(ctx, reviewProviderRequest{}, err, func() error { return deps.close(authority.Inspector) })
-	}
-	request = reviewProviderRequest{
-		Store: authority.Store, Binding: authority.Binding, Subject: authority.Subject, Frozen: authority.Frozen,
-		Invocation: reviewerprovider.NewInvocation(prompt),
-	}
-	return reviewLensContextCleanup(ctx, request, nil, func() error { return deps.close(authority.Inspector) })
-}
-
-// reviewProviderExtractRoleRaw is the common raw-output boundary. It refuses
-// malformed, oversized, or multiple objects before role-specific decoding.
-func reviewProviderExtractRoleRaw(role string, raw []byte) ([]byte, error) {
-	contract, err := reviewProviderRoleContractFor(role)
-	if err != nil {
-		return nil, err
-	}
-	if err := validateReviewerResultPayload(raw); err != nil {
-		return nil, err
-	}
-	payload, decision, err := reviewtransaction.ExtractBoundedSingleJSONObject(raw, contract.ResultLimit)
-	if err != nil {
-		return nil, fmt.Errorf("%s provider result admission %s: %w", contract.Role, decision, err)
-	}
-	if len(bytes.TrimSpace(payload)) == 0 {
-		return nil, errors.New("review provider result contains no JSON object; return exactly one JSON object and retry capture") // refusal:by-design operator-knowledge: the runtime must provide its final structured result
-	}
-	return payload, nil
-}
-
-type reviewProviderEchoPolicy uint8
-
-const (
-	reviewProviderIgnoreEcho       reviewProviderEchoPolicy = iota // the invocation already binds the slot
-	reviewProviderRequireEcho                                      // external transport without a host hash
-	reviewProviderRequireInputEcho                                 // capture-result --input, with CLI recovery guidance
-)
-
-// reviewProviderInputRecapture tells a manual capture-result caller how to
-// refill the lens slot that a rejected subject echo left unconsumed.
-const reviewProviderInputRecapture = "the rejected admission did not consume the lens slot, " +
-	"so re-run the lens and invoke lsh review capture-result again on the same lineage " +
-	"with a result that echoes the binding's top-level subject_hash, which is "
-
-// reviewProviderAdmitRaw admits the result without publishing bytes or mutating authority.
-func reviewProviderAdmitRaw(ctx context.Context, root string, state reviewtransaction.CompactState, frozen reviewtransaction.FrozenCandidateContext, subject reviewtransaction.ArtifactSubject, echo reviewProviderEchoPolicy, raw []byte) (reviewProviderAdmittedResult, error) {
-	payload, err := reviewProviderExtractRoleRaw(reviewProviderRoleLens, raw)
-	if err != nil {
-		return reviewProviderAdmittedResult{}, err
-	}
-	var result facadeReviewerResult
-	if err := decodeFacadeJSONBytes(payload, &result); err != nil {
-		return reviewProviderAdmittedResult{}, fmt.Errorf("decode reviewer result: %w", err)
-	}
-	if result.Findings == nil || result.Evidence == nil {
-		return reviewProviderAdmittedResult{}, errors.New("reviewer result requires explicit findings and evidence arrays") // refusal:by-design operator-knowledge: reviewers must resubmit explicit findings and evidence arrays
-	}
-	if _, err := prepareCompactReviewerResults(reviewtransaction.CompactState{SelectedLenses: []string{subject.Lens}}, []facadeReviewerResult{result}, facadeRefuterResult{}); err != nil {
-		return reviewProviderAdmittedResult{}, err
-	}
-	canonical, err := reviewtransaction.CanonicalizeReviewerResult(payload, subject.Lens)
-	if err != nil {
-		return reviewProviderAdmittedResult{}, err
-	}
-	if echo != reviewProviderIgnoreEcho && result.SubjectHash != subject.SubjectHash {
-		requireMatch := echo == reviewProviderRequireEcho || echo == reviewProviderRequireInputEcho
-		var decision reviewtransaction.ArtifactAdmissionDecision
-		var diagnostic string
-		switch {
-		case result.SubjectHash == "" && requireMatch:
-			// The typed result decodes absent, null, and empty to the same
-			// value. Only an absent field opts out of the manual echo check.
-			var fields struct {
-				SubjectHash json.RawMessage `json:"subject_hash"`
-			}
-			if err := json.Unmarshal(payload, &fields); err != nil {
-				return reviewProviderAdmittedResult{}, fmt.Errorf("decode reviewer result: %w", err)
-			}
-			if fields.SubjectHash != nil {
-				decision = reviewtransaction.ArtifactAdmissionIncomplete
-				diagnostic = "reviewer result omitted the provider-owned artifact subject"
-				if echo == reviewProviderRequireInputEcho {
-					diagnostic += ": " + reviewProviderInputRecapture + subject.SubjectHash
-				}
-			}
-		case result.SubjectHash != "" && requireMatch:
-			decision = reviewtransaction.ArtifactAdmissionBindingMismatch
-			const mismatch = "reviewer result echoed a different artifact subject: "
-			diagnostic = mismatch + "expected " + subject.SubjectHash
-			if echo == reviewProviderRequireInputEcho {
-				diagnostic = mismatch + reviewProviderInputRecapture + subject.SubjectHash
-			}
-		}
-		if decision != "" {
-			return reviewProviderAdmittedResult{}, &reviewtransaction.ArtifactAdmissionError{Admission: reviewtransaction.ArtifactAdmission{
-				Decision: decision, Diagnostic: diagnostic,
-			}}
+	block, err := reviewLensContextBlock(ctx, deps, authority.Inspector, authority.Binding, authority.Subject, authority.Frozen, authority.RuntimeAgent)
+	var request reviewProviderRequest
+	if err == nil {
+		request = reviewProviderRequest{
+			Store: authority.Store, Binding: authority.Binding, Subject: authority.Subject,
+			Invocation: reviewerprovider.NewInvocation(block),
 		}
 	}
-	result.SubjectHash = subject.SubjectHash
-	canonical.SubjectHash = subject.SubjectHash
-	canonicalPayload, err := json.Marshal(canonical)
+	return reviewLensContextCleanup(ctx, request, err, func() error { return deps.close(authority.Inspector) })
+}
+
+// reviewProviderMaterializeEvidence renders the evidence of every changed path
+// of snapshot with the lens evidence policy.
+func reviewProviderMaterializeEvidence(ctx context.Context, repo, runtime string, snapshot reviewtransaction.Snapshot) ([]reviewProviderEvidence, error) {
+	inspector, err := (reviewtransaction.SnapshotBuilder{Repo: repo}).PrepareCandidateInspector(ctx, snapshot)
 	if err != nil {
-		return reviewProviderAdmittedResult{}, err
+		return nil, reviewLensContextInspectionFailure(ctx, err)
 	}
-	canonicalPayload = append(canonicalPayload, '\n')
-	native := reviewtransaction.LensResult{Lens: canonical.Lens, Findings: canonical.Findings, Evidence: canonical.Evidence}
-	canonicalForCausality, err := reviewtransaction.CanonicalCompactLensResult(native)
+	evidence, err := r6InspectEvidence(ctx, inspector)
+	return reviewLensContextCleanup(ctx, evidence, err, inspector.Close)
+}
+
+func r6InspectEvidence(ctx context.Context, inspector *reviewtransaction.PreparedCandidateInspector) ([]reviewProviderEvidence, error) {
+	frozen := inspector.FrozenCandidateContext()
+	var stats map[string]reviewLensContextNumstatEntry
+	for _, entry := range frozen.ChangedPathManifest {
+		if !reviewLensContextOmitsContent(entry) {
+			continue
+		}
+		payload, err := inspector.Inspect(ctx, "numstat", -1, "")
+		if err != nil {
+			return nil, reviewLensContextInspectionFailure(ctx, err)
+		}
+		if stats, err = reviewLensContextParseNumstat(payload, frozen.ChangedPathManifest); err != nil {
+			return nil, reviewLensContextInspectionFailure(ctx, err)
+		}
+		break
+	}
+	evidence := make([]reviewProviderEvidence, 0, len(frozen.ChangedPathManifest))
+	for index, entry := range frozen.ChangedPathManifest {
+		content, err := r6PathEvidence(ctx, inspector, index, entry, frozen, stats)
+		if err != nil {
+			return nil, err
+		}
+		evidence = append(evidence, reviewProviderEvidence{Path: entry.Path, Content: string(content)})
+	}
+	return evidence, nil
+}
+
+func r6PathEvidence(
+	ctx context.Context, inspector *reviewtransaction.PreparedCandidateInspector, index int, entry reviewtransaction.ChangedPathManifestEntry,
+	frozen reviewtransaction.FrozenCandidateContext, stats map[string]reviewLensContextNumstatEntry,
+) ([]byte, error) {
+	if reviewLensContextOmitsContent(entry) {
+		summary, err := reviewLensContextGeneratedSummaryFor(index, entry, frozen, stats)
+		if err != nil {
+			return nil, reviewLensContextInspectionFailure(ctx, err)
+		}
+		return summary, nil
+	}
+	patch, err := inspector.Inspect(ctx, "patch", index, "")
 	if err != nil {
-		return reviewProviderAdmittedResult{}, fmt.Errorf("canonicalize reviewer result: %w", err)
+		return nil, reviewLensContextInspectionFailure(ctx, err)
 	}
-	candidateCausalIDs, evidenceDerivation, evidenceDerivationReason, err := verifiedCandidateCausalFindingIDs(ctx, root, state.InitialSnapshot, canonicalForCausality)
+	if len(bytes.TrimSpace(patch)) == 0 && !entry.ModeOnly && !entry.Deleted {
+		return nil, reviewLensContextRefusal("lens_context_empty_patch", reviewLensContextEmptyPatchAction)
+	}
+	return patch, nil
+}
+
+// reviewProviderNewRefuterRequest builds the refuter request of the current
+// capture phase, its evidence, and proves its complete prompt fits.
+func reviewProviderNewRefuterRequest(ctx context.Context, repo, storeDir string, state reviewtransaction.CompactState, revision string) (reviewProviderRefuterRequest, error) {
+	if revision != state.CapturePhaseRevision {
+		// refusal:by-design world-action: the refuter batch binds only the current capture phase; STATUS reissues it
+		return reviewProviderRefuterRequest{}, errors.New("provider refuter request requires the current compact capture phase")
+	}
+	view, _, err := capturedCompactReviewView(ctx, repo, storeDir, state, revision)
 	if err != nil {
-		return reviewProviderAdmittedResult{}, err
+		return reviewProviderRefuterRequest{}, err
 	}
-	_, admission, err := reviewtransaction.AdmitArtifact(ctx, reviewtransaction.ArtifactAdmissionRequest{
-		ExpectedSubject: subject, FrozenContext: frozen, CanonicalSubjectHash: canonical.SubjectHash,
-		Inspection: result.Inspection, Result: native, CandidateCausalFindingIDs: candidateCausalIDs,
-		EvidenceDerivation: evidenceDerivation, EvidenceDerivationReason: evidenceDerivationReason,
-		RawPayload: raw, CanonicalPayload: canonicalPayload,
-	})
+	claims, err := reviewProviderRefuterClaims(state.InitialSnapshot.Identity, compactReviewInputFromView(view), state.RuntimeAgent)
 	if err != nil {
-		return reviewProviderAdmittedResult{}, err
+		return reviewProviderRefuterRequest{}, err
 	}
-	return reviewProviderAdmittedResult{Frozen: frozen, Subject: subject, Result: result, NativeResult: native, CandidateCausalFindingIDs: candidateCausalIDs, Admission: admission}, nil
+	evidence, err := reviewProviderMaterializeEvidence(ctx, repo, state.RuntimeAgent, state.InitialSnapshot)
+	if err != nil {
+		return reviewProviderRefuterRequest{}, err
+	}
+	contract, err := reviewProviderRoleContractFor(reviewProviderRoleRefuter)
+	if err != nil {
+		return reviewProviderRefuterRequest{}, err
+	}
+	request := reviewProviderRefuterRequest{
+		Schema: contract.RequestSchemaID, LineageID: state.LineageID, AuthorityVersion: revision,
+		TargetIdentity: state.InitialSnapshot.Identity, SnapshotIdentity: state.InitialSnapshot.Identity,
+		Claims: claims, Evidence: evidence, Runtime: state.RuntimeAgent, RequestContext: reviewFrozenRequestContext(state),
+	}
+	request.RequestHash = r6RefuterRequestHash(request)
+	if _, err := reviewProviderRolePrompt(contract, request, state.RuntimeAgent); err != nil {
+		return reviewProviderRefuterRequest{}, err
+	}
+	return request, nil
+}
+
+// reviewProviderRoleEnvelopeFloor proves that the evidence of snapshot fits a
+// refuter and a targeted validator prompt for runtime once serialized.
+func reviewProviderRoleEnvelopeFloor(ctx context.Context, repo, runtime, frozenPolicy, requestContext string, snapshot reviewtransaction.Snapshot) error {
+	evidence, err := reviewProviderMaterializeEvidence(ctx, repo, runtime, snapshot)
+	if err != nil {
+		return err
+	}
+	refuter, err := reviewProviderRoleContractFor(reviewProviderRoleRefuter)
+	if err != nil {
+		return err
+	}
+	if _, err := reviewProviderRolePrompt(refuter, reviewProviderRefuterRequest{
+		Claims: []reviewtransaction.RefuterClaim{}, Evidence: evidence, RequestContext: requestContext,
+	}, runtime); err != nil {
+		return err
+	}
+	validator, err := reviewProviderRoleContractFor(reviewProviderRoleTargetedValidator)
+	if err != nil {
+		return err
+	}
+	_, err = reviewProviderRolePrompt(validator, reviewProviderTargetedValidatorRequest{
+		ValidationRequest: reviewtransaction.TargetedValidationRequest{PolicyContent: frozenPolicy}, Evidence: evidence,
+	}, runtime)
+	return err
 }

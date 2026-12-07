@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -13,11 +14,13 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
+// reviewProviderRoleCaptureTimeout bounds one whole role capture command.
+var reviewProviderRoleCaptureTimeout = 600 * time.Second
+
 const reviewProviderRoleCaptureSchema = "lsh.review-provider-role-capture/v1"
 
-// reviewProviderRoleCaptureArtifact is the strict submission acknowledgement
-// for a captured provider role result. The immutable bytes live in the compact
-// store slot; this envelope only names the binding the capture proved.
+// reviewProviderRoleCaptureArtifact reports a role capture that did not
+// close the review.
 type reviewProviderRoleCaptureArtifact struct {
 	Schema         string `json:"schema"`
 	LineageID      string `json:"lineage_id"`
@@ -26,284 +29,253 @@ type reviewProviderRoleCaptureArtifact struct {
 	Captured       bool   `json:"captured"`
 }
 
-// reviewProviderRoleCaptureTimeout bounds one role capture operation so a full
-// Go-owned adversarial pi run fits while a stalled provider cannot hang --execute
-// forever: on expiry the adapter surfaces its typed transport refusal,
-// nothing is captured, and STATUS reoffers the same collection input. A var
-// only as the test seam.
-var reviewProviderRoleCaptureTimeout = 600 * time.Second
-
-// reviewProviderRoleCaptureBinding is the parsed, mode-validated invocation of
-// one non-lens provider role capture command. Both commands share exactly one
-// mode: --execute runs the Go-owned compiled adapter on the Go-materialized
-// request and admits its raw bytes into the compact slot, so the adversarial
-// verdict is never caller-authored.
-type reviewProviderRoleCaptureBinding struct {
-	command           string
-	repositoryContext string
-	lineage           string
-	target            string
-	revision          string
-	requestHash       string
-	runtime           model.AgentID
-	execute           bool
-	root              string
+// r6RoleCapture is the parsed and resolved binding of one role capture.
+type r6RoleCapture struct {
+	lineage, target, revision, requestHash string
+	runtime                                model.AgentID
+	root                                   string
+	opaque                                 bool
+	store                                  reviewtransaction.CompactStore
+	record                                 reviewtransaction.CompactRecord
 }
 
-// parseReviewProviderRoleCapture owns the complete refusal matrix shared by
-// `review capture-refuter` and `review capture-validation`. Compiled runtimes
-// materialize and execute their refuter and validator requests through the same
-// Go-owned capture closure.
-func parseReviewProviderRoleCapture(command string, args []string, stdout io.Writer, withRequestHash bool) (*reviewProviderRoleCaptureBinding, error) {
-	flags := newReviewFlagSet("review "+command, stdout, "Capture one Go-issued non-lens provider role result bound to compact review authority.")
-	cwd := flags.String("cwd", ".", "repository path")
-	repositoryContext := flags.String("repository-context", "", "opaque provider-issued repository context; supplied by the collect transition and verified against --cwd")
-	lineage := flags.String("lineage", "", "exact review lineage identifier")
-	target := flags.String("target", "", "exact provider-issued target identity for this role")
-	revision := flags.String("expected-revision", "", "exact compact authority revision")
-	var requestHash *string
-	if withRequestHash {
-		requestHash = flags.String("request-hash", "", "provider-issued frozen targeted validation request hash")
-	}
-	runtimeAgent := flags.String("agent", "", "runtime identity, required for --execute")
-	execute := flags.Bool("execute", false, "run the Go-owned locked-down compiled adapter on the Go-materialized role request and capture its raw result")
-	if err := parseReviewFlags(flags, args); err != nil {
-		return nil, err
-	}
-	if reviewHelpRequested(args) {
-		return nil, nil
-	}
-	binding := &reviewProviderRoleCaptureBinding{
-		command: command, repositoryContext: strings.TrimSpace(*repositoryContext),
-		lineage: strings.TrimSpace(*lineage), target: strings.TrimSpace(*target), revision: strings.TrimSpace(*revision),
-		runtime: model.AgentID(strings.TrimSpace(*runtimeAgent)), execute: *execute,
-	}
-	if requestHash != nil {
-		binding.requestHash = strings.TrimSpace(*requestHash)
-	}
-	if flags.NArg() != 0 || binding.lineage == "" || binding.target == "" || binding.revision == "" || !binding.execute {
-		return nil, reviewPreflightError(fmt.Errorf("review %s requires --lineage, --target, --expected-revision, --agent, and --execute; `lsh review status --contract %s --next-transition` prints the exact bindings", command, ReviewIntegrationContractV2))
-	}
-	if binding.runtime == "" {
-		// A raw provider verdict is only admissible from the runtime the
-		// negotiated transition bound, never from an unidentified caller.
-		return nil, reviewPreflightError(fmt.Errorf("review %s requires --agent naming the runtime", command)) // refusal:by-design operator-knowledge: only a compiled runtime identity selects the execute form
-	}
-	if withRequestHash && binding.requestHash == "" {
-		return nil, reviewPreflightError(fmt.Errorf("review %s requires --request-hash binding the frozen targeted validation request", command)) // refusal:by-design operator-knowledge: the validator result applies only to one exact frozen correction request
-	}
-	// Eligibility is decided by reviewRuntimeWithImmutableTransport: this
-	// binding already carries --lineage, --target, and --expected-revision
-	// (checked above).
-	if _, err := reviewRuntimeWithImmutableTransport(string(binding.runtime)); err != nil {
-		return nil, reviewPreflightError(err)
-	}
-	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
-	var err error
-	if binding.repositoryContext != "" {
-		binding.root, err = resolveOpaqueReviewRepositoryRoot(ctx, *cwd, binding.repositoryContext, reviewtransaction.ReviewRepositoryContextBinding{
-			LineageID: binding.lineage, TargetIdentity: binding.target, Revision: binding.revision,
-		})
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		binding.root, err = (reviewtransaction.SnapshotBuilder{Repo: *cwd}).ResolveRepositoryRoot(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("resolve review repository root: %w", err)
-		}
-	}
-	// An execution publishes provider role bytes into the store.
-	if err := authorizeReviewAuthorityMutation(ctx, binding.root); err != nil {
-		return nil, err
-	}
-	return binding, nil
-}
-
-func (binding *reviewProviderRoleCaptureBinding) discover(ctx context.Context) (reviewtransaction.CompactStore, reviewtransaction.CompactRecord, error) {
-	store, record, err := discoverCompactFacadeReview(ctx, binding.root, binding.lineage, false)
-	if err != nil {
-		if binding.repositoryContext != "" {
-			return store, record, reviewOpaqueContextCause("repository_context_authority_unavailable", "refresh the exact native next_transition before retrying", err)
-		}
-		return store, record, reviewPreflightError(fmt.Errorf("resolve review authority for lineage %q under repository %q: %w", binding.lineage, binding.root, err))
-	}
-	if record.State.LineageID != binding.lineage || record.State.CapturePhaseRevision != binding.revision {
-		return store, record, reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, fmt.Errorf("review %s binding does not match the current compact authority; refresh the binding with lsh review status --cwd <repo> --contract %s --next-transition", binding.command, ReviewIntegrationContractV2))
-	}
-	return store, record, nil
-}
-
-// RunReviewCaptureRefuter executes the one transaction-wide provider refuter
-// batch: --execute runs the compiled adapter on the Go-materialized request
-// and admits its raw bytes; admission and canonicalization stay in Go.
+// RunReviewCaptureRefuter runs the compiled refuter on the Go-built refuter
+// request and captures its admitted result.
 func RunReviewCaptureRefuter(args []string, stdout io.Writer) error {
-	binding, err := parseReviewProviderRoleCapture("capture-refuter", args, stdout, false)
-	if err != nil || binding == nil {
-		return err
-	}
 	ctx, cancel := context.WithTimeout(reviewtransaction.WithGitIdentityMemo(context.Background()), reviewProviderRoleCaptureTimeout)
 	defer cancel()
-	store, record, err := binding.discover(ctx)
+	capture, done, err := r6ResolveRoleCapture(ctx, "capture-refuter", false, args, stdout)
+	if err != nil || done {
+		return err
+	}
+	state := capture.record.State
+	if state.State != reviewtransaction.StateReviewing || state.InitialSnapshot.Identity != capture.target {
+		return r6CaptureBindingMismatch(capture.root, capture.opaque)
+	}
+	_, captured, err := reviewProviderCaptureRefuter(ctx, capture.root, capture.store, state, state.CapturePhaseRevision, capture.runtime)
 	if err != nil {
 		return err
 	}
-	state := record.State
-	if state.State != reviewtransaction.StateReviewing || state.InitialSnapshot.Identity != binding.target {
-		return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, errors.New("review capture-refuter requires the exact reviewing authority target; refresh the binding with lsh review status --cwd <repo> --contract lsh.review-integration/v2 --next-transition"))
+	if !captured {
+		return reviewPreflightError(errReviewProviderRefuterNotRequired)
 	}
-	request, err := reviewProviderNewRefuterRequest(ctx, binding.root, store.Dir, state, state.CapturePhaseRevision)
+	current, err := capture.store.LoadContext(ctx)
 	if err != nil {
-		return reviewProviderCaptureBudgetRefusal(err)
-	}
-	adapter, adapterErr := reviewProviderAdapter(reviewProviderRoleRefuter, binding.runtime)
-	if adapterErr != nil {
-		return reviewPreflightError(adapterErr)
-	}
-	if err := reviewProviderCaptureRefuterWithOneCorrection(ctx, binding, adapter, store, state, request); err != nil {
 		return err
 	}
-	currentRecord, currentErr := store.LoadContext(ctx)
-	if currentErr != nil {
-		return reviewPreflightError(currentErr)
-	}
-	closure, err := closeReviewOnLastCapturedLens(ctx, binding.root, store, currentRecord, binding.runtime)
-	if err != nil && !reviewLastCapturedLensClosureSuperseded(store, currentRecord) {
-		return reviewPreflightError(err)
+	closure, err := closeReviewOnLastCapturedLens(ctx, capture.root, capture.store, current, capture.runtime)
+	if err != nil {
+		return err
 	}
 	if closure != nil {
 		closure.Operation = reviewCaptureRefuterCaptureOperation
 		return encodeReviewJSON(stdout, closure)
 	}
 	return encodeReviewJSON(stdout, reviewProviderRoleCaptureArtifact{
-		Schema: reviewProviderRoleCaptureSchema, LineageID: state.LineageID,
-		TargetIdentity: state.InitialSnapshot.Identity, Role: string(reviewerprovider.RoleRefuter), Captured: true,
+		Schema: reviewProviderRoleCaptureSchema, LineageID: state.LineageID, TargetIdentity: state.InitialSnapshot.Identity,
+		Role: reviewProviderRoleRefuter, Captured: true,
 	})
 }
 
-// RunReviewCaptureValidation captures the correction-bound provider
-// targeted-validator result, binding the frozen validation request hash so the
-// verdict can never drift to another correction.
-func RunReviewCaptureValidation(args []string, stdout io.Writer) error {
-	binding, err := parseReviewProviderRoleCapture("capture-validation", args, stdout, true)
-	if err != nil || binding == nil {
-		return err
+// reviewProviderCaptureRefuter runs the compiled refuter for phase and
+// captures its admitted result. captured is false when no refuter is required.
+func reviewProviderCaptureRefuter(
+	ctx context.Context, repo string, store reviewtransaction.CompactStore, state reviewtransaction.CompactState, phase string, runtime model.AgentID,
+) (facadeRefuterResult, bool, error) {
+	request, err := reviewProviderNewRefuterRequest(ctx, repo, store.Dir, state, phase)
+	if errors.Is(err, errReviewProviderRefuterNotRequired) {
+		return facadeRefuterResult{}, false, nil
 	}
+	if err != nil {
+		return facadeRefuterResult{}, false, reviewProviderCaptureBudgetRefusal(err)
+	}
+	request.Runtime = string(runtime)
+	contract, err := reviewProviderRoleContractFor(reviewProviderRoleRefuter)
+	if err != nil {
+		return facadeRefuterResult{}, false, err
+	}
+	prompt, err := reviewProviderRolePrompt(contract, request, string(runtime))
+	if err != nil {
+		return facadeRefuterResult{}, false, reviewProviderCaptureBudgetRefusal(err)
+	}
+	adapter, err := reviewProviderAdapter(reviewProviderRoleRefuter, runtime)
+	if err != nil {
+		return facadeRefuterResult{}, false, err
+	}
+	result, raw, err := reviewProviderCaptureRetry(ctx, adapter, reviewerprovider.NewInvocation(prompt), string(runtime),
+		func(_ context.Context, raw []byte) (facadeRefuterResult, error) {
+			return reviewProviderAdmitRefuterRaw(request, raw)
+		},
+		r6RejectedResultPreserver(repo, state.LineageID, reviewProviderRoleRefuter),
+		func() string { return reviewProviderCaptureContinuation(string(runtime), state.LineageID) }, nil)
+	if err != nil {
+		return facadeRefuterResult{}, false, r6RoleRetryFailure(err)
+	}
+	captured, err := reviewProviderCaptureAdmittedRefuterResult(ctx, repo, store, state, phase, request, result, raw)
+	if err != nil {
+		return facadeRefuterResult{}, false, err
+	}
+	return captured, true, nil
+}
+
+// RunReviewCaptureValidation runs the compiled targeted validator on the
+// frozen targeted validation request and captures its admitted result.
+func RunReviewCaptureValidation(args []string, stdout io.Writer) error {
 	ctx, cancel := context.WithTimeout(reviewtransaction.WithGitIdentityMemo(context.Background()), reviewProviderRoleCaptureTimeout)
 	defer cancel()
-	store, record, err := binding.discover(ctx)
-	if err != nil {
+	capture, done, err := r6ResolveRoleCapture(ctx, "capture-validation", true, args, stdout)
+	if err != nil || done {
 		return err
 	}
-	state := record.State
-	correction, err := reviewProviderTargetedValidatorCorrection(ctx, binding.root, state)
+	if capture.record.State.State == reviewtransaction.StateEscalated {
+		return r6ReplayRejectedValidation(capture, stdout)
+	}
+	state := capture.record.State
+	correction, err := reviewProviderTargetedValidatorCorrection(ctx, capture.root, state)
 	if err != nil {
 		return reviewPreflightError(err)
 	}
-	request, err := reviewProviderNewTargetedValidatorRequest(ctx, binding.root, state, state.CapturePhaseRevision, correction)
+	request, err := reviewProviderNewTargetedValidatorRequest(ctx, capture.root, state, capture.revision, correction)
 	if err != nil {
-		return reviewCorrectionContextBudgetRefusal(ctx, binding.root, state.LineageID, err)
+		return reviewCorrectionContextBudgetRefusal(ctx, capture.root, capture.lineage, err)
 	}
-	if request.ValidationRequest.CorrectionTargetIdentity != binding.target {
-		return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, errors.New("review capture-validation target does not match the frozen correction target identity; refresh the binding with lsh review status --cwd <repo> --contract lsh.review-integration/v2 --next-transition"))
+	if err := r6CheckValidationBinding(capture, request.ValidationRequest); err != nil {
+		return err
 	}
-	if request.ValidationRequest.RequestHash != binding.requestHash {
-		return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, errors.New("review capture-validation request hash does not match the frozen targeted validation request; refresh the binding with lsh review status --cwd <repo> --contract lsh.review-integration/v2 --next-transition"))
+	adapter, err := reviewProviderAdapter(reviewProviderRoleTargetedValidator, capture.runtime)
+	if err != nil {
+		return err
 	}
-	adapter, adapterErr := reviewProviderAdapter(reviewProviderRoleTargetedValidator, binding.runtime)
-	if adapterErr != nil {
-		return reviewPreflightError(adapterErr)
+	type admitted struct {
+		result     facadeValidationResult
+		validation reviewtransaction.ScopedValidationResult
 	}
-	closure, err := reviewProviderCaptureValidationWithOneCorrection(ctx, binding, adapter, store, state, correction, request)
+	value, _, err := reviewProviderCaptureRetry(ctx, adapter, request.Invocation, string(capture.runtime),
+		func(_ context.Context, raw []byte) (admitted, error) {
+			result, validation, err := reviewProviderAdmitTargetedValidatorRaw(request, raw)
+			return admitted{result, validation}, err
+		},
+		r6RejectedResultPreserver(capture.root, state.LineageID, reviewProviderRoleTargetedValidator),
+		func() string { return reviewProviderCaptureContinuation(string(capture.runtime), state.LineageID) },
+		func(err error) bool { return !errors.Is(err, errReviewTargetedValidationInconclusive) })
+	if err != nil {
+		return r6RoleRetryFailure(err)
+	}
+	closure, err := reviewProviderCaptureAdmittedTargetedValidatorResult(ctx, capture.root, capture.store, state, correction, request.ValidationRequest, value.result, value.validation)
 	if err != nil {
 		return err
 	}
 	return encodeReviewJSON(stdout, closure)
 }
 
-// reviewProviderCaptureRefuterAdmission bundles the one refuter admission
-// result so the shared corrective-retry core can carry it as a single type
-// parameter.
-type reviewProviderCaptureRefuterAdmission struct {
-	result facadeRefuterResult
+// r6ReplayRejectedValidation prints the closure of a targeted validator
+// result already admitted with a rejection.
+func r6ReplayRejectedValidation(capture r6RoleCapture, stdout io.Writer) error {
+	request, err := reviewtransaction.RebuildAdmittedTargetedValidationRequest(capture.record.State, capture.revision)
+	if err != nil {
+		return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, err)
+	}
+	if err := r6CheckValidationBinding(capture, request); err != nil {
+		return err
+	}
+	closure, err := newCorrectionCapturedValidatorClosure(capture.root, capture.record.State, capture.record.Revision, request)
+	if err != nil {
+		return err
+	}
+	return encodeReviewJSON(stdout, closure)
 }
 
-// reviewProviderCaptureRefuterWithOneCorrection grants the compiled runtime
-// (claude) the same single corrective re-invocation the lens role
-// already had (issue #4061): a malformed refuter document is retried once
-// with the exact admission error before it is durably captured.
-func reviewProviderCaptureRefuterWithOneCorrection(ctx context.Context, binding *reviewProviderRoleCaptureBinding, adapter reviewerprovider.Adapter, store reviewtransaction.CompactStore, state reviewtransaction.CompactState, request reviewProviderRefuterRequest) error {
-	admit := func(_ context.Context, raw []byte) (reviewProviderCaptureRefuterAdmission, error) {
-		result, err := reviewProviderAdmitRefuterRaw(request, raw)
-		return reviewProviderCaptureRefuterAdmission{result: result}, err
-	}
-	preserve := func(ctx context.Context, attempt int, admission error, raw []byte) string {
-		return reviewRejectedResultClause(ctx, binding.root, reviewRejectedResultMeta{
-			LineageID: state.LineageID, Lens: reviewProviderRoleRefuter, Attempt: attempt, Reason: admission.Error(),
-		}, raw)
-	}
-	continuation := func() string { return reviewProviderCaptureContinuation(binding.runtime, state.LineageID) }
-
-	captured, raw, err := reviewProviderCaptureRetry(ctx, adapter, request.Invocation, state.RuntimeAgent, admit, preserve, continuation, nil)
-	if err != nil {
-		var refused *reviewProviderCaptureRefusedError
-		if errors.As(err, &refused) {
-			return reviewPreflightRefusal(reviewPreflightProviderCaptureRefusedReason, err)
-		}
-		return reviewPreflightError(err)
-	}
-	if _, err := reviewProviderCaptureAdmittedRefuterResult(ctx, binding.root, store, state, state.CapturePhaseRevision, request, captured.result, raw); err != nil {
-		return reviewPreflightError(err)
+func r6CheckValidationBinding(capture r6RoleCapture, request reviewtransaction.TargetedValidationRequest) error {
+	if request.CorrectionTargetIdentity != capture.target || request.RequestHash != capture.requestHash {
+		return r6CaptureBindingMismatch(capture.root, capture.opaque)
 	}
 	return nil
 }
 
-// reviewProviderCaptureValidatorAdmission bundles the one targeted validator
-// admission result so the shared corrective-retry core can carry it as a
-// single type parameter.
-type reviewProviderCaptureValidatorAdmission struct {
-	result facadeValidationResult
-	native reviewtransaction.ScopedValidationResult
+// r6RoleRetryFailure classifies a failed role capture: a refusal after a
+// model output is provider-side, an inconclusive validation is a preflight
+// refusal, and a transport failure keeps its own error.
+func r6RoleRetryFailure(err error) error {
+	var refused *reviewProviderCaptureRefusedError
+	switch {
+	case errors.As(err, &refused):
+		return reviewPreflightRefusal(reviewPreflightProviderCaptureRefusedReason, err)
+	case errors.Is(err, errReviewTargetedValidationInconclusive):
+		return reviewPreflightError(err)
+	}
+	return err
 }
 
-// reviewProviderCaptureValidationWithOneCorrection grants the compiled
-// runtime the same single corrective re-invocation the lens role already had
-// (issue #4061): a syntactically invalid validator document -- the defect a
-// live claude adapter run actually hit -- is retried once with the exact
-// admission census before it is durably captured. An inconclusive verdict is
-// not retried here: it already owns its own retry ladder (relaunch once the
-// validator regains access to the frozen trees), so it is recorded on the
-// ledger exactly as it was before this correction existed.
-func reviewProviderCaptureValidationWithOneCorrection(ctx context.Context, binding *reviewProviderRoleCaptureBinding, adapter reviewerprovider.Adapter, store reviewtransaction.CompactStore, state reviewtransaction.CompactState, correction reviewtransaction.Snapshot, request reviewProviderTargetedValidatorRequest) (*reviewLastEventClosureResult, error) {
-	admit := func(_ context.Context, raw []byte) (reviewProviderCaptureValidatorAdmission, error) {
-		result, native, err := reviewProviderAdmitTargetedValidatorRaw(request, raw)
-		return reviewProviderCaptureValidatorAdmission{result: result, native: native}, err
+// r6ResolveRoleCapture parses the role flags, checks them in the documented
+// order, and resolves the root and the compact authority. done reports a
+// printed help.
+func r6ResolveRoleCapture(ctx context.Context, command string, withRequestHash bool, args []string, stdout io.Writer) (r6RoleCapture, bool, error) {
+	flags := newReviewFlagSet("review "+command, stdout, "Capture one Go-issued non-lens provider role result bound to compact review authority.")
+	agent := flags.String("agent", "", "runtime identity, required for --execute")
+	cwd := flags.String("cwd", ".", "repository path")
+	execute := flags.Bool("execute", false, "run the Go-owned locked-down compiled adapter on the Go-materialized role request and capture its raw result")
+	revision := flags.String("expected-revision", "", "exact compact authority revision")
+	lineage := flags.String("lineage", "", "exact review lineage identifier")
+	handle := flags.String("repository-context", "", "opaque provider-issued repository context; supplied by the collect transition and verified against --cwd")
+	requestHash := new(string)
+	if withRequestHash {
+		requestHash = flags.String("request-hash", "", "provider-issued frozen targeted validation request hash")
 	}
-	preserve := func(ctx context.Context, attempt int, admission error, raw []byte) string {
-		return reviewRejectedResultClause(ctx, binding.root, reviewRejectedResultMeta{
-			LineageID: state.LineageID, Lens: reviewProviderRoleTargetedValidator, Attempt: attempt, Reason: admission.Error(),
-		}, raw)
+	target := flags.String("target", "", "exact provider-issued target identity for this role")
+	if err := parseReviewFlags(flags, args); err != nil {
+		return r6RoleCapture{}, false, err
 	}
-	continuation := func() string { return reviewProviderCaptureContinuation(binding.runtime, state.LineageID) }
-	retryable := func(err error) bool { return !errors.Is(err, errReviewTargetedValidationInconclusive) }
+	if reviewHelpRequested(args) {
+		return r6RoleCapture{}, true, nil
+	}
+	runtime, err := r6CheckRoleArguments(command, flags, *lineage, *target, *revision, *agent, *requestHash, *execute, withRequestHash)
+	if err != nil {
+		return r6RoleCapture{}, false, err
+	}
+	capture := r6RoleCapture{lineage: *lineage, target: *target, revision: *revision, requestHash: *requestHash, runtime: runtime}
+	capture.opaque = strings.TrimSpace(*handle) != ""
+	capture.root, err = r6RoleRoot(ctx, *cwd, *handle, capture)
+	if err != nil {
+		return r6RoleCapture{}, false, err
+	}
+	capture.store, capture.record, err = discoverCompactFacadeReview(ctx, capture.root, capture.lineage, false)
+	if err != nil {
+		return r6RoleCapture{}, false, reviewPreflightError(fmt.Errorf("resolve review authority for lineage %q under repository %q: %w", capture.lineage, capture.root, err))
+	}
+	if err := authorizeReviewAuthorityMutation(ctx, capture.root); err != nil {
+		return r6RoleCapture{}, false, err
+	}
+	return capture, false, nil
+}
 
-	captured, raw, err := reviewProviderCaptureRetry(ctx, adapter, request.Invocation, state.RuntimeAgent, admit, preserve, continuation, retryable)
-	if err != nil {
-		if errors.Is(err, errReviewTargetedValidationInconclusive) {
-			if _, ledgerErr := store.RecordInconclusiveTargetedValidatorAttempt(ctx, request.ValidationRequest, facadePayloadHash(raw)); ledgerErr != nil {
-				return nil, reviewPreflightError(ledgerErr)
-			}
-			return nil, reviewPreflightError(err)
-		}
-		var refused *reviewProviderCaptureRefusedError
-		if errors.As(err, &refused) {
-			return nil, reviewPreflightRefusal(reviewPreflightProviderCaptureRefusedReason, err)
-		}
-		return nil, reviewPreflightError(err)
+func r6CheckRoleArguments(command string, flags *flag.FlagSet, lineage, target, revision, agent, requestHash string, execute, withRequestHash bool) (model.AgentID, error) {
+	if strings.TrimSpace(lineage) == "" || strings.TrimSpace(target) == "" || strings.TrimSpace(revision) == "" || !execute || flags.NArg() > 0 {
+		return "", reviewPreflightError(fmt.Errorf("review %s requires --lineage, --target, --expected-revision, --agent, and --execute; `lsh review status --contract %s --next-transition` prints the exact bindings", command, ReviewIntegrationContractV2))
 	}
-	closure, err := reviewProviderCaptureAdmittedTargetedValidatorResult(ctx, binding.root, store, state, correction, request, captured.result, captured.native)
-	if err != nil {
-		return nil, reviewPreflightError(err)
+	if strings.TrimSpace(agent) == "" {
+		// refusal:by-design operator-knowledge: the caller must name the runtime the compiled adapter runs on
+		return "", reviewPreflightError(fmt.Errorf("review %s requires --agent naming the runtime", command))
 	}
-	return closure, nil
+	if withRequestHash && strings.TrimSpace(requestHash) == "" {
+		// refusal:by-design operator-knowledge: the caller must pass the request hash STATUS issued for the frozen validation request
+		return "", reviewPreflightError(errors.New("review capture-validation requires --request-hash binding the frozen targeted validation request"))
+	}
+	runtime, err := reviewRuntimeWithImmutableTransport(strings.TrimSpace(agent))
+	if err != nil {
+		return "", reviewPreflightError(err)
+	}
+	return runtime, nil
+}
+
+func r6RoleRoot(ctx context.Context, cwd, handle string, capture r6RoleCapture) (string, error) {
+	if strings.TrimSpace(handle) != "" {
+		return resolveOpaqueReviewRepositoryRoot(ctx, cwd, handle, reviewtransaction.ReviewRepositoryContextBinding{
+			LineageID: capture.lineage, TargetIdentity: capture.target, Revision: capture.revision,
+		})
+	}
+	root, err := (reviewtransaction.SnapshotBuilder{Repo: cwd}).ResolveRepositoryRoot(ctx)
+	if err != nil {
+		return "", reviewPreflightError(fmt.Errorf("resolve review repository root: %w", err))
+	}
+	return root, nil
 }

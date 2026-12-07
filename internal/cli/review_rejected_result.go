@@ -14,17 +14,12 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-// A reviewer result that admission refuses used to be discarded, so a defect
-// report could only quote the refusal and never the bytes that earned it
-// (issues #3942, #2791). Every refused payload is now preserved verbatim under
-// <GitCommonDir>/lsh/rejected-results/<lineage>/, outside the working
-// tree and outside the review-transactions authority store: it is evidence,
-// never authority, and nothing reads it back into a lineage.
 const (
 	reviewRejectedResultSchema  = "lsh.review-rejected-result/v1"
 	reviewRejectedResultDirName = "rejected-results"
 )
 
+// reviewRejectedResultMeta names one refused reviewer payload.
 type reviewRejectedResultMeta struct {
 	LineageID string
 	Lens      string
@@ -32,6 +27,8 @@ type reviewRejectedResultMeta struct {
 	Reason    string
 }
 
+// reviewRejectedResultEnvelope is the one-line file a refused payload is
+// preserved in, outside the authority store.
 type reviewRejectedResultEnvelope struct {
 	Schema     string `json:"schema"`
 	LineageID  string `json:"lineage_id"`
@@ -43,57 +40,73 @@ type reviewRejectedResultEnvelope struct {
 	Raw        string `json:"raw"`
 }
 
-// writeReviewRejectedResult persists one refused payload and returns its path.
+// writeReviewRejectedResult preserves raw under the Git common directory of
+// root and returns the file path.
 func writeReviewRejectedResult(ctx context.Context, root string, meta reviewRejectedResultMeta, raw []byte) (string, error) {
 	lease, err := reviewtransaction.OpenRepositoryIdentityLease(ctx, root)
 	if err != nil {
-		return "", fmt.Errorf("resolve repository identity for rejected result: %w", err)
+		return "", err
 	}
 	digest := sha256.Sum256(raw)
-	rawSHA256 := hex.EncodeToString(digest[:])
+	rawHex := hex.EncodeToString(digest[:])
 	dir := filepath.Join(lease.Identity().GitCommonDir, "lsh", reviewRejectedResultDirName, reviewRejectedResultPathComponent(meta.LineageID))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", fmt.Errorf("create rejected result directory: %w", err)
+		return "", err
 	}
-	content, err := json.Marshal(reviewRejectedResultEnvelope{
+	envelope := reviewRejectedResultEnvelope{
 		Schema: reviewRejectedResultSchema, LineageID: meta.LineageID, Lens: meta.Lens, Attempt: meta.Attempt,
-		Reason: meta.Reason, RawSHA256: rawSHA256, CapturedAt: time.Now().UTC().Format(time.RFC3339), Raw: string(raw),
-	})
-	if err != nil {
-		return "", fmt.Errorf("encode rejected result: %w", err)
+		Reason: meta.Reason, RawSHA256: rawHex, CapturedAt: time.Now().UTC().Format(time.RFC3339), Raw: string(raw),
 	}
-	path := filepath.Join(dir, fmt.Sprintf("%s-%d-%s.json", reviewRejectedResultPathComponent(meta.Lens), meta.Attempt, rawSHA256[:12]))
-	if err := os.WriteFile(path, append(content, '\n'), 0o600); err != nil {
-		return "", fmt.Errorf("write rejected result: %w", err)
+	payload, err := json.Marshal(envelope)
+	if err != nil {
+		return "", err
+	}
+	name := fmt.Sprintf("%s-%d-%s.json", reviewRejectedResultPathComponent(meta.Lens), meta.Attempt, rawHex[:12])
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, append(payload, '\n'), 0o600); err != nil {
+		return "", err
 	}
 	return path, nil
 }
 
-// reviewRejectedResultPathComponent keeps a lineage or lens identifier inside
-// one path component.
-func reviewRejectedResultPathComponent(value string) string {
-	var component strings.Builder
-	for _, r := range value {
-		if r == '-' || r == '.' || r == '_' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
-			component.WriteRune(r)
-		} else {
-			component.WriteByte('_')
-		}
-	}
-	if component.Len() == 0 {
-		return "unknown"
-	}
-	return component.String()
-}
-
-// reviewRejectedResultClause preserves the payload and returns the clause a
-// refusal appends. Persistence failure degrades to an empty clause, exactly
-// like reviewGenerateToolFaultDefectReport: the original refusal is always
-// what the caller sees, never a second unrelated error.
+// reviewRejectedResultClause names the preserved payload for a refusal, or is
+// empty when nothing could be preserved.
 func reviewRejectedResultClause(ctx context.Context, root string, meta reviewRejectedResultMeta, raw []byte) string {
 	path, err := writeReviewRejectedResult(ctx, root, meta, raw)
 	if err != nil {
 		return ""
 	}
 	return "; the rejected reviewer payload was preserved at " + path
+}
+
+// r6RejectedResultPreserver is the preserve callback of the corrective retry:
+// it writes each refused payload of lens under root and returns its clause.
+func r6RejectedResultPreserver(root, lineage, lens string) func(context.Context, int, error, []byte) string {
+	return func(ctx context.Context, attempt int, admission error, raw []byte) string {
+		return reviewRejectedResultClause(ctx, root, reviewRejectedResultMeta{
+			LineageID: lineage, Lens: lens, Attempt: attempt, Reason: admission.Error(),
+		}, raw)
+	}
+}
+
+// reviewRejectedResultPathComponent keeps [A-Za-z0-9._-] and replaces every
+// other rune with an underscore; an empty value is "unknown".
+func reviewRejectedResultPathComponent(value string) string {
+	if value == "" {
+		return "unknown"
+	}
+	var component strings.Builder
+	for _, char := range value {
+		if r6PathComponentRune(char) {
+			component.WriteRune(char)
+		} else {
+			component.WriteByte('_')
+		}
+	}
+	return component.String()
+}
+
+func r6PathComponentRune(char rune) bool {
+	return char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' ||
+		char == '.' || char == '_' || char == '-'
 }
