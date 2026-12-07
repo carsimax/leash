@@ -39,7 +39,7 @@ unit's contract.
 
 | Unit | Files | Lines | Risk |
 |---|---|---|---|
-| T5 | verification_contract, verification_convergence, targeted_validation_request, corrected_inspection, correction_plan_request | 2,224 | verification schemas |
+| T5 | targeted_validation_request, corrected_inspection, correction_plan_request (verification_contract and verification_convergence were unreachable and were deleted) | 652 | request schemas |
 | T11 | target_status, target_status_projection | 1,316 | projection compatibility |
 | T14 | rar_path_safety, rar_path_safety_unix, rar_path_safety_fuse_other, rar_authority_repository, rar_unsupported_filesystem, rdd_mode | 1,821 | security: path safety, private files |
 | T9 | authority_disposition_execute, authority_disposition_plan, authority_repair, compact_reclaim, compact_reconcile | 2,442 | domain-separated digests; historical selectors |
