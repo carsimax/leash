@@ -12,10 +12,24 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const reviewLastEventClosureSchema = "lsh.review-last-event-closure/v1"
+const (
+	reviewLastEventClosureSchema = "lsh.review-last-event-closure/v1"
+	reviewAcknowledgedSchema     = "lsh.review-acknowledged/v1"
 
-const reviewApprovedLastEventAcknowledgementAction = "the approved review completed on the last admitted event and awaits its exact acknowledgement"
+	reviewApprovedLastEventAcknowledgementAction = "the approved review completed on the last admitted event and awaits its exact acknowledgement"
+	reviewRejectedValidatorCause                 = "targeted_validator_rejected"
 
+	r7CorrectionRequiredClosureAction = "candidate-caused severe findings require one bounded correction"
+	r7EscalatedClosureAction          = "review completed with inconclusive severe findings; maintainer action is informational"
+	r7RejectedInformationalAction     = "the targeted validator rejected the correction; maintainer action is informational"
+	r7RejectedStoppedAction           = "the targeted validator rejected the correction; the lineage is stopped. "
+
+	r7CaptureResultOperation     = "review/capture-result"
+	r7CaptureValidationOperation = "review/capture-validation"
+)
+
+// reviewLastEventClosureResult is printed when an admitted capture was the
+// last event of its phase and the review closed on it.
 type reviewLastEventClosureResult struct {
 	Schema                    string                                              `json:"schema"`
 	Operation                 string                                              `json:"operation"`
@@ -31,23 +45,7 @@ type reviewLastEventClosureResult struct {
 	StoreRevision             string                                              `json:"store_revision"`
 }
 
-func reviewApprovedAcknowledgementTransition(repo string, acknowledgement reviewtransaction.ApprovedCompactAcknowledgement) *ReviewTransitionExecution {
-	return reviewExecuteTransition("approved_acknowledgement_required", "review.acknowledge-approved", []ReviewTransitionArgument{
-		{Name: "cwd", Value: repo},
-		{Name: "lineage", Value: acknowledgement.LineageID},
-		{Name: "target", Value: acknowledgement.TargetIdentity},
-		{Name: "expected-revision", Value: acknowledgement.ExpectedRevision},
-		{Name: "token", Value: acknowledgement.Token},
-	}, []ReviewTransitionArgument{{Name: "state", Value: string(reviewtransaction.StateApproved)}}, ReviewTransitionBinding{
-		LineageID: acknowledgement.LineageID, TargetIdentity: acknowledgement.TargetIdentity, Revision: acknowledgement.ExpectedRevision,
-	}, nil).Execute
-}
-
-// reviewAcknowledgedSchema names the terminal answer the burn prints. Consumers
-// use this envelope directly; no post-burn STATUS is required. Later incidental
-// STATUS calls can recognize the consumed target but cannot replay authority.
-const reviewAcknowledgedSchema = "lsh.review-acknowledged/v1"
-
+// reviewAcknowledgedResult reports a burned approved authority.
 type reviewAcknowledgedResult struct {
 	Schema           string `json:"schema"`
 	Operation        string `json:"operation"`
@@ -58,13 +56,15 @@ type reviewAcknowledgedResult struct {
 	Authority        string `json:"authority"`
 }
 
+// RunReviewAcknowledgeApproved burns an approved authority with its exact
+// acknowledgement token. Its flag set writes nowhere.
 func RunReviewAcknowledgeApproved(args []string, stdout io.Writer) error {
-	flags := newReviewFlagSet("review acknowledge-approved", io.Discard, "Acknowledge one approved review authority using its exact v2 continuation.")
+	flags := newReviewFlagSet("review acknowledge-approved", io.Discard, "Burn one approved review authority with its exact acknowledgement token.")
 	cwd := flags.String("cwd", ".", "repository path")
-	lineage := flags.String("lineage", "", "exact approved review lineage")
+	revision := flags.String("expected-revision", "", "exact approved authority revision")
+	lineage := flags.String("lineage", "", "exact review lineage identifier")
 	target := flags.String("target", "", "exact approved target identity")
-	expectedRevision := flags.String("expected-revision", "", "exact approved authority revision")
-	token := flags.String("token", "", "opaque approved acknowledgement token")
+	token := flags.String("token", "", "exact approved acknowledgement token")
 	if err := parseReviewFlags(flags, args); err != nil {
 		return err
 	}
@@ -72,218 +72,103 @@ func RunReviewAcknowledgeApproved(args []string, stdout io.Writer) error {
 		return nil
 	}
 	if flags.NArg() != 0 {
-		return fmt.Errorf("unexpected review acknowledge-approved argument %q", flags.Arg(0)) // refusal:by-design operator-knowledge: run the exact acknowledgement continuation without positional arguments
+		// refusal:by-design operator-knowledge: the operator drops the stray argument they typed
+		return fmt.Errorf("unexpected review acknowledge-approved argument %q", flags.Arg(0))
 	}
-	if *lineage == "" || *target == "" || *expectedRevision == "" || *token == "" {
-		return errors.New("review acknowledge-approved requires --lineage, --target, --expected-revision, and --token") // refusal:by-design operator-knowledge: run the exact v2 acknowledgement continuation emitted by STATUS or terminal closure
+	if *lineage == "" || *target == "" || *revision == "" || *token == "" {
+		// refusal:by-design operator-knowledge: only the operator holds the approved acknowledgement binding
+		return errors.New("review acknowledge-approved requires --lineage, --target, --expected-revision, and --token")
 	}
-	if err := reviewtransaction.AcknowledgeApprovedCompactAuthority(reviewtransaction.WithGitIdentityMemo(context.Background()), *cwd, *lineage, *target, *expectedRevision, *token); err != nil {
+	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
+	if err := reviewtransaction.AcknowledgeApprovedCompactAuthority(ctx, *cwd, *lineage, *target, *revision, *token); err != nil {
 		return err
 	}
 	return encodeReviewJSON(stdout, reviewAcknowledgedResult{
-		Schema: reviewAcknowledgedSchema, Operation: "review/acknowledge-approved", Action: "acknowledged",
-		LineageID: *lineage, TargetIdentity: *target, ConsumedRevision: *expectedRevision, Authority: "burned",
+		Schema:           reviewAcknowledgedSchema,
+		Operation:        "review/acknowledge-approved",
+		Action:           "acknowledged",
+		LineageID:        *lineage,
+		TargetIdentity:   *target,
+		ConsumedRevision: *revision,
+		Authority:        "burned",
 	})
 }
 
-func closeCorrectionOnCapturedValidator(
-	ctx context.Context,
-	repo string,
-	store reviewtransaction.CompactStore,
-	record reviewtransaction.CompactRecord,
-	fix reviewtransaction.Snapshot,
-	request reviewtransaction.TargetedValidationRequest,
-	validation reviewtransaction.ScopedValidationResult,
-) (*reviewLastEventClosureResult, error) {
-	state := record.State
-	if err := reviewtransaction.ValidateTargetedValidationRequest(request); err != nil ||
-		validation.TargetedValidationRequestHash != request.RequestHash ||
-		validation.CorrectionTargetIdentity != request.CorrectionTargetIdentity {
-		return nil, fmt.Errorf("targeted validator result does not bind the correction request") // refusal:by-design operator-knowledge: only the exact provider-issued request can close its bound correction
-	}
-	actual, err := (reviewtransaction.SnapshotBuilder{Repo: repo}).ChangedLines(ctx, fix)
-	if err != nil {
-		return nil, err
-	}
-	complete, err := (reviewtransaction.SnapshotBuilder{Repo: repo}).BuildCorrectedCandidate(ctx, state.InitialSnapshot, fix)
-	if err != nil {
-		return nil, err
-	}
-	if err := state.CompleteCorrectionVerification(fix, actual, validation, complete); err != nil {
-		return nil, err
-	}
-	var revision string
-	var acknowledgement reviewtransaction.ApprovedCompactAcknowledgement
+// r7PersistClosedState writes the closed state: an approved state through
+// its acknowledgement commit, anything else through an ordinary replace.
+func r7PersistClosedState(ctx context.Context, store reviewtransaction.CompactStore, record reviewtransaction.CompactRecord, operation, approvedWrap string, state reviewtransaction.CompactState) (string, *reviewtransaction.ApprovedCompactAcknowledgement, error) {
 	if state.State == reviewtransaction.StateApproved {
-		acknowledgement, err = reviewtransaction.CommitApprovedCompactAcknowledgement(ctx, store, record.Revision, "review/complete-correction-verification", state)
+		acknowledgement, err := reviewtransaction.CommitApprovedCompactAcknowledgement(ctx, store, record.Revision, operation, state)
 		if err != nil {
-			return nil, fmt.Errorf("commit approved review acknowledgement with targeted validator capture: %w", err)
+			return "", nil, fmt.Errorf("%s: %w", approvedWrap, err)
 		}
-		revision = acknowledgement.ExpectedRevision
-	} else {
-		revision, err = store.Replace(record.Revision, "review/complete-correction-verification", state)
+		return acknowledgement.ExpectedRevision, &acknowledgement, nil
+	}
+	revision, err := store.Replace(record.Revision, operation, state)
+	if err != nil {
+		return "", nil, err
+	}
+	return revision, nil, nil
+}
+
+// closeReviewOnLastCapturedLens completes the review when the admitted lens
+// capture was the last one of its phase. It returns (nil, nil) when it was
+// not the last event, or when a required refuter cannot run in process.
+func closeReviewOnLastCapturedLens(ctx context.Context, repo string, store reviewtransaction.CompactStore, record reviewtransaction.CompactRecord, runtime model.AgentID) (*reviewLastEventClosureResult, error) {
+	for {
+		state := record.State
+		phase := state.CapturePhaseRevision
+		artifacts, err := discoverCapturedReviewerArtifacts(ctx, repo, store.Dir, state, phase)
 		if err != nil {
 			return nil, err
 		}
-	}
-	result := &reviewLastEventClosureResult{
-		Schema: reviewLastEventClosureSchema, Operation: "review/capture-validation",
-		LineageID: state.LineageID, State: state.State, StoreRevision: revision,
-		AdvisoryFindings: reviewtransaction.AdvisoryFindingSetFor(state),
-	}
-	switch state.State {
-	case reviewtransaction.StateApproved:
-		view, err := state.CompactReviewView()
+		if len(artifacts) < len(state.SelectedLenses) {
+			return nil, nil
+		}
+		view, _, err := capturedCompactReviewView(ctx, repo, store.Dir, state, phase)
 		if err != nil {
-			return nil, fmt.Errorf("derive approved reviewer results for terminal validator closure: %w", err)
+			return nil, err
 		}
-		reviewerResults := append([]reviewtransaction.LensResult(nil), view.LensResults...)
-		result.Action = reviewApprovedLastEventAcknowledgementAction
-		result.ReviewerResults = &reviewerResults
-		result.Acknowledgement = reviewApprovedAcknowledgementTransition(repo, acknowledgement)
-	case reviewtransaction.StateEscalated:
-		result.Escalation = state.EscalationEvidence()
-		result.Action = reviewRejectedValidatorClosureAction(repo, result.Escalation)
-	default:
-		return nil, fmt.Errorf("targeted validator capture produced unsupported state %q", state.State) // refusal:by-design human-authority: an unmodeled terminal authority outcome requires maintainer inspection
-	}
-	return result, nil
-}
-
-// newCorrectionCapturedValidatorClosure returns the terminal evidence already
-// admitted with a rejected validator capture. It never performs another store
-// mutation, so an exact replay returns the same canonical closure.
-func newCorrectionCapturedValidatorClosure(repo string, state reviewtransaction.CompactState, revision string, request reviewtransaction.TargetedValidationRequest) (*reviewLastEventClosureResult, error) {
-	if err := reviewtransaction.ValidateTargetedValidationRequest(request); err != nil ||
-		state.State != reviewtransaction.StateEscalated || len(state.CorrectionAttempts) == 0 {
-		return nil, errors.New("targeted validator closure does not bind an escalated correction") // refusal:by-design human-authority: a terminal validator closure without its bound correction requires authority inspection
-	}
-	attempt := state.CorrectionAttempts[len(state.CorrectionAttempts)-1]
-	if request.RequestHash != attempt.TargetedValidationRequestHash || request.CorrectionTargetIdentity != attempt.CorrectionTargetIdentity {
-		return nil, errors.New("targeted validator closure request does not bind the terminal correction") // refusal:by-design human-authority: an unbound terminal validator closure requires authority inspection
-	}
-	evidence, found, err := state.AdmittedTargetedValidatorEvidence(request.ExpectedRevision, request.CorrectionTargetIdentity, request.RequestHash)
-	if err != nil || !found {
-		return nil, errors.New("targeted validator closure has no canonical rejection evidence") // refusal:by-design human-authority: missing terminal evidence requires authority inspection
-	}
-	validation := reviewtransaction.ScopedValidationResult{
-		LedgerIDs: append([]string(nil), state.FixFindingIDs...), FollowUps: evidence.FollowUps,
-		OriginalCriteria: attempt.OriginalCriteria, CorrectionRegression: attempt.CorrectionRegression,
-		TargetedValidationRequestHash: attempt.TargetedValidationRequestHash, CorrectionTargetIdentity: attempt.CorrectionTargetIdentity,
-	}
-	if err := evidence.Validate(request, validation); err != nil || validation.OriginalCriteria.Passed && validation.CorrectionRegression.Passed {
-		return nil, errors.New("targeted validator closure evidence does not match its rejected verdict") // refusal:by-design human-authority: inconsistent rejection evidence requires authority inspection
-	}
-	escalation := state.EscalationEvidence()
-	return &reviewLastEventClosureResult{
-		Schema: reviewLastEventClosureSchema, Operation: "review/capture-validation", LineageID: state.LineageID,
-		State: state.State, Action: reviewRejectedValidatorClosureAction(repo, escalation),
-		TargetedValidatorEvidence: &evidence, Escalation: escalation, AdvisoryFindings: reviewtransaction.AdvisoryFindingSetFor(state), StoreRevision: revision,
-	}, nil
-}
-
-const reviewRejectedValidatorCause = "targeted_validator_rejected"
-
-func reviewRejectedValidatorClosureAction(repo string, escalation *reviewtransaction.CompactEscalationEvidence) string {
-	const verdict = "the targeted validator rejected the correction; "
-	if escalation == nil || escalation.Cause != reviewRejectedValidatorCause {
-		return verdict + "maintainer action is informational"
-	}
-	return verdict + "the lineage is stopped. " + reviewRejectedValidatorPreflightGuidance(repo, "this closure's lineage_id and store_revision")
-}
-
-func reviewRejectedValidatorPreflightGuidance(repo, bindingFields string) string {
-	// The terminal verdict does not prove disposition eligibility. Exact repair
-	// selectors can be refused, so start with the read-only selector inventory.
-	preflight := reviewTransitionCommandLine("review.repair", reviewTokenizedTransitionArguments([]ReviewTransitionArgument{
-		{Name: "cwd", Value: repo},
-		{Name: "contract", Value: ReviewIntegrationContractV2},
-		{Name: "preflight", Value: "true"},
-	}))
-	// Shell quoting protects argv; a CommonMark code span separately needs a
-	// delimiter longer than any literal run of backticks in the command.
-	longest, run := 0, 0
-	for _, char := range preflight {
-		if char == '`' {
-			run++
-			longest = max(longest, run)
-		} else {
-			run = 0
+		input := compactReviewInputFromView(view)
+		claims, err := reviewProviderRefuterClaims(state.InitialSnapshot.Identity, input, state.RuntimeAgent)
+		if err != nil && !errors.Is(err, errReviewProviderRefuterNotRequired) {
+			return nil, err
 		}
-	}
-	delimiter := strings.Repeat("`", longest+1)
-	return "For read-only maintainer inspection, run " + delimiter + preflight + delimiter + ". " +
-		"Compare a successor-only disposition selector's successor_lineage_id and successor_expected_revision to " + bindingFields + ". " +
-		"Only on an exact match, consult `lsh review repair --help`. Preflight neither authorizes nor performs release."
-}
-
-// reviewLastCapturedLensClosureSuperseded recognizes a sibling capture that
-// completed the one terminal transition after this call durably admitted its
-// own lens result. That admitted call may still return its ordinary capture
-// acknowledgement; it must not report a stale revision as a capture failure.
-func reviewLastCapturedLensClosureSuperseded(store reviewtransaction.CompactStore, record reviewtransaction.CompactRecord) bool {
-	current, err := store.Load()
-	if errors.Is(err, os.ErrNotExist) {
-		return true
-	}
-	return err == nil && current.Revision != record.Revision && current.State.State != reviewtransaction.StateReviewing
-}
-
-func closeReviewOnLastCapturedLens(
-	ctx context.Context,
-	repo string,
-	store reviewtransaction.CompactStore,
-	record reviewtransaction.CompactRecord,
-	runtime model.AgentID,
-) (*reviewLastEventClosureResult, error) {
-	state := record.State
-	artifacts, err := discoverCapturedReviewerArtifacts(ctx, repo, store.Dir, state, state.CapturePhaseRevision)
-	if err != nil {
-		return nil, err
-	}
-	if len(artifacts) != len(state.SelectedLenses) {
-		return nil, nil
-	}
-
-	view, _, err := capturedCompactReviewView(ctx, repo, store.Dir, state, state.CapturePhaseRevision)
-	if err != nil {
-		return nil, err
-	}
-	input := compactReviewInputFromView(view)
-	claims, err := reviewProviderRefuterClaims(state.InitialSnapshot.Identity, input, state.RuntimeAgent)
-	if errors.Is(err, errReviewProviderRefuterNotRequired) {
-		claims = nil
-	} else if err != nil {
-		return nil, err
-	}
-	if len(claims) > 0 {
-		_, readErr := readCapturedProviderRefuterResult(ctx, repo, store.Dir, state, state.CapturePhaseRevision)
-		if errors.Is(readErr, errReviewProviderRefuterResultNotCaptured) {
-			if !reviewProviderCaptureRuntime(runtime) {
-				return nil, nil
+		if err == nil && len(claims) > 0 {
+			_, readErr := readCapturedProviderRefuterResult(ctx, repo, store.Dir, state, phase)
+			if errors.Is(readErr, errReviewProviderRefuterResultNotCaptured) {
+				if !reviewProviderCaptureRuntime(runtime) {
+					return nil, nil
+				}
+				_, captured, captureErr := reviewProviderCaptureRefuter(ctx, repo, store, state, phase, runtime)
+				if captureErr != nil {
+					return nil, captureErr
+				}
+				if !captured {
+					return nil, errors.New("compiled provider refuter was required but no result was captured; rerun `" + reviewNextTransitionRefreshCommand + "` and follow its capture route")
+				}
+				reloaded, loadErr := store.Load()
+				if loadErr != nil {
+					return nil, loadErr
+				}
+				record = reloaded
+				continue
 			}
-			if _, captured, err := reviewProviderCaptureRefuter(ctx, repo, store, state, state.CapturePhaseRevision, runtime); err != nil {
-				return nil, err
-			} else if !captured {
-				return nil, errors.New("compiled provider refuter was required but no result was captured; rerun `lsh review status --cwd <repo> --contract lsh.review-integration/v2 --next-transition` and follow its capture route")
+			if readErr != nil {
+				return nil, readErr
 			}
-			current, err := store.LoadContext(ctx)
+			view, _, err = capturedCompactReviewView(ctx, repo, store.Dir, state, phase)
 			if err != nil {
 				return nil, err
 			}
-			return closeReviewOnLastCapturedLens(ctx, repo, store, current, runtime)
+			input = compactReviewInputFromView(view)
 		}
-		if readErr != nil {
-			return nil, readErr
-		}
-		view, _, err = capturedCompactReviewView(ctx, repo, store.Dir, state, state.CapturePhaseRevision)
-		if err != nil {
-			return nil, err
-		}
-		input = compactReviewInputFromView(view)
+		return r7CompleteLastCapturedLens(ctx, repo, store, record, runtime, view, input)
 	}
+}
 
-	// Current lifecycle context is ephemeral; historical diagnostics remain read-only.
+func r7CompleteLastCapturedLens(ctx context.Context, repo string, store reviewtransaction.CompactStore, record reviewtransaction.CompactRecord, runtime model.AgentID, view reviewtransaction.CompactReviewView, input reviewtransaction.CompactReviewInput) (*reviewLastEventClosureResult, error) {
+	state := record.State
 	state.ReviewerContextLevel = ""
 	if err := state.CompleteReview(input); err != nil {
 		return nil, err
@@ -293,53 +178,176 @@ func closeReviewOnLastCapturedLens(
 			return nil, err
 		}
 	}
-	var revision string
-	var acknowledgement reviewtransaction.ApprovedCompactAcknowledgement
-	if state.State == reviewtransaction.StateApproved {
-		acknowledgement, err = reviewtransaction.CommitApprovedCompactAcknowledgement(ctx, store, record.Revision, "review/complete-review", state)
-		if err != nil {
-			return nil, fmt.Errorf("commit approved review acknowledgement with final lens capture: %w", err)
-		}
-		revision = acknowledgement.ExpectedRevision
-	} else {
-		revision, err = store.Replace(record.Revision, "review/complete-review", state)
-		if err != nil {
-			return nil, err
-		}
+	storeRevision, acknowledgement, err := r7PersistClosedState(ctx, store, record, "review/complete-review",
+		"commit approved review acknowledgement with final lens capture", state)
+	if err != nil {
+		return nil, err
 	}
-
-	result := &reviewLastEventClosureResult{
+	closure := &reviewLastEventClosureResult{
 		Schema:        reviewLastEventClosureSchema,
-		Operation:     "review/capture-result",
+		Operation:     r7CaptureResultOperation,
 		LineageID:     state.LineageID,
 		State:         state.State,
-		StoreRevision: revision,
+		StoreRevision: storeRevision,
 	}
 	switch state.State {
 	case reviewtransaction.StateApproved:
-		reviewerResults := append([]reviewtransaction.LensResult(nil), view.LensResults...)
-		result.Action = reviewApprovedLastEventAcknowledgementAction
-		result.AdvisoryFindings = reviewtransaction.AdvisoryFindingSetFor(state)
-		result.ReviewerResults = &reviewerResults
-		result.Acknowledgement = reviewApprovedAcknowledgementTransition(repo, acknowledgement)
+		results := append([]reviewtransaction.LensResult{}, view.LensResults...)
+		closure.Action = reviewApprovedLastEventAcknowledgementAction
+		closure.AdvisoryFindings = reviewtransaction.AdvisoryFindingSetFor(state)
+		closure.ReviewerResults = &results
+		closure.Acknowledgement = reviewApprovedAcknowledgementTransition(repo, *acknowledgement)
 	case reviewtransaction.StateCorrectionRequired:
-		result.Action = "candidate-caused severe findings require one bounded correction"
-		result.StatusContinuation = reviewCorrectionStatusContinuation(repo, state, revision, runtime)
-		if result.StatusContinuation == nil {
-			return nil, fmt.Errorf("correction-required review has unsupported initial target kind %q", state.InitialSnapshot.Kind) // refusal:by-design human-authority: only a recognized frozen selector may reopen correction planning
+		continuation := reviewCorrectionStatusContinuation(repo, state, storeRevision, runtime)
+		if continuation == nil {
+			// refusal:by-design human-authority: an authority with an unknown target kind needs maintainer inspection
+			return nil, fmt.Errorf("correction-required review has unsupported initial target kind %q", state.InitialSnapshot.Kind)
 		}
+		closure.Action = r7CorrectionRequiredClosureAction
+		closure.StatusContinuation = continuation
 	case reviewtransaction.StateEscalated:
-		result.Action = "review completed with inconclusive severe findings; maintainer action is informational"
-		result.Escalation = state.EscalationEvidence()
+		closure.Action = r7EscalatedClosureAction
+		closure.Escalation = state.EscalationEvidence()
 	default:
-		return nil, fmt.Errorf("last reviewer capture produced unsupported state %q", state.State) // refusal:by-design human-authority: an unmodeled terminal authority outcome requires maintainer inspection
+		// refusal:by-design human-authority: a review closing into an unknown state needs maintainer inspection
+		return nil, fmt.Errorf("last reviewer capture produced unsupported state %q", state.State)
 	}
-	return result, nil
+	return closure, nil
 }
 
-// reviewCorrectionStatusContinuation is the one provider-owned re-entry after a
-// final reviewer event opened the bounded correction. It uses frozen authority
-// facts rather than a caller's remembered selector spelling.
+// closeCorrectionOnCapturedValidator completes the correction verification
+// after an admitted targeted validator result.
+func closeCorrectionOnCapturedValidator(ctx context.Context, repo string, store reviewtransaction.CompactStore, record reviewtransaction.CompactRecord, fix reviewtransaction.Snapshot, request reviewtransaction.TargetedValidationRequest, validation reviewtransaction.ScopedValidationResult) (*reviewLastEventClosureResult, error) {
+	if reviewtransaction.ValidateTargetedValidationRequest(request) != nil ||
+		validation.TargetedValidationRequestHash != request.RequestHash ||
+		validation.CorrectionTargetIdentity != request.CorrectionTargetIdentity {
+		// refusal:by-design operator-knowledge: the validator result must be captured against the exact issued request
+		return nil, errors.New("targeted validator result does not bind the correction request")
+	}
+	builder := reviewtransaction.SnapshotBuilder{Repo: repo}
+	actual, err := builder.ChangedLines(ctx, fix)
+	if err != nil {
+		return nil, err
+	}
+	complete, err := builder.BuildCorrectedCandidate(ctx, record.State.InitialSnapshot, fix)
+	if err != nil {
+		return nil, err
+	}
+	state := record.State
+	if err := state.CompleteCorrectionVerification(fix, actual, validation, complete); err != nil {
+		return nil, err
+	}
+	storeRevision, acknowledgement, err := r7PersistClosedState(ctx, store, record, "review/complete-correction-verification",
+		"commit approved review acknowledgement with targeted validator capture", state)
+	if err != nil {
+		return nil, err
+	}
+	closure := &reviewLastEventClosureResult{
+		Schema:           reviewLastEventClosureSchema,
+		Operation:        r7CaptureValidationOperation,
+		LineageID:        state.LineageID,
+		State:            state.State,
+		AdvisoryFindings: reviewtransaction.AdvisoryFindingSetFor(state),
+		StoreRevision:    storeRevision,
+	}
+	switch state.State {
+	case reviewtransaction.StateApproved:
+		view, err := state.CompactReviewView()
+		if err != nil {
+			return nil, fmt.Errorf("derive approved reviewer results for terminal validator closure: %w", err)
+		}
+		results := append([]reviewtransaction.LensResult{}, view.LensResults...)
+		closure.Action = reviewApprovedLastEventAcknowledgementAction
+		closure.ReviewerResults = &results
+		closure.Acknowledgement = reviewApprovedAcknowledgementTransition(repo, *acknowledgement)
+	case reviewtransaction.StateEscalated:
+		closure.Escalation = state.EscalationEvidence()
+		closure.Action = reviewRejectedValidatorClosureAction(repo, closure.Escalation)
+	default:
+		// refusal:by-design human-authority: a correction closing into an unknown state needs maintainer inspection
+		return nil, fmt.Errorf("targeted validator capture produced unsupported state %q", state.State)
+	}
+	return closure, nil
+}
+
+// newCorrectionCapturedValidatorClosure replays the closure of an admitted
+// validator rejection without writing to the store.
+func newCorrectionCapturedValidatorClosure(repo string, state reviewtransaction.CompactState, revision string, request reviewtransaction.TargetedValidationRequest) (*reviewLastEventClosureResult, error) {
+	if reviewtransaction.ValidateTargetedValidationRequest(request) != nil || state.State != reviewtransaction.StateEscalated || len(state.CorrectionAttempts) == 0 {
+		// refusal:by-design human-authority: only an escalated correction authority can replay its rejection
+		return nil, errors.New("targeted validator closure does not bind an escalated correction")
+	}
+	attempt := state.CorrectionAttempts[len(state.CorrectionAttempts)-1]
+	if request.RequestHash != attempt.TargetedValidationRequestHash || request.CorrectionTargetIdentity != attempt.CorrectionTargetIdentity {
+		// refusal:by-design human-authority: a replay bound to another correction needs maintainer inspection
+		return nil, errors.New("targeted validator closure request does not bind the terminal correction")
+	}
+	evidence, found, err := state.AdmittedTargetedValidatorEvidence(state.CapturePhaseRevision, request.CorrectionTargetIdentity, request.RequestHash)
+	if err != nil || !found {
+		// refusal:by-design human-authority: a terminal rejection without its evidence needs maintainer inspection
+		return nil, errors.New("targeted validator closure has no canonical rejection evidence")
+	}
+	rebuilt := reviewtransaction.ScopedValidationResult{
+		LedgerIDs:                     append([]string(nil), state.FixFindingIDs...),
+		FollowUps:                     evidence.FollowUps,
+		OriginalCriteria:              attempt.OriginalCriteria,
+		CorrectionRegression:          attempt.CorrectionRegression,
+		TargetedValidationRequestHash: attempt.TargetedValidationRequestHash,
+		CorrectionTargetIdentity:      attempt.CorrectionTargetIdentity,
+	}
+	if evidence.Validate(request, rebuilt) != nil || (attempt.OriginalCriteria.Passed && attempt.CorrectionRegression.Passed) {
+		// refusal:by-design human-authority: evidence inconsistent with its rejected verdict needs maintainer inspection
+		return nil, errors.New("targeted validator closure evidence does not match its rejected verdict")
+	}
+	escalation := state.EscalationEvidence()
+	return &reviewLastEventClosureResult{
+		Schema:                    reviewLastEventClosureSchema,
+		Operation:                 r7CaptureValidationOperation,
+		LineageID:                 state.LineageID,
+		State:                     state.State,
+		Action:                    reviewRejectedValidatorClosureAction(repo, escalation),
+		TargetedValidatorEvidence: &evidence,
+		Escalation:                escalation,
+		AdvisoryFindings:          reviewtransaction.AdvisoryFindingSetFor(state),
+		StoreRevision:             revision,
+	}, nil
+}
+
+// reviewLastCapturedLensClosureSuperseded reports whether a sibling capture
+// already closed the review this record belonged to.
+func reviewLastCapturedLensClosureSuperseded(store reviewtransaction.CompactStore, record reviewtransaction.CompactRecord) bool {
+	current, err := store.Load()
+	if errors.Is(err, os.ErrNotExist) {
+		return true
+	}
+	if err != nil {
+		return false
+	}
+	return current.Revision != record.Revision && current.State.State != reviewtransaction.StateReviewing
+}
+
+// reviewApprovedAcknowledgementTransition is the execute transition that
+// burns an approved authority.
+func reviewApprovedAcknowledgementTransition(repo string, acknowledgement reviewtransaction.ApprovedCompactAcknowledgement) *ReviewTransitionExecution {
+	transition := reviewExecuteTransition("approved_acknowledgement_required", "review.acknowledge-approved",
+		[]ReviewTransitionArgument{
+			{Name: "cwd", Value: repo},
+			{Name: "lineage", Value: acknowledgement.LineageID},
+			{Name: "target", Value: acknowledgement.TargetIdentity},
+			{Name: "expected-revision", Value: acknowledgement.ExpectedRevision},
+			{Name: "token", Value: acknowledgement.Token},
+		},
+		[]ReviewTransitionArgument{{Name: "state", Value: string(reviewtransaction.StateApproved)}},
+		ReviewTransitionBinding{
+			LineageID:      acknowledgement.LineageID,
+			Revision:       acknowledgement.ExpectedRevision,
+			TargetIdentity: acknowledgement.TargetIdentity,
+		}, nil)
+	return transition.Execute
+}
+
+// reviewCorrectionStatusContinuation is the status transition a
+// correction-required closure prints; nil for an unsupported target kind.
 func reviewCorrectionStatusContinuation(repo string, state reviewtransaction.CompactState, revision string, runtime model.AgentID) *ReviewTransitionExecution {
 	arguments := []ReviewTransitionArgument{
 		{Name: "cwd", Value: repo},
@@ -350,29 +358,67 @@ func reviewCorrectionStatusContinuation(repo string, state reviewtransaction.Com
 	if runtime != "" {
 		arguments = append(arguments, ReviewTransitionArgument{Name: "agent", Value: string(runtime)})
 	}
-	switch state.InitialSnapshot.Kind {
+	initial := state.InitialSnapshot
+	staged := initial.Projection == reviewtransaction.ProjectionStaged
+	switch initial.Kind {
 	case reviewtransaction.TargetBaseDiff:
 		arguments = append(arguments,
-			ReviewTransitionArgument{Name: "base-ref", Value: state.InitialSnapshot.BaseTree},
-			ReviewTransitionArgument{Name: "committed-only", Value: "true"},
-		)
+			ReviewTransitionArgument{Name: "base-ref", Value: initial.BaseTree},
+			ReviewTransitionArgument{Name: "committed-only", Value: "true"})
 	case reviewtransaction.TargetCurrentChanges:
-		if state.InitialSnapshot.Projection == reviewtransaction.ProjectionStaged {
+		if staged {
 			arguments = append(arguments, ReviewTransitionArgument{Name: "projection", Value: string(reviewtransaction.ProjectionStaged)})
 		}
 	case reviewtransaction.TargetBaseWorkspaceOverlay:
 		arguments = append(arguments,
-			ReviewTransitionArgument{Name: "base-ref", Value: state.InitialSnapshot.BaseTree},
-			ReviewTransitionArgument{Name: "workspace-overlay", Value: "true"},
-		)
-		if state.InitialSnapshot.Projection == reviewtransaction.ProjectionStaged {
+			ReviewTransitionArgument{Name: "base-ref", Value: initial.BaseTree},
+			ReviewTransitionArgument{Name: "workspace-overlay", Value: "true"})
+		if staged {
 			arguments = append(arguments, ReviewTransitionArgument{Name: "projection", Value: string(reviewtransaction.ProjectionStaged)})
 		}
 	default:
 		return nil
 	}
-	return reviewExecuteTransition("correction_status_required", "review.status", arguments,
+	transition := reviewExecuteTransition("correction_status_required", "review.status", arguments,
 		[]ReviewTransitionArgument{{Name: "state", Value: string(reviewtransaction.StateCorrectionRequired)}},
-		ReviewTransitionBinding{LineageID: state.LineageID, Revision: revision, TargetIdentity: state.InitialSnapshot.Identity}, nil,
-	).Execute
+		ReviewTransitionBinding{LineageID: state.LineageID, Revision: revision, TargetIdentity: initial.Identity}, nil)
+	return transition.Execute
+}
+
+// reviewRejectedValidatorClosureAction is the closure action of a rejected
+// targeted validation.
+func reviewRejectedValidatorClosureAction(repo string, escalation *reviewtransaction.CompactEscalationEvidence) string {
+	if escalation == nil || escalation.Cause != reviewRejectedValidatorCause {
+		return r7RejectedInformationalAction
+	}
+	return r7RejectedStoppedAction + reviewRejectedValidatorPreflightGuidance(repo, "this closure's lineage_id and store_revision")
+}
+
+// reviewRejectedValidatorPreflightGuidance names the read-only repair
+// preflight and how to match its selector against bindingFields.
+func reviewRejectedValidatorPreflightGuidance(repo, bindingFields string) string {
+	command := reviewTransitionCommandLine("review.repair", reviewTokenizedTransitionArguments([]ReviewTransitionArgument{
+		{Name: "cwd", Value: repo},
+		{Name: "contract", Value: ReviewIntegrationContractV2},
+		{Name: "preflight", Value: "true"},
+	}))
+	return "For read-only maintainer inspection, run " + r7CodeSpan(command) +
+		". Compare a successor-only disposition selector's successor_lineage_id and successor_expected_revision to " + bindingFields +
+		". Only on an exact match, consult `lsh review repair --help`. Preflight neither authorizes nor performs release."
+}
+
+// r7CodeSpan wraps text in a backtick delimiter one longer than the longest
+// backtick run it contains.
+func r7CodeSpan(text string) string {
+	longest, run := 0, 0
+	for _, char := range text {
+		if char == '`' {
+			run++
+			longest = max(longest, run)
+			continue
+		}
+		run = 0
+	}
+	fence := strings.Repeat("`", longest+1)
+	return fence + text + fence
 }

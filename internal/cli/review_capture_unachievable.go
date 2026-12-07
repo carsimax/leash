@@ -10,21 +10,14 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-// reviewCaptureUnachievableCaptureOperation names the native capture verb a
-// host uses to report that a bound selected lens slot could not be completed
-// under current conditions (issue #3442) -- for example a reviewer prompt
-// exceeding a host relay's transport bound. It is the single wording source
-// the runnable CLI verb derives from, exactly like the other capture
-// operations declared beside it.
-const reviewCaptureUnachievableCaptureOperation = "review.capture-unachievable"
+const (
+	reviewCaptureUnachievableCaptureOperation = "review.capture-unachievable"
+	reviewUnachievableLensCaptureSchema       = "lsh.review-capture-unachievable/v1"
+	reviewUnachievableLensWithdrawalSchema    = "lsh.review-capture-unachievable-withdrawal/v1"
+	reviewUnachievableLensDetailLimit         = 512
+)
 
-const reviewUnachievableLensCaptureSchema = "lsh.review-capture-unachievable/v1"
-
-// reviewUnachievableLensDetailLimit bounds the free-text evidence a host may
-// attach. It is diagnostic context, not a place to smuggle arbitrary payload
-// through the compact authority store.
-const reviewUnachievableLensDetailLimit = 512
-
+// reviewUnachievableLensCaptureArtifact reports a recorded declaration.
 type reviewUnachievableLensCaptureArtifact struct {
 	Schema         string `json:"schema"`
 	LineageID      string `json:"lineage_id"`
@@ -35,8 +28,8 @@ type reviewUnachievableLensCaptureArtifact struct {
 	Recorded       bool   `json:"recorded"`
 }
 
-const reviewUnachievableLensWithdrawalSchema = "lsh.review-capture-unachievable-withdrawal/v1"
-
+// reviewUnachievableLensWithdrawalArtifact reports a withdrawal; Withdrawn is
+// false when no declaration was recorded for the hash.
 type reviewUnachievableLensWithdrawalArtifact struct {
 	Schema         string `json:"schema"`
 	LineageID      string `json:"lineage_id"`
@@ -44,29 +37,19 @@ type reviewUnachievableLensWithdrawalArtifact struct {
 	Withdrawn      bool   `json:"withdrawn"`
 }
 
-// RunReviewCaptureUnachievable persists one bound declaration that a
-// selected lens slot cannot be completed under current conditions, or --
-// with --withdraw=true -- retracts that exact declaration (issue #3442's
-// resilience gap: a host that mistook a transient failure, such as a host
-// relay transport bound, for a deterministic one had no way back into the
-// same lineage). Both forms bind to the exact lineage, revision, target,
-// and SubjectHash the negotiated collect transition already offered for
-// that slot (rendered as its `subject-hash` argument), exactly like every
-// other capture verb -- so a host cannot skip a lens or fabricate a
-// result, only report that the one slot it was actually asked to fill
-// could not be filled, or take that report back. Declaring stops a
-// restarted STATUS negotiation from re-offering the slot (a typed, named
-// stop instead); withdrawing makes STATUS re-offer it again.
+// RunReviewCaptureUnachievable records, or with --withdraw=true retracts, a
+// declaration that one outstanding selected lens slot cannot be completed.
 func RunReviewCaptureUnachievable(args []string, stdout io.Writer) error {
-	flags := newReviewFlagSet("review capture-unachievable", stdout, "Declare one selected lens slot unachievable under current conditions, or retract that declaration with --withdraw=true, bound to the exact frozen request the collect transition offered for it.")
+	flags := newReviewFlagSet("review capture-unachievable", stdout,
+		"Declare one selected lens slot unachievable under current conditions, or retract that declaration with --withdraw=true, bound to the exact frozen request the collect transition offered for it.")
 	cwd := flags.String("cwd", ".", "repository path")
-	repositoryContext := flags.String("repository-context", "", "opaque provider-issued repository context; supplied by the collect transition and verified against --cwd")
-	lineage := flags.String("lineage", "", "exact review lineage identifier")
-	target := flags.String("target", "", "exact frozen target identity")
+	detailFlag := flags.String("detail", "", "optional bounded evidence, e.g. elapsed and limit; refused together with --withdraw")
 	revision := flags.String("expected-revision", "", "exact reviewing authority revision")
+	lineage := flags.String("lineage", "", "exact review lineage identifier")
+	reasonFlag := flags.String("reason", "", "short machine-readable cause, e.g. relay_transport_bound_exceeded; required unless --withdraw is set")
+	contextFlag := flags.String("repository-context", "", "opaque provider-issued repository context; supplied by the collect transition and verified against --cwd")
 	requestHash := flags.String("request-hash", "", "exact subject-hash the collect transition offered for the declared or withdrawn slot")
-	reason := flags.String("reason", "", "short machine-readable cause, e.g. relay_transport_bound_exceeded; required unless --withdraw is set")
-	detail := flags.String("detail", "", "optional bounded evidence, e.g. elapsed and limit; refused together with --withdraw")
+	target := flags.String("target", "", "exact frozen target identity")
 	withdraw := flags.Bool("withdraw", false, "retract a previously recorded unachievable declaration for the exact --request-hash instead of recording a new one")
 	if err := parseReviewFlags(flags, args); err != nil {
 		return err
@@ -76,103 +59,123 @@ func RunReviewCaptureUnachievable(args []string, stdout io.Writer) error {
 	}
 	if flags.NArg() != 0 || strings.TrimSpace(*lineage) == "" || strings.TrimSpace(*target) == "" ||
 		strings.TrimSpace(*revision) == "" || strings.TrimSpace(*requestHash) == "" {
-		return reviewPreflightError(fmt.Errorf("review capture-unachievable requires --lineage, --target, --expected-revision, and --request-hash; `lsh review status --contract %s --next-transition` prints the exact bindings", ReviewIntegrationContractV2))
+		return reviewPreflightError(errors.New("review capture-unachievable requires --lineage, --target, --expected-revision, and --request-hash; `lsh review status --contract lsh.review-integration/v2 --next-transition` prints the exact bindings"))
 	}
-	if *withdraw {
-		if strings.TrimSpace(*reason) != "" || strings.TrimSpace(*detail) != "" {
-			return reviewPreflightError(errors.New("review capture-unachievable --withdraw=true cannot be combined with --reason or --detail: a withdrawal retracts the exact recorded declaration and carries no new evidence")) // refusal:by-design world-action: a withdrawal names no new fact about the candidate, only that the earlier one no longer applies
-		}
-	} else if strings.TrimSpace(*reason) == "" {
-		return reviewPreflightError(fmt.Errorf("review capture-unachievable requires --reason unless --withdraw=true is set; `lsh review status --contract %s --next-transition` prints the exact bindings", ReviewIntegrationContractV2))
+	reason := strings.TrimSpace(*reasonFlag)
+	detail := strings.TrimSpace(*detailFlag)
+	if *withdraw && (reason != "" || detail != "") {
+		// refusal:by-design world-action: a withdrawal carries no evidence, so the operator drops --reason and --detail
+		return reviewPreflightError(errors.New("review capture-unachievable --withdraw=true cannot be combined with --reason or --detail: a withdrawal retracts the exact recorded declaration and carries no new evidence"))
 	}
-	if len(strings.TrimSpace(*detail)) > reviewUnachievableLensDetailLimit {
-		return reviewPreflightError(fmt.Errorf("review capture-unachievable --detail exceeds %d bytes", reviewUnachievableLensDetailLimit)) // refusal:by-design operator-knowledge: only the caller knows what evidence it intended to attach; the product only enforces the bound
+	if !*withdraw && reason == "" {
+		return reviewPreflightError(errors.New("review capture-unachievable requires --reason unless --withdraw=true is set; `lsh review status --contract lsh.review-integration/v2 --next-transition` prints the exact bindings"))
 	}
-	contextHandle := strings.TrimSpace(*repositoryContext)
+	if len(detail) > reviewUnachievableLensDetailLimit {
+		// refusal:by-design operator-knowledge: only the operator can shorten the evidence they supplied
+		return reviewPreflightError(errors.New("review capture-unachievable --detail exceeds 512 bytes"))
+	}
+
 	ctx := reviewtransaction.WithGitIdentityMemo(context.Background())
+	handle := strings.TrimSpace(*contextFlag)
 	var root string
-	var err error
-	if contextHandle != "" {
-		root, err = resolveOpaqueReviewRepositoryRoot(ctx, *cwd, contextHandle, reviewtransaction.ReviewRepositoryContextBinding{
+	if handle != "" {
+		resolved, err := resolveOpaqueReviewRepositoryRoot(ctx, *cwd, handle, reviewtransaction.ReviewRepositoryContextBinding{
 			LineageID: *lineage, TargetIdentity: *target, Revision: *revision,
 		})
 		if err != nil {
 			return err
 		}
+		root = resolved
 	} else {
-		root, err = (reviewtransaction.SnapshotBuilder{Repo: *cwd}).ResolveRepositoryRoot(ctx)
+		resolved, err := reviewtransaction.SnapshotBuilder{Repo: *cwd}.ResolveRepositoryRoot(ctx)
 		if err != nil {
 			return fmt.Errorf("resolve review repository root: %w", err)
 		}
+		root = resolved
 	}
 	if err := authorizeReviewAuthorityMutation(ctx, root); err != nil {
 		return err
 	}
+
 	store, record, err := discoverCompactFacadeReview(ctx, root, *lineage, false)
 	if err != nil {
-		if contextHandle != "" {
-			return reviewOpaqueContextCause("repository_context_authority_unavailable", "refresh the exact native next_transition before retrying", err)
+		if handle != "" {
+			return reviewOpaqueContextCause(r7AuthorityUnavailableCode, r7OpaqueContextRefresh, err)
 		}
 		return reviewPreflightError(fmt.Errorf("resolve reviewing authority for lineage %q under repository %q: %w", *lineage, root, err))
 	}
 	state := record.State
-	if state.State != reviewtransaction.StateReviewing || state.LineageID != *lineage || state.InitialSnapshot.Identity != *target ||
-		state.CapturePhaseRevision != *revision {
-		if contextHandle != "" {
-			return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, fmt.Errorf("capture-unachievable binding does not match the current reviewing authority under the provider-issued repository context; ask the parent orchestrator to refresh the exact native next transition by running %s", reviewNextTransitionRefreshCommand))
+	if state.State != reviewtransaction.StateReviewing || state.LineageID != *lineage ||
+		state.InitialSnapshot.Identity != *target || state.CapturePhaseRevision != *revision {
+		if handle != "" {
+			return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason,
+				errors.New("review capture-unachievable binding does not match the current reviewing authority; refresh the exact native next transition by running "+reviewNextTransitionRefreshCommand+" and retry with the tokens it returns"))
 		}
-		return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, fmt.Errorf("capture-unachievable binding does not match the current reviewing authority under repository %q; verify the frozen lineage, target, and revision by running lsh review status --cwd %s --contract %s --next-transition, or re-run with --cwd set to the repository where the review was started", root, root, ReviewIntegrationContractV2))
+		return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason,
+			fmt.Errorf("review capture-unachievable binding does not match the reviewing authority under repository %q; rerun `%s` for the exact bindings", root, reviewNextTransitionRefreshCommand))
 	}
+
 	if *withdraw {
 		removed, err := store.WithdrawUnachievableLensAttempt(ctx, reviewtransaction.CompactUnachievableLensWithdrawalRequest{
-			ExpectedRevision: state.CapturePhaseRevision, TargetIdentity: state.InitialSnapshot.Identity, SubjectHash: *requestHash,
+			ExpectedRevision: *revision,
+			TargetIdentity:   state.InitialSnapshot.Identity,
+			SubjectHash:      *requestHash,
 		})
 		if err != nil {
 			return reviewPreflightError(err)
 		}
-		// Both outcomes are success: removed=true mutated the authority,
-		// removed=false found nothing to retract (already withdrawn, or
-		// never declared). Either way the guarantee this call promises
-		// already holds -- no declaration with this SubjectHash blocks the
-		// negotiation -- so this is not an error, only an honest report of
-		// whether a mutation happened.
 		return encodeReviewJSON(stdout, reviewUnachievableLensWithdrawalArtifact{
-			Schema: reviewUnachievableLensWithdrawalSchema, LineageID: state.LineageID,
-			TargetIdentity: state.InitialSnapshot.Identity, Withdrawn: removed,
+			Schema:         reviewUnachievableLensWithdrawalSchema,
+			LineageID:      state.LineageID,
+			TargetIdentity: state.InitialSnapshot.Identity,
+			Withdrawn:      removed,
 		})
 	}
-	frozen, err := (reviewtransaction.SnapshotBuilder{Repo: root}).FrozenCandidateContext(ctx, state.InitialSnapshot)
+
+	frozen, err := reviewtransaction.SnapshotBuilder{Repo: root}.FrozenCandidateContext(ctx, state.InitialSnapshot)
 	if err != nil {
 		return reviewPreflightError(fmt.Errorf("derive reviewer artifact subject: %w", err))
 	}
-	lens, order, found := "", -1, false
-	for candidateOrder, candidateLens := range state.SelectedLenses {
-		if _, alreadyCaptured, lookupErr := state.ActiveAdmittedLensResult(candidateOrder); lookupErr != nil {
-			return reviewPreflightError(lookupErr)
-		} else if alreadyCaptured {
+	slotLens, slotOrder, found := "", 0, false
+	for order, lens := range state.SelectedLenses {
+		_, active, err := state.ActiveAdmittedLensResult(order)
+		if err != nil {
+			return reviewPreflightError(err)
+		}
+		if active {
 			continue
 		}
-		subject, subjectErr := reviewtransaction.NewArtifactSubject(state, state.CapturePhaseRevision, frozen, candidateLens, candidateOrder, "")
-		if subjectErr != nil {
-			return reviewPreflightError(fmt.Errorf("derive reviewer artifact subject: %w", subjectErr))
+		subject, err := reviewtransaction.NewArtifactSubject(state, state.CapturePhaseRevision, frozen, lens, order, "")
+		if err != nil {
+			return reviewPreflightError(fmt.Errorf("derive reviewer artifact subject: %w", err))
 		}
 		if subject.SubjectHash == *requestHash {
-			lens, order, found = candidateLens, candidateOrder, true
+			slotLens, slotOrder, found = lens, order, true
 			break
 		}
 	}
 	if !found {
-		return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason, errors.New("review capture-unachievable request hash does not match any outstanding selected lens slot; refresh the binding with lsh review status --cwd <repo> --contract <same-contract> --next-transition"))
+		return reviewPreflightRefusal(reviewPreflightCaptureBindingMismatchReason,
+			errors.New("review capture-unachievable request hash does not match any outstanding selected lens slot; refresh the binding with lsh review status --cwd <repo> --contract <same-contract> --next-transition"))
 	}
 	if _, err := store.RecordUnachievableLensAttempt(ctx, reviewtransaction.CompactUnachievableLensAttemptRequest{
-		ExpectedRevision: state.CapturePhaseRevision, TargetIdentity: state.InitialSnapshot.Identity,
-		Lens: lens, SelectedOrder: order, SubjectHash: *requestHash,
-		Reason: strings.TrimSpace(*reason), Detail: strings.TrimSpace(*detail),
+		ExpectedRevision: *revision,
+		TargetIdentity:   state.InitialSnapshot.Identity,
+		Lens:             slotLens,
+		SelectedOrder:    slotOrder,
+		SubjectHash:      *requestHash,
+		Reason:           reason,
+		Detail:           detail,
 	}); err != nil {
 		return reviewPreflightError(err)
 	}
 	return encodeReviewJSON(stdout, reviewUnachievableLensCaptureArtifact{
-		Schema: reviewUnachievableLensCaptureSchema, LineageID: state.LineageID, TargetIdentity: state.InitialSnapshot.Identity,
-		Lens: lens, SelectedOrder: order, Reason: strings.TrimSpace(*reason), Recorded: true,
+		Schema:         reviewUnachievableLensCaptureSchema,
+		LineageID:      state.LineageID,
+		TargetIdentity: state.InitialSnapshot.Identity,
+		Lens:           slotLens,
+		SelectedOrder:  slotOrder,
+		Reason:         reason,
+		Recorded:       true,
 	})
 }
