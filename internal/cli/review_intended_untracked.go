@@ -13,50 +13,31 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const reviewIntendedUntrackedSelectionSchema = "lsh.review-intended-untracked-selection/v1"
-const reviewIntendedUntrackedSelectionSchemaName = "intended-untracked-selection"
-const reviewBoundSelectionContractEnv = "LSH_BOUND_SELECTION_CONTRACT"
-const reviewBoundSelectionContract = "lsh.review-bound-selection/v1"
+const (
+	reviewIntendedUntrackedSelectionSchema     = "lsh.review-intended-untracked-selection/v1"
+	reviewIntendedUntrackedSelectionSchemaName = "intended-untracked-selection"
 
-// reviewIntendedUntrackedInventoryCommand is the runnable form of the STATUS
-// that publishes the canonical untracked inventory. `--next-transition` is
-// refused without a negotiated contract and runtime identity, so a refusal
-// that names the bare form sends the operator to a command that fails
-// (issue #2895).
-const reviewIntendedUntrackedInventoryCommand = "lsh review status --cwd <repo> --contract " + ReviewIntegrationContractV2 + " --agent <runtime> --next-transition"
+	// reviewBoundSelectionContractEnv opts a host into lineage-bound
+	// untracked selection submissions.
+	reviewBoundSelectionContractEnv = "LSH_BOUND_SELECTION_CONTRACT"
+	reviewBoundSelectionContract    = "lsh.review-bound-selection/v1"
 
-type reviewRepeatedPathFlag []string
+	// reviewIntendedUntrackedInventoryCommand is the one runnable STATUS
+	// form that prints the canonical untracked inventory and its digest.
+	reviewIntendedUntrackedInventoryCommand = "lsh review status --cwd <repo> --contract " + ReviewIntegrationContractV2 + " --agent <runtime> --next-transition"
+)
 
-func (paths *reviewRepeatedPathFlag) String() string { return strings.Join(*paths, "\n") }
-func (paths *reviewRepeatedPathFlag) Set(value string) error {
-	*paths = append(*paths, value)
-	return nil
-}
-
-type reviewSingleValueFlag struct {
-	value string
-	set   bool
-}
-
-func (flag *reviewSingleValueFlag) String() string { return flag.value }
-func (flag *reviewSingleValueFlag) Set(value string) error {
-	if flag.set {
-		return errors.New("untracked scope flags may only be specified once; rerun lsh review start with one declaration")
-	}
-	flag.value, flag.set = value, true
-	return nil
-}
-
+// reviewIntendedUntrackedScope is the resolved untracked declaration of one
+// candidate: the live inventory, the paths to include and the digest bound.
 type reviewIntendedUntrackedScope struct {
-	Inventory, Intended      []string
-	Digest                   string
-	NeedsSelection, Declared bool
+	Inventory      []string
+	Intended       []string
+	Digest         string
+	NeedsSelection bool
+	Declared       bool
 }
 
-func reviewIntendedUntrackedDeclared(mode reviewSingleValueFlag, selected reviewRepeatedPathFlag, digest reviewSingleValueFlag) bool {
-	return mode.set || len(selected) != 0 || digest.set
-}
-
+// reviewIntendedUntrackedSelection is the JSON form of one declaration.
 type reviewIntendedUntrackedSelection struct {
 	Schema            string   `json:"schema"`
 	UntrackedScope    string   `json:"untracked_scope"`
@@ -64,117 +45,185 @@ type reviewIntendedUntrackedSelection struct {
 	Intended          []string `json:"intended_untracked"`
 }
 
+// reviewRepeatedPathFlag collects every value of a repeatable path flag.
+type reviewRepeatedPathFlag []string
+
+func (paths *reviewRepeatedPathFlag) Set(value string) error {
+	*paths = append(*paths, value)
+	return nil
+}
+
+func (paths *reviewRepeatedPathFlag) String() string {
+	if paths == nil {
+		return ""
+	}
+	return strings.Join(*paths, "\n")
+}
+
+// reviewSingleValueFlag accepts exactly one value and remembers whether it
+// was given at all, so an explicit empty value still counts.
+type reviewSingleValueFlag struct {
+	value string
+	set   bool
+}
+
+func (single *reviewSingleValueFlag) Set(value string) error {
+	if single.set {
+		return errors.New("untracked scope flags may only be specified once; rerun lsh review start with one declaration")
+	}
+	single.value = value
+	single.set = true
+	return nil
+}
+
+func (single *reviewSingleValueFlag) String() string {
+	if single == nil {
+		return ""
+	}
+	return single.value
+}
+
+func reviewIntendedUntrackedDeclared(mode reviewSingleValueFlag, selected reviewRepeatedPathFlag, digest reviewSingleValueFlag) bool {
+	return mode.set || len(selected) > 0 || digest.set
+}
+
 func decodeReviewIntendedUntrackedSelection(raw string) (reviewSingleValueFlag, reviewRepeatedPathFlag, reviewSingleValueFlag, error) {
 	decoder := json.NewDecoder(strings.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	var value reviewIntendedUntrackedSelection
-	if err := decoder.Decode(&value); err != nil || decoder.Decode(&struct{}{}) != io.EOF || value.Schema != reviewIntendedUntrackedSelectionSchema || value.Intended == nil {
-		// refusal:by-design operator-knowledge: only the caller can supply the exact provider-owned intended-untracked selection JSON.
+	var selection reviewIntendedUntrackedSelection
+	if err := decoder.Decode(&selection); err != nil || !r3DecoderExhausted(decoder) ||
+		selection.Schema != reviewIntendedUntrackedSelectionSchema || selection.Intended == nil {
+		// refusal:by-design operator-knowledge: only the operator knows which untracked paths the selection should name
 		return reviewSingleValueFlag{}, nil, reviewSingleValueFlag{}, errors.New("--intended-untracked-selection must be exact lsh.review-intended-untracked-selection/v1 JSON")
 	}
-	var emptyFields []string
-	if value.UntrackedScope == "" {
-		emptyFields = append(emptyFields, "untracked_scope")
+	var missing []string
+	if selection.UntrackedScope == "" {
+		missing = append(missing, "untracked_scope")
 	}
-	if value.ExpectedInventory == "" {
-		emptyFields = append(emptyFields, "expected_untracked_inventory")
+	if selection.ExpectedInventory == "" {
+		missing = append(missing, "expected_untracked_inventory")
 	}
-	if len(emptyFields) > 0 {
-		return reviewSingleValueFlag{}, nil, reviewSingleValueFlag{}, fmt.Errorf("--intended-untracked-selection requires non-empty JSON fields: %s; see 'lsh review schema %s'", strings.Join(emptyFields, ", "), reviewIntendedUntrackedSelectionSchemaName)
+	if len(missing) > 0 {
+		return reviewSingleValueFlag{}, nil, reviewSingleValueFlag{}, fmt.Errorf("--intended-untracked-selection requires non-empty JSON fields: %s; see 'lsh review schema intended-untracked-selection'", strings.Join(missing, ", "))
 	}
-	return reviewSingleValueFlag{value: value.UntrackedScope, set: true}, reviewRepeatedPathFlag(value.Intended), reviewSingleValueFlag{value: value.ExpectedInventory, set: true}, nil
+	return reviewSingleValueFlag{value: selection.UntrackedScope, set: true},
+		reviewRepeatedPathFlag(selection.Intended),
+		reviewSingleValueFlag{value: selection.ExpectedInventory, set: true},
+		nil
 }
 
-func reviewIntendedUntrackedScopeForTarget(ctx context.Context, builder reviewtransaction.SnapshotBuilder, mode reviewSingleValueFlag, selected reviewRepeatedPathFlag, expectedDigest reviewSingleValueFlag) (reviewIntendedUntrackedScope, error) {
-	return intendedUntrackedScopeForTarget(ctx, builder, mode, selected, expectedDigest, reviewIntendedUntrackedInventoryCommand, "lsh review start")
+// r3DecoderExhausted reports whether only whitespace follows the value the
+// decoder has already read.
+func r3DecoderExhausted(decoder *json.Decoder) bool {
+	var extra json.RawMessage
+	return errors.Is(decoder.Decode(&extra), io.EOF)
 }
 
-// intendedUntrackedDeclarationShape validates the flag-shape of an untracked
-// declaration (a mode is present, the mode is exclude or select, exclude
-// takes no selected paths, select takes at least one) without reading the
-// workspace. It is the sole shape authority shared by the pre-attempt scope
-// builder and the finish/settle settlement path (design decision 7): the
-// runtime ledger already performs the workspace-dependent pairing,
-// canonicalization, freshness, and eligibility checks, and does so better
-// than a duplicate CLI-side workspace read could.
 func intendedUntrackedDeclarationShape(mode reviewSingleValueFlag, selected reviewRepeatedPathFlag, expectedDigest reviewSingleValueFlag, digest, inventoryCommand, selectionCommand string) error {
 	if !mode.set || !expectedDigest.set {
-		// refusal:by-design operator-knowledge: only the caller can choose whether to exclude or select the current untracked population.
+		// refusal:by-design operator-knowledge: the inventory and selection commands are supplied by the caller and name the rerun
 		return fmt.Errorf("untracked selection requires --untracked-scope and --expected-untracked-inventory; run `%s` to obtain the canonical inventory, then rerun `%s`", inventoryCommand, selectionCommand)
 	}
-	switch mode.value {
-	case "exclude":
-		if len(selected) != 0 {
-			// refusal:by-design operator-knowledge: only the caller can decide whether the named paths should be selected or the population excluded.
-			return fmt.Errorf("--untracked-scope=exclude does not accept --intended-untracked; run `%s` to refresh the canonical inventory, then rerun `%s --untracked-scope=select`", inventoryCommand, selectionCommand)
-		}
-	case "select":
-		if len(selected) == 0 {
-			// refusal:by-design operator-knowledge: only the caller knows which eligible paths it intends to include.
-			return fmt.Errorf("--untracked-scope=select requires at least one --intended-untracked; run `%s` to refresh the canonical inventory, then rerun `%s --untracked-scope=select --intended-untracked=<repo-relative-path> --expected-untracked-inventory=%s`", inventoryCommand, selectionCommand, digest)
-		}
-	default:
-		// refusal:by-design operator-knowledge: only the caller can choose the intended selection mode for its workspace.
+	switch {
+	case mode.value == "exclude" && len(selected) > 0:
+		// refusal:by-design operator-knowledge: only the operator knows whether the listed paths belong in the candidate
+		return fmt.Errorf("--untracked-scope=exclude does not accept --intended-untracked; run `%s` to refresh the canonical inventory, then rerun `%s --untracked-scope=select`", inventoryCommand, selectionCommand)
+	case mode.value == "select" && len(selected) == 0:
+		// refusal:by-design operator-knowledge: only the operator knows which untracked paths to include
+		return fmt.Errorf("--untracked-scope=select requires at least one --intended-untracked; run `%s` to refresh the canonical inventory, then rerun `%s --untracked-scope=select --intended-untracked=<repo-relative-path> --expected-untracked-inventory=%s`", inventoryCommand, selectionCommand, digest)
+	case mode.value != "exclude" && mode.value != "select":
+		// refusal:by-design operator-knowledge: only the operator knows whether untracked files are excluded or selected
 		return fmt.Errorf("--untracked-scope must be exclude or select, got %q; run `%s` to obtain the canonical inventory, then rerun `%s`", mode.value, inventoryCommand, selectionCommand)
 	}
 	return nil
 }
 
 func intendedUntrackedScopeForTarget(ctx context.Context, builder reviewtransaction.SnapshotBuilder, mode reviewSingleValueFlag, selected reviewRepeatedPathFlag, expectedDigest reviewSingleValueFlag, inventoryCommand, selectionCommand string) (reviewIntendedUntrackedScope, error) {
-	inventory, digest, err := builder.IntendedUntrackedInventory(ctx)
+	inventory, liveDigest, err := builder.IntendedUntrackedInventory(ctx)
 	if err != nil {
 		return reviewIntendedUntrackedScope{}, err
 	}
-	scope := reviewIntendedUntrackedScope{Inventory: inventory, Intended: []string{}, Digest: digest, Declared: reviewIntendedUntrackedDeclared(mode, selected, expectedDigest)}
-	if len(inventory) == 0 && !scope.Declared {
-		return scope, nil
+	scope := reviewIntendedUntrackedScope{
+		Inventory: inventory,
+		Intended:  []string{},
+		Digest:    liveDigest,
+		Declared:  reviewIntendedUntrackedDeclared(mode, selected, expectedDigest),
 	}
 	if !scope.Declared {
-		scope.NeedsSelection = true
+		scope.NeedsSelection = len(inventory) > 0
 		return scope, nil
 	}
-	if err := intendedUntrackedDeclarationShape(mode, selected, expectedDigest, digest, inventoryCommand, selectionCommand); err != nil {
+	if err := intendedUntrackedDeclarationShape(mode, selected, expectedDigest, liveDigest, inventoryCommand, selectionCommand); err != nil {
 		return reviewIntendedUntrackedScope{}, err
 	}
 	intended, err := builder.ValidateIntendedUntrackedSelection(ctx, expectedDigest.value, selected)
 	if err != nil {
 		return reviewIntendedUntrackedScope{}, err
 	}
-	scope.Digest, scope.Intended = expectedDigest.value, intended
+	scope.Digest = expectedDigest.value
+	scope.Intended = intended
 	return scope, nil
+}
+
+func reviewIntendedUntrackedScopeForTarget(ctx context.Context, builder reviewtransaction.SnapshotBuilder, mode reviewSingleValueFlag, selected reviewRepeatedPathFlag, expectedDigest reviewSingleValueFlag) (reviewIntendedUntrackedScope, error) {
+	return intendedUntrackedScopeForTarget(ctx, builder, mode, selected, expectedDigest, reviewIntendedUntrackedInventoryCommand, "lsh review start")
+}
+
+func intendedUntrackedSelectionRequired(scope reviewIntendedUntrackedScope, inventoryCommand, selectionCommand string) error {
+	// refusal:by-design operator-knowledge: only the operator knows which untracked files belong in the candidate; the caller supplies the commands
+	return fmt.Errorf("untracked files require an explicit declaration; run `%s` to obtain the canonical inventory, then rerun `%s` with --untracked-scope=exclude --expected-untracked-inventory=%s or --untracked-scope=select --intended-untracked=<repo-relative-path> --expected-untracked-inventory=%s", inventoryCommand, selectionCommand, scope.Digest, scope.Digest)
 }
 
 func reviewIntendedUntrackedSelectionRequired(scope reviewIntendedUntrackedScope) error {
 	return intendedUntrackedSelectionRequired(scope, reviewIntendedUntrackedInventoryCommand, "lsh review start")
 }
 
-func intendedUntrackedSelectionRequired(scope reviewIntendedUntrackedScope, inventoryCommand, selectionCommand string) error {
-	// refusal:by-design operator-knowledge: only the caller can choose whether to exclude or select the eligible untracked paths.
-	return fmt.Errorf("untracked files require an explicit declaration; run `%s` to obtain the canonical inventory, then rerun `%s` with --untracked-scope=exclude --expected-untracked-inventory=%s or --untracked-scope=select --intended-untracked=<repo-relative-path> --expected-untracked-inventory=%s", inventoryCommand, selectionCommand, scope.Digest, scope.Digest)
-}
-
 func reviewIntendedUntrackedCollection(status ReviewTargetStatusResult, scope reviewIntendedUntrackedScope, agent model.AgentID, requestedLineage string) ReviewNextTransition {
-	paths, _ := json.Marshal(scope.Inventory)
-	input := ReviewTransitionInput{Name: "intended_untracked_selection", Schema: reviewIntendedUntrackedSelectionSchema, CaptureOperation: "external.select_intended_untracked", Arguments: append(reviewTargetArguments(status), ReviewTransitionArgument{Name: "eligible_paths_json", Value: string(paths)}, ReviewTransitionArgument{Name: "expected_untracked_inventory", Value: scope.Digest})}
-	// Keep the legacy descriptor for named runtimes; older Pi needs it to
-	// decode STATUS, but it cannot replay a bound selection with that tuple.
+	eligible, _ := json.Marshal(scope.Inventory)
+	arguments := append(reviewTargetArguments(status),
+		ReviewTransitionArgument{Name: "eligible_paths_json", Value: string(eligible)},
+		ReviewTransitionArgument{Name: "expected_untracked_inventory", Value: scope.Digest},
+	)
+	input := ReviewTransitionInput{
+		Name:             "intended_untracked_selection",
+		Schema:           reviewIntendedUntrackedSelectionSchema,
+		CaptureOperation: "external.select_intended_untracked",
+		Arguments:        arguments,
+	}
 	if agent != "" {
-		tokens := []string{"--contract=" + ReviewIntegrationContractV2, "--next-transition=true", "--agent=" + string(agent)}
-		bound := status.Schema == ReviewIntegrationStatusSchemaV9 && requestedLineage != "" && status.Authority != nil && requestedLineage == status.Authority.LineageID
-		if bound && os.Getenv(reviewBoundSelectionContractEnv) == reviewBoundSelectionContract {
+		tokens := []string{
+			"--contract=" + ReviewIntegrationContractV2,
+			"--next-transition=true",
+			"--agent=" + string(agent),
+		}
+		if r3BoundSelectionLineage(status, requestedLineage) {
 			tokens = append(tokens, "--lineage="+requestedLineage)
 		}
 		tokens = append(tokens, reviewIntendedUntrackedSelectorTokens(status.Projection.Kind, status.Projection.BaseTree)...)
 		tokens = append(tokens, "--intended-untracked-selection="+reviewSubmissionValuePlaceholder)
-		input.Submission = &ReviewTransitionSubmission{OperationToken: "status", ArgumentTokens: tokens, Value: &ReviewTransitionSubmissionValue{Slot: "intended_untracked_selection", Domain: "schema_bound_json", Schema: reviewIntendedUntrackedSelectionSchema, SubstitutionLocation: len(tokens) - 1}}
+		input.Submission = &ReviewTransitionSubmission{
+			OperationToken: "status",
+			ArgumentTokens: tokens,
+			Value: &ReviewTransitionSubmissionValue{
+				Slot:                 "intended_untracked_selection",
+				Domain:               "schema_bound_json",
+				Schema:               reviewIntendedUntrackedSelectionSchema,
+				SubstitutionLocation: len(tokens) - 1,
+			},
+		}
 	}
 	return reviewCollectTransition("intended_untracked_selection_required", input)
 }
 
-// reviewIntendedUntrackedSelectorTokens names the target selector the
-// selected-STATUS submission replays. A base-diff or workspace-overlay STATUS
-// also inspects untracked files, so its submission must re-enter that same
-// target instead of a current-changes workspace one.
+// r3BoundSelectionLineage reports whether the selection submission may carry
+// the requested lineage: a v9 status, its own authority lineage, and a host
+// that opted into the bound-selection contract.
+func r3BoundSelectionLineage(status ReviewTargetStatusResult, requestedLineage string) bool {
+	return status.Schema == ReviewIntegrationStatusSchemaV9 && requestedLineage != "" &&
+		status.Authority != nil && status.Authority.LineageID == requestedLineage &&
+		os.Getenv(reviewBoundSelectionContractEnv) == reviewBoundSelectionContract
+}
+
 func reviewIntendedUntrackedSelectorTokens(kind reviewtransaction.TargetKind, baseTree string) []string {
 	switch kind {
 	case reviewtransaction.TargetBaseDiff:
@@ -185,20 +234,16 @@ func reviewIntendedUntrackedSelectorTokens(kind reviewtransaction.TargetKind, ba
 	return []string{"--projection=workspace"}
 }
 
-// reviewUntrackedInventoryContainsSelection reports whether every frozen
-// selected path remains eligible in the live untracked inventory. Additional
-// unselected paths stay outside the immutable review target and therefore do
-// not invalidate a correction lineage that never had authority to add them.
 func reviewUntrackedInventoryContainsSelection(inventory, selected []string) bool {
-	if len(selected) == 0 || len(inventory) < len(selected) {
+	if len(selected) == 0 || len(selected) > len(inventory) {
 		return false
 	}
-	available := make(map[string]struct{}, len(inventory))
+	known := make(map[string]bool, len(inventory))
 	for _, path := range inventory {
-		available[path] = struct{}{}
+		known[path] = true
 	}
 	for _, path := range selected {
-		if _, ok := available[path]; !ok {
+		if !known[path] {
 			return false
 		}
 	}
@@ -209,8 +254,12 @@ func reviewStartIntendedUntrackedArguments(scope reviewIntendedUntrackedScope) [
 	if !scope.Declared {
 		return nil
 	}
+	mode := "exclude"
+	if len(scope.Intended) > 0 {
+		mode = "select"
+	}
 	arguments := []ReviewTransitionArgument{
-		{Name: "untracked-scope", Value: map[bool]string{true: "select", false: "exclude"}[len(scope.Intended) != 0]},
+		{Name: "untracked-scope", Value: mode},
 		{Name: "expected-untracked-inventory", Value: scope.Digest},
 	}
 	for _, path := range scope.Intended {
