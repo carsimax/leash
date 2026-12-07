@@ -40,7 +40,7 @@ Dependencies:
 |---|---|
 | `internal/tui/model.go` | `WelcomeOptions`, `RenderWelcomeWithViewport`, `DetectionOptions`, `RenderDetection`, `DependencyTreeOptions`, `RenderDependencyTree`, `RenderInstalling`, `RenderComplete`, `CompletePayload`, `FailedStep`, `MissingDep`, `UpdateInfo`, `RenderOperationRunning`, `ClaudeModelPickerState`, `ClaudeModePhaseList`, `NewClaudeModelPickerStateFromPhaseAssignments`, `HandleClaudeModelPickerNav`, `RenderClaudeModelPicker`, `ClaudeModelPickerOptionCount`, `BackupMaxVisible`, `RenderBackups`, `RenderRestoreConfirm`, `RenderRestoreResult`, `RenderDeleteConfirm`, `RenderDeleteResult`, `RenderRenameBackup` |
 | `internal/tui/progress.go` | `InstallProgress`, `ProgressItem` |
-| `internal/app/app_test.go`, tests in `internal/tui` | `NewClaudeModelPickerStateFromPhaseAssignments`, `ClaudeModelPickerOptionCount`, `WelcomeOptions` |
+| `internal/app/command_dispatch_test.go`, tests in `internal/tui` | `NewClaudeModelPickerStateFromPhaseAssignments`, `ClaudeModelPickerOptionCount`, `WelcomeOptions` |
 | `welcome_test.go` (package `screens_test`) | `WelcomeOptions`, `RenderWelcome` |
 
 `.deadcode-baseline.txt` lists three functions of this unit with their file:

@@ -161,14 +161,13 @@ takes everything between the first occurrence of the comment text
 
 ### 2.3 Names declared by test files (do not reuse in non-test code)
 
-Internal package (`app`): `boolPtr`, `buildAppCandidateBinary`, `filesUnder`,
-`setupMockHome`, `writeAppSDDStatusFile`, `installUpgradeSentinels`,
-`runInstallForParity`, `compileAppGateResultSchema`,
-`initAppReviewGateRepository`, `registryCommandResult`, `registryCommand`,
+Internal package (`app`): `setupMockHome`, every name starting with `k9`
+(the helpers of the end-to-end unit K9, such as `k9Swap`, `k9Run`,
+`k9BuildCandidate`, `k9GateSchema` and `k9Envelope`),
+`runInstallForParity`, `registryCommandResult`, `registryCommand`,
 `assertRegistryCommand`, `registryFixture`, `registryRead`, `registryRow`,
 `registryList`, `setFakeHome`, `filesystemRoot`, `writeSkillFile`,
-`holdCanonicalInstallStateLock`, `assumeInteractiveTTY`, `slicesContains`,
-`envContains`, `equalUpgradeArgs`, `renderUpgradeReportForTest`, and
+`holdCanonicalInstallStateLock`, `envContains`, `equalUpgradeArgs`, `renderUpgradeReportForTest`, and
 `TestMain` (which points `HOME` at a temporary directory for the whole test
 binary).
 
