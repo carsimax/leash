@@ -12,12 +12,15 @@ import (
 
 const reviewImmutableTransportUnsupportedCode = "immutable_review_transport_unsupported"
 
+// reviewImmutableTransportUnsupportedReason classifies a refusal raised
+// because the runtime cannot carry immutable receipt review.
 var reviewImmutableTransportUnsupportedReason = reviewPreflightReason{
 	Code:       reviewImmutableTransportUnsupportedCode,
 	Message:    "The active runtime cannot provide immutable receipt-review transport; to keep working without receipt review here, run `lsh review mode disable --scope clone --cwd <repo>`.",
-	NextAction: "stop",
+	NextAction: r4NextStop,
 }
 
+// reviewImmutableTransport names how a runtime carries immutable review.
 type reviewImmutableTransport string
 
 const (
@@ -25,30 +28,23 @@ const (
 	reviewImmutableTransportClaudePromptCarried reviewImmutableTransport = "claude_prompt_carried"
 )
 
+// reviewImmutableRuntimePolicy is the fixed immutable review policy of one
+// runtime.
 type reviewImmutableRuntimePolicy struct {
 	Eligible  bool
 	Transport reviewImmutableTransport
-	// Refusal, when set, is the complete operator-facing reason a host
-	// condition refused an otherwise supported runtime.
-	Refusal error
+	Refusal   error
 }
 
-// reviewImmutableRuntimeCapability is the compiled receipt-review boundary.
-// Generic adapter features and caller-supplied claims cannot expand it.
+// reviewImmutableRuntimeCapability answers the policy of a runtime from its
+// compiled manifest. Only claude-code is eligible.
 func reviewImmutableRuntimeCapability(agent model.AgentID) reviewImmutableRuntimePolicy {
 	policy := reviewImmutableRuntimePolicy{Transport: reviewImmutableTransportUnsupported}
-	switch agent {
-	case model.AgentClaudeCode:
-		policy.Eligible = true
-	default:
+	if agent != model.AgentClaudeCode {
 		return policy
 	}
-	manifest, err := capabilitymanifest.ForAgent(agent)
-	if err != nil || !manifest.Advertises(capabilitymanifest.ContractImmutableReviewExecutorV1) {
-		return policy
-	}
-	switch agent {
-	case model.AgentClaudeCode:
+	policy.Eligible = true
+	if manifest, err := capabilitymanifest.ForAgent(agent); err == nil && manifest.Advertises(capabilitymanifest.ContractImmutableReviewExecutorV1) {
 		policy.Transport = reviewImmutableTransportClaudePromptCarried
 	}
 	return policy
@@ -58,62 +54,66 @@ func (capability reviewImmutableRuntimePolicy) supportsImmutableReceiptReview() 
 	return capability.Transport == reviewImmutableTransportClaudePromptCarried
 }
 
-// reviewTransportSupportedRuntimeIDs derives the actionable runtime list from
-// the compiled boundary. A refused runtime cannot appear as a substitute.
+// reviewTransportSupportedRuntimeIDs lists, in catalog order, the runtimes
+// that support immutable review.
 func reviewTransportSupportedRuntimeIDs() []string {
-	supported := make([]string, 0)
+	ids := []string{}
 	for _, agent := range catalog.AllAgents() {
 		if reviewImmutableRuntimeCapability(agent.ID).supportsImmutableReceiptReview() {
-			supported = append(supported, string(agent.ID))
+			ids = append(ids, string(agent.ID))
 		}
 	}
-	return supported
+	return ids
 }
 
+// reviewTransportRefusalExitGuidance is the way out appended to transport
+// refusals.
 func reviewTransportRefusalExitGuidance() string {
 	return "; exit receipt-driven review with `lsh review mode disable --scope clone --cwd <repo>`; supported immutable review runtimes: " +
 		strings.Join(reviewTransportSupportedRuntimeIDs(), ", ")
 }
 
-// reviewRuntimeWithImmutableTransport accepts only the exact compiled runtime
-// identities. It never selects a substitute transport for an unsupported one.
+// reviewRuntimeWithImmutableTransport admits only a runtime that can carry
+// immutable receipt review.
 func reviewRuntimeWithImmutableTransport(agent string) (model.AgentID, error) {
-	if strings.TrimSpace(agent) == "" || strings.TrimSpace(agent) != agent {
-		// refusal:by-design world-action: an unknown runtime cannot safely receive immutable review authority
+	if strings.TrimSpace(agent) == "" || agent != strings.TrimSpace(agent) {
+		// refusal:by-design operator-knowledge: only the operator knows which runtime hosts this session
 		return "", errors.New("the active review runtime is unknown")
 	}
-	identity := model.AgentID(agent)
-	capability := reviewImmutableRuntimeCapability(identity)
-	if capability.Refusal != nil {
-		return "", capability.Refusal
+	runtimeID := model.AgentID(agent)
+	policy := reviewImmutableRuntimeCapability(runtimeID)
+	if policy.Refusal != nil {
+		return "", policy.Refusal
 	}
-	if !capability.Eligible {
-		// refusal:by-design world-action: runtimes outside the fixed review policy cannot receive immutable review authority
+	if !policy.Eligible {
+		// refusal:by-design world-action: runtimes outside the fixed policy cannot receive immutable review authority
 		return "", fmt.Errorf("the active runtime is not eligible for immutable receipt review%s", reviewTransportRefusalExitGuidance())
 	}
-	if !capability.supportsImmutableReceiptReview() {
-		// refusal:by-design world-action: unsupported transport cannot bind immutable evidence or capture an admissible result
+	if !policy.supportsImmutableReceiptReview() {
+		// refusal:by-design world-action: the transport comes from the compiled manifest, so the exit is a build change
 		return "", fmt.Errorf("the active runtime lacks immutable receipt-review transport%s", reviewTransportRefusalExitGuidance())
 	}
-	return identity, nil
+	return runtimeID, nil
 }
 
+// reviewRuntimeAgentCount counts --agent flags before a "--" terminator.
+// Only the agent flag consumes a following value.
 func reviewRuntimeAgentCount(args []string) int {
 	count := 0
 	for index := 0; index < len(args); index++ {
-		argument := args[index]
-		if argument == "--" {
+		arg := args[index]
+		if arg == "--" {
 			break
 		}
-		nameValue := strings.TrimPrefix(strings.TrimPrefix(argument, "-"), "-")
-		if nameValue == argument || nameValue == "" {
+		name := arg
+		for stripped := 0; stripped < 2 && strings.HasPrefix(name, "-"); stripped++ {
+			name = name[1:]
+		}
+		if name == arg || strings.Trim(arg, "-") == "" {
 			continue
 		}
-		name, hasValue := nameValue, false
-		if separator := strings.IndexByte(nameValue, '='); separator >= 0 {
-			name, hasValue = nameValue[:separator], true
-		}
-		if name != "agent" {
+		key, _, hasValue := strings.Cut(name, "=")
+		if key != "agent" {
 			continue
 		}
 		count++

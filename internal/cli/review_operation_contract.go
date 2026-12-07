@@ -10,146 +10,28 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-const ReviewIntegrationOperationSchemaV2 = "lsh.review-integration.operation/v2"
-const ReviewIntegrationOperationSchemaIDV2 = "https://lsh.dev/contracts/review-integration/v2/schemas/operation.schema.json"
-const ReviewIntegrationFailureSchemaV2 = "lsh.review-integration.failure/v2"
-const ReviewIntegrationFailureSchemaIDV2 = "https://lsh.dev/contracts/review-integration/v2/schemas/failure.schema.json"
+// Schema identities of the negotiated review integration documents. These
+// literals must live in production source: the documented schema ids are
+// checked against it.
+const (
+	ReviewIntegrationOperationSchemaV2   = "lsh.review-integration.operation/v2"
+	ReviewIntegrationOperationSchemaIDV2 = "https://lsh.dev/contracts/review-integration/v2/schemas/operation.schema.json"
+	ReviewIntegrationFailureSchemaV2     = "lsh.review-integration.failure/v2"
+	ReviewIntegrationFailureSchemaIDV2   = "https://lsh.dev/contracts/review-integration/v2/schemas/failure.schema.json"
+	ReviewIntegrationOperationValidate   = "review.validate"
+)
 
-const ReviewIntegrationOperationValidate = "review.validate"
-
-type reviewIntegrationOperationMetadata struct {
-	Command   string
-	Operation string
-	Label     string
-	// Negotiated reports whether this operation is part of the PUBLISHED
-	// negotiated integration surface: the capabilities `operations` array and
-	// the failure envelope's `operation` enum, both of which are versioned
-	// contracts with a closed vocabulary and a pinned length, and the
-	// `--contract` route that reaches runReviewCommandContext.
-	//
-	// It is false for a row that exists only to own the runnable CLI verb of
-	// an operation the status schemas publish as an execute transition. Issue
-	// #1864 is what that distinction is for: "review.recover" is emitted as an
-	// execute transition and dispatched by review_facade.go, but it is not a
-	// negotiated operation, so before this field the only way to give it a
-	// verb was to also publish it -- and publishing it would have broken every
-	// shipped capabilities schema and fixture. Conflating the two left the
-	// caller with `kind: execute`, an operation name, and an empty command.
-	Negotiated bool
-	// CollectCapture marks the third row class: a collect-satisfying capture
-	// operation ("review.capture-result", "review.capture-refuter",
-	// "review.capture-validation"). These verbs are
-	// dispatched on the plain route -- orchestrators invoke them WITHOUT
-	// --contract, exactly as the negotiated collect transitions render them --
-	// so they never join the negotiated command route or the published
-	// capabilities `operations` array (whose length is a pinned contract).
-	// They DO join the failure envelope's operation vocabulary: their success
-	// paths print JSON on stdout, and a machine caller that received bare
-	// stderr with empty stdout on refusal could only classify the failure as
-	// an unknown mutation outcome -- a false ambiguity for a refusal that
-	// provably never started (the capture-ambiguity diagnosis). Their flag
-	// metadata is exercised by safeReviewIntegrationLineage, and
-	// MutatesAuthority by the timeout classification, so unlike a verb-only
-	// row this metadata is consumed and kept honest.
-	CollectCapture   bool
-	ValueFlags       []string
-	BoolFlags        []string
-	IntFlags         []string
-	MutatesAuthority bool
-	JoinOnTimeout    bool
-	// TimeoutRetryable marks an operation whose aggregate timeout is safe to
-	// retry as-is. It applies only while the request carries no authorization
-	// input (see reviewIntegrationTimeoutRetryable); a request that does keeps
-	// the conservative stop route.
-	TimeoutRetryable bool
-	ReadOnlyFlag     string
-}
-
-// reviewIntegrationOperationRegistry is the single policy source for
-// negotiated routing, safe flag extraction, aggregate-timeout mutation truth,
-// capability publication, and operation-specific diagnostics -- and, for every
-// row, the runnable CLI verb an emitted transition command is built from.
-//
-// Those two jobs are not the same set. A row with Negotiated false owns only
-// the verb; see the field's own comment for why the difference is load-bearing.
-var reviewIntegrationOperationRegistry = []reviewIntegrationOperationMetadata{
-	{Command: "capabilities", Operation: "review.capabilities", Label: "Review CAPABILITIES", Negotiated: true},
-	// review.assess owns a verb without joining the published negotiated
-	// surface (see Negotiated above). It is a read-only projection of the same
-	// candidate risk assessment START uses to select lenses: no authority, no
-	// lineage, no store mutation, so it declares no flag or timeout metadata --
-	// those fields are consumed only on the negotiated and collect-capture
-	// routes this row does not take (issue #4295).
-	{Command: "assess", Operation: "review.assess", Label: "Review ASSESS"},
-	// CollectCapture rows carry the exact flag sets their Run functions define,
-	// so a refusal envelope never silently drops the bound lineage.
-	{Command: "capture-correction-plan", Operation: reviewCaptureCorrectionPlanOperation, Label: "Review CAPTURE-CORRECTION-PLAN", CollectCapture: true, ValueFlags: []string{"cwd", "repository-context", "lineage", "target", "expected-revision", "request-hash"}, IntFlags: []string{"correction-lines"}, MutatesAuthority: true},
-	{Command: "capture-refuter", Operation: reviewCaptureRefuterCaptureOperation, Label: "Review CAPTURE-REFUTER", CollectCapture: true, ValueFlags: []string{"cwd", "repository-context", "lineage", "target", "expected-revision", "agent"}, BoolFlags: []string{"execute"}, MutatesAuthority: true},
-	{Command: "capture-result", Operation: reviewCaptureResultCaptureOperation, Label: "Review CAPTURE-RESULT", CollectCapture: true, ValueFlags: []string{"cwd", "repository-context", "lineage", "target", "lens", "expected-revision", "subject-hash", "agent", "input"}, BoolFlags: []string{"preflight"}, IntFlags: []string{"order"}, MutatesAuthority: true, ReadOnlyFlag: "preflight"},
-	{Command: "capture-unachievable", Operation: reviewCaptureUnachievableCaptureOperation, Label: "Review CAPTURE-UNACHIEVABLE", CollectCapture: true, ValueFlags: []string{"cwd", "repository-context", "lineage", "target", "expected-revision", "request-hash", "reason", "detail"}, BoolFlags: []string{"withdraw"}, MutatesAuthority: true},
-	{Command: "capture-validation", Operation: reviewCaptureValidationCaptureOperation, Label: "Review CAPTURE-VALIDATION", CollectCapture: true, ValueFlags: []string{"cwd", "repository-context", "lineage", "target", "expected-revision", "request-hash", "agent"}, BoolFlags: []string{"execute"}, MutatesAuthority: true},
-	{Command: "acknowledge-approved", Operation: "review.acknowledge-approved", Label: "Review ACKNOWLEDGE-APPROVED"},
-	// review.recover owns a verb without joining the published negotiated
-	// surface (see Negotiated above). It is emitted as an execute transition by
-	// reviewRecoveryCollection, both shipped status schemas publish it in their
-	// transition_execution operation enum, and `case "recover":` is a real
-	// dispatch in review_facade.go -- so the command line it renders is one a
-	// caller can run. It deliberately declares no flag or timeout metadata:
-	// those fields are consumed only on the negotiated route this row does not
-	// take, and metadata nothing exercises is metadata nothing keeps honest.
-	{Command: "recover", Operation: "review.recover", Label: "Review RECOVER"},
-	{Command: "repair", Operation: "review.repair", Label: "Review REPAIR", Negotiated: true, ValueFlags: []string{"cwd", "lineage", "actor", "reason"}, BoolFlags: []string{"preflight"}, MutatesAuthority: true, JoinOnTimeout: true, ReadOnlyFlag: "preflight"},
-	{Command: "start", Operation: "review.start", Label: "Review START", Negotiated: true, ValueFlags: []string{"cwd", "agent", "target", "target-evidence", "lineage", "policy", "request-context", "escalate-item", "escalate-reason", "lenses", "lenses-reason", "focus", "base-ref", "projection", "trace", "consent", "locale", "untracked-scope", "intended-untracked", "expected-untracked-inventory"}, BoolFlags: []string{"committed-only", "workspace-overlay"}, MutatesAuthority: true},
-	{Command: "status", Operation: "review.status", Label: "Review STATUS", Negotiated: true, ValueFlags: []string{"cwd", "agent", "lineage", "projection", "base-ref", "base-tree", "gate", "recovery-successor-lineage", "recovery-reason", "recovery-actor", "recovery-authorization", "repair-actor", "repair-reason", "repair-authorization", "untracked-scope", "intended-untracked", "expected-untracked-inventory", "request-context", "escalate-item", "escalate-reason", "lenses", "lenses-reason"}, BoolFlags: []string{"committed-only", "workspace-overlay", "action-eligibility", "next-transition", "phase-timings"}, TimeoutRetryable: true},
-	{Command: "validate", Operation: ReviewIntegrationOperationValidate, Label: "Review VALIDATE", Negotiated: true, ValueFlags: []string{"cwd", "lineage", "gate", "base-ref", "pre-pr-ci-attestation", "policy", "release-configuration", "release-generated", "release-provenance", "release-publication-boundary", "release-evidence-freshness"}},
-}
-
-// reviewIntegrationOperationByCommand resolves the negotiated route for one
-// CLI verb. It answers only for published negotiated operations: a verb-owning
-// row is dispatched by runReviewCommand and has no negotiated handler, so
-// routing it here would wrap it in the negotiated facade and then feed it a
-// --contract flag its own flag set does not define.
-func reviewIntegrationOperationByCommand(command string) (reviewIntegrationOperationMetadata, bool) {
-	for _, metadata := range reviewIntegrationOperationRegistry {
-		if metadata.Negotiated && metadata.Command == command {
-			return metadata, true
-		}
-	}
-	return reviewIntegrationOperationMetadata{}, false
-}
-
-func reviewIntegrationOperationByName(operation string) (reviewIntegrationOperationMetadata, bool) {
-	for _, metadata := range reviewIntegrationOperationRegistry {
-		if metadata.Operation == operation {
-			return metadata, true
-		}
-	}
-	return reviewIntegrationOperationMetadata{}, false
-}
-
-// reviewIntegrationOperationNames is the published capabilities `operations`
-// array, so it carries only the negotiated surface. Every shipped
-// capabilities schema pins both an exact length and a closed enum, and an
-// external consumer reads them.
-func reviewIntegrationOperationNames() []string {
-	operations := make([]string, 0, len(reviewIntegrationOperationRegistry))
-	for _, metadata := range reviewIntegrationOperationRegistry {
-		if !metadata.Negotiated {
-			continue
-		}
-		operations = append(operations, metadata.Operation)
-	}
-	return operations
-}
-
+// ReviewMutationOutcome states what a failed operation is known to have
+// written to review authority.
 type ReviewMutationOutcome string
 
 const (
@@ -158,1022 +40,206 @@ const (
 	ReviewMutationCommitted  ReviewMutationOutcome = "committed"
 )
 
-type ReviewIntegrationFailure struct {
-	Schema                 string                          `json:"schema"`
-	Contract               string                          `json:"contract"`
-	Operation              string                          `json:"operation"`
-	Phase                  string                          `json:"phase"`
-	Code                   string                          `json:"code"`
-	Message                string                          `json:"message"`
-	MutationOutcome        ReviewMutationOutcome           `json:"mutation_outcome"`
-	AuthorityApplicability string                          `json:"authority_applicability"`
-	RetrySafe              bool                            `json:"retry_safe"`
-	Replayability          reviewtransaction.Replayability `json:"replayability"`
-	LineageID              string                          `json:"lineage_id,omitempty"`
-	// TargetIdentity binds an operation failure to the frozen candidate whose
-	// retained lineage the caller must query with STATUS. It is optional for
-	// unrelated historical failure classes.
-	TargetIdentity   string   `json:"target_identity,omitempty"`
-	RequestDigest    string   `json:"request_digest,omitempty"`
-	ProgressIdentity string   `json:"progress_identity,omitempty"`
-	RequiredInputs   []string `json:"required_inputs"`
-	NextAction       string   `json:"next_action"`
-	CauseCategory    string   `json:"cause_category,omitempty"`
-	// Cause is additive: the scrubbed, bounded native cause for a typed failure
-	// branch that has a safe diagnostic to publish.
-	Cause   string                           `json:"cause,omitempty"`
-	Context *ReviewIntegrationFailureContext `json:"context,omitempty"`
-	// Continuation is the one candidate-preserving runnable follow-up a
-	// managed_assets_outdated refusal can offer (#3299, #4170): the exact
-	// `lsh sync` invocation that reconciles the recorded digest. It is
-	// additive and, on THIS envelope, only ever set for that one refusal code;
-	// the release continuation the type also carries travels on a STATUS stop,
-	// never here.
-	Continuation *ReviewStopContinuation `json:"continuation,omitempty"`
-}
-
-// ReviewStopContinuation names the one literally runnable follow-up a stop
-// that has one can carry, so no caller has to recover it from prose. Two
-// operations use it: `sync`, which resolves a managed_assets_outdated refusal
-// without abandoning the frozen candidate, and `abandon`, the release a
-// correction_context_budget_exceeded stop requires. Command is the runnable
-// command line, bound to the same runtime agent the blocked operation was
-// asked for. When this process can identify its executable, the token is
-// anchored to that binary (#4434). The final bare `lsh` compatibility
-// fallback is not an exact executable identity and may resolve through PATH.
-// StaleAssets carries the stale recorded digest when it is known. Detail is
-// set only where the command is a preparatory step rather than the whole
-// operation, and then it says plainly what running it produces.
-type ReviewStopContinuation struct {
-	Operation   string   `json:"operation"`
-	Command     string   `json:"command"`
-	Agent       string   `json:"agent,omitempty"`
-	StaleAssets []string `json:"stale_assets,omitempty"`
-	Detail      string   `json:"detail,omitempty"`
-}
-
-// managedAssetsContinuationCommandPattern is the executable-identity half of
-// the published managed_assets_continuation `command` contract (failure.schema
-// .json carries the same regex). The executable token is either the bare
-// `lsh` fallback, an unquoted path, or one of the two shell quoting forms
-// the renderer picks per platform -- POSIX single quotes (the only form no
-// POSIX shell expands) or Windows double quotes (cmd.exe command syntax) --
-// followed by `sync` and an optional `--agent <id>`. Keeping the JSON schema
-// and this Go mirror in one shape is what lets Validate() enforce the same
-// contract the published schema does. The pattern governs structure; the safe
-// choice of form for a given path is managedAssetsExecutableToken's job.
-const managedAssetsContinuationCommandPattern = `^(?:` + managedAssetsBareExecutableClass + `|"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\r\n]|'\\'')*') sync(?: --agent \S+)?$`
-
-// managedAssetsBareExecutablePattern is the conservative allowlist of path
-// characters that are safe unquoted in every shell that may run the
-// continuation. An allowlist rather than a blacklist: a character outside it
-// (whitespace, $, backtick, quotes, globs, separators) always forces quoting,
-// so safety never depends on enumerating the metacharacter set of every shell
-// in existence.
-const managedAssetsBareExecutableClass = `[A-Za-z0-9/._+=@:,-]+`
-
-var managedAssetsBareExecutable = regexp.MustCompile(`^` + managedAssetsBareExecutableClass + `$`)
-
-// reviewManagedAssetsExecutablePath resolves the binary that would diagnose a
-// managed-asset skew, so its continuation can be anchored to it. Var
-// indirection keeps the resolution stubbable in tests.
-var reviewManagedAssetsExecutablePath = os.Executable
-
-// managedAssetsExecutableToken renders one executable path as a command-line
-// token (#4434): paths quote with single quotes, which no POSIX shell expands
-// ($ and backticks expand even inside double quotes). A path over the safe
-// bare class stays bare and runs as printed in every shell.
-func managedAssetsExecutableToken(path string) string {
-	if managedAssetsBareExecutable.MatchString(path) {
-		return path
-	}
-	// The standard POSIX idiom for an embedded single quote: close the quoted
-	// span, emit an escaped quote, reopen the span.
-	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
-}
-
-// managedAssetsContinuationExecutable resolves the executable identity the
-// continuation is anchored to. os.Executable is authoritative when it returns
-// a safe single-line path; an absolute argv[0] is the bounded fallback for
-// hosts where that lookup fails. The final bare `lsh` fallback retains legacy
-// recovery behavior but is intentionally not presented as an exact identity.
-func managedAssetsContinuationExecutable() string {
-	if path, err := reviewManagedAssetsExecutablePath(); err == nil && managedAssetsExecutableIdentity(path) {
-		return managedAssetsExecutableToken(path)
-	}
-	if len(os.Args) > 0 && managedAssetsArgvZeroIdentity(os.Args[0]) {
-		return managedAssetsExecutableToken(os.Args[0])
-	}
-	return "lsh"
-}
-
-// managedAssetsExecutableIdentity accepts os.Executable's resolved identity
-// only when it is non-empty and single-line. In particular, a CR or LF must not
-// reach either quoting renderer, because continuation commands are always one line.
-func managedAssetsExecutableIdentity(path string) bool {
-	return path != "" && !strings.ContainsAny(path, "\r\n")
-}
-
-// managedAssetsArgvZeroIdentity is narrower than the os.Executable path: an
-// unqualified argv[0] may be a PATH command, not this process's exact identity.
-func managedAssetsArgvZeroIdentity(path string) bool {
-	return managedAssetsExecutableIdentity(path) && filepath.IsAbs(path)
-}
-
-// managedAssetsContinuation builds the one continuation a
-// managed_assets_outdated refusal can offer: the exact `sync` invocation,
-// anchored to the invoking executable (#4434) and bound to the runtime agent
-// the blocked STATUS or START was asked for. An empty agent (no runtime
-// declared) produces the command without one instead of guessing it.
-func managedAssetsContinuation(agent string, staleAssets []string) *ReviewStopContinuation {
-	agent = strings.TrimSpace(agent)
-	executable := managedAssetsContinuationExecutable()
-	command := executable + " sync"
-	if agent != "" {
-		command = executable + " sync --agent " + agent
-	}
-	continuation := &ReviewStopContinuation{Operation: "sync", Command: command, Agent: agent}
-	if len(staleAssets) > 0 {
-		continuation.StaleAssets = append([]string{}, staleAssets...)
-	}
-	return continuation
-}
-
-type ReviewIntegrationFailureContext struct {
-	ScopeChange *ReviewIntegrationScopeChange `json:"scope_change,omitempty"`
-	// TargetDrift is the additive #4494 stale-target evidence: the negotiated
-	// components beside their live rebuild, with the differing component
-	// names. Exactly one of the two context variants is ever set.
-	TargetDrift *ReviewIntegrationTargetDrift `json:"target_drift,omitempty"`
-}
-
-// ReviewIntegrationTargetDrift decomposes one stale-target refusal into the
-// truthful cause: which components of the negotiated candidate evidence no
-// longer describe the live workspace (the moved class), or that every
-// component matches while the identity hash alone drifted (the derivation
-// defect class, #2700/#4353/#4412).
-type ReviewIntegrationTargetDrift struct {
-	Expected            ReviewIntegrationNegotiatedComponents `json:"expected"`
-	Actual              ReviewIntegrationNegotiatedComponents `json:"actual"`
-	DifferingComponents []string                              `json:"differing_components"`
-}
-
-// ReviewIntegrationNegotiatedComponents are the five identity components a
-// negotiated continuation carries. base_tree is optional: an unborn HEAD
-// current-changes candidate has no base tree, and absence means exactly
-// that, never an omission.
-type ReviewIntegrationNegotiatedComponents struct {
-	Kind          string `json:"kind"`
-	Projection    string `json:"projection"`
-	BaseTree      string `json:"base_tree,omitempty"`
-	CandidateTree string `json:"candidate_tree"`
-	PathsDigest   string `json:"paths_digest"`
-}
-
-type ReviewIntegrationScopeChange struct {
-	Expected               ReviewIntegrationScopeTarget `json:"expected"`
-	Actual                 ReviewIntegrationScopeTarget `json:"actual"`
-	DifferingPathCount     int                          `json:"differing_path_count"`
-	DifferingPathsDigest   string                       `json:"differing_paths_digest"`
-	PredecessorLineageID   string                       `json:"predecessor_lineage_id"`
-	PredecessorRevision    string                       `json:"predecessor_revision"`
-	RecoveryOperation      string                       `json:"recovery_operation"`
-	RecoveryRequiredInputs []string                     `json:"recovery_required_inputs"`
-}
-
-type ReviewIntegrationScopeTarget struct {
-	CandidateTree string `json:"candidate_tree"`
-	PathsDigest   string `json:"paths_digest"`
-}
-
-type ReviewIntegrationFailureError struct {
-	Failure ReviewIntegrationFailure
-	cause   error
-	// defectReportClause is the optional " A defect report was saved at ..."
-	// tail for the unanticipated-residue class. It decorates only the
-	// operator-facing error line; the schema-bounded envelope never carries it.
-	defectReportClause string
-	// operatorMessage optionally replaces the bounded contract Message on the
-	// operator-facing error line. The collect-capture route sets it to the
-	// native refusal text so that gaining a typed stdout envelope never costs
-	// the human the specific reason stderr always carried; the envelope itself
-	// stays schema-bounded and never carries this prose.
-	operatorMessage string
-}
-
-func (err *ReviewIntegrationFailureError) Error() string {
-	message := err.Failure.Message
-	if err.operatorMessage != "" {
-		message = err.operatorMessage
-	}
-	return fmt.Sprintf("%s [%s]%s", message, err.Failure.Code, err.defectReportClause)
-}
-
-func (err *ReviewIntegrationFailureError) Unwrap() error { return err.cause }
-
-func newReviewIntegrationFailureError(failure ReviewIntegrationFailure, cause error) *ReviewIntegrationFailureError {
-	return &ReviewIntegrationFailureError{Failure: failure, cause: cause}
-}
-
 const (
-	// reviewIntegrationInvalidRequestCode is the machine-branchable code for a
-	// preflight refusal the caller genuinely can fix by correcting the request
-	// it sent.
-	reviewIntegrationInvalidRequestCode = "invalid_request"
-	// reviewIntegrationGenericPreflightMessage is the stable contract sentence
-	// that accompanies reviewIntegrationInvalidRequestCode. It is deliberately
-	// content-free: the specific reason belongs in the additive `cause` field,
-	// never in this bounded 240-character contract string.
+	reviewIntegrationInvalidRequestCode      = "invalid_request"
 	reviewIntegrationGenericPreflightMessage = "The negotiated review request is invalid."
-	// reviewPreflightStaleTargetCode names the one preflight class where
-	// "correct_request" is an actively wrong instruction. The target identity
-	// is derived from the live workspace snapshot, so anything that writes a
-	// file between the proposed transition and its execution invalidates it.
-	// No edit to the request text can make a stale snapshot fresh; the caller
-	// must re-derive the exact next transition instead.
-	reviewPreflightStaleTargetCode = "stale_target_identity"
-	// reviewPreflightStaleTargetMessage stays inside the published 240-char
-	// bound and names the runnable continuation, per the standing rule that
-	// every block names one.
-	reviewPreflightStaleTargetMessage = "The negotiated review request no longer matches the live workspace snapshot; re-derive the exact next transition before retrying."
+	reviewPreflightStaleTargetCode           = "stale_target_identity"
+	reviewPreflightStaleTargetMessage        = "The negotiated review request no longer matches the live workspace snapshot; re-derive the exact next transition before retrying."
+	reviewIntegrationFailureCauseLimit       = 4000
 )
 
-// reviewPreflightReason is the machine-branchable half of a preflight
-// refusal. It carries only fields the published v1 failure schema already
-// defines, so classifying a refusal never changes the wire contract. The
-// human-readable half travels separately in the additive `cause` field.
-//
-// Context and RetrySafeFalse are additive classification extensions for the
-// #4494 stale-target decomposition: a moved-candidate refusal carries the
-// typed target_drift evidence, and the identity-only drift refusal must not
-// advertise the same retry as a retryable one.
-type reviewPreflightReason struct {
-	Code           string
-	Message        string
-	RequiredInputs []string
-	NextAction     string
-	Context        *ReviewIntegrationFailureContext
-	RetrySafeFalse bool
+// Internal vocabulary of the failure classifier.
+const (
+	r4PhasePreflight        = "preflight"
+	r4PhasePreNative        = "pre_native"
+	r4PhaseNativeRunning    = "native_running"
+	r4PhaseNativeCommitted  = "native_committed"
+	r4PhaseReconciliation   = "reconciliation"
+	r4ApplicabilityCurrent  = "current_target"
+	r4ApplicabilityUnrelate = "unrelated"
+	r4ApplicabilityAmbig    = "ambiguous"
+	r4ApplicabilityCorrupt  = "corrupted"
+	r4ApplicabilityNotEval  = "not_evaluated"
+	r4NextCorrectRequest    = "correct_request"
+	r4NextStop              = "stop"
+	r4NextRetry             = "retry"
+	r4NextBackoff           = "retry_with_bounded_backoff"
+	r4NextMaintainer        = "explicit-maintainer-action"
+	r4NextStatus            = "review.status"
+	r4NextStart             = "review.start"
+	r4NextRepair            = "review.repair"
+	r4OperationRepair       = "review.repair"
+	r4OperationStart        = "review.start"
+	r4CodeOutcomeUnknown    = "operation_outcome_unknown"
+	r4CodeManagedAssets     = "managed_assets_outdated"
+	r4InputLineage          = "lineage_id"
+	r4InputBaseRef          = "base_ref"
+	r4ContinuationSync      = "sync"
+	r4ContinuationAbandon   = "abandon"
+)
+
+// reviewIntegrationOperationMetadata is one row of the review verb registry.
+type reviewIntegrationOperationMetadata struct {
+	Command          string
+	Operation        string
+	Label            string
+	Negotiated       bool
+	CollectCapture   bool
+	ValueFlags       []string
+	BoolFlags        []string
+	IntFlags         []string
+	MutatesAuthority bool
+	JoinOnTimeout    bool
+	TimeoutRetryable bool
+	ReadOnlyFlag     string
 }
 
-// reviewPreflightStaleTargetReason classifies every refusal whose precondition
-// is "the frozen identity no longer describes the live workspace".
-var reviewPreflightStaleTargetReason = reviewPreflightReason{
-	Code:       reviewPreflightStaleTargetCode,
-	Message:    reviewPreflightStaleTargetMessage,
-	NextAction: "review.status",
+// reviewIntegrationOperationRegistry lists every review verb in a fixed order.
+var reviewIntegrationOperationRegistry = []reviewIntegrationOperationMetadata{
+	{Command: "capabilities", Operation: "review.capabilities", Label: "Review CAPABILITIES", Negotiated: true},
+	{Command: "assess", Operation: "review.assess", Label: "Review ASSESS"},
+	{
+		Command: "capture-correction-plan", Operation: reviewCaptureCorrectionPlanOperation, Label: "Review CAPTURE-CORRECTION-PLAN", CollectCapture: true,
+		ValueFlags:       []string{"cwd", "repository-context", "lineage", "target", "expected-revision", "request-hash"},
+		IntFlags:         []string{"correction-lines"},
+		MutatesAuthority: true,
+	},
+	{
+		Command: "capture-refuter", Operation: reviewCaptureRefuterCaptureOperation, Label: "Review CAPTURE-REFUTER", CollectCapture: true,
+		ValueFlags:       []string{"cwd", "repository-context", "lineage", "target", "expected-revision", "agent"},
+		BoolFlags:        []string{"execute"},
+		MutatesAuthority: true,
+	},
+	{
+		Command: "capture-result", Operation: reviewCaptureResultCaptureOperation, Label: "Review CAPTURE-RESULT", CollectCapture: true,
+		ValueFlags:       []string{"cwd", "repository-context", "lineage", "target", "lens", "expected-revision", "subject-hash", "agent", "input"},
+		BoolFlags:        []string{"preflight"},
+		IntFlags:         []string{"order"},
+		MutatesAuthority: true,
+		ReadOnlyFlag:     "preflight",
+	},
+	{
+		Command: "capture-unachievable", Operation: reviewCaptureUnachievableCaptureOperation, Label: "Review CAPTURE-UNACHIEVABLE", CollectCapture: true,
+		ValueFlags:       []string{"cwd", "repository-context", "lineage", "target", "expected-revision", "request-hash", "reason", "detail"},
+		BoolFlags:        []string{"withdraw"},
+		MutatesAuthority: true,
+	},
+	{
+		Command: "capture-validation", Operation: reviewCaptureValidationCaptureOperation, Label: "Review CAPTURE-VALIDATION", CollectCapture: true,
+		ValueFlags:       []string{"cwd", "repository-context", "lineage", "target", "expected-revision", "request-hash", "agent"},
+		BoolFlags:        []string{"execute"},
+		MutatesAuthority: true,
+	},
+	{Command: "acknowledge-approved", Operation: "review.acknowledge-approved", Label: "Review ACKNOWLEDGE-APPROVED"},
+	{Command: "recover", Operation: "review.recover", Label: "Review RECOVER"},
+	{
+		Command: "repair", Operation: r4OperationRepair, Label: "Review REPAIR", Negotiated: true,
+		ValueFlags:       []string{"cwd", "lineage", "actor", "reason"},
+		BoolFlags:        []string{"preflight"},
+		MutatesAuthority: true,
+		JoinOnTimeout:    true,
+		ReadOnlyFlag:     "preflight",
+	},
+	{
+		Command: "start", Operation: r4OperationStart, Label: "Review START", Negotiated: true,
+		ValueFlags: []string{"cwd", "agent", "target", "target-evidence", "lineage", "policy", "request-context", "escalate-item", "escalate-reason",
+			"lenses", "lenses-reason", "focus", "base-ref", "projection", "trace", "consent", "locale", "untracked-scope", "intended-untracked",
+			"expected-untracked-inventory"},
+		BoolFlags:        []string{"committed-only", "workspace-overlay"},
+		MutatesAuthority: true,
+	},
+	{
+		Command: "status", Operation: "review.status", Label: "Review STATUS", Negotiated: true,
+		ValueFlags: []string{"cwd", "agent", "lineage", "projection", "base-ref", "base-tree", "gate", "recovery-successor-lineage", "recovery-reason",
+			"recovery-actor", "recovery-authorization", "repair-actor", "repair-reason", "repair-authorization", "untracked-scope", "intended-untracked",
+			"expected-untracked-inventory", "request-context", "escalate-item", "escalate-reason", "lenses", "lenses-reason"},
+		BoolFlags:        []string{"committed-only", "workspace-overlay", "action-eligibility", "next-transition", "phase-timings"},
+		TimeoutRetryable: true,
+	},
+	{
+		Command: "validate", Operation: ReviewIntegrationOperationValidate, Label: "Review VALIDATE", Negotiated: true,
+		ValueFlags: []string{"cwd", "lineage", "gate", "base-ref", "pre-pr-ci-attestation", "policy", "release-configuration", "release-generated",
+			"release-provenance", "release-publication-boundary", "release-evidence-freshness"},
+	},
 }
 
-// reviewPreflightUntrackedScopeReason classifies a START whose untracked scope
-// discovery refused the repository's working-tree shape (issue #1881: an
-// embedded foreign repository, or a hostile untracked path Git reported).
-// Discovery runs strictly before any snapshot is built or any authority is
-// created, so the honest classification is a not_started preflight refusal —
-// the operation_outcome_unknown default it previously fell into claimed an
-// unknown mutation and sent the caller to STATUS, both false for a failure
-// that provably wrote nothing. `next_action` is "stop" because the exit is a
-// repository-layout change, not a request edit; the specific blocking path and
-// the way out travel in the additive `cause` field.
-var reviewPreflightUntrackedScopeReason = reviewPreflightReason{
-	Code:       "untracked_scope_undiscoverable",
-	Message:    "The untracked review scope could not be discovered from the repository working tree; the cause names the blocking path and the way out.",
-	NextAction: "stop",
-}
-
-// reviewPreflightManagedAssetsReason classifies a START that is refused before
-// any authority can be created because this binary's managed reviewer assets
-// differ from the recorded installation state. The exact sync remediation stays
-// in the cause because it is the existing operator-facing source of truth.
-var reviewPreflightManagedAssetsReason = reviewPreflightReason{
-	Code:       "managed_assets_outdated",
-	Message:    "Managed reviewer assets are outdated; synchronize them before starting review.",
-	NextAction: "stop",
-}
-
-// reviewPreflightDirectRouteUncompletableReason classifies a direct
-// (non-negotiated) `review start` that would select at least one lens.
-// Issue #2447: the direct route's own response type cannot carry
-// repository_context, so no reviewer lens can ever capture a result against
-// a lineage it creates, and the negotiated facade does not rediscover a
-// lineage the direct route created. The named next action is the negotiated
-// review.start form; the exact runnable command travels in the cause.
-var reviewPreflightDirectRouteUncompletableReason = reviewPreflightReason{
-	Code:       "direct_start_uncompletable",
-	Message:    "The direct (non-negotiated) review start route cannot host a completable review: no reviewer lens can capture a result against the lineage it would create. Rerun with the negotiated contract form.",
-	NextAction: "review.start",
-}
-
-// reviewPreflightEmptyCandidateReason classifies a START -- negotiated or
-// direct -- whose frozen candidate has zero changed paths: a TargetCurrentChanges
-// candidate on a clean, fully-committed worktree (base_tree == candidate_tree
-// == HEAD), or a TargetBaseDiff candidate whose named base nets no manifest
-// entries (a mode-only or truly-empty diff). Left unguarded, either shape
-// would freeze, pass risk assessment, and mint an approved receipt that
-// inspected nothing -- issue #2586 (a stale zero-delta receipt discovered
-// as "governing" a later, genuinely unreviewed candidate that happens to
-// share its final tree). `base_ref` is already in the published
-// required_inputs enum, and `next_action: correct_request` is honest because
-// the caller genuinely must supply it: the system never auto-derives a base
-// ref (e.g. HEAD~1) on the caller's behalf.
-var reviewPreflightEmptyCandidateReason = reviewPreflightReason{
-	Code:           "empty_candidate_scope",
-	Message:        "The review candidate has no pending changes to freeze; name the base to compare against before retrying.",
-	RequiredInputs: []string{"base_ref"},
-	NextAction:     "correct_request",
-}
-
-// reviewPreflightCaptureBindingMismatchReason classifies every reviewer-lens
-// or provider-role capture refused because its frozen binding (lineage,
-// target, lens, order, revision, subject hash, or request hash) no longer
-// matches the current authority. Same not_started truth, same STATUS way out.
-var reviewPreflightCaptureBindingMismatchReason = reviewPreflightReason{
-	Code:       "capture_binding_mismatch",
-	Message:    "The capture binding does not match the current review authority; re-derive the exact next transition before retrying.",
-	NextAction: "review.status",
-}
-
-// reviewPreflightSlotOccupiedReason classifies the one capture refusal that is
-// neither a transport failure nor a bad binding: a different reviewer result
-// already occupies the immutable slot. STATUS discovers the committed capture
-// and continues without relaunching.
-var reviewPreflightSlotOccupiedReason = reviewPreflightReason{
-	Code:       reviewerResultSlotOccupiedCode,
-	Message:    "A different reviewer result already occupies this immutable slot; re-derive the exact next transition before retrying.",
-	NextAction: "review.status",
-}
-
-// reviewPreflightProviderCaptureRefusedReason classifies a non-lens provider
-// role capture (targeted validator or refuter) refused on both admission
-// attempts, including the single corrective re-invocation: the provider, not
-// the operator's request, produced malformed output twice, so
-// "correct_request" would be an actively wrong instruction (issue #4061).
-// Nothing was captured, and the bound slot is unchanged, so the way out is
-// the same STATUS re-query and relaunch every other capture refusal uses.
-var reviewPreflightProviderCaptureRefusedReason = reviewPreflightReason{
-	Code:       "provider_capture_result_refused",
-	Message:    "The provider role capture result was refused on both admission attempts; the provider, not the request, produced a malformed result.",
-	NextAction: "review.status",
-}
-
-type reviewIntegrationPreflightError struct {
-	cause  error
-	reason *reviewPreflightReason
-	// continuation is additive instance data (parallel to cause): the reason
-	// is a static classification shared by every occurrence of a code, while
-	// the continuation names the exact runnable command for THIS occurrence
-	// (bound to the agent this specific blocked call was asked for).
-	continuation *ReviewStopContinuation
-}
-
-func (err *reviewIntegrationPreflightError) Error() string { return err.cause.Error() }
-func (err *reviewIntegrationPreflightError) Unwrap() error { return err.cause }
-
-// classification returns the machine-branchable reason for this refusal,
-// defaulting to the honest "correct the request you sent" shape.
-func (err *reviewIntegrationPreflightError) classification() reviewPreflightReason {
-	if err.reason != nil {
-		return *err.reason
-	}
-	return reviewPreflightReason{
-		Code: reviewIntegrationInvalidRequestCode, Message: reviewIntegrationGenericPreflightMessage,
-		NextAction: "correct_request",
-	}
-}
-
-func reviewPreflightError(err error) error {
-	if err == nil {
-		return nil
-	}
-	return &reviewIntegrationPreflightError{cause: err}
-}
-
-// reviewPreflightRefusal is reviewPreflightError with an explicit
-// classification, for refusals whose precondition the caller must branch on.
-func reviewPreflightRefusal(reason reviewPreflightReason, err error) error {
-	if err == nil {
-		return nil
-	}
-	return &reviewIntegrationPreflightError{cause: err, reason: &reason}
-}
-
-// reviewPreflightRefusalWithContinuation is reviewPreflightRefusal plus the
-// one additive continuation a managed_assets_outdated refusal carries, so
-// START's own preflight failure names the same runnable sync as STATUS's
-// stop transition instead of leaving the caller to infer it from prose
-// (#3299, #4170).
-func reviewPreflightRefusalWithContinuation(reason reviewPreflightReason, err error, continuation *ReviewStopContinuation) error {
-	if err == nil {
-		return nil
-	}
-	return &reviewIntegrationPreflightError{cause: err, reason: &reason, continuation: continuation}
-}
-
-func reviewIntegrationFailureRoute(args []string) (string, bool, *ReviewIntegrationFailure) {
-	if len(args) == 0 {
-		return "", false, nil
-	}
-	metadata, known := reviewIntegrationOperationByCommand(args[0])
-	if !known {
-		return "", false, nil
-	}
-	operation := metadata.Operation
-	provided, contract, missing := reviewIntegrationContractArgument(args[1:])
-	if args[0] != "capabilities" && !provided {
-		return operation, false, nil
-	}
-	if !provided {
-		contract = ReviewIntegrationContractV2
-	}
-	if missing {
-		failure := newReviewIntegrationPreflightFailure(operation, "invalid_request", "The negotiated review request is invalid.")
-		failure.LineageID = safeReviewIntegrationLineage(operation, args[1:])
-		return operation, true, &failure
-	}
-	if contract == "" {
-		failure := newReviewIntegrationPreflightFailure(operation, "empty_contract", "The review integration contract cannot be empty.")
-		failure.LineageID = safeReviewIntegrationLineage(operation, args[1:])
-		return operation, true, &failure
-	}
-	if contract != ReviewIntegrationContractV2 {
-		failure := newReviewIntegrationPreflightFailure(operation, "unsupported_contract", "The requested review integration contract is not supported.")
-		failure.LineageID = safeReviewIntegrationLineage(operation, args[1:])
-		return operation, true, &failure
-	}
-	return operation, true, nil
-}
-
-func reviewIntegrationContractArgument(args []string) (provided bool, value string, missing bool) {
-	for index := 0; index < len(args); index++ {
-		arg := args[index]
-		if strings.HasPrefix(arg, "--contract=") {
-			provided, value, missing = true, strings.TrimPrefix(arg, "--contract="), false
-			continue
+// reviewIntegrationOperationByCommand finds the negotiated row of a verb.
+func reviewIntegrationOperationByCommand(command string) (reviewIntegrationOperationMetadata, bool) {
+	for _, row := range reviewIntegrationOperationRegistry {
+		if row.Command == command && row.Negotiated {
+			return row, true
 		}
-		if arg != "--contract" {
-			continue
-		}
-		provided = true
-		if index+1 >= len(args) {
-			return true, "", true
-		}
-		value, missing = args[index+1], false
-		index++
 	}
-	return provided, value, missing
+	return reviewIntegrationOperationMetadata{}, false
 }
 
-func newReviewIntegrationPreflightFailure(operation, code, message string) ReviewIntegrationFailure {
-	return ReviewIntegrationFailure{
-		Schema: ReviewIntegrationFailureSchemaV2, Contract: ReviewIntegrationContractV2, Operation: operation,
-		Phase: "preflight", Code: code, Message: message, MutationOutcome: ReviewMutationNotStarted,
-		AuthorityApplicability: "not_evaluated", RetrySafe: true,
-		Replayability: reviewtransaction.ReplayabilityNotReplayable, RequiredInputs: []string{}, NextAction: "correct_request",
+// reviewIntegrationOperationByName finds any row by its operation name.
+func reviewIntegrationOperationByName(operation string) (reviewIntegrationOperationMetadata, bool) {
+	for _, row := range reviewIntegrationOperationRegistry {
+		if row.Operation == operation {
+			return row, true
+		}
 	}
+	return reviewIntegrationOperationMetadata{}, false
 }
 
-func newReviewIntegrationFailure(operation string, args []string, runErr error) ReviewIntegrationFailure {
-	failure := ReviewIntegrationFailure{
-		Schema: ReviewIntegrationFailureSchemaV2, Contract: ReviewIntegrationContractV2, Operation: operation,
-		Phase: "native_running", Code: "operation_outcome_unknown",
-		Message:         "The negotiated review operation failed without authoritative mutation evidence.",
-		MutationOutcome: ReviewMutationUnknown, AuthorityApplicability: "not_evaluated", RetrySafe: false,
-		Replayability: reviewtransaction.ReplayabilityStatusRequired, RequiredInputs: []string{}, NextAction: "review.status",
-	}
-	failure.LineageID = safeReviewIntegrationLineage(operation, args)
-	// Root 8 (#2471): the typed cause is projected ONCE, here, for every
-	// branch below. Before this, Cause was per-branch opt-in and 17 of 25
-	// return sites forgot it, so the caller read a constant Message with the
-	// native reason already in the tool's hands and discarded. The helper
-	// scrubs and bounds to the schema's own maxLength, and the field is
-	// additive, so no branch has a reason to suppress it; a branch that needs
-	// a MORE specific cause may still overwrite this default.
-	failure.Cause = reviewIntegrationFailureCause(runErr)
-	// Both branches below refuse inside authorizeReviewStart, strictly before
-	// any review authority is created or mutated (organic-dx Phase 3b task
-	// 3b.6). Falling through to the generic operation_outcome_unknown default
-	// below would report MutationOutcome: unknown — a false safety claim for
-	// an operation that provably never started. Typed here, they get the
-	// stronger, correct not_started classification instead.
-	if errors.Is(runErr, errReviewDeclinedForCandidate) {
-		failure.Phase = "pre_native"
-		failure.Code = "review_declined"
-		failure.Message = "The operator declined the one-time review consent for this candidate; nothing was persisted."
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.AuthorityApplicability = "not_evaluated"
-		failure.RetrySafe = true
-		failure.Replayability = reviewtransaction.ReplayabilityNotReplayable
-		failure.RequiredInputs = []string{}
-		// The decline is never latched, so re-running review.start for the
-		// same candidate simply asks again.
-		failure.NextAction = "review.start"
-		return failure
-	}
-	var rddDisabled *reviewtransaction.RDDDisabledError
-	if errors.As(runErr, &rddDisabled) {
-		failure.Phase = "pre_native"
-		failure.Code = "review_disabled"
-		failure.Message = "Receipt-driven development is disabled; this operation never started."
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.AuthorityApplicability = "not_evaluated"
-		failure.RetrySafe = false
-		failure.Replayability = reviewtransaction.ReplayabilityNotReplayable
-		failure.RequiredInputs = []string{}
-		// `next_action` is a closed vocabulary and none of its members is
-		// "re-enable the kill switch", so it stays "stop": the operation really
-		// must not be retried as issued. The runnable way out is not thrown away
-		// for it -- the typed error already names the exact scoped
-		// `review mode enable` command, and the additive `cause` field is where
-		// that prose belongs, so a machine caller reading only this envelope is
-		// not left with a terminal stop and nothing to run.
-		failure.NextAction = "stop"
-		failure.Cause = reviewIntegrationFailureCause(rddDisabled)
-		return failure
-	}
-	var authorizationInexact *reviewtransaction.CompactRecoveryAuthorizationInexactError
-	if errors.As(runErr, &authorizationInexact) {
-		failure.Phase = "pre_native"
-		failure.Code = "escalated_recovery_authorization_inexact"
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.AuthorityApplicability = "current_target"
-		failure.RetrySafe = false
-		failure.Replayability = reviewtransaction.ReplayabilityManualActionRequired
-		if authorizationInexact.Repairable {
-			failure.Message = "The escalated recovery authority carries a schema-prefixed authorization that does not match the exact binding; run review repair to derive the provider-owned disposition."
-			failure.NextAction = "review.repair"
-		} else {
-			failure.Message = "The escalated recovery authority carries an authorization that does not match the exact binding; no advertised repair operation admits this shape."
-			failure.NextAction = "stop"
+// reviewCollectCaptureOperationByCommand finds a collect-capture row of a verb.
+func reviewCollectCaptureOperationByCommand(command string) (reviewIntegrationOperationMetadata, bool) {
+	for _, row := range reviewIntegrationOperationRegistry {
+		if row.Command == command && row.CollectCapture {
+			return row, true
 		}
-		return failure
 	}
-	// Exact atomic START binding conflicts are detected before the guarded write.
-	// They must never be reported as an unknown mutation or sent through ambient
-	// recovery discovery: callers can correct the request without replaying one.
-	var atomicStartConflict *reviewtransaction.CompactAtomicStartConflictError
-	if errors.As(runErr, &atomicStartConflict) {
-		failure.Phase = "pre_native"
-		failure.Code = "atomic_start_conflict"
-		failure.Message = "The exact START binding conflicts with the active authority at this lineage; no authority was changed."
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.AuthorityApplicability = "current_target"
-		failure.RetrySafe = true
-		failure.Replayability = reviewtransaction.ReplayabilityNotReplayable
-		failure.RequiredInputs = []string{}
-		failure.NextAction = "correct_request"
-		if validReviewIntegrationLineage(atomicStartConflict.LineageID) {
-			failure.LineageID = atomicStartConflict.LineageID
-		}
-		failure.Cause = reviewIntegrationFailureCause(atomicStartConflict)
-		return failure
-	}
-	var startContext *reviewStartContextError
-	if errors.As(runErr, &startContext) {
-		failure.Code = "candidate_context_unavailable"
-		failure.LineageID = startContext.LineageID
-		failure.RequiredInputs = []string{}
-		remedy := reviewStartContextBoundRemedy(startContext.Cause)
-		if !startContext.AuthoritySelected {
-			failure.Phase = "pre_native"
-			// The machine envelope carries the same numbers and the same way
-			// out as the human error line. A consumer that only reads this
-			// field would otherwise receive a bare code with nothing to act on.
-			failure.Message = reviewStartContextFailureMessage("Frozen candidate context could not be rendered before START authority creation.", remedy)
-			failure.MutationOutcome = ReviewMutationNotStarted
-			failure.AuthorityApplicability = "not_evaluated"
-			failure.RetrySafe = false
-			failure.Replayability = reviewtransaction.ReplayabilityManualActionRequired
-			failure.NextAction = "stop"
-			return failure
-		}
-		failure.Phase = "native_committed"
-		failure.Message = reviewStartContextFailureMessage("Frozen candidate context could not be rendered for the selected durable START authority.", remedy)
-		failure.MutationOutcome = ReviewMutationUnknown
-		failure.AuthorityApplicability = "current_target"
-		failure.RetrySafe = false
-		failure.Replayability = reviewtransaction.ReplayabilityStatusRequired
-		failure.RequiredInputs = []string{"lineage_id"}
-		failure.NextAction = "review.status"
-		return failure
-	}
-	// Transient advisory contention, proven non-mutating by where it is
-	// produced rather than by how it reads (1861). ErrStoreLockContended is
-	// only ever returned by the non-blocking acquisition syscall refusing an
-	// already-held lock, so the guarded body never ran and this operation
-	// wrote nothing under it. Every branch above already claimed any failure
-	// that followed a committed native transition -- reviewFacadeOperationProgressError
-	// wraps those -- so a contention
-	// error that reaches here has no durable native transition behind it.
-	//
-	// This is deliberately narrow. `operation_outcome_unknown` exists for
-	// mutations that may or may not have landed, and a caller that retries one
-	// of those can double-apply it; nothing here may widen to cover them.
-	if errors.Is(runErr, reviewtransaction.ErrStoreLockContended) {
-		failure.Phase = "pre_native"
-		failure.Code = "authority_lock_contention"
-		failure.Message = reviewLockOperationLabel(operation) +
-			" lost a transient race for the authority lock; nothing was evaluated or written, so retry."
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.AuthorityApplicability = "not_evaluated"
-		failure.RetrySafe = true
-		// Nothing durable exists to replay: `exact_replay_safe` in this
-		// envelope means resuming a committed mutation, and this operation
-		// committed none. The caller simply issues the same request again,
-		// which is what `not_replayable` plus a retry route already means for
-		// the read-only catch-all. Backoff rather than bare retry, because an
-		// immediate re-drive from every loser is what amplifies contention.
-		failure.Replayability = reviewtransaction.ReplayabilityNotReplayable
-		failure.NextAction = "retry_with_bounded_backoff"
-		return failure
-	}
-	// The other half of the same race is a concurrent capture that can lose
-	// without ever touching the lock contention above. The expected compact
-	// revision is read before the authority lock is taken, so a writer that wins
-	// the lock can still find that another writer advanced the authority in the
-	// meantime. That window is intended -- the lock serializes the commit, the
-	// compare-and-set detects the lost update -- but its refusal is not an
-	// unknown outcome. CompactRevisionConflictError is produced only by the
-	// compare-and-set standing in front of the guarded write, so this operation
-	// provably published no successor, and the caller is owed that fact instead
-	// of a trip to STATUS to rediscover it.
-	//
-	// Narrow for the same reason as the branch above: every failure that
-	// followed a committed native transition was already claimed by the progress
-	// branches, and the untyped ErrConcurrentUpdate sentinel -- which non-write
-	// preconditions across the transaction package also report -- deliberately
-	// still falls through to `operation_outcome_unknown`.
-	var revisionConflict *reviewtransaction.CompactRevisionConflictError
-	if errors.As(runErr, &revisionConflict) {
-		failure.Phase = "pre_native"
-		failure.Code = "authority_revision_conflict"
-		failure.Message = reviewLockOperationLabel(operation) +
-			" lost the authority revision to a concurrent writer; this operation published nothing, so retry."
-		failure.MutationOutcome = ReviewMutationNotStarted
-		// Unlike advisory contention, this operation did load and evaluate the
-		// authority governing its target; what moved is that target's revision.
-		failure.AuthorityApplicability = "current_target"
-		failure.RetrySafe = true
-		// Nothing durable exists to replay, exactly as for advisory contention:
-		// the caller re-issues the same request, which re-reads the authority
-		// the winner advanced. Backoff, because an immediate re-drive from every
-		// loser is what amplifies the race.
-		failure.Replayability = reviewtransaction.ReplayabilityNotReplayable
-		failure.NextAction = "retry_with_bounded_backoff"
-		if failure.LineageID == "" && validReviewIntegrationLineage(revisionConflict.LineageID) {
-			failure.LineageID = revisionConflict.LineageID
-		}
-		// Both revisions are information the refusal holds; the unknown default
-		// used to be the only branch that preserved them.
-		failure.Cause = reviewIntegrationFailureCause(revisionConflict)
-		return failure
-	}
-	var preLock *reviewtransaction.StoreLockPreAcquisitionError
-	if errors.As(runErr, &preLock) {
-		failure.Phase = "pre_native"
-		failure.Code = "store_lock_unavailable"
-		failure.Message = "The authoritative review store lock could not be acquired before review authority mutation: " + preLock.Error()
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.AuthorityApplicability = "not_evaluated"
-		// The lock is advisory contention, not damage — the same wait-and-
-		// retry route authority_lock_timeout already names below, and the
-		// LOCK diagnostics a caller needs live in STATUS.
-		failure.RetrySafe = true
-		failure.Replayability = reviewtransaction.ReplayabilityManualActionRequired
-		failure.NextAction = "retry_with_bounded_backoff"
-		return failure
-	}
-	var gitTimeout *reviewtransaction.GitCommandTimeoutError
-	if errors.As(runErr, &gitTimeout) {
-		if gitTimeout.Aggregate {
-			return reviewOperationTimeoutFailure(failure, operation, args)
-		}
-		failure.Phase = "pre_native"
-		failure.Code = "git_command_timeout"
-		failure.Message = "A bounded Git subprocess timed out before review authority mutation."
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.AuthorityApplicability = "not_evaluated"
-		failure.RetrySafe = false
-		failure.Replayability = reviewtransaction.ReplayabilityManualActionRequired
-		failure.NextAction = "stop"
-		failure.Cause = reviewIntegrationFailureCause(gitTimeout)
-		return failure
-	}
-	var gitFailure *reviewtransaction.GitCommandError
-	if errors.As(runErr, &gitFailure) {
-		failure.Phase = "pre_native"
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.AuthorityApplicability = "not_evaluated"
-		failure.RetrySafe = false
-		failure.Replayability = reviewtransaction.ReplayabilityManualActionRequired
-		failure.NextAction = "stop"
-		failure.Cause = reviewIntegrationFailureCause(gitFailure)
-		// #3497: a Git dubious-ownership refusal (a UNC share, for example)
-		// is a distinct, typed, path-free condition -- reviewGitOwnershipRefusal
-		// already exists to name it -- and no review action can repair it, since
-		// lsh never provisions safe.directory. Before this branch, only
-		// resolveOpaqueReviewRepositoryRoot consulted that classifier, so every
-		// other route through this generic mapper (including negotiated
-		// review.status) reported the same refusal as the content-free
-		// git_command_failed code.
-		if reviewGitOwnershipRefusal(gitFailure) {
-			failure.Code = reviewGitTrustRefusalCode
-			failure.Message = reviewGitTrustRefusalAction
-			return failure
-		}
-		failure.Code = "git_command_failed"
-		failure.Message = "A Git subprocess failed before review authority mutation."
-		return failure
-	}
-	var gitControl *reviewtransaction.GitProcessControlError
-	if errors.As(runErr, &gitControl) {
-		failure.Phase = "pre_native"
-		failure.Code = "git_command_failed"
-		failure.Message = "A Git subprocess could not be started or controlled before review authority mutation: " + gitControl.Error()
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.AuthorityApplicability = "not_evaluated"
-		failure.RetrySafe = false
-		failure.Replayability = reviewtransaction.ReplayabilityManualActionRequired
-		failure.NextAction = "stop"
-		failure.Cause = reviewIntegrationFailureCause(gitControl)
-		return failure
-	}
-	if errors.Is(runErr, context.DeadlineExceeded) {
-		return reviewOperationTimeoutFailure(failure, operation, args)
-	}
-	var preflight *reviewIntegrationPreflightError
-	if errors.As(runErr, &preflight) {
-		// The refusal splits in two. `code`, `required_inputs`, and
-		// `next_action` are the stable machine-branchable dimension and come
-		// only from the closed vocabulary the published schema already
-		// defines. The specific native reason is prose, so it travels in the
-		// additive `cause` field -- privacy-gated and bounded, never
-		// concatenated into the contract `message`. Cause is set here rather
-		// than at the 79 refusal sites precisely so a refusal added later
-		// cannot forget to name itself.
-		reason := preflight.classification()
-		preflightFailure := newReviewIntegrationPreflightFailure(operation, reason.Code, reason.Message)
-		preflightFailure.Schema, preflightFailure.Contract = failure.Schema, failure.Contract
-		preflightFailure.LineageID = failure.LineageID
-		preflightFailure.RequiredInputs = append([]string{}, reason.RequiredInputs...)
-		preflightFailure.NextAction = reason.NextAction
-		if reason.RetrySafeFalse {
-			preflightFailure.RetrySafe = false
-		}
-		if reason.Context != nil {
-			preflightFailure.Context = reason.Context
-		}
-		if reason.Code == reviewImmutableTransportUnsupportedCode || reason.Code == reviewTransportCapabilityUnsupportedCode {
-			preflightFailure.RetrySafe = false
-		}
-		preflightFailure.Cause = reviewIntegrationFailureCause(preflight)
-		preflightFailure.Continuation = preflight.continuation
-		return preflightFailure
-	}
-	var lockTimeout *reviewtransaction.AuthorityLockTimeoutError
-	var lockCancelled *reviewtransaction.AuthorityLockCancelledError
-	if errors.As(runErr, &lockTimeout) || errors.As(runErr, &lockCancelled) {
-		label := reviewLockOperationLabel(operation)
-		failure.Phase = "pre_native"
-		failure.Code = "authority_lock_timeout"
-		failure.Message = label + " could not acquire the authority lock within the bounded wait."
-		if lockCancelled != nil {
-			failure.Code = "authority_lock_cancelled"
-			failure.Message = label + " authority lock acquisition was cancelled."
-		}
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.AuthorityApplicability = "not_evaluated"
-		failure.RetrySafe = lockTimeout != nil
-		failure.Replayability = reviewtransaction.ReplayabilityManualActionRequired
-		failure.NextAction = "retry_with_bounded_backoff"
-		if lockCancelled != nil {
-			failure.NextAction = "stop"
-		}
-		return failure
-	}
-	var targetResolution *reviewtransaction.GateTargetResolutionError
-	if errors.As(runErr, &targetResolution) {
-		failure.Phase = "pre_native"
-		failure.Code = "target_resolution_failed"
-		// The same typed failure now reaches this branch from the pre-PR
-		// publication boundary as well as the pre-push upstream, so the
-		// sentence names the input both gates need instead of one gate's name.
-		failure.Message = "The publication target cannot be resolved; configure an upstream or pass --base-ref <remote>/<branch>."
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.AuthorityApplicability = "not_evaluated"
-		failure.RetrySafe = true
-		failure.Replayability = reviewtransaction.ReplayabilityNotReplayable
-		failure.RequiredInputs = []string{"base_ref"}
-		failure.NextAction = "correct_request"
-		return failure
-	}
-	var denied ReviewGateDeniedError
-	if errors.As(runErr, &denied) {
-		failure.Phase = "preflight"
-		failure.Code = "gate_" + strings.ReplaceAll(string(denied.Result), "-", "_")
-		failure.Message = "The review delivery gate denied the current target."
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.AuthorityApplicability = "current_target"
-		failure.RetrySafe = true
-		failure.Replayability = reviewtransaction.ReplayabilityManualActionRequired
-		failure.NextAction = reviewGateAction(denied.Result)
-		if denied.Context.Gate != "" && denied.Context.ScopeChange != nil {
-			failure.Context = publicReviewScopeChangeContext(denied.Context.ScopeChange)
-		}
-		if denied.Result == reviewtransaction.GateScopeChanged && denied.Context.ScopeChange != nil {
-			failure.RetrySafe = false
-			failure.RequiredInputs = append([]string{}, denied.Context.ScopeChange.RecoveryRequiredInputs...)
-		}
-		if lineage := safeReviewIntegrationLineage(operation, args); lineage != "" {
-			failure.LineageID = lineage
-		}
-		return failure
-	}
-	var discovery *ReviewReceiptDiscoveryError
-	if errors.As(runErr, &discovery) {
-		failure.Phase = "pre_native"
-		failure.Code = string(discovery.Kind)
-		failure.Message = "No unique exact review receipt applies to the live gate target."
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.AuthorityApplicability = "unrelated"
-		failure.RetrySafe = false
-		failure.Replayability = reviewtransaction.ReplayabilityManualActionRequired
-		failure.NextAction = "stop"
-		switch discovery.Kind {
-		case ReviewReceiptMissing:
-			failure.AuthorityApplicability = "not_evaluated"
-			// No governing review exists yet for this target; review.start is
-			// the exact way in, and an agent that only sees this failure
-			// should not have to consult documentation to find it.
-			failure.NextAction = "review.start"
-		case ReviewReceiptUnrelated:
-			// issue #3408: discovery assessed every terminal receipt on file
-			// against this candidate and none of them governs it, so the
-			// message leads with the candidate's own situation and its route
-			// instead of the generic "no unique exact receipt applies", which
-			// read as though one of those other receipts were the obstacle.
-			// NextAction stays review.status: STATUS is the negotiated entry
-			// that re-derives this discovery and returns the exact
-			// transition, which for a candidate nothing governs is the
-			// review.start the message names.
-			failure.Message = "No approved review receipt covers this candidate; review it with lsh review start."
-			failure.NextAction = "review.status"
-		case ReviewReceiptScopeChanged:
-			if discovery.Context != nil {
-				failure.Context = publicReviewScopeChangeContext(discovery.Context.ScopeChange)
-				failure.AuthorityApplicability = "current_target"
-				if failure.Context != nil && failure.Context.ScopeChange != nil {
-					failure.RequiredInputs = append([]string{}, failure.Context.ScopeChange.RecoveryRequiredInputs...)
-				}
-			}
-			failure.NextAction = "explicit-maintainer-action"
-		case ReviewReceiptAmbiguous:
-			if discovery.DeterministicallyStaleOnly {
-				// organic-dx Phase 3c (community blocker + maintainer scope
-				// extension): every contributing lineage is a
-				// deterministically-typed stale receipt -- none of them
-				// govern this candidate. The gate asks exactly one question:
-				// does an approved receipt cover exactly these bytes? Old
-				// lineages exist in that search only to NOT match. Blocking
-				// stays correct (the candidate genuinely was never reviewed),
-				// but the caller is told the truth instead of being sent to
-				// disambiguate history: review the candidate, with a prior
-				// lineage offered as optional recovery, never required.
-				failure.AuthorityApplicability = "not_evaluated"
-				failure.Message = "No terminal review receipt governs this candidate."
-				if len(discovery.Candidates) > 0 {
-					failure.Message += " A prior lineage is available for optional recovery instead of a fresh review: " + strings.Join(discovery.Candidates, ", ") + "."
-				}
-				failure.NextAction = "review.start"
-				failure.RequiredInputs = []string{}
-			} else {
-				// len(exact) > 1, or an undecidable mixture
-				// (assessmentUnknown/scopeWithoutContext): the gate genuinely
-				// cannot pick, or could not even finish assessing every
-				// candidate. Byte-identical to before Phase 3c.
-				failure.AuthorityApplicability = "ambiguous"
-				failure.RequiredInputs = []string{"lineage_id"}
-				failure.NextAction = "review.status"
-			}
-		case ReviewAuthorityCorrupted:
-			failure.AuthorityApplicability = "corrupted"
-			failure.CauseCategory = discovery.Category
-		case ReviewGateRemoteFetchRequired:
-			// issue #3342: the local clone is behind the advertised remote
-			// tip; nothing about the authority store was evaluated, and the
-			// cause names the runnable `git fetch <remote>` continuation.
-			failure.Message = "The advertised publication base commit is not available locally; fetch the publication remote, then retry the same gate."
-			failure.AuthorityApplicability = "not_evaluated"
-			failure.RetrySafe = true
-			failure.NextAction = "retry"
-		case ReviewAuthorityInventoryBusy:
-			// issue #3342: transient shared-store coordination, never damage;
-			// the cause names the lock, its recorded holder, and the
-			// continuation.
-			failure.Message = "The review authority store is busy with a concurrent review operation; retry the same gate."
-			failure.AuthorityApplicability = "not_evaluated"
-			failure.RetrySafe = true
-			failure.NextAction = "retry"
-		case ReviewAuthorityLockUnverifiable:
-			// Neither provably live nor provably dead: no event terminates a
-			// retry, so the continuation is manual and stays not retry-safe.
-			failure.Message = "The review authority store lock records a holder this host cannot verify; verify it on the recorded host, or remove the lock only if that machine is known idle."
-			failure.AuthorityApplicability = "not_evaluated"
-			failure.NextAction = "explicit-maintainer-action"
-		}
-		return failure
-	}
-	if operation == "review.capabilities" || operation == "review.status" || operation == "review.validate" {
-		failure.Phase = "pre_native"
-		failure.Code = "operation_failed"
-		failure.Message = "The negotiated read-only review operation failed safely."
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.Replayability = reviewtransaction.ReplayabilityNotReplayable
-		// Issues #2981 and #3379: the catch-all used to clear the universal
-		// scrubbed cause, so an unclassified read-only failure was content-free.
-		// It keeps the cause now; retry stays honest because this branch is the
-		// residue of everything the typed classifier did not recognise.
-		failure.RetrySafe = true
-		failure.NextAction = "retry"
-		return failure
-	}
-	// The true operation_outcome_unknown default: no typed branch above
-	// matched, and the operation mutates authority, so the caller cannot be
-	// told a safe canned story. Code, Message, and MutationOutcome stay
-	// byte-identical to the struct literal above; only the additive Cause
-	// field carries the real native reason instead of discarding it.
-	failure.Cause = reviewIntegrationFailureCause(runErr)
-	return failure
+	return reviewIntegrationOperationMetadata{}, false
 }
 
-// reviewIntegrationFailureCause renders a native error as the caller-visible
-// `cause` prose. It reuses the same field-level privacy gate every other
-// caller-visible narrative string passes through, so a refusal that wrapped an
-// *os.PathError cannot turn the negotiated envelope into a path leak, and then
-// bounds the result to the published single-line, 4000-character shape.
-func reviewIntegrationFailureCause(err error) string {
-	if err == nil {
-		return ""
+// reviewIntegrationOperationNames lists the negotiated operations in order.
+func reviewIntegrationOperationNames() []string {
+	names := []string{}
+	for _, row := range reviewIntegrationOperationRegistry {
+		if row.Negotiated {
+			names = append(names, row.Operation)
+		}
 	}
-	text := reviewScrubDefectReportField(strings.ReplaceAll(err.Error(), "\r", "\n"))
-	if runes := []rune(text); len(runes) > reviewIntegrationFailureCauseLimit {
-		text = strings.TrimSpace(string(runes[:reviewIntegrationFailureCauseLimit]))
-	}
-	return text
+	return names
 }
 
-// reviewIntegrationFailureCauseLimit mirrors the published maxLength for
-// failure.schema.json's `cause`.
-const reviewIntegrationFailureCauseLimit = 4000
+// validReviewIntegrationFailureOperation admits negotiated and collect rows.
+func validReviewIntegrationFailureOperation(operation string) bool {
+	row, ok := reviewIntegrationOperationByName(operation)
+	return ok && (row.Negotiated || row.CollectCapture)
+}
 
+// reviewLockOperationLabel names an operation in lock prose.
 func reviewLockOperationLabel(operation string) string {
-	if metadata, ok := reviewIntegrationOperationByName(operation); ok {
-		return metadata.Label
+	if row, ok := reviewIntegrationOperationByName(operation); ok {
+		return row.Label
 	}
 	return "Review operation"
 }
 
-func publicReviewScopeChangeContext(scope *reviewtransaction.GateScopeChangeDiagnostics) *ReviewIntegrationFailureContext {
-	if scope == nil {
-		return nil
-	}
-	return &ReviewIntegrationFailureContext{ScopeChange: &ReviewIntegrationScopeChange{
-		Expected:           ReviewIntegrationScopeTarget{CandidateTree: scope.Expected.CandidateTree, PathsDigest: scope.Expected.PathsDigest},
-		Actual:             ReviewIntegrationScopeTarget{CandidateTree: scope.Actual.CandidateTree, PathsDigest: scope.Actual.PathsDigest},
-		DifferingPathCount: scope.DifferingPathCount, DifferingPathsDigest: scope.DifferingPathsDigest,
-		PredecessorLineageID: scope.PredecessorLineageID, PredecessorRevision: scope.PredecessorRevision,
-		RecoveryOperation: scope.RecoveryOperation, RecoveryRequiredInputs: append([]string{}, scope.RecoveryRequiredInputs...),
-	}}
+// reviewIntegrationGatesInOrder is the delivery gate vocabulary in order.
+var reviewIntegrationGatesInOrder = []reviewtransaction.GateKind{
+	reviewtransaction.GatePostApply,
+	reviewtransaction.GatePreCommit,
+	reviewtransaction.GatePrePush,
+	reviewtransaction.GatePrePR,
+	reviewtransaction.GateRelease,
 }
 
-func reviewOperationTimeoutFailure(failure ReviewIntegrationFailure, operation string, args []string) ReviewIntegrationFailure {
-	failure.Code = "operation_timeout"
-	failure.Message = "The negotiated review operation exceeded its aggregate time budget."
-	metadata, known := reviewIntegrationOperationByName(operation)
-	if known && reviewIntegrationTimeoutRetryable(metadata, args) {
-		failure.Phase = "pre_native"
-		failure.MutationOutcome = ReviewMutationNotStarted
-		failure.AuthorityApplicability = "not_evaluated"
-		failure.RetrySafe = true
-		failure.Replayability = reviewtransaction.ReplayabilityNotReplayable
-		failure.NextAction = "retry"
-		return failure
-	}
-	failure.RetrySafe = false
-	if known && reviewIntegrationOperationMutates(metadata, args) {
-		failure.Phase = "native_running"
-		failure.MutationOutcome = ReviewMutationUnknown
-		failure.AuthorityApplicability = "not_evaluated"
-		failure.Replayability = reviewtransaction.ReplayabilityStatusRequired
-		failure.NextAction = "review.status"
-		return failure
-	}
-	failure.Phase = "pre_native"
-	failure.MutationOutcome = ReviewMutationNotStarted
-	failure.AuthorityApplicability = "not_evaluated"
-	failure.Replayability = reviewtransaction.ReplayabilityManualActionRequired
-	failure.NextAction = "stop"
-	return failure
+func validReviewIntegrationGate(gate reviewtransaction.GateKind) bool {
+	return slices.Contains(reviewIntegrationGatesInOrder, gate)
 }
 
+func reviewIntegrationGateNames() []string {
+	names := make([]string, 0, len(reviewIntegrationGatesInOrder))
+	for _, gate := range reviewIntegrationGatesInOrder {
+		names = append(names, string(gate))
+	}
+	return names
+}
+
+// reviewIntegrationFlagKind is the parse shape of one flag.
 type reviewIntegrationFlagKind uint8
 
 const (
@@ -1182,100 +248,160 @@ const (
 	reviewIntegrationIntFlag
 )
 
-func safeReviewIntegrationLineage(operation string, args []string) string {
-	values, valid := safeReviewIntegrationArguments(operation, args)
-	if !valid {
-		return ""
-	}
-	value := values["lineage"]
-	if !validReviewIntegrationLineage(value) {
-		return ""
-	}
-	return value
-}
-
-func safeReviewIntegrationArguments(operation string, args []string) (map[string]string, bool) {
-	shape := reviewIntegrationOperationFlagShape(operation)
-	values := map[string]string{}
-	valid := true
-	for index := 0; index < len(args); index++ {
-		arg := args[index]
-		if arg == "--" {
-			break
-		}
-		if arg == "" || arg == "-" || arg[0] != '-' {
-			break
-		}
-		nameValue := strings.TrimPrefix(arg, "-")
-		nameValue = strings.TrimPrefix(nameValue, "-")
-		name, flagValue, hasValue := nameValue, "", false
-		if separator := strings.IndexByte(nameValue, '='); separator >= 0 {
-			name, flagValue, hasValue = nameValue[:separator], nameValue[separator+1:], true
-		}
-		kind, known := shape[name]
-		if !known {
-			valid = false
-			break
-		}
-		switch kind {
-		case reviewIntegrationBoolFlag:
-			if hasValue {
-				if _, err := strconv.ParseBool(flagValue); err != nil {
-					valid = false
-					index = len(args)
-				}
-			} else {
-				flagValue = "true"
-			}
-			values[name] = flagValue
-			continue
-		case reviewIntegrationValueFlag, reviewIntegrationIntFlag:
-			if !hasValue {
-				if index+1 >= len(args) {
-					valid = false
-					index = len(args)
-					continue
-				}
-				index++
-				flagValue = args[index]
-			}
-			if kind == reviewIntegrationIntFlag {
-				if _, err := strconv.Atoi(flagValue); err != nil {
-					valid = false
-					index = len(args)
-				}
-			}
-		}
-		values[name] = flagValue
-	}
-	return values, valid
-}
-
+// reviewIntegrationOperationFlagShape maps every accepted flag of an
+// operation to its kind, including contract and the help flags.
 func reviewIntegrationOperationFlagShape(operation string) map[string]reviewIntegrationFlagKind {
-	metadata, _ := reviewIntegrationOperationByName(operation)
-	valueFlags := append([]string{"contract"}, metadata.ValueFlags...)
-	boolFlags := append([]string{}, metadata.BoolFlags...)
-	intFlags := append([]string{}, metadata.IntFlags...)
-	shape := make(map[string]reviewIntegrationFlagKind, len(valueFlags)+len(boolFlags)+len(intFlags)+2)
-	for _, name := range valueFlags {
-		shape[name] = reviewIntegrationValueFlag
-	}
-	for _, name := range boolFlags {
-		shape[name] = reviewIntegrationBoolFlag
-	}
-	for _, name := range intFlags {
-		shape[name] = reviewIntegrationIntFlag
+	shape := map[string]reviewIntegrationFlagKind{"contract": reviewIntegrationValueFlag}
+	if row, ok := reviewIntegrationOperationByName(operation); ok {
+		for _, name := range row.ValueFlags {
+			shape[name] = reviewIntegrationValueFlag
+		}
+		for _, name := range row.BoolFlags {
+			shape[name] = reviewIntegrationBoolFlag
+		}
+		for _, name := range row.IntFlags {
+			shape[name] = reviewIntegrationIntFlag
+		}
 	}
 	shape["h"] = reviewIntegrationBoolFlag
 	shape["help"] = reviewIntegrationBoolFlag
 	return shape
 }
 
-// reviewIntegrationTimeoutRetryable reports whether a timed-out request may be
-// retried as-is. Issue gentle-shell#213: a read-only STATUS is the command that
-// completes the authority inventory, so its timeout must not forbid its own
-// retry. Any repair-* or recovery-* authorization input, or arguments that do
-// not parse against the operation's flag shape, keep the conservative route.
+// safeReviewIntegrationArguments parses the leading flags of args against the
+// operation's flag shape without ever failing loudly. Values parsed before a
+// problem stay in the map.
+func safeReviewIntegrationArguments(operation string, args []string) (map[string]string, bool) {
+	shape := reviewIntegrationOperationFlagShape(operation)
+	values := map[string]string{}
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--" || arg == "" || arg == "-" || !strings.HasPrefix(arg, "-") {
+			return values, true
+		}
+		name := strings.TrimPrefix(arg, "-")
+		name = strings.TrimPrefix(name, "-")
+		name, inline, hasInline := strings.Cut(name, "=")
+		kind, known := shape[name]
+		if !known {
+			return values, false
+		}
+		if kind == reviewIntegrationBoolFlag {
+			if !hasInline {
+				values[name] = "true"
+				continue
+			}
+			values[name] = inline
+			if _, err := strconv.ParseBool(inline); err != nil {
+				return values, false
+			}
+			continue
+		}
+		value := inline
+		if !hasInline {
+			if index+1 >= len(args) {
+				return values, false
+			}
+			index++
+			value = args[index]
+		}
+		values[name] = value
+		if kind == reviewIntegrationIntFlag {
+			if _, err := strconv.Atoi(value); err != nil {
+				return values, false
+			}
+		}
+	}
+	return values, true
+}
+
+// safeReviewIntegrationLineage returns the lineage of a fully valid argument
+// list, or nothing.
+func safeReviewIntegrationLineage(operation string, args []string) string {
+	values, valid := safeReviewIntegrationArguments(operation, args)
+	if !valid {
+		return ""
+	}
+	lineage := values["lineage"]
+	if !validReviewIntegrationLineage(lineage) {
+		return ""
+	}
+	return lineage
+}
+
+// validReviewIntegrationLineage accepts 1..128 bytes of lower-case letters,
+// digits and single inner dashes.
+func validReviewIntegrationLineage(value string) bool {
+	if value == "" || len(value) > 128 {
+		return false
+	}
+	if strings.HasPrefix(value, "-") || strings.HasSuffix(value, "-") || strings.Contains(value, "--") {
+		return false
+	}
+	for index := 0; index < len(value); index++ {
+		char := value[index]
+		if (char < 'a' || char > 'z') && (char < '0' || char > '9') && char != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+// reviewIntegrationContractArgument scans every argument for --contract.
+func reviewIntegrationContractArgument(args []string) (provided bool, value string, missing bool) {
+	return r4ScanNamedArgument(args, "contract")
+}
+
+// reviewNamedArgument scans every argument for --<name>.
+func reviewNamedArgument(args []string, name string) (provided bool, value string, missing bool) {
+	return r4ScanNamedArgument(args, name)
+}
+
+// r4ScanNamedArgument applies the whole-list scan both argument helpers
+// share: the last occurrence wins, a bare flag takes the next argument, and a
+// bare flag in last position reports a missing value at once.
+func r4ScanNamedArgument(args []string, name string) (provided bool, value string, missing bool) {
+	bare := "--" + name
+	inline := bare + "="
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		switch {
+		case arg == bare:
+			if index+1 >= len(args) {
+				return true, "", true
+			}
+			index++
+			provided, value = true, args[index]
+		case strings.HasPrefix(arg, inline):
+			provided, value = true, strings.TrimPrefix(arg, inline)
+		}
+	}
+	return provided, value, false
+}
+
+// reviewIntegrationOperationMutates reports whether these arguments may
+// mutate review authority.
+func reviewIntegrationOperationMutates(metadata reviewIntegrationOperationMetadata, args []string) bool {
+	if !metadata.MutatesAuthority {
+		return false
+	}
+	if metadata.ReadOnlyFlag == "" {
+		return true
+	}
+	values, valid := safeReviewIntegrationArguments(metadata.Operation, args)
+	if !valid {
+		return true
+	}
+	raw, present := values[metadata.ReadOnlyFlag]
+	if !present {
+		return true
+	}
+	readOnly, err := strconv.ParseBool(raw)
+	return err != nil || !readOnly
+}
+
+// reviewIntegrationTimeoutRetryable reports whether a timeout of these
+// arguments may simply be retried.
 func reviewIntegrationTimeoutRetryable(metadata reviewIntegrationOperationMetadata, args []string) bool {
 	if !metadata.TimeoutRetryable || reviewIntegrationOperationMutates(metadata, args) {
 		return false
@@ -1292,296 +418,39 @@ func reviewIntegrationTimeoutRetryable(metadata reviewIntegrationOperationMetada
 	return true
 }
 
-func reviewIntegrationOperationMutates(metadata reviewIntegrationOperationMetadata, args []string) bool {
-	if !metadata.MutatesAuthority {
-		return false
+// reviewIntegrationFailureRoute decides whether an invocation is negotiated
+// and refuses an unusable --contract before anything runs.
+func reviewIntegrationFailureRoute(args []string) (string, bool, *ReviewIntegrationFailure) {
+	if len(args) == 0 {
+		return "", false, nil
 	}
-	if metadata.ReadOnlyFlag == "" {
-		return true
+	row, ok := reviewIntegrationOperationByCommand(args[0])
+	if !ok {
+		return "", false, nil
 	}
-	values, valid := safeReviewIntegrationArguments(metadata.Operation, args)
-	if !valid {
-		return true
+	rest := args[1:]
+	provided, value, missing := reviewIntegrationContractArgument(rest)
+	if !provided {
+		return row.Operation, row.Command == "capabilities", nil
 	}
-	readOnly, err := strconv.ParseBool(values[metadata.ReadOnlyFlag])
-	return err != nil || !readOnly
+	refuse := func(code, text string) (string, bool, *ReviewIntegrationFailure) {
+		failure := newReviewIntegrationPreflightFailure(row.Operation, code, text)
+		failure.LineageID = safeReviewIntegrationLineage(row.Operation, rest)
+		return row.Operation, true, &failure
+	}
+	switch {
+	case missing:
+		return refuse(reviewIntegrationInvalidRequestCode, reviewIntegrationGenericPreflightMessage)
+	case value == "":
+		return refuse("empty_contract", "The review integration contract cannot be empty.")
+	case value != ReviewIntegrationContractV2:
+		return refuse("unsupported_contract", "The requested review integration contract is not supported.")
+	}
+	return row.Operation, true, nil
 }
 
-func reviewNamedArgument(args []string, name string) (provided bool, value string, missing bool) {
-	prefix := "--" + name + "="
-	flagName := "--" + name
-	for index := 0; index < len(args); index++ {
-		if strings.HasPrefix(args[index], prefix) {
-			provided, value, missing = true, strings.TrimPrefix(args[index], prefix), false
-			continue
-		}
-		if args[index] != flagName {
-			continue
-		}
-		provided = true
-		if index+1 >= len(args) {
-			return true, "", true
-		}
-		value, missing = args[index+1], false
-		index++
-	}
-	return provided, value, missing
-}
-
-func validReviewIntegrationLineage(value string) bool {
-	if value == "" || len(value) > 128 || value[0] == '-' || value[len(value)-1] == '-' {
-		return false
-	}
-	previousHyphen := false
-	for _, char := range value {
-		if char != '-' && (char < 'a' || char > 'z') && (char < '0' || char > '9') {
-			return false
-		}
-		if char == '-' && previousHyphen {
-			return false
-		}
-		previousHyphen = char == '-'
-	}
-	return true
-}
-
-func (failure ReviewIntegrationFailure) Validate() error {
-	if failure.Schema != ReviewIntegrationFailureSchemaV2 || failure.Contract != ReviewIntegrationContractV2 ||
-		!validReviewIntegrationFailureOperation(failure.Operation) {
-		return errors.New("invalid negotiated review failure identity")
-	}
-	if !validReviewIntegrationFailureCode(failure.Code) || strings.TrimSpace(failure.Message) != failure.Message ||
-		failure.Message == "" || len(failure.Message) > 240 || strings.ContainsAny(failure.Message, "\r\n") {
-		return errors.New("invalid negotiated review failure message")
-	}
-	switch failure.Phase {
-	case "preflight", "pre_native", "native_running", "native_committed", "reconciliation":
-	default:
-		return errors.New("invalid negotiated review failure phase")
-	}
-	switch failure.MutationOutcome {
-	case ReviewMutationNotStarted, ReviewMutationUnknown, ReviewMutationCommitted:
-	default:
-		return errors.New("invalid negotiated review mutation outcome")
-	}
-	switch failure.AuthorityApplicability {
-	case "current_target", "unrelated", "ambiguous", "corrupted", "not_evaluated":
-	default:
-		return errors.New("invalid negotiated review authority applicability")
-	}
-	switch failure.Replayability {
-	case reviewtransaction.ReplayabilityNotReplayable, reviewtransaction.ReplayabilityExactReplaySafe,
-		reviewtransaction.ReplayabilityStatusRequired, reviewtransaction.ReplayabilityManualActionRequired:
-	default:
-		return errors.New("invalid negotiated review failure replayability")
-	}
-	if failure.RequiredInputs == nil || strings.TrimSpace(failure.NextAction) == "" {
-		return errors.New("negotiated review failure action is incomplete")
-	}
-	if failure.Cause != "" && (strings.ContainsAny(failure.Cause, "\r\n") ||
-		len([]rune(failure.Cause)) > reviewIntegrationFailureCauseLimit) {
-		return errors.New("invalid negotiated review failure cause")
-	}
-	for _, input := range failure.RequiredInputs {
-		if !supportedReviewIntegrationFailureInput(input) {
-			return errors.New("unsupported negotiated review failure input")
-		}
-	}
-	if failure.Context != nil {
-		scope := failure.Context.ScopeChange
-		drift := failure.Context.TargetDrift
-		if (scope == nil) == (drift == nil) {
-			return errors.New("negotiated review failure context carries exactly one variant")
-		}
-		if scope != nil {
-			if failure.Operation != ReviewIntegrationOperationValidate {
-				return errors.New("negotiated review scope context is not a gate denial")
-			}
-			if failure.Code != "gate_scope_changed" && failure.Code != "receipt_scope_changed" || scope.DifferingPathCount < 0 || scope.DifferingPathCount > 1000000 ||
-				!validReviewGitTree(scope.Expected.CandidateTree) || !validReviewCapabilitySHA256(scope.Expected.PathsDigest) ||
-				!validReviewGitTree(scope.Actual.CandidateTree) || !validReviewCapabilitySHA256(scope.Actual.PathsDigest) || !validReviewCapabilitySHA256(scope.DifferingPathsDigest) ||
-				!validReviewIntegrationLineage(scope.PredecessorLineageID) || !validReviewCapabilitySHA256(scope.PredecessorRevision) ||
-				scope.RecoveryOperation != "review.recover" || !reflect.DeepEqual(failure.RequiredInputs, scope.RecoveryRequiredInputs) ||
-				!reflect.DeepEqual(scope.RecoveryRequiredInputs, []string{"predecessor_lineage_id", "expected_predecessor_revision", "successor_lineage_id", "disposition", "reason", "actor"}) {
-				return errors.New("negotiated review scope-change diagnostics are incomplete")
-			}
-		}
-		if drift != nil {
-			// Issue #4494: the stale-target refusal carries the decomposed
-			// candidate evidence beside its live rebuild, so the cause names
-			// the truthful difference instead of an opaque identity mismatch.
-			if failure.Operation != "review.start" || failure.Code != reviewPreflightStaleTargetCode {
-				return errors.New("negotiated review target-drift context is stale-target scoped")
-			}
-			if !validReviewTargetDriftComponents(drift.Expected) || !validReviewTargetDriftComponents(drift.Actual) ||
-				len(drift.DifferingComponents) == 0 || len(drift.DifferingComponents) > 5 ||
-				reflect.DeepEqual(drift.Expected, drift.Actual) {
-				return errors.New("negotiated review target-drift diagnostics are incomplete")
-			}
-			seen := make(map[string]bool, len(drift.DifferingComponents))
-			for _, name := range drift.DifferingComponents {
-				if !reviewTargetDriftComponentNames[name] || seen[name] {
-					return errors.New("negotiated review target-drift names an unknown component")
-				}
-				seen[name] = true
-			}
-		}
-	}
-	if failure.LineageID != "" && !validReviewIntegrationLineage(failure.LineageID) ||
-		failure.TargetIdentity != "" && !validReviewCapabilitySHA256(failure.TargetIdentity) ||
-		failure.RequestDigest != "" && !validReviewCapabilitySHA256(failure.RequestDigest) ||
-		failure.RequestDigest != "" && failure.LineageID == "" ||
-		failure.ProgressIdentity != "" && (!validReviewCapabilitySHA256(failure.ProgressIdentity) || failure.RequestDigest == "" || failure.Operation != "review.repair") ||
-		failure.Operation == "review.repair" && failure.RequestDigest != "" && failure.ProgressIdentity == "" {
-		return errors.New("invalid negotiated review failure replay identity")
-	}
-	if failure.MutationOutcome == ReviewMutationUnknown {
-		exactRepairReplay := failure.Operation == "review.repair" && failure.RetrySafe &&
-			failure.Replayability == reviewtransaction.ReplayabilityExactReplaySafe && failure.NextAction == "review.repair" &&
-			failure.RequestDigest != "" && failure.ProgressIdentity != ""
-		if !exactRepairReplay && (failure.RetrySafe || failure.Replayability != reviewtransaction.ReplayabilityStatusRequired || failure.NextAction != "review.status") {
-			return errors.New("unknown negotiated review mutation must require status or one bound repair replay")
-		}
-	}
-	if failure.Replayability == reviewtransaction.ReplayabilityExactReplaySafe {
-		mutationAllowsExactReplay := failure.MutationOutcome == ReviewMutationCommitted ||
-			failure.Operation == "review.repair" && failure.MutationOutcome == ReviewMutationUnknown
-		if !mutationAllowsExactReplay || failure.LineageID == "" || failure.RequestDigest == "" ||
-			failure.Operation != "review.repair" || !reflect.DeepEqual(failure.RequiredInputs, []string{"lineage_id"}) ||
-			failure.NextAction != "review.repair" || failure.ProgressIdentity == "" {
-			return errors.New("exact negotiated review repair replay is incomplete")
-		}
-	}
-	if (failure.Code == "managed_assets_outdated") != (failure.Continuation != nil) {
-		return errors.New("managed_assets_outdated failures must carry exactly the sync continuation") // refusal:by-design world-action: a producer that pairs this code with no continuation, or attaches one to any other code, built a malformed envelope and requires a code fix, not an operator command
-	}
-	if continuation := failure.Continuation; continuation != nil {
-		if err := validateManagedAssetsContinuation(continuation); err != nil {
-			return errors.New("invalid negotiated review failure continuation") // refusal:by-design world-action: a continuation whose command is not an executable-anchored `sync` invocation was built wrong; only a code fix produces a valid one
-		}
-	}
-	return nil
-}
-
-// validManagedAssetsContinuationCommand reports whether one rendered
-// continuation command satisfies the published managed_assets_continuation
-// pattern: the bare `lsh` fallback or an invoking-executable path --
-// quoted when it contains whitespace -- followed by `sync` and an optional
-// `--agent <id>` (#4434).
-func validManagedAssetsContinuationCommand(command string) bool {
-	if strings.ContainsAny(command, "\r\n") {
-		return false
-	}
-	matched, err := regexp.MatchString(managedAssetsContinuationCommandPattern, command)
-	return err == nil && matched
-}
-
-// correctionReleaseContinuationCommandPattern is the release half of the
-// stop continuation contract, shaped exactly like the sync one: the same
-// executable-identity alternatives, then the fixed `review abandon --cwd`
-// route and one repository token in any of the same quoting forms. The
-// flagless form is the whole pattern on purpose -- a continuation carrying
-// invented actor or authorization values would not run as printed.
-const correctionReleaseContinuationCommandPattern = `^(?:` + managedAssetsBareExecutableClass + `|"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\r\n]|'\\'')*') review abandon --cwd (?:` + managedAssetsBareExecutableClass + `|"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\r\n]|'\\'')*')$`
-
-// validateCorrectionReleaseContinuation is the strict contract for the
-// correction_context_budget_exceeded release continuation (#4680). Detail is
-// required: the named command prepares the release rather than performing it,
-// and a caller handed the command without that statement would reasonably
-// read a refusal as a failure.
-func validateCorrectionReleaseContinuation(continuation *ReviewStopContinuation) error {
-	if continuation == nil || continuation.Operation != "abandon" || strings.TrimSpace(continuation.Detail) == "" {
-		return errors.New("invalid correction release continuation") // refusal:by-design world-action: a malformed provider continuation is a construction bug; only corrected producer code can emit a valid one
-	}
-	if strings.ContainsAny(continuation.Command, "\r\n") {
-		return errors.New("correction release continuation command is not a single line") // refusal:by-design world-action: continuation commands are always one line; only corrected producer code can emit one
-	}
-	matched, err := regexp.MatchString(correctionReleaseContinuationCommandPattern, continuation.Command)
-	if err != nil || !matched {
-		return errors.New("invalid correction release continuation command") // refusal:by-design world-action: a continuation whose command is not an executable-anchored `review abandon --cwd` invocation was built wrong; only a code fix produces a valid one
-	}
-	if len(continuation.StaleAssets) != 0 {
-		return errors.New("correction release continuation carries managed-asset evidence") // refusal:by-design world-action: stale-asset evidence belongs to the sync continuation only; only corrected producer code can drop it here
-	}
-	return nil
-}
-
-// validateManagedAssetsContinuation is the shared strict contract for the
-// managed-assets continuation emitted by FAILURE and STATUS. Its command and
-// structured agent must describe the same single sync invocation.
-func validateManagedAssetsContinuation(continuation *ReviewStopContinuation) error {
-	if continuation == nil || continuation.Operation != "sync" || !validManagedAssetsContinuationCommand(continuation.Command) {
-		return errors.New("invalid managed-assets continuation command") // refusal:by-design world-action: a malformed provider continuation is a construction bug; only corrected producer code can emit a valid command
-	}
-	expectedSuffix := " sync"
-	if continuation.Agent != "" {
-		expectedSuffix += " --agent " + continuation.Agent
-	}
-	if !strings.HasSuffix(continuation.Command, expectedSuffix) {
-		return errors.New("managed-assets continuation command and agent differ") // refusal:by-design world-action: mismatched provider fields are a construction bug; only corrected producer code can bind the command to its agent
-	}
-	return nil
-}
-
-func supportedReviewIntegrationFailureInput(input string) bool {
-	switch input {
-	case "lineage_id", "predecessor_lineage_id", "expected_predecessor_revision", "successor_lineage_id", "disposition", "reason", "actor", "incident", "maintainer_authorization", "base_ref":
-		return true
-	default:
-		return false
-	}
-}
-
-// validReviewIntegrationFailureOperation guards the failure envelope's
-// `operation` field, whose published enum is the negotiated surface plus the
-// collect-satisfying capture operations (the v2 failure schema owns the wider
-// enum; v1 keeps the original eight). A verb-only row never reaches any
-// failure envelope, so admitting it here would only let Validate() pass an
-// envelope the shipped schema rejects.
-func validReviewIntegrationFailureOperation(operation string) bool {
-	metadata, known := reviewIntegrationOperationByName(operation)
-	return known && (metadata.Negotiated || metadata.CollectCapture)
-}
-
-// reviewCollectCaptureOperationByCommand resolves the failure-envelope route
-// for one plain-dispatched collect-satisfying capture verb. It answers only
-// for CollectCapture rows: negotiated rows keep their own facade, and
-// verb-only rows keep the bare plain route.
-func reviewCollectCaptureOperationByCommand(command string) (reviewIntegrationOperationMetadata, bool) {
-	for _, metadata := range reviewIntegrationOperationRegistry {
-		if metadata.CollectCapture && metadata.Command == command {
-			return metadata, true
-		}
-	}
-	return reviewIntegrationOperationMetadata{}, false
-}
-
-func validReviewIntegrationFailureCode(code string) bool {
-	if code == "" {
-		return false
-	}
-	for _, char := range code {
-		if char != '_' && (char < 'a' || char > 'z') && (char < '0' || char > '9') {
-			return false
-		}
-	}
-	return true
-}
-
-func emitReviewIntegrationFailure(stdout io.Writer, failure ReviewIntegrationFailure) error {
-	if err := failure.Validate(); err != nil {
-		return fmt.Errorf("validate negotiated review failure: %w", err)
-	}
-	return encodeReviewJSON(stdout, failure)
-}
-
-type ReviewIntegrationOperationResult struct {
-	Schema    string          `json:"schema"`
-	Contract  string          `json:"contract"`
-	Operation string          `json:"operation"`
-	Result    json.RawMessage `json:"result"`
-}
-
+// reviewIntegrationNegotiation reports whether a parsed flag set asked for
+// the negotiated contract, refusing an unsupported one.
 func reviewIntegrationNegotiation(flags *flag.FlagSet, contract string) (bool, error) {
 	if !reviewFlagWasProvided(flags, "contract") {
 		return false, nil
@@ -1592,14 +461,846 @@ func reviewIntegrationNegotiation(flags *flag.FlagSet, contract string) (bool, e
 	return true, nil
 }
 
+// reviewFlagWasProvided reports whether the flag was set on the command line.
 func reviewFlagWasProvided(flags *flag.FlagSet, name string) bool {
-	provided := false
-	flags.Visit(func(value *flag.Flag) {
-		provided = provided || value.Name == name
+	seen := false
+	flags.Visit(func(entry *flag.Flag) {
+		if entry.Name == name {
+			seen = true
+		}
 	})
-	return provided
+	return seen
 }
 
+// ReviewIntegrationFailure is the lsh.review-integration.failure/v2 document.
+type ReviewIntegrationFailure struct {
+	Schema                 string                           `json:"schema"`
+	Contract               string                           `json:"contract"`
+	Operation              string                           `json:"operation"`
+	Phase                  string                           `json:"phase"`
+	Code                   string                           `json:"code"`
+	Message                string                           `json:"message"`
+	MutationOutcome        ReviewMutationOutcome            `json:"mutation_outcome"`
+	AuthorityApplicability string                           `json:"authority_applicability"`
+	RetrySafe              bool                             `json:"retry_safe"`
+	Replayability          reviewtransaction.Replayability  `json:"replayability"`
+	LineageID              string                           `json:"lineage_id,omitempty"`
+	TargetIdentity         string                           `json:"target_identity,omitempty"`
+	RequestDigest          string                           `json:"request_digest,omitempty"`
+	ProgressIdentity       string                           `json:"progress_identity,omitempty"`
+	RequiredInputs         []string                         `json:"required_inputs"`
+	NextAction             string                           `json:"next_action"`
+	CauseCategory          string                           `json:"cause_category,omitempty"`
+	Cause                  string                           `json:"cause,omitempty"`
+	Context                *ReviewIntegrationFailureContext `json:"context,omitempty"`
+	Continuation           *ReviewStopContinuation          `json:"continuation,omitempty"`
+}
+
+// ReviewIntegrationFailureContext carries exactly one diagnostic variant.
+type ReviewIntegrationFailureContext struct {
+	ScopeChange *ReviewIntegrationScopeChange `json:"scope_change,omitempty"`
+	TargetDrift *ReviewIntegrationTargetDrift `json:"target_drift,omitempty"`
+}
+
+// ReviewIntegrationTargetDrift explains a stale negotiated START target.
+type ReviewIntegrationTargetDrift struct {
+	Expected            ReviewIntegrationNegotiatedComponents `json:"expected"`
+	Actual              ReviewIntegrationNegotiatedComponents `json:"actual"`
+	DifferingComponents []string                              `json:"differing_components"`
+}
+
+// ReviewIntegrationNegotiatedComponents are the identity parts of a target.
+type ReviewIntegrationNegotiatedComponents struct {
+	Kind          string `json:"kind"`
+	Projection    string `json:"projection"`
+	BaseTree      string `json:"base_tree,omitempty"`
+	CandidateTree string `json:"candidate_tree"`
+	PathsDigest   string `json:"paths_digest"`
+}
+
+// ReviewIntegrationScopeChange is the public projection of gate scope
+// diagnostics; path lists never leave the process.
+type ReviewIntegrationScopeChange struct {
+	Expected               ReviewIntegrationScopeTarget `json:"expected"`
+	Actual                 ReviewIntegrationScopeTarget `json:"actual"`
+	DifferingPathCount     int                          `json:"differing_path_count"`
+	DifferingPathsDigest   string                       `json:"differing_paths_digest"`
+	PredecessorLineageID   string                       `json:"predecessor_lineage_id"`
+	PredecessorRevision    string                       `json:"predecessor_revision"`
+	RecoveryOperation      string                       `json:"recovery_operation"`
+	RecoveryRequiredInputs []string                     `json:"recovery_required_inputs"`
+}
+
+// ReviewIntegrationScopeTarget is one side of a scope change.
+type ReviewIntegrationScopeTarget struct {
+	CandidateTree string `json:"candidate_tree"`
+	PathsDigest   string `json:"paths_digest"`
+}
+
+// ReviewStopContinuation is the single runnable follow-up a stop may carry.
+type ReviewStopContinuation struct {
+	Operation   string   `json:"operation"`
+	Command     string   `json:"command"`
+	Agent       string   `json:"agent,omitempty"`
+	StaleAssets []string `json:"stale_assets,omitempty"`
+	Detail      string   `json:"detail,omitempty"`
+}
+
+// ReviewIntegrationFailureError pairs a failure envelope with its native
+// cause for the caller's error channel.
+type ReviewIntegrationFailureError struct {
+	Failure            ReviewIntegrationFailure
+	cause              error
+	defectReportClause string
+	operatorMessage    string
+}
+
+func newReviewIntegrationFailureError(failure ReviewIntegrationFailure, cause error) *ReviewIntegrationFailureError {
+	return &ReviewIntegrationFailureError{Failure: failure, cause: cause}
+}
+
+func (err *ReviewIntegrationFailureError) Error() string {
+	headline := err.operatorMessage
+	if headline == "" {
+		headline = err.Failure.Message
+	}
+	return headline + " [" + err.Failure.Code + "]" + err.defectReportClause
+}
+
+func (err *ReviewIntegrationFailureError) Unwrap() error {
+	return err.cause
+}
+
+// reviewPreflightReason is the closed classification of a "nothing started"
+// refusal.
+type reviewPreflightReason struct {
+	Code           string
+	Message        string
+	RequiredInputs []string
+	NextAction     string
+	Context        *ReviewIntegrationFailureContext
+	RetrySafeFalse bool
+}
+
+var (
+	reviewPreflightStaleTargetReason = reviewPreflightReason{
+		Code:       reviewPreflightStaleTargetCode,
+		Message:    reviewPreflightStaleTargetMessage,
+		NextAction: r4NextStatus,
+	}
+	reviewPreflightUntrackedScopeReason = reviewPreflightReason{
+		Code:       "untracked_scope_undiscoverable",
+		Message:    "The untracked review scope could not be discovered from the repository working tree; the cause names the blocking path and the way out.",
+		NextAction: r4NextStop,
+	}
+	reviewPreflightManagedAssetsReason = reviewPreflightReason{
+		Code:       r4CodeManagedAssets,
+		Message:    "Managed reviewer assets are outdated; synchronize them before starting review.",
+		NextAction: r4NextStop,
+	}
+	reviewPreflightDirectRouteUncompletableReason = reviewPreflightReason{
+		Code:       "direct_start_uncompletable",
+		Message:    "The direct (non-negotiated) review start route cannot host a completable review: no reviewer lens can capture a result against the lineage it would create. Rerun with the negotiated contract form.",
+		NextAction: r4NextStart,
+	}
+	reviewPreflightEmptyCandidateReason = reviewPreflightReason{
+		Code:           "empty_candidate_scope",
+		Message:        "The review candidate has no pending changes to freeze; name the base to compare against before retrying.",
+		RequiredInputs: []string{r4InputBaseRef},
+		NextAction:     r4NextCorrectRequest,
+	}
+	reviewPreflightCaptureBindingMismatchReason = reviewPreflightReason{
+		Code:       "capture_binding_mismatch",
+		Message:    "The capture binding does not match the current review authority; re-derive the exact next transition before retrying.",
+		NextAction: r4NextStatus,
+	}
+	reviewPreflightSlotOccupiedReason = reviewPreflightReason{
+		Code:       reviewerResultSlotOccupiedCode,
+		Message:    "A different reviewer result already occupies this immutable slot; re-derive the exact next transition before retrying.",
+		NextAction: r4NextStatus,
+	}
+	reviewPreflightProviderCaptureRefusedReason = reviewPreflightReason{
+		Code:       "provider_capture_result_refused",
+		Message:    "The provider role capture result was refused on both admission attempts; the provider, not the request, produced a malformed result.",
+		NextAction: r4NextStatus,
+	}
+)
+
+// reviewIntegrationPreflightError marks a refusal raised before anything
+// started, optionally with its classification and continuation.
+type reviewIntegrationPreflightError struct {
+	cause        error
+	reason       *reviewPreflightReason
+	continuation *ReviewStopContinuation
+}
+
+func (err *reviewIntegrationPreflightError) Error() string {
+	return err.cause.Error()
+}
+
+func (err *reviewIntegrationPreflightError) Unwrap() error {
+	return err.cause
+}
+
+func (err *reviewIntegrationPreflightError) classification() reviewPreflightReason {
+	if err.reason != nil {
+		return *err.reason
+	}
+	return reviewPreflightReason{
+		Code:       reviewIntegrationInvalidRequestCode,
+		Message:    reviewIntegrationGenericPreflightMessage,
+		NextAction: r4NextCorrectRequest,
+	}
+}
+
+func reviewPreflightError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &reviewIntegrationPreflightError{cause: err}
+}
+
+func reviewPreflightRefusal(reason reviewPreflightReason, err error) error {
+	if err == nil {
+		return nil
+	}
+	copied := reason
+	return &reviewIntegrationPreflightError{cause: err, reason: &copied}
+}
+
+func reviewPreflightRefusalWithContinuation(reason reviewPreflightReason, err error, continuation *ReviewStopContinuation) error {
+	if err == nil {
+		return nil
+	}
+	copied := reason
+	return &reviewIntegrationPreflightError{cause: err, reason: &copied, continuation: continuation}
+}
+
+// newReviewIntegrationPreflightFailure builds a "nothing started" failure.
+func newReviewIntegrationPreflightFailure(operation, code, message string) ReviewIntegrationFailure {
+	failure := ReviewIntegrationFailure{
+		Schema:                 ReviewIntegrationFailureSchemaV2,
+		Contract:               ReviewIntegrationContractV2,
+		Operation:              operation,
+		Phase:                  r4PhasePreflight,
+		Code:                   code,
+		MutationOutcome:        ReviewMutationNotStarted,
+		AuthorityApplicability: r4ApplicabilityNotEval,
+		RetrySafe:              true,
+		Replayability:          reviewtransaction.ReplayabilityNotReplayable,
+		RequiredInputs:         []string{},
+		NextAction:             r4NextCorrectRequest,
+	}
+	failure.Message = message
+	return failure
+}
+
+// r4Dimensions rewrites the classification dimensions of a failure in one
+// call; fields it does not take keep their value.
+func (failure *ReviewIntegrationFailure) r4Dimensions(phase string, outcome ReviewMutationOutcome, applicability string, retry bool, replay reviewtransaction.Replayability, next string) {
+	failure.Phase = phase
+	failure.MutationOutcome = outcome
+	failure.AuthorityApplicability = applicability
+	failure.RetrySafe = retry
+	failure.Replayability = replay
+	failure.NextAction = next
+}
+
+// newReviewIntegrationFailure classifies a native error into the negotiated
+// failure envelope. The first matching branch wins; anything unanticipated
+// keeps the unknown-outcome residue.
+func newReviewIntegrationFailure(operation string, args []string, runErr error) ReviewIntegrationFailure {
+	failure := ReviewIntegrationFailure{
+		Schema:                 ReviewIntegrationFailureSchemaV2,
+		Contract:               ReviewIntegrationContractV2,
+		Operation:              operation,
+		Phase:                  r4PhaseNativeRunning,
+		Code:                   r4CodeOutcomeUnknown,
+		Message:                "The negotiated review operation failed without authoritative mutation evidence.",
+		MutationOutcome:        ReviewMutationUnknown,
+		AuthorityApplicability: r4ApplicabilityNotEval,
+		RetrySafe:              false,
+		Replayability:          reviewtransaction.ReplayabilityStatusRequired,
+		RequiredInputs:         []string{},
+		NextAction:             r4NextStatus,
+		LineageID:              safeReviewIntegrationLineage(operation, args),
+		Cause:                  reviewIntegrationFailureCause(runErr),
+	}
+	label := reviewLockOperationLabel(operation)
+	notStarted := ReviewMutationNotStarted
+	manual := reviewtransaction.ReplayabilityManualActionRequired
+	notReplayable := reviewtransaction.ReplayabilityNotReplayable
+
+	var (
+		disabled        *reviewtransaction.RDDDisabledError
+		inexact         *reviewtransaction.CompactRecoveryAuthorizationInexactError
+		atomicConflict  *reviewtransaction.CompactAtomicStartConflictError
+		startContext    *reviewStartContextError
+		revisionClash   *reviewtransaction.CompactRevisionConflictError
+		preLock         *reviewtransaction.StoreLockPreAcquisitionError
+		gitTimeout      *reviewtransaction.GitCommandTimeoutError
+		gitFailure      *reviewtransaction.GitCommandError
+		gitControl      *reviewtransaction.GitProcessControlError
+		preflight       *reviewIntegrationPreflightError
+		lockTimeout     *reviewtransaction.AuthorityLockTimeoutError
+		lockCancelled   *reviewtransaction.AuthorityLockCancelledError
+		targetResolve   *reviewtransaction.GateTargetResolutionError
+		gateDenied      ReviewGateDeniedError
+		receiptDiscover *ReviewReceiptDiscoveryError
+	)
+
+	switch {
+	case errors.Is(runErr, errReviewDeclinedForCandidate):
+		failure.Code = "review_declined"
+		failure.r4Dimensions(r4PhasePreNative, notStarted, r4ApplicabilityNotEval, true, notReplayable, r4NextStart)
+		failure.Message = "The operator declined the one-time review consent for this candidate; nothing was persisted."
+	case errors.As(runErr, &disabled):
+		failure.Code = "review_disabled"
+		failure.r4Dimensions(r4PhasePreNative, notStarted, r4ApplicabilityNotEval, false, notReplayable, r4NextStop)
+		failure.Message = "Receipt-driven development is disabled; this operation never started."
+		failure.Cause = reviewIntegrationFailureCause(disabled)
+	case errors.As(runErr, &inexact):
+		failure.Code = "escalated_recovery_authorization_inexact"
+		next := r4NextStop
+		failure.Message = "The escalated recovery authority carries an authorization that does not match the exact binding; no advertised repair operation admits this shape."
+		if inexact.Repairable {
+			next = r4NextRepair
+			failure.Message = "The escalated recovery authority carries a schema-prefixed authorization that does not match the exact binding; run review repair to derive the provider-owned disposition."
+		}
+		failure.r4Dimensions(r4PhasePreNative, notStarted, r4ApplicabilityCurrent, false, manual, next)
+	case errors.As(runErr, &atomicConflict):
+		failure.Code = "atomic_start_conflict"
+		failure.r4Dimensions(r4PhasePreNative, notStarted, r4ApplicabilityCurrent, true, notReplayable, r4NextCorrectRequest)
+		failure.Message = "The exact START binding conflicts with the active authority at this lineage; no authority was changed."
+		if validReviewIntegrationLineage(atomicConflict.LineageID) {
+			failure.LineageID = atomicConflict.LineageID
+		}
+		failure.Cause = reviewIntegrationFailureCause(atomicConflict)
+	case errors.As(runErr, &startContext):
+		failure.Code = "candidate_context_unavailable"
+		failure.LineageID = startContext.LineageID
+		headline := "Frozen candidate context could not be rendered before START authority creation."
+		if startContext.AuthoritySelected {
+			headline = "Frozen candidate context could not be rendered for the selected durable START authority."
+			failure.r4Dimensions(r4PhaseNativeCommitted, ReviewMutationUnknown, r4ApplicabilityCurrent, false, reviewtransaction.ReplayabilityStatusRequired, r4NextStatus)
+			failure.RequiredInputs = []string{r4InputLineage}
+		} else {
+			failure.r4Dimensions(r4PhasePreNative, notStarted, r4ApplicabilityNotEval, false, manual, r4NextStop)
+		}
+		failure.Message = reviewStartContextFailureMessage(headline, reviewStartContextBoundRemedy(startContext.Cause))
+	case errors.Is(runErr, reviewtransaction.ErrStoreLockContended):
+		failure.Code = "authority_lock_contention"
+		failure.r4Dimensions(r4PhasePreNative, notStarted, r4ApplicabilityNotEval, true, notReplayable, r4NextBackoff)
+		failure.Message = label + " lost a transient race for the authority lock; nothing was evaluated or written, so retry."
+	case errors.As(runErr, &revisionClash):
+		failure.Code = "authority_revision_conflict"
+		failure.r4Dimensions(r4PhasePreNative, notStarted, r4ApplicabilityCurrent, true, notReplayable, r4NextBackoff)
+		failure.Message = label + " lost the authority revision to a concurrent writer; this operation published nothing, so retry."
+		if failure.LineageID == "" && validReviewIntegrationLineage(revisionClash.LineageID) {
+			failure.LineageID = revisionClash.LineageID
+		}
+		failure.Cause = reviewIntegrationFailureCause(revisionClash)
+	case errors.As(runErr, &preLock):
+		failure.Code = "store_lock_unavailable"
+		failure.r4Dimensions(r4PhasePreNative, notStarted, r4ApplicabilityNotEval, true, manual, r4NextBackoff)
+		failure.Message = "The authoritative review store lock could not be acquired before review authority mutation: " + preLock.Error()
+	case errors.As(runErr, &gitTimeout) && gitTimeout.Aggregate:
+		return reviewOperationTimeoutFailure(failure, operation, args)
+	case gitTimeout != nil:
+		failure.Code = "git_command_timeout"
+		failure.r4Dimensions(r4PhasePreNative, notStarted, r4ApplicabilityNotEval, false, manual, r4NextStop)
+		failure.Message = "A bounded Git subprocess timed out before review authority mutation."
+		failure.Cause = reviewIntegrationFailureCause(gitTimeout)
+	case errors.As(runErr, &gitFailure):
+		failure.r4Dimensions(r4PhasePreNative, notStarted, r4ApplicabilityNotEval, false, manual, r4NextStop)
+		if reviewGitOwnershipRefusal(gitFailure) {
+			failure.Code = reviewGitTrustRefusalCode
+			failure.Message = reviewGitTrustRefusalAction
+		} else {
+			failure.Code = "git_command_failed"
+			failure.Message = "A Git subprocess failed before review authority mutation."
+		}
+		failure.Cause = reviewIntegrationFailureCause(gitFailure)
+	case errors.As(runErr, &gitControl):
+		failure.Code = "git_command_failed"
+		failure.r4Dimensions(r4PhasePreNative, notStarted, r4ApplicabilityNotEval, false, manual, r4NextStop)
+		failure.Message = "A Git subprocess could not be started or controlled before review authority mutation: " + gitControl.Error()
+		failure.Cause = reviewIntegrationFailureCause(gitControl)
+	case errors.Is(runErr, context.DeadlineExceeded):
+		return reviewOperationTimeoutFailure(failure, operation, args)
+	case errors.As(runErr, &preflight):
+		reason := preflight.classification()
+		fresh := newReviewIntegrationPreflightFailure(operation, reason.Code, reason.Message)
+		fresh.Schema, fresh.Contract, fresh.LineageID = failure.Schema, failure.Contract, failure.LineageID
+		fresh.RequiredInputs = append([]string{}, reason.RequiredInputs...)
+		fresh.NextAction = reason.NextAction
+		if reason.RetrySafeFalse || reason.Code == reviewTransportCapabilityUnsupportedCode || reason.Code == reviewImmutableTransportUnsupportedCode {
+			fresh.RetrySafe = false
+		}
+		if reason.Context != nil {
+			fresh.Context = reason.Context
+		}
+		fresh.Cause = reviewIntegrationFailureCause(preflight)
+		fresh.Continuation = preflight.continuation
+		return fresh
+	case errors.As(runErr, &lockTimeout):
+		failure.Code = "authority_lock_timeout"
+		failure.r4Dimensions(r4PhasePreNative, notStarted, r4ApplicabilityNotEval, true, manual, r4NextBackoff)
+		failure.Message = label + " could not acquire the authority lock within the bounded wait."
+	case errors.As(runErr, &lockCancelled):
+		failure.Code = "authority_lock_cancelled"
+		failure.r4Dimensions(r4PhasePreNative, notStarted, r4ApplicabilityNotEval, false, manual, r4NextStop)
+		failure.Message = label + " authority lock acquisition was cancelled."
+	case errors.As(runErr, &targetResolve):
+		failure.Code = "target_resolution_failed"
+		failure.r4Dimensions(r4PhasePreNative, notStarted, r4ApplicabilityNotEval, true, notReplayable, r4NextCorrectRequest)
+		failure.RequiredInputs = []string{r4InputBaseRef}
+		failure.Message = "The publication target cannot be resolved; configure an upstream or pass --base-ref <remote>/<branch>."
+	case errors.As(runErr, &gateDenied):
+		r4ClassifyGateDenial(&failure, gateDenied)
+	case errors.As(runErr, &receiptDiscover):
+		r4ClassifyReceiptDiscovery(&failure, receiptDiscover)
+	case operation == "review.capabilities" || operation == "review.status" || operation == ReviewIntegrationOperationValidate:
+		failure.Code = "operation_failed"
+		failure.r4Dimensions(r4PhasePreNative, notStarted, failure.AuthorityApplicability, true, notReplayable, r4NextRetry)
+		failure.Message = "The negotiated read-only review operation failed safely."
+	default:
+		failure.Cause = reviewIntegrationFailureCause(runErr)
+	}
+	return failure
+}
+
+// r4ClassifyGateDenial rewrites a failure for a delivery gate denial.
+func r4ClassifyGateDenial(failure *ReviewIntegrationFailure, denied ReviewGateDeniedError) {
+	failure.Code = "gate_" + strings.ReplaceAll(string(denied.Result), "-", "_")
+	failure.r4Dimensions(r4PhasePreflight, ReviewMutationNotStarted, r4ApplicabilityCurrent, true,
+		reviewtransaction.ReplayabilityManualActionRequired, reviewGateAction(denied.Result))
+	failure.Message = "The review delivery gate denied the current target."
+	scope := denied.Context.ScopeChange
+	if denied.Context.Gate != "" && scope != nil {
+		failure.Context = publicReviewScopeChangeContext(scope)
+	}
+	if denied.Result == reviewtransaction.GateScopeChanged && scope != nil {
+		failure.RetrySafe = false
+		failure.RequiredInputs = append([]string{}, scope.RecoveryRequiredInputs...)
+	}
+}
+
+// r4ClassifyReceiptDiscovery rewrites a failure for a receipt discovery
+// refusal, starting from the row defaults and adjusting per kind.
+func r4ClassifyReceiptDiscovery(failure *ReviewIntegrationFailure, discovery *ReviewReceiptDiscoveryError) {
+	failure.Code = string(discovery.Kind)
+	failure.r4Dimensions(r4PhasePreNative, ReviewMutationNotStarted, r4ApplicabilityUnrelate, false,
+		reviewtransaction.ReplayabilityManualActionRequired, r4NextStop)
+	failure.Message = "No unique exact review receipt applies to the live gate target."
+	switch discovery.Kind {
+	case ReviewReceiptMissing:
+		failure.AuthorityApplicability = r4ApplicabilityNotEval
+		failure.NextAction = r4NextStart
+	case ReviewReceiptUnrelated:
+		failure.Message = "No approved review receipt covers this candidate; review it with lsh review start."
+		failure.NextAction = r4NextStatus
+	case ReviewReceiptScopeChanged:
+		if discovery.Context != nil {
+			failure.Context = publicReviewScopeChangeContext(discovery.Context.ScopeChange)
+			failure.AuthorityApplicability = r4ApplicabilityCurrent
+			if failure.Context != nil {
+				failure.RequiredInputs = append([]string{}, failure.Context.ScopeChange.RecoveryRequiredInputs...)
+			}
+		}
+		failure.NextAction = r4NextMaintainer
+	case ReviewReceiptAmbiguous:
+		if discovery.DeterministicallyStaleOnly {
+			failure.AuthorityApplicability = r4ApplicabilityNotEval
+			failure.Message = "No terminal review receipt governs this candidate."
+			if len(discovery.Candidates) > 0 {
+				failure.Message += " A prior lineage is available for optional recovery instead of a fresh review: " + strings.Join(discovery.Candidates, ", ") + "."
+			}
+			failure.NextAction = r4NextStart
+			failure.RequiredInputs = []string{}
+		} else {
+			failure.AuthorityApplicability = r4ApplicabilityAmbig
+			failure.RequiredInputs = []string{r4InputLineage}
+			failure.NextAction = r4NextStatus
+		}
+	case ReviewAuthorityCorrupted:
+		failure.AuthorityApplicability = r4ApplicabilityCorrupt
+		failure.CauseCategory = discovery.Category
+	case ReviewGateRemoteFetchRequired:
+		failure.Message = "The advertised publication base commit is not available locally; fetch the publication remote, then retry the same gate."
+		failure.AuthorityApplicability = r4ApplicabilityNotEval
+		failure.RetrySafe = true
+		failure.NextAction = r4NextRetry
+	case ReviewAuthorityInventoryBusy:
+		failure.Message = "The review authority store is busy with a concurrent review operation; retry the same gate."
+		failure.AuthorityApplicability = r4ApplicabilityNotEval
+		failure.RetrySafe = true
+		failure.NextAction = r4NextRetry
+	case ReviewAuthorityLockUnverifiable:
+		failure.Message = "The review authority store lock records a holder this host cannot verify; verify it on the recorded host, or remove the lock only if that machine is known idle."
+		failure.AuthorityApplicability = r4ApplicabilityNotEval
+		failure.NextAction = r4NextMaintainer
+	}
+}
+
+// publicReviewScopeChangeContext projects gate scope diagnostics into the
+// public envelope, leaving every path list behind.
+func publicReviewScopeChangeContext(scope *reviewtransaction.GateScopeChangeDiagnostics) *ReviewIntegrationFailureContext {
+	if scope == nil {
+		return nil
+	}
+	return &ReviewIntegrationFailureContext{ScopeChange: &ReviewIntegrationScopeChange{
+		Expected:               ReviewIntegrationScopeTarget{CandidateTree: scope.Expected.CandidateTree, PathsDigest: scope.Expected.PathsDigest},
+		Actual:                 ReviewIntegrationScopeTarget{CandidateTree: scope.Actual.CandidateTree, PathsDigest: scope.Actual.PathsDigest},
+		DifferingPathCount:     scope.DifferingPathCount,
+		DifferingPathsDigest:   scope.DifferingPathsDigest,
+		PredecessorLineageID:   scope.PredecessorLineageID,
+		PredecessorRevision:    scope.PredecessorRevision,
+		RecoveryOperation:      scope.RecoveryOperation,
+		RecoveryRequiredInputs: append([]string{}, scope.RecoveryRequiredInputs...),
+	}}
+}
+
+// reviewOperationTimeoutFailure turns a failure into an aggregate-timeout
+// failure whose route depends on the operation's mutation truth.
+func reviewOperationTimeoutFailure(failure ReviewIntegrationFailure, operation string, args []string) ReviewIntegrationFailure {
+	failure.Code = "operation_timeout"
+	failure.Message = "The negotiated review operation exceeded its aggregate time budget."
+	row, known := reviewIntegrationOperationByName(operation)
+	switch {
+	case known && reviewIntegrationTimeoutRetryable(row, args):
+		failure.r4Dimensions(r4PhasePreNative, ReviewMutationNotStarted, r4ApplicabilityNotEval, true, reviewtransaction.ReplayabilityNotReplayable, r4NextRetry)
+	case known && reviewIntegrationOperationMutates(row, args):
+		failure.r4Dimensions(r4PhaseNativeRunning, ReviewMutationUnknown, r4ApplicabilityNotEval, false, reviewtransaction.ReplayabilityStatusRequired, r4NextStatus)
+	default:
+		failure.r4Dimensions(r4PhasePreNative, ReviewMutationNotStarted, r4ApplicabilityNotEval, false, reviewtransaction.ReplayabilityManualActionRequired, r4NextStop)
+	}
+	return failure
+}
+
+// reviewIntegrationFailureCause renders the scrubbed, bounded first line of
+// a native error.
+func reviewIntegrationFailureCause(err error) string {
+	if err == nil {
+		return ""
+	}
+	text := reviewScrubDefectReportField(strings.ReplaceAll(err.Error(), "\r", "\n"))
+	if utf8.RuneCountInString(text) > reviewIntegrationFailureCauseLimit {
+		text = strings.TrimSpace(string([]rune(text)[:reviewIntegrationFailureCauseLimit]))
+	}
+	return text
+}
+
+var (
+	r4FailurePhases          = []string{r4PhasePreflight, r4PhasePreNative, r4PhaseNativeRunning, r4PhaseNativeCommitted, r4PhaseReconciliation}
+	r4FailureOutcomes        = []ReviewMutationOutcome{ReviewMutationNotStarted, ReviewMutationUnknown, ReviewMutationCommitted}
+	r4FailureApplicabilities = []string{r4ApplicabilityCurrent, r4ApplicabilityUnrelate, r4ApplicabilityAmbig, r4ApplicabilityCorrupt, r4ApplicabilityNotEval}
+	r4FailureReplayabilities = []reviewtransaction.Replayability{
+		reviewtransaction.ReplayabilityNotReplayable,
+		reviewtransaction.ReplayabilityExactReplaySafe,
+		reviewtransaction.ReplayabilityStatusRequired,
+		reviewtransaction.ReplayabilityManualActionRequired,
+	}
+	r4FailureInputs = []string{r4InputLineage, "predecessor_lineage_id", "expected_predecessor_revision", "successor_lineage_id",
+		"disposition", "reason", "actor", "incident", "maintainer_authorization", r4InputBaseRef}
+	r4ScopeRecoveryInputs = []string{"predecessor_lineage_id", "expected_predecessor_revision", "successor_lineage_id", "disposition", "reason", "actor"}
+)
+
+func supportedReviewIntegrationFailureInput(input string) bool {
+	return slices.Contains(r4FailureInputs, input)
+}
+
+func validReviewIntegrationFailureCode(code string) bool {
+	if code == "" {
+		return false
+	}
+	for index := 0; index < len(code); index++ {
+		char := code[index]
+		if (char < 'a' || char > 'z') && (char < '0' || char > '9') && char != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+// Validate checks the failure document against the published contract; the
+// first broken rule wins.
+func (failure ReviewIntegrationFailure) Validate() error {
+	if failure.Schema != ReviewIntegrationFailureSchemaV2 || failure.Contract != ReviewIntegrationContractV2 || !validReviewIntegrationFailureOperation(failure.Operation) {
+		return errors.New("invalid negotiated review failure identity")
+	}
+	message := failure.Message
+	if !validReviewIntegrationFailureCode(failure.Code) || message == "" || message != strings.TrimSpace(message) || len(message) > 240 || strings.ContainsAny(message, "\r\n") {
+		return errors.New("invalid negotiated review failure message")
+	}
+	if !slices.Contains(r4FailurePhases, failure.Phase) {
+		return errors.New("invalid negotiated review failure phase")
+	}
+	if !slices.Contains(r4FailureOutcomes, failure.MutationOutcome) {
+		return errors.New("invalid negotiated review mutation outcome")
+	}
+	if !slices.Contains(r4FailureApplicabilities, failure.AuthorityApplicability) {
+		return errors.New("invalid negotiated review authority applicability")
+	}
+	if !slices.Contains(r4FailureReplayabilities, failure.Replayability) {
+		return errors.New("invalid negotiated review failure replayability")
+	}
+	if failure.RequiredInputs == nil || strings.TrimSpace(failure.NextAction) == "" {
+		return errors.New("negotiated review failure action is incomplete")
+	}
+	if failure.Cause != "" && (strings.ContainsAny(failure.Cause, "\r\n") || utf8.RuneCountInString(failure.Cause) > reviewIntegrationFailureCauseLimit) {
+		return errors.New("invalid negotiated review failure cause")
+	}
+	for _, input := range failure.RequiredInputs {
+		if !supportedReviewIntegrationFailureInput(input) {
+			return errors.New("unsupported negotiated review failure input")
+		}
+	}
+	if failure.Context != nil {
+		if err := r4ValidateFailureContext(failure); err != nil {
+			return err
+		}
+	}
+	if err := r4ValidateReplayIdentity(failure); err != nil {
+		return err
+	}
+	if (failure.Code == r4CodeManagedAssets) != (failure.Continuation != nil) {
+		// refusal:by-design world-action: an envelope that breaks this pairing is a producer defect; the exit is a code fix
+		return errors.New("managed_assets_outdated failures must carry exactly the sync continuation")
+	}
+	if failure.Continuation != nil && validateManagedAssetsContinuation(failure.Continuation) != nil {
+		// refusal:by-design world-action: a malformed continuation is a producer defect; the exit is a code fix
+		return errors.New("invalid negotiated review failure continuation")
+	}
+	return nil
+}
+
+// r4ValidateFailureContext checks the single diagnostic variant a failure
+// context may carry.
+func r4ValidateFailureContext(failure ReviewIntegrationFailure) error {
+	scope, drift := failure.Context.ScopeChange, failure.Context.TargetDrift
+	if (scope == nil) == (drift == nil) {
+		return errors.New("negotiated review failure context carries exactly one variant")
+	}
+	if scope != nil {
+		if failure.Operation != ReviewIntegrationOperationValidate {
+			return errors.New("negotiated review scope context is not a gate denial")
+		}
+		complete := (failure.Code == "gate_scope_changed" || failure.Code == string(ReviewReceiptScopeChanged)) &&
+			scope.DifferingPathCount >= 0 && scope.DifferingPathCount <= 1000000 &&
+			validReviewGitTree(scope.Expected.CandidateTree) && validReviewGitTree(scope.Actual.CandidateTree) &&
+			validReviewCapabilitySHA256(scope.Expected.PathsDigest) && validReviewCapabilitySHA256(scope.Actual.PathsDigest) &&
+			validReviewCapabilitySHA256(scope.DifferingPathsDigest) && validReviewCapabilitySHA256(scope.PredecessorRevision) &&
+			validReviewIntegrationLineage(scope.PredecessorLineageID) &&
+			scope.RecoveryOperation == "review.recover" &&
+			slices.Equal(failure.RequiredInputs, scope.RecoveryRequiredInputs) &&
+			slices.Equal(scope.RecoveryRequiredInputs, r4ScopeRecoveryInputs)
+		if !complete {
+			return errors.New("negotiated review scope-change diagnostics are incomplete")
+		}
+		return nil
+	}
+	if failure.Operation != r4OperationStart || failure.Code != reviewPreflightStaleTargetCode {
+		return errors.New("negotiated review target-drift context is stale-target scoped")
+	}
+	names := drift.DifferingComponents
+	if !validReviewTargetDriftComponents(drift.Expected) || !validReviewTargetDriftComponents(drift.Actual) ||
+		len(names) == 0 || len(names) > 5 || drift.Expected == drift.Actual {
+		return errors.New("negotiated review target-drift diagnostics are incomplete")
+	}
+	seen := map[string]bool{}
+	for _, name := range names {
+		if !reviewTargetDriftComponentNames[name] || seen[name] {
+			return errors.New("negotiated review target-drift names an unknown component")
+		}
+		seen[name] = true
+	}
+	return nil
+}
+
+// r4ValidateReplayIdentity checks lineage, digests and the replay routes of
+// an unknown or exactly replayable outcome.
+func r4ValidateReplayIdentity(failure ReviewIntegrationFailure) error {
+	lineage, target, request, progress := failure.LineageID, failure.TargetIdentity, failure.RequestDigest, failure.ProgressIdentity
+	repair := failure.Operation == r4OperationRepair
+	if (lineage != "" && !validReviewIntegrationLineage(lineage)) ||
+		(target != "" && !validReviewCapabilitySHA256(target)) ||
+		(request != "" && !validReviewCapabilitySHA256(request)) ||
+		(progress != "" && !validReviewCapabilitySHA256(progress)) ||
+		(request != "" && lineage == "") ||
+		(progress != "" && (request == "" || !repair)) ||
+		(repair && request != "" && progress == "") {
+		return errors.New("invalid negotiated review failure replay identity")
+	}
+	if failure.MutationOutcome == ReviewMutationUnknown {
+		statusRequired := !failure.RetrySafe && failure.Replayability == reviewtransaction.ReplayabilityStatusRequired && failure.NextAction == r4NextStatus
+		repairReplay := repair && failure.RetrySafe && failure.Replayability == reviewtransaction.ReplayabilityExactReplaySafe &&
+			failure.NextAction == r4NextRepair && request != "" && progress != ""
+		if !statusRequired && !repairReplay {
+			return errors.New("unknown negotiated review mutation must require status or one bound repair replay")
+		}
+	}
+	if failure.Replayability == reviewtransaction.ReplayabilityExactReplaySafe {
+		outcomeOK := failure.MutationOutcome == ReviewMutationCommitted || (failure.MutationOutcome == ReviewMutationUnknown && repair)
+		if !outcomeOK || lineage == "" || request == "" || !repair || !slices.Equal(failure.RequiredInputs, []string{r4InputLineage}) ||
+			failure.NextAction != r4NextRepair || progress == "" {
+			return errors.New("exact negotiated review repair replay is incomplete")
+		}
+	}
+	return nil
+}
+
+// emitReviewIntegrationFailure writes a validated failure document.
+func emitReviewIntegrationFailure(stdout io.Writer, failure ReviewIntegrationFailure) error {
+	if err := failure.Validate(); err != nil {
+		return fmt.Errorf("validate negotiated review failure: %w", err)
+	}
+	return encodeReviewJSON(stdout, failure)
+}
+
+// Stop continuation command grammar.
+const (
+	managedAssetsBareExecutableClass = `[A-Za-z0-9/._+=@:,-]+`
+	r4ExecutableAlternatives         = `(?:` + managedAssetsBareExecutableClass + `|"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\r\n]|'\\'')*')`
+
+	managedAssetsContinuationCommandPattern     = `^` + r4ExecutableAlternatives + ` sync(?: --agent \S+)?$`
+	correctionReleaseContinuationCommandPattern = `^` + r4ExecutableAlternatives + ` review abandon --cwd ` + r4ExecutableAlternatives + `$`
+)
+
+var (
+	managedAssetsBareExecutable       = regexp.MustCompile(`^` + managedAssetsBareExecutableClass + `$`)
+	r4ManagedAssetsCommandRegexp      = regexp.MustCompile(managedAssetsContinuationCommandPattern)
+	r4CorrectionReleaseCommandRegexp  = regexp.MustCompile(correctionReleaseContinuationCommandPattern)
+	reviewManagedAssetsExecutablePath = os.Executable
+)
+
+// managedAssetsExecutableToken renders an executable path as one shell word.
+func managedAssetsExecutableToken(path string) string {
+	if managedAssetsBareExecutable.MatchString(path) {
+		return path
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+}
+
+func managedAssetsExecutableIdentity(path string) bool {
+	return path != "" && !strings.ContainsAny(path, "\r\n")
+}
+
+func managedAssetsArgvZeroIdentity(path string) bool {
+	return managedAssetsExecutableIdentity(path) && filepath.IsAbs(path)
+}
+
+// managedAssetsContinuationExecutable picks the executable word a printed
+// sync command starts with.
+func managedAssetsContinuationExecutable() string {
+	if path, err := reviewManagedAssetsExecutablePath(); err == nil && managedAssetsExecutableIdentity(path) {
+		return managedAssetsExecutableToken(path)
+	}
+	if argv := os.Args; len(argv) > 0 && managedAssetsArgvZeroIdentity(argv[0]) {
+		return managedAssetsExecutableToken(argv[0])
+	}
+	return "lsh"
+}
+
+// managedAssetsContinuation builds the sync continuation of a stale-asset
+// stop.
+func managedAssetsContinuation(agent string, staleAssets []string) *ReviewStopContinuation {
+	agent = strings.TrimSpace(agent)
+	command := managedAssetsContinuationExecutable() + " " + r4ContinuationSync
+	if agent != "" {
+		command += " --agent " + agent
+	}
+	continuation := &ReviewStopContinuation{Operation: r4ContinuationSync, Command: command, Agent: agent}
+	if len(staleAssets) > 0 {
+		continuation.StaleAssets = append([]string(nil), staleAssets...)
+	}
+	return continuation
+}
+
+func validManagedAssetsContinuationCommand(command string) bool {
+	return !strings.ContainsAny(command, "\r\n") && r4ManagedAssetsCommandRegexp.MatchString(command)
+}
+
+func validateManagedAssetsContinuation(continuation *ReviewStopContinuation) error {
+	if continuation == nil || continuation.Operation != r4ContinuationSync || !validManagedAssetsContinuationCommand(continuation.Command) {
+		// refusal:by-design world-action: a malformed continuation is a producer defect; the exit is a code fix
+		return errors.New("invalid managed-assets continuation command")
+	}
+	suffix := " " + r4ContinuationSync
+	if continuation.Agent != "" {
+		suffix += " --agent " + continuation.Agent
+	}
+	if !strings.HasSuffix(continuation.Command, suffix) {
+		// refusal:by-design world-action: a command that disagrees with its agent is a producer defect; the exit is a code fix
+		return errors.New("managed-assets continuation command and agent differ")
+	}
+	return nil
+}
+
+func validateCorrectionReleaseContinuation(continuation *ReviewStopContinuation) error {
+	if continuation == nil || continuation.Operation != r4ContinuationAbandon || strings.TrimSpace(continuation.Detail) == "" {
+		// refusal:by-design world-action: a malformed continuation is a producer defect; the exit is a code fix
+		return errors.New("invalid correction release continuation")
+	}
+	if strings.ContainsAny(continuation.Command, "\r\n") {
+		// refusal:by-design world-action: a multi-line command is a producer defect; the exit is a code fix
+		return errors.New("correction release continuation command is not a single line")
+	}
+	if !r4CorrectionReleaseCommandRegexp.MatchString(continuation.Command) {
+		// refusal:by-design world-action: a command outside the grammar is a producer defect; the exit is a code fix
+		return errors.New("invalid correction release continuation command")
+	}
+	if len(continuation.StaleAssets) > 0 {
+		// refusal:by-design world-action: asset evidence on a release continuation is a producer defect; the exit is a code fix
+		return errors.New("correction release continuation carries managed-asset evidence")
+	}
+	return nil
+}
+
+// ReviewIntegrationOperationResult is the lsh.review-integration.operation/v2
+// success document.
+type ReviewIntegrationOperationResult struct {
+	Schema    string          `json:"schema"`
+	Contract  string          `json:"contract"`
+	Operation string          `json:"operation"`
+	Result    json.RawMessage `json:"result"`
+}
+
+// Validate checks the operation envelope and its per-operation result.
+func (result ReviewIntegrationOperationResult) Validate() error {
+	if result.Schema != ReviewIntegrationOperationSchemaV2 || result.Contract != ReviewIntegrationContractV2 || len(result.Result) == 0 {
+		return errors.New("invalid negotiated review operation identity")
+	}
+	var decoded any
+	if err := json.Unmarshal(result.Result, &decoded); err != nil {
+		return fmt.Errorf("parse negotiated review operation result: %w", err)
+	}
+	if _, isObject := decoded.(map[string]any); !isObject {
+		return errors.New("negotiated review operation result must be an object")
+	}
+	if field := forbiddenReviewIntegrationResultField(decoded); field != "" {
+		return fmt.Errorf("negotiated review operation result contains private field %q", field)
+	}
+	if result.Operation != ReviewIntegrationOperationValidate {
+		return fmt.Errorf("unsupported negotiated review operation %q", result.Operation)
+	}
+	var typed ReviewValidateResult
+	if err := decodeStrictReviewIntegrationResult(result.Result, &typed); err != nil {
+		return err
+	}
+	consistent := typed.Schema == ReviewValidateSchema &&
+		typed.Allowed == (typed.Result == reviewtransaction.GateAllow) &&
+		strings.TrimSpace(typed.Action) != "" && strings.TrimSpace(typed.Reason) != "" &&
+		(typed.Context.Gate == "" || validReviewIntegrationGate(typed.Context.Gate)) &&
+		(!typed.Allowed || validReviewIntegrationGate(typed.Context.Gate))
+	if !consistent {
+		return errors.New("negotiated validate result is inconsistent")
+	}
+	return nil
+}
+
+// encodeReviewIntegrationOperation writes either the legacy result or the
+// validated negotiated envelope; nothing is written on failure.
 func encodeReviewIntegrationOperation(stdout io.Writer, negotiated bool, operation string, legacyResult, publicResult any) error {
 	if !negotiated {
 		return encodeReviewJSON(stdout, legacyResult)
@@ -1609,8 +1310,10 @@ func encodeReviewIntegrationOperation(stdout io.Writer, negotiated bool, operati
 		return fmt.Errorf("encode negotiated %s result: %w", operation, err)
 	}
 	envelope := ReviewIntegrationOperationResult{
-		Schema: ReviewIntegrationOperationSchemaV2, Contract: ReviewIntegrationContractV2,
-		Operation: operation, Result: payload,
+		Schema:    ReviewIntegrationOperationSchemaV2,
+		Contract:  ReviewIntegrationContractV2,
+		Operation: operation,
+		Result:    payload,
 	}
 	if err := envelope.Validate(); err != nil {
 		return fmt.Errorf("validate negotiated %s result: %w", operation, err)
@@ -1618,98 +1321,42 @@ func encodeReviewIntegrationOperation(stdout io.Writer, negotiated bool, operati
 	return encodeReviewJSON(stdout, envelope)
 }
 
-func (result ReviewIntegrationOperationResult) Validate() error {
-	if result.Schema != ReviewIntegrationOperationSchemaV2 || result.Contract != ReviewIntegrationContractV2 || len(result.Result) == 0 {
-		return errors.New("invalid negotiated review operation identity")
-	}
-	var document any
-	if err := json.Unmarshal(result.Result, &document); err != nil {
-		return fmt.Errorf("parse negotiated review operation result: %w", err)
-	}
-	if _, object := document.(map[string]any); !object {
-		return errors.New("negotiated review operation result must be an object")
-	}
-	if field := forbiddenReviewIntegrationResultField(document); field != "" {
-		return fmt.Errorf("negotiated review operation result contains private field %q", field)
-	}
-	switch result.Operation {
-	case ReviewIntegrationOperationValidate:
-		var validated ReviewValidateResult
-		if err := decodeStrictReviewIntegrationResult(result.Result, &validated); err != nil {
-			return err
-		}
-		if validated.Schema != ReviewValidateSchema || validated.Allowed != (validated.Result == reviewtransaction.GateAllow) ||
-			strings.TrimSpace(validated.Action) == "" || strings.TrimSpace(validated.Reason) == "" ||
-			(validated.Context.Gate != "" && !validReviewIntegrationGate(validated.Context.Gate)) ||
-			(validated.Allowed && !validReviewIntegrationGate(validated.Context.Gate)) {
-			return errors.New("negotiated validate result is inconsistent")
-		}
-	default:
-		return fmt.Errorf("unsupported negotiated review operation %q", result.Operation)
-	}
-	return nil
-}
-
+// decodeStrictReviewIntegrationResult decodes exactly one JSON value with no
+// unknown fields.
 func decodeStrictReviewIntegrationResult(payload []byte, target any) error {
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		return fmt.Errorf("decode negotiated review operation result: %w", err)
 	}
-	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
+	var trailing json.RawMessage
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
 		return errors.New("negotiated review operation result contains multiple JSON values")
 	}
 	return nil
 }
 
+// forbiddenReviewIntegrationResultField finds a private key at any depth.
 func forbiddenReviewIntegrationResultField(value any) string {
 	switch typed := value.(type) {
 	case map[string]any:
-		for key, child := range typed {
+		for key, nested := range typed {
 			lower := strings.ToLower(key)
-			if lower == "model" || lower == "provider" || lower == "profile" || lower == "cwd" || lower == "repository" ||
-				lower == "path" || strings.HasSuffix(lower, "_path") {
+			switch {
+			case lower == "model", lower == "provider", lower == "profile", lower == "cwd", lower == "repository", lower == "path",
+				strings.HasSuffix(lower, "_path"):
 				return key
 			}
-			if found := forbiddenReviewIntegrationResultField(child); found != "" {
+			if found := forbiddenReviewIntegrationResultField(nested); found != "" {
 				return found
 			}
 		}
 	case []any:
-		for _, child := range typed {
-			if found := forbiddenReviewIntegrationResultField(child); found != "" {
+		for _, nested := range typed {
+			if found := forbiddenReviewIntegrationResultField(nested); found != "" {
 				return found
 			}
 		}
 	}
 	return ""
-}
-
-// reviewIntegrationGatesInOrder is the single ordered source of truth for
-// every valid --gate value. validReviewIntegrationGate and any refusal that
-// must enumerate the valid set both derive from it, so the accepted values
-// and the values a message names can never drift apart.
-var reviewIntegrationGatesInOrder = []reviewtransaction.GateKind{
-	reviewtransaction.GatePostApply, reviewtransaction.GatePreCommit, reviewtransaction.GatePrePush,
-	reviewtransaction.GatePrePR, reviewtransaction.GateRelease,
-}
-
-func validReviewIntegrationGate(gate reviewtransaction.GateKind) bool {
-	for _, valid := range reviewIntegrationGatesInOrder {
-		if gate == valid {
-			return true
-		}
-	}
-	return false
-}
-
-// reviewIntegrationGateNames renders reviewIntegrationGatesInOrder as plain
-// strings for refusal messages that must name the valid gate values.
-func reviewIntegrationGateNames() []string {
-	names := make([]string, len(reviewIntegrationGatesInOrder))
-	for index, gate := range reviewIntegrationGatesInOrder {
-		names[index] = string(gate)
-	}
-	return names
 }

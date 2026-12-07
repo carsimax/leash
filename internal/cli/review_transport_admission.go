@@ -10,50 +10,35 @@ import (
 
 const reviewTransportCapabilityUnsupportedCode = "review_transport_capability_unsupported"
 
+// reviewTransportCapabilityUnsupportedReason classifies a START refused
+// because the runtime does not advertise review transport.
 var reviewTransportCapabilityUnsupportedReason = reviewPreflightReason{
 	Code:       reviewTransportCapabilityUnsupportedCode,
 	Message:    "The active runtime does not advertise review transport capability; to keep working without receipt review here, run `lsh review mode disable --scope clone --cwd <repo>`.",
-	NextAction: "stop",
+	NextAction: r4NextStop,
 }
 
-// reviewTransportCapabilityForAgent is a seam: production always resolves
-// through capabilitymanifest.ForAgent. Tests override it to synthesize the
-// "advertised but fails admission" threat-matrix case without any real,
-// compiled agent manifest ever needing to be permanently self-inconsistent.
+// reviewTransportCapabilityForAgent resolves a runtime's compiled capability
+// manifest; tests replace it.
 var reviewTransportCapabilityForAgent = capabilitymanifest.ForAgent
 
-// authorizeReviewTransportCapability is design.md decision 5 / task 5.4's
-// admission gate: checked in `review start` before any authority, tier,
-// lens, budget, or collection slot exists (reviewRuntimeWithImmutableTransport
-// is the only other check that runs earlier, for the narrower immutable-
-// receipt-transport property — this gate is the broader "can this runtime
-// participate in review at all" precondition).
-//
-// An absent agent identity (the manual/non-agent compatibility path) is not
-// gated at all: there is no adapter here to admit or deny, and direct
-// `lsh review start` remains compatibility-supported for explicit,
-// manual, non-negotiated callers. A supplied identity that is unrecognised
-// (capabilitymanifest.ForAgent returns ErrUnsupportedAgent), whose manifest
-// does not advertise ContractReviewTransportV1 (Pi today — it declares only
-// AutoInstall|SystemPrompt|MCP), or whose manifest fails its own canonical
-// self-consistency Validate(), fails closed. The provider never probes a
-// live runtime to decide this — it only ever re-checks the adapter's own
-// self-declared shape.
+// authorizeReviewTransportCapability is the START admission gate: a named
+// runtime must have a canonical manifest that advertises review transport.
 func authorizeReviewTransportCapability(agent string) error {
-	agent = strings.TrimSpace(agent)
-	if agent == "" {
+	runtimeID := strings.TrimSpace(agent)
+	if runtimeID == "" {
 		return nil
 	}
-	manifest, err := reviewTransportCapabilityForAgent(model.AgentID(agent))
+	manifest, err := reviewTransportCapabilityForAgent(model.AgentID(runtimeID))
 	if err != nil {
-		return fmt.Errorf("unrecognised review runtime capability claim for %q: %w%s", agent, err, reviewTransportRefusalExitGuidance())
+		return fmt.Errorf("unrecognised review runtime capability claim for %q: %w%s", runtimeID, err, reviewTransportRefusalExitGuidance())
 	}
 	if !manifest.Advertises(capabilitymanifest.ContractReviewTransportV1) {
-		// refusal:by-design world-action: an adapter that never declared review transport cannot receive it by probing
-		return fmt.Errorf("runtime %q does not advertise review transport capability%s", agent, reviewTransportRefusalExitGuidance())
+		// refusal:by-design world-action: a runtime only gains review transport through its compiled manifest, which is a code change
+		return fmt.Errorf("runtime %q does not advertise review transport capability%s", runtimeID, reviewTransportRefusalExitGuidance())
 	}
 	if err := manifest.Validate(); err != nil {
-		return fmt.Errorf("review transport capability manifest for %q is invalid: %w%s", agent, err, reviewTransportRefusalExitGuidance())
+		return fmt.Errorf("review transport capability manifest for %q is invalid: %w%s", runtimeID, err, reviewTransportRefusalExitGuidance())
 	}
 	return nil
 }
