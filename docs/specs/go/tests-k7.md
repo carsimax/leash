@@ -37,7 +37,7 @@ in the same commit, so reusing a name compiles, and no kept file calls a test fu
 | `newCompactTestState(t, repo, lineage)` | `compact_store_test.go` (K20, keep the name) | Snapshot of `TargetCurrentChanges` with empty intended-untracked, risk-classified lenses, `PolicyHash = hash("1")`, `ModeOrdinaryBounded`, generation 1. |
 | `captureCompactLens(t, store, state, order, findings...)`, `requireCompactRoleCount(t, store, want) CompactRecord` | `compact_active_authority_test.go` (K21, keep the names) | |
 | `pristineReviewingFixture(t, repo, lineage) (CompactRecord, CompactStore)`, `approvedCompactFixture(t, repo, lineage) (CompactRecord, CompactStore)`, `abandonAuthorized(t, ctx, repo, CompactAbandonRequest) (CompactAbandonResult, error)`, `abandonFixtureRequest(record) CompactAbandonRequest` | `compact_abandon_test.go` (K20, keep the names) | |
-| `hash(s string) string` | `transaction_test.go` (kept) | `"sha256:" + s repeated 64 times`. So `hash("a")` is 64 `a`s, and `hash("rctx2-wrong-target")` is that word repeated 64 times (not a valid digest; that is intended). |
+| `hash(s string) string` | `fixture_identity_helpers_test.go` (kept) | `"sha256:" + s repeated 64 times`. So `hash("a")` is 64 `a`s, and `hash("rctx2-wrong-target")` is that word repeated 64 times (not a valid digest; that is intended). |
 
 Production entry points are named per test below. All are package-internal unless capitalized.
 

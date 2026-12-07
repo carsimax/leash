@@ -494,7 +494,7 @@ internal/reviewtransaction/authority_repair_test.go	129	internal/reviewtransacti
 internal/reviewtransaction/bundle_test.go	1	internal/reviewtransaction	covered	empty file (package clause only)
 internal/reviewtransaction/candidate_decline_parser_test.go	80	internal/reviewtransaction	covered	unit behavior pinned by the T8 contract test and spec
 internal/reviewtransaction/candidate_readonly_guard_test.go	52	internal/reviewtransaction	source-scan	guard over promoted files: candidate read-only
-internal/reviewtransaction/canonical_temp_dir_test.go	25	internal/reviewtransaction	unsure	HELPER: canonicalTempDir used by five rt contract tests
+internal/reviewtransaction/fixture_identity_helpers_test.go	36	internal/reviewtransaction	unsure	HELPER: canonicalTempDir used by five rt contract tests; resolved by K25 (tests-k25.md): rewritten clean-room
 internal/reviewtransaction/compact_abandon_authorization_test.go	203	internal/reviewtransaction	covered	unit behavior pinned by the T10 contract test and spec
 internal/reviewtransaction/compact_abandon_cascade_probe_test.go	104	internal/reviewtransaction	e2e	abandon cascades on real records; T10 spec names it
 internal/reviewtransaction/compact_abandon_test.go	949	internal/reviewtransaction	e2e	abandon cascades on real records; T10 spec names it
@@ -561,7 +561,7 @@ internal/reviewtransaction/prepr_base_advance_characterization_test.go	1	interna
 internal/reviewtransaction/projection_compatibility_test.go	181	internal/reviewtransaction	compat	projection compatibility governance; partition doc keeps it untouched
 internal/reviewtransaction/publish_immutable_darwin_test.go	153	internal/reviewtransaction	covered	unit behavior pinned by the T12 contract test and spec
 internal/reviewtransaction/rar_path_safety_create_rollback_unix_test.go	177	internal/reviewtransaction	covered	unit behavior pinned by the T14 contract test and spec
-internal/reviewtransaction/rar_path_safety_export_unix_test.go	40	internal/reviewtransaction	unsure	HELPER: test-only exports SetRARPrivate*ForTest used by rt_t14 contract
+internal/reviewtransaction/rar_private_seam_export_test.go	38	internal/reviewtransaction	unsure	HELPER: test-only exports SetRARPrivate*ForTest used by rt_t14 contract; resolved by K25 (tests-k25.md): rewritten clean-room
 internal/reviewtransaction/rar_path_safety_fuse_unix_test.go	102	internal/reviewtransaction	covered	unit behavior pinned by the T14 contract test and spec
 internal/reviewtransaction/rar_path_safety_private_mode_capability_unix_test.go	191	internal/reviewtransaction	covered	unit behavior pinned by the T14 contract test and spec
 internal/reviewtransaction/rar_unsupported_filesystem_test.go	53	internal/reviewtransaction	covered	unit behavior pinned by the T14 contract test and spec
@@ -575,20 +575,20 @@ internal/reviewtransaction/repository_bootstrap_test.go	87	internal/reviewtransa
 internal/reviewtransaction/repository_context_test.go	285	internal/reviewtransaction	compat	historical rctx1 context read-only; partition doc keeps it untouched
 internal/reviewtransaction/repository_identity_lease_test.go	247	internal/reviewtransaction	covered	pinned by its unit contract; NOTE: defines helpers used by rt_t12 contract test
 internal/reviewtransaction/repository_selection_boundary_test.go	153	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
-internal/reviewtransaction/review_mode_disable_guidance_cli_unix_test.go	130	internal/reviewtransaction	unsure	R5 spec defers real-store private-mode/unsafe-path CLI refusals to these unix tests
-internal/reviewtransaction/review_mode_private_mode_capability_cli_unix_test.go	135	internal/reviewtransaction	unsure	R5 spec defers real-store private-mode/unsafe-path CLI refusals to these unix tests
+internal/reviewtransaction/review_mode_private_directory_cli_test.go	239	internal/reviewtransaction	unsure	R5 spec defers real-store private-mode/unsafe-path CLI refusals to these unix tests; resolved by K25 (tests-k25.md): rewritten clean-room
+internal/reviewtransaction/review_mode_private_directory_cli_test.go	239	internal/reviewtransaction	unsure	R5 spec defers real-store private-mode/unsafe-path CLI refusals to these unix tests; resolved by K25 (tests-k25.md): rewritten clean-room
 internal/reviewtransaction/review_session_permission_test.go	115	internal/reviewtransaction	covered	[owner-written, license-clean] unit behavior pinned by the T10 contract test and spec
 internal/reviewtransaction/reviewer_envelope_test.go	136	internal/reviewtransaction	covered	unit behavior pinned by the T6 contract test and spec
 internal/reviewtransaction/risk_argv_batching_test.go	393	internal/reviewtransaction	covered	unit behavior pinned by the T4 contract test and spec
 internal/reviewtransaction/risk_dangerous_sink_test.go	120	internal/reviewtransaction	covered	unit behavior pinned by the T4 contract test and spec
 internal/reviewtransaction/risk_empty_content_test.go	50	internal/reviewtransaction	covered	unit behavior pinned by the T4 contract test and spec
 internal/reviewtransaction/risk_gated_test.go	403	internal/reviewtransaction	covered	unit behavior pinned by the T4 contract test and spec
-internal/reviewtransaction/risk_process_boundary_test.go	375	internal/reviewtransaction	unsure	T4 spec names it as the only check of diff-scan output limits and TestProcessBoundaryDiffScanIgnoresUserDiffPresentation
+internal/reviewtransaction/risk_spawn_signal_test.go	343	internal/reviewtransaction	unsure	T4 spec names it as the only check of diff-scan output limits and TestProcessBoundaryDiffScanIgnoresUserDiffPresentation; resolved by K25 (tests-k25.md): rewritten clean-room
 internal/reviewtransaction/risk_test.go	1047	internal/reviewtransaction	covered	unit behavior pinned by the T4 contract test and spec
 internal/reviewtransaction/secure_open_leaf_darwin_test.go	328	internal/reviewtransaction	covered	unit behavior pinned by the T13 contract test and spec
 internal/reviewtransaction/selectorless_committed_correction_binding_test.go	277	internal/reviewtransaction	e2e	selectorless corrections with real authority (T11 leaves them unpinned)
 internal/reviewtransaction/shadow_readonly_guard_test.go	249	internal/reviewtransaction	source-scan	guard over source: shadow read-only mutation shapes (partition doc lists it with compat)
-internal/reviewtransaction/snapshot_empty_tree_guard_test.go	190	internal/reviewtransaction	unsure	T3 spec names it as the cover of the defensive empty-tree guards (via stubs)
+internal/reviewtransaction/snapshot_blank_tree_refusal_test.go	188	internal/reviewtransaction	unsure	T3 spec names it as the cover of the defensive empty-tree guards (via stubs); resolved by K25 (tests-k25.md): rewritten clean-room
 internal/reviewtransaction/snapshot_inventory_test.go	55	internal/reviewtransaction	covered	unit behavior pinned by the T3 contract test and spec
 internal/reviewtransaction/snapshot_nested_worktree_test.go	90	internal/reviewtransaction	covered	unit behavior pinned by the T3 contract test and spec
 internal/reviewtransaction/snapshot_test.go	2357	internal/reviewtransaction	covered	pinned by T3 contract; NOTE: package TestMain (temporary HOME) and initSnapshotRepo/requireSnapshotGit/gitSnapshot/writeSnapshotFile used by 8 rt contract tests
@@ -597,11 +597,11 @@ internal/reviewtransaction/status_test.go	371	internal/reviewtransaction	e2e	ins
 internal/reviewtransaction/store_lock_alias_unix_test.go	133	internal/reviewtransaction	covered	unit behavior pinned by the T13 contract test and spec
 internal/reviewtransaction/store_lock_release_test.go	39	internal/reviewtransaction	covered	unit behavior pinned by the T13 contract test and spec
 internal/reviewtransaction/store_lock_unix_test.go	291	internal/reviewtransaction	covered	unit behavior pinned by the T13 contract test and spec
-internal/reviewtransaction/store_reset_test.go	1077	internal/reviewtransaction	unsure	T13 spec names it as the only check of staged-admin bytes and residual accounting; NOTE 8 helpers used by rt_t13
+internal/reviewtransaction/store_reset_behavior_test.go	818	internal/reviewtransaction	unsure	T13 spec names it as the only check of staged-admin bytes and residual accounting; NOTE 8 helpers used by rt_t13; resolved by K25 (tests-k25.md): rewritten clean-room, helpers in store_reset_fixtures_test.go
 internal/reviewtransaction/store_test.go	342	internal/reviewtransaction	covered	unit behavior pinned by the T12 contract test and spec
 internal/reviewtransaction/target_status_test.go	1115	internal/reviewtransaction	e2e	classification against real compact authority; T3/T7/T8/T11 specs name it as the cover
 internal/reviewtransaction/targeted_validation_request_test.go	527	internal/reviewtransaction	e2e	success paths need complete compact authority; T5 spec names it
-internal/reviewtransaction/transaction_test.go	13	internal/reviewtransaction	unsure	HELPER: hash/tree used by rt contract tests
+internal/reviewtransaction/fixture_identity_helpers_test.go	36	internal/reviewtransaction	unsure	HELPER: hash/tree used by rt contract tests; resolved by K25 (tests-k25.md): rewritten clean-room
 internal/reviewtransaction/validation_check_inconclusive_test.go	27	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
 internal/reviewtransaction/verification_evidence_test.go	105	internal/reviewtransaction	covered	unit behavior pinned by the ? contract test and spec
 internal/session/session_test.go	201	internal/session	covered	[owner-written, license-clean] unit behavior pinned by the session contract test and spec

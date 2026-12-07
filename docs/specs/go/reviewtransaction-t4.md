@@ -922,7 +922,7 @@ user), and the reverse (35).
 | type `CandidateRelation` | `internal/cli/review.go`; `gate.go` |
 
 **Package variables tests reassign**: `processBoundaryScanByteLimit`
-(`risk_process_boundary_test.go`, `risk_test.go`, the T4 contract test),
+(`risk_spawn_signal_test.go`, `risk_test.go`, the T4 contract test),
 `gitPathspecArgvBudget` (`risk_argv_batching_test.go`, the T4 contract
 test). Both must stay assignable package variables of those types.
 
@@ -1095,7 +1095,7 @@ reuses `initSnapshotRepo`, `writeSnapshotFile`, `gitSnapshot` and
 
 Existing tests around the unit: `risk_test.go`, `risk_gated_test.go`,
 `risk_dangerous_sink_test.go`, `risk_empty_content_test.go`,
-`risk_argv_batching_test.go`, `risk_process_boundary_test.go`,
+`risk_argv_batching_test.go`, `risk_spawn_signal_test.go`,
 `compact_correction_added_path_test.go`, `compact_floor_two_budget_test.go`,
 `candidate_readonly_guard_test.go`, `frozen_candidate_context_test.go`
 (rename agreement), and in `internal/cli` the assess, START-contract,
@@ -1138,7 +1138,7 @@ degradation and the rename credit; and `batchBlobContents` /
 - `detectRenamePairs` protocol refusals and number-parse errors (they are
   swallowed into a degraded result anyway).
 - The diff-scan fail-closed branches for an unattributable `diff --git`
-  header (a path containing ` b/`) — `risk_process_boundary_test.go`
+  header (a path containing ` b/`) — `risk_spawn_signal_test.go`
   covers only the output-limit branch.
 - `probeShebang` start, read and timeout failures, and the 256-byte cap.
 - The exact argv `git grep` and `git diff` receive (presentation-pinning

@@ -1308,7 +1308,7 @@ Existing tests around the unit: `snapshot_test.go` (builders, projections,
 racy-clean copy, large intended sets over stdin, graft refusal, unborn
 `HEAD`, identity invariance and domain separation, numstat and modes,
 staging budget bounds), `snapshot_inventory_test.go`,
-`snapshot_nested_worktree_test.go`, `snapshot_empty_tree_guard_test.go`,
+`snapshot_nested_worktree_test.go`, `snapshot_blank_tree_refusal_test.go`,
 `git_output_test.go` (bounded capture, overflow typing, inventory
 diagnostics, `GIT_TRACE` stripping), `git_timeout_test.go` (local and
 remote budgets, aggregate deadline, typed exit, descendant containment after
@@ -1317,7 +1317,7 @@ tree-control failures, expired context wins), `git_identity_memo_test.go`
 (one probe per directory and selector, no sharing across operations, no
 caching of failures, invalidation by `init` and `worktree add`, keying by
 directory and environment), `git_authority_path_test.go`,
-`projection_compatibility_test.go`, `canonical_temp_dir_test.go`, and in
+`projection_compatibility_test.go`, `fixture_identity_helpers_test.go`, and in
 `internal/cli` the r2, r4 and r6 contract tests and
 `review_failure_envelope_test.go`.
 
@@ -1362,7 +1362,7 @@ without `-tags bench_fixture` (skipped with `-short`).
   directory (the joined-error path).
 - The defensive empty-tree guards and the unreachable staged base-diff and
   recovery `diff --cached` branches of `build`/`buildCurrentChanges`
-  (`snapshot_empty_tree_guard_test.go` covers the guards through stubs).
+  (`snapshot_blank_tree_refusal_test.go` covers the guards through stubs).
 - `RebuildCommittedBaseDiffCorrectionCandidate` beyond what
   `target_status_test.go` exercises (budget overrun, concurrent change).
 - The causality hunk arithmetic beyond the binary-marker test.

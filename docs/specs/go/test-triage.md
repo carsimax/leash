@@ -98,11 +98,14 @@ Owner-written files in the keep categories (`claude_rules_sync`, `engram_offpath
   `run`, `run_install`, `testhome` (owner), `doctor_tool_probe`, `review_test_helpers`, `review_captured_lens_helper`,
   `review_lock_contention`, `review_context_entrypoints`, `review_legacy_start_test_helper` (459 lines of historical
   seeding), `reviewtransaction/{canonical_temp_dir, transaction, rar_path_safety_export_unix}`,
-  `uninstall/helpers` (owner).
+  `uninstall/helpers` (owner). **Resolved by K25** (`tests-k25.md`) for the three `reviewtransaction` files: rewritten
+  as `fixture_identity_helpers_test.go` and `rar_private_seam_export_test.go`.
 - **The only check of a path the spec leaves unpinned** (probably keep): `run_engram_download` (C1),
   `review_version_consistency` (R4), `review_status_timing` (R1a), `review_git_trust` (R4, git ownership row),
   `agentguidance/orchestrator_module_{install,transaction}`, `reviewtransaction/{store_reset, snapshot_empty_tree_guard,
-  risk_process_boundary}` (T13, T3, T4), and `reviewtransaction/review_mode_*_cli_unix` (R5). `app/{update, upgrade,
+  risk_process_boundary}` (T13, T3, T4), and `reviewtransaction/review_mode_*_cli_unix` (R5) (**resolved by K25**,
+  `tests-k25.md`: rewritten as `store_reset_{fixtures,behavior}_test.go`, `snapshot_blank_tree_refusal_test.go`,
+  `risk_spawn_signal_test.go` and `review_mode_private_directory_cli_test.go`). `app/{update, upgrade,
   parity, install_modifier_preflight, install_prepared_dispatch}`: the app spec says post-detection dispatch is
   checked only by the internal tests.
 - **bench** (13 files, 2,008 lines): `bench-partition.md` keeps them as behavior pins until bench units B1 to B8

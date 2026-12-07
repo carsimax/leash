@@ -1353,7 +1353,7 @@ The same list as section 6.4 of `docs/specs/go/reviewtransaction-t14.md`
 (one package, one list): every `Test…` name, every name starting with
 `contractT` (now including `contractT6…`), and the helper names listed
 there. Non-test code must not declare any of them. In this unit's area the
-tests declare `hash` and `tree` (`transaction_test.go`),
+tests declare `hash` and `tree` (`fixture_identity_helpers_test.go`),
 `frozenCompactLedgerHash` (`compact_ledger_binding_test.go`) and the
 `gateWriteGuard…` names of `gate_write_guard_test.go`; the T6 contract
 test reuses `canonicalTempDir`, `initSnapshotRepo` and

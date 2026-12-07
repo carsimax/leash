@@ -786,8 +786,8 @@ values):
 
 The first three are also reached through `SetRARPrivateDirectoryPrimitivesForTest`
 and `SetRARPrivateModeProbeForTest` (declared in
-`rar_path_safety_export_unix_test.go`, called from the external test package
-`reviewtransaction_test`).
+`rar_private_seam_export_test.go`, called from the external test package
+`reviewtransaction_test` and from the internal-package rt_t14 contract test).
 
 **Used only by existing tests** (besides the exported names above):
 `RDDOperationRead`, `RDDModeSource`, `AuthorizeRDDCandidate`,

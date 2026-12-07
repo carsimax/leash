@@ -899,7 +899,7 @@ ancestors, busy probe keeping inode and metadata),
 `store_lock_alias_unix_test.go`, `store_lock_release_test.go`,
 `secure_open_leaf_darwin_test.go` (retry table and concurrent first
 creation), `maintenance_lock_test.go`, the lock tests of `store_test.go`,
-`store_reset_test.go`, and in other packages the store-reset CLI and TUI
+`store_reset_behavior_test.go`, and in other packages the store-reset CLI and TUI
 tests, `cli_r4_contract_test.go`, `review_failure_envelope_test.go`,
 `review_status_lock_timeout_test.go`,
 `internal/filecoord` and `internal/statecoord` lock tests.
@@ -941,7 +941,7 @@ mode), and the reset helpers.
   is random).
 - `storeResetStagedAdminBytes`, the residual accounting after a real
   deletion failure, and a restore rename failing for a non-injected reason
-  (covered by `store_reset_test.go` through the seams only).
+  (covered by `store_reset_behavior_test.go` through the seams only).
 - The macOS 13 `O_EXEC` semantics on older kernels.
 
 ## 9. Defects and oddities (pinned as-is)

@@ -24,7 +24,7 @@ identities are hashes over the fields they set. See "Shared fixtures" below.
 | shared fixtures | | 0 | 12 shared + 2 K20-internal | `store_shared_fixtures_test.go` |
 | **total** | **2,929** | **64** | | 5 new files |
 
-No file named `store_*_test.go` exists in the package except `store_reset_test.go`, which the names above do not
+No file named `store_*_test.go` exists in the package except `store_reset_fixtures_test.go` and `store_reset_behavior_test.go`, which the names above do not
 collide with. Test function names are free: the originals are deleted in the same commit, no other file calls a test
 function, and no doc or code cites any of the 64 test names (checked with `git grep`). The only name that is coupled
 is `TestTargetStatusGitHelperProcess`, which its own file re-executes by name (see File 4).
@@ -41,7 +41,7 @@ Helper names are free **except** the twelve shared fixtures and the K20-internal
 | `targetedValidationRequestFixture(t, lineage, correct bool) (repo string, CompactState, capturePhase string, CompactStore)` | `targeted_validation_request_test.go` (K21) | Repo with `tracked.txt` = `base\nwrong\n`, frozen policy `targeted validation frozen policy\n`, one captured CRITICAL finding `R3-001` at `tracked.txt:2`, review completed and persisted, `BeginCorrection(1)` persisted as `review/begin-fix`; when `correct`, `tracked.txt` becomes `base\nfixed\n`. Returns the in-memory state (correction in progress) and its capture-phase revision. |
 | `correctionScopeRecoveryFixture`, `correctionContractionRecoveryFixture` (both `(t, lineage) (repo, CompactState, CompactStore, CompactRecord)`), `recoveryAuthorizationFixture(request) string` | `compact_scope_recovery_test.go` (K21) | Both fixtures: fresh repo, `tracked.txt` = `base\none\ntwo\nthree\nwrong\n` (contraction also writes untracked `deleted.txt` = `accidentally frozen generated noise\n`), then K0 `correctionRequiredCompactAuthority`. `recoveryAuthorizationFixture` returns the canonical `lsh.review-recovery-authorization/v1` binding text for the request. |
 | `accountingOnlyEscalatedState(t, repo, lineage) CompactState` | `compact_escalation_accounting_test.go` (K21) | Built on **`pendingCompactCorrection`** and **`bindTargetedValidationForTest`** (K20, below). Produces an escalated state whose review and regression passed and only correction accounting overran; not persisted as escalated (the caller persists it). |
-| `hash(s string) string` | `transaction_test.go` (kept) | `"sha256:" + s` repeated 64 times. `hash("1")` = `sha256:` + 64 `1`s. For a multi-character `s` the result is not a valid digest; that is intended where used as an opaque revision. |
+| `hash(s string) string` | `fixture_identity_helpers_test.go` (kept) | `"sha256:" + s` repeated 64 times. `hash("1")` = `sha256:` + 64 `1`s. For a multi-character `s` the result is not a valid digest; that is intended where used as an opaque revision. |
 | `equalStrings(a, b []string) bool` | production `transaction.go` | Ordered element-wise equality. |
 | `compactRecoveryAuthorizationBinding(lineage, revision, targetIdentity, actor, reason) string` | production `compact_store.go` | |
 
