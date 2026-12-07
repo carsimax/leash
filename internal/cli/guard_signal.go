@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -15,137 +16,156 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
-// guardRDDStatus resolves the effective RDD mode and its source for cwd;
-// empty strings mean unknown. Tests replace it.
-var guardRDDStatus = readRDDStatus
-
+// rddStatusTimeout bounds how long the default status reader waits.
 const rddStatusTimeout = 2 * time.Second
 
-func readRDDStatus(cwd string) (string, string) {
-	type res struct{ eff, src string }
-	ch := make(chan res, 1)
+// guardRDDStatus reports the effective review mode of cwd and its source, or
+// two empty strings when the mode is unknown.
+var guardRDDStatus = defaultRDDStatus
+
+func defaultRDDStatus(cwd string) (effective, source string) {
 	ctx, cancel := context.WithTimeout(reviewtransaction.WithGitIdentityMemo(context.Background()), rddStatusTimeout)
 	defer cancel()
+
+	type answer struct{ effective, source string }
+	// Buffered so an abandoned lookup can still deliver and exit.
+	answers := make(chan answer, 1)
 	go func() {
-		defer func() { _ = recover() }()
-		st, err := ReviewModeStatus(ctx, cwd)
-		if err != nil || !reviewModeStatusResolved(st) {
-			ch <- res{}
+		defer func() {
+			if recover() != nil {
+				answers <- answer{}
+			}
+		}()
+		status, err := ReviewModeStatus(ctx, cwd)
+		if err != nil || !reviewModeStatusResolved(status) {
+			answers <- answer{}
 			return
 		}
-		ch <- res{string(st.Effective), string(st.Source)}
+		answers <- answer{string(status.Effective), string(status.Source)}
 	}()
+
 	select {
-	case r := <-ch:
-		return r.eff, r.src
+	case got := <-answers:
+		return got.effective, got.source
 	case <-ctx.Done():
 		return "", ""
 	}
 }
 
-func emitHookContext(stdout io.Writer, event string, notices []string) error {
-	if len(notices) == 0 {
-		return nil
-	}
-	return json.NewEncoder(stdout).Encode(map[string]any{"hookSpecificOutput": map[string]string{
-		"hookEventName":     event,
-		"additionalContext": strings.Join(notices, "\n"),
-	}})
-}
-
-// runGuardPostTool is the PostToolUse hook: measured-fact notices for the primary session.
-// Every failure is silent and exits nil.
 func runGuardPostTool(stdin io.Reader, stdout, stderr io.Writer) (err error) {
-	defer recoverGuardSignal("post-tool", stderr, &err)
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			_, _ = fmt.Fprintf(stderr, "lsh guard: post-tool panicked, no notice: %v\n", recovered)
+			err = nil
+		}
+	}()
 	var in oddsignal.Input
-	if e := json.NewDecoder(io.LimitReader(stdin, maxGuardPayloadBytes)).Decode(&in); e != nil {
-		if e != io.EOF {
-			_, _ = fmt.Fprintf(stderr, "lsh guard: ignoring unreadable hook payload: %v\n", e)
+	if decodeErr := decodeHookInput(stdin, &in); decodeErr != nil {
+		if !errors.Is(decodeErr, io.EOF) {
+			reportUnreadablePayload(stderr, decodeErr)
 		}
 		return nil
 	}
+
 	var notices []string
-	if adv := guard.InjectionAdvisory(in.ToolName, in.ToolInput, responseText(in.ToolResponse)); adv != "" {
-		notices = append(notices, adv) // advisory scan applies to subagent calls too
+	if advisory := guard.InjectionAdvisory(in.ToolName, in.ToolInput, responseText(in.ToolResponse)); advisory != "" {
+		notices = append(notices, advisory)
 	}
 	if in.AgentID == "" {
-		if store, e := oddsignal.DefaultStore(); e == nil {
-			st := store.Load(in.SessionID)
-			sig := oddsignal.PostTool(in, &st, oddsignal.Deps{})
-			if store.Save(in.SessionID, st) == nil { // no session id or unwritable: the budget cannot persist, stay silent
-				store.Prune(time.Now())
-				notices = append(notices, sig...)
-			}
-		}
+		notices = append(notices, primarySessionNotices(in)...)
 	}
-	return emitHookContext(stdout, "PostToolUse", notices)
+	if len(notices) > 0 {
+		writeHookContext(stdout, "PostToolUse", strings.Join(notices, "\n"))
+	}
+	return nil
 }
 
-// responseText flattens a tool_response (a string or any JSON value) into its string leaves.
+// primarySessionNotices applies the ODD signals to the session state. Notices
+// count only when the updated state was saved.
+func primarySessionNotices(in oddsignal.Input) []string {
+	store, err := oddsignal.DefaultStore()
+	if err != nil {
+		return nil
+	}
+	state := store.Load(in.SessionID)
+	notices := oddsignal.PostTool(in, &state, oddsignal.Deps{})
+	if store.Save(in.SessionID, state) != nil {
+		return nil
+	}
+	store.Prune(time.Now())
+	return notices
+}
+
+// responseText joins every string found in a tool response by newlines:
+// object members in key order, array items in order.
 func responseText(raw json.RawMessage) string {
-	var v any
-	if json.Unmarshal(raw, &v) != nil {
+	if len(raw) == 0 {
 		return ""
 	}
-	var parts []string
-	var walk func(any)
-	walk = func(x any) {
-		switch t := x.(type) {
-		case string:
-			parts = append(parts, t)
-		case []any:
-			for _, e := range t {
-				walk(e)
-			}
-		case map[string]any:
-			keys := make([]string, 0, len(t))
-			for k := range t {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			for _, k := range keys {
-				walk(t[k])
-			}
-		}
+	var value any
+	if json.Unmarshal(raw, &value) != nil {
+		return ""
 	}
-	walk(v)
-	return strings.Join(parts, "\n")
+	var texts []string
+	collectStrings(value, &texts)
+	return strings.Join(texts, "\n")
 }
 
-// runGuardPrompt is the UserPromptSubmit hook: it starts a new turn budget and adds the RDD status line.
-func runGuardPrompt(stdin io.Reader, stdout, stderr io.Writer) (err error) {
-	defer recoverGuardSignal("prompt", stderr, &err)
-	var in struct {
-		SessionID string `json:"session_id"`
-		Cwd       string `json:"cwd"`
-		AgentID   string `json:"agent_id"`
+func collectStrings(value any, texts *[]string) {
+	switch typed := value.(type) {
+	case string:
+		*texts = append(*texts, typed)
+	case []any:
+		for _, item := range typed {
+			collectStrings(item, texts)
+		}
+	case map[string]any:
+		keys := make([]string, 0, len(typed))
+		for key := range typed {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			collectStrings(typed[key], texts)
+		}
 	}
-	if e := json.NewDecoder(io.LimitReader(stdin, maxGuardPayloadBytes)).Decode(&in); e != nil {
-		if e != io.EOF {
-			_, _ = fmt.Fprintf(stderr, "lsh guard: ignoring unreadable hook payload: %v\n", e)
+}
+
+type promptInput struct {
+	SessionID string `json:"session_id"`
+	Cwd       string `json:"cwd"`
+	AgentID   string `json:"agent_id"`
+}
+
+func runGuardPrompt(stdin io.Reader, stdout, stderr io.Writer) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			_, _ = fmt.Fprintf(stderr, "lsh guard: prompt panicked, no notice: %v\n", recovered)
+			err = nil
+		}
+	}()
+	var in promptInput
+	if decodeErr := decodeHookInput(stdin, &in); decodeErr != nil {
+		if !errors.Is(decodeErr, io.EOF) {
+			reportUnreadablePayload(stderr, decodeErr)
 		}
 		return nil
 	}
 	if in.AgentID != "" {
 		return nil
 	}
-	if store, e := oddsignal.DefaultStore(); e == nil {
-		st := store.Load(in.SessionID)
-		st.ResetTurn()
-		_ = store.Save(in.SessionID, st)
+
+	if store, storeErr := oddsignal.DefaultStore(); storeErr == nil {
+		state := store.Load(in.SessionID)
+		state.ResetTurn()
+		_ = store.Save(in.SessionID, state)
 	}
+
 	cwd := in.Cwd
 	if cwd == "" {
 		cwd, _ = os.Getwd()
 	}
-	eff, src := guardRDDStatus(cwd)
-	return emitHookContext(stdout, "UserPromptSubmit", []string{oddsignal.RDDStatusLine(eff, src)})
-}
-
-// A panic would exit 2, which Claude Code treats as blocking; fail open instead.
-func recoverGuardSignal(name string, stderr io.Writer, err *error) {
-	if r := recover(); r != nil {
-		_, _ = fmt.Fprintf(stderr, "lsh guard: %s panicked, no notice: %v\n", name, r)
-		*err = nil
-	}
+	effective, source := guardRDDStatus(cwd)
+	writeHookContext(stdout, "UserPromptSubmit", oddsignal.RDDStatusLine(effective, source))
+	return nil
 }

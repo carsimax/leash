@@ -2,252 +2,135 @@ package cli
 
 import (
 	"bufio"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
 )
 
-// RestoreFunc is the function signature for restoring a backup from its manifest.
-// It matches app.tuiRestore and backup.RestoreService.Restore signatures.
+const restoreUsageError = "usage: lsh restore [--list | latest | <id>] [--yes]"
+
+// RestoreFunc writes a backup snapshot back to disk.
 type RestoreFunc func(manifest backup.Manifest) error
 
-// RunRestore is the top-level entry point for `lsh restore [args]`.
-// It reads backups from the real home directory and uses the default restore function.
+// RunRestore runs `lsh restore` with the default restore function, reading a
+// confirmation from the process stdin.
 func RunRestore(args []string, stdout io.Writer) error {
-	restorer := defaultRestorer()
-	return runRestoreWithHomeDir(args, restorer, stdout, os.Stdin, osUserHomeDir)
+	return runRestore(args, RestoreManagedBackup, stdout, os.Stdin)
 }
 
-// RunRestoreWithFn is the testable variant of RunRestore. It uses the provided
-// RestoreFunc and reads backups from the HOME environment variable (set by tests).
+// RunRestoreWithFn runs `lsh restore` with the given restore function.
 func RunRestoreWithFn(args []string, restorer RestoreFunc, stdout io.Writer) error {
-	return runRestoreWithHomeDir(args, restorer, stdout, os.Stdin, osUserHomeDir)
+	return runRestore(args, restorer, stdout, os.Stdin)
 }
 
-// RunRestoreWithFnAndInput is the fully injectable variant used in tests that
-// need to simulate stdin input (e.g. testing confirmation prompts).
+// RunRestoreWithFnAndInput runs `lsh restore` with the given restore function,
+// reading a confirmation from stdin.
 func RunRestoreWithFnAndInput(args []string, restorer RestoreFunc, stdout io.Writer, stdin io.Reader) error {
-	return runRestoreWithHomeDir(args, restorer, stdout, stdin, osUserHomeDir)
+	return runRestore(args, restorer, stdout, stdin)
 }
 
-// newRestoreFlagSet binds parsed flags to the values that drive restore.
-// The custom Usage adds the positional backup-selection syntax the flag package
-// cannot derive; PrintDefaults keeps descriptions derived from registrations.
-func newRestoreFlagSet(list, yes *bool) *flag.FlagSet {
-	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
-	// Descriptions are what the derived usage shows the operator,
-	// so they are the documentation rather than a placeholder.
-	fs.BoolVar(list, "list", false, "list available backups without restoring (--list=false disables listing)")
-	fs.BoolVar(yes, "yes", false, "skip confirmation prompt (--yes=false requires confirmation)")
-	fs.Usage = func() {
-		// Keep the "Usage of " prefix: derivedUsageText strips everything
-		// before it, so the flag package's duplicated error line is not
-		// reported twice alongside the custom block.
-		fmt.Fprintf(fs.Output(), "Usage of %s:\n", fs.Name())
-		fmt.Fprintln(fs.Output(), "  lsh restore [--list | latest | <id>] [--yes]")
-		fmt.Fprintln(fs.Output(), "  -- ends flag parsing; at most one backup target is accepted")
-		fs.PrintDefaults()
-	}
-	return fs
+type restoreOptions struct {
+	list    bool
+	yes     bool
+	targets []string
 }
 
-// runRestoreWithHomeDir is the internal implementation. The home directory is
-// resolved lazily via resolveHome, after the argument pre-scan: an explicit
-// help request or an unknown flag must be answered before any attempt to
-// resolve the home directory, so `restore --help` works even on hosts where
-// the home directory cannot be resolved.
-func runRestoreWithHomeDir(args []string, restorer RestoreFunc, stdout io.Writer, stdin io.Reader, resolveHome func() (string, error)) error {
-	list := false
-	yes := false
-	fs := newRestoreFlagSet(&list, &yes)
-	var positional []string
-	flagsEnded := false
-
-	for _, a := range args {
-		if flagsEnded {
-			positional = append(positional, a)
-			continue
-		}
-		if a == "--" {
-			flagsEnded = true
-			continue
-		}
-		if !strings.HasPrefix(a, "-") {
-			positional = append(positional, a)
-			continue
-		}
-		// Keep the existing short alias without a duplicate help entry.
-		if a == "-y" {
-			a = "--yes"
-		}
-		// Parse each flag against the same bound values, so flags after a
-		// positional still work and explicit boolean values are not discarded.
-		if err := parseCommandFlags(fs, []string{a}); err != nil {
-			if writeHelpRequest(err, stdout) == nil {
-				return nil
-			}
-			return fmt.Errorf("parse restore flags: %w", err)
-		}
+func runRestore(args []string, restorer RestoreFunc, stdout io.Writer, stdin io.Reader) error {
+	opts, err := parseRestoreArgs(args)
+	if err != nil {
+		return writeHelpRequest(err, stdout)
+	}
+	if len(opts.targets) > 1 {
+		return errors.New(restoreUsageError)
 	}
 
-	// Reject surplus targets before listing, prompting, or restoring anything.
-	if len(positional) > 1 {
-		return fmt.Errorf("usage: lsh restore [--list | latest | <id>] [--yes]")
-	}
-
-	// Resolve the home directory only once the request is known to need it.
-	homeDir, err := resolveHome()
+	home, err := osUserHomeDir()
 	if err != nil {
 		return fmt.Errorf("resolve home directory: %w", err)
 	}
+	backups := loadBackups(backupRootDir(home))
 
-	// Load backups from the real backup directory.
-	backups := listBackupsFromDir(homeDir)
-
-	// --list mode: print all backups and exit.
-	if list {
-		return renderRestoreList(backups, stdout)
+	if opts.list {
+		printBackupList(stdout, backups)
+		return nil
+	}
+	if len(opts.targets) == 0 {
+		return errors.New(restoreUsageError)
 	}
 
-	// If no subcommand argument, show usage.
-	if len(positional) == 0 {
-		return fmt.Errorf("usage: lsh restore [--list | latest | <id>] [--yes]")
-	}
-
-	target := positional[0]
-
-	// Resolve the target manifest.
-	manifest, err := resolveRestoreTarget(target, backups)
+	manifest, err := resolveRestoreTarget(backups, opts.targets[0])
 	if err != nil {
 		return err
 	}
-
-	// Confirm unless --yes was supplied.
-	if !yes {
-		confirmed, err := promptRestoreConfirm(manifest, stdin, stdout)
+	if !opts.yes {
+		confirmed, err := confirmRestore(stdout, stdin, manifest)
 		if err != nil {
 			return fmt.Errorf("confirmation: %w", err)
 		}
 		if !confirmed {
-			fmt.Fprintln(stdout, "restore cancelled")
+			_, _ = fmt.Fprintln(stdout, "restore cancelled")
 			return nil
 		}
 	}
-
-	// Execute restore.
 	if err := restorer(manifest); err != nil {
 		return fmt.Errorf("restore failed: %w", err)
 	}
-
-	fmt.Fprintf(stdout, "restore complete — restored backup %s (%s)\n", manifest.ID, manifest.DisplayLabel())
+	_, _ = fmt.Fprintf(stdout, "restore complete — restored backup %s (%s)\n", manifest.ID, manifest.DisplayLabel())
 	return nil
 }
 
-// renderRestoreList writes the backup listing to stdout.
-// Backups are already sorted newest-first by listBackupsFromDir.
-// Each entry shows: index, ID, DisplayLabel (source + timestamp + file count),
-// and the lsh version that created the backup when known.
-func renderRestoreList(backups []backup.Manifest, stdout io.Writer) error {
-	if len(backups) == 0 {
-		fmt.Fprintln(stdout, "no backups found")
-		return nil
-	}
-
-	fmt.Fprintf(stdout, "Available backups (%d):\n", len(backups))
-	for i, m := range backups {
-		line := fmt.Sprintf("  [%d] %s  %s", i+1, m.ID, m.DisplayLabel())
-		if m.CreatedByVersion != "" {
-			line += fmt.Sprintf("  [v%s]", m.CreatedByVersion)
+// newRestoreFlagSet registers the restore flags; -y is an undocumented alias of
+// --yes, so the usage lists only -list and -yes.
+func newRestoreFlagSet(opts *restoreOptions) *flag.FlagSet {
+	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
+	fs.BoolVar(&opts.list, "list", false, "list available backups without restoring (--list=false disables listing)")
+	fs.BoolVar(&opts.yes, "yes", false, "skip confirmation prompt (--yes=false requires confirmation)")
+	fs.BoolVar(&opts.yes, "y", false, "skip confirmation prompt")
+	fs.Usage = func() {
+		out := fs.Output()
+		_, _ = fmt.Fprintf(out, "Usage of restore:\n  lsh restore [--list | latest | <id>] [--yes]\n  -- ends flag parsing; at most one backup target is accepted\n")
+		for _, name := range []string{"list", "yes"} {
+			f := fs.Lookup(name)
+			_, _ = fmt.Fprintf(out, "  -%s\n    \t%s\n", f.Name, f.Usage)
 		}
-		fmt.Fprintln(stdout, line)
 	}
-	return nil
+	return fs
 }
 
-// resolveRestoreTarget finds the manifest matching the given target string.
-//   - "latest": returns the newest backup (first in the sorted slice).
-//   - "<id>":   returns the backup whose ID matches exactly.
-//
-// Returns an error if no backup matches.
-func resolveRestoreTarget(target string, backups []backup.Manifest) (backup.Manifest, error) {
-	if target == "latest" {
-		if len(backups) == 0 {
-			return backup.Manifest{}, fmt.Errorf("no backups available to restore")
-		}
-		return backups[0], nil
-	}
-
-	for _, m := range backups {
-		if m.ID == target {
-			return m, nil
-		}
-	}
-
-	return backup.Manifest{}, fmt.Errorf("backup %q not found — use `lsh restore --list` to see available backups", target)
-}
-
-// promptRestoreConfirm asks the user to confirm a restore operation.
-// Returns (true, nil) on confirmation, (false, nil) on any non-confirm input,
-// and (false, err) when stdin cannot be read.
-func promptRestoreConfirm(manifest backup.Manifest, stdin io.Reader, stdout io.Writer) (bool, error) {
-	fmt.Fprintf(stdout, "Restore backup %s (%s)?\n", manifest.ID, manifest.DisplayLabel())
-	fmt.Fprintf(stdout, "This will overwrite your current configuration. Type 'yes' to confirm: ")
-
-	scanner := bufio.NewScanner(stdin)
-	if !scanner.Scan() {
-		if err := scanner.Err(); err != nil {
-			return false, fmt.Errorf("read confirmation input: %w", err)
-		}
-		// EOF without input — treat as rejection (non-interactive).
-		return false, fmt.Errorf("no confirmation provided (use --yes to skip prompt)")
-	}
-
-	answer := strings.TrimSpace(scanner.Text())
-	return strings.EqualFold(answer, "yes"), nil
-}
-
-// listBackupsFromDir reads and sorts backups from the given homeDir.
-// It is equivalent to app.ListBackups but operates on an explicit homeDir,
-// keeping the cli package independent from the app package.
-func listBackupsFromDir(homeDir string) []backup.Manifest {
-	backupRoot := backupRootDir(homeDir)
-	entries, err := os.ReadDir(backupRoot)
-	if err != nil {
-		return nil
-	}
-
-	manifests := make([]backup.Manifest, 0, len(entries))
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		manifestPath := fmt.Sprintf("%s/%s/%s", backupRoot, entry.Name(), backup.ManifestFilename)
-		m, err := backup.ReadManifest(manifestPath)
-		if err != nil {
-			continue
-		}
-		manifests = append(manifests, m)
-	}
-
-	// Sort newest-first.
-	for i := 0; i < len(manifests); i++ {
-		for j := i + 1; j < len(manifests); j++ {
-			if manifests[j].CreatedAt.After(manifests[i].CreatedAt) {
-				manifests[i], manifests[j] = manifests[j], manifests[i]
+// parseRestoreArgs examines the arguments one at a time, so flags may come
+// before or after the target and a help request is answered wherever it sits
+// before "--". A help request is returned as a *helpRequestError.
+func parseRestoreArgs(args []string) (*restoreOptions, error) {
+	opts := &restoreOptions{}
+	fs := newRestoreFlagSet(opts)
+	endOfFlags := false
+	for _, arg := range args {
+		switch {
+		case endOfFlags || !strings.HasPrefix(arg, "-"):
+			opts.targets = append(opts.targets, arg)
+		case arg == "--":
+			endOfFlags = true
+		default:
+			if err := parseCommandFlags(fs, []string{arg}); err != nil {
+				var help *helpRequestError
+				if errors.As(err, &help) {
+					return nil, err
+				}
+				return nil, fmt.Errorf("parse restore flags: %w", err)
 			}
 		}
 	}
-
-	return manifests
+	return opts, nil
 }
 
-// backupRootDir returns the path to the backup directory under homeDir, or
-// under LSH_HOME when set.
+// backupRootDir is the directory holding one subdirectory per backup.
 func backupRootDir(homeDir string) string {
 	if os.Getenv(state.HomeEnv) != "" {
 		return state.BackupsDir(homeDir)
@@ -255,7 +138,85 @@ func backupRootDir(homeDir string) string {
 	return homeDir + "/.lsh/backups"
 }
 
-// defaultRestorer restores managed backups under the standalone restore roots.
-func defaultRestorer() RestoreFunc {
-	return RestoreManagedBackup
+// loadBackups reads every readable manifest directly below root, newest first.
+func loadBackups(root string) []backup.Manifest {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil
+	}
+	var manifests []backup.Manifest
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		manifest, err := backup.ReadManifest(root + "/" + entry.Name() + "/" + backup.ManifestFilename)
+		if err != nil {
+			continue
+		}
+		manifests = append(manifests, manifest)
+	}
+	sort.SliceStable(manifests, func(i, j int) bool {
+		return manifests[i].CreatedAt.After(manifests[j].CreatedAt)
+	})
+	return manifests
+}
+
+func printBackupList(stdout io.Writer, backups []backup.Manifest) {
+	if len(backups) == 0 {
+		_, _ = fmt.Fprintln(stdout, "no backups found")
+		return
+	}
+	_, _ = fmt.Fprintf(stdout, "Available backups (%d):\n", len(backups))
+	for i, manifest := range backups {
+		line := fmt.Sprintf("  [%d] %s  %s", i+1, manifest.ID, manifest.DisplayLabel())
+		if manifest.CreatedByVersion != "" {
+			line += fmt.Sprintf("  [v%s]", manifest.CreatedByVersion)
+		}
+		_, _ = fmt.Fprintln(stdout, line)
+	}
+}
+
+func resolveRestoreTarget(backups []backup.Manifest, target string) (backup.Manifest, error) {
+	if target == "latest" {
+		if len(backups) == 0 {
+			return backup.Manifest{}, errors.New("no backups available to restore")
+		}
+		return backups[0], nil
+	}
+	for _, manifest := range backups {
+		if manifest.ID == target {
+			return manifest, nil
+		}
+	}
+	return backup.Manifest{}, fmt.Errorf("backup %q not found — use `lsh restore --list` to see available backups", target)
+}
+
+func confirmRestore(stdout io.Writer, stdin io.Reader, manifest backup.Manifest) (bool, error) {
+	_, _ = fmt.Fprintf(stdout, "Restore backup %s (%s)?\nThis will overwrite your current configuration. Type 'yes' to confirm: ", manifest.ID, manifest.DisplayLabel())
+	answer, provided, err := readConfirmationLine(stdin)
+	if err != nil {
+		return false, fmt.Errorf("read confirmation input: %w", err)
+	}
+	if !provided {
+		return false, errors.New("no confirmation provided (use --yes to skip prompt)")
+	}
+	return isConfirmation(answer), nil
+}
+
+// readConfirmationLine reads one line. provided is false when the input ended
+// before any character was read.
+func readConfirmationLine(stdin io.Reader) (line string, provided bool, err error) {
+	line, err = bufio.NewReader(stdin).ReadString('\n')
+	if err == io.EOF {
+		return line, line != "", nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return line, true, nil
+}
+
+// isConfirmation accepts "yes" in any letter case, surrounded by blanks.
+func isConfirmation(answer string) bool {
+	return strings.EqualFold(strings.TrimSpace(answer), "yes")
 }

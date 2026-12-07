@@ -8,79 +8,59 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 )
 
-// RestoreManagedBackup restores manifest under the standalone restore roots;
-// RestoreService still enforces containment and symlink-escape checks.
+// RestoreManagedBackup restores manifest within the standalone restore roots.
 func RestoreManagedBackup(manifest backup.Manifest) error {
-	homeDir, err := backup.UserHomeDirFn()
+	roots, err := StandaloneRestoreRoots(manifest)
 	if err != nil {
 		return err
 	}
-	return (backup.RestoreService{Roots: restoreRootsForManifest(homeDir, manifest)}).Restore(manifest)
+	return backup.RestoreService{Roots: roots}.Restore(manifest)
 }
 
-// StandaloneRestoreRoots returns the directories a standalone restore of
-// manifest may write under: the home root, plus this process's working
-// directory when a manifest entry actually resolves inside it.
-//
-// Both standalone entries use it — `lsh restore` through
-// RestoreManagedBackup and the TUI restore screen through app.tuiRestore — so a
-// snapshot whose entries live in a workspace outside the home root (the
-// workspace .mcp.json and project settings a workspace-scoped uninstall backs
-// up) is restorable again. The uninstaller keeps those same roots in its
-// Result; a standalone restore has no Result, so it learns the workspace from
-// its own environment and never from the manifest.
+// StandaloneRestoreRoots returns the directories a standalone restore may
+// write under: the home directory, plus the process working directory when
+// the manifest holds an entry strictly inside it. The working directory comes
+// from this process, never from the manifest.
 func StandaloneRestoreRoots(manifest backup.Manifest) ([]string, error) {
-	homeDir, err := backup.UserHomeDirFn()
+	home, err := backup.UserHomeDirFn()
 	if err != nil {
 		return nil, err
 	}
-	return restoreRootsForManifest(homeDir, manifest), nil
+	roots := []string{home}
+
+	workdir, err := os.Getwd()
+	if err != nil {
+		return roots, nil
+	}
+	workdir, err = filepath.Abs(workdir)
+	if err != nil {
+		return roots, nil
+	}
+	// guard:population workspace-restore-root too-loose: legitimate workspace roots are the running directory, other than the home root, holding at least one manifest entry lexically strictly inside it
+	if filepath.Clean(workdir) != filepath.Clean(home) && manifestHasEntryInside(manifest, workdir) {
+		roots = append(roots, workdir)
+	}
+	return roots, nil
 }
 
-// restoreRootsForManifest keeps the historical home root and adds the working
-// directory only when it differs from the home root and an entry resolves
-// strictly inside it. It mirrors uninstall.restoreRootsForPlan, which adds the
-// workspace root only when the plan's own backup targets reach it.
-func restoreRootsForManifest(homeDir string, manifest backup.Manifest) []string {
-	roots := []string{homeDir}
-	workspaceDir, ok := workspaceRestoreRoot(homeDir, manifest)
-	// guard:population workspace-restore-root too-loose: Only this process's working directory, when a manifest entry resolves strictly inside it and it differs from the home root, extends standalone restore roots; every other entry is still refused by RestoreService.
-	if ok {
-		roots = append(roots, workspaceDir)
-	}
-	return roots
-}
-
-// workspaceRestoreRoot reports the working directory a restore of manifest
-// legitimately spans. The value comes from this process, so a tampered manifest
-// cannot widen the roots: an entry can only match a directory this process is
-// already running in.
-func workspaceRestoreRoot(homeDir string, manifest backup.Manifest) (string, bool) {
-	workspaceDir, err := os.Getwd()
-	if err != nil {
-		return "", false
-	}
-	workspaceDir, err = filepath.Abs(workspaceDir)
-	if err != nil {
-		return "", false
-	}
-	if filepath.Clean(workspaceDir) == filepath.Clean(homeDir) {
-		return "", false
-	}
+func manifestHasEntryInside(manifest backup.Manifest, dir string) bool {
 	for _, entry := range manifest.Entries {
-		if pathStrictlyInside(entry.OriginalPath, workspaceDir) {
-			return workspaceDir, true
+		if pathStrictlyInside(entry.OriginalPath, dir) {
+			return true
 		}
 	}
-	return "", false
+	return false
 }
 
-// pathStrictlyInside checks lexical strict containment for absolute paths.
-// RestoreService performs the subsequent filesystem and symlink validation.
-func pathStrictlyInside(path, root string) bool {
-	if !filepath.IsAbs(path) || !filepath.IsAbs(root) {
+// pathStrictlyInside reports whether the absolute path lies lexically below
+// dir, excluding dir itself and paths whose cleaned form leaves it.
+func pathStrictlyInside(path, dir string) bool {
+	if !filepath.IsAbs(path) {
 		return false
 	}
-	rel, err := filepath.Rel(root, path)
-	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+	rel, err := filepath.Rel(filepath.Clean(dir), filepath.Clean(path))
+	if err != nil || rel == "." {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

@@ -9,11 +9,8 @@ import (
 	"strings"
 )
 
-// helpRequestError carries the usage block the flag package derived from a
-// command's own registered flags. It exists because several parse functions
-// (ParseInstallFlags, ParseUninstallFlags) own no writer, so they cannot print
-// usage themselves; they return this instead and the caller that does own a
-// writer answers it through writeHelpRequest.
+// helpRequestError reports an explicit -h/--help. Its text is the usage of the
+// flag set, which the command prints before succeeding.
 type helpRequestError struct {
 	usage string
 }
@@ -22,51 +19,46 @@ func (e *helpRequestError) Error() string {
 	return e.usage
 }
 
-// parseCommandFlags parses args while preserving the usage the flag package
-// generates from fs's registered flags, so no command has to restate its own
-// flag documentation and none can drift from it.
-//
-// It draws one distinction the standard library leaves to the caller:
-// flag.ErrHelp is a sentinel meaning "the operator asked for help", not a
-// failure. Returning it verbatim renders an explicit request as an opaque
-// error with a nonzero exit and no flag names, which is the defect this
-// replaces. A genuine parse error stays an error and is wrapped together with
-// the same derived usage, so the refusal names a continuation.
+// parseCommandFlags parses args with fs, capturing what the flag package would
+// print. A help request becomes a *helpRequestError; any other parse error is
+// extended with the usage text and the help command of the flag set.
 func parseCommandFlags(fs *flag.FlagSet, args []string) error {
-	var usage bytes.Buffer
-	fs.SetOutput(&usage)
+	var captured bytes.Buffer
+	previous := fs.Output()
+	fs.SetOutput(&captured)
+	defer fs.SetOutput(previous)
+
 	err := fs.Parse(args)
 	if err == nil {
 		return nil
 	}
-	text := derivedUsageText(&usage)
+	usage := capturedUsage(captured.String())
 	if errors.Is(err, flag.ErrHelp) {
-		return &helpRequestError{usage: text}
+		return &helpRequestError{usage: usage}
 	}
-	if text == "" {
+	if usage == "" {
 		return err
 	}
-	return fmt.Errorf("%w — run `lsh %s --help` for the supported flags:\n%s", err, fs.Name(), text)
+	return fmt.Errorf("%w — run `lsh %s --help` for the supported flags:\n%s", err, fs.Name(), usage)
 }
 
-// writeHelpRequest answers a help request by printing the derived usage and
-// reporting success. Any other error passes through untouched, so callers can
-// wrap this around an existing parse result without changing failure handling.
+// capturedUsage keeps the captured output from the first "Usage of " onward,
+// which drops the error line the flag package prints above the usage.
+func capturedUsage(output string) string {
+	start := strings.Index(output, "Usage of ")
+	if start < 0 {
+		return ""
+	}
+	return strings.TrimRight(output[start:], "\n")
+}
+
+// writeHelpRequest prints the usage of a help request and reports success; any
+// other value, nil included, is returned unchanged without printing.
 func writeHelpRequest(err error, stdout io.Writer) error {
-	var request *helpRequestError
-	if errors.As(err, &request) {
-		_, _ = fmt.Fprintln(stdout, request.usage)
-		return nil
+	var help *helpRequestError
+	if !errors.As(err, &help) {
+		return err
 	}
-	return err
-}
-
-// derivedUsageText trims the flag package's duplicated error line so the usage
-// block is not preceded by the same message its caller is about to report.
-func derivedUsageText(usage *bytes.Buffer) string {
-	text := usage.String()
-	if index := strings.Index(text, "Usage of "); index >= 0 {
-		text = text[index:]
-	}
-	return strings.TrimRight(text, "\n")
+	_, _ = fmt.Fprintln(stdout, help.usage)
+	return nil
 }

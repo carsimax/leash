@@ -4,112 +4,128 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 )
 
 const (
-	maxOpenFeatures      = 5
-	maxFeatureDocBytes   = 256 << 10
-	maxFeatureLineRunes  = 200
 	openFeaturesHeader   = "Open ODD features in this project (resume with mem_search on `lsh/<feature>/tasks`, then read the document):"
-	featureTasksHeading  = "## Tasks"
-	featureStatusKeyword = "status:"
+	openFeatureDocLimit  = 256 << 10
+	openFeatureLineLimit = 200
+	openFeaturesShown    = 5
 )
 
-// openFeature is one feature document with at least one unfinished task, described by its first one.
+// openFeature is a feature document with at least one unfinished task.
 type openFeature struct {
 	Path, Name, TaskID, Links, Status string
 }
 
-var taskLinksRE = regexp.MustCompile(`^\[[^\]]*\]`)
-
-// parseOpenFeature scans the `## Tasks` list of a feature document; ok is false when no task line is open.
-func parseOpenFeature(path, doc string) (openFeature, bool) {
-	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	for _, line := range strings.Split(doc, "\n") {
-		if strings.HasPrefix(line, "# ") {
-			name = strings.TrimSpace(line[2:])
-			break
+// openFeaturesContext lists the open feature documents of cwd/lsh/tasks. It
+// is read-only and returns "" when there is nothing to list.
+func openFeaturesContext(cwd string) string {
+	if cwd == "" {
+		return ""
+	}
+	dir := filepath.Join(cwd, "lsh", "tasks")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	var lines []string
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".md") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || info.Size() > openFeatureDocLimit {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			continue
+		}
+		if feature, ok := parseOpenFeature("lsh/tasks/"+entry.Name(), string(data)); ok {
+			lines = append(lines, feature.line())
 		}
 	}
+	if len(lines) == 0 {
+		return ""
+	}
+	out := append([]string{openFeaturesHeader}, lines[:min(len(lines), openFeaturesShown)]...)
+	if extra := len(lines) - openFeaturesShown; extra > 0 {
+		out = append(out, fmt.Sprintf("(%d more open features omitted)", extra))
+	}
+	return strings.Join(out, "\n")
+}
+
+func (f openFeature) line() string {
+	next := strings.TrimSpace(f.TaskID + " " + f.Links)
+	line := "- `" + f.Path + "` " + f.Name + " — next: " + next + " — status: " + f.Status
+	if runes := []rune(line); len(runes) > openFeatureLineLimit {
+		line = string(runes[:openFeatureLineLimit-1]) + "…"
+	}
+	return line
+}
+
+// parseOpenFeature describes doc by its first unfinished task, or reports
+// false when every task is finished.
+func parseOpenFeature(path, doc string) (openFeature, bool) {
 	inTasks := false
 	for _, line := range strings.Split(doc, "\n") {
-		line = strings.TrimRight(line, "\r")
+		line = strings.TrimSuffix(line, "\r")
+		if strings.TrimRight(line, " \t") == "## Tasks" {
+			inTasks = true
+			continue
+		}
 		if strings.HasPrefix(line, "## ") {
-			inTasks = strings.TrimSpace(line) == featureTasksHeading
+			inTasks = false
 			continue
 		}
 		if !inTasks || !strings.HasPrefix(line, "- ") {
 			continue
 		}
-		rest := strings.TrimSpace(line[2:])
-		i := strings.Index(rest, featureStatusKeyword)
-		if i < 0 {
+		_, after, found := strings.Cut(line, "status:")
+		if !found {
 			continue
 		}
-		status := strings.TrimSpace(rest[i+len(featureStatusKeyword):])
-		if j := strings.Index(status, " — "); j >= 0 {
-			status = strings.TrimSpace(status[:j])
-		}
-		lower := strings.ToLower(status)
-		if status == "" || strings.HasPrefix(lower, "done") || strings.HasPrefix(lower, "dropped") {
+		status, _, _ := strings.Cut(after, " — ")
+		status = strings.TrimSpace(status)
+		if taskFinished(status) {
 			continue
 		}
-		id, after, _ := strings.Cut(rest, " ")
-		return openFeature{Path: path, Name: name, TaskID: id, Links: taskLinksRE.FindString(strings.TrimSpace(after)), Status: status}, true
+		name := firstHeading(doc)
+		if name == "" {
+			name = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+		}
+		id, links := taskIDAndLinks(line[2:])
+		return openFeature{Path: path, Name: name, TaskID: id, Links: links, Status: status}, true
 	}
 	return openFeature{}, false
 }
 
-// openFeaturesContext lists the open features of <cwd>/lsh/tasks/*.md; "" when there is nothing to say. Read-only and never fails.
-func openFeaturesContext(cwd string) string {
-	if cwd == "" {
-		return ""
-	}
-	entries, err := os.ReadDir(filepath.Join(cwd, "lsh", "tasks"))
-	if err != nil {
-		return ""
-	}
-	var lines []string
-	for _, e := range entries {
-		if !e.Type().IsRegular() || filepath.Ext(e.Name()) != ".md" {
-			continue
+// firstHeading returns the trimmed text of the first "# " line of doc.
+func firstHeading(doc string) string {
+	for _, line := range strings.Split(doc, "\n") {
+		if strings.HasPrefix(line, "# ") {
+			return strings.TrimSpace(line[2:])
 		}
-		full := filepath.Join(cwd, "lsh", "tasks", e.Name())
-		if info, err := os.Stat(full); err != nil || info.Size() > maxFeatureDocBytes {
-			continue
-		}
-		data, err := os.ReadFile(full)
-		if err != nil {
-			continue
-		}
-		f, ok := parseOpenFeature("lsh/tasks/"+e.Name(), string(data))
-		if !ok {
-			continue
-		}
-		next := strings.TrimSpace(f.TaskID + " " + f.Links)
-		lines = append(lines, truncateRunes(fmt.Sprintf("- `%s` %s — next: %s — status: %s", f.Path, f.Name, next, f.Status), maxFeatureLineRunes))
 	}
-	if len(lines) == 0 {
-		return ""
-	}
-	omitted := 0
-	if len(lines) > maxOpenFeatures {
-		omitted = len(lines) - maxOpenFeatures
-		lines = lines[:maxOpenFeatures]
-	}
-	out := openFeaturesHeader + "\n" + strings.Join(lines, "\n")
-	if omitted > 0 {
-		out += fmt.Sprintf("\n(%d more open features omitted)", omitted)
-	}
-	return out
+	return ""
 }
 
-func truncateRunes(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
+func taskFinished(status string) bool {
+	lower := strings.ToLower(status)
+	return status == "" || strings.HasPrefix(lower, "done") || strings.HasPrefix(lower, "dropped")
+}
+
+// taskIDAndLinks splits a task line after "- " into its ID (the first word)
+// and the "[…]" group directly following it, if any.
+func taskIDAndLinks(task string) (id, links string) {
+	id, rest, _ := strings.Cut(task, " ")
+	rest = strings.TrimLeft(rest, " ")
+	if strings.HasPrefix(rest, "[") {
+		if end := strings.Index(rest, "]"); end >= 0 {
+			links = rest[:end+1]
+		}
 	}
-	return string(r[:n-1]) + "…"
+	return id, links
 }
