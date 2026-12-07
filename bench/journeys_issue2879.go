@@ -1,10 +1,12 @@
 package main
 
+// Issue 2879: compact authority written by a released build is not read for
+// compatibility; it is quarantined, exactly once, through a repair plan bound
+// to this repository, while forged, stale and impossible records are refused.
+
 import (
 	"bytes"
-	"crypto/sha256"
 	_ "embed"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,183 +15,262 @@ import (
 	"strings"
 )
 
-const issue2879Lineage = "review-f8708016a901b4ff"
-const issue2879Digest = "sha256:7adf81305d031f928d9898c03be98d5e942132bfc98d209ee99f6fe3dd008259"
-const issue2879Class = "retired_compact_snapshot_identity"
+const (
+	issue2879Lineage = "review-f8708016a901b4ff"
+	issue2879Digest  = "sha256:7adf81305d031f928d9898c03be98d5e942132bfc98d209ee99f6fe3dd008259"
+	issue2879Class   = "retired_compact_snapshot_identity"
+)
 
-// The released v2.2.4 asset lsh_2.2.4_linux_amd64.tar.gz (SHA-256 a6de9f21999fad2b22fed87e267bbb222782505b7316457bcb9af5e5a2217809) created these exact issue2879Digest bytes.
+// issue2879ReleasedRecord holds the exact review-state.json bytes a v2.2.4
+// release wrote, taken from asset lsh_2.2.4_linux_amd64.tar.gz (SHA-256
+// a6de9f21999fad2b22fed87e267bbb222782505b7316457bcb9af5e5a2217809).
 //
 //go:embed testdata/issue2879/released-v2.2.4-review-state.json
 var issue2879ReleasedRecord []byte
 
 func issue2879Journeys() []Journey {
-	return []Journey{{
-		ID: "j92-released-compact-history-quarantines-without-compatibility", Title: "Released compact history is quarantined through the bound repair plan", Source: "issue #2879 D-2879",
-		Review: reviewOptedIn,
-		Steps: []Step{
-			{Name: "fixture: repository", Fixture: baseRepo},
-			{Name: "clear any clone-local review override (a clone may only ever assert off)", Requires: modeCapability, Args: productArgs("review", "mode", "enable", "--scope", "clone", "--json")},
-			{Name: "fixture: stage unrelated current target", Fixture: stageProse("", "issue2879-current")},
-			{Name: "fixture: replay exact released v2.2.4 authority bytes", Fixture: issue2879HistoricalFixture},
-			{Name: "unrelated malformed entry blocks historical preflight", Requires: repairPreflightCapability, Composite: issue2879Plan},
-			{Name: "inspect historical authority offers repair", Requires: inspectAuthorityCapability, Args: productArgs("review", "inspect-authority"), After: inspectionAssertion("historical inspection", requireIssue2879HistoricalInspection)},
-			{Name: "preflight binds historical repair", Requires: repairPreflightCapability, Args: productArgs("review", "repair", "--preflight"), After: requireDispositionPlanEligible},
-			{Name: "forged and stale repair bindings refuse unchanged", Requires: repairDispositionExecuteCapability, Composite: issue2879Refuse},
-			{Name: "authorized repair quarantines exactly once", Requires: repairDispositionExecuteCapability, Composite: issue2879Execute},
-			{Name: "unrelated current target remains routable", Requires: startNamedCapability, Args: productArgs("review", "start", "--lineage", "issue2879-current")},
-			{Name: "decoy impossible identity remains ineligible", Requires: repairPreflightCapability, Composite: issue2879Decoy},
+	steps := b7SharedOpening()
+	steps = append(steps,
+		Step{Name: "fixture: stage unrelated current target", Fixture: stageProse("", "issue2879-current")},
+		Step{Name: "fixture: replay exact released v2.2.4 authority bytes", Fixture: issue2879HistoricalFixture},
+		Step{Name: "unrelated malformed entry blocks historical preflight", Requires: repairPreflightCapability, Composite: issue2879Plan},
+		Step{
+			Name:     "inspect historical authority offers repair",
+			Requires: inspectAuthorityCapability,
+			Args:     productArgs("review", "inspect-authority"),
+			After:    inspectionAssertion("historical inspection", requireIssue2879HistoricalInspection),
 		},
+		Step{
+			Name:     "preflight binds historical repair",
+			Requires: repairPreflightCapability,
+			Args:     productArgs("review", "repair", "--preflight"),
+			After:    requireDispositionPlanEligible,
+		},
+		Step{Name: "forged and stale repair bindings refuse unchanged", Requires: repairDispositionExecuteCapability, Composite: issue2879Refuse},
+		Step{Name: "authorized repair quarantines exactly once", Requires: repairDispositionExecuteCapability, Composite: issue2879Execute},
+		Step{
+			Name:     "unrelated current target remains routable",
+			Requires: startNamedCapability,
+			Args:     productArgs("review", "start", "--lineage", "issue2879-current"),
+		},
+		Step{Name: "decoy impossible identity remains ineligible", Requires: repairPreflightCapability, Composite: issue2879Decoy},
+	)
+	return []Journey{{
+		ID:     "j92-released-compact-history-quarantines-without-compatibility",
+		Title:  "Released compact history is quarantined through the bound repair plan",
+		Source: "issue #2879 D-2879",
+		Review: reviewOptedIn,
+		Steps:  steps,
 	}}
 }
 
+// issue2879HistoricalFixture replays the released record into the store,
+// provided its bytes still hash to the pinned digest.
 func issue2879HistoricalFixture(sandbox *Sandbox) error {
-	sum := sha256.Sum256(issue2879ReleasedRecord)
-	if "sha256:"+hex.EncodeToString(sum[:]) != issue2879Digest {
+	if b7RecordDigest(issue2879ReleasedRecord) != issue2879Digest {
 		return errors.New("released fixture digest drifted")
 	}
-	path, err := storeStatePath(sandbox, issue2879Lineage)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, issue2879ReleasedRecord, 0o644)
+	return b7WriteRecord(sandbox, issue2879Lineage, issue2879ReleasedRecord)
 }
 
+// issue2879Plan proves a malformed unrelated entry keeps the historical
+// preflight from minting a plan, then removes that entry.
 func issue2879Plan(r *journeyRun) error {
-	historicalPath, historicalPathErr := storeStatePath(r.sandbox, issue2879Lineage)
-	unrelatedPath, err := storeStatePath(r.sandbox, "z-unrelated")
-	if historicalPathErr != nil || err != nil || os.MkdirAll(filepath.Dir(unrelatedPath), 0o755) != nil || os.WriteFile(unrelatedPath, []byte("{\n"), 0o644) != nil {
+	sandbox := r.sandbox
+	historical, historicalErr := storeStatePath(sandbox, issue2879Lineage)
+	unrelated, unrelatedErr := storeStatePath(sandbox, "z-unrelated")
+	if historicalErr != nil || unrelatedErr != nil {
 		return errors.New("prepare unrelated malformed authority")
 	}
-	blockedInspection := r.run(productArgsFor(r, "review", "inspect-authority"), false)
-	blockedPreflight := r.run(productArgsFor(r, "review", "repair", "--preflight"), false)
-	var blockedReport storeInspection
-	var blockedResult dispositionRepairResult
-	afterHistorical, historicalErr := os.ReadFile(historicalPath)
-	afterMalformed, malformedErr := os.ReadFile(unrelatedPath)
-	if blockedInspection.ExitCode != 0 || json.Unmarshal([]byte(blockedInspection.Stdout), &blockedReport) != nil || len(blockedReport.EntryDiagnostics) != 2 ||
-		blockedReport.EntryDiagnostics[0].LineageID != issue2879Lineage || blockedReport.EntryDiagnostics[0].Problem != "outdated_compact_state" ||
-		blockedReport.EntryDiagnostics[1].LineageID != "z-unrelated" || blockedReport.EntryDiagnostics[1].Problem != "malformed_compact_state" ||
-		blockedPreflight.ExitCode != 0 || json.Unmarshal([]byte(blockedPreflight.Stdout), &blockedResult) != nil || blockedResult.DispositionProviderInputs != nil ||
-		historicalErr != nil || malformedErr != nil || !bytes.Equal(afterHistorical, issue2879ReleasedRecord) || !bytes.Equal(afterMalformed, []byte("{\n")) {
+	if err := os.MkdirAll(filepath.Dir(unrelated), 0o755); err != nil {
+		return errors.New("prepare unrelated malformed authority")
+	}
+	if err := os.WriteFile(unrelated, []byte("{\n"), 0o644); err != nil {
+		return errors.New("prepare unrelated malformed authority")
+	}
+
+	inspect := r.run(productArgsFor(r, "review", "inspect-authority"), false)
+	preflight := r.run(productArgsFor(r, "review", "repair", "--preflight"), false)
+	var report storeInspection
+	reportErr := json.Unmarshal([]byte(inspect.Stdout), &report)
+	var plan dispositionRepairResult
+	planErr := json.Unmarshal([]byte(preflight.Stdout), &plan)
+	historicalBytes, historicalReadErr := os.ReadFile(historical)
+	unrelatedBytes, unrelatedReadErr := os.ReadFile(unrelated)
+
+	diagnostics := report.EntryDiagnostics
+	blocked := inspect.ExitCode == 0 && reportErr == nil && len(diagnostics) == 2 &&
+		diagnostics[0].LineageID == issue2879Lineage && diagnostics[0].Problem == "outdated_compact_state" &&
+		diagnostics[1].LineageID == "z-unrelated" && diagnostics[1].Problem == "malformed_compact_state" &&
+		preflight.ExitCode == 0 && planErr == nil && plan.DispositionProviderInputs == nil &&
+		historicalReadErr == nil && bytes.Equal(historicalBytes, issue2879ReleasedRecord) &&
+		unrelatedReadErr == nil && string(unrelatedBytes) == "{\n"
+	if !blocked {
 		return errors.New("unrelated malformed authority produced a historical disposition plan")
 	}
-	if err := os.RemoveAll(filepath.Dir(unrelatedPath)); err != nil {
-		return err
-	}
-	return nil
+	return os.RemoveAll(filepath.Dir(unrelated))
 }
+
+// requireIssue2879HistoricalInspection needs the historical entry reported
+// outdated with a single sanctioned repair exit.
 func requireIssue2879HistoricalInspection(report storeInspection) error {
-	if len(report.EntryDiagnostics) != 1 || report.EntryDiagnostics[0].LineageID != issue2879Lineage ||
-		report.EntryDiagnostics[0].Problem != "outdated_compact_state" || len(report.SanctionedExits) != 1 ||
-		report.SanctionedExits[0].LineageID != issue2879Lineage || report.SanctionedExits[0].Operation != "review repair" {
+	diagnostics, exits := report.EntryDiagnostics, report.SanctionedExits
+	if len(diagnostics) != 1 || diagnostics[0].LineageID != issue2879Lineage || diagnostics[0].Problem != "outdated_compact_state" ||
+		len(exits) != 1 || exits[0].LineageID != issue2879Lineage || exits[0].Operation != "review repair" {
 		return fmt.Errorf("historical inspection = %+v", report)
 	}
 	return nil
 }
+
+// issue2879Args is the `review repair` execute argv.
 func issue2879Args(sandbox *Sandbox, plan, inventory, reason, authorization string) []string {
-	return []string{"review", "repair", "--cwd", sandbox.Repo, "--plan-digest", plan, "--inventory-revision", inventory,
-		"--actor", "bench", "--reason", reason, "--authorization", authorization}
+	return []string{
+		"review", "repair", "--cwd", sandbox.Repo,
+		"--plan-digest", plan,
+		"--inventory-revision", inventory,
+		"--actor", "bench",
+		"--reason", reason,
+		"--authorization", authorization,
+	}
 }
+
+// issue2879Refuse runs three mis-bound repairs and proves each is refused
+// without touching the authority or creating quarantine residue.
 func issue2879Refuse(r *journeyRun) error {
-	path, pathErr := storeStatePath(r.sandbox, issue2879Lineage)
-	before, readErr := os.ReadFile(path)
-	base, baseErr := reviewTransactionsBase(r.sandbox)
-	binding, bindErr := dispositionRepositoryBinding(r.sandbox)
-	if pathErr != nil || readErr != nil || baseErr != nil || bindErr != nil {
+	sandbox := r.sandbox
+	historical, err := storeStatePath(sandbox, issue2879Lineage)
+	if err != nil {
 		return errors.New("prepare repair refusals")
 	}
-	plan, inventory, reason := r.sandbox.Scratch[scratchDispositionPlanDigest], r.sandbox.Scratch[scratchDispositionInventoryRevision], "quarantine released historical record"
-	for _, test := range []struct{ inventory, authorizationReason string }{{inventory, "forged authorization"}, {inventory + "0", reason}, {inventory, "stale authorization"}} {
-		authorization := dispositionAuthorization(binding, plan, test.inventory, "bench", test.authorizationReason, issue2879Class)
-		observation := r.run(issue2879Args(r.sandbox, plan, test.inventory, reason, authorization), false)
-		after, readErr := os.ReadFile(path)
-		if observation.ExitCode == 0 || readErr != nil || !bytes.Equal(before, after) {
-			return fmt.Errorf("refused repair %q changed active authority", test.authorizationReason)
+	original, err := os.ReadFile(historical)
+	if err != nil {
+		return errors.New("prepare repair refusals")
+	}
+	base, err := reviewTransactionsBase(sandbox)
+	if err != nil {
+		return errors.New("prepare repair refusals")
+	}
+	binding, err := dispositionRepositoryBinding(sandbox)
+	if err != nil {
+		return errors.New("prepare repair refusals")
+	}
+
+	plan := sandbox.Scratch[scratchDispositionPlanDigest]
+	inventory := sandbox.Scratch[scratchDispositionInventoryRevision]
+	const reason = "quarantine released historical record"
+	attempts := []struct{ inventory, authorizedReason string }{
+		{inventory, "forged authorization"},
+		{inventory + "0", reason},
+		{inventory, "stale authorization"},
+	}
+	for _, attempt := range attempts {
+		authorization := dispositionAuthorization(binding, plan, attempt.inventory, "bench", attempt.authorizedReason, issue2879Class)
+		observation := r.run(issue2879Args(sandbox, plan, attempt.inventory, reason, authorization), false)
+		current, readErr := os.ReadFile(historical)
+		if observation.ExitCode == 0 || readErr != nil || !bytes.Equal(current, original) {
+			return fmt.Errorf("refused repair %q changed active authority", attempt.authorizedReason)
 		}
-		if _, err := os.Stat(filepath.Join(base, "quarantine")); !os.IsNotExist(err) {
-			return fmt.Errorf("refused repair %q created quarantine residue", test.authorizationReason)
+		if _, statErr := os.Stat(filepath.Join(base, "quarantine")); !errors.Is(statErr, os.ErrNotExist) {
+			return fmt.Errorf("refused repair %q created quarantine residue", attempt.authorizedReason)
 		}
 	}
 	return nil
 }
 
+// issue2879Execute runs the bound repair twice and proves the record was
+// quarantined once with its exact bytes and no receipt.
 func issue2879Execute(r *journeyRun) error {
-	plan, inventory := r.sandbox.Scratch[scratchDispositionPlanDigest], r.sandbox.Scratch[scratchDispositionInventoryRevision]
-	binding, err := dispositionRepositoryBinding(r.sandbox)
+	sandbox := r.sandbox
+	plan := sandbox.Scratch[scratchDispositionPlanDigest]
+	inventory := sandbox.Scratch[scratchDispositionInventoryRevision]
+	const reason = "quarantine released historical record"
+	binding, err := dispositionRepositoryBinding(sandbox)
 	if err != nil {
 		return err
 	}
-	reason := "quarantine released historical record"
-	args := issue2879Args(r.sandbox, plan, inventory, reason, dispositionAuthorization(binding, plan, inventory, "bench", reason, issue2879Class))
+	argv := issue2879Args(sandbox, plan, inventory, reason, dispositionAuthorization(binding, plan, inventory, "bench", reason, issue2879Class))
 	for attempt := 0; attempt < 2; attempt++ {
-		observation := r.run(args, false)
+		observation := r.run(argv, false)
 		var result dispositionRepairResult
-		if observation.ExitCode != 0 || json.Unmarshal([]byte(observation.Stdout), &result) != nil || result.DispositionExecution == nil || result.DispositionExecution.Status != "committed" {
+		decodeErr := json.Unmarshal([]byte(observation.Stdout), &result)
+		if observation.ExitCode != 0 || decodeErr != nil || result.DispositionExecution == nil || result.DispositionExecution.Status != "committed" {
 			return fmt.Errorf("historical repair replay %d = %s", attempt, observation.Stdout)
 		}
 	}
-	path, err := storeStatePath(r.sandbox, issue2879Lineage)
+
+	historical, err := storeStatePath(sandbox, issue2879Lineage)
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
+	if _, statErr := os.Stat(historical); !errors.Is(statErr, os.ErrNotExist) {
 		return errors.New("historical authority remains active")
 	}
-	base, err := reviewTransactionsBase(r.sandbox)
+	base, err := reviewTransactionsBase(sandbox)
 	if err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(filepath.Join(base, "quarantine"))
+	quarantine := filepath.Join(base, "quarantine")
+	entries, err := os.ReadDir(quarantine)
 	if err != nil || len(entries) != 1 {
 		return errors.New("historical quarantine missing")
 	}
-	residue, err := os.ReadFile(filepath.Join(base, "quarantine", entries[0].Name(), "residue", "review-state.json"))
-	if err != nil || !bytes.Equal(residue, issue2879ReleasedRecord) {
+	residue := filepath.Join(quarantine, entries[0].Name(), "residue")
+	preserved, err := os.ReadFile(filepath.Join(residue, "review-state.json"))
+	if err != nil || !bytes.Equal(preserved, issue2879ReleasedRecord) {
 		return errors.New("historical quarantine did not preserve original bytes")
 	}
-	if _, err := os.Stat(filepath.Join(base, "quarantine", entries[0].Name(), "residue", "review-receipt.json")); !os.IsNotExist(err) {
+	if _, statErr := os.Stat(filepath.Join(residue, "review-receipt.json")); !errors.Is(statErr, os.ErrNotExist) {
 		return errors.New("historical repair created a receipt")
 	}
-	if status := r.run(productArgsFor(r, "review", "status"), false); status.ExitCode != 0 || strings.Contains(status.Stdout, issue2879Lineage) {
+	status := r.run(productArgsFor(r, "review", "status"), false)
+	if status.ExitCode != 0 || strings.Contains(status.Stdout, issue2879Lineage) {
 		return fmt.Errorf("status after historical repair = %s", status.Stdout)
 	}
 	return nil
 }
+
+// issue2879Decoy writes a checksum-valid record whose snapshot identities are
+// impossible and proves the product treats it as malformed, not historical.
 func issue2879Decoy(r *journeyRun) error {
-	path, err := storeStatePath(r.sandbox, issue2879Lineage)
-	if err != nil {
-		return err
+	sandbox := r.sandbox
+	if err := b7WriteRecord(sandbox, issue2879Lineage, issue2879ReleasedRecord); err != nil {
+		return errors.New("write checksum-valid historical decoy")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil || os.WriteFile(path, issue2879ReleasedRecord, 0o644) != nil {
+	path, err := storeStatePath(sandbox, issue2879Lineage)
+	if err != nil {
 		return errors.New("write checksum-valid historical decoy")
 	}
 	record, err := loadStoreRecord(path)
 	if err != nil {
 		return err
 	}
+	impossible := "sha256:" + strings.Repeat("0", 64)
 	for _, key := range []string{"initial_snapshot", "current_snapshot"} {
-		snapshot, ok := orderedMember(record.state, key)
-		if !ok || !setOrderedMember(snapshot, "identity", "sha256:"+strings.Repeat("0", 64)) {
+		snapshot, found := orderedMember(record.state, key)
+		if !found || !setOrderedMember(snapshot, "identity", impossible) {
 			return errors.New("cannot forge impossible snapshot identity")
 		}
 	}
 	if _, err := record.save(); err != nil {
 		return err
 	}
-	before, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	inspection := r.run(productArgsFor(r, "review", "inspect-authority"), false)
-	var report storeInspection
+
+	before, beforeErr := os.ReadFile(path)
+	inspect := r.run(productArgsFor(r, "review", "inspect-authority"), false)
 	preflight := r.run(productArgsFor(r, "review", "repair", "--preflight"), false)
-	var result dispositionRepairResult
-	after, readErr := os.ReadFile(path)
-	if inspection.ExitCode != 0 || json.Unmarshal([]byte(inspection.Stdout), &report) != nil || len(report.EntryDiagnostics) != 1 || report.EntryDiagnostics[0].LineageID != issue2879Lineage || report.EntryDiagnostics[0].Problem != "malformed_compact_state" || len(report.SanctionedExits) != 0 ||
-		preflight.ExitCode != 0 || json.Unmarshal([]byte(preflight.Stdout), &result) != nil || result.DispositionProviderInputs != nil || readErr != nil || !bytes.Equal(before, after) {
+	after, afterErr := os.ReadFile(path)
+
+	var report storeInspection
+	reportErr := json.Unmarshal([]byte(inspect.Stdout), &report)
+	var plan dispositionRepairResult
+	planErr := json.Unmarshal([]byte(preflight.Stdout), &plan)
+	diagnostics := report.EntryDiagnostics
+	ineligible := inspect.ExitCode == 0 && reportErr == nil && len(diagnostics) == 1 &&
+		diagnostics[0].LineageID == issue2879Lineage && diagnostics[0].Problem == "malformed_compact_state" &&
+		len(report.SanctionedExits) == 0 &&
+		preflight.ExitCode == 0 && planErr == nil && plan.DispositionProviderInputs == nil &&
+		beforeErr == nil && afterErr == nil && bytes.Equal(before, after)
+	if !ineligible {
 		return errors.New("checksum-valid impossible identity received historical treatment")
 	}
 	return nil
