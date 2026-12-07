@@ -2,16 +2,13 @@ package tui
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
@@ -28,250 +25,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/update/upgrade"
 )
 
-// tuiNowFn returns the current time for the update-check cooldown gate.
-// Package-level var so tests can inject a deterministic clock.
-var tuiNowFn = time.Now
-
-// updateCheckFn is the remote-check boundary, replaceable by deterministic tests.
-var updateCheckFn = update.CheckAll
-
-// tuiOpenBrowserFn opens a URL in the default system browser.
-// Package-level var so tests can inject a stub without spawning a process.
-// Returns a non-nil error when the browser cannot be opened; callers fall back
-// to printing the URL to stdout.
-var tuiOpenBrowserFn = func(url string) error {
-	return execCommandFn("open", url).Start()
-}
-
-var osStatPathFn = os.Stat
-var osGetwdFn = os.Getwd
-var osExecutableFn = os.Executable
-var osRemoveFn = os.Remove
-var execCommandFn = exec.Command
-
-func containsString(values []string, target string) bool {
-	for _, value := range values {
-		if value == target {
-			return true
-		}
-	}
-	return false
-}
-
-// TickMsg drives the spinner animation on the installing screen.
-type TickMsg time.Time
-
-const noAnimationEnv = "LSH_NO_ANIMATION"
-
-func tuiAnimationsDisabled() bool {
-	return os.Getenv(noAnimationEnv) == "1"
-}
-
-func tickCmd() tea.Cmd {
-	if tuiAnimationsDisabled() {
-		return nil
-	}
-	return tea.Tick(100*time.Millisecond, func(t time.Time) tea.Msg {
-		return TickMsg(t)
-	})
-}
-
-// installProgressRun owns one ordered, lossless event stream.
-type installProgressRun struct {
-	mu     sync.Mutex
-	notify chan struct{}
-	events []pipeline.ProgressEvent
-	result pipeline.ExecutionResult
-	done   bool
-}
-
-func newInstallProgressRun() *installProgressRun {
-	return &installProgressRun{notify: make(chan struct{}, 1)}
-}
-
-func (r *installProgressRun) publish(event pipeline.ProgressEvent) {
-	r.mu.Lock()
-	if r.done {
-		r.mu.Unlock()
-		return
-	}
-	r.events = append(r.events, event)
-	r.mu.Unlock()
-
-	select {
-	case r.notify <- struct{}{}:
-	default:
-	}
-}
-
-func (r *installProgressRun) complete(result pipeline.ExecutionResult) {
-	r.mu.Lock()
-	if !r.done {
-		r.result = result
-		r.done = true
-	}
-	r.mu.Unlock()
-
-	select {
-	case r.notify <- struct{}{}:
-	default:
-	}
-}
-
-func (r *installProgressRun) nextMessage(runID uint64) tea.Msg {
-	for {
-		r.mu.Lock()
-		if len(r.events) > 0 {
-			event := r.events[0]
-			r.events = r.events[1:]
-			r.mu.Unlock()
-			return StepProgressMsg{RunID: runID, StepID: event.StepID, Status: event.Status, Err: event.Err}
-		}
-		if r.done {
-			result := r.result
-			r.mu.Unlock()
-			return PipelineDoneMsg{RunID: runID, Result: result}
-		}
-		r.mu.Unlock()
-		<-r.notify
-	}
-}
-
-// StepProgressMsg is sent from the pipeline goroutine when a step changes status.
-type StepProgressMsg struct {
-	RunID  uint64
-	StepID string
-	Status pipeline.StepStatus
-	Err    error
-}
-
-// PipelineDoneMsg is sent when the pipeline finishes execution.
-type PipelineDoneMsg struct {
-	RunID  uint64
-	Result pipeline.ExecutionResult
-}
-
-// BackupRestoreMsg is sent when a backup restore completes.
-type BackupRestoreMsg struct {
-	Err error
-}
-
-// UpdateCheckResultMsg is sent when the background update check completes.
-type UpdateCheckResultMsg struct {
-	Results []update.UpdateResult
-	State   update.CheckState
-	// Forced marks a zero-TTL refresh result so its failure cannot auto-retry.
-	Forced bool
-}
-
-// UpgradeDoneMsg is sent when the upgrade operation completes.
-type UpgradeDoneMsg struct {
-	Report upgrade.UpgradeReport
-	Err    error
-}
-
-// SyncDoneMsg is sent when the sync operation completes.
-type SyncDoneMsg struct {
-	Files         []string
-	ManualActions []string
-	Err           error
-}
-
-// UninstallDoneMsg is sent when the uninstall operation completes.
-type UninstallDoneMsg struct {
-	Result    componentuninstall.Result
-	Err       error
-	SyncFiles []string // only set for CleanInstall mode
-	SyncErr   error    // only set for CleanInstall mode
-}
-
-// UpgradePhaseCompletedMsg is sent by startUpgradeSync when the upgrade phase
-// finishes (before the sync phase begins). This enables the intermediate "sync
-// running" state to be displayed.
-type UpgradePhaseCompletedMsg struct {
-	Report upgrade.UpgradeReport
-	Err    error
-}
-
-// ReviewStoreResetSurveyedMsg carries the read-only survey of the review
-// store. Err is non-nil when the store could not be read at all, which is
-// itself a reason to show the screen rather than fail silently.
-type ReviewStoreResetSurveyedMsg struct {
-	Report reviewtransaction.StoreResetReport
-	Err    error
-}
-
-// ReviewStoreResetDoneMsg carries the outcome of an applied reset. Report is
-// populated even when Err is non-nil, because a partial run has to be able to
-// say which categories went away.
-type ReviewStoreResetDoneMsg struct {
-	Report reviewtransaction.StoreResetReport
-	Err    error
-}
-
-// ReviewModeLoadedMsg carries a read-only review-mode status resolution.
-type ReviewModeLoadedMsg struct {
-	Status reviewtransaction.RDDModeStatus
-	Err    error
-}
-
-// ReviewModeUpdatedMsg carries the resolved status after a global mode mutation.
-type ReviewModeUpdatedMsg struct {
-	Status reviewtransaction.RDDModeStatus
-	Err    error
-}
-
-// InstallReviewModePersistedMsg reports the global review enable that runs after
-// a successful installation pipeline.
-type InstallReviewModePersistedMsg struct {
-	Status reviewtransaction.RDDModeStatus
-	Err    error
-}
-
-// UpgradeFunc is the signature of the function injected to perform tool upgrades.
-type UpgradeFunc func(ctx context.Context, results []update.UpdateResult) upgrade.UpgradeReport
-
-// SyncFunc is the signature of the function injected to perform config sync.
-// When overrides is non-nil, the sync merges those model assignments into the
-// selection before executing. Returns the list of changed file paths and any error.
-type SyncFunc func(overrides *model.SyncOverrides) ([]string, error)
-
-// SyncDetailedFunc also carries non-fatal preserved-file actions to the UI.
-type SyncDetailedFunc func(overrides *model.SyncOverrides) ([]string, []string, error)
-
-// UninstallFunc is the signature of the function injected to perform managed uninstall.
-type UninstallFunc func(agentIDs []model.AgentID, componentIDs []model.ComponentID) (componentuninstall.Result, error)
-
-// UninstallWithEngramScopeFunc is an uninstall function variant that accepts an
-// explicit Engram cleanup scope.
-type UninstallWithEngramScopeFunc func(agentIDs []model.AgentID, componentIDs []model.ComponentID, engramScope model.EngramUninstallScope) (componentuninstall.Result, error)
-
-// ExecuteFunc builds and runs the installation pipeline with a ProgressFunc.
-type ExecuteFunc func(
-	selection model.Selection,
-	resolved planner.ResolvedPlan,
-	detection system.DetectionResult,
-	onProgress pipeline.ProgressFunc,
-) pipeline.ExecutionResult
-
-// RestoreFunc restores a backup from a manifest.
-type RestoreFunc func(manifest backup.Manifest) error
-
-// DeleteBackupFunc deletes the entire backup directory.
-// ReviewStoreResetFunc surveys or applies a clone-scoped review store reset.
-// Both directions share one signature because both answer the same question:
-// what is in the store, and what happened to it.
-type ReviewStoreResetFunc func() (reviewtransaction.StoreResetReport, error)
-
-type DeleteBackupFunc func(manifest backup.Manifest) error
-
-// RenameBackupFunc updates the backup's Description field in its manifest file.
-type RenameBackupFunc func(manifest backup.Manifest, newDescription string) error
-
-// ListBackupsFn returns the current list of available backups.
-// When nil, the backup list is not refreshed after restore.
-type ListBackupsFn func() []backup.Manifest
-
+// Screen identifies one screen of the TUI. The numeric values are stable.
 type Screen int
 
 const (
@@ -298,21 +52,112 @@ const (
 	ScreenUninstallEngramScope
 	ScreenUninstallConfirm
 	ScreenUninstallResult
-	// ScreenUpdatePrompt is shown BEFORE ScreenWelcome when an update is available
-	// at launch. No snooze or skip state is persisted — shown on every launch with
-	// a pending update. Keys: u=update+quit, c/Enter=keep→Welcome, v=view changes.
 	ScreenUpdatePrompt
-	// ScreenReviewStoreResetConfirm shows the read-only survey of this
-	// clone's review store and asks before removing any of it. It is the
-	// only place the TUI can start an irreversible review-store removal.
 	ScreenReviewStoreResetConfirm
-	// ScreenReviewStoreResetResult reports what was actually removed,
-	// including a partial run, and returns to Welcome on Enter.
 	ScreenReviewStoreResetResult
-	// ScreenReviewMode displays and changes the global review-mode switch.
 	ScreenReviewMode
 )
 
+// TickMsg advances the spinner.
+type TickMsg time.Time
+
+// StepProgressMsg reports one pipeline step event of install run RunID.
+type StepProgressMsg struct {
+	RunID  uint64
+	StepID string
+	Status pipeline.StepStatus
+	Err    error
+}
+
+// PipelineDoneMsg carries the final result of install run RunID.
+type PipelineDoneMsg struct {
+	RunID  uint64
+	Result pipeline.ExecutionResult
+}
+
+// BackupRestoreMsg is the outcome of a backup restore.
+type BackupRestoreMsg struct{ Err error }
+
+// UpdateCheckResultMsg is the outcome of an update check.
+type UpdateCheckResultMsg struct {
+	Results []update.UpdateResult
+	State   update.CheckState
+	Forced  bool // true when produced by a zero-TTL (forced) check
+}
+
+// UpgradeDoneMsg is the outcome of the upgrade operation.
+type UpgradeDoneMsg struct {
+	Report upgrade.UpgradeReport
+	Err    error
+}
+
+// SyncDoneMsg is the outcome of a sync.
+type SyncDoneMsg struct {
+	Files         []string
+	ManualActions []string
+	Err           error
+}
+
+// UninstallDoneMsg is the outcome of a managed uninstall.
+type UninstallDoneMsg struct {
+	Result    componentuninstall.Result
+	Err       error
+	SyncFiles []string // set only by the clean-install mode
+	SyncErr   error    // set only by the clean-install mode
+}
+
+// UpgradePhaseCompletedMsg is the outcome of the upgrade phase of
+// upgrade+sync.
+type UpgradePhaseCompletedMsg struct {
+	Report upgrade.UpgradeReport
+	Err    error
+}
+
+// ReviewStoreResetSurveyedMsg is the outcome of the read-only store survey.
+type ReviewStoreResetSurveyedMsg struct {
+	Report reviewtransaction.StoreResetReport
+	Err    error
+}
+
+// ReviewStoreResetDoneMsg is the outcome of the store reset.
+type ReviewStoreResetDoneMsg struct {
+	Report reviewtransaction.StoreResetReport // filled even when Err != nil
+	Err    error
+}
+
+// ReviewModeLoadedMsg carries the review mode status read for the screen.
+type ReviewModeLoadedMsg struct {
+	Status reviewtransaction.RDDModeStatus
+	Err    error
+}
+
+// ReviewModeUpdatedMsg carries the status after the global mode was changed.
+type ReviewModeUpdatedMsg struct {
+	Status reviewtransaction.RDDModeStatus
+	Err    error
+}
+
+// InstallReviewModePersistedMsg is the outcome of enabling the global review
+// mode after a successful install.
+type InstallReviewModePersistedMsg struct {
+	Status reviewtransaction.RDDModeStatus
+	Err    error
+}
+
+type UpgradeFunc func(ctx context.Context, results []update.UpdateResult) upgrade.UpgradeReport
+type SyncFunc func(overrides *model.SyncOverrides) ([]string, error)
+type SyncDetailedFunc func(overrides *model.SyncOverrides) ([]string, []string, error)
+type UninstallFunc func(agentIDs []model.AgentID, componentIDs []model.ComponentID) (componentuninstall.Result, error)
+type UninstallWithEngramScopeFunc func(agentIDs []model.AgentID, componentIDs []model.ComponentID, engramScope model.EngramUninstallScope) (componentuninstall.Result, error)
+type ExecuteFunc func(selection model.Selection, resolved planner.ResolvedPlan, detection system.DetectionResult, onProgress pipeline.ProgressFunc) pipeline.ExecutionResult
+type RestoreFunc func(manifest backup.Manifest) error
+type ReviewStoreResetFunc func() (reviewtransaction.StoreResetReport, error)
+type DeleteBackupFunc func(manifest backup.Manifest) error
+type RenameBackupFunc func(manifest backup.Manifest, newDescription string) error
+type ListBackupsFn func() []backup.Manifest
+
+// Model is the Bubble Tea model of the interactive installer. It is a value
+// type: every handler works on a copy and returns it.
 type Model struct {
 	Screen         Screen
 	PreviousScreen Screen
@@ -332,200 +177,137 @@ type Model struct {
 	ClaudeModelPicker screens.ClaudeModelPickerState
 	Err               error
 
-	// SelectedBackup holds the manifest chosen on ScreenBackups, used by the
-	// restore confirmation and result screens.
-	SelectedBackup backup.Manifest
-
-	// RestoreErr holds the error from the most recent restore attempt.
-	// Nil on success, non-nil on failure. Displayed on ScreenRestoreResult.
-	RestoreErr error
-
-	// DeleteErr holds the error from the most recent delete attempt.
-	// Nil on success, non-nil on failure. Displayed on ScreenDeleteResult.
-	DeleteErr error
-
-	// PinErr holds the error from the most recent pin/unpin attempt.
-	// Nil on success, non-nil on failure. Shown inline on ScreenBackups.
-	PinErr error
-
-	// BackupScroll is the scroll offset for the backup list.
-	BackupScroll int
-
-	// BackupRenameText is the text input buffer for rename operations.
+	SelectedBackup   backup.Manifest
+	RestoreErr       error
+	DeleteErr        error
+	PinErr           error
+	BackupScroll     int
 	BackupRenameText string
+	BackupRenamePos  int // rune index into BackupRenameText
 
-	// BackupRenamePos is the cursor position within BackupRenameText.
-	BackupRenamePos int
-
-	// ExecuteFn is called to run the real pipeline. When nil, the installing
-	// screen falls back to manual step-through (useful for tests/development).
-	ExecuteFn ExecuteFunc
-
-	// RestoreFn is called to restore a backup. When nil, restore is a no-op.
-	RestoreFn RestoreFunc
-
-	// DeleteBackupFn is called to delete a backup directory.
+	ExecuteFn      ExecuteFunc
+	RestoreFn      RestoreFunc
 	DeleteBackupFn DeleteBackupFunc
-
-	// RenameBackupFn is called to rename (update description of) a backup.
 	RenameBackupFn RenameBackupFunc
+	TogglePinFn    func(manifest backup.Manifest) error
+	ListBackupsFn  ListBackupsFn
 
-	// TogglePinFn toggles the Pinned field of a backup manifest.
-	// When nil, pin/unpin is a no-op.
-	TogglePinFn func(manifest backup.Manifest) error
-
-	// ListBackupsFn refreshes the backup list (e.g. after a restore).
-	// When nil, the backup list is not refreshed automatically.
-	ListBackupsFn ListBackupsFn
-
-	// UpdateResults holds the results of the background update check.
-	UpdateResults []update.UpdateResult
-
-	// UpdateCheckDone is true once the background update check has completed.
+	UpdateResults    []update.UpdateResult
 	UpdateCheckDone  bool
 	UpdateCheckState update.CheckState
 
-	// pipelineRunning tracks whether the pipeline goroutine is active.
 	pipelineRunning bool
+	installRunID    uint64
+	progressRun     *installProgressRun
 
-	installRunID uint64
-	progressRun  *installProgressRun
-
-	// TUI operations — set by startUpgrade / startSync / startUpgradeSync goroutines.
-
-	// UpgradeReport holds the result of the last upgrade run.
-	// nil means the upgrade has not been run yet or is currently running.
-	UpgradeReport *upgrade.UpgradeReport
-
-	// SyncFiles holds the list of files changed during the last sync run.
+	UpgradeReport     *upgrade.UpgradeReport // nil: not run yet or running
 	SyncFiles         []string
 	SyncManualActions []string
+	SyncErr           error
+	UpgradeFn         UpgradeFunc
+	SyncFn            SyncFunc
+	SyncDetailedFn    SyncDetailedFunc
 
-	// SyncErr holds the error from the last sync run (nil on success).
-	SyncErr error
-
-	// UpgradeFn is injected at construction time and called to perform upgrades.
-	UpgradeFn UpgradeFunc
-
-	// SyncFn is injected at construction time and called to perform config sync.
-	SyncFn         SyncFunc
-	SyncDetailedFn SyncDetailedFunc
-
-	// ModelConfigMode is true when the model pickers were reached via the
-	// Model Config shortcut, so they return to ScreenWelcome instead of
-	// continuing the install flow.
-	ModelConfigMode bool
-
-	// PendingSyncOverrides holds model assignments selected via the
-	// "Configure Models" shortcut. When non-nil, the next sync run merges
-	// these into the sync selection so the choices are persisted to disk.
-	// Cleared after the sync completes (SyncDoneMsg handler).
+	ModelConfigMode      bool
 	PendingSyncOverrides *model.SyncOverrides
+	OperationRunning     bool
+	OperationMode        string // "", "upgrade", "sync", "upgrade-sync", "uninstall"
+	HasSyncRun           bool
+	UpgradeErr           error
 
-	// OperationRunning is true while an upgrade/sync/upgrade-sync goroutine is
-	// executing. Prevents concurrent operation launches.
-	OperationRunning bool
-
-	// OperationMode records which operation is running or was last run.
-	// Values: "upgrade", "sync", "upgrade-sync", "uninstall".
-	OperationMode string
-
-	// HasSyncRun is true once a sync or upgrade-sync operation has completed.
-	// It distinguishes "sync hasn't run yet" (false) from "sync ran with 0 changes" (true, filesChanged=0).
-	HasSyncRun bool
-
-	// UpgradeErr holds the error from the last upgrade run (nil on success).
-	UpgradeErr error
-
-	// UninstallMode holds the selected uninstall mode (partial, full, full-remove).
-	UninstallMode model.UninstallMode
-
-	// UninstallAgents holds the current TUI selection for the uninstall flow.
-	UninstallAgents              []model.AgentID
-	UninstallComponents          []model.ComponentID
-	UninstallEngramScopeSelected bool
-	// UninstallEngramProjectScopeAvailable indicates whether .engram project data
-	// was detected for the current workspace, enabling project-only cleanup.
+	UninstallMode                        model.UninstallMode
+	UninstallAgents                      []model.AgentID
+	UninstallComponents                  []model.ComponentID
+	UninstallEngramScopeSelected         bool
 	UninstallEngramProjectScopeAvailable bool
-	// UninstallEngramScope controls Engram cleanup behavior in uninstall.
-	UninstallEngramScope model.EngramUninstallScope
+	UninstallEngramScope                 model.EngramUninstallScope
+	UninstallResult                      componentuninstall.Result
+	UninstallErr                         error
+	SyncCleanInstallFiles                []string
+	SyncCleanInstallErr                  error
+	UninstallFn                          UninstallFunc
+	UninstallWithEngramScopeFn           UninstallWithEngramScopeFunc
 
-	// UninstallResult holds the last uninstall execution result.
-	UninstallResult componentuninstall.Result
-
-	// UninstallErr holds the error from the last uninstall execution.
-	UninstallErr error
-
-	// SyncCleanInstallFiles holds the sync file paths changed after a clean install.
-	SyncCleanInstallFiles []string
-
-	// SyncCleanInstallErr holds the sync error from a clean install.
-	SyncCleanInstallErr error
-
-	// UninstallFn performs the managed uninstall operation.
-	UninstallFn UninstallFunc
-
-	// UninstallWithEngramScopeFn performs managed uninstall with an explicit
-	// Engram cleanup scope when the current flow requires it.
-	UninstallWithEngramScopeFn UninstallWithEngramScopeFunc
-
-	// ReviewStoreResetSurveyFn reports what a review store reset would
-	// remove, without removing anything. Injected so the TUI never has to
-	// know how a repository is resolved.
-	ReviewStoreResetSurveyFn ReviewStoreResetFunc
-	// ReviewStoreResetFn applies the reset. It is only ever reached from an
-	// explicit confirmation on ScreenReviewStoreResetConfirm.
-	ReviewStoreResetFn ReviewStoreResetFunc
-	// ReviewStoreResetReport holds the most recent survey or result.
-	ReviewStoreResetReport reviewtransaction.StoreResetReport
-	// ReviewStoreResetSurveyErr records a survey that could not be read.
+	ReviewStoreResetSurveyFn  ReviewStoreResetFunc
+	ReviewStoreResetFn        ReviewStoreResetFunc
+	ReviewStoreResetReport    reviewtransaction.StoreResetReport
 	ReviewStoreResetSurveyErr error
-	// ReviewStoreResetErr records the outcome of an applied reset.
-	ReviewStoreResetErr error
-	// ReviewModeCwdFn, ReviewModeStatusFn, and ReviewModeSetGlobalFn are injected
-	// so the screen can be tested without filesystem state or CLI process calls.
+	ReviewStoreResetErr       error
+
 	ReviewModeCwdFn       func() (string, error)
 	ReviewModeStatusFn    func(context.Context, string) (reviewtransaction.RDDModeStatus, error)
 	ReviewModeSetGlobalFn func(context.Context, string, bool) (reviewtransaction.RDDModeStatus, error)
 	ReviewModeStatus      reviewtransaction.RDDModeStatus
 	ReviewModeErr         error
 
-	// InstallReviewMode* tracks the installer's global review enable, which is
-	// saved only after the installation pipeline succeeds.
 	InstallReviewModePersisting bool
 	InstallReviewModePersistErr error
 }
 
-// NewModel constructs the initial TUI model for the given detection result.
-// An optional InstallState may be supplied as the third argument; when present,
-// its InstalledAgents list is used as the canonical pre-selection source instead
-// of filesystem detection (which becomes a fallback for first-time installs only).
-// Existing callers that pass only two arguments receive the previous behavior.
+// Process seams that tests replace.
+var (
+	tuiNowFn      = time.Now
+	updateCheckFn = func(ctx context.Context, version string, profile system.PlatformProfile) []update.UpdateResult {
+		return update.CheckAll(ctx, version, profile)
+	}
+	execCommandFn    = exec.Command
+	tuiOpenBrowserFn = func(url string) error {
+		return execCommandFn("open", url).Start()
+	}
+	osGetwdFn      = os.Getwd
+	osStatPathFn   = os.Stat
+	osExecutableFn = os.Executable
+	osRemoveFn     = os.Remove
+)
+
+func setOSExecutableForTest(path string, err error) func() {
+	previous := osExecutableFn
+	osExecutableFn = func() (string, error) { return path, err }
+	return func() { osExecutableFn = previous }
+}
+
+func setOSGetwdForTest(path string, err error) func() {
+	previous := osGetwdFn
+	osGetwdFn = func() (string, error) { return path, err }
+	return func() { osGetwdFn = previous }
+}
+
+func setOSRemoveForTest(fn func(string) error) func() {
+	previous := osRemoveFn
+	osRemoveFn = fn
+	return func() { osRemoveFn = previous }
+}
+
+func containsString(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
+}
+
+// NewModel builds the model on the welcome screen. Only the first install
+// state is read.
 func NewModel(detection system.DetectionResult, version string, installState ...state.InstallState) Model {
-	var s state.InstallState
+	var installed state.InstallState
 	if len(installState) > 0 {
-		s = installState[0]
+		installed = installState[0]
 	}
-	agents := preselectedAgents(detection, s)
-
-	// The installer serves one fixed setup: Claude Code, neutral persona,
-	// the full preset and codegraph.
-	selection := model.Selection{
-		Agents:                 []model.AgentID{model.AgentClaudeCode},
-		Persona:                model.PersonaNeutral,
-		Preset:                 model.PresetFullGentleman,
-		Components:             model.DefaultComponents(),
-		CommunityTools:         defaultCommunityTools(),
-		ClaudeModelAssignments: installStateClaudeAssignments(s.ClaudeModelAssignments),
-		ClaudePhaseAssignments: installStateClaudePhaseAssignments(s.ClaudePhaseAssignments),
-	}
-
 	return Model{
-		Screen:                ScreenWelcome,
-		Version:               version,
-		Selection:             selection,
+		Screen:  ScreenWelcome,
+		Version: version,
+		Selection: model.Selection{
+			Agents:                 []model.AgentID{model.AgentClaudeCode},
+			Persona:                model.PersonaNeutral,
+			Preset:                 model.PresetFullGentleman,
+			Components:             model.DefaultComponents(),
+			CommunityTools:         defaultCommunityTools(),
+			ClaudeModelAssignments: installStateClaudeAssignments(installed),
+			ClaudePhaseAssignments: installStateClaudePhaseAssignments(installed),
+		},
 		Detection:             detection,
-		UninstallAgents:       agents,
+		UninstallAgents:       preselectedAgents(detection, installed),
 		UninstallComponents:   defaultUninstallComponents(),
 		UninstallEngramScope:  model.EngramUninstallScopeGlobal,
 		ReviewModeCwdFn:       os.Getwd,
@@ -539,1046 +321,164 @@ func NewModel(detection system.DetectionResult, version string, installState ...
 	}
 }
 
-func installStateClaudeAssignments(assignments map[string]string) map[string]model.ClaudeModelAlias {
-	if len(assignments) == 0 {
-		return nil
-	}
-	out := make(map[string]model.ClaudeModelAlias, len(assignments))
-	for phase, alias := range assignments {
-		out[phase] = model.ClaudeModelAlias(alias)
-	}
-	return out
+func defaultCommunityTools() []model.CommunityToolID {
+	return []model.CommunityToolID{model.CommunityToolCodeGraph}
 }
 
-func installStateClaudePhaseAssignments(assignments map[string]state.ClaudePhaseAssignmentState) map[string]model.ClaudePhaseAssignment {
-	if len(assignments) == 0 {
+func defaultUninstallComponents() []model.ComponentID {
+	options := screens.UninstallComponentOptions()
+	ids := make([]model.ComponentID, len(options))
+	for i, option := range options {
+		ids[i] = option.ID
+	}
+	return ids
+}
+
+func installStateClaudeAssignments(installed state.InstallState) map[string]model.ClaudeModelAlias {
+	if len(installed.ClaudeModelAssignments) == 0 {
 		return nil
 	}
-	out := make(map[string]model.ClaudePhaseAssignment, len(assignments))
-	for phase, assignment := range assignments {
-		a := model.ClaudePhaseAssignment{Model: model.ClaudeModelAlias(assignment.Model), Effort: model.ClaudeEffort(assignment.Effort)}
-		if a.Valid() {
-			out[phase] = a
+	assignments := make(map[string]model.ClaudeModelAlias, len(installed.ClaudeModelAssignments))
+	for role, alias := range installed.ClaudeModelAssignments {
+		assignments[role] = model.ClaudeModelAlias(alias)
+	}
+	return assignments
+}
+
+func installStateClaudePhaseAssignments(installed state.InstallState) map[string]model.ClaudePhaseAssignment {
+	if len(installed.ClaudePhaseAssignments) == 0 {
+		return nil
+	}
+	assignments := make(map[string]model.ClaudePhaseAssignment, len(installed.ClaudePhaseAssignments))
+	for role, saved := range installed.ClaudePhaseAssignments {
+		assignment := model.ClaudePhaseAssignment{
+			Model:  model.ClaudeModelAlias(saved.Model),
+			Effort: model.ClaudeEffort(saved.Effort),
+		}
+		if assignment.Valid() {
+			assignments[role] = assignment
 		}
 	}
-	return out
+	return assignments
 }
 
-func claudePickerAssignments(legacy map[string]model.ClaudeModelAlias, phase map[string]model.ClaudePhaseAssignment) map[string]model.ClaudePhaseAssignment {
-	if len(phase) > 0 {
-		return phase
-	}
-	return model.ClaudePhaseAssignmentsFromLegacy(legacy)
-}
-
-func claudePhaseAssignmentsToLegacy(assignments map[string]model.ClaudePhaseAssignment) map[string]model.ClaudeModelAlias {
-	if len(assignments) == 0 {
-		return nil
-	}
-	out := make(map[string]model.ClaudeModelAlias, len(assignments))
-	for phase, assignment := range assignments {
-		if assignment.Model.Valid() {
-			out[phase] = assignment.Model
+// detectedAgentIDs lists one Claude Code entry per existing claude-code
+// config; never nil.
+func detectedAgentIDs(detection system.DetectionResult) []model.AgentID {
+	ids := []model.AgentID{}
+	for _, config := range detection.Configs {
+		if config.Exists && strings.TrimSpace(config.Agent) == string(model.AgentClaudeCode) {
+			ids = append(ids, model.AgentClaudeCode)
 		}
 	}
-	return out
+	return ids
 }
 
-func (m Model) updateCheckCommand(ttl time.Duration) tea.Cmd {
-	version := m.Version
-	profile := m.Detection.System.Profile
-	home := homeDir()
+func preselectedAgents(detection system.DetectionResult, installed state.InstallState) []model.AgentID {
+	return agentsToManage(installed, detectedAgentIDs(detection))
+}
 
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		report := update.CheckAllWithCooldownReport(ctx, version, profile, home, ttl,
-			tuiNowFn,
-			updateCheckFn,
-		)
-		return UpdateCheckResultMsg{Results: report.Results, State: report.State, Forced: ttl == 0}
+// agentsToManage prefers the configured selection, then the detected agents,
+// then every known agent.
+func agentsToManage(installed state.InstallState, detected []model.AgentID) []model.AgentID {
+	scope := agents.SelectionScopeFromInstallState(installed)
+	if scope.Mode == agents.SelectionScopeConfigured {
+		return scope.AgentIDs
 	}
+	if len(detected) > 0 {
+		return detected
+	}
+	all := catalog.AllAgents()
+	ids := make([]model.AgentID, len(all))
+	for i, agent := range all {
+		ids[i] = agent.ID
+	}
+	return ids
 }
 
+// Init starts the cached update check.
 func (m Model) Init() tea.Cmd {
 	return m.updateCheckCommand(update.UpdateCheckTTL)
 }
 
+// Update applies one message and returns the new model, always a Model.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.Width = msg.Width
-		m.Height = msg.Height
+		m.Width, m.Height = msg.Width, msg.Height
 		return m, nil
 	case TickMsg:
-		if tuiAnimationsDisabled() {
-			return m, nil
-		}
-		if m.Screen == ScreenInstalling && !m.Progress.Done() {
-			m.SpinnerFrame = (m.SpinnerFrame + 1) % 10
-			return m, tickCmd()
-		}
-		// Keep spinner running for operation screens.
-		if m.OperationRunning || (m.Screen == ScreenUpgrade && !m.UpdateCheckDone) ||
-			(m.Screen == ScreenUpgradeSync && !m.UpdateCheckDone) {
-			m.SpinnerFrame = (m.SpinnerFrame + 1) % 10
-			return m, tickCmd()
-		}
-		// Keep spinner running on ScreenUpdatePrompt while the update check is
-		// still in-flight. Once UpdateCheckDone is true, the ticker is no longer
-		// needed for this screen and is intentionally not re-scheduled.
-		if m.Screen == ScreenUpdatePrompt && !m.UpdateCheckDone {
-			m.SpinnerFrame = (m.SpinnerFrame + 1) % 10
-			return m, tickCmd()
-		}
-		return m, nil
-	case ReviewStoreResetSurveyedMsg:
-		if m.Screen != ScreenReviewStoreResetConfirm {
-			return m, nil
-		}
-		m.OperationRunning = false
-		m.ReviewStoreResetReport = msg.Report
-		m.ReviewStoreResetSurveyErr = msg.Err
-		// The cursor lands on the non-destructive option. Reaching this
-		// screen already costs one Enter from the main menu, so a cursor
-		// resting on "Delete permanently" would make an irreversible
-		// clone-wide removal the second keystroke of a two-keystroke
-		// sequence -- while the CLI equivalent requires typing --confirm.
-		m.Cursor = screens.ReviewStoreResetConfirmDefaultCursor(msg.Report, msg.Err)
-		return m, nil
-	case ReviewModeLoadedMsg:
-		if m.Screen != ScreenReviewMode {
-			return m, nil
-		}
-		m.OperationRunning = false
-		m.ReviewModeStatus = msg.Status
-		m.ReviewModeErr = msg.Err
-		if msg.Err != nil {
-			m.ReviewModeStatus = reviewtransaction.RDDModeStatus{}
-		}
-		return m, nil
-	case ReviewModeUpdatedMsg:
-		if m.Screen != ScreenReviewMode {
-			return m, nil
-		}
-		m.OperationRunning = false
-		m.ReviewModeErr = msg.Err
-		if msg.Err != nil {
-			return m, nil
-		}
-		m.ReviewModeStatus = msg.Status
-		m.setScreen(ScreenWelcome)
-		return m, nil
-	case InstallReviewModePersistedMsg:
-		if m.Screen != ScreenInstalling {
-			return m, nil
-		}
-		m.InstallReviewModePersisting = false
-		m.InstallReviewModePersistErr = msg.Err
-		if msg.Err != nil {
-			m.Progress.AppendLog("FAILED: save global review mode — %s", msg.Err)
-			m.Execution.ManualActions = append(m.Execution.ManualActions,
-				"review mode was not saved. Retry with `lsh review mode enable --scope global`.")
-		}
-		return m, nil
-	case ReviewStoreResetDoneMsg:
-		// Deliberately not guarded on the current screen. This message reports
-		// an irreversible removal that has already happened; dropping it
-		// because the model moved on would leave the user with a destroyed
-		// store and no statement that anything occurred, which is the one
-		// outcome this flow must never produce.
-		m.OperationRunning = false
-		m.ReviewStoreResetReport = msg.Report
-		m.ReviewStoreResetErr = msg.Err
-		m.setScreen(ScreenReviewStoreResetResult)
-		return m, nil
+		return m.handleTick()
+	case UpdateCheckResultMsg:
+		return m.handleUpdateCheckResult(msg)
 	case StepProgressMsg:
 		return m.handleStepProgress(msg)
 	case PipelineDoneMsg:
 		return m.handlePipelineDone(msg)
 	case BackupRestoreMsg:
-		if m.Screen != ScreenRestoreConfirm {
-			return m, nil
-		}
 		return m.handleBackupRestore(msg)
-	case UpdateCheckResultMsg:
-		m.UpdateResults = msg.Results
-		m.UpdateCheckDone = true
-		m.UpdateCheckState = msg.State
-		for _, result := range msg.Results {
-			if result.Status == update.CheckFailed {
-				m.UpdateCheckState = update.CheckUnsuccessful
-			}
-		}
-		// An upgrade screen opened during startup gets one fresh check after
-		// omission or failure. Never automatically retry that forced check.
-		if !msg.Forced && (m.UpdateCheckState == update.CheckSkipped || m.UpdateCheckState == update.CheckUnsuccessful) &&
-			(m.Screen == ScreenUpgrade || m.Screen == ScreenUpgradeSync) {
-			m.UpdateCheckDone = false
-			return m, tea.Batch(tickCmd(), m.updateCheckCommand(0))
-		}
-		// Show the pre-Welcome update prompt only when the user is still on the
-		// initial Welcome screen. The update check is async (~10 s) so if the user
-		// has already navigated into a flow we must not interrupt them mid-action.
-		if update.HasUpdates(m.UpdateResults) && m.Screen == ScreenWelcome {
-			m.setScreen(ScreenUpdatePrompt)
-		}
-		return m, nil
 	case UpgradeDoneMsg:
 		if m.Screen != ScreenUpgrade && m.Screen != ScreenUpdatePrompt {
 			return m, nil
 		}
 		m.OperationRunning = false
-		m.UpgradeErr = msg.Err
-		if msg.Err == nil {
-			report := msg.Report
-			m.UpgradeReport = &report
-			if report.ExitRequested {
-				return m, tea.Quit
-			}
-		}
-		m.UpdateResults = nil
-		m.UpdateCheckDone = false
-		return m, m.Init()
-	case SyncDoneMsg:
-		if m.Screen != ScreenSync && m.Screen != ScreenUpgradeSync {
-			return m, nil
-		}
-		m.OperationRunning = false
-		m.SyncFiles = msg.Files
-		m.SyncManualActions = msg.ManualActions
-		m.SyncErr = msg.Err
-		m.HasSyncRun = true
-		m.PendingSyncOverrides = nil
-		return m, nil
-	case UninstallDoneMsg:
-		if m.Screen != ScreenUninstallConfirm {
-			return m, nil
-		}
-		m.OperationRunning = false
-		m.UninstallResult = msg.Result
-		m.UninstallErr = msg.Err
-		m.SyncCleanInstallFiles = msg.SyncFiles
-		m.SyncCleanInstallErr = msg.SyncErr
-		m.setScreen(ScreenUninstallResult)
-		return m, nil
+		return m.applyUpgradeOutcome(msg.Report, msg.Err)
 	case UpgradePhaseCompletedMsg:
 		if m.Screen != ScreenUpgradeSync {
 			return m, nil
 		}
-		// Upgrade phase done; sync phase is about to start (OperationRunning stays true).
-		m.UpgradeErr = msg.Err
-		if msg.Err == nil {
-			report := msg.Report
-			m.UpgradeReport = &report
-			if report.ExitRequested {
-				return m, tea.Quit
-			}
-		}
-		m.UpdateResults = nil
-		m.UpdateCheckDone = false
-		return m, m.Init()
+		return m.applyUpgradeOutcome(msg.Report, msg.Err)
+	case SyncDoneMsg:
+		return m.handleSyncDone(msg)
+	case UninstallDoneMsg:
+		return m.handleUninstallDone(msg)
+	case ReviewStoreResetSurveyedMsg:
+		return m.handleReviewStoreResetSurveyed(msg)
+	case ReviewStoreResetDoneMsg:
+		m.OperationRunning = false
+		m.ReviewStoreResetReport = msg.Report
+		m.ReviewStoreResetErr = msg.Err
+		m.setScreen(ScreenReviewStoreResetResult)
+		return m, nil
+	case ReviewModeLoadedMsg:
+		return m.handleReviewModeLoaded(msg)
+	case ReviewModeUpdatedMsg:
+		return m.handleReviewModeUpdated(msg)
+	case InstallReviewModePersistedMsg:
+		return m.handleInstallReviewModePersisted(msg)
 	case tea.KeyMsg:
 		if m.Screen == ScreenRenameBackup {
 			return m.handleRenameInput(msg)
 		}
 		return m.handleKeyPress(msg)
 	}
-
 	return m, nil
 }
 
-func (m Model) handleStepProgress(msg StepProgressMsg) (tea.Model, tea.Cmd) {
-	if m.Screen != ScreenInstalling {
-		return m, nil
-	}
-	if msg.RunID != 0 && (m.progressRun == nil || msg.RunID != m.installRunID || !m.pipelineRunning) {
-		return m, nil
-	}
-
-	idx := m.findProgressItem(msg.StepID)
-	if idx < 0 && msg.StepID != "" {
-		// Agent adapters may expose a command sequence inside one pipeline step.
-		// Keep the pipeline generic by accepting those adapter-provided IDs at the
-		// UI boundary instead of teaching the progress model package names.
-		m.Progress.Items = append(m.Progress.Items, ProgressItem{
-			Label:  msg.StepID,
-			Status: ProgressStatusPending,
-			Nested: true,
-		})
-		idx = len(m.Progress.Items) - 1
-	}
-	if idx < 0 {
-		return m, m.nextProgressCommand()
-	}
-
-	switch msg.Status {
-	case pipeline.StepStatusRunning:
-		m.Progress.Start(idx)
-		m.Progress.AppendLog("running: %s", msg.StepID)
-	case pipeline.StepStatusSucceeded:
-		m.Progress.Mark(idx, string(pipeline.StepStatusSucceeded))
-		m.Progress.AppendLog("done: %s", msg.StepID)
-	case pipeline.StepStatusSkipped:
-		m.Progress.Mark(idx, string(pipeline.StepStatusSkipped))
-		reason := "unsupported"
-		if msg.Err != nil {
-			reason = msg.Err.Error()
-		}
-		m.Progress.AppendLog("skipped: %s — %s", msg.StepID, reason)
-	case pipeline.StepStatusFailed:
-		m.Progress.Mark(idx, string(pipeline.StepStatusFailed))
-		errMsg := "unknown error"
-		if msg.Err != nil {
-			errMsg = msg.Err.Error()
-		}
-		m.Progress.AppendLog("FAILED: %s — %s", msg.StepID, errMsg)
-	}
-
-	return m, m.nextProgressCommand()
-}
-
-func (m Model) nextProgressCommand() tea.Cmd {
-	if m.progressRun == nil {
-		return nil
-	}
-	return progressEventCommand(m.progressRun, m.installRunID)
-}
-
-func progressEventCommand(run *installProgressRun, runID uint64) tea.Cmd {
-	return func() tea.Msg {
-		return run.nextMessage(runID)
-	}
-}
-
-func (m Model) handlePipelineDone(msg PipelineDoneMsg) (tea.Model, tea.Cmd) {
-	if msg.RunID != 0 && (m.progressRun == nil || msg.RunID != m.installRunID || !m.pipelineRunning) {
-		return m, nil
-	}
-
-	liveProgress := m.Progress
-	m.Execution = msg.Result
-	m.pipelineRunning = false
-	m.progressRun = nil
-
-	// Rebuild progress from real step results so failed steps show ✗ instead
-	// of being blindly marked as succeeded. Preserve adapter-provided nested
-	// command items and logs so the completed install does not erase the useful
-	// per-package history collected while it was running.
-	m.Progress = ProgressFromExecution(msg.Result)
-	m.Progress.Logs = append([]string(nil), liveProgress.Logs...)
-	for _, item := range liveProgress.Items {
-		// Preserve only adapter-created nested items that are not part of the
-		// authoritative execution result.
-		if !item.Nested || m.findProgressItem(item.Label) >= 0 {
-			continue
-		}
-		m.Progress.Items = append(m.Progress.Items, item)
-	}
-
-	// Surface individual error messages so the user knows WHAT failed.
-	appendStepErrors := func(steps []pipeline.StepResult) {
-		for _, step := range steps {
-			if step.Status == pipeline.StepStatusFailed && step.Err != nil {
-				m.Progress.AppendLog("FAILED: %s — %s", step.StepID, step.Err.Error())
-			}
-		}
-	}
-	appendStepErrors(msg.Result.Prepare.Steps)
-	appendStepErrors(msg.Result.Apply.Steps)
-
-	if msg.Result.Err != nil {
-		m.Progress.AppendLog("pipeline completed with errors")
-		return m, nil
-	}
-	m.Progress.AppendLog("pipeline completed successfully")
-	m.InstallReviewModePersisting = true
-	m.InstallReviewModePersistErr = nil
-	m.Progress.AppendLog("enabling global review mode")
-	return m, m.persistInstallReviewMode()
-}
-
-func (m Model) handleBackupRestore(msg BackupRestoreMsg) (tea.Model, tea.Cmd) {
-	m.OperationRunning = false
-	m.RestoreErr = msg.Err
-	// Navigate to the result screen regardless of success or failure.
-	// The result screen shows success or the error message.
-	m.setScreen(ScreenRestoreResult)
-	return m, nil
-}
-
-func (m Model) findProgressItem(stepID string) int {
-	for i, item := range m.Progress.Items {
-		if item.Label == stepID {
-			return i
-		}
-	}
-	return -1
-}
-
-func (m Model) View() string {
-	switch m.Screen {
-	case ScreenWelcome:
-		var banner string
-		if m.UpdateCheckDone && update.HasUpdates(m.UpdateResults) {
-			banner = "Updates available: " + update.UpdateSummaryLine(m.UpdateResults)
-		}
-		return screens.RenderWelcomeWithViewport(
-			m.Cursor, m.Version, banner, m.UpdateResults, m.UpdateCheckDone && m.UpdateCheckState == update.CheckCompleted,
-			m.Width, m.Height,
-		)
-	case ScreenUpgrade:
-		return screens.RenderUpgradeWithWidth(m.UpdateResults, m.UpgradeReport, m.UpgradeErr, m.OperationRunning, m.UpdateCheckDone, m.Cursor, m.SpinnerFrame, m.Width)
-	case ScreenSync:
-		return screens.RenderSync(m.SyncFiles, m.SyncErr, m.OperationRunning, m.HasSyncRun, m.SpinnerFrame, m.SyncManualActions)
-	case ScreenUpgradeSync:
-		out := screens.RenderUpgradeSyncWithWidth(m.UpdateResults, m.UpgradeReport, m.SyncFiles, m.UpgradeErr, m.SyncErr, m.OperationRunning, m.UpdateCheckDone, m.Cursor, m.SpinnerFrame, m.Width)
-		if !m.OperationRunning && m.SyncErr == nil && len(m.SyncManualActions) > 0 {
-			out += "\n\nManual actions required:\n- " + strings.Join(m.SyncManualActions, "\n- ")
-		}
-		return out
-	case ScreenUninstallMode:
-		return screens.RenderUninstallMode(m.Cursor)
-	case ScreenUninstall:
-		return screens.RenderUninstall(m.UninstallAgents, m.Cursor)
-	case ScreenUninstallComponents:
-		return screens.RenderUninstallComponents(m.UninstallComponents, m.Cursor)
-	case ScreenUninstallEngramScope:
-		return screens.RenderUninstallEngramScope(m.UninstallEngramProjectScopeAvailable, m.UninstallEngramScope, m.Cursor)
-	case ScreenUninstallConfirm:
-		return screens.RenderUninstallConfirm(m.UninstallMode, m.UninstallAgents, m.UninstallComponents, m.UninstallEngramScope, m.UninstallEngramProjectScopeAvailable, m.Cursor, m.OperationRunning, m.SpinnerFrame)
-	case ScreenUninstallResult:
-		return screens.RenderUninstallResult(m.UninstallResult, m.UninstallErr, m.UninstallMode, m.UninstallEngramScope, m.UninstallEngramProjectScopeAvailable, m.SyncCleanInstallFiles, m.SyncCleanInstallErr)
-	case ScreenDetection:
-		return screens.RenderDetection(m.Detection, m.Cursor)
-	case ScreenClaudeModelPicker:
-		return screens.RenderClaudeModelPicker(m.ClaudeModelPicker, m.Cursor, m.Height)
-	case ScreenDependencyTree:
-		return screens.RenderDependencyTree(m.DependencyPlan, m.Selection, m.Cursor)
-	case ScreenReview:
-		out := screens.RenderReview(m.Review, m.Cursor, "review ON (global setting after successful installation)")
-		if m.Err != nil {
-			out += "\n\nError: " + m.Err.Error()
-		}
-		return out
-	case ScreenInstalling:
-		return screens.RenderInstalling(m.Progress.ViewModel(), screens.SpinnerChar(m.SpinnerFrame))
-	case ScreenComplete:
-		return screens.RenderComplete(screens.CompletePayload{
-			ConfiguredAgents:    len(m.Selection.Agents),
-			InstalledComponents: len(m.Selection.Components),
-			FailedSteps:         extractFailedSteps(m.Execution),
-			RollbackPerformed:   len(m.Execution.Rollback.Steps) > 0,
-			RollbackComplete:    m.Execution.Rollback.Success,
-			MissingDeps:         extractMissingDeps(m.Detection),
-			AvailableUpdates:    extractAvailableUpdates(m.UpdateResults),
-			ManualActions:       m.Execution.ManualActions,
-		})
-	case ScreenBackups:
-		return screens.RenderBackups(m.Backups, m.Cursor, m.BackupScroll, m.PinErr)
-	case ScreenRestoreConfirm:
-		if m.OperationRunning {
-			return screens.RenderOperationRunning("Restoring Backup", "Applying backup...", m.SpinnerFrame)
-		}
-		return screens.RenderRestoreConfirm(m.SelectedBackup, m.Cursor)
-	case ScreenRestoreResult:
-		return screens.RenderRestoreResult(m.SelectedBackup, m.RestoreErr)
-	case ScreenReviewStoreResetConfirm:
-		if m.OperationRunning {
-			detail := "Surveying the review store..."
-			if m.ReviewStoreResetReport.Schema != "" {
-				detail = "Removing review store state..."
-			}
-			return screens.RenderOperationRunning("Reset Review Store", detail, m.SpinnerFrame)
-		}
-		return screens.RenderReviewStoreResetConfirm(m.ReviewStoreResetReport, m.ReviewStoreResetSurveyErr, m.Cursor)
-	case ScreenReviewStoreResetResult:
-		return screens.RenderReviewStoreResetResult(m.ReviewStoreResetReport, m.ReviewStoreResetErr)
-	case ScreenReviewMode:
-		if m.OperationRunning {
-			return screens.RenderOperationRunning("Receipt-Driven Development", "Loading review mode...", m.SpinnerFrame)
-		}
-		return screens.RenderReviewMode(m.ReviewModeStatus, m.ReviewModeErr, m.Cursor)
-	case ScreenDeleteConfirm:
-		return screens.RenderDeleteConfirm(m.SelectedBackup, m.Cursor)
-	case ScreenDeleteResult:
-		return screens.RenderDeleteResult(m.SelectedBackup, m.DeleteErr)
-	case ScreenRenameBackup:
-		return screens.RenderRenameBackup(m.SelectedBackup, m.BackupRenameText, m.BackupRenamePos)
+// setScreen moves to next and applies the per-screen entry resets.
+func (m *Model) setScreen(next Screen) {
+	m.PreviousScreen = m.Screen
+	m.Screen = next
+	m.Cursor = 0
+	switch next {
 	case ScreenUpdatePrompt:
-		return screens.RenderUpdatePrompt(m.UpdateResults, m.Cursor, m.SpinnerFrame, m.UpdateCheckDone)
-	default:
-		return ""
-	}
-}
-
-func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
-	keyStr := key.String()
-
-	if m.Screen == ScreenClaudeModelPicker {
-		previousMode := m.ClaudeModelPicker.Mode
-		handled, updated := screens.HandleClaudeModelPickerNav(keyStr, &m.ClaudeModelPicker, m.Cursor)
-		if handled {
-			// Issue #147: reset cursor when entering/leaving nested model/effort selection screens.
-			if previousMode != m.ClaudeModelPicker.Mode {
-				m.Cursor = 0
-			}
-			if updated != nil {
-				m.Selection.ClaudePhaseAssignments = updated
-				m.Selection.ClaudeModelAssignments = claudePhaseAssignmentsToLegacy(updated)
-				// In ModelConfigMode, persist model assignments via sync.
-				if m.ModelConfigMode {
-					m.ModelConfigMode = false
-					m.PendingSyncOverrides = &model.SyncOverrides{
-						TargetAgents:           []model.AgentID{model.AgentClaudeCode},
-						ClaudeModelAssignments: claudePhaseAssignmentsToLegacy(updated),
-						ClaudePhaseAssignments: updated,
-					}
-					m = m.withResetSyncState()
-					m.setScreen(ScreenSync)
-				} else if next, ok := m.pickerNextScreen(); ok {
-					return m, m.advanceToNextPickerScreen(next)
-				}
-			}
-			return m, nil
-		}
-	}
-
-	// ScreenUpdatePrompt has its own dedicated key handlers that take priority
-	// over the generic navigation below. All three actions (u/v/c) are handled
-	// here so the generic enter/esc/up/down logic is bypassed for this screen.
-	if m.Screen == ScreenUpdatePrompt {
-		return m.handleUpdatePromptKey(keyStr)
-	}
-	if m.OperationRunning && keyStr != "q" && keyStr != "ctrl+c" {
-		return m, nil
-	}
-	switch keyStr {
-	case "ctrl+c", "q":
-		return m, tea.Quit
-	case "up":
-		count := m.optionCount()
-		if count > 0 {
-			if m.Cursor > 0 {
-				m.Cursor--
-			} else if !m.isScrollableScreen() {
-				// Issue #150: wrap-around — Up at 0 goes to last option.
-				m.Cursor = count - 1
-			}
-		}
-		// Adjust scroll for the backup list.
-		if m.Screen == ScreenBackups {
-			if m.Cursor < m.BackupScroll {
-				m.BackupScroll = m.Cursor
-			}
-		}
-		return m, nil
-	case "down":
-		count := m.optionCount()
-		if m.Cursor+1 < count {
-			m.Cursor++
-		} else if count > 0 && !m.isScrollableScreen() {
-			// Issue #150: wrap-around — Down at last goes to 0.
-			m.Cursor = 0
-		}
-		// Adjust scroll for the backup list.
-		if m.Screen == ScreenBackups {
-			if m.Cursor >= m.BackupScroll+screens.BackupMaxVisible {
-				m.BackupScroll = m.Cursor - screens.BackupMaxVisible + 1
-			}
-		}
-		return m, nil
-	case "k":
-		count := m.optionCount()
-		if count > 0 {
-			if m.Cursor > 0 {
-				m.Cursor--
-			} else if !m.isScrollableScreen() {
-				// Issue #150: wrap-around — Up at 0 goes to last option.
-				m.Cursor = count - 1
-			}
-		}
-		// Adjust scroll for the backup list.
-		if m.Screen == ScreenBackups {
-			if m.Cursor < m.BackupScroll {
-				m.BackupScroll = m.Cursor
-			}
-		}
-		return m, nil
-	case "j":
-		count := m.optionCount()
-		if m.Cursor+1 < count {
-			m.Cursor++
-		} else if count > 0 && !m.isScrollableScreen() {
-			// Issue #150: wrap-around — Down at last goes to 0.
-			m.Cursor = 0
-		}
-		// Adjust scroll for the backup list.
-		if m.Screen == ScreenBackups {
-			if m.Cursor >= m.BackupScroll+screens.BackupMaxVisible {
-				m.BackupScroll = m.Cursor - screens.BackupMaxVisible + 1
-			}
-		}
-		return m, nil
-	case "esc":
-		// Don't allow leaving while the pipeline or its selected review mode is running.
-		if m.Screen == ScreenInstalling && (m.pipelineRunning || m.InstallReviewModePersisting) {
-			return m, nil
-		}
-		var cmd tea.Cmd
-		m = m.goBack(&cmd)
-		return m, cmd
-	case " ":
-		switch m.Screen {
-		case ScreenUninstall:
-			m.toggleCurrentUninstallAgent()
-		case ScreenUninstallComponents:
-			m.toggleCurrentUninstallComponent()
-		case ScreenUninstallEngramScope:
-			m.toggleCurrentUninstallEngramScope()
-		}
-		return m, nil
-	case "r":
-		// Rename: only when on ScreenBackups and cursor is on a backup item (not "Back").
-		if m.Screen == ScreenBackups && m.Cursor < len(m.Backups) {
-			m.SelectedBackup = m.Backups[m.Cursor]
-			m.BackupRenameText = m.SelectedBackup.Description
-			m.BackupRenamePos = len([]rune(m.SelectedBackup.Description))
-			m.setScreen(ScreenRenameBackup)
-			return m, nil
-		}
-	case "d":
-		// Delete: only when on ScreenBackups and cursor is on a backup item (not "Back").
-		if m.Screen == ScreenBackups && m.Cursor < len(m.Backups) {
-			m.SelectedBackup = m.Backups[m.Cursor]
-			m.setScreen(ScreenDeleteConfirm)
-			return m, nil
-		}
-	case "p":
-		// Pin/unpin: only when on ScreenBackups and cursor is on a backup item (not "Back").
-		if m.Screen == ScreenBackups && m.Cursor < len(m.Backups) {
-			// Clear any stale error from a previous attempt before trying again.
-			m.PinErr = nil
-			if m.TogglePinFn != nil {
-				if err := m.TogglePinFn(m.Backups[m.Cursor]); err != nil {
-					// Pin failed — surface the error inline; leave list unchanged.
-					m.PinErr = err
-					return m, nil
-				}
-			}
-			if m.ListBackupsFn != nil {
-				m.Backups = m.ListBackupsFn()
-			}
-			return m, nil
-		}
-	case "enter":
-		return m.confirmSelection()
-	}
-
-	return m, nil
-}
-
-func (m Model) confirmSelection() (tea.Model, tea.Cmd) {
-	switch m.Screen {
-	case ScreenWelcome:
-		options := screens.WelcomeOptions(m.UpdateResults, m.UpdateCheckDone)
-		if m.Cursor < 0 || m.Cursor >= len(options) {
-			return m, nil
-		}
-		// Dispatch on the label, not the index, so adding or removing an entry
-		// cannot silently shift actions. The upgrade label carries a status suffix.
-		label := options[m.Cursor]
-		if strings.HasPrefix(label, "Upgrade tools") {
-			label = "Upgrade tools"
-		}
-		switch label {
-		case "Start installation":
-			m.setScreen(ScreenDetection)
-		case "Upgrade tools":
-			m = m.withResetOperationState()
-			m.setScreen(ScreenUpgrade)
-			if m.UpdateCheckDone && m.UpdateCheckState != update.CheckCompleted {
-				m.UpdateCheckDone = false
-				return m, tea.Batch(tickCmd(), m.updateCheckCommand(0))
-			}
-			// Start spinner for update check waiting state.
-			if !m.UpdateCheckDone {
-				return m, tickCmd()
-			}
-		case "Sync configs":
-			m = m.withResetOperationState()
-			m.setScreen(ScreenSync)
-		case "Upgrade + Sync":
-			m = m.withResetOperationState()
-			m.setScreen(ScreenUpgradeSync)
-			if m.UpdateCheckDone && m.UpdateCheckState != update.CheckCompleted {
-				m.UpdateCheckDone = false
-				return m, tea.Batch(tickCmd(), m.updateCheckCommand(0))
-			}
-			// Start spinner for update check waiting state.
-			if !m.UpdateCheckDone {
-				return m, tickCmd()
-			}
-		case "Configure models":
-			m.ModelConfigMode = true
-			m.ClaudeModelPicker = screens.NewClaudeModelPickerStateFromPhaseAssignments(claudePickerAssignments(m.Selection.ClaudeModelAssignments, m.Selection.ClaudePhaseAssignments))
-			m.setScreen(ScreenClaudeModelPicker)
-		case "Manage backups":
-			m.setScreen(ScreenBackups)
-		case "Reset review store":
-			return m.startReviewStoreResetSurvey()
-		case "Receipt-Driven Development":
-			return m.startReviewModeLoad()
-		case "Managed uninstall":
-			m.setScreen(ScreenUninstallMode)
-		case "Quit":
-			return m, tea.Quit
-		}
+		m.Cursor = 2
+	case ScreenBackups:
+		m.BackupScroll = 0
+		m.PinErr = nil
 	case ScreenUninstallMode:
 		m.refreshUninstallEngramScope()
-		options := screens.UninstallModeOptions()
-		switch {
-		case m.Cursor < len(options):
-			m.UninstallMode = options[m.Cursor].Mode
-			switch m.UninstallMode {
-			case model.UninstallModePartial:
-				m.setScreen(ScreenUninstall)
-			case model.UninstallModeFull, model.UninstallModeFullRemove, model.UninstallModeCleanInstall:
-				// Populate all agents and all components for full uninstall
-				allAgents := screens.UninstallAgentOptions()
-				m.UninstallAgents = make([]model.AgentID, 0, len(allAgents))
-				for _, agent := range allAgents {
-					m.UninstallAgents = append(m.UninstallAgents, agent.ID)
-				}
-				allComponents := screens.UninstallComponentOptions()
-				m.UninstallComponents = make([]model.ComponentID, 0, len(allComponents))
-				for _, component := range allComponents {
-					m.UninstallComponents = append(m.UninstallComponents, component.ID)
-				}
-				m.UninstallEngramScopeSelected = false
-				m.setScreen(ScreenUninstallConfirm)
-			}
-		case m.Cursor == len(options):
-			m.setScreen(ScreenWelcome)
-		}
-		return m, nil
-	case ScreenUninstall:
-		agentCount := len(screens.UninstallAgentOptions())
-		switch {
-		case m.Cursor < agentCount:
-			m.toggleCurrentUninstallAgent()
-		case m.Cursor == agentCount && len(m.UninstallAgents) > 0:
-			m.setScreen(ScreenUninstallComponents)
-		case m.Cursor == agentCount+1:
-			m.setScreen(ScreenUninstallMode)
-		}
-		return m, nil
-	case ScreenUninstallComponents:
-		componentCount := len(screens.UninstallComponentOptions())
-		switch {
-		case m.Cursor < componentCount:
-			m.toggleCurrentUninstallComponent()
-		case m.Cursor == componentCount && len(m.UninstallComponents) > 0:
-			m.refreshUninstallEngramScope()
-			if m.shouldShowUninstallEngramScopeSelection() {
-				m.setScreen(ScreenUninstallEngramScope)
-			} else {
-				m.setScreen(ScreenUninstallConfirm)
-			}
-		case m.Cursor == componentCount+1:
-			m.setScreen(ScreenUninstall)
-		}
-		return m, nil
-	case ScreenUninstallEngramScope:
-		continueIdx := 0
-		if m.shouldShowUninstallEngramScopeSelection() {
-			continueIdx = 2
-		}
-		switch {
-		case m.Cursor < continueIdx:
-			m.toggleCurrentUninstallEngramScope()
-		case m.Cursor == continueIdx:
-			m.UninstallEngramScopeSelected = true
-			m.setScreen(ScreenUninstallConfirm)
-		case m.Cursor == continueIdx+1:
-			if m.UninstallMode == model.UninstallModePartial {
-				m.setScreen(ScreenUninstallComponents)
-			} else {
-				m.setScreen(ScreenUninstallMode)
-			}
-		}
-		return m, nil
-	case ScreenUninstallConfirm:
-		if m.OperationRunning {
-			return m, nil
-		}
-		if m.Cursor == 0 {
-			m.OperationRunning = true
-			m.OperationMode = "uninstall"
-			return m, tea.Batch(tickCmd(), m.startUninstall())
-		}
-		// Route cancel/back based on uninstall mode:
-		// - partial: go back to components selection
-		// - full/full-remove: go back to uninstall mode selection
-		if m.UninstallEngramScopeSelected {
-			m.setScreen(ScreenUninstallEngramScope)
-		} else {
-			switch m.UninstallMode {
-			case model.UninstallModePartial:
-				m.setScreen(ScreenUninstallComponents)
-			default:
-				m.setScreen(ScreenUninstallMode)
-			}
-		}
-		return m, nil
-	case ScreenUninstallResult:
-		m = m.withResetUninstallState()
-		m.setScreen(ScreenWelcome)
-		return m, nil
-	case ScreenUpgrade:
-		// Guard: don't re-launch while running.
-		if m.OperationRunning {
-			return m, nil
-		}
-		// If showing results (UpgradeReport != nil or UpgradeErr != nil), return to welcome.
-		if m.UpgradeReport != nil || m.UpgradeErr != nil {
-			m = m.withResetOperationState()
-			m.setScreen(ScreenWelcome)
-			return m, nil
-		}
-		// If update check is not done yet, no-op.
-		if !m.UpdateCheckDone {
-			return m, nil
-		}
-		// If no updates available, just return to welcome.
-		if !update.HasUpdates(m.UpdateResults) {
-			m.setScreen(ScreenWelcome)
-			return m, nil
-		}
-		// Start upgrade.
-		m.OperationRunning = true
-		m.OperationMode = "upgrade"
-		return m, tea.Batch(tickCmd(), m.startUpgrade())
-	case ScreenSync:
-		// Guard: don't re-launch while running.
-		if m.OperationRunning {
-			return m, nil
-		}
-		// If sync already ran, return to welcome.
-		if m.HasSyncRun {
-			m = m.withResetOperationState()
-			m.setScreen(ScreenWelcome)
-			return m, nil
-		}
-		// Start sync.
-		m.OperationRunning = true
-		m.OperationMode = "sync"
-		return m, tea.Batch(tickCmd(), m.startSync(m.PendingSyncOverrides))
-	case ScreenUpgradeSync:
-		// Guard: don't re-launch while running.
-		if m.OperationRunning {
-			return m, nil
-		}
-		// If operations are done, return to welcome.
-		if m.HasSyncRun || m.UpgradeReport != nil || m.UpgradeErr != nil {
-			m = m.withResetOperationState()
-			m.setScreen(ScreenWelcome)
-			return m, nil
-		}
-		if !m.UpdateCheckDone {
-			return m, nil
-		}
-		// Start upgrade+sync.
-		m.OperationRunning = true
-		m.OperationMode = "upgrade-sync"
-		return m, tea.Batch(tickCmd(), m.startUpgradeSync())
-	case ScreenDetection:
-		if m.Cursor == 0 {
-			if next, ok := m.pickerNextScreen(); ok {
-				return m, m.advanceToNextPickerScreen(next)
-			}
-			return m, nil
-		}
-		m.setScreen(ScreenWelcome)
-	case ScreenClaudeModelPicker:
-		if m.ClaudeModelPicker.Mode == screens.ClaudeModePhaseList && m.Cursor == screens.ClaudeModelPickerOptionCount(m.ClaudeModelPicker)-1 {
-			// "Back" option: in ModelConfigMode return to the welcome menu,
-			// otherwise use pickerPreviousScreen for unified reverse navigation.
-			if m.ModelConfigMode {
-				m.ModelConfigMode = false
-				m.setScreen(ScreenWelcome)
-				return m, nil
-			}
-			if prev, ok := m.pickerPreviousScreen(); ok {
-				m.applyPickerEntry(prev)
-			}
-			return m, nil
-		}
-	case ScreenDependencyTree:
-		if m.Cursor == 0 {
-			m.Review = planner.BuildReviewPayload(m.Selection, m.DependencyPlan)
-			m.setScreen(ScreenReview)
-			return m, nil
-		}
-		// Back mirrors goBack (Esc). INV-2: Enter-on-Back and Esc must match.
-		if prev, ok := m.pickerPreviousScreen(); ok {
-			m.applyPickerEntry(prev)
-		}
-	case ScreenReview:
-		if m.Cursor == 0 {
-			m.Err = nil
-			return m.startInstalling()
-		}
-		m.setScreen(ScreenDependencyTree)
-	case ScreenInstalling:
-		if m.Progress.Done() && !m.pipelineRunning && !m.InstallReviewModePersisting {
-			m.setScreen(ScreenComplete)
-			return m, nil
-		}
-		// If no ExecuteFn, fall back to manual step-through for dev/tests.
-		if m.ExecuteFn == nil && !m.pipelineRunning {
-			m.Progress.Mark(m.Progress.Current, "succeeded")
-			if m.Progress.Done() && !m.InstallReviewModePersisting {
-				m.setScreen(ScreenComplete)
-			}
-		}
-	case ScreenComplete:
-		return m, tea.Quit
-	case ScreenBackups:
-		if m.Cursor < len(m.Backups) {
-			// Navigate to confirmation screen instead of immediately restoring.
-			m.SelectedBackup = m.Backups[m.Cursor]
-			m.setScreen(ScreenRestoreConfirm)
-			return m, nil
-		}
-		m.setScreen(ScreenWelcome)
-	case ScreenRestoreConfirm:
-		// Cursor 0 = "Restore", Cursor 1 = "Cancel".
-		if m.Cursor == 0 {
-			m.OperationRunning = true
-			return m.restoreBackup(m.SelectedBackup)
-		}
-		m.setScreen(ScreenBackups)
-	case ScreenRestoreResult:
-		// Enter on the result screen returns to backup selection.
-		// Refresh the backup list to reflect any changes from the restore.
-		m = m.finishBackupResult(false)
-	case ScreenReviewMode:
-		options := screens.ReviewModeOptions(m.ReviewModeStatus, m.ReviewModeErr)
-		if m.Cursor != 0 || len(options) == 1 {
-			m.setScreen(ScreenWelcome)
-			return m, nil
-		}
-		m.OperationRunning = true
-		m.ReviewModeErr = nil
-		enabled := m.ReviewModeStatus.Global != reviewtransaction.RDDModeOn
-		return m, tea.Batch(m.startReviewModeUpdate(enabled), tickCmd())
-	case ScreenReviewStoreResetConfirm:
-		// Cursor 0 is "Delete permanently" only when the survey found
-		// something safe to delete; in every other state the sole option is
-		// "Back", so this cannot destroy an open review by cursor position.
-		options := screens.ReviewStoreResetConfirmOptions(m.ReviewStoreResetReport, m.ReviewStoreResetSurveyErr)
-		if m.Cursor == 0 && len(options) == 2 {
-			m.OperationRunning = true
-			return m, tea.Batch(m.startReviewStoreReset(), tickCmd())
-		}
-		m = m.withResetReviewStoreResetState()
-		m.setScreen(ScreenWelcome)
-	case ScreenReviewStoreResetResult:
-		m = m.withResetReviewStoreResetState()
-		m.setScreen(ScreenWelcome)
-	case ScreenDeleteConfirm:
-		// Cursor 0 = "Delete", Cursor 1 = "Cancel".
-		if m.Cursor == 0 {
-			if m.DeleteBackupFn != nil {
-				m.DeleteErr = m.DeleteBackupFn(m.SelectedBackup)
-			}
-			m.setScreen(ScreenDeleteResult)
-		} else {
-			m.setScreen(ScreenBackups)
-		}
-	case ScreenDeleteResult:
-		// Enter on the result screen returns to backup selection.
-		// Refresh the backup list to reflect any changes from the delete.
-		m = m.finishBackupResult(true)
-	case ScreenUpdatePrompt:
-		// Cursor maps to: 0=Update now, 1=View changes, 2=Keep current version.
-		// Enter always confirms the currently highlighted option.
-		// Direct key presses (u/v/c) are handled separately in handleUpdatePromptKey.
-		switch m.Cursor {
-		case 0: // Update now — guard against duplicate/concurrent upgrades.
-			if m.OperationRunning {
-				return m, nil
-			}
-			m.OperationRunning = true
-			m.OperationMode = "upgrade"
-			m.setScreen(ScreenUpgrade)
-			return m, tea.Batch(tickCmd(), m.startUpgrade())
-		case 1: // View changes
-			return m.openUpdateReleaseURL()
-		default: // Keep current version (cursor=2) or any other position
-			m.setScreen(ScreenWelcome)
-		}
 	}
-
-	return m, nil
 }
 
-// startInstalling initializes the progress state from the resolved plan and
-// starts the pipeline execution in a goroutine if ExecuteFn is provided.
-func (m Model) startInstalling() (tea.Model, tea.Cmd) {
-	m.setScreen(ScreenInstalling)
-	m.SpinnerFrame = 0
-
-	// Build progress labels from the resolved plan and selected tools.
-	labels := buildProgressLabels(m.DependencyPlan, m.Selection.CommunityTools)
-	if len(labels) == 0 {
-		// Fallback labels when the plan is empty (dev/test).
-		labels = []string{
-			"Install dependencies",
-			"Configure selected agents",
-			"Inject ecosystem components",
-		}
-	}
-
-	m.Progress = NewProgressState(labels)
-	m.Progress.Start(0)
-	m.Progress.AppendLog("starting installation")
-
-	if m.ExecuteFn == nil {
-		// No real executor; fall back to manual step-through.
-		return m, tickCmd()
-	}
-
-	m.pipelineRunning = true
-	m.installRunID++
-	runID := m.installRunID
-	progressRun := newInstallProgressRun()
-	m.progressRun = progressRun
-
-	// Capture values for the goroutine closure.
-	executeFn := m.ExecuteFn
-	selection := m.Selection
-	resolved := m.DependencyPlan
-	detection := m.Detection
-
-	pipelineCommand := func() tea.Msg {
-		onProgress := func(event pipeline.ProgressEvent) {
-			progressRun.publish(event)
-		}
-
-		result := executeFn(selection, resolved, detection, onProgress)
-		progressRun.complete(result)
-		return nil
-	}
-
-	// The single progress command drains events before emitting PipelineDoneMsg.
-	return m, tea.Batch(pipelineCommand, tickCmd(), progressEventCommand(progressRun, runID))
+func (m Model) withResetOperationState() Model {
+	m = m.withResetSyncState()
+	m.UpgradeReport = nil
+	m.UpgradeErr = nil
+	m.PendingSyncOverrides = nil
+	return m
 }
 
-// withResetSyncState clears sync-result state so ScreenSync shows the confirmation
-// screen (State 3) instead of stale results from a previous run.
-// Unlike withResetOperationState, this preserves PendingSyncOverrides.
 func (m Model) withResetSyncState() Model {
 	m.SyncFiles = nil
 	m.SyncManualActions = nil
@@ -1586,23 +486,6 @@ func (m Model) withResetSyncState() Model {
 	m.HasSyncRun = false
 	m.OperationRunning = false
 	m.OperationMode = ""
-	m.Cursor = 0
-	return m
-}
-
-// withResetOperationState clears all operation-related state and resets the cursor,
-// returning a new Model with these fields cleared (value-receiver pattern for MVU).
-// This includes clearing PendingSyncOverrides, unlike withResetSyncState.
-func (m Model) withResetOperationState() Model {
-	m.UpgradeReport = nil
-	m.UpgradeErr = nil
-	m.SyncFiles = nil
-	m.SyncManualActions = nil
-	m.SyncErr = nil
-	m.HasSyncRun = false
-	m.OperationRunning = false
-	m.OperationMode = ""
-	m.PendingSyncOverrides = nil
 	m.Cursor = 0
 	return m
 }
@@ -1624,200 +507,6 @@ func (m Model) withResetUninstallState() Model {
 	return m
 }
 
-// handleUpdatePromptKey processes key events on ScreenUpdatePrompt.
-//
-// Key bindings:
-//
-//	up / down → move cursor through the three options (wraps around)
-//	enter     → confirm the currently highlighted option (cursor-driven)
-//	u         → shortcut: run upgrade regardless of cursor position
-//	v         → shortcut: open release notes URL in browser; fallback: print URL; stay on screen
-//	c         → shortcut: keep current version (go to Welcome) regardless of cursor
-//	q, ctrl+c → quit
-func (m Model) handleUpdatePromptKey(keyStr string) (tea.Model, tea.Cmd) {
-	const optCount = 3
-	switch keyStr {
-	case "ctrl+c", "q":
-		return m, tea.Quit
-	case "esc":
-		m.setScreen(ScreenWelcome)
-		return m, nil
-	case "up":
-		if m.Cursor > 0 {
-			m.Cursor--
-		} else {
-			m.Cursor = optCount - 1
-		}
-		return m, nil
-	case "down":
-		if m.Cursor+1 < optCount {
-			m.Cursor++
-		} else {
-			m.Cursor = 0
-		}
-		return m, nil
-	case "enter":
-		// Confirm the highlighted option — same as confirmSelection() for this screen.
-		return m.confirmSelection()
-	case "u":
-		// Guard against duplicate/concurrent upgrades — mirrors ScreenUpgrade behavior.
-		if m.OperationRunning {
-			return m, nil
-		}
-		m.OperationRunning = true
-		m.OperationMode = "upgrade"
-		m.setScreen(ScreenUpgrade)
-		return m, tea.Batch(tickCmd(), m.startUpgrade())
-	case "v":
-		return m.openUpdateReleaseURL()
-	case "c":
-		m.setScreen(ScreenWelcome)
-		return m, nil
-	}
-	return m, nil
-}
-
-// openUpdateReleaseURL attempts to open the release notes URL for the first
-// available update result in the default system browser. When the browser cannot
-// be opened the URL is printed to stdout as a fallback. The screen stays on
-// ScreenUpdatePrompt in both cases (the user may still choose to update or keep).
-func (m Model) openUpdateReleaseURL() (tea.Model, tea.Cmd) {
-	var releaseURL string
-	for _, r := range m.UpdateResults {
-		if r.Status == update.UpdateAvailable && r.ReleaseURL != "" {
-			releaseURL = r.ReleaseURL
-			break
-		}
-	}
-	if releaseURL != "" {
-		if err := tuiOpenBrowserFn(releaseURL); err != nil {
-			// Fallback: print the URL so the user can open it manually.
-			fmt.Println("Release notes:", releaseURL)
-		}
-	}
-	// Stay on ScreenUpdatePrompt so the user can still choose to update or keep.
-	return m, nil
-}
-
-// startUpgrade launches the upgrade goroutine and returns a tea.Cmd.
-func (m Model) startUpgrade() tea.Cmd {
-	upgradeFn := m.UpgradeFn
-	updateResults := m.UpdateResults
-	return func() tea.Msg {
-		if upgradeFn == nil {
-			return UpgradeDoneMsg{Err: fmt.Errorf("upgrade function not configured")}
-		}
-		ctx := context.Background()
-		report := upgradeFn(ctx, updateResults)
-		return UpgradeDoneMsg{Report: report}
-	}
-}
-
-// startSync launches the sync goroutine and returns a tea.Cmd.
-// When overrides is non-nil, model assignments are merged into the sync selection.
-func (m Model) startSync(overrides *model.SyncOverrides) tea.Cmd {
-	syncFn := m.SyncFn
-	detailed := m.SyncDetailedFn
-	return func() tea.Msg {
-		if detailed != nil {
-			files, actions, err := detailed(overrides)
-			return SyncDoneMsg{Files: files, ManualActions: actions, Err: err}
-		}
-		if syncFn == nil {
-			return SyncDoneMsg{Err: fmt.Errorf("sync function not configured")}
-		}
-		files, err := syncFn(overrides)
-		return SyncDoneMsg{Files: files, Err: err}
-	}
-}
-
-func (m Model) persistInstallReviewMode() tea.Cmd {
-	cwd := m.ReviewModeCwdFn
-	update := m.ReviewModeSetGlobalFn
-	return func() tea.Msg {
-		repo, err := cwd()
-		if err != nil {
-			return InstallReviewModePersistedMsg{Err: err}
-		}
-		if update == nil {
-			return InstallReviewModePersistedMsg{Err: errors.New("review mode update is not available in this build")}
-		}
-		status, err := update(context.Background(), repo, true)
-		return InstallReviewModePersistedMsg{Status: status, Err: err}
-	}
-}
-
-func (m Model) startReviewModeLoad() (tea.Model, tea.Cmd) {
-	m.OperationRunning = true
-	m.ReviewModeStatus = reviewtransaction.RDDModeStatus{}
-	m.ReviewModeErr = nil
-	m.setScreen(ScreenReviewMode)
-	cwd := m.ReviewModeCwdFn
-	load := m.ReviewModeStatusFn
-	return m, func() tea.Msg {
-		repo, err := cwd()
-		if err != nil {
-			return ReviewModeLoadedMsg{Err: err}
-		}
-		if load == nil {
-			return ReviewModeLoadedMsg{Err: errors.New("review mode status is not available in this build")}
-		}
-		status, err := load(context.Background(), repo)
-		return ReviewModeLoadedMsg{Status: status, Err: err}
-	}
-}
-
-func (m Model) startReviewModeUpdate(enabled bool) tea.Cmd {
-	cwd := m.ReviewModeCwdFn
-	update := m.ReviewModeSetGlobalFn
-	return func() tea.Msg {
-		repo, err := cwd()
-		if err != nil {
-			return ReviewModeUpdatedMsg{Err: err}
-		}
-		if update == nil {
-			return ReviewModeUpdatedMsg{Err: errors.New("review mode update is not available in this build")}
-		}
-		status, err := update(context.Background(), repo, enabled)
-		return ReviewModeUpdatedMsg{Status: status, Err: err}
-	}
-}
-
-// startReviewStoreResetSurvey moves to the confirmation screen and loads the
-// read-only survey behind a spinner. The screen is entered first on purpose: a
-// survey that fails has to be reportable, and a menu entry that silently does
-// nothing is worse than one that explains itself.
-func (m Model) startReviewStoreResetSurvey() (tea.Model, tea.Cmd) {
-	m = m.withResetReviewStoreResetState()
-	m.OperationRunning = true
-	m.setScreen(ScreenReviewStoreResetConfirm)
-	survey := m.ReviewStoreResetSurveyFn
-	return m, tea.Batch(func() tea.Msg {
-		if survey == nil {
-			return ReviewStoreResetSurveyedMsg{Err: errors.New("review store survey is not available in this build")}
-		}
-		report, err := survey()
-		return ReviewStoreResetSurveyedMsg{Report: report, Err: err}
-	}, tickCmd())
-}
-
-// startReviewStoreReset applies the reset. It is only reachable from an
-// explicit confirmation, and it never falls back to a default runner: a nil
-// injection means this build cannot perform the removal, and inventing one
-// here would be the wrong kind of helpful.
-func (m Model) startReviewStoreReset() tea.Cmd {
-	reset := m.ReviewStoreResetFn
-	return func() tea.Msg {
-		if reset == nil {
-			return ReviewStoreResetDoneMsg{Err: errors.New("review store reset is not available in this build")}
-		}
-		report, err := reset()
-		return ReviewStoreResetDoneMsg{Report: report, Err: err}
-	}
-}
-
-// withResetReviewStoreResetState clears every field the flow owns, so a second
-// visit never shows the previous run's numbers.
 func (m Model) withResetReviewStoreResetState() Model {
 	m.OperationRunning = false
 	m.ReviewStoreResetReport = reviewtransaction.StoreResetReport{}
@@ -1825,689 +514,4 @@ func (m Model) withResetReviewStoreResetState() Model {
 	m.ReviewStoreResetErr = nil
 	m.Cursor = 0
 	return m
-}
-
-func (m Model) startUninstall() tea.Cmd {
-	uninstallFn := m.UninstallFn
-	uninstallWithEngramScopeFn := m.UninstallWithEngramScopeFn
-	syncFn := m.SyncFn
-	agentIDs := append([]model.AgentID(nil), m.UninstallAgents...)
-	componentIDs := append([]model.ComponentID(nil), m.UninstallComponents...)
-	engramScope := m.UninstallEngramScope
-	engramScopeSelected := m.UninstallEngramScopeSelected
-	mode := m.UninstallMode
-	return func() tea.Msg {
-		if uninstallFn == nil && uninstallWithEngramScopeFn == nil {
-			return UninstallDoneMsg{Err: fmt.Errorf("uninstall function not configured")}
-		}
-
-		var (
-			result componentuninstall.Result
-			err    error
-		)
-		if uninstallWithEngramScopeFn != nil && engramScopeSelected {
-			result, err = uninstallWithEngramScopeFn(agentIDs, componentIDs, engramScope)
-		} else {
-			result, err = uninstallFn(agentIDs, componentIDs)
-		}
-		if err != nil {
-			return UninstallDoneMsg{Result: result, Err: err}
-		}
-		// If FullRemove mode, attempt to delete the binary itself
-		if mode == model.UninstallModeFullRemove {
-			execPath, execErr := osExecutableFn()
-			if execErr != nil {
-				return UninstallDoneMsg{Result: result, Err: fmt.Errorf("uninstall succeeded but failed to locate binary: %w", execErr)}
-			}
-			if removeErr := osRemoveFn(execPath); removeErr != nil {
-				return UninstallDoneMsg{Result: result, Err: fmt.Errorf("uninstall succeeded but failed to remove binary at %q: %w", execPath, removeErr)}
-			}
-		}
-		// If CleanInstall mode, run sync to re-create all managed assets.
-		// Sync errors are non-fatal — we still show the uninstall result.
-		if mode == model.UninstallModeCleanInstall {
-			msg := UninstallDoneMsg{Result: result}
-			if syncFn == nil {
-				msg.SyncErr = fmt.Errorf("sync function not configured")
-				return msg
-			}
-			files, syncErr := syncFn(nil)
-			msg.SyncFiles = files
-			msg.SyncErr = syncErr
-			return msg
-		}
-		return UninstallDoneMsg{Result: result, Err: err}
-	}
-}
-
-func (m *Model) refreshUninstallEngramScope() {
-	m.UninstallEngramProjectScopeAvailable = m.detectProjectEngramData()
-	m.UninstallEngramScope = model.EngramUninstallScopeGlobal
-	m.UninstallEngramScopeSelected = false
-}
-
-func (m Model) detectProjectEngramData() bool {
-	if !hasSelectedComponent(m.UninstallComponents, model.ComponentEngram) {
-		return false
-	}
-	cwd, err := osGetwdFn()
-	if err != nil || strings.TrimSpace(cwd) == "" {
-		return false
-	}
-	info, err := osStatPathFn(filepath.Join(cwd, ".engram"))
-	if err != nil {
-		return false
-	}
-	return info.IsDir()
-}
-
-// startUpgradeSync runs upgrade then sync sequentially via tea.Sequence.
-// Design decision: sync normally runs regardless of tool-level upgrade outcome.
-// Tool-level upgrade failures are per-tool (in UpgradeReport.Results), not fatal.
-// The first command runs the upgrade and sends UpgradePhaseCompletedMsg
-// (so the UI can show State 2: sync running). The second command runs sync
-// and sends SyncDoneMsg.
-func (m Model) startUpgradeSync() tea.Cmd {
-	upgradeFn := m.UpgradeFn
-	syncFn := m.SyncFn
-	detailed := m.SyncDetailedFn
-	updateResults := m.UpdateResults
-
-	upgradeCmd := func() tea.Msg {
-		if upgradeFn == nil {
-			return UpgradePhaseCompletedMsg{Err: fmt.Errorf("upgrade function not configured")}
-		}
-		ctx := context.Background()
-		report := upgradeFn(ctx, updateResults)
-		return UpgradePhaseCompletedMsg{Report: report}
-	}
-
-	syncCmd := func() tea.Msg {
-		if detailed != nil {
-			files, actions, err := detailed(nil)
-			return SyncDoneMsg{Files: files, ManualActions: actions, Err: err}
-		}
-		if syncFn == nil {
-			return SyncDoneMsg{Err: fmt.Errorf("sync function not configured")}
-		}
-		// Overrides are intentionally nil: upgrade-sync is triggered from
-		// Welcome menu, not ModelConfig. PendingSyncOverrides is cleared
-		// by withResetOperationState before entering this flow.
-		files, err := syncFn(nil)
-		return SyncDoneMsg{Files: files, Err: err}
-	}
-
-	return tea.Sequence(upgradeCmd, syncCmd)
-}
-
-// restoreBackup triggers a backup restore in a goroutine.
-func (m Model) restoreBackup(manifest backup.Manifest) (tea.Model, tea.Cmd) {
-	if m.RestoreFn == nil {
-		m.OperationRunning = false
-		m.Err = fmt.Errorf("restore not available")
-		return m, nil
-	}
-
-	restoreFn := m.RestoreFn
-	return m, func() tea.Msg {
-		err := restoreFn(manifest)
-		return BackupRestoreMsg{Err: err}
-	}
-}
-
-func (m Model) finishBackupResult(clearDeleteError bool) Model {
-	if m.ListBackupsFn != nil {
-		m.Backups = m.ListBackupsFn()
-	}
-	if clearDeleteError {
-		m.DeleteErr = nil
-	}
-	m.setScreen(ScreenBackups)
-	return m
-}
-
-// buildProgressLabels creates step labels from the resolved plan that match
-// the step IDs the pipeline will produce.
-func buildProgressLabels(resolved planner.ResolvedPlan, communityTools []model.CommunityToolID) []string {
-	labels := make([]string, 0, 3+len(resolved.Agents)+len(communityTools)+len(resolved.OrderedComponents))
-
-	labels = append(labels, "prepare:check-dependencies")
-	labels = append(labels, "prepare:backup-snapshot")
-	labels = append(labels, "apply:rollback-restore")
-
-	for _, agent := range resolved.Agents {
-		labels = append(labels, "agent:"+string(agent))
-	}
-
-	for _, tool := range communityTools {
-		labels = append(labels, "community-tool:"+string(tool))
-	}
-
-	for _, component := range resolved.OrderedComponents {
-		labels = append(labels, "component:"+string(component))
-	}
-
-	return labels
-}
-
-func (m Model) goBack(cmd *tea.Cmd) Model {
-	// Block navigation while an operation (upgrade/sync/uninstall) is running.
-	if m.OperationRunning {
-		return m
-	}
-
-	// Esc on the update prompt dismisses it and proceeds to Welcome
-	// (equivalent to "Keep current version").
-	if m.Screen == ScreenUpdatePrompt {
-		m.setScreen(ScreenWelcome)
-		return m
-	}
-	if m.Screen == ScreenRestoreResult || m.Screen == ScreenDeleteResult {
-		return m.finishBackupResult(m.Screen == ScreenDeleteResult)
-	}
-	if m.Screen == ScreenUninstallResult {
-		m = m.withResetUninstallState()
-		m.setScreen(ScreenWelcome)
-		return m
-	}
-
-	// ScreenUninstallConfirm: dynamic back navigation based on uninstall mode.
-	// - with Engram scope selection: go back to the Engram scope screen
-	// - partial: go back to component selection (ScreenUninstallComponents)
-	// - full/full-remove: go back to mode selection (ScreenUninstallMode)
-	if m.Screen == ScreenUninstallConfirm {
-		if m.UninstallEngramScopeSelected {
-			m.setScreen(ScreenUninstallEngramScope)
-		} else {
-			switch m.UninstallMode {
-			case model.UninstallModePartial:
-				m.setScreen(ScreenUninstallComponents)
-			default:
-				m.setScreen(ScreenUninstallMode)
-			}
-		}
-		return m
-	}
-
-	if m.Screen == ScreenUninstallEngramScope {
-		if m.UninstallMode == model.UninstallModePartial {
-			m.setScreen(ScreenUninstallComponents)
-		} else {
-			m.setScreen(ScreenUninstallMode)
-		}
-		return m
-	}
-
-	// ModelConfigMode: the picker reached via "Configure models" returns to ScreenWelcome.
-	if m.ModelConfigMode && m.Screen == ScreenClaudeModelPicker {
-		m.ModelConfigMode = false
-		m.setScreen(ScreenWelcome)
-		return m
-	}
-
-	// DependencyTree Esc steps back through the picker slice.
-	// INV-2: Esc and Enter-on-Back must produce identical results.
-	if m.Screen == ScreenDependencyTree {
-		if prev, ok := m.pickerPreviousScreen(); ok {
-			m.applyPickerEntry(prev)
-			return m
-		}
-	}
-
-	if m.Screen == ScreenClaudeModelPicker {
-		if prev, ok := m.pickerPreviousScreen(); ok {
-			m.applyPickerEntry(prev)
-			return m
-		}
-	}
-
-	if m.Screen == ScreenReview {
-		m.setScreen(ScreenDependencyTree)
-		return m
-	}
-
-	// Leaving ScreenSync via Esc: clear stale overrides so they don't leak
-	// into a future sync triggered from a different flow (e.g. Welcome menu).
-	if m.Screen == ScreenSync && m.PendingSyncOverrides != nil {
-		m.PendingSyncOverrides = nil
-	}
-
-	previous, ok := PreviousScreen(m.Screen)
-	if !ok {
-		return m
-	}
-
-	m.setScreen(previous)
-	return m
-}
-
-func (m *Model) setScreen(next Screen) {
-	m.PreviousScreen = m.Screen
-	m.Screen = next
-	m.Cursor = 0
-	// Safe default: start on "Keep current version" (index 2) so an accidental
-	// Enter press does not trigger an upgrade.
-	if next == ScreenUpdatePrompt {
-		m.Cursor = 2
-	}
-	if next == ScreenBackups {
-		m.BackupScroll = 0
-		m.PinErr = nil
-	}
-	if next == ScreenUninstallMode {
-		m.refreshUninstallEngramScope()
-	}
-}
-
-// handleRenameInput processes key events when the rename backup screen is active.
-// It manages text input for the new backup description.
-func (m Model) handleRenameInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.Type {
-	case tea.KeyEnter:
-		// Execute rename and return to backups.
-		if m.RenameBackupFn != nil {
-			_ = m.RenameBackupFn(m.SelectedBackup, m.BackupRenameText)
-		}
-		if m.ListBackupsFn != nil {
-			m.Backups = m.ListBackupsFn()
-		}
-		m.setScreen(ScreenBackups)
-		return m, nil
-	case tea.KeyEsc:
-		m.setScreen(ScreenBackups)
-		return m, nil
-	case tea.KeyBackspace:
-		if m.BackupRenamePos > 0 {
-			runes := []rune(m.BackupRenameText)
-			m.BackupRenameText = string(append(runes[:m.BackupRenamePos-1], runes[m.BackupRenamePos:]...))
-			m.BackupRenamePos--
-		}
-		return m, nil
-	case tea.KeyLeft:
-		if m.BackupRenamePos > 0 {
-			m.BackupRenamePos--
-		}
-		return m, nil
-	case tea.KeyRight:
-		if m.BackupRenamePos < len([]rune(m.BackupRenameText)) {
-			m.BackupRenamePos++
-		}
-		return m, nil
-	case tea.KeyRunes:
-		runes := []rune(m.BackupRenameText)
-		newRunes := make([]rune, 0, len(runes)+len(msg.Runes))
-		newRunes = append(newRunes, runes[:m.BackupRenamePos]...)
-		newRunes = append(newRunes, msg.Runes...)
-		newRunes = append(newRunes, runes[m.BackupRenamePos:]...)
-		m.BackupRenameText = string(newRunes)
-		m.BackupRenamePos += len(msg.Runes)
-		return m, nil
-	}
-	return m, nil
-}
-
-func (m Model) optionCount() int {
-	if m.OperationRunning {
-		return 0
-	}
-	switch m.Screen {
-	case ScreenWelcome:
-		return len(screens.WelcomeOptions(m.UpdateResults, m.UpdateCheckDone))
-	case ScreenUpgrade:
-		if m.UpgradeReport != nil || m.UpgradeErr != nil {
-			return 0
-		}
-		if !m.UpdateCheckDone {
-			return 0 // no options while checking
-		}
-		return 1 // "upgrade all" or "return" when up to date
-	case ScreenSync:
-		if m.HasSyncRun {
-			return 0
-		}
-		return 1
-	case ScreenUpgradeSync:
-		if m.HasSyncRun || m.UpgradeReport != nil || m.UpgradeErr != nil {
-			return 0
-		}
-		return 1
-	case ScreenUninstallMode:
-		return len(screens.UninstallModeOptions()) + 1
-	case ScreenUninstall:
-		return len(screens.UninstallAgentOptions()) + 2
-	case ScreenUninstallComponents:
-		return len(screens.UninstallComponentOptions()) + 2
-	case ScreenUninstallEngramScope:
-		count := 2
-		if m.shouldShowUninstallEngramScopeSelection() {
-			count += 2
-		}
-		return count
-	case ScreenUninstallConfirm:
-		return 2
-	case ScreenUninstallResult:
-		return 0
-	case ScreenDetection:
-		return len(screens.DetectionOptions())
-	case ScreenClaudeModelPicker:
-		return screens.ClaudeModelPickerOptionCount(m.ClaudeModelPicker)
-	case ScreenDependencyTree:
-		return len(screens.DependencyTreeOptions())
-	case ScreenReview:
-		return len(screens.ReviewOptions())
-	case ScreenInstalling:
-		return 0
-	case ScreenComplete:
-		return 0
-	case ScreenBackups:
-		return len(m.Backups) + 1
-	case ScreenRestoreConfirm:
-		return 2 // "Restore" + "Cancel"
-	case ScreenRestoreResult:
-		return 0
-	case ScreenDeleteConfirm:
-		return 2 // "Delete" + "Cancel"
-	case ScreenDeleteResult:
-		return 0
-	case ScreenReviewStoreResetConfirm:
-		return screens.ReviewStoreResetConfirmOptionCount(m.ReviewStoreResetReport, m.ReviewStoreResetSurveyErr)
-	case ScreenReviewMode:
-		return len(screens.ReviewModeOptions(m.ReviewModeStatus, m.ReviewModeErr))
-	case ScreenReviewStoreResetResult:
-		return 0
-	case ScreenRenameBackup:
-		return 0 // text input mode — no cursor navigation
-	case ScreenUpdatePrompt:
-		return len(screens.UpdatePromptOptions()) // Update now / View changes / Keep current
-	default:
-		return 0
-	}
-}
-
-func setOSExecutableForTest(path string, err error) func() {
-	original := osExecutableFn
-	osExecutableFn = func() (string, error) {
-		return path, err
-	}
-	return func() { osExecutableFn = original }
-}
-
-func setOSGetwdForTest(path string, err error) func() {
-	original := osGetwdFn
-	osGetwdFn = func() (string, error) {
-		return path, err
-	}
-	return func() { osGetwdFn = original }
-}
-
-func setOSRemoveForTest(fn func(path string) error) func() {
-	original := osRemoveFn
-	osRemoveFn = fn
-	return func() { osRemoveFn = original }
-}
-
-func (m *Model) toggleCurrentUninstallAgent() {
-	options := screens.UninstallAgentOptions()
-	if m.Cursor >= len(options) {
-		return
-	}
-
-	agentID := options[m.Cursor].ID
-	for idx, selected := range m.UninstallAgents {
-		if selected == agentID {
-			m.UninstallAgents = append(m.UninstallAgents[:idx], m.UninstallAgents[idx+1:]...)
-			return
-		}
-	}
-
-	m.UninstallAgents = append(m.UninstallAgents, agentID)
-}
-
-func (m *Model) toggleCurrentUninstallComponent() {
-	options := screens.UninstallComponentOptions()
-	if m.Cursor >= len(options) {
-		return
-	}
-
-	componentID := options[m.Cursor].ID
-	for idx, selected := range m.UninstallComponents {
-		if selected == componentID {
-			m.UninstallComponents = append(m.UninstallComponents[:idx], m.UninstallComponents[idx+1:]...)
-			return
-		}
-	}
-
-	m.UninstallComponents = append(m.UninstallComponents, componentID)
-}
-
-func (m *Model) toggleCurrentUninstallEngramScope() {
-	if !m.shouldShowUninstallEngramScopeSelection() {
-		return
-	}
-	idx := m.Cursor
-	if idx == 0 {
-		m.UninstallEngramScope = model.EngramUninstallScopeProject
-		return
-	}
-	if idx == 1 {
-		m.UninstallEngramScope = model.EngramUninstallScopeGlobal
-	}
-}
-
-func (m *Model) buildDependencyPlan() {
-	resolved, err := planner.NewResolver(planner.MVPGraph()).Resolve(m.Selection)
-	if err != nil {
-		m.Err = err
-		m.DependencyPlan = planner.ResolvedPlan{}
-		return
-	}
-
-	m.DependencyPlan = resolved
-}
-
-// agentsToManage returns the canonical list of agents lsh should manage.
-// A persisted selection is authoritative, including a deliberately configured
-// empty selection. Only state without an install selection falls back to detected
-// agents, then to the first-install catalog default.
-func agentsToManage(installState state.InstallState, detectedIDs []model.AgentID) []model.AgentID {
-	scope := agents.SelectionScopeFromInstallState(installState)
-	if scope.Mode == agents.SelectionScopeConfigured {
-		return scope.AgentIDs
-	}
-	if len(detectedIDs) > 0 {
-		return detectedIDs
-	}
-	catalogAgents := catalog.AllAgents()
-	all := make([]model.AgentID, 0, len(catalogAgents))
-	for _, agent := range catalogAgents {
-		all = append(all, agent.ID)
-	}
-	return all
-}
-
-// detectedAgentIDs converts a DetectionResult to the agent IDs whose config dirs exist on disk.
-func detectedAgentIDs(detection system.DetectionResult) []model.AgentID {
-	selected := []model.AgentID{}
-	for _, cfg := range detection.Configs {
-		if !cfg.Exists {
-			continue
-		}
-		switch strings.TrimSpace(cfg.Agent) {
-		case string(model.AgentClaudeCode):
-			selected = append(selected, model.AgentClaudeCode)
-		}
-	}
-	return selected
-}
-
-// preselectedAgents returns the agents that should be pre-selected in the TUI.
-// It delegates to agentsToManage so that persisted state always wins over filesystem detection.
-func preselectedAgents(detection system.DetectionResult, installState state.InstallState) []model.AgentID {
-	return agentsToManage(installState, detectedAgentIDs(detection))
-}
-
-func defaultUninstallComponents() []model.ComponentID {
-	options := screens.UninstallComponentOptions()
-	selected := make([]model.ComponentID, 0, len(options))
-	for _, component := range options {
-		selected = append(selected, component.ID)
-	}
-	return selected
-}
-
-func extractMissingDeps(detection system.DetectionResult) []screens.MissingDep {
-	if detection.Dependencies.AllPresent {
-		return nil
-	}
-
-	var deps []screens.MissingDep
-	for _, dep := range detection.Dependencies.Dependencies {
-		if !dep.Installed && dep.Required {
-			deps = append(deps, screens.MissingDep{Name: dep.Name, InstallHint: dep.InstallHint})
-		}
-	}
-	return deps
-}
-
-func extractFailedSteps(result pipeline.ExecutionResult) []screens.FailedStep {
-	var failed []screens.FailedStep
-	collect := func(steps []pipeline.StepResult) {
-		for _, step := range steps {
-			if step.Status == pipeline.StepStatusFailed {
-				errMsg := "unknown error"
-				if step.Err != nil {
-					errMsg = step.Err.Error()
-				}
-				failed = append(failed, screens.FailedStep{ID: step.StepID, Error: errMsg})
-			}
-		}
-	}
-	collect(result.Prepare.Steps)
-	collect(result.Apply.Steps)
-	if result.Err != nil && len(failed) == 0 {
-		failed = append(failed, screens.FailedStep{ID: "install", Error: result.Err.Error()})
-	}
-	return failed
-}
-
-func extractAvailableUpdates(results []update.UpdateResult) []screens.UpdateInfo {
-	var updates []screens.UpdateInfo
-	for _, r := range results {
-		if r.Status == update.UpdateAvailable {
-			updates = append(updates, screens.UpdateInfo{
-				Name:             r.Tool.Name,
-				InstalledVersion: r.InstalledVersion,
-				LatestVersion:    r.LatestVersion,
-				UpdateHint:       r.UpdateHint,
-			})
-		}
-	}
-	return updates
-}
-
-func (m Model) shouldShowClaudeModelPickerScreen() bool {
-	return m.ModelConfigMode // Never include phase pickers in the installer route.
-}
-
-// pickerFlowSlice returns the ordered conditional picker chain for the current
-// Selection, filtered by shouldShow* predicates. ScreenDetection is the first
-// anchor and ScreenDependencyTree the last.
-//
-// Invariant: no predicate that reads m.Screen may be used here.
-func (m Model) pickerFlowSlice() []Screen {
-	s := []Screen{ScreenDetection}
-	if m.shouldShowClaudeModelPickerScreen() {
-		s = append(s, ScreenClaudeModelPicker)
-	}
-	return append(s, ScreenDependencyTree)
-}
-
-// pickerNextScreen returns the screen that follows m.Screen in the picker flow
-// slice. ok=false when m.Screen is not a chain member or is at the last
-// position (DependencyTree).
-func (m Model) pickerNextScreen() (Screen, bool) {
-	slice := m.pickerFlowSlice()
-	for i, s := range slice {
-		if s == m.Screen && i < len(slice)-1 {
-			return slice[i+1], true
-		}
-	}
-	return 0, false
-}
-
-// pickerPreviousScreen returns the screen that precedes m.Screen in the picker
-// flow slice. ok=false when m.Screen is not a chain member or is at position 0
-// (ScreenDetection).
-func (m Model) pickerPreviousScreen() (Screen, bool) {
-	slice := m.pickerFlowSlice()
-	for i, s := range slice {
-		if s == m.Screen && i > 0 {
-			return slice[i-1], true
-		}
-	}
-	return 0, false
-}
-
-func (m *Model) advanceToNextPickerScreen(next Screen) tea.Cmd {
-	if next == ScreenDependencyTree {
-		m.buildDependencyPlan()
-	}
-	return m.applyPickerEntry(next)
-}
-
-// applyPickerEntry initializes the target picker's state and transitions to it.
-// This is the single place that sets up picker-specific state (model selections,
-// presets) before calling setScreen. It handles every target a caller may
-// navigate to.
-func (m *Model) applyPickerEntry(next Screen) tea.Cmd {
-	var discoveryCmd tea.Cmd
-	switch next {
-	case ScreenClaudeModelPicker:
-		m.ClaudeModelPicker = screens.NewClaudeModelPickerStateFromPhaseAssignments(
-			claudePickerAssignments(m.Selection.ClaudeModelAssignments, m.Selection.ClaudePhaseAssignments),
-		)
-	}
-	m.setScreen(next)
-	return discoveryCmd
-}
-
-func defaultCommunityTools() []model.CommunityToolID {
-	return []model.CommunityToolID{model.CommunityToolCodeGraph}
-}
-
-func hasSelectedComponent(components []model.ComponentID, target model.ComponentID) bool {
-	for _, c := range components {
-		if c == target {
-			return true
-		}
-	}
-	return false
-}
-
-func (m Model) shouldShowUninstallEngramScopeSelection() bool {
-	if !hasSelectedComponent(m.UninstallComponents, model.ComponentEngram) {
-		return false
-	}
-	return m.UninstallEngramProjectScopeAvailable
-}
-
-// isScrollableScreen returns true for screens that use scroll-based navigation
-// instead of a fixed option list. Wrap-around navigation (Issue #150) must be
-// disabled for these screens to avoid confusing the scroll offset logic.
-func (m Model) isScrollableScreen() bool {
-	return m.Screen == ScreenBackups
-}
-
-// homeDir returns the current user's home directory path, or "" if it cannot
-// be resolved. Callers that use the result for cooldown state must treat "" as
-// "no persistence" (always-check, never write) to avoid routing state under
-// /tmp or any other fallback path that could pollute unrelated sessions.
-func homeDir() string {
-	if h, err := os.UserHomeDir(); err == nil && h != "" {
-		return h
-	}
-	if h := os.Getenv("HOME"); h != "" {
-		return h
-	}
-	return ""
 }
