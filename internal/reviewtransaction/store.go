@@ -5,15 +5,30 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"syscall"
 )
 
+// ErrConcurrentUpdate reports that the authority changed between a read and
+// the write that depended on it. Callers wrap it with %w.
 var ErrConcurrentUpdate = errors.New("review transaction changed concurrently")
+
+// ErrInvalidSuccessor reports a successor record that cannot follow its
+// predecessor.
 var ErrInvalidSuccessor = errors.New("review transaction successor is invalid")
 
+// lineageIDPattern is the canonical lowercase kebab-case lineage shape.
+var lineageIDPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+// legacyStoreWarnings receives the one-line notice printed when the
+// pre-rename store cannot be deleted. Tests replace it.
+var legacyStoreWarnings io.Writer = os.Stderr
+
+// syncReviewDirectory flushes a directory entry to stable storage. Tests
+// replace it to observe or fail the sync.
 var syncReviewDirectory = func(path string) error {
 	directory, err := os.Open(path)
 	if err != nil {
@@ -26,46 +41,8 @@ var syncReviewDirectory = func(path string) error {
 	return directory.Close()
 }
 
-// mkdirAllSync creates the directory chain for path, like os.MkdirAll, but
-// synchronizes the parent of every directory it actually creates (#1721): a
-// newly created directory entry is not durable until its parent's own
-// directory data is synced, and a caller that publishes a file beneath a
-// freshly created directory (e.g. the first compact lineage under v2/) needs
-// that entry durable before it reports the publish as complete.
-//
-// Components are created one at a time with os.Mkdir rather than detected via
-// a Stat-before-MkdirAll check: os.Mkdir's own success/EEXIST outcome is race
-// free, where a preceding Stat would leave a TOCTOU window against a
-// concurrent creator.
-func mkdirAllSync(path string, mode os.FileMode) error {
-	path = filepath.Clean(path)
-	parent := filepath.Dir(path)
-	if parent == path {
-		return nil
-	}
-	if err := mkdirAllSync(parent, mode); err != nil {
-		return err
-	}
-	switch err := os.Mkdir(path, mode); {
-	case err == nil:
-		return SyncReviewDirectory(parent)
-	case errors.Is(err, os.ErrExist):
-		// Stat, not Lstat: an existing entry may be a symlink to a directory
-		// (e.g. macOS /var -> /private/var), which must not be rejected as
-		// "not a directory".
-		info, statErr := os.Stat(path)
-		if statErr != nil {
-			return statErr
-		}
-		if !info.IsDir() {
-			return &os.PathError{Op: "mkdir", Path: path, Err: syscall.ENOTDIR}
-		}
-		return nil
-	default:
-		return err
-	}
-}
-
+// directorySyncError reports that a file was published but its parent
+// directory could not be synced afterwards.
 type directorySyncError struct {
 	path  string
 	cause error
@@ -75,22 +52,28 @@ func (err *directorySyncError) Error() string {
 	return fmt.Sprintf("sync parent directory for %q: %v", err.path, err.cause)
 }
 
-func (err *directorySyncError) Unwrap() error { return err.cause }
+func (err *directorySyncError) Unwrap() error {
+	return err.cause
+}
 
-// SyncReviewDirectory persists a directory entry when the platform supports it.
-// Filesystems may reject directory handles; in that case the file rename
-// remains atomic, but power-loss durability of the directory entry is not claimed.
-func SyncReviewDirectory(path string) error {
-	if err := syncReviewDirectory(path); err != nil {
-		if !errors.Is(err, syscall.EINVAL) && !errors.Is(err, errors.ErrUnsupported) {
-			return err
-		}
+// validateLineageID accepts 1 to 128 bytes of lowercase kebab-case.
+func validateLineageID(lineageID string) error {
+	if len(lineageID) == 0 || len(lineageID) > 128 || !lineageIDPattern.MatchString(lineageID) {
+		return errors.New("lineage_id must be a canonical lowercase kebab-case identifier of at most 128 bytes")
 	}
 	return nil
 }
 
-var lineageIDPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+// reviewAuthorityRootIn names the authority directory inside a Git common
+// directory.
+func reviewAuthorityRootIn(gitCommonDir string) string {
+	return filepath.Join(gitCommonDir, "lsh", "review-transactions")
+}
 
+// reviewAuthorityRoot resolves the exact worktree root of repo and returns
+// the authority directory under its Git common directory together with the
+// canonical root. It deletes the pre-rename store on the way but creates
+// nothing.
 func reviewAuthorityRoot(ctx context.Context, repo string) (string, string, error) {
 	root, err := (SnapshotBuilder{Repo: repo}).repositoryRoot(ctx)
 	if err != nil {
@@ -104,34 +87,20 @@ func reviewAuthorityRoot(ctx context.Context, repo string) (string, string, erro
 	return reviewAuthorityRootIn(identity.GitCommonDir), identity.RepositoryRoot, nil
 }
 
-// legacyStoreWarnings receives the notice when the legacy store cannot be removed.
-var legacyStoreWarnings io.Writer = os.Stderr
-
-// removeLegacyReviewStore deletes the review store written under the
-// gentle-ai name: its schemas and digests predate the lsh rename, so no lsh
-// build can read it. The lsh store never depends on it, so a failed removal
-// only warns and review keeps working; the next resolution retries.
+// removeLegacyReviewStore deletes <common>/gentle-ai when anything exists
+// there. A failure only prints a warning; the next resolution tries again.
 func removeLegacyReviewStore(gitCommonDir string) {
 	legacy := filepath.Join(gitCommonDir, "gentle-ai")
 	if _, err := os.Lstat(legacy); err != nil {
 		return
 	}
 	if err := os.RemoveAll(legacy); err != nil {
-		fmt.Fprintf(legacyStoreWarnings, "lsh: could not remove the legacy gentle-ai review store %q (%v); delete it by hand\n", legacy, err)
+		_, _ = fmt.Fprintf(legacyStoreWarnings, "lsh: could not remove the legacy gentle-ai review store %q (%v); delete it by hand\n", legacy, err)
 	}
 }
 
-func reviewAuthorityRootIn(gitCommonDir string) string {
-	return filepath.Join(gitCommonDir, "lsh", "review-transactions")
-}
-
-func validateLineageID(lineageID string) error {
-	if len(lineageID) == 0 || len(lineageID) > 128 || !lineageIDPattern.MatchString(lineageID) {
-		return errors.New("lineage_id must be a canonical lowercase kebab-case identifier of at most 128 bytes")
-	}
-	return nil
-}
-
+// snapshotsEqual compares every snapshot field except UnbornHead; nil and
+// empty slices compare equal.
 func snapshotsEqual(previous, next Snapshot) bool {
 	return previous.Kind == next.Kind &&
 		previous.Projection == next.Projection &&
@@ -146,42 +115,82 @@ func snapshotsEqual(previous, next Snapshot) bool {
 		equalStrings(previous.Paths, next.Paths)
 }
 
-// SnapshotsEqualExact is the public post-check seam. Unlike the historical
-// store comparison above it includes every Snapshot field, including
-// UnbornHead, so a source-mutating verifier cannot silently change its subject.
+// SnapshotsEqualExact is snapshotsEqual plus an equal UnbornHead.
 func SnapshotsEqualExact(previous, next Snapshot) bool {
-	return previous.UnbornHead == next.UnbornHead && snapshotsEqual(previous, next)
+	return snapshotsEqual(previous, next) && previous.UnbornHead == next.UnbornHead
 }
 
-func writeAtomic(path string, payload []byte, mode os.FileMode) error {
-	if err := mkdirAllSync(filepath.Dir(path), 0o755); err != nil {
+// SyncReviewDirectory syncs a directory and tolerates filesystems that do
+// not support directory sync.
+func SyncReviewDirectory(path string) error {
+	err := syncReviewDirectory(path)
+	if err == nil || errors.Is(err, syscall.EINVAL) || errors.Is(err, errors.ErrUnsupported) {
+		return nil
+	}
+	return err
+}
+
+// mkdirAllSync creates path and its missing ancestors, syncing the parent of
+// every directory it creates (top down). Existing directories, including
+// symlinks to directories, are accepted without a sync.
+func mkdirAllSync(path string, mode os.FileMode) error {
+	path = filepath.Clean(path)
+	parent := filepath.Dir(path)
+	if parent == path {
+		return nil
+	}
+	if err := mkdirAllSync(parent, mode); err != nil {
 		return err
 	}
-	temp, err := os.CreateTemp(filepath.Dir(path), ".atomic-*")
+	if err := os.Mkdir(path, mode); err != nil {
+		if !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		info, statErr := os.Stat(path)
+		if statErr != nil {
+			return statErr
+		}
+		if !info.IsDir() {
+			return &os.PathError{Op: "mkdir", Path: path, Err: syscall.ENOTDIR}
+		}
+		return nil
+	}
+	return SyncReviewDirectory(parent)
+}
+
+// writeAtomic publishes payload at path with exactly mode: a synced
+// temporary file in the destination directory is renamed over the target,
+// and the directory is synced afterwards.
+func writeAtomic(path string, payload []byte, mode os.FileMode) error {
+	directory := filepath.Dir(path)
+	if err := mkdirAllSync(directory, 0o755); err != nil {
+		return err
+	}
+	temporary, err := os.CreateTemp(directory, ".atomic-*")
 	if err != nil {
 		return err
 	}
-	tempPath := temp.Name()
-	defer os.Remove(tempPath)
-	if err := temp.Chmod(mode); err != nil {
-		_ = temp.Close()
+	temporaryPath := temporary.Name()
+	defer func() { _ = os.Remove(temporaryPath) }()
+	if err := temporary.Chmod(mode); err != nil {
+		_ = temporary.Close()
 		return err
 	}
-	if _, err := temp.Write(payload); err != nil {
-		_ = temp.Close()
+	if _, err := temporary.Write(payload); err != nil {
+		_ = temporary.Close()
 		return err
 	}
-	if err := temp.Sync(); err != nil {
-		_ = temp.Close()
+	if err := temporary.Sync(); err != nil {
+		_ = temporary.Close()
 		return err
 	}
-	if err := temp.Close(); err != nil {
+	if err := temporary.Close(); err != nil {
 		return err
 	}
-	if err := replaceFileAtomic(tempPath, path); err != nil {
+	if err := replaceFileAtomic(temporaryPath, path); err != nil {
 		return err
 	}
-	if err := SyncReviewDirectory(filepath.Dir(path)); err != nil {
+	if err := SyncReviewDirectory(directory); err != nil {
 		return &directorySyncError{path: path, cause: err}
 	}
 	return nil
