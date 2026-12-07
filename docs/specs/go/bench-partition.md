@@ -1,0 +1,165 @@
+# Rewrite units for bench/ and eval/orchestration
+
+This plan covers the two separate Go modules outside the root module that are still candidates for the clean-room
+rewrite: `bench/` (15,637 non-test lines in 46 files, 3,461 test lines in 21 files) and `eval/orchestration`
+(1,013 non-test lines). `evals/` is the project's own harness and is out of scope. The approach is the same as in
+`large-packages-partition.md`. `bench/` is a single `package main`, so every unit is a set of files of one package.
+The rest of the package keeps compiling against the unexported identifiers a unit defines, and each unit's
+specification lists that seam by name and signature. All bench tests are package-internal, so the unexported
+identifiers the tests use belong to each unit's contract.
+
+## What the two modules are
+
+**bench/** (`lsh-bench`, module `github.com/gentleman-programming/gentle-ai/bench`, depends on
+`charmbracelet/x/xpty`) is an offline, deterministic friction benchmark for the `lsh review` lifecycle. `run`
+(driven mode) runs a built `lsh` binary given by `--binary` as a subprocess through a fixed corpus of scripted
+journeys (`--only`, `--axis`). Each journey gets a fresh sandbox: temp `HOME` and `XDG_*`, a throwaway git repo and,
+when needed, a bare remote. Some journeys drive the TUI under a real pty. `record` + `analyze` (observed mode)
+install a recording shim in front of a real agent session. Both modes push every invocation through one mechanical
+classifier (`classify.go`: block, in-band and out-of-band recovery, unsupported, by-design, dead end) and aggregate
+seven dimensions into `lsh-bench.results/v1` JSON. `compare` diffs two driven results files. The corpus currently
+has 27 journeys, listed in `testdata/journeys.manifest`, plus the opt-in axes `compatibility` and `transition`.
+
+**eval/orchestration** (module `leash/eval/orchestration`, standard library only) is a behavioral eval of the
+installed orchestrator guidance. It copies a fixture Go module into a temp dir, runs `claude -p` with stream-json
+output, grades the transcript (parent edits, `lsh-work`/explorer launches, whether it asked a question, cost and
+tokens) against `tasks/<id>/task.json`, and `report` compares run directories. It spends real tokens.
+
+## Who depends on them
+
+`bench/`:
+
+- No root-module package imports it; it cannot be imported because it is `package main` in its own module.
+- `internal/cli/refusal_resolution_ratchet_test.go` (`TestRefusalRatchetVocabularyMatchesBenchClassifier`) parses
+  `bench/classify.go` with `go/parser` and collects every single-name string `const` whose name starts with
+  `ByDesign`. The rewrite must keep that file name and those constants (`ByDesignOperatorKnowledge`,
+  `ByDesignWorldAction`, `ByDesignHumanAuthority` and their string values), or the root suite fails.
+- `docs/specs/go/cli-r4.md` requires the printed-command word splitter in `bench/journeys.go` to keep the same
+  grammar as `cli.SplitPrintedCommandWords`.
+- `internal/reviewtransaction/bench_fixture.go` (`-tags bench_fixture`, spec `reviewtransaction-t3.md` 4.14) reads
+  `LSH_BENCH_CRASH_AT_PHASE`. In bench, only `Sandbox.BenchCrashAtPhase` in `runner.go` sets that variable, and only
+  the retired damaged-store axis sets that field. That axis is unregistered and unreachable, so nothing live uses
+  the hook any more (see Surprises).
+- The installed skill `internal/assets/skills/lsh-bench/SKILL.md` (its spec is `docs/specs/prompts/skills/lsh-bench.md`)
+  documents the CLI: `run --binary --out`, `--only`, `go build -o lsh-bench .`, `validateCorpus`,
+  `reviewOptedIn`/`reviewUntouched`, the collision and dead-execute guards, and
+  `go test . -run TestRegisteredJourneysMatchTheManifest -update-journey-manifest`. These names are a user-facing
+  contract, so keep them or update the skill and its spec in the same change.
+- Prose references: `CLAUDE.md` (layout, `-update-journey-manifest`, repo skill table),
+  `docs/testing/organic-review-testing-guide.md` (around line 340),
+  `internal/reviewtransaction/compact_damaged_store_exit_test.go` and
+  `authority_disposition_closure_execute_test.go` (comments only). No script in `scripts/` invokes bench.
+
+`eval/orchestration`: **nothing uses it.** No code, script or test refers to it. Its only references are
+historical evidence in `lsh/tasks/orchestration-eval.md`, `rules-rewrite.md`, `worker-config.md` and
+`claude-md-split.md`. `evals/` (added 2026-12-04) superseded it for real-model A/B runs. The owner wrote it in this
+fork on 2026-12-02 to 2026-12-03 (commits a6fa470df..a40337d2c, module path `leash/...`). It is not inherited code,
+so it needs no clean-room rewrite. **Recommendation: delete it**, keeping the `lsh/tasks` entries as history. If it
+is kept anyway, it is one unit (E1 below).
+
+## bench units
+
+Lines are current non-test lines. File names omit `.go`. Units are listed in the order they are done: shared types
+and runner first, journeys later. Journey units depend on B3's helpers and on whichever earlier journey units
+define the shared fixtures named in their seam column.
+
+### B0: dead-code removal (before any rewrite, not a spec unit)
+
+`deadcode` (golang.org/x/tools v0.30.0, run in `bench/`) reports 99 functions unreachable from `main`, about 1,860
+lines:
+
+- The retired damaged-store axis: 61 functions, about 1,360 lines in `axis_damaged_store` and
+  `axis_damaged_store_closure`.
+- `normalize` (all 81 lines, used only by `normalize_test`).
+- Unused helpers in `journeys` (also `anchoredContinuationArguments`, used only by `journeys_printed_command_test`),
+  `journeys_wave1`, `journeys_wave3`, `journeys_atomic_review`, `journeys_staged_delivery`, `runner`
+  (`invokeInteractive`, `runInteractive`, `unavailableProcessTemp`) and `review_declarations`
+  (`allDeclaredJourneys`, used only by tests).
+
+`axis_real_world.go` is a one-line `package main` file that exists only because
+`TestRetiredLifecycleImplementationsArePhysicallyRemoved` reads it.
+
+Remove the dead code first. Delete `axis_real_world.go` and the retirement tests that read source files (see
+Tests). Move the roughly 1,085 surviving store-record helpers (`storeRecord`, `loadStoreRecord`, the ordered-JSON
+codec, `dispositionAuthorization`, `reviewTransactionsBase`, `storeStatePath`, `scratchValue`,
+`requireDispositionPlanEligible`, `proveStoreStatus`, `abandonArgs`) into a file named for what they do, for example
+`store_record.go`. This shrinks the work by about 12% and keeps the writers from respecifying behavior nothing runs.
+After B0 the module is about 14,280 lines.
+
+### Units
+
+| Unit | Files | Lines | Risk | Seam |
+|---|---|---|---|---|
+| B1 | classify, metrics, normalize, lock_unix, analyze, record | 1,575 | `lsh-bench.results/v1` schema (`Results`, `JourneyResult`, `MetricSet`, `Dimension` JSON tags); session JSONL format; `ByDesign*` constants parsed by the root ratchet test; `record` runs a shim subprocess and appends to the session log under a file lock | Exports `Observation`, `Classify`/`IsBlock`, `HasRunnableCommand`, `HasEnvelopeContinuation`, `ByDesignDeclaration`, `DeadEndOutcome`, `accumulator`, `sortJourneys`, `SessionRecord`, `lockFile` to every other unit |
+| B2 | runner, main, report | 2,038 | Subprocesses with sandboxed env (`HOME`, `XDG_*`, `SHELL`, `TMPDIR`); pty exchange through `xpty` with goroutines, an inactivity timeout (10s), an overall cap (2m) and a cleanup timeout; git trace counting; exit codes of `run`; the `compare` JSON | Defines `Sandbox` (its methods `invoke*`, `git`, `write`), `Step`, `Journey`, `Capability`, `ReviewPrecondition`, `journeyRun`, `runJourney`, `runTTY*`; calls `Journeys()`, `Axes()`, `selectAxes` |
+| B3 | journeys, axis, review_declarations, journeys_review_helpers, journeys_transition, axis_compatibility, axis_compatibility_runtime_identity | 1,802 | Journey order and IDs (manifest); axis provenance written into results `axes[]`; the word splitter that must match `cli.SplitPrintedCommandWords`; `validateCorpus` | Defines `Journeys()`, `coreJourneys`, `RegisterAxis`, `declareCoreJourneyReviewModes`, and the shared status and capture helpers (`statusEnvelope`, `readStatus*`, `captureAllLenses`, `synthesizeReviewerResult`, `writeScratch`, `proveJSON`) that every journey file calls |
+| B4 | journeys_edge, journeys_review_recovery, journeys_zero_delta, journeys_stop_hook, journeys_lens_context_budget, journeys_wave5, journeys_issue3772, journeys_issue3776, journeys_issue3813 | 1,937 | Git fixtures (linked worktree, detached HEAD, bare repo, submodule, symlink, mode-only change, awkward paths); TTY journeys (3776, 3813) depend on B2's pty runner | Defines `edgeJourneys`, the git helpers `gitOut`/`gitDir`/`gitCommonDir`, the `authorityEntry`/`authorityHead`/`globalModeRecord`/`gateDenial` types, and the `startContractCapability`, `recoverCapability` and `finalize*Capability` vars that later units reuse |
+| B5 | journeys_wave1, journeys_wave3 | 2,050 | Exact raw status JSON carried between steps (`journeys_wave1_test` pins it); correction descriptors | Defines `wave*` result types, `startNamedCapability` and `retryFinalVerificationCapability`, and atomic start/status helpers (`readAtomicReviewStatus*`, `startAtomicTransactionFromSelectorlessStatus*`) that B6 uses |
+| B6 | journeys_atomic_review, journeys_capture_evidence_v5, journeys_capture_result_dry_run, journeys_finding_id_prefix, journeys_frozen_lineage_resume, journeys_scope_changed_fixture | 1,616 | Retired-journey replacement map (`retiredAtomicJourneyReplacements`); frozen reviewer bindings | Defines `atomicReviewJourneys`, `removeRetiredAtomicJourneys` (called by `Journeys()`) and the capture-evidence capability vars |
+| B7 | store_record (the B0 survivors of axis_damaged_store and axis_damaged_store_closure), journeys_issue1800, journeys_issue2879, journeys_issue2995 | about 1,800 | Byte-exact rewrite of `review-state.json` through the ordered-JSON codec, with the revision re-derived by SHA-256 to match the product's; `go:embed` of the released v2.2.x fixtures | Uses B4's authority types; it is the only consumer of `testdata/issue2879` and `testdata/issue2995` |
+| B8 | journeys_local_gate_advance, journeys_provider_capture, journeys_repository_context, journeys_reviewed_superset, journeys_staged_delivery, journeys_issue2906, journeys_issue_2031, journeys_issue_3565, journeys_issue3587 | 1,460 | Local bare-remote pushes and moving bases; the repository-context opacity check (no path leaks); project-skill fixture (3565) | Leaf journeys registered in `Journeys()`; nothing else depends on them |
+
+Totals: 8 units and about 14,280 lines after B0 (15,637 before). B7 and B8 can run in parallel once B4 is done.
+B5 must land before B6.
+
+Each unit's contract test runs `go test ./...` inside `bench/` and builds `lsh-bench`. For B2 to B8 it also does one
+driven run of `--only` the unit's journeys against `go build ./cmd/lsh`, because the unit tests check journey
+declarations only, never that a journey runs.
+
+## Data files
+
+| File | Origin | Handling |
+|---|---|---|
+| `results.json` | Generated: a full driven run (27 journeys, `binary_version lsh 5.0.0-20261201…+dirty`, binary path `/tmp/ci-runner-temp/lsh`). No test reads it. | Regenerate after the rewrite with the `lsh-bench run` from the skill, against the current `lsh`. Treat it as a comparison baseline: run the old bench (pre-B1 commit) and the new bench against the same binary, and `compare` must show identical dimensions. |
+| `testdata/journeys.manifest` | Generated by `-update-journey-manifest` from `Journeys()` | Keep byte-identical through the rewrite. It is the pin that no journey was added, dropped or reordered. Regenerate only for a deliberate corpus change. |
+| `testdata/observations.json` | Recorded real `lsh` output, sandbox paths normalized, adjusted by the 2026-12 rename commits | Keep as the classifier fixture. Re-record only if a journey proves the product output changed. |
+| `testdata/issue2879/*.json`, `testdata/issue2995/*.json` + `PROVENANCE.md` | Byte copies of records written by released gentle-ai v2.2.x binaries, SHA-256 pinned | Keep untouched (forensic fixtures, `go:embed`ded). PROVENANCE.md stays as is. |
+| `README.md` (807 lines) | Hand-written, partly stale: it cites `results-after.json`, "14 journeys", version 1.49.1, the retired `axis_damaged_store`/`axis_real_world`, and CI | Rewrite after B8 from the new code, much shorter. Keep the parts other files point to: the by-design vocabulary (the skill cites it), the Opt-in axes heading, and "Its own module". |
+| `go.mod`/`go.sum` | Module path still upstream | Rename the module (for example `leash/bench`, like `leash/eval/orchestration`) in B2, since nothing imports it. |
+| `bench/bench`, `lsh-bench` | Build outputs, gitignored | None. |
+
+## Existing tests worth keeping as behavior pins
+
+Keep these through the rewrite. They test behavior through package functions or recorded bytes:
+
+- `classify_test` (recorded `observations.json`: block, unsupported, by-design, dead-end, envelope continuation),
+  `metrics_test` (dimensions, null vs zero, proxy labels, unsupported excluded from aggregates), `normalize_test`,
+  `report_test`, `report_dead_end_test`: the measurement contract and output format.
+- `main_test`: `run` exit codes (nonzero on any failed journey, zero when only unsupported) and `--only` selection.
+- `runner_test`: the pty exchange (timeout kills and reaps, transcript drain, overall cap, slow first frame). This
+  is the goroutine and timeout pin for B2.
+- `journeys_manifest_test`, `journeys_id_collision_test` (unique IDs across files; `journeySources` must cover
+  `Journeys()`), `axis_test` (axis selection, an axis cannot claim a core ID, default is none): corpus integrity.
+- `journeys_printed_command_test` (printed-command words, dead-execute guard), `journeys_wave1_test`,
+  `journeys_reviewed_superset_test`, `journeys_transition_test`, `journeys_issue_3565_test`,
+  `axis_compatibility_test`: journey-helper behavior.
+- `journeys_review_authority_test`: the registry checks. `TestPortableReviewAuthorityJourneys` runs real journeys
+  only with `LSH_BENCH_BINARY` set; use it as the driven pin for B5 and B6.
+
+Drop or rewrite as declaration checks: tests that pin retirement by reading source text rather than behavior.
+`TestRetiredLifecycleImplementationsArePhysicallyRemoved` reads `axis_damaged_store.go` and `axis_real_world.go` by
+name. `TestBenchRunnerDoesNotRestoreNewLineageEnvironmentActivation` greps `runner.go`. `axes_test`,
+`axis_damaged_store_test` and `axis_real_world_test` only assert that something stays unregistered. A clean-room
+rewrite with different file layout breaks these without any behavior change.
+
+## eval/orchestration (only if kept)
+
+| Unit | Files | Lines | Risk | Seam |
+|---|---|---|---|---|
+| E1 | main, runner, grade, report | 1,013 | `claude -p` subprocess with a 15-minute timeout; `git init` in a temp work dir; the per-run result JSON that `report` must still load (older files lack `workdir_changed_files`) | None outside the module |
+
+Pins: `grade_test` (recorded `testdata/tiny.jsonl` and `delegate.jsonl`), `report_test`, `runner_test`. The
+`tasks/*` fixtures are hand-written by the owner; keep them. `runs/` is gitignored local output.
+
+## Surprises
+
+- `eval/orchestration` is not inherited: the owner wrote it in this fork. Nothing uses it, and `evals/` replaces
+  it.
+- About 12% of bench is unreachable. The damaged-store axis is retired but its 2,446-line source is still there,
+  partly reused by the issue 1800/2879/2995 journeys. `axis_real_world.go` is an empty file that a test requires.
+- Because that axis is retired, the `bench_fixture` crash hook in `internal/reviewtransaction` has no live
+  consumer. The owner may drop the hook, its build tag and its T3 contract-test case in a separate change.
+- The root suite depends on bench source text (`bench/classify.go` constants). A bench rewrite can break
+  `go test ./...` at the root.
+- `README.md` and the installed `lsh-bench` skill describe a CI run and file names (`results-after.json`) that no
+  longer exist.
