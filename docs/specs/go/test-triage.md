@@ -187,3 +187,14 @@ Files and lines in category `covered`. Owner-written files are listed separately
    with new file names, then delete the inherited originals in the same commit. Suggested order: K1, K5 to K7
    (small, data-anchored), K2 to K4 (infrastructure the suite depends on), K20 to K22 (store fixtures that the cli
    units reuse), K10 to K19, then K8 and K9 (slow, need a built binary or a real runtime).
+
+## Progress
+
+- **Step 1 done** (K0): shared helpers and TestMains live in new files; the donor definitions are gone.
+- **Step 2 done**: every `covered` file is deleted except these, which stay until their recheck or rewrite:
+  - the judgement calls in item 4 above: `review_failure_contract`, `review_wrong_exits`,
+    `review_validation_inconclusive`, `cli/doctor_test`, `compact_abandon_authorization`, `retired/lsh_prefix`;
+  - `cli/review_operation_contract_test.go`, kept as a donor: `review_failure_contract` calls its
+    `assertNoPrivateReviewOperationFields`.
+- **Spec references** to deleted test files (provenance lines such as "pinned by `x_test.go`") are not yet
+  rewritten. One sweep after step 4 replaces them with the contract test that now pins the behavior.
