@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 )
 
@@ -18,96 +20,148 @@ const (
 	frozenLineageChanged   = "package frozen\n\nfunc Value() int { return 2 }\n"
 )
 
-var frozenLineageStatusCapability = &Capability{Verb: []string{"review", "status"}, Flags: []string{
-	"--cwd", "--contract", "--agent", "--lineage", "--next-transition",
-	"--untracked-scope", "--expected-untracked-inventory", "--intended-untracked",
-}}
+// frozenLineageStatusCapability is the eight-flag STATUS surface shared with
+// other units; steps reference this var directly.
+var frozenLineageStatusCapability = &Capability{
+	Verb: []string{"review", "status"},
+	Flags: []string{"--cwd", "--contract", "--agent", "--lineage", "--next-transition", "--untracked-scope",
+		"--expected-untracked-inventory", "--intended-untracked"},
+}
 
-func frozenLineageStatus(r *journeyRun, lineage string, selectors ...string) (statusEnvelope, map[string]json.RawMessage, error) {
-	args := []string{"review", "status", "--cwd", r.sandbox.Repo, "--contract", reviewContractV2, "--agent", "claude-code", "--next-transition"}
-	if lineage != "" {
-		args = append(args, "--lineage", lineage)
-	}
-	args = append(args, selectors...)
-	observation := r.run(args, false)
-	if observation.ExitCode != 0 {
-		return statusEnvelope{}, nil, fmt.Errorf("STATUS exited %d: %s", observation.ExitCode, firstLine(observation.Stderr))
-	}
-	var status statusEnvelope
-	var document map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(strings.TrimSpace(observation.Stdout)), &status); err != nil {
-		return status, nil, fmt.Errorf("parse STATUS: %w", err)
-	}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(observation.Stdout)), &document); err != nil {
-		return status, nil, fmt.Errorf("parse complete STATUS: %w", err)
-	}
-	return status, document, nil
+// b6FrozenBindingMembers are the STATUS members that must survive live drift
+// byte for byte, in the order they are checked.
+var b6FrozenBindingMembers = []string{"authority", "frozen", "target_identity", "projection", "next_transition"}
+
+func frozenLineageResumeJourneys() []Journey {
+	return []Journey{{
+		ID:     "j90-explicit-frozen-reviewing-lineage-resumes-after-drift",
+		Title:  "Explicit frozen reviewing lineage resumes its pending slot after live workspace drift",
+		Source: "issue #2016: explicit compact-v2 selection resumes only immutable pending review input, never live workspace drift",
+		Review: reviewOptedIn,
+		Steps: []Step{
+			{Name: "fixture: repository", Fixture: baseRepo},
+			{
+				Name:     "clear any clone-local review override (a clone may only ever assert off)",
+				Requires: modeCapability,
+				Args:     productArgs("review", "mode", "enable", "--scope", "clone", "--json"),
+			},
+			{
+				Name:      "v2 Claude Code frozen review resumes after tracked and intended-untracked drift",
+				Requires:  frozenLineageStatusCapability,
+				Composite: exerciseFrozenLineageResume,
+			},
+		},
+	}}
 }
-func frozenLineageSelectedStatus(r *journeyRun, lineage string, intended ...string) (statusEnvelope, map[string]json.RawMessage, error) {
-	selection, _, err := frozenLineageStatus(r, lineage)
-	if err != nil {
-		return statusEnvelope{}, nil, err
-	}
-	if selection.NextTransition.Kind != "collect" || selection.NextTransition.ReasonCode != "intended_untracked_selection_required" {
-		return statusEnvelope{}, nil, fmt.Errorf("STATUS did not collect intended untracked selection: %+v", selection.NextTransition)
-	}
-	selectors := []string{"--untracked-scope=select", "--expected-untracked-inventory=" + selection.argument("expected_untracked_inventory")}
-	for _, path := range intended {
-		selectors = append(selectors, "--intended-untracked="+path)
-	}
-	return frozenLineageStatus(r, lineage, selectors...)
-}
+
+// frozenAuthorityInventory snapshots the review transaction store of the
+// repository's common git directory without invoking the product. The count
+// is the number of top-level store entries.
 func frozenAuthorityInventory(r *journeyRun) ([]byte, int, error) {
-	common, err := gitOut(r.sandbox, r.sandbox.Repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	commonDir, err := gitOut(r.sandbox, r.sandbox.Repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return nil, 0, err
 	}
-	root := filepath.Join(strings.TrimSpace(common), "lsh", "review-transactions", "v2")
-	entries, err := os.ReadDir(root)
+	store := filepath.Join(strings.TrimSpace(commonDir), "lsh", "review-transactions", "v2")
+	entries, err := os.ReadDir(store)
 	if err != nil {
 		return nil, 0, err
 	}
 	var snapshot bytes.Buffer
-	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
+	walkErr := filepath.WalkDir(store, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
-		if entry.Type()&os.ModeSymlink != 0 {
+		if entry.Type()&fs.ModeSymlink != 0 {
 			return fmt.Errorf("authority inventory contains symlink %q", path)
 		}
 		if entry.IsDir() || entry.Name() == "LOCK" {
 			return nil
 		}
-		payload, err := os.ReadFile(path)
+		content, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		relative, err := filepath.Rel(root, path)
+		relative, err := filepath.Rel(store, path)
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(&snapshot, "%s\n%d\n", relative, len(payload))
-		snapshot.Write(payload)
+		snapshot.WriteString(relative + "\n" + strconv.Itoa(len(content)) + "\n")
+		snapshot.Write(content)
 		return nil
 	})
-	return snapshot.Bytes(), len(entries), err
+	return snapshot.Bytes(), len(entries), walkErr
 }
+
+// frozenLineageStatus runs one v2 Claude Code STATUS read and returns it both
+// decoded and as raw members.
+func frozenLineageStatus(r *journeyRun, lineage string, selectors ...string) (statusEnvelope, map[string]json.RawMessage, error) {
+	argv := []string{"review", "status", "--cwd", r.sandbox.Repo, "--contract", reviewContractV2,
+		"--agent", "claude-code", "--next-transition"}
+	if lineage != "" {
+		argv = append(argv, "--lineage", lineage)
+	}
+	argv = append(argv, selectors...)
+	observation := r.run(argv, false)
+	if observation.ExitCode != 0 {
+		return statusEnvelope{}, nil, fmt.Errorf("STATUS exited %d: %s", observation.ExitCode, firstLine(observation.Stderr))
+	}
+	raw := []byte(strings.TrimSpace(observation.Stdout))
+	var envelope statusEnvelope
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return envelope, nil, fmt.Errorf("parse STATUS: %w", err)
+	}
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &members); err != nil {
+		return envelope, nil, fmt.Errorf("parse complete STATUS: %w", err)
+	}
+	return envelope, members, nil
+}
+
+// frozenLineageSelectedStatus reads STATUS once to learn the untracked
+// inventory token, then again selecting the intended untracked paths.
+func frozenLineageSelectedStatus(r *journeyRun, lineage string, intended ...string) (statusEnvelope, map[string]json.RawMessage, error) {
+	first, _, err := frozenLineageStatus(r, lineage)
+	if err != nil {
+		return statusEnvelope{}, nil, err
+	}
+	if first.NextTransition.Kind != "collect" || first.NextTransition.ReasonCode != "intended_untracked_selection_required" {
+		return statusEnvelope{}, nil, fmt.Errorf("STATUS did not collect intended untracked selection: %+v", first.NextTransition)
+	}
+	return frozenLineageStatus(r, lineage, b6UntrackedSelectors(first.argument("expected_untracked_inventory"), intended...)...)
+}
+
+func b6UntrackedSelectors(inventory string, intended ...string) []string {
+	selectors := []string{"--untracked-scope=select", "--expected-untracked-inventory=" + inventory}
+	for _, path := range intended {
+		selectors = append(selectors, "--intended-untracked="+path)
+	}
+	return selectors
+}
+
 func requireFrozenReviewerBinding(status statusEnvelope, document map[string]json.RawMessage, lineage string) error {
-	if status.Authority.LineageID != lineage || status.Authority.State != "reviewing" || status.Authority.Revision == "" || status.TargetIdentity == "" ||
-		status.NextTransition.Kind != "collect" || status.NextTransition.ReasonCode != "reviewer_results_required" || len(status.NextTransition.Collect.Inputs) != 1 {
+	authority, transition := status.Authority, status.NextTransition
+	if authority.LineageID != lineage || authority.State != "reviewing" || authority.Revision == "" ||
+		status.TargetIdentity == "" || transition.Kind != "collect" ||
+		transition.ReasonCode != "reviewer_results_required" || len(transition.Collect.Inputs) != 1 {
 		return fmt.Errorf("frozen reviewer STATUS = authority=%+v target=%q transition=%+v", status.Authority, status.TargetIdentity, status.NextTransition)
 	}
-	input := status.NextTransition.Collect.Inputs[0]
-	if input.Name != "reviewer_result" || input.CaptureOperation != "review.capture-result" || input.ArtifactSubject.SubjectHash == "" ||
-		len(status.paths()) != 2 || status.argument("lineage") != lineage || status.argument("target") != status.TargetIdentity ||
-		status.argument("expected-revision") != status.Authority.Revision || status.argument("lens") == "" || status.argument("order") != "0" || status.argument("repository-context") == "" {
+
+	input := transition.Collect.Inputs[0]
+	if input.Name != "reviewer_result" || input.CaptureOperation != "review.capture-result" ||
+		input.ArtifactSubject.SubjectHash == "" || len(status.paths()) != 2 ||
+		status.argument("lineage") != lineage || status.argument("target") != status.TargetIdentity ||
+		status.argument("expected-revision") != authority.Revision || status.argument("lens") == "" ||
+		status.argument("order") != "0" || status.argument("repository-context") == "" {
 		return fmt.Errorf("frozen reviewer collect binding = %+v", input)
 	}
-	for _, field := range []string{"authority", "frozen", "target_identity", "projection", "next_transition"} {
-		if len(document[field]) == 0 {
-			return fmt.Errorf("frozen reviewer STATUS omitted %s", field)
+
+	for _, member := range b6FrozenBindingMembers {
+		if _, present := document[member]; !present {
+			return fmt.Errorf("frozen reviewer STATUS omitted %s", member)
 		}
 	}
+
 	var frozen struct {
 		Tier                 string `json:"tier"`
 		OriginalChangedLines int    `json:"original_changed_lines"`
@@ -121,26 +175,34 @@ func requireFrozenReviewerBinding(status statusEnvelope, document map[string]jso
 		IntendedUntracked      []string `json:"intended_untracked"`
 		IntendedUntrackedProof string   `json:"intended_untracked_proof"`
 	}
-	if json.Unmarshal(document["frozen"], &frozen) != nil || json.Unmarshal(document["projection"], &projection) != nil ||
-		frozen.Tier != "medium" || frozen.OriginalChangedLines <= 0 || frozen.CorrectionBudget <= 0 ||
+	err := json.Unmarshal(document["frozen"], &frozen)
+	if err == nil {
+		err = json.Unmarshal(document["projection"], &projection)
+	}
+	if err != nil || frozen.Tier != "medium" || frozen.OriginalChangedLines <= 0 || frozen.CorrectionBudget <= 0 ||
 		projection.BaseTree == "" || projection.InitialReviewTree == "" || projection.CurrentCandidateTree == "" ||
-		projection.IntendedUntrackedProof == "" || len(projection.Paths) != 2 || len(projection.IntendedUntracked) != 1 ||
-		projection.IntendedUntracked[0] != frozenLineageUntracked {
+		projection.IntendedUntrackedProof == "" || len(projection.Paths) != 2 ||
+		!reflect.DeepEqual(projection.IntendedUntracked, []string{frozenLineageUntracked}) {
 		return fmt.Errorf("frozen authority/projection binding = frozen=%+v projection=%+v", frozen, projection)
 	}
 	return nil
 }
+
 func requireSameFrozenBinding(before, after map[string]json.RawMessage) error {
-	for _, field := range []string{"authority", "frozen", "target_identity", "projection", "next_transition"} {
-		if !bytes.Equal(before[field], after[field]) {
-			return fmt.Errorf("live drift changed frozen %s binding", field)
+	for _, member := range b6FrozenBindingMembers {
+		if !bytes.Equal(before[member], after[member]) {
+			return fmt.Errorf("live drift changed frozen %s binding", member)
 		}
 	}
 	return nil
 }
+
 func captureFrozenReviewerResult(r *journeyRun, status statusEnvelope) error {
-	input := status.NextTransition.Collect.Inputs[0]
-	payload, err := synthesizeReviewerResult(input.ArtifactSubject.SubjectHash, status.paths())
+	subject := ""
+	if inputs := status.NextTransition.Collect.Inputs; len(inputs) > 0 {
+		subject = inputs[0].ArtifactSubject.SubjectHash
+	}
+	payload, err := synthesizeReviewerResult(subject, status.paths())
 	if err != nil {
 		return err
 	}
@@ -150,183 +212,197 @@ func captureFrozenReviewerResult(r *journeyRun, status statusEnvelope) error {
 	}
 	observation := r.run([]string{"review", "capture-result", "--cwd", r.sandbox.Repo,
 		"--lineage", status.argument("lineage"), "--target", status.argument("target"),
-		"--expected-revision", status.argument("expected-revision"), "--lens", status.argument("lens"),
-		"--order", status.argument("order"), "--input", path}, true)
+		"--expected-revision", status.argument("expected-revision"),
+		"--lens", status.argument("lens"), "--order", status.argument("order"), "--input", path}, true)
 	if observation.ExitCode != 0 {
 		return fmt.Errorf("capture frozen result exited %d: %s", observation.ExitCode, firstLine(observation.Stderr))
 	}
 	return nil
 }
+
+// startFrozenLineageWithConsent runs the printed START with relayed consent
+// granted and remembers the lineage it created.
 func startFrozenLineageWithConsent(r *journeyRun, status statusEnvelope) error {
-	args, err := printedCommandArguments(status.NextTransition.Execute.Command)
+	command := status.NextTransition.Execute.Command
+	words, err := printedCommandArguments(command)
 	if err != nil {
 		return err
 	}
 	granted := false
-	for index, argument := range args {
-		if argument == "--consent=relay" {
-			args[index], granted = "--consent=granted", true
+	for index, word := range words {
+		if word == "--consent=relay" {
+			words[index] = "--consent=granted"
+			granted = true
 		}
 	}
 	if !granted {
-		return fmt.Errorf("printed START did not request consent: %q", status.NextTransition.Execute.Command)
+		return fmt.Errorf("printed START did not request consent: %q", command)
 	}
-	observation := r.run(args, false)
+	observation := r.run(words, false)
 	if observation.ExitCode != 0 || rememberLineage(r.sandbox, observation) != nil || r.sandbox.Lineage == "" {
 		return fmt.Errorf("granted printed START = exit %d lineage %q: %s", observation.ExitCode, r.sandbox.Lineage, firstLine(observation.Stderr))
 	}
 	return nil
 }
+
+// b6DriftFrozenWorkspace stages a changed tracked file and adds an untracked
+// drift file.
+func b6DriftFrozenWorkspace(sandbox *Sandbox) error {
+	if err := b6StageFrozenSource(sandbox, frozenLineageChanged); err != nil {
+		return err
+	}
+	return sandbox.write(filepath.Join(sandbox.Repo, frozenLineageDrift), "live drift\n")
+}
+
+func b6StageFrozenSource(sandbox *Sandbox, content string) error {
+	if err := sandbox.write(filepath.Join(sandbox.Repo, frozenLineageTracked), content); err != nil {
+		return err
+	}
+	return sandbox.git(sandbox.Repo, "add", "--", frozenLineageTracked)
+}
+
+func b6CollectsIntendedSelection(status statusEnvelope) bool {
+	return status.NextTransition.Kind == "collect" && status.NextTransition.ReasonCode == "intended_untracked_selection_required"
+}
+
+func b6ExecutesOperation(status statusEnvelope, operation string) bool {
+	return status.NextTransition.Kind == "execute" && status.NextTransition.Execute.Operation == operation
+}
+
 func exerciseFrozenLineageResume(r *journeyRun) error {
-	if err := r.sandbox.write(filepath.Join(r.sandbox.Repo, frozenLineageTracked), frozenLineageSource); err != nil {
+	sandbox := r.sandbox
+
+	if err := b6StageFrozenSource(sandbox, frozenLineageSource); err != nil {
 		return err
 	}
-	if err := r.sandbox.git(r.sandbox.Repo, "add", "--", frozenLineageTracked); err != nil {
+	if err := sandbox.write(filepath.Join(sandbox.Repo, frozenLineageUntracked), "frozen\n"); err != nil {
 		return err
 	}
-	if err := r.sandbox.write(filepath.Join(r.sandbox.Repo, frozenLineageUntracked), "frozen\n"); err != nil {
-		return err
-	}
+
 	initial, _, err := frozenLineageStatus(r, "")
-	if err != nil || initial.NextTransition.Kind != "collect" || initial.NextTransition.ReasonCode != "intended_untracked_selection_required" {
+	if err != nil || !b6CollectsIntendedSelection(initial) {
 		return fmt.Errorf("initial selectorless STATUS = %+v, %v", initial.NextTransition, err)
 	}
-	start, _, err := frozenLineageSelectedStatus(r, "", frozenLineageUntracked)
-	if err != nil || start.NextTransition.Kind != "execute" || start.NextTransition.Execute.Operation != "review.start" {
-		return fmt.Errorf("selected v2 Claude Code START = %+v, %v", start.NextTransition, err)
+	initialInventory := initial.argument("expected_untracked_inventory")
+
+	selected, _, err := frozenLineageSelectedStatus(r, "", frozenLineageUntracked)
+	if err != nil || !b6ExecutesOperation(selected, "review.start") {
+		return fmt.Errorf("selected v2 Claude Code START = %+v, %v", selected.NextTransition, err)
 	}
-	if err := startFrozenLineageWithConsent(r, start); err != nil {
+	if err := startFrozenLineageWithConsent(r, selected); err != nil {
 		return err
 	}
-	before, beforeDocument, err := frozenLineageStatus(r, r.sandbox.Lineage)
+	lineage := sandbox.Lineage
+
+	pending, beforeDocument, err := frozenLineageStatus(r, lineage)
 	if err != nil {
 		return err
 	}
-	if err := requireFrozenReviewerBinding(before, beforeDocument, r.sandbox.Lineage); err != nil {
+	if err := requireFrozenReviewerBinding(pending, beforeDocument, lineage); err != nil {
 		return err
 	}
-	beforeInventory, beforeCount, err := frozenAuthorityInventory(r)
+	beforeStore, beforeCount, err := frozenAuthorityInventory(r)
 	if err != nil {
 		return err
 	}
-	if err := r.sandbox.write(filepath.Join(r.sandbox.Repo, frozenLineageTracked), frozenLineageChanged); err != nil {
+
+	if err := b6DriftFrozenWorkspace(sandbox); err != nil {
 		return err
 	}
-	if err := r.sandbox.git(r.sandbox.Repo, "add", "--", frozenLineageTracked); err != nil {
-		return err
+	drifted, _, err := frozenLineageStatus(r, "")
+	if err != nil || !b6CollectsIntendedSelection(drifted) {
+		return fmt.Errorf("drifted selectorless STATUS = %+v, %v", drifted.NextTransition, err)
 	}
-	if err := r.sandbox.write(filepath.Join(r.sandbox.Repo, frozenLineageDrift), "live drift\n"); err != nil {
-		return err
-	}
-	selectorless, _, err := frozenLineageStatus(r, "")
-	if err != nil || selectorless.NextTransition.Kind != "collect" || selectorless.NextTransition.ReasonCode != "intended_untracked_selection_required" {
-		return fmt.Errorf("drifted selectorless STATUS = %+v, %v", selectorless.NextTransition, err)
-	}
-	resumed, resumedDocument, err := frozenLineageStatus(r, r.sandbox.Lineage)
+
+	resumed, afterDocument, err := frozenLineageStatus(r, lineage)
 	if err != nil {
 		return err
 	}
-	if err := requireFrozenReviewerBinding(resumed, resumedDocument, r.sandbox.Lineage); err != nil {
+	if err := requireFrozenReviewerBinding(resumed, afterDocument, lineage); err != nil {
 		return err
 	}
-	if err := requireSameFrozenBinding(beforeDocument, resumedDocument); err != nil {
+	if err := requireSameFrozenBinding(beforeDocument, afterDocument); err != nil {
 		return err
 	}
-	afterInventory, afterCount, err := frozenAuthorityInventory(r)
-	if err != nil || afterCount != beforeCount || !bytes.Equal(beforeInventory, afterInventory) {
+	afterStore, afterCount, err := frozenAuthorityInventory(r)
+	if err != nil || afterCount != beforeCount || !bytes.Equal(beforeStore, afterStore) {
 		return fmt.Errorf("read-only frozen STATUS mutated authority inventory: count %d/%d err=%v", beforeCount, afterCount, err)
 	}
+
 	if err := captureFrozenReviewerResult(r, resumed); err != nil {
 		return err
 	}
-	occupied, _, err := frozenLineageStatus(r, r.sandbox.Lineage)
+	occupied, _, err := frozenLineageStatus(r, lineage)
 	if err != nil {
 		return err
 	}
 	if occupied.NextTransition.Kind != "stop" || occupied.NextTransition.ReasonCode != "native_stop_required" {
 		return fmt.Errorf("drifted occupied frozen status = %+v", occupied.NextTransition)
 	}
-	// The drift guard must hold end to end: finalizing the drifted candidate
-	// directly must refuse instead of publishing a receipt for bytes nobody
-	// reviewed.
-	if observation := r.run([]string{"review", "finalize", "--cwd", r.sandbox.Repo,
-		"--lineage", r.sandbox.Lineage, "--captured-results=true"}, false); observation.ExitCode == 0 {
+	refused := r.run([]string{"review", "finalize", "--cwd", sandbox.Repo, "--lineage", lineage, "--captured-results=true"}, false)
+	if refused.ExitCode == 0 {
 		return fmt.Errorf("drifted frozen finalize must refuse, got exit 0")
 	}
-	if err := r.sandbox.write(filepath.Join(r.sandbox.Repo, frozenLineageTracked), frozenLineageSource); err != nil {
+
+	if err := b6StageFrozenSource(sandbox, frozenLineageSource); err != nil {
 		return err
 	}
-	if err := r.sandbox.git(r.sandbox.Repo, "add", "--", frozenLineageTracked); err != nil {
+	if err := os.Remove(filepath.Join(sandbox.Repo, frozenLineageDrift)); err != nil {
 		return err
 	}
-	if err := os.Remove(filepath.Join(r.sandbox.Repo, frozenLineageDrift)); err != nil {
-		return err
+	restored, _, err := frozenLineageStatus(r, lineage, b6UntrackedSelectors(initialInventory, frozenLineageUntracked)...)
+	if err != nil || !b6ExecutesOperation(restored, "review.finalize") {
+		return fmt.Errorf("restored frozen finalize = %+v, %v", restored.NextTransition, err)
 	}
-	ready, _, err := frozenLineageStatus(r, r.sandbox.Lineage,
-		"--untracked-scope=select", "--expected-untracked-inventory="+initial.argument("expected_untracked_inventory"),
-		"--intended-untracked="+frozenLineageUntracked)
-	if err != nil || ready.NextTransition.Kind != "execute" || ready.NextTransition.Execute.Operation != "review.finalize" {
-		return fmt.Errorf("restored frozen finalize = %+v, %v", ready.NextTransition, err)
+	finalized, err := runPrintedTransition(r, restored)
+	if err != nil || finalized.ExitCode != 0 {
+		return fmt.Errorf("finalize captured result = %+v, %v", finalized, err)
 	}
-	if observation, err := runPrintedTransition(r, ready); err != nil || observation.ExitCode != 0 {
-		return fmt.Errorf("finalize captured result = %+v, %v", observation, err)
-	}
-	evidence, _, err := frozenLineageSelectedStatus(r, r.sandbox.Lineage, frozenLineageUntracked)
+
+	evidence, _, err := frozenLineageSelectedStatus(r, lineage, frozenLineageUntracked)
 	if err != nil || evidence.NextTransition.Kind != "collect" || evidence.NextTransition.ReasonCode != "verification_evidence_required" {
 		return fmt.Errorf("frozen verification evidence = %+v, %v", evidence.NextTransition, err)
 	}
-	evidencePath, err := writeScratch(r.sandbox, "frozen-evidence.txt", []byte("focused verification passed\n"))
+	evidencePath, err := writeScratch(sandbox, "frozen-evidence.txt", []byte("focused verification passed\n"))
 	if err != nil {
 		return err
 	}
-	if observation := r.run([]string{"review", "capture-evidence", "--cwd", r.sandbox.Repo,
+	captured := r.run([]string{"review", "capture-evidence", "--cwd", sandbox.Repo,
 		"--lineage", evidence.argument("lineage"), "--target", evidence.argument("target"),
-		"--expected-revision", evidence.argument("expected-revision"), "--outcome", "passed", "--input", evidencePath}, false); observation.ExitCode != 0 {
-		return fmt.Errorf("capture frozen evidence exited %d: %s", observation.ExitCode, firstLine(observation.Stderr))
+		"--expected-revision", evidence.argument("expected-revision"),
+		"--outcome", "passed", "--input", evidencePath}, false)
+	if captured.ExitCode != 0 {
+		return fmt.Errorf("capture frozen evidence exited %d: %s", captured.ExitCode, firstLine(captured.Stderr))
 	}
-	approved, _, err := frozenLineageSelectedStatus(r, r.sandbox.Lineage, frozenLineageUntracked)
-	if err != nil || approved.NextTransition.Kind != "execute" || approved.NextTransition.Execute.Operation != "review.finalize" {
-		return fmt.Errorf("frozen approval finalize = %+v, %v", approved.NextTransition, err)
+
+	approval, _, err := frozenLineageSelectedStatus(r, lineage, frozenLineageUntracked)
+	if err != nil || !b6ExecutesOperation(approval, "review.finalize") {
+		return fmt.Errorf("frozen approval finalize = %+v, %v", approval.NextTransition, err)
 	}
-	if observation, err := runPrintedTransition(r, approved); err != nil || observation.ExitCode != 0 {
-		return fmt.Errorf("finalize frozen evidence = %+v, %v", observation, err)
+	approved, err := runPrintedTransition(r, approval)
+	if err != nil || approved.ExitCode != 0 {
+		return fmt.Errorf("finalize frozen evidence = %+v, %v", approved, err)
 	}
-	if err := r.sandbox.write(filepath.Join(r.sandbox.Repo, frozenLineageTracked), frozenLineageChanged); err != nil {
+
+	if err := b6DriftFrozenWorkspace(sandbox); err != nil {
 		return err
 	}
-	if err := r.sandbox.git(r.sandbox.Repo, "add", "--", frozenLineageTracked); err != nil {
-		return err
-	}
-	if err := r.sandbox.write(filepath.Join(r.sandbox.Repo, frozenLineageDrift), "live drift\n"); err != nil {
-		return err
-	}
-	drifted, driftedDocument, err := frozenLineageSelectedStatus(r, r.sandbox.Lineage, frozenLineageUntracked, frozenLineageDrift)
+	applicability, document, err := frozenLineageSelectedStatus(r, lineage, frozenLineageUntracked, frozenLineageDrift)
 	if err != nil {
 		return err
 	}
 	var receipt struct {
 		Status string `json:"status"`
 	}
-	_ = json.Unmarshal(driftedDocument["receipt"], &receipt)
-	if receipt.Status != "not_applicable" || drifted.NextTransition.Kind != "execute" || drifted.NextTransition.Execute.Operation != "review.start" || drifted.executeArgument("lineage") == r.sandbox.Lineage {
-		return fmt.Errorf("drifted receipt applicability = %+v receipt=%q err=%v", drifted.NextTransition, receipt.Status, err)
+	_ = json.Unmarshal(document["receipt"], &receipt)
+	if receipt.Status != "not_applicable" || !b6ExecutesOperation(applicability, "review.start") ||
+		applicability.executeArgument("lineage") == lineage {
+		return fmt.Errorf("drifted receipt applicability = %+v receipt=%q err=%v", applicability.NextTransition, receipt.Status, err)
 	}
-	delivery := r.run([]string{"review", "validate", "--cwd", r.sandbox.Repo, "--lineage", r.sandbox.Lineage, "--gate", "post-apply"}, false)
+
+	delivery := r.run([]string{"review", "validate", "--cwd", sandbox.Repo, "--lineage", lineage, "--gate", "post-apply"}, false)
 	if delivery.ExitCode == 0 {
 		return fmt.Errorf("drifted delivery was authorized: %s", strings.TrimSpace(delivery.Stdout))
 	}
 	return nil
-}
-func frozenLineageResumeJourneys() []Journey {
-	return []Journey{{
-		ID:     "j90-explicit-frozen-reviewing-lineage-resumes-after-drift",
-		Review: reviewOptedIn,
-		Title:  "Explicit frozen reviewing lineage resumes its pending slot after live workspace drift",
-		Source: "issue #2016: explicit compact-v2 selection resumes only immutable pending review input, never live workspace drift",
-		Steps: []Step{
-			{Name: "fixture: repository", Fixture: baseRepo},
-			{Name: "clear any clone-local review override (a clone may only ever assert off)", Requires: modeCapability, Args: productArgs("review", "mode", "enable", "--scope", "clone", "--json")},
-			{Name: "v2 Claude Code frozen review resumes after tracked and intended-untracked drift", Requires: frozenLineageStatusCapability, Composite: exerciseFrozenLineageResume},
-		},
-	}}
 }
