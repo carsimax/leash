@@ -384,3 +384,11 @@ enforces gofmt.
    member is normalized on the first run.
 9. **Comment-preserving merge is tried for every extension**, so a strict
    `.json` file is edited in place rather than normalized.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/permissions/inject_jsonc_test.go` | deleted; covered by `internal/components/permissions/permissions_contract_test.go` |

@@ -569,3 +569,11 @@ ordering, error strings), not prompt sentences.
     on read.
 11. **The model placeholders survive** when the adapter is wrapped so that
     its `ClaudeModelID` method is hidden.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/reviewassets/concurrent_group_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |

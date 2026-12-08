@@ -179,3 +179,13 @@ Behaviors with no test:
   space logic into one file, but keep `FormatBytes` in `bytes.go`.
 - Avoid formatting through floating point for the `B` branch (already
   integer) and avoid any allocation other than the result string.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/storage/space_test.go` | deleted; covered by `internal/storage/space_contract_test.go` |
+
+It also names 4 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestAvailableBytes_File`, `TestAvailableBytes_NonExistentChild`, `TestAvailableBytes_PermissionDenied`, `TestAvailableBytes_TempDir`.

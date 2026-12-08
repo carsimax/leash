@@ -480,3 +480,15 @@ enforces gofmt.
 11. **`Regenerate` has no guard of its own**: called on the home directory or
     the root it creates `.atl` there; only the caller's `RefreshSkip` check
     prevents it.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/app/skill_registry_contract_test.go` | deleted; covered by `internal/app/app_contract_test.go` |
+| `internal/cli/guard_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/components/skills/inject_test.go` | deleted; covered by `internal/components/skills/skills_contract_test.go` |
+| `internal/skillregistry/guard_test.go` | deleted; covered by `internal/skillregistry/skillregistry_contract_test.go` |
+| `internal/skillregistry/registry_test.go` | deleted; covered by `internal/skillregistry/skillregistry_contract_test.go` |

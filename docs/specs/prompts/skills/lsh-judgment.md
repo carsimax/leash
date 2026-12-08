@@ -125,3 +125,13 @@ Routing caution: the second negative prompt contains "review", "lens" and "lifec
 - "One final verification" is not defined (which command, who runs it). State that it is the target's own checks run by the parent, or flag the gap to the maintainer.
 - The emoji in the verdict lines are the only emoji in the skill set; they are not test-pinned, but downstream readers may match the line, so keep them unless the maintainer agrees to drop them.
 - Behavior evals: two Agent calls with `subagent_type` `lsh-judge-a` and `lsh-judge-b` in the same turn; no Edit before a user confirmation; a finding from one judge only does not reach `lsh-fix`; the dispatch contains the five headings in order and a 64-hex digest that matches a recomputation; no third fix round; the final message ends with exactly one verdict line; no commit or push follows an approval.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/judgment_day_standalone_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/catalog/skills_test.go` | deleted; covered by `internal/catalog/catalog_contract_test.go` |
+| `internal/components/skills/inject_test.go` | deleted; covered by `internal/components/skills/skills_contract_test.go` |

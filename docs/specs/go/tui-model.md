@@ -1029,3 +1029,24 @@ Existing tests that stay untouched: `model_test.go`, `progress_test.go`,
     install label list always has at least three entries.
 15. Confirming the picker outside configure mode updates the selection and
     stays on the picker (there is no next chain screen for it).
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/app/parity_test.go` | deleted; rewritten as `internal/app/install_post_detection_test.go`, `internal/app/platform_guard_dispatch_test.go` (`tests-k26.md`) |
+| `internal/backup/restore_test.go` | deleted; rewritten as `internal/backup/restore_regression_test.go` (`tests-k1.md`) |
+| `internal/cli/restore_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/review_mode_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/review_store_reset_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/tui/cooldown_release_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |
+| `internal/tui/install_flow_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |
+| `internal/tui/installer_failure_reproduction_test.go` | deleted; rewritten as `internal/tui/installer_rollback_regression_test.go` (`tests-k1.md`) |
+| `internal/tui/model_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |
+| `internal/tui/navigation_safety_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |
+| `internal/tui/progress_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |
+| `internal/tui/restore_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |
+| `internal/tui/review_mode_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |
+| `internal/tui/review_store_reset_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |

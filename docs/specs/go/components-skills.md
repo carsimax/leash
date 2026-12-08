@@ -364,3 +364,13 @@ enforces gofmt.
    the result or a caller-supplied writer.
 9. **Skill directories are never pruned**: a file an earlier release
    installed inside `<id>/` and later dropped stays on disk.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/catalog/skills_test.go` | deleted; covered by `internal/catalog/catalog_contract_test.go` |
+| `internal/components/golden_test.go` | deleted; rewritten as `internal/components/installed_golden_test.go` (`tests-k5.md`) |
+| `internal/components/skills/presets_test.go` | deleted; covered by `internal/components/skills/skills_contract_test.go` |

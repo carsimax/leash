@@ -45,3 +45,11 @@ The mechanical extraction found no test string literal that occurs in this asset
 - It does not carve out exact user strings (spec quotes, UI copy) that must be reproduced verbatim; the feature-document rule in `lsh-work` ("quoted strings are exact") covers that from another direction.
 - Read-only agents (explore, verify, judges) receive it although they write no artifacts except their report and, for judges, nothing at all.
 - Eval ideas: launch `lsh-work` with a Spanish task message and check code comments, test names and the report's artifact parts are English; launch with "write the README section in Spanish" and check neutral Spanish.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/reviewassets/odd_agents_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |

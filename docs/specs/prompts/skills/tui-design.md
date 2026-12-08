@@ -154,3 +154,13 @@ Description tokens the routing prompts rely on: terminal, UI, TUI, redesign, sid
 - "More than a handful" in the cognitive-load check is vague; a number or range would make critiques comparable.
 - Glyph tokens include characters whose width varies by terminal font; the hardening command already mentions unicode width, so a cross-reference is enough.
 - Behavior evals: before any edit, a capture command runs and a "before" image path is recorded; after the edit an "after" path exists; the first reference read is the craft file; a critique report has ten heuristic scores, a total out of 40, a band and issues in the bracketed format; an existing `DESIGN.md` is not overwritten without acceptance; no more than three capture rounds occur; the final report tags fixes with P-levels.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/skills_frontmatter_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/catalog/skills_test.go` | deleted; covered by `internal/catalog/catalog_contract_test.go` |
+| `internal/components/skills/inject_test.go` | deleted; covered by `internal/components/skills/skills_contract_test.go` |

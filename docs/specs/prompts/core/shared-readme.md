@@ -57,3 +57,13 @@ Home packages:
 - Its statement about the orchestrator sections file ("never installed") describes a file that is absent from the installed directory the reader is looking at; in the installed copy that line is noise, in the repository it is useful. One file serves two audiences.
 - "They remove only an obsolete `_shared/SKILL.md`" is slightly inaccurate: sync also removes retired references such as `provider-defect-report.md` (`support.go:132-143`). The rewrite should describe what the code does.
 - No behavior eval applies; a link check (every listed name exists, every existing file is listed) would be a useful test to add.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/shared_skill_files_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+
+It also names 2 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestClaudeODDOnlyOrchestrator`, `TestInjectRoutingInstallsOrchestratorForEveryRuntime`.

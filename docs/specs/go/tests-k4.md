@@ -1231,3 +1231,29 @@ only allow/deny data, and they are given in full above.
    `./internal/app`, `./internal/catalog`, `./internal/assets`, `./internal/components`,
    `./internal/components/engram`, `./internal/components/reviewassets`, `./internal/reviewtransaction`; plus
    `go run ./internal/gofmtcheck` from the repo root for the new files.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/agents/adapter_forbidden_construction_guard_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/agents/adapter_review_token_scan_test.go`, `internal/agents/agents_contract_test.go` |
+| `internal/app/docs_inventory_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/app/app_contract_test.go`, `internal/app/app_regression_test.go`, `internal/app/backup_restore_dispatch_test.go`, `internal/app/command_dispatch_test.go` and 13 more in `internal/app/` |
+| `internal/app/documented_provenance_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/app/app_contract_test.go`, `internal/app/app_regression_test.go`, `internal/app/backup_restore_dispatch_test.go`, `internal/app/command_dispatch_test.go` and 13 more in `internal/app/` |
+| `internal/assets/judgment_day_standalone_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/runtime_identity_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/shared_skill_files_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/skill_text_parity_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/skills_frontmatter_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/catalog/agents_docs_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/catalog/agents_doc_table_test.go`, `internal/catalog/catalog_contract_test.go` |
+| `internal/components/delivery_guarantee_installed_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/components/engram_installed_delivery_test.go`, `internal/components/installed_golden_test.go` |
+| `internal/components/engram/delivery_guarantee_test.go` | deleted; rewritten by this unit |
+| `internal/components/engram/protocol_cadence_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/components/engram/delivery_guarantee_text_test.go`, `internal/components/engram/engram_contract_test.go`, `internal/components/engram/protocol_save_cadence_test.go`, `internal/components/engram/protocol_sections_test.go` and 2 more in `internal/components/engram/` |
+| `internal/components/engram/protocol_test.go` | deleted; rewritten by this unit |
+| `internal/components/engram/startup_resolution_test.go` | deleted; rewritten by this unit |
+| `internal/components/reviewassets/lens_selection_contract_test.go` | deleted; rewritten by this unit |
+| `internal/reviewerprovider/adapter_minimality_guard_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/reviewerprovider/adapter_boundary_scan_test.go`, `internal/reviewerprovider/reviewerprovider_contract_test.go` |
+| `internal/reviewtransaction/candidate_readonly_guard_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/reviewtransaction/candidate_files_readonly_test.go`, `internal/reviewtransaction/compact_testfixtures_test.go`, `internal/reviewtransaction/compat_causality_test.go`, `internal/reviewtransaction/compat_correction_budget_test.go` and 45 more in `internal/reviewtransaction/` |
+| `internal/reviewtransaction/gate_write_guard_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/reviewtransaction/candidate_files_readonly_test.go`, `internal/reviewtransaction/compact_testfixtures_test.go`, `internal/reviewtransaction/compat_causality_test.go`, `internal/reviewtransaction/compat_correction_budget_test.go` and 45 more in `internal/reviewtransaction/` |
+| `internal/reviewtransaction/shadow_readonly_guard_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/reviewtransaction/candidate_files_readonly_test.go`, `internal/reviewtransaction/compact_testfixtures_test.go`, `internal/reviewtransaction/compat_causality_test.go`, `internal/reviewtransaction/compat_correction_budget_test.go` and 45 more in `internal/reviewtransaction/` |

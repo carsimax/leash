@@ -239,3 +239,18 @@ Behaviors with no test in this package:
   - the names "MVP…" are historical but are part of the API — do not rename;
   - any change to the agent list requires editing `docs/agents.md`, which is
     outside the rewrite's edit surface, so the list must stay as is.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/catalog/agents_docs_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/catalog/agents_doc_table_test.go`, `internal/catalog/catalog_contract_test.go` |
+| `internal/catalog/agents_test.go` | deleted; covered by `internal/catalog/catalog_contract_test.go` |
+| `internal/catalog/retired_components_test.go` | deleted; covered by `internal/catalog/catalog_contract_test.go` |
+| `internal/catalog/skills_test.go` | deleted; covered by `internal/catalog/catalog_contract_test.go` |
+| `internal/model/presets_catalog_test.go` | deleted; covered by `internal/model/model_contract_test.go` |
+| `internal/state/known_components_parity_test.go` | deleted; covered by `internal/state/compat_contract_test.go`, `internal/state/state_contract_test.go` |
+
+It also names 7 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestAllAgentsIsClaudeCodeOnly`, `TestCatalogHasNoRetiredThemeComponents`, `TestIsSupportedAgentRejectsRetiredAgents`, `TestMVPSkillsCoverAllPresetSkills`, `TestMVPSkillsExcludeRetiredCollaborationSkills`, `TestMVPSkillsIncludeRequestedBundledSkillsWithCanonicalNames`, `TestMVPSkillsNoDuplicates`.

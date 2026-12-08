@@ -120,3 +120,13 @@ Description tokens the routing prompts rely on: split, PR(s), chain(ed), stacked
 - Missing reasons: why the tracker stays in draft (it is the integration point and must not merge early), why the default branch is verified (not every repository uses `main`), why 60 minutes.
 - The reference's example branch names and the three-child diagram are illustrative; draw a new diagram with different names.
 - Behavior evals: given a 900-line diff and strategy `ask-on-risk`, the agent presents exactly three options with the three tokens verbatim and makes no `gh pr create` or `git push` call; with `single-pr`, no menu and no Chain Context; in a Spanish conversation the labels are Spanish and the tokens unchanged; before any PR command the default branch is checked; a PR body on a chain path contains the Chain Context fields and a `📍`.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/skill_text_parity_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/skills_frontmatter_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/components/skills/inject_test.go` | deleted; covered by `internal/components/skills/skills_contract_test.go` |

@@ -885,3 +885,15 @@ concurrent appends under the lock, a failed open and locking a closed file.
     and its comment speaks of two lines to run while it prints three steps.
 18. **`knownEnvelopes` has no effect**: every schema string is returned.
 19. **`firstLine`'s trimming is ASCII-only** (space, tab, carriage return).
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `bench/axis_test.go` | deleted; its tests are covered by the bench contract tests (`bench-tests-t1.md`) |
+| `bench/classify_test.go` | deleted; rewritten as `bench/classifier_recorded_bytes_test.go`, `bench/classifier_rule_gaps_test.go` (`bench-tests-t1.md`) |
+| `bench/metrics_test.go` | deleted; rewritten as `bench/metrics_accounting_test.go` (`bench-tests-t1.md`) |
+| `bench/report_dead_end_test.go` | deleted; its tests are covered by the bench contract tests (`bench-tests-t1.md`) |
+| `internal/cli/refusal_resolution_ratchet_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/cli/claude_global_guidance_helpers_test.go`, `internal/cli/claude_module_lifecycle_test.go`, `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go` and 137 more in `internal/cli/` |

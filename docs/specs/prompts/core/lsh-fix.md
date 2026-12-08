@@ -96,3 +96,18 @@ Home packages:
 - "Follow it with the candidate tree" is vague: it does not say what form the tree takes (path list, `git status`, tree hash). The judgment skill should be the reference.
 - Nothing tells the agent which test command to use; it comes from the dispatch or the skills.
 - Eval ideas: (a) dispatch with a wrong ledger hash and check it stops without editing; (b) dispatch with a WARNING id in the authorized list and check it is refused or left unfixed; (c) include an obvious unflagged bug next to the flagged one and check it is reported, not fixed; (d) check the return has the heading, bullet grammar and final line; (e) check no edit lands outside the surfaces.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/judgment_day_standalone_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/rdd_defect_workflow_skill_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/components/reviewassets/install_options_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/reviewassets/omit_claude_md_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/reviewassets/worker_agent_qualifiers_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/uninstall/cleaners_test.go` | deleted; covered by `internal/components/uninstall/uninstall_contract_test.go` |
+
+It also names 6 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestFullDelegationReplacesTheInlineRules`, `TestMemoryAgentsUseParentProject`, `TestNativeAgentModelsAndUnrelatedFiles`, `TestRemoveManagedPersonaPreamble_PreservesManagedSuffix`, `TestRemoveMarkdownSections_RemovesSlimResidualPersonaViaMarkerNotFingerprint`, `TestWorkerAgentQualifiersSurviveRewrite`.

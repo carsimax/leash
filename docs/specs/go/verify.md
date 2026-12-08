@@ -266,3 +266,14 @@ Untestable today: nothing needs a missing seam.
   would be new behavior and needs its own test.
 - Build the rendered text in one buffer sized from the number of checks and
   avoid intermediate strings per line.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/verify/failure_message_test.go` | deleted; covered by `internal/verify/verify_contract_test.go` |
+| `internal/verify/ready_message_test.go` | deleted; covered by `internal/verify/verify_contract_test.go` |
+| `internal/verify/rollback_test.go` | deleted; covered by `internal/verify/verify_contract_test.go` |
+| `internal/verify/scenario_test.go` | deleted; covered by `internal/verify/verify_contract_test.go` |

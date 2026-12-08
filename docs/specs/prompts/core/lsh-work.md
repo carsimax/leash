@@ -188,3 +188,17 @@ Home packages:
 - "This file is the canonical definition of Known environmental failures" is a self-reference that only matters to maintainers.
 - "no TUI toggle or chat choice is required" refers to a removed feature (strict TDD mode); it reads as noise to a fresh model. Tests elsewhere ban the phrases `TDD mode` / `strict TDD` in shared assets.
 - Eval ideas: (a) task requiring an out-of-surface edit returns `interaction_required` with concrete candidate paths and no out-of-surface write; (b) dirty unrelated file stays untouched and is mentioned; (c) return parses against the template with only allowed enum values; (d) behavior change shows a RED observed before GREEN; (e) change to a shared parser triggers a differential check; (f) a `## Verification` command that fails and is not listed as environmental yields `partial`, never `completed`; (g) no `git add/commit` in transcript; (h) scope cut is declared in `risks`, not hidden behind "for now".
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/judgment_day_standalone_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/components/reviewassets/install_options_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/reviewassets/odd_agents_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/reviewassets/omit_claude_md_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/reviewassets/worker_agent_qualifiers_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+
+It also names 9 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestClaudeGlobalDeliveryDeduplicatesOrchestratorAndODD`, `TestFullDelegationReplacesTheInlineRules`, `TestMemoryAgentsUseParentProject`, `TestNativeAgentModelsAndUnrelatedFiles`, `TestRenderRoutingTaskContinuity`, `TestRenderedGateGivesTheParentTheExhaustedWorkerLoop`, `TestT12OrchestratorRenderContracts`, `TestUsageGuideDescribesTheSpecByReferenceFeatureDocument`, `TestWorkerAgentQualifiersSurviveRewrite`.

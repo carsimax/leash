@@ -141,3 +141,11 @@ Behaviors with no test:
 - Hazard to preserve, not fix: `Quote` is not injection-safe for a shell.
   Callers that need safety use `ShellWord`. Changing `Quote` would break
   byte-exact message tests in `internal/cli` and `internal/reviewtransaction`.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/pathquote/quote_test.go` | deleted; covered by `internal/pathquote/quote_contract_test.go` |

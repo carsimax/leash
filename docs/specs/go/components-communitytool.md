@@ -607,3 +607,15 @@ names in `tool.go` or update the baseline with the ratchet script.
     configured for all detected agents, although there are none.
 13. **A stale CLI with no detected agent** still runs `codegraph install --yes`
     after the upgrade, letting the tool pick agents itself.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/communitytool/codegraph_contract_test.go` | deleted; covered by `internal/components/communitytool/communitytool_contract_test.go` |
+| `internal/components/communitytool/codegraph_native_test.go` | deleted; covered by `internal/components/communitytool/communitytool_contract_test.go` |
+| `internal/components/communitytool/codegraph_version_test.go` | deleted; covered by `internal/components/communitytool/communitytool_contract_test.go` |
+| `internal/components/communitytool/guidance_rule_test.go` | deleted; covered by `internal/components/communitytool/communitytool_contract_test.go` |
+| `internal/components/communitytool/tool_test.go` | deleted; covered by `internal/components/communitytool/communitytool_contract_test.go` |

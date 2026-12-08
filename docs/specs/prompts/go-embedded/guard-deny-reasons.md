@@ -237,3 +237,18 @@ Never always-loaded. Words per reason: sensitive 10 plus the path; full delegati
 - **The writer reason forbids asking the human for paths**, while the orchestrator pointer says to relay only human-owned scope. Both hold, but a reader could take the reason as "never ask about scope".
 - **Capitalized constant names** (`WRITER_EDIT_SURFACE_REJECTION`, `VERIFIER_RISK_REJECTION`) are exported and mirror another codebase; renaming them is a code change with no prompt effect.
 - **Behavior evals.** The harness records attempted calls and its own hook denies every subagent launch, so today it grades what the model does after a denial in general: `small-fix-delegates` expects the parent to report the blocker instead of editing. Candidates specific to these reasons: after a writer-admission rejection the relaunch keeps the task text and only changes the section; after a verifier rejection there is no second `lsh-verify` launch and no new Risk line; after a full-delegation denial the next call is an `lsh-work` launch naming the denied path, and `lsh orchestrator mode` is never run.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/cli/guard_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/guard/conflictmarkers_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |
+| `internal/guard/destructive_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |
+| `internal/guard/floor_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |
+| `internal/guard/injection_probe_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |
+| `internal/guard/injection_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |
+| `internal/guard/sensitive_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |
+| `internal/guard/shrink_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |

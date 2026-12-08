@@ -87,3 +87,15 @@ Home packages:
 - The "at most 5 skills" cap exists only here; the orchestrator fragment has no cap.
 - Three documents describe one protocol (this file, two orchestrator fragments). The default install reaches the orchestrator's copy through `lsh-skill-discovery`; this file is reached only from the `skill-registry` skill.
 - Eval ideas: (a) a delegation for a Go test change injects the `go-testing` skill path under the exact heading; (b) a child returning `paths-invalid` causes the parent to correct the path before the next launch; (c) with no session table, a natively listed skill is still resolved to `<root>/<name>/SKILL.md`.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/app/skill_registry_contract_test.go` | deleted; covered by `internal/app/app_contract_test.go` |
+| `internal/assets/judgment_day_standalone_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/skill_registry_contract_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+
+It also names 3 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestInstalledSkillDiscoveryMentionsNativePathPattern`, `TestSkillResolutionInstructionsCoverNativeSkillsThroughPathPattern`, `TestT12OrchestratorRenderContracts`.

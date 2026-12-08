@@ -910,3 +910,21 @@ Efficiency and simplification goals:
    `MergeJSONCObjects` and the `duplicate defaults key` error are now the
    ones for the smallest offending key, and several absent keys are inserted
    in ascending order (pinned by `jsonc_unpinned_contract_test.go`).
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/engram/download_durability_test.go` | deleted; covered by `internal/components/engram/engram_contract_test.go` |
+| `internal/components/filemerge/existing_mode_test.go` | deleted; covered by `internal/components/filemerge/jsonc_unpinned_contract_test.go`, `internal/components/filemerge/merge_matrix_contract_test.go`, `internal/components/filemerge/writer_contract_test.go` |
+| `internal/components/filemerge/json_merge_bom_test.go` | deleted; covered by `internal/components/filemerge/jsonc_unpinned_contract_test.go`, `internal/components/filemerge/merge_matrix_contract_test.go`, `internal/components/filemerge/writer_contract_test.go` |
+| `internal/components/filemerge/json_merge_test.go` | deleted; covered by `internal/components/filemerge/jsonc_unpinned_contract_test.go`, `internal/components/filemerge/merge_matrix_contract_test.go`, `internal/components/filemerge/writer_contract_test.go` |
+| `internal/components/filemerge/jsonc_members_test.go` | deleted; covered by `internal/components/filemerge/jsonc_unpinned_contract_test.go`, `internal/components/filemerge/merge_matrix_contract_test.go`, `internal/components/filemerge/writer_contract_test.go` |
+| `internal/components/filemerge/section_test.go` | deleted; covered by `internal/components/filemerge/jsonc_unpinned_contract_test.go`, `internal/components/filemerge/merge_matrix_contract_test.go`, `internal/components/filemerge/writer_contract_test.go` |
+| `internal/components/filemerge/stream_test.go` | deleted; covered by `internal/components/filemerge/jsonc_unpinned_contract_test.go`, `internal/components/filemerge/merge_matrix_contract_test.go`, `internal/components/filemerge/writer_contract_test.go` |
+| `internal/components/filemerge/writer_landed_test.go` | deleted; covered by `internal/components/filemerge/jsonc_unpinned_contract_test.go`, `internal/components/filemerge/merge_matrix_contract_test.go`, `internal/components/filemerge/writer_contract_test.go` |
+| `internal/components/filemerge/writer_test.go` | deleted; covered by `internal/components/filemerge/jsonc_unpinned_contract_test.go`, `internal/components/filemerge/merge_matrix_contract_test.go`, `internal/components/filemerge/writer_contract_test.go` |
+
+It also names 7 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestExistingFileMode`, `TestRefuseLockedSettingsFileRejectsNonRegular`, `TestWriteFileAtomicModeForcesRequestedPermOnExistingFile`, `TestWriteFileAtomicModeZeroNeverWidens`, `TestWriteFileAtomicReadOnlyDirRelaxesOwnerWritePermission`, `TestWriteFileAtomicRejectsExistingSymlink`, `TestWriteStreamAtomicFailsWhenReplacementDoesNotLand`.

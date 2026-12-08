@@ -271,3 +271,14 @@ helpers.
 - The owner record uses the review store's schema string, which is misleading
   for a generic lock; it is written by the shared primitive and not this
   package's to change.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/filecoord/lock_backend_test.go` | deleted; covered by `internal/filecoord/lock_contract_test.go` |
+| `internal/filecoord/lock_test.go` | deleted; covered by `internal/filecoord/lock_contract_test.go` |
+
+It also names 12 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestAcquireContendsAcrossRealProcesses`, `TestAcquireDistinguishesTargetsUnderOneRoot`, `TestAcquireGrantsExclusiveLeaseUntilRelease`, `TestAcquireHonorsCancelledContextWithoutFilesystemWork`, `TestAcquireRejectsSymlinkedLockPath`, `TestAcquireRejectsSymlinkedRootComponent`, `TestErrorsExposeTypedTaxonomy`, `TestFilecoordLockHolderHelperProcess`, `TestLeaseReleaseIsConcurrentIdempotentAndOperational`, `TestLockPathHashesCleanAbsoluteTarget`, `TestLockPathRejectsInvalidRootAndTarget`, `TestZeroCauseErrorsDoNotUnwrapNilChildren`.

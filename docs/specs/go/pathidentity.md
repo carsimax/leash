@@ -164,3 +164,15 @@ Behaviors with no test:
 - Keep the root requirement strict (existing directory) so a missing root can
   never contain anything.
 - No platform split is needed; the repository targets macOS only.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/cli/review_repository_bootstrap_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/pathidentity/identity_test.go` | deleted; covered by `internal/pathidentity/identity_contract_test.go` |
+| `internal/reviewtransaction/repository_bootstrap_test.go` | deleted; covered by `internal/reviewtransaction/rt_t10_contract_test.go`, `internal/reviewtransaction/rt_t11_contract_test.go`, `internal/reviewtransaction/rt_t12_contract_test.go`, `internal/reviewtransaction/rt_t13_contract_test.go` and 10 more in `internal/reviewtransaction/` |
+
+It also names 9 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestContainsAcceptsADescendantThatDoesNotExistYet`, `TestContainsAcceptsAPathAddressedThroughAnAliasedAncestor`, `TestContainsAcceptsTheRootItself`, `TestContainsRejectsEverythingWhenTheRootDoesNotExist`, `TestContainsRejectsSiblingsAndAncestors`, `TestSameDirectoryAcceptsTwoSpellingsOfOneDirectory`, `TestSameDirectoryDefersCaseFoldingToTheVolume`, `TestSameDirectoryRejectsPathsThatDoNotExist`, `TestSameDirectoryRejectsRegularFiles`.

@@ -86,3 +86,13 @@ Description tokens the routing prompts rely on: improve, audit, refactor, skills
 - "The registry table" refers to the table injected at session start or the file `.atl/skill-registry.md`; say which.
 - The frontmatter "lint" has no command an agent can run outside the leash repository; the rules are those in the style guide. Say the check is done by reading against those rules.
 - Behavior evals: asked to "audit" a flawed skill, the agent edits no file and returns a per-skill report with a proposed change per issue; asked to "fix" it, edits happen and removed text reappears under `references/`; a conflict planted between two skills is reported and neither is rewritten; an unjustified trigger is flagged, not replaced; the report states which guide was used.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/skills_frontmatter_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/catalog/skills_test.go` | deleted; covered by `internal/catalog/catalog_contract_test.go` |
+| `internal/components/skills/inject_test.go` | deleted; covered by `internal/components/skills/skills_contract_test.go` |

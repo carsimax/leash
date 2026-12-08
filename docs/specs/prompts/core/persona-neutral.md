@@ -140,3 +140,16 @@ Home packages:
 - "Bundlers before frameworks" is a front-end-specific tenet in a Go CLI project.
 - The skill-loading directive duplicates what Claude Code already does natively with its skill list; for a non-Claude runtime it was the only mechanism.
 - Eval ideas: same as the output style, plus: a task touching a file type that matches a listed skill leads to reading that `SKILL.md` before the first edit.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/golden_test.go` | deleted; rewritten as `internal/components/installed_golden_test.go` (`tests-k5.md`) |
+| `internal/components/persona/inject_test.go` | deleted; covered by `internal/components/persona/persona_contract_test.go` |
+| `internal/components/persona/rules_test.go` | deleted; covered by `internal/components/persona/persona_contract_test.go` |
+| `internal/components/uninstall/cleaners_test.go` | deleted; covered by `internal/components/uninstall/uninstall_contract_test.go` |
+
+It also names 7 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestInjectClaudeNeutralWritesNeutralOutputStyleAndSettings`, `TestInjectClaudeNeutralWritesResidualPersonaWithoutRegionalLanguage`, `TestInjectClaudeWritesSectionWithRealContent`, `TestInjectNeutralIdempotentWithManagedSections`, `TestPersonaContentResidualDispatchAllAgents`, `TestRemoveManagedPersonaPreamble_PreservesManagedSuffix`, `TestRemoveManagedPersonaPreamble_WithoutMarkerDoesNotDeleteContent`.

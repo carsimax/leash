@@ -95,3 +95,12 @@ Description tokens the positive prompts rely on: session, transcript, context, e
 - The transcript format belongs to Claude Code and can change. Tell the agent what to do when a field path returns nothing (report that the recipe found no data; do not conclude there were no events).
 - The delegation cap "2k tokens" applies to the explorer's answer; say so.
 - Behavior evals: with a synthetic transcript containing one 5 MB line, check that no command prints it unbounded; check that an email and an API key in the transcript appear redacted in the report; check that the working tree and `~/.lsh` are unchanged afterwards; check that each finding carries a line number.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/skills_frontmatter_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/catalog/skills_test.go` | deleted; covered by `internal/catalog/catalog_contract_test.go` |

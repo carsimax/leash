@@ -470,3 +470,18 @@ transport; no request leaves the process.
     its exported signature.
 12. **The up-to-date summary is printed when every tool is `NotInstalled` or
     a dev build.**
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/update/check_test.go` | deleted; covered by `internal/update/update_contract_test.go` |
+| `internal/update/cooldown_concurrency_test.go` | deleted; covered by `internal/update/update_contract_test.go` |
+| `internal/update/cooldown_report_test.go` | deleted; covered by `internal/update/update_contract_test.go` |
+| `internal/update/cooldown_test.go` | deleted; covered by `internal/update/update_contract_test.go` |
+| `internal/update/instructions_test.go` | deleted; covered by `internal/update/update_contract_test.go` |
+| `internal/update/lsh_manual_test.go` | deleted; covered by `internal/update/update_contract_test.go` |
+| `internal/update/render_test.go` | deleted; covered by `internal/update/update_contract_test.go` |
+| `internal/update/upgrade/lsh_manual_test.go` | deleted; covered by `internal/update/upgrade/upgrade_contract_test.go` |

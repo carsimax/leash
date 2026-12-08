@@ -68,3 +68,13 @@ No golden and no regeneration command. The section also passes through the orche
 - The driver `lsh review run` already implements every rule here. The text matters only when the parent drives a review manually, which the lifecycle skill presents as the non-preferred path.
 - No guard hook enforces launch order or token integrity; the provider rejects wrong tokens, which is the real enforcement.
 - Behavior evals: none (the harness denies subagent launches and does not exercise native review). A candidate would need a fake provider returning four capture slots and would check that four launches appear in one turn in provider order.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/reviewassets/concurrent_group_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+
+It also names 1 test function that no longer exists, removed with the deleted files or renamed by the rewrite: `TestContractForAppendsTheConcurrentReviewerGroup`.

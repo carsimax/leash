@@ -67,3 +67,15 @@ Home packages:
 - A rewrite is a reimplementation, not prompt work: the tests above are behavioral and none compares bytes, so any script that satisfies them is acceptable.
 - The script is dense (long single-line functions); layout arithmetic is the hard part to reproduce and is covered by no test beyond "one line".
 - Untested behaviors worth a test before rewriting: the auto-compact marker source order, the reset-time hiding at narrow widths, the ahead/behind counts, and the missing-`jq` path.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/cli/statusline_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/components/reviewassets/statusline_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/uninstall/service_test.go` | deleted; covered by `internal/components/uninstall/uninstall_contract_test.go` |
+
+It also names 2 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestCompleteUninstallRemovesLeashStatusLine`, `TestStatusLineScriptFeedsBridgeInBackgroundWithoutChangingOutput`.

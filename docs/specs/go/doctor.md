@@ -262,3 +262,16 @@ Untestable today:
 - The runner ignores context cancellation between checks. Goal: decide
   whether a cancelled context should stop early; today's "run everything"
   behavior is pinned, so a change must be deliberate.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/cli/doctor_invoked_binary_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/doctor_state_errors_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/doctor_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/doctor/doctor_test.go` | deleted; covered by `internal/doctor/doctor_contract_test.go` |
+
+It also names 3 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestNewRemedyClassifiesCurrentRemedies`, `TestRunnerPreservesDeclarationOrderAndStableIDs`, `TestToolCheckID`.

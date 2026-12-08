@@ -998,3 +998,20 @@ in comments (#535, "BUG 3", "BUG-1") are context only.
    and `TestBuiltBinaryClosedStdinRefusesBeforeBubbleTea` still runs it with a null-device stdin.
 6. `docs/specs/go/app.md` §2.3 and `docs/specs/go/tui-screens-s1.md:43` are updated as noted in References; the
    triage rows are left for the triage owner; `writeAppSDDStatusFile` is not recreated.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `e2e/organicruntime/claude_fork_comparison_test.go` | deleted; rewritten in `tests-k8.md` |
+| `e2e/organicruntime/claude_subagent_tools_test.go` | deleted; rewritten by this unit |
+| `e2e/organicruntime/organic_runtime_test.go` | deleted; rewritten in `tests-k8.md` |
+| `internal/app/app_test.go` | deleted; rewritten as `internal/app/main_test.go` (this unit) |
+| `internal/app/install_modifier_preflight_test.go` | deleted; rewritten as `internal/app/install_post_detection_test.go` (`tests-k26.md`) |
+| `internal/app/install_prepared_dispatch_test.go` | deleted; rewritten as `internal/app/install_post_detection_test.go` (`tests-k26.md`) |
+| `internal/app/review_validate_nondeciding_test.go` | deleted; covered by `internal/app/app_contract_test.go` |
+| `internal/app/tty_boundary_test.go` | deleted; covered by `internal/app/app_contract_test.go` |
+| `internal/app/update_test.go` | deleted; rewritten as `internal/app/update_upgrade_seams_test.go` (`tests-k26.md`) |
+| `internal/cli/review_validate_nondeciding_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |

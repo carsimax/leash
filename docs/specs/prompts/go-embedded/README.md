@@ -119,3 +119,15 @@ Concurrent reviewer group: move it into `review-ledger-contract.md` behind a sec
 CodeGraph guidance: eight lines; an asset is possible but gains little. Keep it in Go unless all prompts move.
 
 Hook notices and guard reasons: keep them in Go. They are format strings with measured values, built next to the logic that decides them, and their tests assert them together with that logic. What would help is collecting the fixed sentences as named constants in one file per package so a prose review can read them in one place.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/agents/capabilitymanifest/manifest_test.go` | deleted; covered by `internal/agents/capabilitymanifest/manifest_contract_test.go` |
+| `internal/backup/manifest_test.go` | deleted; rewritten as `internal/backup/manifest_metadata_test.go` (`tests-k5.md`) |
+| `internal/state/manifest_test.go` | deleted; covered by `internal/state/compat_contract_test.go`, `internal/state/state_contract_test.go` |
+
+It also names 1 test function that no longer exists, removed with the deleted files or renamed by the rewrite: `TestRenderRoutingMatchesGoldens`.

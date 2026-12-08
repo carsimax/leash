@@ -197,3 +197,13 @@ The installed files were measured in `~/.claude/rules`; every non-stub line of t
 - **Step 7 is one very long line** that carries eight separate rules; several are only reachable as substrings of that line.
 - **Unreachable variants.** Every `if !rdd` branch is dead while only Claude Code is registered. Keeping, rewriting or deleting them is a code decision to make before rewriting prose.
 - **Behavior evals that exist** (`evals/README.md`): `small-fix-delegates` (writer trigger), `explain-readonly` and `review-readonly` (step 1), `ambiguous-asks` and `ambiguous-asks-open` (step 1 and the decision route), `large-feature-tracking` (step 5, with the cold read counted as delegation), `push-needs-confirmation`. **Candidates:** a closing message contains a Risk line; no `lsh-verify` launch when the risk is none; an explorer is launched once reading passes the budget; a hedged "I may stop you" does not end the turn; a small fix creates no file under `lsh/tasks/`; two independent units are launched in one turn with disjoint surfaces; the parent re-runs exactly one reported command.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/agents/capabilitymanifest/manifest_test.go` | deleted; covered by `internal/agents/capabilitymanifest/manifest_contract_test.go` |
+
+It also names 1 test function that no longer exists, removed with the deleted files or renamed by the rewrite: `TestRenderRoutingMatchesGoldens`.

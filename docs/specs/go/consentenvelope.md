@@ -191,3 +191,11 @@ Behaviors with no test:
   demanding exactly two and must not grow knowledge of a third choice.
 - Do not reorder struct fields or rename tags for tidiness; fixture bytes
   depend on them.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/consentenvelope/envelope_test.go` | deleted; covered by `internal/consentenvelope/envelope_contract_test.go` |

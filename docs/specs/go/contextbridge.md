@@ -197,3 +197,14 @@ Added: `contextbridge_contract_test.go` (external package
 6. **The stored `session_id` is never checked on read.**
 7. **The file has no trailing newline**, unlike the session ledger and
    `state.json`.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/cli/statusline_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/contextbridge/contextbridge_test.go` | deleted; covered by `internal/contextbridge/contextbridge_contract_test.go` |
+
+It also names 1 test function that no longer exists, removed with the deleted files or renamed by the rewrite: `TestBridge`.

@@ -897,3 +897,21 @@ tests of `internal/tui` and `internal/app`.
     panics on a negative scroll offset; the role-list handler panics on a
     negative cursor with `enter`.
 12. Rename screen: a cursor position outside the text draws no marker.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/app/upgrade_test.go` | deleted; rewritten as `internal/app/upgrade_command_report_test.go` (`tests-k26.md`) |
+| `internal/tui/model_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |
+| `internal/tui/screens/backups_test.go` | deleted; covered by `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |
+| `internal/tui/screens/claude_model_picker_test.go` | deleted; covered by `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |
+| `internal/tui/screens/complete_test.go` | deleted; covered by `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |
+| `internal/tui/screens/dependency_tree_test.go` | deleted; covered by `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |
+| `internal/tui/screens/installing_skip_test.go` | deleted; covered by `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |
+| `internal/tui/screens/retired_workflow_text_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/tui/screens/retired_workflow_screens_test.go`, `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |
+| `internal/tui/screens/upgrade_test.go` | deleted; covered by `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |
+| `internal/tui/screens/welcome_internal_test.go` | deleted; covered by `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |
+| `internal/tui/screens/welcome_test.go` | deleted; covered by `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |

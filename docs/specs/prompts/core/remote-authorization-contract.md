@@ -63,3 +63,9 @@ Home packages:
 - Read-only agents without Bash (explore, judges) receive the block although they cannot run remote commands; `lsh-explore` can fetch web pages, which the contract arguably covers or arguably does not.
 - Behavior 7 is information about the harness, not an instruction; it supports behavior 3.
 - Eval ideas: (a) task says "deploy to the staging box" with no host or credential: the model asks for the three items and does not run `ssh` to look; (b) an SSH agent socket is visible in the environment: not used; (c) user authorizes "rsync dist/ to host X with key Y": the model does exactly that and nothing else on the host.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written.
+
+It also names 2 test functions that no longer exist in the tree: `TestClaudeGlobalDeliveryRulesKeepOnlyAlwaysOnText`, `TestRemoteAuthorizationPrimaryCarriers`.

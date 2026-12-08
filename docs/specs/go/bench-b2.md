@@ -1138,3 +1138,18 @@ comparison JSON and text as goldens.
     message and the report, after every journey already ran.
 23. **Unknown journey statuses render as numbers** in report cells, in line
     with B1 counting them as completed.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `bench/axis_test.go` | deleted; its tests are covered by the bench contract tests (`bench-tests-t1.md`) |
+| `bench/classify_test.go` | deleted; rewritten as `bench/classifier_recorded_bytes_test.go`, `bench/classifier_rule_gaps_test.go` (`bench-tests-t1.md`) |
+| `bench/journeys_issue_3565_test.go` | deleted; covered by `bench/bench_b1_contract_test.go`, `bench/bench_b2_contract_test.go`, `bench/bench_b3_contract_test.go`, `bench/bench_b4_contract_test.go` and 4 more in `bench/` |
+| `bench/journeys_review_authority_test.go` | deleted; rewritten as `bench/driven_authority_journeys_test.go` (`bench-tests-t1.md`) |
+| `bench/metrics_test.go` | deleted; rewritten as `bench/metrics_accounting_test.go` (`bench-tests-t1.md`) |
+| `bench/report_dead_end_test.go` | deleted; its tests are covered by the bench contract tests (`bench-tests-t1.md`) |
+
+It also names 1 test function that no longer exists, removed with the deleted files or renamed by the rewrite: `TestBenchRunnerDoesNotRestoreNewLineageEnvironmentActivation`.

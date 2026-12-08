@@ -95,3 +95,12 @@ Dependencies run from shared vocabulary to the documents that quote it.
 ## Vocabulary shared across assets
 
 Keep these identical wherever they appear: the handoff headings `## Allowed edit surfaces` (matched by the guard hook) and `## Skills to load before work`; the block heading `## Implementation Routing`; the five `skill_resolution` values; agent names `lsh-explore`, `lsh-work`, `lsh-verify`, `lsh-fix`, `lsh-judge-a`, `lsh-judge-b`; the `Risk: item N (reason)` and `Risk: none` line; the review stop codes; Engram tool names and the `capture_prompt: false` field; feature document path `lsh/tasks/<feature-name>.md` and mirror key `lsh/<feature-name>/tasks`.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/golden_test.go` | deleted; rewritten as `internal/components/installed_golden_test.go` (`tests-k5.md`) |
+| `internal/components/persona/rules_test.go` | deleted; covered by `internal/components/persona/persona_contract_test.go` |

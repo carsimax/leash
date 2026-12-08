@@ -2017,3 +2017,36 @@ These anchors split the always-on text from the on-demand skills. They remain co
 13. **Dead drift ratchet**: `orchestrator_drift_ratchet_test.go` helpers are called by no test. Wire them in or remove them.
 14. **Linux-only baseline**: see 4c.
 15. **License metadata**: skill frontmatter carries `license: Apache-2.0` (`MIT` for `skill-registry`) and `metadata.author: gentleman-programming`. These change under Tlic once the license decision is made; do not decide them in a rewrite unit.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `app/docs_inventory_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/app/app_contract_test.go`, `internal/app/app_regression_test.go`, `internal/app/backup_restore_dispatch_test.go`, `internal/app/command_dispatch_test.go` and 13 more in `internal/app/` |
+| `components/delivery_guarantee_installed_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/components/engram_installed_delivery_test.go`, `internal/components/installed_golden_test.go` |
+| `e2e/organicruntime/claude_subagent_tools_test.go` | deleted; rewritten in `tests-k9.md` |
+| `engram/protocol_test.go` | deleted; rewritten in `tests-k4.md` |
+| `internal/assets/bundled_skills_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/judgment_day_standalone_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/rdd_defect_workflow_skill_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/runtime_identity_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/shared_skill_files_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/skill_registry_contract_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/skill_text_parity_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/skills_frontmatter_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/store_branching_absence_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/cli/doctor_status_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/review_acknowledged_restart_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/review_next_transition_docs_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/cli/claude_global_guidance_helpers_test.go`, `internal/cli/claude_module_lifecycle_test.go`, `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go` and 137 more in `internal/cli/` |
+| `internal/components/golden_test.go` | deleted; rewritten as `internal/components/installed_golden_test.go` (`tests-k5.md`) |
+| `internal/components/reviewassets/contract_v2_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/components/reviewassets/install_test.go`, `internal/components/reviewassets/lens_and_entry_text_test.go`, `internal/components/reviewassets/native_agent_regression_test.go`, `internal/components/reviewassets/post_recovery_preflight_test.go` and 1 more in `internal/components/reviewassets/` |
+| `internal/components/reviewassets/lens_selection_contract_test.go` | deleted; rewritten in `tests-k4.md` |
+| `internal/components/reviewassets/odd_agents_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/reviewassets/omit_claude_md_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `persona/inject_test.go` | deleted; covered by `internal/components/persona/persona_contract_test.go` |
+| `persona/rules_test.go` | deleted; covered by `internal/components/persona/persona_contract_test.go` |
+| `uninstall/service_test.go` | deleted; covered by `internal/components/uninstall/uninstall_contract_test.go` |
+
+It also names 3 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestModelUpdateEnter`, `TestProcessInput`, `TestRenderRoutingMatchesGoldens`.

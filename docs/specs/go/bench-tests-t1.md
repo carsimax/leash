@@ -488,3 +488,21 @@ go test -count=1 ./internal/cli -run '^TestRefusalRatchetVocabularyMatchesBenchC
 
 `ls bench/*_test.go` lists only the eight `bench_b*_contract_test.go` files and the nine new files. Grepping
 `bench/*_test.go` for `GO_WANT_TTY_HELPER`, `journeySources(` or `allDeclaredJourneys` finds nothing.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `bench/axis_compatibility_test.go` | deleted; its tests are covered by the bench contract tests (this unit) |
+| `bench/axis_test.go` | deleted; its tests are covered by the bench contract tests (this unit) |
+| `bench/classify_test.go` | deleted; rewritten as `bench/classifier_recorded_bytes_test.go`, `bench/classifier_rule_gaps_test.go` (this unit) |
+| `bench/journeys_id_collision_test.go` | deleted; rewritten as `bench/corpus_integrity_test.go` (this unit) |
+| `bench/journeys_manifest_test.go` | deleted; rewritten as `bench/corpus_manifest_test.go` (this unit) |
+| `bench/journeys_review_authority_test.go` | deleted; rewritten as `bench/driven_authority_journeys_test.go` (this unit) |
+| `bench/journeys_transition_test.go` | deleted; its tests are covered by the bench contract tests (this unit) |
+| `bench/metrics_test.go` | deleted; rewritten as `bench/metrics_accounting_test.go` (this unit) |
+| `bench/report_dead_end_test.go` | deleted; its tests are covered by the bench contract tests (this unit) |
+
+It also names 52 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestAggregateKeepsNullNull`, `TestAggregatePropagatesProxyLabel`, `TestAtomicBurnFinalStepPinsTerminalSelectorlessStatus`, `TestAtomicReviewJourneysRatifyAcknowledgementContract`, `TestBenchRunnerDoesNotRestoreNewLineageEnvironmentActivation`, `TestCompareRendersUnsupportedDistinctlyFromZero`, `TestCompareTotalsCoverOnlyTheComparableSubset`, `TestCompatAssertNamedRefusalFiresOnSuccessAndOnDeadEnd`, `TestCompatAssertNoRepositoryContextFiresOnEitherSpelling`, `TestCompatibilityAxisDeclaresItselfAndItsJourneys`, `TestCorpusDeclarationsAreValid`, `TestCorpusJourneysDeclareReviewMode`, `TestCorpusRejectsRetiredOrdinaryPathReviewJourneys`, `TestCurrentTerminalJourneysRequireAcknowledgementBeforeBurn`, `TestDeadExecuteTransitionsSeesWhatTheClassifierCannot`, `TestDeclaredDeadEndOnlyAppliesWhenNothingIsNamed`, `TestEnvelopeContinuationMakesABlockInBand`, `TestEveryRegisteredAxisPassesCorpusValidation`, `TestFinalAtomicMigrationJourneysRatifyIssue3417`, `TestHelpProbeRejectsALegacySurface`, `TestHistoricalCompatibilityJourneysAreNarrowlyNamed`, `TestIndependentReviewAuthorityProofRemains`, `TestInvokeTTYReportsPromptStartFailure`, `TestIsBlockCoversZeroExitDenials`, `TestModelRunProxyIsLabelled`, `TestOptedInJourneyEnablesReviewModeFirst`, `TestOptedInJourneyFailsWhenTheSwitchDoesNotComeOn`, `TestPortableReviewAuthorityJourneysAreRegistered`, `TestPrintedCommandArguments`, `TestProbeCapabilityAcceptsAStateFailure`, `TestReadBackBlanksGitTrace`, `TestRetiredLifecycleImplementationsArePhysicallyRemoved`, `TestRetiredSDDJourneysAreAbsent`, `TestRetiredSDDReplacementsRemainActive`, `TestRetiredSDDSourceAbsent`, `TestReviewRecoveryGuardRailsPreserved`, `TestRunExitsNonzeroWhenAnyJourneyFailed`, `TestRunPrintedTransitionRefusesATransitionWithNothingToRun`, `TestRunTTYCleansUpAfterARealExchangeFailure`, `TestRunTTYInactivityBudgetStillKillsASilentExchange`, `TestRunTTYOverallCapKillsAForeverChatteringExchange`, `TestSandboxEnvKeepsTempFilesInsideTheSandbox`, `TestSandboxEnvKeepsWindowsHomeInsideTheSandbox`, `TestSelectAxesDefaultsToNone`, `TestSortJourneysKeepsTheCoreAndTheAxesApart`, `TestTransitionCorpusPreservesStandaloneReviewModeChange`, `TestUncapturedStderrMakesTheDimensionNull`, `TestUndeclaredStepsCarryNoDeadEndOutcome`, `TestUnsupportedCommandsAreNeitherBlockNorRecovery`, `TestUntouchedJourneyNeverTouchesTheSwitch`, `TestValidateAxesRejectsAnAxisThatDeclaresNothing`, `TestValidateCorpusFailsLoudly`.

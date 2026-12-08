@@ -92,3 +92,12 @@ Section headings today do not follow the six-section style-guide order (they are
 - `ask-on-risk` here asks "which strategy to use", while `chained-pr` presents a three-option menu; the two should describe the same single question.
 - The pinned phrase "Budget is not code-golf" is an idiom; keep the literal and follow it with a plain explanation.
 - Behavior evals: given a diff mixing a feature, its tests, an unrelated refactor and docs, the proposed plan puts tests and docs with the feature and the refactor in a separate commit; no proposed commit is "all tests"; each planned commit lists a verification command; at 600 authored lines with `ask-on-risk`, exactly one question is asked; with `single-pr`, the agent does not claim an exception was accepted.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/skill_text_parity_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/cli/run_integration_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |

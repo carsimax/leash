@@ -356,3 +356,15 @@ function must stay reachable from non-test code or tests as today.
    `CLAUDE.md` that held only the block leaves an empty file.
 8. **Symlinked settings fail late**, after the rule and style files were
    written.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/cli/persona_language_contract_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/sync_noop_backup_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/components/golden_test.go` | deleted; rewritten as `internal/components/installed_golden_test.go` (`tests-k5.md`) |
+| `internal/components/persona/persona_language_contract_test.go` | deleted; covered by `internal/components/persona/persona_contract_test.go` |
+| `internal/components/persona/resources_test.go` | deleted; covered by `internal/components/persona/persona_contract_test.go` |

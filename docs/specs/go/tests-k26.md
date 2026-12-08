@@ -959,3 +959,19 @@ The owner resolved the upgrade hazard and the missing isolation:
 
 - All four `RunArgs` upgrade tests replace `updateCheckFiltered` with a fixed engram `UpdateAvailable` answer, so none reaches the network. `TestRunArgs_UpgradeNoArgs` and `TestRunArgs_UpgradeToolFilter` also replace `upgradeExecuteWithOptions` with a recorder. The first asserts exactly one call that is not a dry run. The second asserts that the check filter is exactly `[engram]` and that the executor is called once. Both now fail on any error instead of logging it. The two dry-run tests keep the real executor, whose dry-run path returns before it downloads anything.
 - The app `TestMain` calls `testenv.Isolate()` before it sets `HOME`.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/app/install_modifier_preflight_test.go` | deleted; rewritten as `internal/app/install_post_detection_test.go` (this unit) |
+| `internal/app/install_prepared_dispatch_test.go` | deleted; rewritten as `internal/app/install_post_detection_test.go` (this unit) |
+| `internal/app/parity_test.go` | deleted; rewritten as `internal/app/install_post_detection_test.go`, `internal/app/platform_guard_dispatch_test.go` (this unit) |
+| `internal/app/update_test.go` | deleted; rewritten as `internal/app/update_upgrade_seams_test.go` (this unit) |
+| `internal/components/agentguidance/orchestrator_module_install_test.go` | deleted; rewritten as `internal/components/agentguidance/module_plan_lifecycle_test.go` (this unit) |
+| `internal/components/agentguidance/orchestrator_module_transaction_test.go` | deleted; rewritten as `internal/components/agentguidance/module_core_publication_test.go` (this unit) |
+| `internal/components/persona/main_test.go` | deleted; rewritten as `internal/components/persona/testmain_test.go` (this unit) |
+| `internal/components/uninstall/main_test.go` | deleted; rewritten as `internal/components/uninstall/testmain_test.go` (this unit) |
+| `internal/testenv/isolate_test.go` | deleted; rewritten as `internal/testenv/isolate_unset_test.go` (this unit) |

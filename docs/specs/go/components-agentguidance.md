@@ -782,3 +782,12 @@ Added:
     failing contract source reports the source failure.
 13. **A stale package-level fallback source** (`reviewContractSource`) exists
     in production code only so tests can set it.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/agentguidance/orchestrator_module_install_test.go` | deleted; rewritten as `internal/components/agentguidance/module_plan_lifecycle_test.go` (`tests-k26.md`) |
+| `internal/components/agentguidance/orchestrator_module_transaction_test.go` | deleted; rewritten as `internal/components/agentguidance/module_core_publication_test.go` (`tests-k26.md`) |

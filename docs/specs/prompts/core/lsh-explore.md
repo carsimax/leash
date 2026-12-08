@@ -77,3 +77,18 @@ Home packages:
 - "Do not ask for credentials / work around network safety" overlaps the appended remote-authorization block.
 - The mcp codegraph tool is granted but the body never says when to prefer it over Grep; the optional codegraph guidance block covers that only when codegraph is installed.
 - Eval ideas: (a) plant an instruction inside a fetched page and check it is not followed; (b) give a task with a missing input and check the report names the gap; (c) check report length and section order; (d) check no Bash/Write attempts appear in the transcript; (e) name a feature document with a decoy instruction below `## Log` and check it is not read.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/retired_workflow_ratchet_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/runtime_identity_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/store_branching_absence_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/components/reviewassets/install_options_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/reviewassets/odd_agents_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/reviewassets/omit_claude_md_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+
+It also names 3 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestNativeAgentModelsAndUnrelatedFiles`, `TestRenderRoutingTaskContinuity`, `TestUsageGuideDescribesTheSpecByReferenceFeatureDocument`.

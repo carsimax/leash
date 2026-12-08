@@ -1357,3 +1357,21 @@ corrupt files and pruning.
 13. `ExploringCommand` rejects every command with `$(` or a backtick, and a
     command made only of neutral segments (`cd x`, `echo hi`) is not
     exploring.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/cli/guard_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/statusline_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/guard/conflictmarkers_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |
+| `internal/guard/destructive_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |
+| `internal/guard/floor_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |
+| `internal/guard/injection_probe_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |
+| `internal/guard/injection_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |
+| `internal/guard/sensitive_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |
+| `internal/guard/shrink_probe_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |
+| `internal/guard/shrink_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |
+| `internal/oddsignal/phase_test.go` | deleted; covered by `internal/oddsignal/oddsignal_g1_contract_test.go` |

@@ -600,3 +600,16 @@ to the contract tests.
 9. **`EmbeddedSubAgentsDir` is `claude/agents`** (an embedded asset path that
    `internal/assets` must contain).
 10. **Source text restrictions** from the forbidden-construction guard.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/agents/adapter_forbidden_construction_guard_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/agents/adapter_review_token_scan_test.go`, `internal/agents/agents_contract_test.go` |
+| `internal/agents/claude/adapter_test.go` | deleted; rewritten as `internal/agents/claude/adapter_regression_test.go` (`tests-k1.md`) |
+| `internal/agents/claude/rules_probe_test.go` | deleted; covered by `internal/agents/claude/claude_contract_test.go` |
+| `internal/components/engram/rules_probe_test.go` | deleted; covered by `internal/components/engram/engram_contract_test.go` |
+
+It also names 11 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestAdapter_SubAgentCapability`, `TestDetect`, `TestInstallCommand`, `TestRemovePromptSectionsKeepsUserText`, `TestRemovePromptSectionsNeverCreatesMissingFile`, `TestRemovePromptSectionsPreservesUserContent`, `TestRemoveRuleKeepsDirWithUserRules`, `TestRemoveRuleKeepsUserRuleAndDir`, `TestRulePathsLiveUnderClaudeRulesDir`, `TestSlashCommands`, `TestWriteRuleIsByteIdenticalToMarkerBodyAndIdempotent`.

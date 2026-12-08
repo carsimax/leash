@@ -564,3 +564,19 @@ decision.
    that `.json.bak` / `.json5` are not JSON.
 9. **Numeric values of the three scope modes** and fallback being the zero
    value.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/agents/adapter_forbidden_construction_guard_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/agents/adapter_review_token_scan_test.go`, `internal/agents/agents_contract_test.go` |
+| `internal/agents/capability_manifest_test.go` | deleted; covered by `internal/agents/agents_contract_test.go` |
+| `internal/agents/discovery_test.go` | deleted; covered by `internal/agents/agents_contract_test.go` |
+| `internal/agents/factory_test.go` | deleted; covered by `internal/agents/agents_contract_test.go` |
+| `internal/agents/registry_test.go` | deleted; covered by `internal/agents/agents_contract_test.go` |
+| `internal/agents/settings_path_test.go` | deleted; covered by `internal/agents/agents_contract_test.go` |
+| `internal/components/skills/inject_test.go` | deleted; covered by `internal/components/skills/skills_contract_test.go` |
+
+It also names 16 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestConfigRootsForBackup_`, `TestDefaultRegistryIncludesAllAgents`, `TestDefaultRegistryManifestsMatchEveryAdapterProjection`, `TestDefaultRegistrySupportedAgentsMatchesFactoryAgents`, `TestDiscoverInstalled_`, `TestFactoryRejectsRetiredAgents`, `TestFactoryRejectsUnsupportedAgent`, `TestFactoryReturnsMVPAdapters`, `TestJSONSettingsPathClassifiesExtensionCaseInsensitively`, `TestJSONSettingsPathKeepsOnlyJSONNativeSettings`, `TestReadSelectionScope`, `TestRegistryRejectsAdapterWithoutTypedManifest`, `TestRegistryRejectsDuplicateAgent`, `TestRegistryRejectsLegacyProjectionMismatch`, `TestRegistryRejectsWeakenedRoutingManifest`, `TestScanConfigsAgreesWithAdapterGlobalConfigDir`.

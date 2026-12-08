@@ -838,3 +838,21 @@ contract test, and each is covered by `internal/system/rewrite_test.go`.
   `AddToUserPathWithResult` (and `AddToUserPath` calls `addToProcessPath`),
   so presence is decided once and all three stay reachable for the dead-code
   ratchet.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/system/config_scan_test.go` | deleted; covered by `internal/system/system_contract_test.go` |
+| `internal/system/cwd_test.go` | deleted; covered by `internal/system/system_contract_test.go` |
+| `internal/system/deps_test.go` | deleted; covered by `internal/system/system_contract_test.go` |
+| `internal/system/detect_test.go` | deleted; covered by `internal/system/system_contract_test.go` |
+| `internal/system/guard_test.go` | deleted; covered by `internal/system/system_contract_test.go` |
+| `internal/system/install_deps_test.go` | deleted; covered by `internal/system/system_contract_test.go` |
+| `internal/system/nonbrew_test.go` | deleted; covered by `internal/system/system_contract_test.go` |
+| `internal/system/path_test.go` | deleted; covered by `internal/system/system_contract_test.go` |
+| `internal/system/probe_skip_test.go` | deleted; covered by `internal/system/system_contract_test.go` |
+
+It also names 33 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestAddToProcessPathAddsToProcessEnv`, `TestAddToUserPathAlreadyPresent`, `TestAddToUserPathUsesProcessPathInGoTests`, `TestDarwinDependencyHintsNeverMentionBrew`, `TestDarwinPlatformProfileUnchanged`, `TestDarwinProfileIgnoresHomebrew`, `TestDefineDependenciesDarwin`, `TestDefineDependenciesNodeMinVersion`, `TestDependencyReportMissingRequired`, `TestDetectDepsWithMockDeps`, `TestDetectFromInputsMarksSupportedMacOS`, `TestDetectFromInputsShellDefaultsToUnknown`, `TestDetectProbesToolsByDefault`, `TestDetectRunsNoToolWithCallerSuppliedEngram`, `TestDetectSingleDepSurvivesDeletedWorkingDirectory`, `TestDetectSingleDepWithEchoTrue`, `TestEnsureCommandDir`, `TestEnsureCommandDirHandlesUnavailableWorkingDirectory`, `TestEnsureSupportedOSAllowsMacOS`, `TestEnsureSupportedOSRejectsNonMacOS`, `TestFormatMissingDepsMessageAllPresent`, `TestGoAvailableInPlatformProfile`, `TestHomebrewManagedWarningNamesTools`, `TestInstallHintForDepDarwin`, `TestIsHomebrewManagedPath`, `TestIsSupportedOSAcceptsOnlyDarwin`, `TestParseVersionNode`, `TestParseVersionParts`, `TestRemoveFromUserPathRemovesOneProcessEntryWithoutRegistryMutation`, `TestRenderDependencyReportAllPresent`, `TestResolvePlatformProfileRejectsNonDarwin`, `TestScanConfigs_ReturnsAllKnownAgentsWithExistsFlag`, `TestVersionAtLeast`.

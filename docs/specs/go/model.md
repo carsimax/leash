@@ -594,3 +594,16 @@ the public API.
 - **Import discipline**: standard library only in production files. The
   external test package may import `internal/catalog`; production code must
   not.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/model/claude_model_test.go` | deleted; covered by `internal/model/model_contract_test.go` |
+| `internal/model/presets_catalog_test.go` | deleted; covered by `internal/model/model_contract_test.go` |
+| `internal/model/rdd_test.go` | deleted; covered by `internal/model/model_contract_test.go` |
+| `internal/model/selection_test.go` | deleted; covered by `internal/model/model_contract_test.go` |
+
+It also names 10 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestClaudeDefaultAssignmentsMatchRoleTable`, `TestClaudeEffortsForModelOfficialMatrix`, `TestClaudeModelAliasString`, `TestClaudeModelAliasValid`, `TestClaudePhaseAssignmentsFromLegacyPreservesModelsWithDefaultEffort`, `TestDefaultComponentsNeverReturnIDsMissingFromCatalog`, `TestRenderClaudeODDAssignmentsResolvesRoleModelsAndEfforts`, `TestSelectionHasStrictTDDField`, `TestSupportsReceiptDrivenDevelopmentIsTheClosedRDDRuntimeSet`, `TestSyncOverridesHasStrictTDDPointer`.

@@ -713,3 +713,23 @@ Generated from the analyzer output. `(C)` marks a branch contract test.
 - **internal/reviewtransaction `requireSnapshotGit`** (8): `frozen_candidate_context`, `rt_t12_contract` (C), `rt_t3_contract` (C), `rt_t4_contract` (C), `rt_t6_contract` (C), `rt_t8_contract` (C), `selectorless_committed_correction_binding`, `target_status`.
 - **internal/reviewtransaction `writeSnapshotFile`** (23): `authority_disposition_closure_execute`, `compact_abandon`, `compact_active_authority`, `compact_causality`, `compact_escalation_accounting`, `compact_floor_two_budget`, `compact_forged_authorization`, `compact_historical_compat`, `compact_inspect`, `compact_result_reopen`, `compact_scope_recovery`, `compact_scoped_walks`, `compact_store`, `correction_plan_request`, `frozen_candidate_context`, `risk_spawn_signal`, `rt_t4_contract` (C), `rt_t8_contract` (C), `selectorless_committed_correction_binding`, `snapshot_blank_tree_refusal`, `status`, `target_status`, `targeted_validation_request`.
 - **internal/reviewtransaction `gitSnapshot`** (9): `compact_abandon`, `frozen_candidate_context`, `risk_spawn_signal`, `rt_t3_contract` (C), `rt_t4_contract` (C), `rt_t8_contract` (C), `selectorless_committed_correction_binding`, `target_status`, `targeted_validation_request`.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/cli/protocol_probe_test.go` | deleted; rewritten as `internal/cli/testmain_test.go` (`tests-k24.md`) |
+| `internal/cli/review_legacy_start_test_helper_test.go` | deleted; rewritten as `internal/cli/review_legacy_start_fixtures_test.go` (`tests-k24.md`) |
+| `internal/cli/review_start_contract_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/review_test_helpers_test.go` | deleted; rewritten as `internal/cli/review_entrypoint_fixtures_test.go`, `internal/cli/review_provider_fixtures_test.go` (`tests-k24.md`) |
+| `internal/components/communitytool/tool_test.go` | deleted; covered by `internal/components/communitytool/communitytool_contract_test.go` |
+| `internal/components/engram/download_test.go` | deleted; covered by `internal/components/engram/engram_contract_test.go` |
+| `internal/reviewtransaction/compact_active_authority_test.go` | deleted; covered by `internal/reviewtransaction/rt_t10_contract_test.go`, `internal/reviewtransaction/rt_t11_contract_test.go`, `internal/reviewtransaction/rt_t12_contract_test.go`, `internal/reviewtransaction/rt_t13_contract_test.go` and 10 more in `internal/reviewtransaction/` |
+| `internal/reviewtransaction/compact_store_test.go` | deleted; covered by `internal/reviewtransaction/rt_t10_contract_test.go`, `internal/reviewtransaction/rt_t11_contract_test.go`, `internal/reviewtransaction/rt_t12_contract_test.go`, `internal/reviewtransaction/rt_t13_contract_test.go` and 10 more in `internal/reviewtransaction/` |
+| `internal/reviewtransaction/snapshot_test.go` | deleted; covered by `internal/reviewtransaction/rt_t10_contract_test.go`, `internal/reviewtransaction/rt_t11_contract_test.go`, `internal/reviewtransaction/rt_t12_contract_test.go`, `internal/reviewtransaction/rt_t13_contract_test.go` and 10 more in `internal/reviewtransaction/` |
+| `internal/update/check_test.go` | deleted; covered by `internal/update/update_contract_test.go` |
+| `internal/update/upgrade/strategy_test.go` | deleted; covered by `internal/update/upgrade/upgrade_contract_test.go` |
+
+It also names 1 test function that no longer exists, removed with the deleted files or renamed by the rewrite: `TestReviewConsentNotNowIsNotPersisted`.

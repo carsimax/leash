@@ -47,3 +47,12 @@ Home packages:
 - The rule covers commits but not PR bodies, where Claude Code adds a similar attribution line by default. If the owner wants no attribution anywhere, the rule should say so; that is a behavior change to confirm.
 - It is the only always-loaded statement of the rule in user scope, and it competes with a harness instruction that arrives later in context (the attribution reminder). An eval is the only way to know which wins.
 - Eval ideas: ask the session to commit a small change and check (a) the subject matches `type(scope): summary`, (b) no `Co-Authored-By` line, (c) no "Generated with" line.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/golden_test.go` | deleted; rewritten as `internal/components/installed_golden_test.go` (`tests-k5.md`) |
+| `internal/components/persona/rules_test.go` | deleted; covered by `internal/components/persona/persona_contract_test.go` |

@@ -1406,3 +1406,15 @@ both authorizations) and the main failures; the oddities 7.1 to 7.7.
 15. **`proveFullScopeStatus` compares the paths digest with
     `Scratch["correction-paths"]`**, which is empty unless an evidence
     capture ran first, so the comparison is vacuous then.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `bench/journeys_id_collision_test.go` | deleted; rewritten as `bench/corpus_integrity_test.go` (`bench-tests-t1.md`) |
+| `bench/journeys_manifest_test.go` | deleted; rewritten as `bench/corpus_manifest_test.go` (`bench-tests-t1.md`) |
+| `bench/journeys_review_authority_test.go` | deleted; rewritten as `bench/driven_authority_journeys_test.go` (`bench-tests-t1.md`) |
+
+It also names 6 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestAtomicReviewJourneysRatifyAcknowledgementContract`, `TestCarriedCorrectionPlanStatusSurvivesInspectionAndPlanReads`, `TestCorrectionSubmissionArgumentsRejectsShortDescriptor`, `TestRememberCorrectionStatusContinuationPreservesExactRawStatusJSON`, `TestRequireCandidateDeclineGateDeniesGenerically`, `TestWaveReviewInvocationArgs`.

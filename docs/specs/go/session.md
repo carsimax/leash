@@ -252,3 +252,9 @@ tests). Homes and temp roots are `t.TempDir()`; probes are replaced through
 8. **The default `StartToken` shells out to `ps`** once for each ledger whose
    owner is alive (the previous ledger, every swept candidate) and once for
    a new ledger, so a `Start` with many live sessions runs `ps` many times.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written.
+
+It also names 2 test functions that no longer exist in the tree: `TestEnd`, `TestSweep`.

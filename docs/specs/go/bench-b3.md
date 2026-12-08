@@ -937,3 +937,19 @@ abandon; j85 parse refusals; the three compat composites (every message).
     imported in `text.go`); only its paths matter to the journeys.
 12. **`compatBaseDiffCandidate` joins `Repo + "/feature.go"`** with a string
     instead of `filepath.Join`; harmless on macOS.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `bench/axis_compatibility_test.go` | deleted; its tests are covered by the bench contract tests (`bench-tests-t1.md`) |
+| `bench/axis_test.go` | deleted; its tests are covered by the bench contract tests (`bench-tests-t1.md`) |
+| `bench/classify_test.go` | deleted; rewritten as `bench/classifier_recorded_bytes_test.go`, `bench/classifier_rule_gaps_test.go` (`bench-tests-t1.md`) |
+| `bench/journeys_id_collision_test.go` | deleted; rewritten as `bench/corpus_integrity_test.go` (`bench-tests-t1.md`) |
+| `bench/journeys_manifest_test.go` | deleted; rewritten as `bench/corpus_manifest_test.go` (`bench-tests-t1.md`) |
+| `bench/journeys_review_authority_test.go` | deleted; rewritten as `bench/driven_authority_journeys_test.go` (`bench-tests-t1.md`) |
+| `bench/journeys_transition_test.go` | deleted; its tests are covered by the bench contract tests (`bench-tests-t1.md`) |
+
+It also names 1 test function that no longer exists, removed with the deleted files or renamed by the rewrite: `TestSortJourneysKeepsTheCoreAndTheAxesApart`.

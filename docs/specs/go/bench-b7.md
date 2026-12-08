@@ -1028,3 +1028,12 @@ vars swapped for the bytes the digests pin.
     existing file's mode.
 20. **The partition sized the unit at about 1,800 lines**; it is 1,294
     (582 + 250 + 196 + 266).
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `bench/journeys_id_collision_test.go` | deleted; rewritten as `bench/corpus_integrity_test.go` (`bench-tests-t1.md`) |
+| `bench/journeys_manifest_test.go` | deleted; rewritten as `bench/corpus_manifest_test.go` (`bench-tests-t1.md`) |

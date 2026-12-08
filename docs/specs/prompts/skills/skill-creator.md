@@ -115,3 +115,14 @@ Description tokens the routing prompts rely on: create, new, skill, frontmatter,
 - Token counts are not measurable by the agent; give a rough word equivalent or a line count alongside.
 - The `author` placeholder suggests a GitHub username while shipped skills use a full name; harmless, but pick one.
 - Behavior evals: a created skill passes the five frontmatter rules; its body has the six headings in order; no keywords section; references resolve to files that exist; the report names the guide used; `lsh skill-registry refresh --cwd` was run for a project skill; asked to create a skill for a one-off task, the agent declines and says why; asked for a skill that duplicates an existing one, it proposes updating the existing skill.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/skills_frontmatter_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/catalog/skills_test.go` | deleted; covered by `internal/catalog/catalog_contract_test.go` |
+| `internal/components/golden_test.go` | deleted; rewritten as `internal/components/installed_golden_test.go` (`tests-k5.md`) |
+| `internal/components/skills/inject_test.go` | deleted; covered by `internal/components/skills/skills_contract_test.go` |

@@ -106,3 +106,9 @@ Home packages:
 - Behavior 13 says the worker "may save a significant discovery to memory"; the `lsh-work` prompt restricts that to a parent-validated project. Not contradictory, but the contract omits the condition.
 - Behavior 18 mentions "the parent's session" without saying which session concept (Engram session); context is assumed.
 - Eval ideas: (a) Engram write fails mid-task: the document is still updated, the mirror is marked pending, work continues; (b) after a simulated partial sync the model checks state before re-writing; (c) no reconciliation script is created; (d) notes added between transitions do not trigger a mirror write.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written.
+
+It also names 7 test functions that no longer exist in the tree: `TestClaudeGlobalDeliveryKeepsEveryRenderedLine`, `TestInjectRoutingInstallsOrchestratorForEveryRuntime`, `TestInstalledNativeCheckingPointsAtDeliveredClose`, `TestInstalledOrchestratorDelegatesForReason`, `TestRenderRoutingOpensWithTheODDProtocol`, `TestRoutingSmallWorkKeepsTestFirstApplicability`, `TestT12OrchestratorRenderContracts`.

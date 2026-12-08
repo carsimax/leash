@@ -917,3 +917,22 @@ dead-code baseline names `upgrade.go` and `upgrade_sync.go`.
 16. The partial reset result has two blank rows before the key hints unless
     it ends with the unrestored-directories part, and lists skipped entries
     regardless of `Present`.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/planner/review_test.go` | deleted; covered by `internal/planner/planner_contract_test.go` |
+| `internal/tui/model_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |
+| `internal/tui/navigation_safety_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |
+| `internal/tui/review_mode_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |
+| `internal/tui/review_store_reset_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |
+| `internal/tui/screens/retired_workflow_text_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/tui/screens/retired_workflow_screens_test.go`, `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |
+| `internal/tui/screens/review_test.go` | deleted; covered by `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |
+| `internal/tui/screens/sync_screen_test.go` | deleted; covered by `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |
+| `internal/tui/screens/uninstall_result_test.go` | deleted; covered by `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |
+| `internal/tui/screens/upgrade_sync_test.go` | deleted; covered by `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |
+| `internal/tui/screens/upgrade_test.go` | deleted; covered by `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |
+| `internal/tui/screens/welcome_test.go` | deleted; covered by `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |

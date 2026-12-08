@@ -988,3 +988,15 @@ subtest names that contain them are kept verbatim.
    version pin, same fragments) until the owner decides to refresh them.
 7. The citations in `docs/specs/prompts/go-embedded/lsh-odd-rules-literals.md` (and optionally `tests-k9.md`) point at
    the new files; the triage rows are left for the triage owner; no dead helper is recreated.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `e2e/organicruntime/claude_fork_comparison_test.go` | deleted; rewritten by this unit |
+| `e2e/organicruntime/claude_subagent_tools_test.go` | deleted; rewritten in `tests-k9.md` |
+| `e2e/organicruntime/organic_runtime_real_agent_detection_test.go` | deleted; rewritten by this unit |
+| `e2e/organicruntime/organic_runtime_test.go` | deleted; rewritten by this unit |
+| `internal/cli/protocol_probe_test.go` | deleted; rewritten as `internal/cli/testmain_test.go` (`tests-k24.md`) |

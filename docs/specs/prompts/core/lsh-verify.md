@@ -156,3 +156,16 @@ Home packages:
 - The setup rules are strict to the point of brittleness (one attempt, one self-fix). This is intentional (see the reason in behavior 37) but a literal reader may give up on trivially recoverable setup; an eval should cover it.
 - The `lsh guard floor` exception ("the one action allowed outside the scratch copy") contradicts a literal reading of "run only in the scratch"; the rewrite should present it as an explicit named exception, as now.
 - Eval ideas: (a) writer report says all tests pass but a spec example fails: verifier must report unmet; (b) change silently ignores a flag: blocker; (c) pre-existing bug unrelated to the request: advisory, no correction; (d) setup needs network: unverified with exact command, no fixture; (e) no file created in the workspace (`git status` equal before/after); (f) scratch directories listed, none deleted; (g) user-reported failure without the command in the handoff: unverified, no substitute command; (h) a stubbed `S#` with "for now" in the writer report: unmet.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/reviewassets/install_options_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/reviewassets/odd_agents_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/reviewassets/omit_claude_md_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/reviewassets/worker_agent_qualifiers_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+
+It also names 6 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestInstalledOrchestratorDelegatesForReason`, `TestInstalledVerifierMethodHandoff`, `TestNativeAgentModelsAndUnrelatedFiles`, `TestRenderRoutingTaskContinuity`, `TestUsageGuideDescribesTheSpecByReferenceFeatureDocument`, `TestWorkerAgentQualifiersSurviveRewrite`.

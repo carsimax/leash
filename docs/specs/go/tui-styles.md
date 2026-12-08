@@ -164,3 +164,14 @@ border and padding of every style through `lipgloss` getters.
    and a version with a leading space is left without the prefix.
 5. **Everything is an exported mutable variable**; any package can restyle
    the TUI by assignment.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/tui/model_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |
+| `internal/tui/styles/styles_test.go` | deleted; covered by `internal/tui/styles/styles_contract_test.go` |
+
+It also names 1 test function that no longer exists, removed with the deleted files or renamed by the rewrite: `TestPaletteIsAdaptiveClaude`.

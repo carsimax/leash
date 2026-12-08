@@ -211,3 +211,11 @@ Files and lines in category `covered`. Owner-written files are listed separately
   production file names), the manifest test, and the driven `LSH_BENCH_BINARY` pin. The manifest test keeps the name
   `TestRegisteredJourneysMatchTheManifest` and the flag `-update-journey-manifest`, because the skill cites both. All
   15 files are deleted in the same change. No contract test uses an inherited helper.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `cli/review_operation_contract_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |

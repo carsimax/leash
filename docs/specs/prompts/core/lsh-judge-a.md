@@ -96,3 +96,17 @@ Home packages:
 - The agent is told its tools carry no write access and also told it is read-only; the allowlist enforces it.
 - `evidence_class` shows only `deterministic` in the template; the allowed values are defined by the skill, not here.
 - Eval ideas: (a) clean target returns exactly `{"rows":[]}` with no prose; (b) target with one real bug and several style nits returns one row; (c) re-judgment mode with extra visible bugs returns only the listed IDs; (d) output parses as JSON and has no extra keys; (e) severity never takes a value outside the four.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/judgment_day_standalone_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/components/reviewassets/install_options_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/reviewassets/omit_claude_md_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/reviewassets/worker_agent_qualifiers_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/components/uninstall/cleaners_test.go` | deleted; covered by `internal/components/uninstall/uninstall_contract_test.go` |
+
+It also names 5 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestMemoryAgentsUseParentProject`, `TestNativeAgentModelsAndUnrelatedFiles`, `TestRemoveManagedPersonaPreamble_PreservesManagedSuffix`, `TestRemoveMarkdownSections_RemovesSlimResidualPersonaViaMarkerNotFingerprint`, `TestWorkerAgentQualifiersSurviveRewrite`.

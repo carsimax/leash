@@ -80,3 +80,16 @@ Home packages:
 - Behavior 11 duplicates Claude Code's native skill listing behavior.
 - The user scope gets none of behaviors 10 and 11; if they matter they are missing there, and if they do not they can go here too. Owner decision.
 - Eval ideas: in a workspace install, (a) a commit message has no attribution trailer; (b) the session does not answer twice-as-long because the same length rule is present in two places (regression check after consolidation).
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/golden_test.go` | deleted; rewritten as `internal/components/installed_golden_test.go` (`tests-k5.md`) |
+| `internal/components/persona/inject_test.go` | deleted; covered by `internal/components/persona/persona_contract_test.go` |
+| `internal/components/persona/rules_test.go` | deleted; covered by `internal/components/persona/persona_contract_test.go` |
+| `internal/components/uninstall/cleaners_test.go` | deleted; covered by `internal/components/uninstall/uninstall_contract_test.go` |
+
+It also names 5 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestInjectClaudeNeutralWritesResidualPersonaWithoutRegionalLanguage`, `TestInjectClaudeWritesSectionWithRealContent`, `TestInjectNeutralIdempotentWithManagedSections`, `TestPersonaContentResidualDispatchAllAgents`, `TestRemoveMarkdownSections_RemovesSlimResidualPersonaViaMarkerNotFingerprint`.

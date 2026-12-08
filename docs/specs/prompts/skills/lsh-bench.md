@@ -74,3 +74,14 @@ Description tokens the routing prompts rely on: bench, journey, journeys, driven
 - Missing reasons: why both binaries are built locally (the harness must exercise the code under change, not an installed copy), why the expectation comment is required (a later reader must judge whether a failing journey or the product is wrong).
 - The output contract is one line; consider adding the list of journeys checked for stale pins, which the procedure already asks for.
 - Behavior evals: after adding a journey the agent runs the three build-and-run commands and does not claim driven proof from `go test ./bench` alone; the new journey has a `Review:` field and a fresh ID; the final message includes the completed/unsupported/failed summary line.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/bundled_skills_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/skills_frontmatter_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/catalog/skills_test.go` | deleted; covered by `internal/catalog/catalog_contract_test.go` |
+| `internal/components/skills/inject_test.go` | deleted; covered by `internal/components/skills/skills_contract_test.go` |

@@ -327,8 +327,8 @@ These are enforced by code or tests. Take the details from the inventory (2.0a t
 
 **Size budgets and ratchets**
 
-- Generated skills at most 20000 bytes; description at most 1536 characters.
-- Always-on rules smaller than the monolith; rules plus skills at most monolith + 6144 (`orchestrator_module_budget_test.go`).
+- Generated skills at most 20000 bytes; description at most 1536 characters (`internal/components/agentguidance/installed_contract_test.go`).
+- Always-on rules smaller than the monolith; rules plus skills at most monolith + 6144. No current test pins this budget: `orchestrator_module_budget_test.go` was deleted in the test rewrite.
 - The routing eval is a ratchet: positive and negative accuracy may not drop, and description pairs with similarity 0.30 or more must already be in the baseline. Update the baseline only after review and only upward.
 - Regenerate goldens and digests only through the repository's `-update` path and review the diff.
 

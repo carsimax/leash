@@ -978,3 +978,16 @@ the welcome exchange and both TTY journeys.
 16. **The lens-budget fixture writes 4.8 MB** (two 2.4 MB files).
 17. **`edgeJourneys`' comment says "reproducible on Linux"**; the fork is
     macOS-only and the fixtures run there.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `bench/journeys_id_collision_test.go` | deleted; rewritten as `bench/corpus_integrity_test.go` (`bench-tests-t1.md`) |
+| `bench/journeys_manifest_test.go` | deleted; rewritten as `bench/corpus_manifest_test.go` (`bench-tests-t1.md`) |
+| `bench/journeys_review_authority_test.go` | deleted; rewritten as `bench/driven_authority_journeys_test.go` (`bench-tests-t1.md`) |
+| `bench/report_dead_end_test.go` | deleted; its tests are covered by the bench contract tests (`bench-tests-t1.md`) |
+
+It also names 2 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestRetiredSDDSourceAbsent`, `TestReviewRecoveryGuardRailsPreserved`.

@@ -869,3 +869,18 @@ Update these in the same commit (rename the file, keep the test names):
 3. `go test ./internal/components -update`, then `git status --porcelain testdata/golden` must be empty (the update
    path writes identical bytes).
 4. `go test ./internal/gofmtcheck` (gofmt on tracked files).
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/backup/manifest_test.go` | deleted; rewritten as `internal/backup/manifest_metadata_test.go` (this unit) |
+| `internal/backup/restore_test.go` | deleted; rewritten as `internal/backup/restore_regression_test.go` (`tests-k1.md`) |
+| `internal/backup/snapshot_dir_fsync_test.go` | deleted; rewritten as `internal/backup/path_kind_restore_test.go` (this unit) |
+| `internal/components/delivery_guarantee_installed_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/components/engram_installed_delivery_test.go`, `internal/components/installed_golden_test.go` |
+| `internal/components/golden_test.go` | deleted; rewritten as `internal/components/installed_golden_test.go` (this unit) |
+| `internal/components/persona/rules_test.go` | deleted; covered by `internal/components/persona/persona_contract_test.go` |
+| `internal/state/manifest_test.go` | deleted; covered by `internal/state/compat_contract_test.go`, `internal/state/state_contract_test.go` |
+| `internal/state/state_test.go` | deleted; rewritten as `internal/state/install_state_compat_test.go` (this unit) |

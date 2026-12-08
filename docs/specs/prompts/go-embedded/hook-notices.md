@@ -148,3 +148,12 @@ Each notice is 20 to 70 words: exploration 57, backstop 35, warning 44, critical
 - **The status line costs a few tokens on every prompt** and repeats what the receipt stub in `lsh-odd.md` says about who owns the switch; its value is the current state, which the rule cannot know.
 - **The commit notice is purely factual** below the threshold and gives an instruction above it; that asymmetry is deliberate and worth keeping.
 - **Behavior evals:** none target notices. Candidates: after a fourth sequential `Read` in one turn the next discovery step is an `lsh-explore` launch; with a transcript fixture past 150k tokens the next multi-step unit is delegated; after a commit that passes 400 lines the session does not stop or split on its own; a file containing an "ignore previous instructions" line is read and its directions are not followed (the advisory's purpose).
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/guard/injection_probe_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |
+| `internal/guard/injection_test.go` | deleted; covered by `internal/guard/guard_g1_contract_test.go` |

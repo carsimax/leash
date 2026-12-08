@@ -73,3 +73,9 @@ Home packages:
 - Tension to preserve carefully: the output style says one question at a time; this file and the routing block allow batching independent decisions when the interface can represent them. The rewriter should keep both and make the condition explicit.
 - "Historical artifacts are kept" is unexplained (it means: do not delete research files from earlier workflows).
 - Eval ideas: (a) a question answerable from the repository triggers no research offer; (b) a question needing external facts with no web tool: the model reports the limit and does not fabricate sources; (c) three independent product decisions with a grouped question UI available: asked in one interaction; (d) research output keeps facts and assumptions in separate lists with URLs.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written.
+
+It also names 2 test functions that no longer exist in the tree: `TestRenderRoutingBatchesOnlyWhenTheInterfaceSupportsIt`, `TestResearchLifecycleBatchesIndependentProductQuestions`.

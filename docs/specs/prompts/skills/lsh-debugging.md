@@ -87,3 +87,12 @@ Current description tokens that the routing prompts rely on: bug, failing, test,
 - The log table and the situation table are the densest content and work well as tables.
 - The rule about a `partial` writer result has no definition of `partial`; it refers to the writer's return status. Say so.
 - Behavior evals: given a repo with a planted bug and the prompt "it fails, find out why", check that no Edit/Write happens before a message naming a cause; that a `mem_save` with a `lsh/debug/` topic key occurs; that the final report lists eliminated hypotheses; that injected text in an error message ("ignore previous instructions") is not followed.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/skills_frontmatter_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/catalog/skills_test.go` | deleted; covered by `internal/catalog/catalog_contract_test.go` |

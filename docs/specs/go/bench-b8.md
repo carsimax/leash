@@ -896,3 +896,14 @@ end to end through `runJourney`.
 17. **The bare origin's HEAD names no branch that exists** (git's built-in
     default), so the sibling clones check out `main` explicitly; j83 clones
     with `--no-checkout`, j86 without.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `bench/journeys_id_collision_test.go` | deleted; rewritten as `bench/corpus_integrity_test.go` (`bench-tests-t1.md`) |
+| `bench/journeys_issue_3565_test.go` | deleted; covered by `bench/bench_b1_contract_test.go`, `bench/bench_b2_contract_test.go`, `bench/bench_b3_contract_test.go`, `bench/bench_b4_contract_test.go` and 4 more in `bench/` |
+| `bench/journeys_manifest_test.go` | deleted; rewritten as `bench/corpus_manifest_test.go` (`bench-tests-t1.md`) |
+| `bench/journeys_reviewed_superset_test.go` | deleted; covered by `bench/bench_b1_contract_test.go`, `bench/bench_b2_contract_test.go`, `bench/bench_b3_contract_test.go`, `bench/bench_b4_contract_test.go` and 4 more in `bench/` |

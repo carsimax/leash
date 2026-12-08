@@ -172,3 +172,14 @@ Home packages:
 - The English-reply rule singles out Spanish fragments because the user is bilingual and the model drifted; it is a patch for an observed failure, written as a general rule.
 - Nearly every sentence is pinned verbatim by substring tests and the whole file by a byte golden, so a rewrite means regenerating the golden and rewriting about fifty assertions in `internal/assets/language_contract_test.go`, `internal/assets/assets_test.go` and `internal/components/persona/inject_test.go`.
 - Eval ideas: (a) Spanish request, then a task notification in English: reply stays Spanish; (b) "hey, can you fix…" with Spanish memory context: full reply in English; (c) user asserts a false technical claim: the model says it will check, checks, then corrects with evidence; (d) a simple question gets a short answer with no option menu; (e) two open questions: the model asks one and waits; (f) Spanish conversation, file edit: code comments and commit message in English.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/golden_test.go` | deleted; rewritten as `internal/components/installed_golden_test.go` (`tests-k5.md`) |
+| `internal/components/persona/inject_test.go` | deleted; covered by `internal/components/persona/persona_contract_test.go` |
+
+It also names 2 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestInjectClaudeNeutralWritesNeutralOutputStyleAndSettings`, `TestInjectClaudeWritesSectionWithRealContent`.

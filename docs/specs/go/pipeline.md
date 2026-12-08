@@ -382,3 +382,12 @@ read directly, so timestamps can only be bounded, not compared exactly.
   would be visible to the TUI, so treat it as a feature, not a refactor.
 - Avoid rebuilding the step memory on every `Execute` when the same plan is
   executed once, which is the only pattern in the repository.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/pipeline/orchestrator_test.go` | deleted; covered by `internal/pipeline/pipeline_contract_test.go` |
+| `internal/pipeline/skip_test.go` | deleted; covered by `internal/pipeline/pipeline_contract_test.go` |

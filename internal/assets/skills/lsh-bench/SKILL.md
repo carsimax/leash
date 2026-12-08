@@ -36,7 +36,7 @@ Add `--only <journey-id>` (comma-separated IDs) to run a subset. `bench/` is its
 - Report `dead_end` only when it was measured. An unmeasured value prints `n/a`.
 - A `by_design` exemption needs a shape from the closed vocabulary in `bench/README.md` and a quotation of the product's own next-action text that is verified present in the output.
 - When a ratified product meaning changes (what a command prints or does by default), search the corpus for journeys that pin the old behavior and update them in the same change.
-- Prefer a new `journeys_*.go` file when open PRs are changing the shared ones, and update the core journey-count pin in the same change. Record the journey in the manifest from inside `bench/`: `go test . -run TestRegisteredJourneysMatchTheManifest -update-journey-manifest`.
+- Prefer a new `journeys_*.go` file when open PRs are changing the shared ones, and update the core corpus pin (`contractB3LiveCorpus` in `bench_b3_contract_test.go`) in the same change. Record the journey in the manifest from inside `bench/`: `go test . -run TestRegisteredJourneysMatchTheManifest -update-journey-manifest`.
 
 ## Steps
 

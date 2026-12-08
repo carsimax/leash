@@ -177,3 +177,17 @@ test names its source file.
   `WithLock` expressed on top of it, once `filecoord` has real callers.
 - The owner record carries the review store's schema name; cosmetic, owned by
   the primitive.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/app/state_lock_test.go` | deleted; rewritten as `internal/app/app_regression_test.go` (`tests-k1.md`) |
+| `internal/cli/install_state_lock_test.go` | deleted; rewritten in `tests-k1.md` |
+| `internal/cli/install_sync_convergence_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/components/uninstall/service_test.go` | deleted; covered by `internal/components/uninstall/uninstall_contract_test.go` |
+| `internal/statecoord/statecoord_test.go` | deleted; covered by `internal/statecoord/statecoord_contract_test.go` |
+
+It also names 1 test function that no longer exists, removed with the deleted files or renamed by the rewrite: `TestLockPathResolvesHomeSymlink`.

@@ -85,3 +85,14 @@ Description tokens the routing prompts rely on: update, skill(s), registry, inde
 - The table row about passing exact paths to a child is about using the index, not building it; it belongs to the resolver protocol.
 - The fallback is thin: say what "report the gap" contains (that the command was unavailable, and that no index was written).
 - Behavior evals: after "update the skill registry", a Bash call runs `lsh skill-registry refresh --cwd` with the project path; the agent does not write `.atl/skill-registry.md` with a file tool; with `lsh` missing from PATH, no index file is created and the report says so; the report gives the indexed count and changed/current status.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/app/skill_registry_contract_test.go` | deleted; covered by `internal/app/app_contract_test.go` |
+| `internal/assets/skill_registry_contract_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/skills_frontmatter_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/catalog/skills_test.go` | deleted; covered by `internal/catalog/catalog_contract_test.go` |

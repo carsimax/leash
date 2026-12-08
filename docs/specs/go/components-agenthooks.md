@@ -305,3 +305,13 @@ overrides `Agent()` and `SettingsPath()`.
    only one.
 9. **Partial in-memory work on shape errors** is discarded silently: the call
    fails on the first malformed event and reports nothing about the others.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/agenthooks/claude_test.go` | deleted; covered by `internal/components/agenthooks/agenthooks_contract_test.go` |
+| `internal/components/agenthooks/jsonc_test.go` | deleted; covered by `internal/components/agenthooks/agenthooks_contract_test.go` |
+| `internal/components/agenthooks/skill_registry_test.go` | deleted; covered by `internal/components/agenthooks/agenthooks_contract_test.go` |

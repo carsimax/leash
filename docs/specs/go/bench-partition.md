@@ -164,3 +164,15 @@ Pins: `grade_test` (recorded `testdata/tiny.jsonl` and `delegate.jsonl`), `repor
   `go test ./...` at the root.
 - `README.md` and the installed `lsh-bench` skill describe a CI run and file names (`results-after.json`) that no
   longer exist.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/cli/refusal_resolution_ratchet_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/cli/claude_global_guidance_helpers_test.go`, `internal/cli/claude_module_lifecycle_test.go`, `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go` and 137 more in `internal/cli/` |
+| `internal/reviewtransaction/authority_disposition_closure_execute_test.go` | deleted; covered by `internal/reviewtransaction/rt_t10_contract_test.go`, `internal/reviewtransaction/rt_t11_contract_test.go`, `internal/reviewtransaction/rt_t12_contract_test.go`, `internal/reviewtransaction/rt_t13_contract_test.go` and 10 more in `internal/reviewtransaction/` |
+| `internal/reviewtransaction/compact_damaged_store_exit_test.go` | deleted; covered by `internal/reviewtransaction/rt_t10_contract_test.go`, `internal/reviewtransaction/rt_t11_contract_test.go`, `internal/reviewtransaction/rt_t12_contract_test.go`, `internal/reviewtransaction/rt_t13_contract_test.go` and 10 more in `internal/reviewtransaction/` |
+
+It also names 2 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestBenchRunnerDoesNotRestoreNewLineageEnvironmentActivation`, `TestRetiredLifecycleImplementationsArePhysicallyRemoved`.

@@ -373,3 +373,14 @@ Efficiency:
   call just captured the before-image (efficiency note 2). The observable
   results in the spec's tables are unchanged; `Restore` still validates and
   compares every changed entry.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/mutationjournal/journal_test.go` | deleted; covered by `internal/components/mutationjournal/journal_contract_test.go` |
+| `internal/components/mutationjournal/rollback_after_replacement_test.go` | deleted; covered by `internal/components/mutationjournal/journal_contract_test.go` |
+
+It also names 19 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestCaptureBeforeWrite`, `TestCaptureNonexistent`, `TestHashMatchesSha256`, `TestNewRejectsEmptyRoots`, `TestOwnedFileBeforeAfterHash`, `TestRefusesEmptyPath`, `TestRefusesPathOutsideRoots`, `TestRefusesSymlink`, `TestRefusesSymlinkedAncestorOutsideRoot`, `TestRestoreAggregatesErrorsWithJoin`, `TestRestoreMultipleFilesDeterministic`, `TestRestoreRemovesCreatedFileWhenWriteFailedAfterReplacement`, `TestRestoreRollsBackWriteThatFailedAfterReplacement`, `TestRestoreSkipsEntryWhenWriteFailedWithoutReplacing`, `TestWriteAutoCaptures`, `TestWriteRejectsChangesAfterCapture`, `TestWriteWithModeAppliesToNewFile`, `TestWriteWithModePreservesExistingMode`, `TestWriteWithModeStillReportsTheError`.

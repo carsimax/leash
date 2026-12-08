@@ -90,3 +90,13 @@ Home packages:
 - The correction-bound sentence inside the verdict rule is parent policy (see `lsh-verify` observation).
 - "Do not ask for a TUI or chat toggle" refers to a removed feature.
 - Eval ideas: hand this file to a general-purpose subagent with a small CLI change and check (a) it works in a scratch copy, (b) it returns a verdict per spec item with commands and exit codes, (c) it classifies a pre-existing defect as advisory, (d) it does not edit the workspace or delete its scratch.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/reviewassets/worker_agent_qualifiers_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+
+It also names 6 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestClaudeODDRoutingNamesInstalledAgents`, `TestInstalledOrchestratorDelegatesForReason`, `TestInstalledVerifierMethodHandoff`, `TestRenderRoutingTaskContinuity`, `TestUsageGuideDescribesTheSpecByReferenceFeatureDocument`, `TestWorkerAgentQualifiersSurviveRewrite`.

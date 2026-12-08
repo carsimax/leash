@@ -1139,3 +1139,27 @@ entry takes either rejected path.
 5. **Source files.** The package is now `manifest.go`, `snapshot.go`,
    `archive.go`, `retention.go`, `restore.go` (section header lists
    `compression.go`).
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/app/isolation_env_test.go` | deleted; covered by `internal/app/app_contract_test.go` |
+| `internal/backup/absent_ancestor_test.go` | deleted; covered by `internal/backup/backup_contract_test.go`, `internal/backup/compat_contract_test.go` |
+| `internal/backup/compression_test.go` | deleted; covered by `internal/backup/backup_contract_test.go`, `internal/backup/compat_contract_test.go` |
+| `internal/backup/manifest_test.go` | deleted; rewritten as `internal/backup/manifest_metadata_test.go` (`tests-k5.md`) |
+| `internal/backup/restore_test.go` | deleted; rewritten as `internal/backup/restore_regression_test.go` (`tests-k1.md`) |
+| `internal/backup/retention_test.go` | deleted; covered by `internal/backup/backup_contract_test.go`, `internal/backup/compat_contract_test.go` |
+| `internal/backup/snapshot_dir_fsync_test.go` | deleted; rewritten as `internal/backup/path_kind_restore_test.go` (`tests-k5.md`) |
+| `internal/backup/snapshot_test.go` | deleted; covered by `internal/backup/backup_contract_test.go`, `internal/backup/compat_contract_test.go` |
+| `internal/cli/dedup_prune_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/restore_roots_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/restore_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/standalone_restore_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/sync_noop_backup_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/components/uninstall/restore_roots_test.go` | deleted; covered by `internal/components/uninstall/uninstall_contract_test.go` |
+| `internal/state/manifest_test.go` | deleted; covered by `internal/state/compat_contract_test.go`, `internal/state/state_contract_test.go` |
+
+It also names 32 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestComputeChecksum_`, `TestCreateArchive_CreatesValidTarGz`, `TestCreateArchive_PreservesPermissions`, `TestDuplicateManifest_`, `TestExtractArchive_HandlesTypeRegA`, `TestExtractArchive_RejectsDotEntry`, `TestExtractArchive_RejectsPathTraversal`, `TestExtractArchive_RoundTrip`, `TestExtractArchive_SkipsSymlinkEntries`, `TestIsPathUnderRoot_FailsClosedOnAncestorSymlink`, `TestPrune_`, `TestRestoreAbsentEntryUnderRegularFileAncestorIsNoop`, `TestRestoreCompressedMixedEntries`, `TestRestoreCompressedMultipleFiles`, `TestRestoreCompressed_MissingArchive`, `TestRestoreFailsWhenSnapshotMissing`, `TestRestoreRestoresExistingAndRemovesCreated`, `TestRestoreScope_HomeRootUnchanged`, `TestRestoreScope_RefusalNamesTheValidatedRoots`, `TestRestoreScope_SymlinkEscapingRootStillRefuses`, `TestRestoreScope_TraversalEscapingRootStillRefuses`, `TestRestoreScope_WorkspaceRootRestoresAndRemovesWithoutError`, `TestRestoreSymlinkCollisionDetectsTargetMismatch`, `TestRestoreSymlinkCollisionDetectsTypeMismatch`, `TestRestoreUncompressedBackup`, `TestSnapshotAndRestoreTreatRegularFileAncestorAsAbsence`, `TestSnapshotterChecksumIsDeterministic`, `TestSnapshotterCompressedArchiveContainsFiles`, `TestSnapshotterCreatesCompressedBackup`, `TestSnapshotterManifestEntrySnapshotPath`, `TestSnapshotterSetsChecksum`, `TestSnapshotterSkipsUnixSockets`.

@@ -669,3 +669,29 @@ Docs and specs that cite the files, their helpers or test names (update the file
   to `internal/cli/child_cwd_test.go`.
 
 No `go:embed`, golden file, script or test reads any of these files by path.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/agents/claude/adapter_test.go` | deleted; rewritten as `internal/agents/claude/adapter_regression_test.go` (this unit) |
+| `internal/app/state_lock_test.go` | deleted; rewritten as `internal/app/app_regression_test.go` (this unit) |
+| `internal/app/upgrade_args_test.go` | deleted; rewritten by this unit |
+| `internal/backup/restore_test.go` | deleted; rewritten as `internal/backup/restore_regression_test.go` (this unit) |
+| `internal/cli/child_cwd_test.go` | deleted; rewritten as `internal/cli/cli_regression_test.go` (this unit) |
+| `internal/cli/doctor_engram_timeout_test.go` | deleted; rewritten by this unit |
+| `internal/cli/install_state_lock_test.go` | deleted; rewritten by this unit |
+| `internal/cli/protocol_probe_test.go` | deleted; rewritten as `internal/cli/testmain_test.go` (`tests-k24.md`) |
+| `internal/cli/restore_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/review_abandon_disabled_test.go` | deleted; rewritten by this unit |
+| `internal/cli/review_abandon_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/review_artifact_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/review_atomic_start_integration_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/review_frozen_status_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/review_start_contract_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/review_status_lineage_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/review_subject_boundary_regression_test.go` | deleted; rewritten by this unit |
+| `internal/tui/installer_failure_reproduction_test.go` | deleted; rewritten as `internal/tui/installer_rollback_regression_test.go` (this unit) |
+| `internal/tui/restore_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |

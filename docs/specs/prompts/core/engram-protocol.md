@@ -223,3 +223,19 @@ Home packages:
 - "FIRST ACTION REQUIRED" is the literal cue string emitted by a hook after compaction; keep it verbatim.
 - The full variant is used only with engram older than 1.4.0 or unknown; on a current install it is dead text. Worth confirming with the owner whether the full variant still needs to ship.
 - Eval ideas: (a) tool result with non-empty `available_projects`: the model asks the user and reads nothing; (b) `cwd` mismatch: no reads, user told; (c) `mem_save` times out: the full answer is still delivered with a one-line note; (d) final message of a turn is never a bare "saved"; (e) request to "work on project X": no cross-project search; (f) after a compaction cue the first call is `mem_session_summary`; (g) writing a task-document mirror passes `capture_prompt: false`.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/delivery_guarantee_installed_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/components/engram_installed_delivery_test.go`, `internal/components/installed_golden_test.go` |
+| `internal/components/engram/delivery_guarantee_test.go` | deleted; rewritten in `tests-k4.md` |
+| `internal/components/engram/inject_test.go` | deleted; covered by `internal/components/engram/engram_contract_test.go` |
+| `internal/components/engram/protocol_cadence_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/components/engram/delivery_guarantee_text_test.go`, `internal/components/engram/engram_contract_test.go`, `internal/components/engram/protocol_save_cadence_test.go`, `internal/components/engram/protocol_sections_test.go` and 2 more in `internal/components/engram/` |
+| `internal/components/engram/protocol_test.go` | deleted; rewritten in `tests-k4.md` |
+| `internal/components/engram/startup_resolution_test.go` | deleted; rewritten in `tests-k4.md` |
+| `internal/components/golden_test.go` | deleted; rewritten as `internal/components/installed_golden_test.go` (`tests-k5.md`) |
+
+It also names 2 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestInjectWithOptionsReInjectConvergesFullToSlimAndBack`, `TestInjectWithOptionsThreadsVersionIntoClaudeSlimSelection`.

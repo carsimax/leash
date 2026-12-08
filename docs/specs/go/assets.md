@@ -199,3 +199,12 @@ shared file listing.
    reassigning it.
 5. **A `LICENSE` file sits in the package directory but is not embedded**;
    the embed line names directories only.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/managed_digest_test.go` | deleted; covered by `internal/assets/assets_contract_test.go`, `internal/assets/language_contract_test.go` |
+| `internal/assets/shared_skill_files_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |

@@ -945,3 +945,14 @@ in `internal/cli` and `internal/tui`: different files, unaffected.
 - S13 and S25 hold real file locks; S25 takes about `maintenanceLockTimeout` (2 s) to run.
 - C1 to C6 set `HOME` with `t.Setenv`, so none of them may call `t.Parallel`.
 - Do not hard-code temp paths or byte totals that include them (S20 measures them).
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/cli/review_store_reset_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/tui/review_store_reset_test.go` | deleted; covered by `internal/tui/tui_model_contract_test.go` |
+
+It also names 2 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestAcquireLocalStoreLockRefusesARawAliasedDirectory`, `TestSecureOpenLockParentRefusesASymlinkedAncestor`.

@@ -339,3 +339,15 @@ that ID and obviously invalid ones.
 - `Has` is false for a component that appears only as someone's dependency,
   which is what produces the "depends on unknown dependency" error. Keep
   that rule; it is the graph's only validation.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/cli/review_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/planner/order_test.go` | deleted; covered by `internal/planner/planner_contract_test.go` |
+| `internal/planner/resolver_test.go` | deleted; covered by `internal/planner/planner_contract_test.go` |
+| `internal/planner/review_test.go` | deleted; covered by `internal/planner/planner_contract_test.go` |
+| `internal/tui/screens/review_test.go` | deleted; covered by `internal/tui/screens/screens_s1_contract_test.go`, `internal/tui/screens/screens_s2_contract_test.go` |

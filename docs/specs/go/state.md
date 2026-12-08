@@ -980,3 +980,16 @@ already have, or what callers observe:
 8. **Journal reader leniency** (skip undecodable lines, keep `null` and `{}`
    lines as empty entries, truncated marker clears history, 1 MiB line
    limit) and the exact marker line.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/state/home_test.go` | deleted; covered by `internal/state/compat_contract_test.go`, `internal/state/state_contract_test.go` |
+| `internal/state/known_components_parity_test.go` | deleted; covered by `internal/state/compat_contract_test.go`, `internal/state/state_contract_test.go` |
+| `internal/state/manifest_test.go` | deleted; covered by `internal/state/compat_contract_test.go`, `internal/state/state_contract_test.go` |
+| `internal/state/state_test.go` | deleted; rewritten as `internal/state/install_state_compat_test.go` (`tests-k5.md`) |
+
+It also names 9 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestBundleDigestExcludesObserved`, `TestDirDefaultsToDotLshUnderHome`, `TestHomeEnvRoutesStateAndManifestFiles`, `TestJournalAppendAndRead`, `TestJournalCapTruncates`, `TestKnownComponentIDsMatchCatalogPlusLegacy`, `TestKnownComponentParityCheckDetectsDrift`, `TestManifestRoundTrip`, `TestValidateHomeEnvRejectsRelativePath`.

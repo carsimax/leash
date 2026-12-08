@@ -360,3 +360,17 @@ Goals, not instructions.
    call `OverrideLookPath`).
 7. **Substrings existing tests match in the Go preflight messages**:
    `Go 1.24+`, `export GO111MODULE=on`.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/cli/nonbrew_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/run_preflight_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/installcmd/nonbrew_test.go` | deleted; covered by `internal/installcmd/installcmd_contract_test.go`, `internal/installcmd/installcmd_internal_contract_test.go` |
+| `internal/installcmd/resolver_test.go` | deleted; covered by `internal/installcmd/installcmd_contract_test.go`, `internal/installcmd/installcmd_internal_contract_test.go` |
+| `internal/system/nonbrew_test.go` | deleted; covered by `internal/system/system_contract_test.go` |
+
+It also names 7 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestResolveAgentInstall`, `TestResolveComponentInstall`, `TestResolveDependencyInstall`, `TestResolveDependencyInstallNeverBrew`, `TestResolveEngramInstallDarwinUsesReleaseDownload`, `TestValidateAgentInstallPreflight`, `TestValidateGoForModuleInstall`.

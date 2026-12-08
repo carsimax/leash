@@ -421,3 +421,13 @@ Goals, not instructions.
 7. **Comparability** of every type (callers use `==`).
 8. **The digest construction**: domain text, one zero byte, payload,
    `sha256:` prefix, lowercase hex.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/agents/capabilitymanifest/manifest_test.go` | deleted; covered by `internal/agents/capabilitymanifest/manifest_contract_test.go` |
+
+It also names 6 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestCanonicalImplementationRoutingBoundaries`, `TestEveryManifestDigestStaysByteStable`, `TestEveryManifestKeepsWorkRoutingDormantAndHashesCanonically`, `TestForAgentRejectsUnknownAgent`, `TestManifestRejectsWeakenedRoutingFacts`, `TestReviewTransportAdvertisementIsClosedCatalogSet`.

@@ -96,3 +96,13 @@ Description tokens the routing prompts rely on: Go, tests, table-driven, coverag
 - The mutation check is described as mental or manual; say explicitly whether the agent should actually apply each mutation and run the tests, or reason about it. The current text reads as "confirm", which implies running.
 - The code examples are generic Go idioms; new examples should be written fresh with different identifiers while showing the same four shapes.
 - Behavior evals: generated tests use `t.Run` with named cases; no `time.Sleep` in new test code; file-writing tests call `t.TempDir()`; the final report lists commands and results; a planted mutation in the code under test is caught by the new tests.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/skills_frontmatter_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/components/golden_test.go` | deleted; rewritten as `internal/components/installed_golden_test.go` (`tests-k5.md`) |
+| `internal/components/skills/inject_test.go` | deleted; covered by `internal/components/skills/skills_contract_test.go` |

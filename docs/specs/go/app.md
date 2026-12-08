@@ -681,3 +681,13 @@ output, and `ListBackups`.
 14. **`Version` starts as `dev`** and is only correct after `cmd/lsh` assigns
     it; `RunArgs` copies it into two other packages' variables on each call.
 15. **`appUserHomeDir` is an injection point nothing uses.**
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/app/docs_inventory_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/app/app_contract_test.go`, `internal/app/app_regression_test.go`, `internal/app/backup_restore_dispatch_test.go`, `internal/app/command_dispatch_test.go` and 13 more in `internal/app/` |
+| `internal/app/documented_provenance_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/app/app_contract_test.go`, `internal/app/app_regression_test.go`, `internal/app/backup_restore_dispatch_test.go`, `internal/app/command_dispatch_test.go` and 13 more in `internal/app/` |
+| `internal/app/help_test.go` | deleted; covered by `internal/app/app_contract_test.go` |

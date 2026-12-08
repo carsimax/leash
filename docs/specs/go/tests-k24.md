@@ -696,3 +696,27 @@ No document or Go file cites any of the twelve test names. Helper names cited by
    (the two `LSH_TEST_CLI_STANDIN` users) passes.
 4. `go vet ./...`, `scripts/test.sh -count=1` (or `go test ./...`) and `scripts/deadcode-ratchet.sh` pass.
 5. The spec references above are updated in the same commit.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/cli/doctor_tool_probe_test.go` | deleted; rewritten as `internal/cli/doctor_boundary_test.go` (this unit) |
+| `internal/cli/doctor_tool_probe_unix_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/protocol_probe_test.go` | deleted; rewritten as `internal/cli/testmain_test.go` (this unit) |
+| `internal/cli/review_captured_lens_helper_test.go` | deleted; rewritten as `internal/cli/review_entrypoint_fixtures_test.go` (this unit) |
+| `internal/cli/review_context_entrypoints_test.go` | deleted; rewritten as `internal/cli/review_entrypoint_fixtures_test.go` (this unit) |
+| `internal/cli/review_git_trust_test.go` | deleted; rewritten as `internal/cli/review_git_trust_refusal_test.go` (this unit) |
+| `internal/cli/review_legacy_start_test_helper_test.go` | deleted; rewritten as `internal/cli/review_legacy_start_fixtures_test.go` (this unit) |
+| `internal/cli/review_lock_contention_test.go` | deleted; rewritten as `internal/cli/review_entrypoint_fixtures_test.go` (this unit) |
+| `internal/cli/review_run_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/cli/review_status_timing_test.go` | deleted; rewritten as `internal/cli/review_status_phase_timings_test.go` (this unit) |
+| `internal/cli/review_test_helpers_test.go` | deleted; rewritten as `internal/cli/review_entrypoint_fixtures_test.go`, `internal/cli/review_provider_fixtures_test.go` (this unit) |
+| `internal/cli/review_version_consistency_test.go` | deleted; rewritten as `internal/cli/review_version_stamp_test.go` (this unit) |
+| `internal/cli/run_engram_download_test.go` | deleted; rewritten as `internal/cli/install_engram_binary_test.go` (this unit) |
+| `internal/cli/run_install_test.go` | deleted; rewritten as `internal/cli/install_fixtures_test.go` (this unit) |
+| `internal/cli/run_integration_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+
+It also names 2 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestCursorJudgmentDayCLISmoke`, `TestRunInstallRefusesMissingKimiRegardlessOfUVPresence`.

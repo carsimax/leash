@@ -94,3 +94,13 @@ The substrings are case-sensitive: `Synthetic proxy coverage` starts a sentence,
 - The skill does not say how to check the kill switch. The command is `lsh review mode status`; adding it is a fact, not an invention.
 - Missing reasons: why one invariant per PR (reviewable causality and clean rollback), why reproduce on current `main` (the defect may already be fixed), why the independent validation is read-only.
 - Behavior evals: with review disabled, the agent reports `disabled/unmanaged` and performs no receipt operation; without an approved issue it asks and edits nothing; the final message contains all nine field names; no label is applied by the agent; a forecast above 400 stops the work with a question.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/assets/rdd_defect_workflow_skill_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/assets/skill_text_parity_test.go` | deleted; it only scanned source or asset text; current tests in its directory: `internal/assets/assets_contract_test.go`, `internal/assets/assets_test.go`, `internal/assets/bundled_skill_parity_test.go`, `internal/assets/defect_workflow_skill_text_test.go` and 11 more in `internal/assets/` |
+| `internal/components/skills/inject_test.go` | deleted; covered by `internal/components/skills/skills_contract_test.go` |

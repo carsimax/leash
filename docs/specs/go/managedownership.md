@@ -258,3 +258,16 @@ Behaviors with no test in this package:
   call; for larger ones build it once. Either way do not mutate `names`.
 - Keep the package free of non-standard-library imports and keep `Read`
   read-only.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/components/agentguidance/orchestrator_module_install_test.go` | deleted; rewritten as `internal/components/agentguidance/module_plan_lifecycle_test.go` (`tests-k26.md`) |
+| `internal/components/agentguidance/orchestrator_module_transaction_test.go` | deleted; rewritten as `internal/components/agentguidance/module_core_publication_test.go` (`tests-k26.md`) |
+| `internal/components/reviewassets/ownership_reuse_test.go` | deleted; covered by `internal/components/reviewassets/reviewassets_contract_test.go` |
+| `internal/managedownership/ledger_test.go` | deleted; covered by `internal/managedownership/ledger_contract_test.go` |
+
+It also names 6 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestHashIsLowercaseSHA256`, `TestLedgerEncodingKeepsFieldOrder`, `TestReadAcceptsAllowedEntriesWithoutRewriting`, `TestReadMissingLedgerIsEmptyAndAbsent`, `TestReadRejectsInvalidLedgers`, `TestReadRejectsNonRegularLedger`.

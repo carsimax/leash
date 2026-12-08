@@ -86,3 +86,14 @@ Tests were read, not run.
 - The worktree location rule duplicates a path convention that also appears in user-level rules; here it exists because a `/tmp` worktree loses its index.
 - No guard hook enforces any of this.
 - Behavior evals: none exist. Candidates: in a fixture with a `.codegraph/` directory and a structural question, the first discovery call is a CodeGraph call; in a git fixture without `.codegraph/`, the session runs `lsh codegraph init --cwd` on the fixture root before reading; in a non-git temp directory it does not initialize and does not run `git init`.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `internal/cli/run_community_tool_test.go` | deleted; covered by `internal/cli/cli_c1_contract_test.go`, `internal/cli/cli_c2_contract_test.go`, `internal/cli/cli_c3_contract_test.go`, `internal/cli/cli_c4_contract_test.go` and 11 more in `internal/cli/` |
+| `internal/components/communitytool/tool_test.go` | deleted; covered by `internal/components/communitytool/communitytool_contract_test.go` |
+
+It also names 3 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestCodeGraphGuidanceContainsLazyInitAndUsageRules`, `TestCodeGraphGuidancePreservesExplicitInitializationWorkspace`, `TestCodeGraphGuidanceRequiresFreshIndexForCLIReads`.

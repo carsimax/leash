@@ -1320,3 +1320,15 @@ payloads, captures, fixture, recovery and negative controls.
 16. **Several reads ignore the exit code**: the dry-run status read, B3's
     `readStatusForContract` behind every scope-changed read, and
     `requirePendingApproval`.
+
+## Later changes
+
+Added after the clean-room test rewrite (see `docs/specs/go/test-triage.md`, Progress). The text above is kept as written. These test files it cites no longer exist:
+
+| Cited file | Now |
+|---|---|
+| `bench/journeys_id_collision_test.go` | deleted; rewritten as `bench/corpus_integrity_test.go` (`bench-tests-t1.md`) |
+| `bench/journeys_manifest_test.go` | deleted; rewritten as `bench/corpus_manifest_test.go` (`bench-tests-t1.md`) |
+| `bench/journeys_review_authority_test.go` | deleted; rewritten as `bench/driven_authority_journeys_test.go` (`bench-tests-t1.md`) |
+
+It also names 16 test functions that no longer exist, removed with the deleted files or renamed by the rewrite: `TestActiveJourneyAndAxisDeclarationsExcludeRetiredLifecyclePins`, `TestAtomicBurnFinalStepPinsTerminalSelectorlessStatus`, `TestAtomicReviewJourneysRatifyAcknowledgementContract`, `TestBenchRunnerDoesNotRestoreNewLineageEnvironmentActivation`, `TestCorpusDoesNotReintroduceRetiredReceiptAndGatePins`, `TestCorpusJourneysDeclareReviewMode`, `TestCorpusRejectsRetiredOrdinaryPathReviewJourneys`, `TestCurrentTerminalJourneysRequireAcknowledgementBeforeBurn`, `TestFinalAtomicMigrationJourneysRatifyIssue3417`, `TestHistoricalCompatibilityJourneysAreNarrowlyNamed`, `TestIndependentReviewAuthorityProofRemains`, `TestPortableReviewAuthorityJourneysAreRegistered`, `TestRetiredLifecycleImplementationsArePhysicallyRemoved`, `TestRetiredSDDReplacementsRemainActive`, `TestRetiredSDDSourceAbsent`, `TestReviewRecoveryGuardRailsPreserved`.
