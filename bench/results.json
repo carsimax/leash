@@ -1,8 +1,8 @@
 {
   "schema": "lsh-bench.results/v1",
   "mode": "driven",
-  "binary": "/tmp/ci-runner-temp/lsh",
-  "binary_version": "lsh 5.0.0-20261201075441-91fbcbf1171a+dirty",
+  "binary": "/private/tmp/claude-501/s/834082834942/scratchpad/lsh-bin",
+  "binary_version": "lsh 1.0.2",
   "journeys": [
     {
       "id": "j05-gate-without-any-review",
@@ -60,11 +60,11 @@
             "--gate",
             "pre-commit",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j05-gate-without-any-review-593501851/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j05-gate-without-any-review-404003439/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 342,
+          "stdout_bytes": 336,
           "block": "out_of_band",
           "git_calls": 0,
           "message": "invalidated: review enforcement is enabled but no review authority governs this candidate, so delivery follows ordinary repository policy"
@@ -108,7 +108,7 @@
           "derivation": "measured"
         },
         "human_surface_bytes": {
-          "value": 462,
+          "value": 349,
           "derivation": "measured"
         },
         "git_subprocesses": {
@@ -129,14 +129,14 @@
             "--base-ref",
             "HEAD",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j10-invalid-flag-combination-1190805069/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j10-invalid-flag-combination-3802797288/home/demo"
           ],
           "exit_code": 1,
-          "stderr_bytes": 462,
+          "stderr_bytes": 349,
           "stdout_bytes": 0,
           "block": "out_of_band",
           "git_calls": 0,
-          "message": "Error: review start with --base-ref omits dirty tracked changes; rerun with --committed-only to acknowledge committed-only review scope A defect report was saved at /private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/"
+          "message": "Error: review start with --base-ref omits dirty tracked changes; rerun with --committed-only to acknowledge committed-only review scope A defect report was saved at /private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j10-inva"
         }
       ]
     },
@@ -194,17 +194,17 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j101-zero-path-base-diff-stops-before-start-540226004/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j101-zero-path-base-diff-stops-before-start-3112710563/home/demo",
             "--contract",
             "lsh.review-integration/v2",
             "--next-transition",
             "--base-ref",
-            "daff79679a556e7c5c54216f66419bcc7a6cd8c9",
+            "94d80ca9420272dae2e724bf96502f4f7f350dd4",
             "--committed-only"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 2156,
+          "stdout_bytes": 2126,
           "block": "out_of_band",
           "git_calls": 0,
           "message": "{"
@@ -269,11 +269,11 @@
             "clone",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j102-status-stops-oversized-lens-context-2108776233/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j102-status-stops-oversized-lens-context-640760729/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 242,
+          "stdout_bytes": 233,
           "git_calls": 0
         },
         {
@@ -283,14 +283,14 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j102-status-stops-oversized-lens-context-2108776233/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j102-status-stops-oversized-lens-context-640760729/home/demo",
             "--contract",
             "lsh.review-integration/v2",
             "--next-transition"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4927,
+          "stdout_bytes": 4798,
           "git_calls": 0
         },
         {
@@ -299,17 +299,17 @@
           "args": [
             "review",
             "start",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j102-status-stops-oversized-lens-context-2108776233/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j102-status-stops-oversized-lens-context-640760729/home/demo",
             "--contract=lsh.review-integration/v2",
-            "--target=sha256:ca06b0de7a1bb653663c422f988e9965359b737ba3b0306d29bf04315aa54d33",
-            "--target-evidence=v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:4d4cf22ac88d0725ea96c91e3190d473bf0b6655:sha256:5ecc8d34044b6961eb21631055859d83d752a4b0cb4886afaadfa37dd312e8ff",
+            "--target=sha256:c8188c37fdb2893230857e905308e65068e6bc8e2176b272e517434ae239dcc8",
+            "--target-evidence=v1:current-changes:workspace:f97df3a23ac3e894d0cac238df3b3fed63316867:31403bf725a413c030378e0c4079724acd623e89:sha256:90fa65191487b0106198ea9593eafa7fb625cd29d6ebf13e1963640e603db60a",
             "--projection=workspace",
-            "--lineage=review-a9fbbe25ccb2eee1",
+            "--lineage=review-b43275cc48c2a0de",
             "--consent=granted"
           ],
           "exit_code": 1,
           "stderr_bytes": 217,
-          "stdout_bytes": 1285,
+          "stdout_bytes": 1261,
           "block": "in_band",
           "git_calls": 0,
           "message": "Error: The candidate's complete reviewer evidence exceeds the native context budget, so no review authority was created; review this change as smaller candidates that each fit under it. [lens_context_budget_exceeded]"
@@ -321,14 +321,14 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j102-status-stops-oversized-lens-context-2108776233/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j102-status-stops-oversized-lens-context-640760729/home/demo",
             "--contract",
             "lsh.review-integration/v2",
             "--next-transition"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4927,
+          "stdout_bytes": 4798,
           "git_calls": 0
         }
       ]
@@ -387,14 +387,14 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j104-repository-context-survives-fresh-process-2482680380/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j104-repository-context-survives-fresh-process-9065867/home/demo",
             "--contract",
             "lsh.review-integration/v2",
             "--next-transition"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4955,
+          "stdout_bytes": 4820,
           "git_calls": 0
         },
         {
@@ -403,17 +403,17 @@
           "args": [
             "review",
             "start",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j104-repository-context-survives-fresh-process-2482680380/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j104-repository-context-survives-fresh-process-9065867/home/demo",
             "--contract=lsh.review-integration/v2",
-            "--target=sha256:fe67b95fdefc1b90afcee08470f464a6826e7b93012514ae5b8c3dd90c5586a7",
-            "--target-evidence=v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:6465bd9b3b3c479bc8cd57cf714ab8b4febbf965:sha256:7fc983c1c7ae3a9ec2833f6ff0efa965bbfd00f264f7444726735ab4e8a0edbd",
+            "--target=sha256:db94913b8d9ba68bc0bbae7a3bfec14f149b5cfa9a26f39e082fd8c4f7ea880f",
+            "--target-evidence=v1:current-changes:workspace:f97df3a23ac3e894d0cac238df3b3fed63316867:73f7dc5750bace4a6f010f429fc2102dc7170476:sha256:ffbb44de1c1c8d6f638b66f9837512805ee2bc97c16b9bd313f735caf13effb2",
             "--projection=workspace",
-            "--lineage=review-78a0fae98e3630a1",
+            "--lineage=review-88271032047c094a",
             "--consent=granted"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4007,
+          "stdout_bytes": 3965,
           "git_calls": 0
         },
         {
@@ -425,14 +425,14 @@
             "--contract",
             "lsh.review-integration/v2",
             "--lineage",
-            "review-78a0fae98e3630a1",
+            "review-88271032047c094a",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j104-repository-context-survives-fresh-process-2482680380/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j104-repository-context-survives-fresh-process-9065867/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 5815,
+          "stdout_bytes": 5773,
           "git_calls": 0
         },
         {
@@ -444,14 +444,14 @@
             "--contract",
             "lsh.review-integration/v2",
             "--lineage",
-            "review-78a0fae98e3630a1",
+            "review-88271032047c094a",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j104-repository-context-survives-fresh-process-2482680380/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j104-repository-context-survives-fresh-process-9065867/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 5815,
+          "stdout_bytes": 5773,
           "git_calls": 0
         },
         {
@@ -461,11 +461,11 @@
             "review",
             "capture-result",
             "--lineage",
-            "review-78a0fae98e3630a1",
+            "review-88271032047c094a",
             "--target",
-            "sha256:fe67b95fdefc1b90afcee08470f464a6826e7b93012514ae5b8c3dd90c5586a7",
+            "sha256:db94913b8d9ba68bc0bbae7a3bfec14f149b5cfa9a26f39e082fd8c4f7ea880f",
             "--expected-revision",
-            "sha256:df5cbdef661b931251d05d329dcec90ca5b7da6dc4ccec42d7c422941b2a0f5e",
+            "sha256:a35f6a1e72bcd0d48151fce62c970097a4b48fa8d1a0c9e93f84faa046b79f6f",
             "--lens",
             "review-reliability",
             "--order",
@@ -473,11 +473,11 @@
             "--repository-context",
             "rctx2_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j104-repository-context-survives-fresh-process-2482680380/foreign-context-reviewer.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j104-repository-context-survives-fresh-process-9065867/foreign-context-reviewer.json"
           ],
           "exit_code": 1,
           "stderr_bytes": 334,
-          "stdout_bytes": 827,
+          "stdout_bytes": 815,
           "block": "in_band",
           "model_run": true,
           "git_calls": 0,
@@ -492,14 +492,14 @@
             "--contract",
             "lsh.review-integration/v2",
             "--lineage",
-            "review-78a0fae98e3630a1",
+            "review-88271032047c094a",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j104-repository-context-survives-fresh-process-2482680380/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j104-repository-context-survives-fresh-process-9065867/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 5815,
+          "stdout_bytes": 5773,
           "git_calls": 0
         }
       ]
@@ -541,7 +541,7 @@
           "derivation": "measured"
         },
         "human_surface_bytes": {
-          "value": 333,
+          "value": 579,
           "derivation": "measured"
         },
         "git_subprocesses": {
@@ -558,7 +558,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1459048194/home/demo",
             "--contract",
             "lsh.review-integration/v2",
             "--agent",
@@ -569,7 +569,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 5095,
+          "stdout_bytes": 4969,
           "git_calls": 0
         },
         {
@@ -578,10 +578,10 @@
           "args": [
             "review",
             "start",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1459048194/home/demo",
             "--contract=lsh.review-integration/v2",
-            "--target=sha256:8df6f4eea7001418fcc9e88dd2cea90e0084e4528ec5256dba68cd25db0f68dd",
-            "--target-evidence=v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:f6e64fef00a5e625ba37f9fe21fb839671c0e488:sha256:e9ee9cf3b1255bcade5cfd922d7e29349dceb167e8ecded71fd139cba5546fe7",
+            "--target=sha256:23417efe22a2dc14a0bf18616d804f7ad3813ee58cc785cce7167465cedf680c",
+            "--target-evidence=v1:current-changes:workspace:f97df3a23ac3e894d0cac238df3b3fed63316867:45d206d3f2cd5e5fd4098d249889b5a20b73043a:sha256:ea0ccb5b3eb2feb6965b82909c4cf67d99806bd8cdf652e4a10fc92c6fa53da4",
             "--projection=workspace",
             "--lineage=compiled-provider-capture-retry",
             "--agent=claude-code",
@@ -591,7 +591,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 3994,
+          "stdout_bytes": 3952,
           "git_calls": 0
         },
         {
@@ -601,7 +601,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1459048194/home/demo",
             "--contract",
             "lsh.review-integration/v2",
             "--agent",
@@ -612,7 +612,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 5939,
+          "stdout_bytes": 5897,
           "git_calls": 0
         },
         {
@@ -624,25 +624,25 @@
             "--agent",
             "claude-code",
             "--repository-context",
-            "rctx2_4a0e08d45e0acc328f933fc83e0192d7241e26738f523e6a48e18b45e09ed26e",
+            "rctx2_f9e34215fd166a5180739eaf059b70ba0e11b5edb5179b626269c5ff8f4407f6",
             "--expected-revision",
-            "sha256:97d23dea943938cbd04ae86dccad75242c54355d662ac2a6016057fba6de637a",
+            "sha256:eacdce2009d9bd286f262377daae9e0d18cd355e32e2d95059a60d7b29baa7fa",
             "--lineage",
             "compiled-provider-capture-retry",
             "--target",
-            "sha256:8df6f4eea7001418fcc9e88dd2cea90e0084e4528ec5256dba68cd25db0f68dd",
+            "sha256:23417efe22a2dc14a0bf18616d804f7ad3813ee58cc785cce7167465cedf680c",
             "--lens",
             "review-reliability",
             "--order",
             "0"
           ],
           "exit_code": 1,
-          "stderr_bytes": 101,
-          "stdout_bytes": 601,
+          "stderr_bytes": 347,
+          "stdout_bytes": 638,
           "block": "in_band",
           "model_run": true,
           "git_calls": 0,
-          "message": "Error: invoke provider reviewer: claude reviewer transport failed: exit status 1:  [invalid_request]"
+          "message": "Error: invoke provider reviewer: claude reviewer transport failed: exit status 1:  [operation_outcome_unknown] A defect report was saved at /private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j105-compiled-provider-capture-re"
         },
         {
           "sequence": 5,
@@ -651,7 +651,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1459048194/home/demo",
             "--contract",
             "lsh.review-integration/v2",
             "--agent",
@@ -662,7 +662,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 5939,
+          "stdout_bytes": 5897,
           "git_calls": 0
         },
         {
@@ -674,13 +674,13 @@
             "--agent",
             "claude-code",
             "--repository-context",
-            "rctx2_4a0e08d45e0acc328f933fc83e0192d7241e26738f523e6a48e18b45e09ed26e",
+            "rctx2_f9e34215fd166a5180739eaf059b70ba0e11b5edb5179b626269c5ff8f4407f6",
             "--expected-revision",
-            "sha256:97d23dea943938cbd04ae86dccad75242c54355d662ac2a6016057fba6de637a",
+            "sha256:eacdce2009d9bd286f262377daae9e0d18cd355e32e2d95059a60d7b29baa7fa",
             "--lineage",
             "compiled-provider-capture-retry",
             "--target",
-            "sha256:8df6f4eea7001418fcc9e88dd2cea90e0084e4528ec5256dba68cd25db0f68dd",
+            "sha256:23417efe22a2dc14a0bf18616d804f7ad3813ee58cc785cce7167465cedf680c",
             "--lens",
             "review-reliability",
             "--order",
@@ -688,7 +688,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 2913,
+          "stdout_bytes": 2829,
           "model_run": true,
           "git_calls": 0
         },
@@ -699,7 +699,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1459048194/home/demo",
             "--contract",
             "lsh.review-integration/v2",
             "--agent",
@@ -710,7 +710,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4739,
+          "stdout_bytes": 4631,
           "git_calls": 0
         },
         {
@@ -723,7 +723,7 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1459048194/home/demo",
             "--lineage",
             "compiled-provider-capture-retry",
             "--agent",
@@ -731,7 +731,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4739,
+          "stdout_bytes": 4631,
           "git_calls": 0
         },
         {
@@ -744,7 +744,7 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1459048194/home/demo",
             "--lineage",
             "compiled-provider-capture-retry",
             "--agent",
@@ -752,7 +752,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4739,
+          "stdout_bytes": 4631,
           "git_calls": 0
         },
         {
@@ -761,10 +761,10 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1459048194/home/demo",
             "--lineage=compiled-provider-capture-retry",
-            "--target=sha256:8df6f4eea7001418fcc9e88dd2cea90e0084e4528ec5256dba68cd25db0f68dd",
-            "--expected-revision=sha256:51ddf1ed9e497537a5737e498422ad4370fd06c646e3986945fccc4c2f043f4a",
+            "--target=sha256:23417efe22a2dc14a0bf18616d804f7ad3813ee58cc785cce7167465cedf680c",
+            "--expected-revision=sha256:f2f207f74b9068d11b661d7371a312139a9cb2aa8e28e9b1d6ed80e4c5d2678e",
             "--token=0000000000000000000000000000000000000000000000000000000000000000"
           ],
           "exit_code": 1,
@@ -784,7 +784,7 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1459048194/home/demo",
             "--lineage",
             "compiled-provider-capture-retry",
             "--agent",
@@ -792,7 +792,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4739,
+          "stdout_bytes": 4631,
           "git_calls": 0
         },
         {
@@ -801,15 +801,15 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1459048194/home/demo",
             "--lineage=compiled-provider-capture-retry",
-            "--target=sha256:8df6f4eea7001418fcc9e88dd2cea90e0084e4528ec5256dba68cd25db0f68dd",
-            "--expected-revision=sha256:51ddf1ed9e497537a5737e498422ad4370fd06c646e3986945fccc4c2f043f4a",
-            "--token=be5b54bb39bf40260ef18dce98461c662ffa4542a61594140746ce6e6ed32967"
+            "--target=sha256:23417efe22a2dc14a0bf18616d804f7ad3813ee58cc785cce7167465cedf680c",
+            "--expected-revision=sha256:f2f207f74b9068d11b661d7371a312139a9cb2aa8e28e9b1d6ed80e4c5d2678e",
+            "--token=4149bd7f4d8433528b3f0b2bebcfc027e77253798753b8a122dce4582c7711e1"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 395,
+          "stdout_bytes": 389,
           "git_calls": 0
         },
         {
@@ -818,11 +818,11 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1459048194/home/demo",
             "--lineage=compiled-provider-capture-retry",
-            "--target=sha256:8df6f4eea7001418fcc9e88dd2cea90e0084e4528ec5256dba68cd25db0f68dd",
-            "--expected-revision=sha256:51ddf1ed9e497537a5737e498422ad4370fd06c646e3986945fccc4c2f043f4a",
-            "--token=be5b54bb39bf40260ef18dce98461c662ffa4542a61594140746ce6e6ed32967"
+            "--target=sha256:23417efe22a2dc14a0bf18616d804f7ad3813ee58cc785cce7167465cedf680c",
+            "--expected-revision=sha256:f2f207f74b9068d11b661d7371a312139a9cb2aa8e28e9b1d6ed80e4c5d2678e",
+            "--token=4149bd7f4d8433528b3f0b2bebcfc027e77253798753b8a122dce4582c7711e1"
           ],
           "exit_code": 1,
           "stderr_bytes": 154,
@@ -838,11 +838,11 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1892800857/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j105-compiled-provider-capture-retries-same-binding-1459048194/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 686,
+          "stdout_bytes": 626,
           "git_calls": 0
         }
       ]
@@ -904,11 +904,11 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4990,
+          "stdout_bytes": 4864,
           "git_calls": 0
         },
         {
@@ -917,17 +917,17 @@
           "args": [
             "review",
             "start",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
             "--contract=lsh.review-integration/v2",
-            "--target=sha256:e48ee9d21543e4a2423bc0fd61cb59c10fe87d9e037f56e714e0eaf4cbba2007",
-            "--target-evidence=v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:e37b7eefb63ee3ff61f53dae5610665eb26d9f70:sha256:353b015a78f3f30a700fb1ffb044dc8b3e04d478813ebf97eccaa82239971128",
+            "--target=sha256:ac88597ad869d519df04e2706f013791cb6242937a8f75f688728862d74dc42d",
+            "--target-evidence=v1:current-changes:workspace:f97df3a23ac3e894d0cac238df3b3fed63316867:c7ca6f969fd27fba6b0805cba628f2e4ad0ecd2e:sha256:dd1e3d56388ab18ea555e29f74c65fc2425893fc721e2caf17633f685fe66e7c",
             "--projection=workspace",
-            "--lineage=review-f0fbda69c268ca4a",
+            "--lineage=review-393edf365c9888bc",
             "--consent=relay"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 2584,
+          "stdout_bytes": 2482,
           "git_calls": 0
         },
         {
@@ -939,21 +939,21 @@
             "--contract",
             "lsh.review-integration/v2",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
             "--target",
-            "sha256:e48ee9d21543e4a2423bc0fd61cb59c10fe87d9e037f56e714e0eaf4cbba2007",
+            "sha256:ac88597ad869d519df04e2706f013791cb6242937a8f75f688728862d74dc42d",
             "--target-evidence",
-            "v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:e37b7eefb63ee3ff61f53dae5610665eb26d9f70:sha256:353b015a78f3f30a700fb1ffb044dc8b3e04d478813ebf97eccaa82239971128",
+            "v1:current-changes:workspace:f97df3a23ac3e894d0cac238df3b3fed63316867:c7ca6f969fd27fba6b0805cba628f2e4ad0ecd2e:sha256:dd1e3d56388ab18ea555e29f74c65fc2425893fc721e2caf17633f685fe66e7c",
             "--projection",
             "workspace",
             "--lineage",
-            "review-f0fbda69c268ca4a",
+            "review-393edf365c9888bc",
             "--consent",
             "granted"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 6366,
+          "stdout_bytes": 6306,
           "git_calls": 0
         },
         {
@@ -966,13 +966,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
             "--lineage",
-            "review-f0fbda69c268ca4a"
+            "review-393edf365c9888bc"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 13989,
+          "stdout_bytes": 13911,
           "git_calls": 0
         },
         {
@@ -985,13 +985,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
             "--lineage",
-            "review-f0fbda69c268ca4a"
+            "review-393edf365c9888bc"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 13989,
+          "stdout_bytes": 13911,
           "git_calls": 0
         },
         {
@@ -1004,13 +1004,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
             "--lineage",
-            "review-f0fbda69c268ca4a"
+            "review-393edf365c9888bc"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 13989,
+          "stdout_bytes": 13911,
           "git_calls": 0
         },
         {
@@ -1020,23 +1020,23 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
             "--lineage",
-            "review-f0fbda69c268ca4a",
+            "review-393edf365c9888bc",
             "--target",
-            "sha256:e48ee9d21543e4a2423bc0fd61cb59c10fe87d9e037f56e714e0eaf4cbba2007",
+            "sha256:ac88597ad869d519df04e2706f013791cb6242937a8f75f688728862d74dc42d",
             "--expected-revision",
-            "sha256:97de213a93f2a91448fba88619f120658c4b7fcfe5f63ed509bfd642b8a26629",
+            "sha256:a86c714994cac6e7bfb22811b314d0ca996874db99413ce86a1e4e279edecd18",
             "--lens",
             "review-risk",
             "--order",
             "0",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/atomic-reviewer-0.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/atomic-reviewer-0.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 596,
+          "stdout_bytes": 590,
           "model_run": true,
           "git_calls": 0
         },
@@ -1050,13 +1050,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
             "--lineage",
-            "review-f0fbda69c268ca4a"
+            "review-393edf365c9888bc"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 11271,
+          "stdout_bytes": 11205,
           "git_calls": 0
         },
         {
@@ -1066,23 +1066,23 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
             "--lineage",
-            "review-f0fbda69c268ca4a",
+            "review-393edf365c9888bc",
             "--target",
-            "sha256:e48ee9d21543e4a2423bc0fd61cb59c10fe87d9e037f56e714e0eaf4cbba2007",
+            "sha256:ac88597ad869d519df04e2706f013791cb6242937a8f75f688728862d74dc42d",
             "--expected-revision",
-            "sha256:97de213a93f2a91448fba88619f120658c4b7fcfe5f63ed509bfd642b8a26629",
+            "sha256:a86c714994cac6e7bfb22811b314d0ca996874db99413ce86a1e4e279edecd18",
             "--lens",
             "review-resilience",
             "--order",
             "1",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/atomic-reviewer-1.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/atomic-reviewer-1.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 602,
+          "stdout_bytes": 596,
           "model_run": true,
           "git_calls": 0
         },
@@ -1096,13 +1096,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
             "--lineage",
-            "review-f0fbda69c268ca4a"
+            "review-393edf365c9888bc"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 8535,
+          "stdout_bytes": 8481,
           "git_calls": 0
         },
         {
@@ -1112,23 +1112,23 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
             "--lineage",
-            "review-f0fbda69c268ca4a",
+            "review-393edf365c9888bc",
             "--target",
-            "sha256:e48ee9d21543e4a2423bc0fd61cb59c10fe87d9e037f56e714e0eaf4cbba2007",
+            "sha256:ac88597ad869d519df04e2706f013791cb6242937a8f75f688728862d74dc42d",
             "--expected-revision",
-            "sha256:97de213a93f2a91448fba88619f120658c4b7fcfe5f63ed509bfd642b8a26629",
+            "sha256:a86c714994cac6e7bfb22811b314d0ca996874db99413ce86a1e4e279edecd18",
             "--lens",
             "review-readability",
             "--order",
             "2",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/atomic-reviewer-2.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/atomic-reviewer-2.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 603,
+          "stdout_bytes": 597,
           "model_run": true,
           "git_calls": 0
         },
@@ -1142,13 +1142,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
             "--lineage",
-            "review-f0fbda69c268ca4a"
+            "review-393edf365c9888bc"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 5796,
+          "stdout_bytes": 5754,
           "git_calls": 0
         },
         {
@@ -1158,23 +1158,23 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
             "--lineage",
-            "review-f0fbda69c268ca4a",
+            "review-393edf365c9888bc",
             "--target",
-            "sha256:e48ee9d21543e4a2423bc0fd61cb59c10fe87d9e037f56e714e0eaf4cbba2007",
+            "sha256:ac88597ad869d519df04e2706f013791cb6242937a8f75f688728862d74dc42d",
             "--expected-revision",
-            "sha256:97de213a93f2a91448fba88619f120658c4b7fcfe5f63ed509bfd642b8a26629",
+            "sha256:a86c714994cac6e7bfb22811b314d0ca996874db99413ce86a1e4e279edecd18",
             "--lens",
             "review-reliability",
             "--order",
             "3",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/atomic-reviewer-3.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/atomic-reviewer-3.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 3776,
+          "stdout_bytes": 3692,
           "model_run": true,
           "git_calls": 0
         },
@@ -1188,13 +1188,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
             "--lineage",
-            "review-f0fbda69c268ca4a"
+            "review-393edf365c9888bc"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4767,
+          "stdout_bytes": 4659,
           "git_calls": 0
         },
         {
@@ -1207,13 +1207,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
             "--lineage",
-            "review-f0fbda69c268ca4a"
+            "review-393edf365c9888bc"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4767,
+          "stdout_bytes": 4659,
           "git_calls": 0
         },
         {
@@ -1222,10 +1222,10 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
-            "--lineage=review-f0fbda69c268ca4a",
-            "--target=sha256:e48ee9d21543e4a2423bc0fd61cb59c10fe87d9e037f56e714e0eaf4cbba2007",
-            "--expected-revision=sha256:a43ed412d406c59b8c78b2d9dc680d29d84306696072cc7151ff5a1d217ae3be",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
+            "--lineage=review-393edf365c9888bc",
+            "--target=sha256:ac88597ad869d519df04e2706f013791cb6242937a8f75f688728862d74dc42d",
+            "--expected-revision=sha256:5b3a9f48f93ef1c7fa20ec95f52ef57992e176f57cb59b6c1f3d0e6bd7f75c9f",
             "--token=0000000000000000000000000000000000000000000000000000000000000000"
           ],
           "exit_code": 1,
@@ -1245,13 +1245,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
             "--lineage",
-            "review-f0fbda69c268ca4a"
+            "review-393edf365c9888bc"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4767,
+          "stdout_bytes": 4659,
           "git_calls": 0
         },
         {
@@ -1260,15 +1260,15 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
-            "--lineage=review-f0fbda69c268ca4a",
-            "--target=sha256:e48ee9d21543e4a2423bc0fd61cb59c10fe87d9e037f56e714e0eaf4cbba2007",
-            "--expected-revision=sha256:a43ed412d406c59b8c78b2d9dc680d29d84306696072cc7151ff5a1d217ae3be",
-            "--token=2d7c58218820bb3565c9fffcfd9aa281c4a7a36b5d72c2a0eb94afbf3f2ba6e1"
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
+            "--lineage=review-393edf365c9888bc",
+            "--target=sha256:ac88597ad869d519df04e2706f013791cb6242937a8f75f688728862d74dc42d",
+            "--expected-revision=sha256:5b3a9f48f93ef1c7fa20ec95f52ef57992e176f57cb59b6c1f3d0e6bd7f75c9f",
+            "--token=7758308e196976271911ec5d2f45dee2d5ecc9b47b6710caa0a9ed7f5c53bbf9"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 387,
+          "stdout_bytes": 381,
           "git_calls": 0
         },
         {
@@ -1277,11 +1277,11 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo",
-            "--lineage=review-f0fbda69c268ca4a",
-            "--target=sha256:e48ee9d21543e4a2423bc0fd61cb59c10fe87d9e037f56e714e0eaf4cbba2007",
-            "--expected-revision=sha256:a43ed412d406c59b8c78b2d9dc680d29d84306696072cc7151ff5a1d217ae3be",
-            "--token=2d7c58218820bb3565c9fffcfd9aa281c4a7a36b5d72c2a0eb94afbf3f2ba6e1"
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo",
+            "--lineage=review-393edf365c9888bc",
+            "--target=sha256:ac88597ad869d519df04e2706f013791cb6242937a8f75f688728862d74dc42d",
+            "--expected-revision=sha256:5b3a9f48f93ef1c7fa20ec95f52ef57992e176f57cb59b6c1f3d0e6bd7f75c9f",
+            "--token=7758308e196976271911ec5d2f45dee2d5ecc9b47b6710caa0a9ed7f5c53bbf9"
           ],
           "exit_code": 1,
           "stderr_bytes": 154,
@@ -1297,11 +1297,11 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 710,
+          "stdout_bytes": 650,
           "git_calls": 0
         },
         {
@@ -1313,11 +1313,11 @@
             "--gate",
             "post-apply",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 342,
+          "stdout_bytes": 336,
           "block": "out_of_band",
           "git_calls": 0,
           "message": "invalidated: review enforcement is enabled but no review authority governs this candidate, so delivery follows ordinary repository policy"
@@ -1331,11 +1331,11 @@
             "--gate",
             "pre-commit",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 342,
+          "stdout_bytes": 336,
           "block": "out_of_band",
           "git_calls": 0,
           "message": "invalidated: review enforcement is enabled but no review authority governs this candidate, so delivery follows ordinary repository policy"
@@ -1349,11 +1349,11 @@
             "--gate",
             "pre-push",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 340,
+          "stdout_bytes": 334,
           "block": "out_of_band",
           "git_calls": 0,
           "message": "invalidated: review enforcement is enabled but no review authority governs this candidate, so delivery follows ordinary repository policy"
@@ -1367,11 +1367,11 @@
             "--gate",
             "pre-pr",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 338,
+          "stdout_bytes": 332,
           "block": "out_of_band",
           "git_calls": 0,
           "message": "invalidated: review enforcement is enabled but no review authority governs this candidate, so delivery follows ordinary repository policy"
@@ -1385,11 +1385,11 @@
             "--gate",
             "release",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 339,
+          "stdout_bytes": 333,
           "block": "out_of_band",
           "git_calls": 0,
           "message": "invalidated: review enforcement is enabled but no review authority governs this candidate, so delivery follows ordinary repository policy"
@@ -1404,11 +1404,11 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2716852290/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j111-approved-transaction-burns-and-shipped-gates-are-unmanaged-2304102838/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 2161,
+          "stdout_bytes": 2131,
           "block": "out_of_band",
           "git_calls": 0,
           "message": "{"
@@ -1437,14 +1437,14 @@
         },
         "blocks": {
           "self_recovered": 0,
-          "in_band": 4,
+          "in_band": 0,
           "out_of_band": 2,
           "by_design": 0,
           "dead_end": 0
         },
         "blocks_derivation": "measured",
         "recovery_round_trips": {
-          "value": 6,
+          "value": 2,
           "derivation": "measured"
         },
         "model_runs": {
@@ -1452,7 +1452,7 @@
           "derivation": "measured"
         },
         "human_surface_bytes": {
-          "value": 449,
+          "value": 431,
           "derivation": "measured"
         },
         "git_subprocesses": {
@@ -1471,10 +1471,10 @@
             "--lineage",
             "issue-3587-last-event-closure",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo"
           ],
           "exit_code": 0,
-          "stderr_bytes": 217,
+          "stderr_bytes": 199,
           "stdout_bytes": 991,
           "prompts": 1,
           "git_calls": 0
@@ -1486,19 +1486,17 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo",
             "--contract",
-            "lsh.review-integration/v1",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--lineage",
             "issue-3587-last-event-closure"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 15303,
-          "block": "in_band",
-          "git_calls": 0,
-          "message": "{"
+          "stdout_bytes": 13967,
+          "git_calls": 0
         },
         {
           "sequence": 3,
@@ -1507,23 +1505,23 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo",
             "--lineage",
             "issue-3587-last-event-closure",
             "--target",
-            "sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
+            "sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976",
             "--expected-revision",
-            "sha256:eaabcfb8030161709f9b28b4ed6c657f7b2e37f3362347d91ce4fa808ecb685f",
+            "sha256:5e67d50c359dd7c86f97955822f418e599da05147633693f2710b1e9a6454634",
             "--lens",
             "review-risk",
             "--order",
             "0",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/issue-3587-reviewer-0.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/issue-3587-reviewer-0.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 602,
+          "stdout_bytes": 596,
           "model_run": true,
           "git_calls": 0
         },
@@ -1534,19 +1532,17 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo",
             "--contract",
-            "lsh.review-integration/v1",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--lineage",
             "issue-3587-last-event-closure"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 12054,
-          "block": "in_band",
-          "git_calls": 0,
-          "message": "{"
+          "stdout_bytes": 11243,
+          "git_calls": 0
         },
         {
           "sequence": 5,
@@ -1555,23 +1551,23 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo",
             "--lineage",
             "issue-3587-last-event-closure",
             "--target",
-            "sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
+            "sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976",
             "--expected-revision",
-            "sha256:eaabcfb8030161709f9b28b4ed6c657f7b2e37f3362347d91ce4fa808ecb685f",
+            "sha256:5e67d50c359dd7c86f97955822f418e599da05147633693f2710b1e9a6454634",
             "--lens",
             "review-resilience",
             "--order",
             "1",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/issue-3587-reviewer-1.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/issue-3587-reviewer-1.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 608,
+          "stdout_bytes": 602,
           "model_run": true,
           "git_calls": 0
         },
@@ -1582,19 +1578,17 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo",
             "--contract",
-            "lsh.review-integration/v1",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--lineage",
             "issue-3587-last-event-closure"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 8787,
-          "block": "in_band",
-          "git_calls": 0,
-          "message": "{"
+          "stdout_bytes": 8501,
+          "git_calls": 0
         },
         {
           "sequence": 7,
@@ -1603,23 +1597,23 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo",
             "--lineage",
             "issue-3587-last-event-closure",
             "--target",
-            "sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
+            "sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976",
             "--expected-revision",
-            "sha256:eaabcfb8030161709f9b28b4ed6c657f7b2e37f3362347d91ce4fa808ecb685f",
+            "sha256:5e67d50c359dd7c86f97955822f418e599da05147633693f2710b1e9a6454634",
             "--lens",
             "review-readability",
             "--order",
             "2",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/issue-3587-reviewer-2.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/issue-3587-reviewer-2.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 609,
+          "stdout_bytes": 603,
           "model_run": true,
           "git_calls": 0
         },
@@ -1630,19 +1624,17 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo",
             "--contract",
-            "lsh.review-integration/v1",
+            "lsh.review-integration/v2",
             "--next-transition",
             "--lineage",
             "issue-3587-last-event-closure"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 5517,
-          "block": "in_band",
-          "git_calls": 0,
-          "message": "{"
+          "stdout_bytes": 5756,
+          "git_calls": 0
         },
         {
           "sequence": 9,
@@ -1651,23 +1643,23 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo",
             "--lineage",
             "issue-3587-last-event-closure",
             "--target",
-            "sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
+            "sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976",
             "--expected-revision",
-            "sha256:eaabcfb8030161709f9b28b4ed6c657f7b2e37f3362347d91ce4fa808ecb685f",
+            "sha256:5e67d50c359dd7c86f97955822f418e599da05147633693f2710b1e9a6454634",
             "--lens",
             "review-reliability",
             "--order",
             "3",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/issue-3587-reviewer-3.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/issue-3587-reviewer-3.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 3746,
+          "stdout_bytes": 3662,
           "model_run": true,
           "git_calls": 0
         },
@@ -1681,13 +1673,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo",
             "--lineage",
             "issue-3587-last-event-closure"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4715,
+          "stdout_bytes": 4607,
           "git_calls": 0
         },
         {
@@ -1700,13 +1692,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo",
             "--lineage",
             "issue-3587-last-event-closure"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4715,
+          "stdout_bytes": 4607,
           "git_calls": 0
         },
         {
@@ -1715,10 +1707,10 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo",
             "--lineage=issue-3587-last-event-closure",
-            "--target=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
-            "--expected-revision=sha256:768134a8548c12c92965e88df794bb157c9d617c8bf55461bdcb974b73abdf84",
+            "--target=sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976",
+            "--expected-revision=sha256:8f576699d8bf8439bbe96392441b4544fd20f2cb7b0449bd28ad465d9d9b669f",
             "--token=0000000000000000000000000000000000000000000000000000000000000000"
           ],
           "exit_code": 1,
@@ -1738,13 +1730,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo",
             "--lineage",
             "issue-3587-last-event-closure"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4715,
+          "stdout_bytes": 4607,
           "git_calls": 0
         },
         {
@@ -1753,15 +1745,15 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo",
             "--lineage=issue-3587-last-event-closure",
-            "--target=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
-            "--expected-revision=sha256:768134a8548c12c92965e88df794bb157c9d617c8bf55461bdcb974b73abdf84",
-            "--token=e269e97cc1615f44eea69d1620f401f158ea3374edae41cf1b35eddf76071b43"
+            "--target=sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976",
+            "--expected-revision=sha256:8f576699d8bf8439bbe96392441b4544fd20f2cb7b0449bd28ad465d9d9b669f",
+            "--token=fbed1d135f17fea17dcc7e2524695b8cd0ce918e9979904dcd020b437f01453d"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 393,
+          "stdout_bytes": 387,
           "git_calls": 0
         },
         {
@@ -1770,11 +1762,11 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo",
             "--lineage=issue-3587-last-event-closure",
-            "--target=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
-            "--expected-revision=sha256:768134a8548c12c92965e88df794bb157c9d617c8bf55461bdcb974b73abdf84",
-            "--token=e269e97cc1615f44eea69d1620f401f158ea3374edae41cf1b35eddf76071b43"
+            "--target=sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976",
+            "--expected-revision=sha256:8f576699d8bf8439bbe96392441b4544fd20f2cb7b0449bd28ad465d9d9b669f",
+            "--token=fbed1d135f17fea17dcc7e2524695b8cd0ce918e9979904dcd020b437f01453d"
           ],
           "exit_code": 1,
           "stderr_bytes": 154,
@@ -1790,11 +1782,11 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3057093125/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j114-last-reviewer-capture-closes-and-burns-3725184346/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 670,
+          "stdout_bytes": 610,
           "git_calls": 0
         }
       ]
@@ -1857,11 +1849,11 @@
             "global",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j119-global-review-mode-status-reports-persisted-source-2361859580/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j119-global-review-mode-status-reports-persisted-source-909438156/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 243,
+          "stdout_bytes": 234,
           "git_calls": 0
         },
         {
@@ -1873,11 +1865,11 @@
             "status",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j119-global-review-mode-status-reports-persisted-source-2361859580/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j119-global-review-mode-status-reports-persisted-source-909438156/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 241,
+          "stdout_bytes": 232,
           "git_calls": 0
         },
         {
@@ -1891,11 +1883,11 @@
             "global",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j119-global-review-mode-status-reports-persisted-source-2361859580/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j119-global-review-mode-status-reports-persisted-source-909438156/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 246,
+          "stdout_bytes": 237,
           "git_calls": 0
         },
         {
@@ -1907,11 +1899,11 @@
             "status",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j119-global-review-mode-status-reports-persisted-source-2361859580/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j119-global-review-mode-status-reports-persisted-source-909438156/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 243,
+          "stdout_bytes": 234,
           "git_calls": 0
         }
       ]
@@ -1953,7 +1945,7 @@
           "derivation": "measured"
         },
         "human_surface_bytes": {
-          "value": 990,
+          "value": 945,
           "derivation": "measured"
         },
         "git_subprocesses": {
@@ -1972,10 +1964,10 @@
             "--lineage",
             "rejected-capture-recapture",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/home/demo"
           ],
           "exit_code": 0,
-          "stderr_bytes": 217,
+          "stderr_bytes": 199,
           "stdout_bytes": 726,
           "prompts": 1,
           "git_calls": 0
@@ -1990,13 +1982,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/home/demo",
             "--lineage",
             "rejected-capture-recapture"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 5827,
+          "stdout_bytes": 5785,
           "git_calls": 0
         },
         {
@@ -2006,23 +1998,23 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/home/demo",
             "--lineage",
             "rejected-capture-recapture",
             "--target",
-            "sha256:fe67b95fdefc1b90afcee08470f464a6826e7b93012514ae5b8c3dd90c5586a7",
+            "sha256:db94913b8d9ba68bc0bbae7a3bfec14f149b5cfa9a26f39e082fd8c4f7ea880f",
             "--expected-revision",
-            "sha256:95699e13feabc8802c66764b8c4cecc68cc3540396e1cab9406804c1a5c7e13a",
+            "sha256:59c56953ee963a3acade50adb7b10f75703de52031c975468d315c322d83bd87",
             "--lens",
             "review-reliability",
             "--order",
             "0",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/reviewer-rejected.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/reviewer-rejected.json"
           ],
           "exit_code": 1,
-          "stderr_bytes": 541,
-          "stdout_bytes": 825,
+          "stderr_bytes": 514,
+          "stdout_bytes": 813,
           "block": "in_band",
           "model_run": true,
           "git_calls": 0,
@@ -2038,13 +2030,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/home/demo",
             "--lineage",
             "rejected-capture-recapture"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 5827,
+          "stdout_bytes": 5785,
           "git_calls": 0
         },
         {
@@ -2057,13 +2049,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/home/demo",
             "--lineage",
             "rejected-capture-recapture"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 5827,
+          "stdout_bytes": 5785,
           "git_calls": 0
         },
         {
@@ -2073,23 +2065,23 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/home/demo",
             "--lineage",
             "rejected-capture-recapture",
             "--target",
-            "sha256:fe67b95fdefc1b90afcee08470f464a6826e7b93012514ae5b8c3dd90c5586a7",
+            "sha256:db94913b8d9ba68bc0bbae7a3bfec14f149b5cfa9a26f39e082fd8c4f7ea880f",
             "--expected-revision",
-            "sha256:95699e13feabc8802c66764b8c4cecc68cc3540396e1cab9406804c1a5c7e13a",
+            "sha256:59c56953ee963a3acade50adb7b10f75703de52031c975468d315c322d83bd87",
             "--lens",
             "review-reliability",
             "--order",
             "0",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/exact-selected-reviewer-0.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/exact-selected-reviewer-0.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 2866,
+          "stdout_bytes": 2791,
           "model_run": true,
           "git_calls": 0
         },
@@ -2103,13 +2095,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/home/demo",
             "--lineage",
             "rejected-capture-recapture"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4708,
+          "stdout_bytes": 4609,
           "git_calls": 0
         },
         {
@@ -2122,13 +2114,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/home/demo",
             "--lineage",
             "rejected-capture-recapture"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4708,
+          "stdout_bytes": 4609,
           "git_calls": 0
         },
         {
@@ -2141,13 +2133,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/home/demo",
             "--lineage",
             "rejected-capture-recapture"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4708,
+          "stdout_bytes": 4609,
           "git_calls": 0
         },
         {
@@ -2156,10 +2148,10 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/home/demo",
             "--lineage=rejected-capture-recapture",
-            "--target=sha256:fe67b95fdefc1b90afcee08470f464a6826e7b93012514ae5b8c3dd90c5586a7",
-            "--expected-revision=sha256:a58c2be9075f3534ce278b668fec0502e4c541774fdfa3f7c1a6435d2a080ad3",
+            "--target=sha256:db94913b8d9ba68bc0bbae7a3bfec14f149b5cfa9a26f39e082fd8c4f7ea880f",
+            "--expected-revision=sha256:b8da2b285960673f6403482e020521fe0d161f571b2cdf383ff18f7e08df85c7",
             "--token=0000000000000000000000000000000000000000000000000000000000000000"
           ],
           "exit_code": 1,
@@ -2179,13 +2171,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/home/demo",
             "--lineage",
             "rejected-capture-recapture"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4708,
+          "stdout_bytes": 4609,
           "git_calls": 0
         },
         {
@@ -2194,15 +2186,15 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/home/demo",
             "--lineage=rejected-capture-recapture",
-            "--target=sha256:fe67b95fdefc1b90afcee08470f464a6826e7b93012514ae5b8c3dd90c5586a7",
-            "--expected-revision=sha256:a58c2be9075f3534ce278b668fec0502e4c541774fdfa3f7c1a6435d2a080ad3",
-            "--token=81a5a7f9abb375fa135cea64f510d10dda4fd2730b4d11d79a860a13455ad24f"
+            "--target=sha256:db94913b8d9ba68bc0bbae7a3bfec14f149b5cfa9a26f39e082fd8c4f7ea880f",
+            "--expected-revision=sha256:b8da2b285960673f6403482e020521fe0d161f571b2cdf383ff18f7e08df85c7",
+            "--token=c06be90a2cb7a17f911c21903c0426e907c0f925309d02ecfd9012c30bd9fc2c"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 390,
+          "stdout_bytes": 384,
           "git_calls": 0
         },
         {
@@ -2211,11 +2203,11 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/home/demo",
             "--lineage=rejected-capture-recapture",
-            "--target=sha256:fe67b95fdefc1b90afcee08470f464a6826e7b93012514ae5b8c3dd90c5586a7",
-            "--expected-revision=sha256:a58c2be9075f3534ce278b668fec0502e4c541774fdfa3f7c1a6435d2a080ad3",
-            "--token=81a5a7f9abb375fa135cea64f510d10dda4fd2730b4d11d79a860a13455ad24f"
+            "--target=sha256:db94913b8d9ba68bc0bbae7a3bfec14f149b5cfa9a26f39e082fd8c4f7ea880f",
+            "--expected-revision=sha256:b8da2b285960673f6403482e020521fe0d161f571b2cdf383ff18f7e08df85c7",
+            "--token=c06be90a2cb7a17f911c21903c0426e907c0f925309d02ecfd9012c30bd9fc2c"
           ],
           "exit_code": 1,
           "stderr_bytes": 154,
@@ -2231,11 +2223,11 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j12-rejected-capture-then-recapture-3967127/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j12-rejected-capture-then-recapture-1450419660/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 648,
+          "stdout_bytes": 594,
           "git_calls": 0
         }
       ]
@@ -2293,7 +2285,7 @@
           "args": null,
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 2140,
+          "stdout_bytes": 1880,
           "git_calls": 1
         }
       ]
@@ -2358,7 +2350,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 255,
+          "stdout_bytes": 246,
           "git_calls": 0
         },
         {
@@ -2372,7 +2364,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 253,
+          "stdout_bytes": 244,
           "git_calls": 0
         },
         {
@@ -2388,7 +2380,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 258,
+          "stdout_bytes": 249,
           "git_calls": 0
         }
       ]
@@ -2449,7 +2441,7 @@
             "--agent",
             "claude-code",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-2429095770/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-4035369284/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -2465,11 +2457,11 @@
             "--agent",
             "claude-code",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-2429095770/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-4035369284/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 1679,
+          "stdout_bytes": 1601,
           "git_calls": 0
         },
         {
@@ -2481,7 +2473,7 @@
             "--agent",
             "claude-code",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-2429095770/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-4035369284/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -2497,7 +2489,7 @@
             "--agent",
             "claude-code",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-2429095770/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j125-claude-code-stop-hook-reminds-once-per-candidate-4035369284/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -2543,7 +2535,7 @@
           "derivation": "measured"
         },
         "human_surface_bytes": {
-          "value": 217,
+          "value": 199,
           "derivation": "measured"
         },
         "git_subprocesses": {
@@ -2560,10 +2552,10 @@
             "review",
             "start",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j13-next-transition-runs-verbatim-2604543419/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j13-next-transition-runs-verbatim-2222674463/home/demo"
           ],
           "exit_code": 0,
-          "stderr_bytes": 217,
+          "stderr_bytes": 199,
           "stdout_bytes": 985,
           "prompts": 1,
           "git_calls": 0
@@ -2575,14 +2567,14 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j13-next-transition-runs-verbatim-2604543419/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j13-next-transition-runs-verbatim-2222674463/home/demo",
             "--contract",
-            "lsh.review-integration/v1",
+            "lsh.review-integration/v2",
             "--next-transition"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4433,
+          "stdout_bytes": 4752,
           "git_calls": 0
         },
         {
@@ -2592,14 +2584,14 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j13-next-transition-runs-verbatim-2604543419/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j13-next-transition-runs-verbatim-2222674463/home/demo",
             "--contract",
-            "lsh.review-integration/v1",
+            "lsh.review-integration/v2",
             "--next-transition"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4433,
+          "stdout_bytes": 4752,
           "git_calls": 0
         },
         {
@@ -2608,16 +2600,17 @@
           "args": [
             "review",
             "start",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j13-next-transition-runs-verbatim-2604543419/home/demo",
-            "--contract=lsh.review-integration/v1",
-            "--target=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
-            "--target-evidence=v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:6d269d491ff2103d4bf7c00a992cc2f1c9fb5202:sha256:53da5946acce5d2b31f3a137395cc97a578aacc445d0584dab3c50493a7591c0",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j13-next-transition-runs-verbatim-2222674463/home/demo",
+            "--contract=lsh.review-integration/v2",
+            "--target=sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976",
+            "--target-evidence=v1:current-changes:workspace:f97df3a23ac3e894d0cac238df3b3fed63316867:6825cca05d1ef5796d9ca8614e80a628ff43b451:sha256:ea5fe90e6ab394d7f2b44af877577c43816ff2857a196b2f5573197633088634",
             "--projection=workspace",
-            "--lineage=review-b1cfb7e7f6ec3105"
+            "--lineage=review-7d3897317639d278",
+            "--consent=relay"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4685,
+          "stdout_bytes": 2347,
           "git_calls": 0
         }
       ]
@@ -2659,7 +2652,7 @@
           "derivation": "measured"
         },
         "human_surface_bytes": {
-          "value": 3099,
+          "value": 2995,
           "derivation": "measured"
         },
         "git_subprocesses": {
@@ -2676,10 +2669,10 @@
             "review",
             "start",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j14-abandon-needs-a-hand-built-token-1236740322/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j14-abandon-needs-a-hand-built-token-360372641/home/demo"
           ],
           "exit_code": 0,
-          "stderr_bytes": 217,
+          "stderr_bytes": 199,
           "stdout_bytes": 985,
           "prompts": 1,
           "git_calls": 0
@@ -2691,11 +2684,11 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j14-abandon-needs-a-hand-built-token-1236740322/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j14-abandon-needs-a-hand-built-token-360372641/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 1354,
+          "stdout_bytes": 1261,
           "git_calls": 0
         },
         {
@@ -2705,18 +2698,18 @@
             "review",
             "abandon",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j14-abandon-needs-a-hand-built-token-1236740322/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j14-abandon-needs-a-hand-built-token-360372641/home/demo",
             "--lineage",
-            "review-1944ab7e35ffc645",
+            "review-592dff0424bb5e67",
             "--expected-revision",
-            "sha256:03eb905a2ec2cbe132d7c6c00da010a0c473b0cbb565f8c0c816b4ceb39386ed",
+            "sha256:0685413bbe0b1ff1238a7965456d1d8887728b68638585ab88f128cc19859a58",
             "--reason",
             "operator_disposition",
             "--actor",
             "bench"
           ],
           "exit_code": 1,
-          "stderr_bytes": 1697,
+          "stderr_bytes": 1660,
           "stdout_bytes": 0,
           "block": "in_band",
           "git_calls": 0,
@@ -2729,25 +2722,25 @@
             "review",
             "abandon",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j14-abandon-needs-a-hand-built-token-1236740322/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j14-abandon-needs-a-hand-built-token-360372641/home/demo",
             "--lineage",
-            "review-1944ab7e35ffc645",
+            "review-592dff0424bb5e67",
             "--expected-revision",
-            "sha256:03eb905a2ec2cbe132d7c6c00da010a0c473b0cbb565f8c0c816b4ceb39386ed",
+            "sha256:0685413bbe0b1ff1238a7965456d1d8887728b68638585ab88f128cc19859a58",
             "--reason",
             "operator_disposition",
             "--actor",
             "bench",
             "--maintainer-authorization",
-            "lsh.review-abandon-authorization/v2\nlineage=review-1944ab7e35ffc645\nrevision=sha256:03eb905a2ec2cbe132d7c6c00da010a0c473b0cbb565f8c0c816b4ceb39386ed\nsnapshot_identity=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875\nreason=operator_disposition\ncaptured_lens_results=\nfindings_present=false\nevidence_records_present=false\nactor=bench"
+            "lsh.review-abandon-authorization/v2\nlineage=review-592dff0424bb5e67\nrevision=sha256:0685413bbe0b1ff1238a7965456d1d8887728b68638585ab88f128cc19859a58\nsnapshot_identity=sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976\nreason=operator_disposition\ncaptured_lens_results=\nfindings_present=false\nevidence_records_present=false\nactor=bench"
           ],
           "exit_code": 1,
-          "stderr_bytes": 1185,
+          "stderr_bytes": 1136,
           "stdout_bytes": 0,
           "block": "in_band",
           "manual_token": true,
           "git_calls": 0,
-          "message": "Error: review abandon requires an exact maintainer authorization binding (schema lsh.review-abandon-authorization/v2 over lineage review-1944ab7e35ffc645@sha256:03eb905a2ec2cbe132d7c6c00da010a0c473b0cbb565f8c0c816b4ceb39386ed, snapsho"
+          "message": "Error: review abandon requires an exact maintainer authorization binding (schema lsh.review-abandon-authorization/v2 over lineage review-592dff0424bb5e67@sha256:0685413bbe0b1ff1238a7965456d1d8887728b68638585ab88f128cc19859a58, snapshot sha2"
         }
       ]
     },
@@ -2788,7 +2781,7 @@
           "derivation": "measured"
         },
         "human_surface_bytes": {
-          "value": 370,
+          "value": 346,
           "derivation": "measured"
         },
         "git_subprocesses": {
@@ -2805,10 +2798,10 @@
             "review",
             "start",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j17-bare-repository-4265933440/home/bare.git"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j17-bare-repository-3767189826/home/bare.git"
           ],
           "exit_code": 1,
-          "stderr_bytes": 370,
+          "stderr_bytes": 346,
           "stdout_bytes": 0,
           "block": "by_design",
           "by_design": {
@@ -2817,7 +2810,7 @@
             "applied": true
           },
           "git_calls": 0,
-          "message": "Error: resolve review repository root: review needs a working tree: /private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j17-bare-repository-4265933440/home/bare.git is a bare repository, and a review c"
+          "message": "Error: resolve review repository root: review needs a working tree: /private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j17-bare-repository-3767189826/home/bare.git is a bare repository, and a review candidate is a working-tr"
         }
       ]
     },
@@ -2825,7 +2818,8 @@
       "id": "j2995-selector-scoped-historical-disposition-quarantine",
       "title": "Two historical authority entries expose per-entry selector-scoped repair exits",
       "source": "issue #2995",
-      "status": "completed",
+      "status": "failed",
+      "failure_reason": "fixture \"fixture: replay exact released v2.2.0 authority bytes\": released fixture for review-a39b858db5f00bbb digest drifted from its PROVENANCE pin",
       "metrics": {
         "human_prompts": {
           "value": 0,
@@ -2838,19 +2832,19 @@
           "note": "invocations carrying a hand-assembled --maintainer-authorization value"
         },
         "commands_to_completion": {
-          "value": 8,
+          "value": 1,
           "derivation": "measured"
         },
         "blocks": {
           "self_recovered": 0,
           "in_band": 0,
-          "out_of_band": 1,
+          "out_of_band": 0,
           "by_design": 0,
           "dead_end": 0
         },
         "blocks_derivation": "measured",
         "recovery_round_trips": {
-          "value": 1,
+          "value": 0,
           "derivation": "measured"
         },
         "model_runs": {
@@ -2858,7 +2852,7 @@
           "derivation": "measured"
         },
         "human_surface_bytes": {
-          "value": 138,
+          "value": 0,
           "derivation": "measured"
         },
         "git_subprocesses": {
@@ -2879,150 +2873,11 @@
             "clone",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-1241069008/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 242,
-          "git_calls": 0
-        },
-        {
-          "sequence": 2,
-          "step": "inspect-authority offers one per-entry exit per historical entry",
-          "args": [
-            "review",
-            "inspect-authority",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 978,
-          "git_calls": 0
-        },
-        {
-          "sequence": 3,
-          "step": "selectorless preflight mints no plan but surfaces both selectors",
-          "args": [
-            "review",
-            "repair",
-            "--preflight",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 1248,
-          "git_calls": 0
-        },
-        {
-          "sequence": 4,
-          "step": "selector-scoped preflight mints exactly one entry's plan",
-          "args": [
-            "review",
-            "repair",
-            "--preflight",
-            "--successor-lineage",
-            "review-a3118da0f4a4c425",
-            "--successor-revision",
-            "sha256:2c24d72820ddcae29676278db30fc5399e0a066db879f24bf0b57c246b5a9a5a",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 939,
-          "git_calls": 0
-        },
-        {
-          "sequence": 5,
-          "step": "selector-scoped preflight mints exactly one entry's plan",
-          "args": [
-            "review",
-            "repair",
-            "--preflight",
-            "--successor-lineage",
-            "review-a3118da0f4a4c425",
-            "--successor-revision",
-            "0000000000000000000000000000000000000000000000000000000000000000",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
-          ],
-          "exit_code": 1,
-          "stderr_bytes": 138,
-          "stdout_bytes": 0,
-          "block": "out_of_band",
-          "git_calls": 0,
-          "message": "Error: review transaction changed concurrently: exact historical selector no longer matches the inspected entry \"review-a3118da0f4a4c425\""
-        },
-        {
-          "sequence": 6,
-          "step": "authorized selector-scoped repair quarantines exactly once",
-          "args": [
-            "review",
-            "repair",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo",
-            "--plan-digest",
-            "sha256:af66c467229e2c2b4bc812fda9a0627fa85638dc8f3fae815a4064a8dec70572",
-            "--inventory-revision",
-            "sha256:a384cc471e3ad1fae37c74b00fe63234bdbaba382a096b875e7d58058e19d513",
-            "--actor",
-            "bench",
-            "--reason",
-            "quarantine released historical entry",
-            "--authorization",
-            "lsh.review-disposition-authorization/v1\nschema=lsh.review-authority-disposition-plan/v1\nrepository=sha256:27b13da6c9f8cd441a78607f1b297c999e731eacd25cba4f6dcc1a0b2a7e224c\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:af66c467229e2c2b4bc812fda9a0627fa85638dc8f3fae815a4064a8dec70572\ninventory_revision=sha256:a384cc471e3ad1fae37c74b00fe63234bdbaba382a096b875e7d58058e19d513\nactor=bench\nreason=quarantine released historical entry",
-            "--successor-lineage",
-            "review-a3118da0f4a4c425",
-            "--successor-revision",
-            "sha256:2c24d72820ddcae29676278db30fc5399e0a066db879f24bf0b57c246b5a9a5a"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 1229,
-          "git_calls": 0
-        },
-        {
-          "sequence": 7,
-          "step": "authorized selector-scoped repair quarantines exactly once",
-          "args": [
-            "review",
-            "repair",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo",
-            "--plan-digest",
-            "sha256:af66c467229e2c2b4bc812fda9a0627fa85638dc8f3fae815a4064a8dec70572",
-            "--inventory-revision",
-            "sha256:a384cc471e3ad1fae37c74b00fe63234bdbaba382a096b875e7d58058e19d513",
-            "--actor",
-            "bench",
-            "--reason",
-            "quarantine released historical entry",
-            "--authorization",
-            "lsh.review-disposition-authorization/v1\nschema=lsh.review-authority-disposition-plan/v1\nrepository=sha256:27b13da6c9f8cd441a78607f1b297c999e731eacd25cba4f6dcc1a0b2a7e224c\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:af66c467229e2c2b4bc812fda9a0627fa85638dc8f3fae815a4064a8dec70572\ninventory_revision=sha256:a384cc471e3ad1fae37c74b00fe63234bdbaba382a096b875e7d58058e19d513\nactor=bench\nreason=quarantine released historical entry",
-            "--successor-lineage",
-            "review-a3118da0f4a4c425",
-            "--successor-revision",
-            "sha256:2c24d72820ddcae29676278db30fc5399e0a066db879f24bf0b57c246b5a9a5a"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 1229,
-          "git_calls": 0
-        },
-        {
-          "sequence": 8,
-          "step": "sibling historical entry remains inspectable after the scoped repair",
-          "args": [
-            "review",
-            "inspect-authority",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j2995-selector-scoped-historical-disposition-quarantine-4059738082/home/demo"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 771,
+          "stdout_bytes": 233,
           "git_calls": 0
         }
       ]
@@ -3064,7 +2919,7 @@
           "derivation": "measured"
         },
         "human_surface_bytes": {
-          "value": 1272,
+          "value": 1078,
           "derivation": "measured"
         },
         "git_subprocesses": {
@@ -3083,14 +2938,14 @@
             "status",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j31-nonsense-mode-value-135660228/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j31-nonsense-mode-value-3251045067/home/demo"
           ],
           "exit_code": 1,
-          "stderr_bytes": 476,
-          "stdout_bytes": 240,
+          "stderr_bytes": 435,
+          "stdout_bytes": 231,
           "block": "in_band",
           "git_calls": 0,
-          "message": "Error: the global value in /private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j31-nonsense-mode-value-135660228/home/.lsh/state.json is not a mode this product can read; an unreadable switch is "
+          "message": "Error: the global value in /private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j31-nonsense-mode-value-3251045067/home/.lsh/state.json is not a mode this product can read; an unreadable switch is not a disabled switch, so rec"
         },
         {
           "sequence": 2,
@@ -3099,14 +2954,14 @@
             "review",
             "start",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j31-nonsense-mode-value-135660228/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j31-nonsense-mode-value-3251045067/home/demo"
           ],
           "exit_code": 1,
-          "stderr_bytes": 796,
+          "stderr_bytes": 643,
           "stdout_bytes": 0,
           "block": "in_band",
           "git_calls": 0,
-          "message": "Error: the global value in /private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j31-nonsense-mode-value-135660228/home/.lsh/state.json is not a mode this product can read; an unreadable switch is "
+          "message": "Error: the global value in /private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j31-nonsense-mode-value-3251045067/home/.lsh/state.json is not a mode this product can read; an unreadable switch is not a disabled switch, so rec"
         }
       ]
     },
@@ -3147,7 +3002,7 @@
           "derivation": "measured"
         },
         "human_surface_bytes": {
-          "value": 5949,
+          "value": 5763,
           "derivation": "measured"
         },
         "git_subprocesses": {
@@ -3164,10 +3019,10 @@
             "review",
             "start",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j34-abandon-then-start-again-3977701835/home/demo"
           ],
           "exit_code": 0,
-          "stderr_bytes": 217,
+          "stderr_bytes": 199,
           "stdout_bytes": 985,
           "prompts": 1,
           "git_calls": 0
@@ -3179,11 +3034,11 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j34-abandon-then-start-again-3977701835/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 1330,
+          "stdout_bytes": 1240,
           "git_calls": 0
         },
         {
@@ -3193,18 +3048,18 @@
             "review",
             "abandon",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j34-abandon-then-start-again-3977701835/home/demo",
             "--lineage",
-            "review-45cacc2a6e5c1e0b",
+            "review-233968a3895f4ff2",
             "--expected-revision",
-            "sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc",
+            "sha256:9b71cb116b6b58a26002d4e1480577e9bb3181a236a912478f834f0847fee3a4",
             "--reason",
             "operator_disposition",
             "--actor",
             "bench"
           ],
           "exit_code": 1,
-          "stderr_bytes": 1689,
+          "stderr_bytes": 1653,
           "stdout_bytes": 0,
           "block": "in_band",
           "git_calls": 0,
@@ -3217,25 +3072,25 @@
             "review",
             "abandon",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j34-abandon-then-start-again-3977701835/home/demo",
             "--lineage",
-            "review-45cacc2a6e5c1e0b",
+            "review-233968a3895f4ff2",
             "--expected-revision",
-            "sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc",
+            "sha256:9b71cb116b6b58a26002d4e1480577e9bb3181a236a912478f834f0847fee3a4",
             "--reason",
             "operator_disposition",
             "--actor",
             "bench",
             "--maintainer-authorization",
-            "lsh.review-abandon-authorization/v2\nlineage=review-45cacc2a6e5c1e0b\nrevision=sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc\nsnapshot_identity=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875\nreason=operator_disposition\ncaptured_lens_results=\nfindings_present=false\nevidence_records_present=false\nactor=bench"
+            "lsh.review-abandon-authorization/v2\nlineage=review-233968a3895f4ff2\nrevision=sha256:9b71cb116b6b58a26002d4e1480577e9bb3181a236a912478f834f0847fee3a4\nsnapshot_identity=sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976\nreason=operator_disposition\ncaptured_lens_results=\nfindings_present=false\nevidence_records_present=false\nactor=bench"
           ],
           "exit_code": 1,
-          "stderr_bytes": 1177,
+          "stderr_bytes": 1129,
           "stdout_bytes": 0,
           "block": "in_band",
           "manual_token": true,
           "git_calls": 0,
-          "message": "Error: review abandon requires an exact maintainer authorization binding (schema lsh.review-abandon-authorization/v2 over lineage review-45cacc2a6e5c1e0b@sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc, snapsho"
+          "message": "Error: review abandon requires an exact maintainer authorization binding (schema lsh.review-abandon-authorization/v2 over lineage review-233968a3895f4ff2@sha256:9b71cb116b6b58a26002d4e1480577e9bb3181a236a912478f834f0847fee3a4, snapshot sha2"
         },
         {
           "sequence": 5,
@@ -3244,7 +3099,7 @@
             "review",
             "start",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j34-abandon-then-start-again-3977701835/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
@@ -3258,11 +3113,11 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j34-abandon-then-start-again-3977701835/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 1330,
+          "stdout_bytes": 1240,
           "git_calls": 0
         },
         {
@@ -3272,18 +3127,18 @@
             "review",
             "abandon",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j34-abandon-then-start-again-3977701835/home/demo",
             "--lineage",
-            "review-45cacc2a6e5c1e0b",
+            "review-233968a3895f4ff2",
             "--expected-revision",
-            "sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc",
+            "sha256:9b71cb116b6b58a26002d4e1480577e9bb3181a236a912478f834f0847fee3a4",
             "--reason",
             "operator_disposition",
             "--actor",
             "bench"
           ],
           "exit_code": 1,
-          "stderr_bytes": 1689,
+          "stderr_bytes": 1653,
           "stdout_bytes": 0,
           "block": "in_band",
           "git_calls": 0,
@@ -3296,25 +3151,25 @@
             "review",
             "abandon",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j34-abandon-then-start-again-3379275459/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j34-abandon-then-start-again-3977701835/home/demo",
             "--lineage",
-            "review-45cacc2a6e5c1e0b",
+            "review-233968a3895f4ff2",
             "--expected-revision",
-            "sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc",
+            "sha256:9b71cb116b6b58a26002d4e1480577e9bb3181a236a912478f834f0847fee3a4",
             "--reason",
             "operator_disposition",
             "--actor",
             "bench",
             "--maintainer-authorization",
-            "lsh.review-abandon-authorization/v2\nlineage=review-45cacc2a6e5c1e0b\nrevision=sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc\nsnapshot_identity=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875\nreason=operator_disposition\ncaptured_lens_results=\nfindings_present=false\nevidence_records_present=false\nactor=bench"
+            "lsh.review-abandon-authorization/v2\nlineage=review-233968a3895f4ff2\nrevision=sha256:9b71cb116b6b58a26002d4e1480577e9bb3181a236a912478f834f0847fee3a4\nsnapshot_identity=sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976\nreason=operator_disposition\ncaptured_lens_results=\nfindings_present=false\nevidence_records_present=false\nactor=bench"
           ],
           "exit_code": 1,
-          "stderr_bytes": 1177,
+          "stderr_bytes": 1129,
           "stdout_bytes": 0,
           "block": "in_band",
           "manual_token": true,
           "git_calls": 0,
-          "message": "Error: review abandon requires an exact maintainer authorization binding (schema lsh.review-abandon-authorization/v2 over lineage review-45cacc2a6e5c1e0b@sha256:2125e6abf03a325aaac9846d6c0a8f8c4f6108a22bb3ecf62aa166523f4b07dc, snapsho"
+          "message": "Error: review abandon requires an exact maintainer authorization binding (schema lsh.review-abandon-authorization/v2 over lineage review-233968a3895f4ff2@sha256:9b71cb116b6b58a26002d4e1480577e9bb3181a236a912478f834f0847fee3a4, snapshot sha2"
         }
       ]
     },
@@ -3377,7 +3232,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 315,
+          "stdout_bytes": 291,
           "git_calls": 0
         },
         {
@@ -3391,7 +3246,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 201,
+          "stdout_bytes": 177,
           "git_calls": 0
         }
       ]
@@ -3452,11 +3307,11 @@
             "--contract",
             "lsh.review-integration/v2",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j36-contract-right-name-wrong-version-4286422960/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j36-contract-right-name-wrong-version-3301715989/home/demo"
           ],
           "exit_code": 1,
           "stderr_bytes": 67,
-          "stdout_bytes": 550,
+          "stdout_bytes": 538,
           "block": "in_band",
           "git_calls": 0,
           "message": "Error: The negotiated review request is invalid. [invalid_request]"
@@ -3520,11 +3375,11 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/atomic-sibling-worktree"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3219520499/atomic-sibling-worktree"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 5013,
+          "stdout_bytes": 4887,
           "git_calls": 0
         },
         {
@@ -3533,17 +3388,17 @@
           "args": [
             "review",
             "start",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/atomic-sibling-worktree",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3219520499/atomic-sibling-worktree",
             "--contract=lsh.review-integration/v2",
-            "--target=sha256:0967cbe25b621521c45365ac406abdae4bec550bebed53bb9931a56c39904161",
-            "--target-evidence=v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:55c2ae7a6ffa1bcd72de14c0f4b2476f98445b68:sha256:53da5946acce5d2b31f3a137395cc97a578aacc445d0584dab3c50493a7591c0",
+            "--target=sha256:9f814eb93b60db6e815346bf1ae1198a64bed1a5130aaa44158f73921d22c510",
+            "--target-evidence=v1:current-changes:workspace:f97df3a23ac3e894d0cac238df3b3fed63316867:81f9ce32da6ea37e3d0ab80e8f76662b19e9a632:sha256:ea5fe90e6ab394d7f2b44af877577c43816ff2857a196b2f5573197633088634",
             "--projection=workspace",
-            "--lineage=review-9bcd0782ccaea38c",
+            "--lineage=review-26bdcf252badf775",
             "--consent=relay"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 2539,
+          "stdout_bytes": 2437,
           "git_calls": 0
         },
         {
@@ -3555,21 +3410,21 @@
             "--contract",
             "lsh.review-integration/v2",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/atomic-sibling-worktree",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3219520499/atomic-sibling-worktree",
             "--target",
-            "sha256:0967cbe25b621521c45365ac406abdae4bec550bebed53bb9931a56c39904161",
+            "sha256:9f814eb93b60db6e815346bf1ae1198a64bed1a5130aaa44158f73921d22c510",
             "--target-evidence",
-            "v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:55c2ae7a6ffa1bcd72de14c0f4b2476f98445b68:sha256:53da5946acce5d2b31f3a137395cc97a578aacc445d0584dab3c50493a7591c0",
+            "v1:current-changes:workspace:f97df3a23ac3e894d0cac238df3b3fed63316867:81f9ce32da6ea37e3d0ab80e8f76662b19e9a632:sha256:ea5fe90e6ab394d7f2b44af877577c43816ff2857a196b2f5573197633088634",
             "--projection",
             "workspace",
             "--lineage",
-            "review-9bcd0782ccaea38c",
+            "review-26bdcf252badf775",
             "--consent",
             "granted"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 6068,
+          "stdout_bytes": 6008,
           "git_calls": 0
         },
         {
@@ -3582,11 +3437,11 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3219520499/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4971,
+          "stdout_bytes": 4845,
           "git_calls": 0
         },
         {
@@ -3595,17 +3450,17 @@
           "args": [
             "review",
             "start",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3219520499/home/demo",
             "--contract=lsh.review-integration/v2",
-            "--target=sha256:0967cbe25b621521c45365ac406abdae4bec550bebed53bb9931a56c39904161",
-            "--target-evidence=v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:55c2ae7a6ffa1bcd72de14c0f4b2476f98445b68:sha256:53da5946acce5d2b31f3a137395cc97a578aacc445d0584dab3c50493a7591c0",
+            "--target=sha256:9f814eb93b60db6e815346bf1ae1198a64bed1a5130aaa44158f73921d22c510",
+            "--target-evidence=v1:current-changes:workspace:f97df3a23ac3e894d0cac238df3b3fed63316867:81f9ce32da6ea37e3d0ab80e8f76662b19e9a632:sha256:ea5fe90e6ab394d7f2b44af877577c43816ff2857a196b2f5573197633088634",
             "--projection=workspace",
-            "--lineage=review-3c906c7a4208ac91",
+            "--lineage=review-73dfa121ef1bee73",
             "--consent=relay"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 2511,
+          "stdout_bytes": 2409,
           "git_calls": 0
         },
         {
@@ -3617,21 +3472,21 @@
             "--contract",
             "lsh.review-integration/v2",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3219520499/home/demo",
             "--target",
-            "sha256:0967cbe25b621521c45365ac406abdae4bec550bebed53bb9931a56c39904161",
+            "sha256:9f814eb93b60db6e815346bf1ae1198a64bed1a5130aaa44158f73921d22c510",
             "--target-evidence",
-            "v1:current-changes:workspace:05721190fac02ac4f4316a72ca70b5521b9b86fc:55c2ae7a6ffa1bcd72de14c0f4b2476f98445b68:sha256:53da5946acce5d2b31f3a137395cc97a578aacc445d0584dab3c50493a7591c0",
+            "v1:current-changes:workspace:f97df3a23ac3e894d0cac238df3b3fed63316867:81f9ce32da6ea37e3d0ab80e8f76662b19e9a632:sha256:ea5fe90e6ab394d7f2b44af877577c43816ff2857a196b2f5573197633088634",
             "--projection",
             "workspace",
             "--lineage",
-            "review-3c906c7a4208ac91",
+            "review-73dfa121ef1bee73",
             "--consent",
             "granted"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 6068,
+          "stdout_bytes": 6008,
           "git_calls": 0
         },
         {
@@ -3644,13 +3499,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3572846576/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j59-current-status-and-start-ignore-sibling-worktree-transaction-3219520499/home/demo",
             "--lineage",
-            "review-3c906c7a4208ac91"
+            "review-73dfa121ef1bee73"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 13967,
+          "stdout_bytes": 13889,
           "git_calls": 0
         }
       ]
@@ -3709,7 +3564,7 @@
             "review",
             "start",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j72-direct-review-start-refuses-empty-candidate-3414699432/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j72-direct-review-start-refuses-empty-candidate-1017522537/home/demo"
           ],
           "exit_code": 1,
           "stderr_bytes": 170,
@@ -3757,7 +3612,7 @@
           "derivation": "measured"
         },
         "human_surface_bytes": {
-          "value": 467,
+          "value": 449,
           "derivation": "measured"
         },
         "git_subprocesses": {
@@ -3776,10 +3631,10 @@
             "--lineage",
             "capture-result-dry-run",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j77-capture-result-input-preflight-is-read-only-1934222845/home/demo"
           ],
           "exit_code": 0,
-          "stderr_bytes": 217,
+          "stderr_bytes": 199,
           "stdout_bytes": 722,
           "prompts": 1,
           "git_calls": 0
@@ -3791,7 +3646,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j77-capture-result-input-preflight-is-read-only-1934222845/home/demo",
             "--contract",
             "lsh.review-integration/v2",
             "--next-transition",
@@ -3800,7 +3655,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 5811,
+          "stdout_bytes": 5769,
           "git_calls": 0
         },
         {
@@ -3810,24 +3665,24 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j77-capture-result-input-preflight-is-read-only-1934222845/home/demo",
             "--lineage",
             "capture-result-dry-run",
             "--target",
-            "sha256:fe67b95fdefc1b90afcee08470f464a6826e7b93012514ae5b8c3dd90c5586a7",
+            "sha256:db94913b8d9ba68bc0bbae7a3bfec14f149b5cfa9a26f39e082fd8c4f7ea880f",
             "--expected-revision",
-            "sha256:3ccb6fda64dc184de6113c67a7837efd21be4de4a8333e40b6f61f8ffc0e5f4f",
+            "sha256:ac081f2e0f474978f35a309ffd9630059e9398c39851828effb88f449fa4d090",
             "--lens",
             "review-reliability",
             "--order",
             "0",
             "--preflight",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/dry-run-invalid.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j77-capture-result-input-preflight-is-read-only-1934222845/dry-run-invalid.json"
           ],
           "exit_code": 1,
           "stderr_bytes": 250,
-          "stdout_bytes": 752,
+          "stdout_bytes": 740,
           "block": "in_band",
           "git_calls": 0,
           "message": "Error: reviewer artifact admission incomplete: reviewer inspection did not cover the complete frozen path manifest; admission_diagnostic={\"code\":\"inspection_coverage\",\"reason\":\"missing_frozen_manifest_paths\",\"missing_path_count\":2} [invalid"
@@ -3839,24 +3694,24 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j77-capture-result-input-preflight-is-read-only-1934222845/home/demo",
             "--lineage",
             "capture-result-dry-run",
             "--target",
-            "sha256:fe67b95fdefc1b90afcee08470f464a6826e7b93012514ae5b8c3dd90c5586a7",
+            "sha256:db94913b8d9ba68bc0bbae7a3bfec14f149b5cfa9a26f39e082fd8c4f7ea880f",
             "--expected-revision",
-            "sha256:3ccb6fda64dc184de6113c67a7837efd21be4de4a8333e40b6f61f8ffc0e5f4f",
+            "sha256:ac081f2e0f474978f35a309ffd9630059e9398c39851828effb88f449fa4d090",
             "--lens",
             "review-reliability",
             "--order",
             "0",
             "--preflight",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/dry-run-valid.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j77-capture-result-input-preflight-is-read-only-1934222845/dry-run-valid.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 356,
+          "stdout_bytes": 350,
           "git_calls": 0
         },
         {
@@ -3866,7 +3721,7 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j77-capture-result-input-preflight-is-read-only-1934222845/home/demo",
             "--contract",
             "lsh.review-integration/v2",
             "--next-transition",
@@ -3875,7 +3730,7 @@
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 5811,
+          "stdout_bytes": 5769,
           "git_calls": 0
         },
         {
@@ -3885,23 +3740,23 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j77-capture-result-input-preflight-is-read-only-1934222845/home/demo",
             "--lineage",
             "capture-result-dry-run",
             "--target",
-            "sha256:fe67b95fdefc1b90afcee08470f464a6826e7b93012514ae5b8c3dd90c5586a7",
+            "sha256:db94913b8d9ba68bc0bbae7a3bfec14f149b5cfa9a26f39e082fd8c4f7ea880f",
             "--expected-revision",
-            "sha256:3ccb6fda64dc184de6113c67a7837efd21be4de4a8333e40b6f61f8ffc0e5f4f",
+            "sha256:ac081f2e0f474978f35a309ffd9630059e9398c39851828effb88f449fa4d090",
             "--lens",
             "review-reliability",
             "--order",
             "0",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/dry-run-valid.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j77-capture-result-input-preflight-is-read-only-1934222845/dry-run-valid.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 2891,
+          "stdout_bytes": 2807,
           "model_run": true,
           "git_calls": 0
         },
@@ -3915,13 +3770,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j77-capture-result-input-preflight-is-read-only-1276917368/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j77-capture-result-input-preflight-is-read-only-1934222845/home/demo",
             "--lineage",
             "capture-result-dry-run"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4733,
+          "stdout_bytes": 4625,
           "git_calls": 0
         }
       ]
@@ -3963,7 +3818,7 @@
           "derivation": "measured"
         },
         "human_surface_bytes": {
-          "value": 449,
+          "value": 431,
           "derivation": "measured"
         },
         "git_subprocesses": {
@@ -3982,10 +3837,10 @@
             "--lineage",
             "finding-id-prefix-discovery",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo"
           ],
           "exit_code": 0,
-          "stderr_bytes": 217,
+          "stderr_bytes": 199,
           "stdout_bytes": 989,
           "prompts": 1,
           "git_calls": 0
@@ -4000,13 +3855,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo",
             "--lineage",
             "finding-id-prefix-discovery"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 14019,
+          "stdout_bytes": 13941,
           "git_calls": 0
         },
         {
@@ -4016,23 +3871,23 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo",
             "--lineage",
             "finding-id-prefix-discovery",
             "--target",
-            "sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
+            "sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976",
             "--expected-revision",
-            "sha256:10fd5140187b723df096550111d6605387d62f4b8dee84cbae62176c084218af",
+            "sha256:24900d4651de05b1ddf2c78779dc18459e3d1a865c47e03a7f483fea14cf410c",
             "--lens",
             "review-risk",
             "--order",
             "0",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/mapped-reviewer-0.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/mapped-reviewer-0.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 600,
+          "stdout_bytes": 594,
           "model_run": true,
           "git_calls": 0
         },
@@ -4046,13 +3901,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo",
             "--lineage",
             "finding-id-prefix-discovery"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 11289,
+          "stdout_bytes": 11223,
           "git_calls": 0
         },
         {
@@ -4062,23 +3917,23 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo",
             "--lineage",
             "finding-id-prefix-discovery",
             "--target",
-            "sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
+            "sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976",
             "--expected-revision",
-            "sha256:10fd5140187b723df096550111d6605387d62f4b8dee84cbae62176c084218af",
+            "sha256:24900d4651de05b1ddf2c78779dc18459e3d1a865c47e03a7f483fea14cf410c",
             "--lens",
             "review-resilience",
             "--order",
             "1",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/mapped-reviewer-1.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/mapped-reviewer-1.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 606,
+          "stdout_bytes": 600,
           "model_run": true,
           "git_calls": 0
         },
@@ -4092,13 +3947,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo",
             "--lineage",
             "finding-id-prefix-discovery"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 8541,
+          "stdout_bytes": 8487,
           "git_calls": 0
         },
         {
@@ -4108,23 +3963,23 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo",
             "--lineage",
             "finding-id-prefix-discovery",
             "--target",
-            "sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
+            "sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976",
             "--expected-revision",
-            "sha256:10fd5140187b723df096550111d6605387d62f4b8dee84cbae62176c084218af",
+            "sha256:24900d4651de05b1ddf2c78779dc18459e3d1a865c47e03a7f483fea14cf410c",
             "--lens",
             "review-readability",
             "--order",
             "2",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/mapped-reviewer-2.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/mapped-reviewer-2.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 607,
+          "stdout_bytes": 601,
           "model_run": true,
           "git_calls": 0
         },
@@ -4138,13 +3993,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo",
             "--lineage",
             "finding-id-prefix-discovery"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 5790,
+          "stdout_bytes": 5748,
           "git_calls": 0
         },
         {
@@ -4154,23 +4009,23 @@
             "review",
             "capture-result",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo",
             "--lineage",
             "finding-id-prefix-discovery",
             "--target",
-            "sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
+            "sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976",
             "--expected-revision",
-            "sha256:10fd5140187b723df096550111d6605387d62f4b8dee84cbae62176c084218af",
+            "sha256:24900d4651de05b1ddf2c78779dc18459e3d1a865c47e03a7f483fea14cf410c",
             "--lens",
             "review-reliability",
             "--order",
             "3",
             "--input",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/mapped-reviewer-3.json"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/mapped-reviewer-3.json"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 6140,
+          "stdout_bytes": 6056,
           "model_run": true,
           "git_calls": 0
         },
@@ -4184,13 +4039,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo",
             "--lineage",
             "finding-id-prefix-discovery"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4684,
+          "stdout_bytes": 4576,
           "git_calls": 0
         },
         {
@@ -4203,13 +4058,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo",
             "--lineage",
             "finding-id-prefix-discovery"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4684,
+          "stdout_bytes": 4576,
           "git_calls": 0
         },
         {
@@ -4218,10 +4073,10 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo",
             "--lineage=finding-id-prefix-discovery",
-            "--target=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
-            "--expected-revision=sha256:42bfac092ff2f336ae155fa20285017b000d791b35a6616273b3f5d39fb6f10e",
+            "--target=sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976",
+            "--expected-revision=sha256:645e32f41fff16ca9acc0f1974d6004afdf6db52c017eb47e913357b59b392a6",
             "--token=0000000000000000000000000000000000000000000000000000000000000000"
           ],
           "exit_code": 1,
@@ -4241,13 +4096,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo",
             "--lineage",
             "finding-id-prefix-discovery"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4684,
+          "stdout_bytes": 4576,
           "git_calls": 0
         },
         {
@@ -4256,15 +4111,15 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo",
             "--lineage=finding-id-prefix-discovery",
-            "--target=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
-            "--expected-revision=sha256:42bfac092ff2f336ae155fa20285017b000d791b35a6616273b3f5d39fb6f10e",
-            "--token=c59756e6deeadc5a53b7574cf9c473c505b479c828c07c5f256fbaba19a71cee"
+            "--target=sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976",
+            "--expected-revision=sha256:645e32f41fff16ca9acc0f1974d6004afdf6db52c017eb47e913357b59b392a6",
+            "--token=cbdc7c4cab22def3d4bb1d995dec5c0337df18ba1f5b8741311ba15e80180b12"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 391,
+          "stdout_bytes": 385,
           "git_calls": 0
         },
         {
@@ -4273,11 +4128,11 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo",
             "--lineage=finding-id-prefix-discovery",
-            "--target=sha256:8175ee456f3850efcf389c9c351646b22c9dd0f83031ad5957f91464a0d39875",
-            "--expected-revision=sha256:42bfac092ff2f336ae155fa20285017b000d791b35a6616273b3f5d39fb6f10e",
-            "--token=c59756e6deeadc5a53b7574cf9c473c505b479c828c07c5f256fbaba19a71cee"
+            "--target=sha256:1e73e452bc27a081f9cfae4c342aec790c35aa7415ee9cee17df367ce990e976",
+            "--expected-revision=sha256:645e32f41fff16ca9acc0f1974d6004afdf6db52c017eb47e913357b59b392a6",
+            "--token=cbdc7c4cab22def3d4bb1d995dec5c0337df18ba1f5b8741311ba15e80180b12"
           ],
           "exit_code": 1,
           "stderr_bytes": 154,
@@ -4293,11 +4148,11 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j78-lens-finding-id-prefix-discovery-2045023267/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j78-lens-finding-id-prefix-discovery-2706235274/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 656,
+          "stdout_bytes": 596,
           "git_calls": 0
         }
       ]
@@ -4358,11 +4213,11 @@
             "--lineage",
             "staged-validation-terminal-burn",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-482928222/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 2692,
+          "stdout_bytes": 2611,
           "git_calls": 0
         },
         {
@@ -4375,13 +4230,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-482928222/home/demo",
             "--lineage",
             "staged-validation-terminal-burn"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4763,
+          "stdout_bytes": 4652,
           "git_calls": 0
         },
         {
@@ -4394,13 +4249,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-482928222/home/demo",
             "--lineage",
             "staged-validation-terminal-burn"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4763,
+          "stdout_bytes": 4652,
           "git_calls": 0
         },
         {
@@ -4409,10 +4264,10 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-482928222/home/demo",
             "--lineage=staged-validation-terminal-burn",
-            "--target=sha256:5b1e35df5904ab0ba54c59e7ca82a7e1a29c35d01929b33981eea9865275d9db",
-            "--expected-revision=sha256:9bd40c2d2a2dde4aef5a048b2e32c85895fa281fe3d40d4a0aef0a44f996d771",
+            "--target=sha256:2940903dae9b690ae42981efe8b47df54d4f84b1152de522af78f3c8906f54a0",
+            "--expected-revision=sha256:ab03113efa6b4d0999786164a4d268437accdda50f8c8e6d406d9a416a2fff12",
             "--token=0000000000000000000000000000000000000000000000000000000000000000"
           ],
           "exit_code": 1,
@@ -4432,13 +4287,13 @@
             "lsh.review-integration/v2",
             "--next-transition",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-482928222/home/demo",
             "--lineage",
             "staged-validation-terminal-burn"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 4763,
+          "stdout_bytes": 4652,
           "git_calls": 0
         },
         {
@@ -4447,15 +4302,15 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-482928222/home/demo",
             "--lineage=staged-validation-terminal-burn",
-            "--target=sha256:5b1e35df5904ab0ba54c59e7ca82a7e1a29c35d01929b33981eea9865275d9db",
-            "--expected-revision=sha256:9bd40c2d2a2dde4aef5a048b2e32c85895fa281fe3d40d4a0aef0a44f996d771",
-            "--token=d9ef3497a5783f51d4470d962b32643aa61e67061c813499fbce94f93d4978c7"
+            "--target=sha256:2940903dae9b690ae42981efe8b47df54d4f84b1152de522af78f3c8906f54a0",
+            "--expected-revision=sha256:ab03113efa6b4d0999786164a4d268437accdda50f8c8e6d406d9a416a2fff12",
+            "--token=3fc961b7d13e28424d40938556c72053aa85ddf661aaf9b344556ff47164c013"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 395,
+          "stdout_bytes": 389,
           "git_calls": 0
         },
         {
@@ -4464,11 +4319,11 @@
           "args": [
             "review",
             "acknowledge-approved",
-            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo",
+            "--cwd=/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-482928222/home/demo",
             "--lineage=staged-validation-terminal-burn",
-            "--target=sha256:5b1e35df5904ab0ba54c59e7ca82a7e1a29c35d01929b33981eea9865275d9db",
-            "--expected-revision=sha256:9bd40c2d2a2dde4aef5a048b2e32c85895fa281fe3d40d4a0aef0a44f996d771",
-            "--token=d9ef3497a5783f51d4470d962b32643aa61e67061c813499fbce94f93d4978c7"
+            "--target=sha256:2940903dae9b690ae42981efe8b47df54d4f84b1152de522af78f3c8906f54a0",
+            "--expected-revision=sha256:ab03113efa6b4d0999786164a4d268437accdda50f8c8e6d406d9a416a2fff12",
+            "--token=3fc961b7d13e28424d40938556c72053aa85ddf661aaf9b344556ff47164c013"
           ],
           "exit_code": 1,
           "stderr_bytes": 154,
@@ -4484,11 +4339,11 @@
             "review",
             "status",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-482928222/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 688,
+          "stdout_bytes": 626,
           "git_calls": 0
         },
         {
@@ -4500,11 +4355,11 @@
             "--gate",
             "pre-commit",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-482928222/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 342,
+          "stdout_bytes": 336,
           "block": "out_of_band",
           "git_calls": 0,
           "message": "invalidated: review enforcement is enabled but no review authority governs this candidate, so delivery follows ordinary repository policy"
@@ -4518,11 +4373,11 @@
             "--gate",
             "pre-commit",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-482928222/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 342,
+          "stdout_bytes": 336,
           "block": "out_of_band",
           "git_calls": 0,
           "message": "invalidated: review enforcement is enabled but no review authority governs this candidate, so delivery follows ordinary repository policy"
@@ -4536,11 +4391,11 @@
             "--gate",
             "pre-commit",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-2684636784/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j89-staged-validation-is-informational-and-unmanaged-482928222/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 342,
+          "stdout_bytes": 336,
           "block": "out_of_band",
           "git_calls": 0,
           "message": "invalidated: review enforcement is enabled but no review authority governs this candidate, so delivery follows ordinary repository policy"
@@ -4551,7 +4406,8 @@
       "id": "j92-released-compact-history-quarantines-without-compatibility",
       "title": "Released compact history is quarantined through the bound repair plan",
       "source": "issue #2879 D-2879",
-      "status": "completed",
+      "status": "failed",
+      "failure_reason": "fixture \"fixture: replay exact released v2.2.4 authority bytes\": released fixture digest drifted",
       "metrics": {
         "human_prompts": {
           "value": 0,
@@ -4564,19 +4420,19 @@
           "note": "invocations carrying a hand-assembled --maintainer-authorization value"
         },
         "commands_to_completion": {
-          "value": 14,
+          "value": 1,
           "derivation": "measured"
         },
         "blocks": {
           "self_recovered": 0,
-          "in_band": 1,
-          "out_of_band": 2,
+          "in_band": 0,
+          "out_of_band": 0,
           "by_design": 0,
           "dead_end": 0
         },
         "blocks_derivation": "measured",
         "recovery_round_trips": {
-          "value": 3,
+          "value": 0,
           "derivation": "measured"
         },
         "model_runs": {
@@ -4584,7 +4440,7 @@
           "derivation": "measured"
         },
         "human_surface_bytes": {
-          "value": 448,
+          "value": 0,
           "derivation": "measured"
         },
         "git_subprocesses": {
@@ -4605,254 +4461,11 @@
             "clone",
             "--json",
             "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
+            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-4241132065/home/demo"
           ],
           "exit_code": 0,
           "stderr_bytes": 0,
-          "stdout_bytes": 242,
-          "git_calls": 0
-        },
-        {
-          "sequence": 2,
-          "step": "unrelated malformed entry blocks historical preflight",
-          "args": [
-            "review",
-            "inspect-authority",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 762,
-          "git_calls": 0
-        },
-        {
-          "sequence": 3,
-          "step": "unrelated malformed entry blocks historical preflight",
-          "args": [
-            "review",
-            "repair",
-            "--preflight",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 695,
-          "git_calls": 0
-        },
-        {
-          "sequence": 4,
-          "step": "inspect historical authority offers repair",
-          "args": [
-            "review",
-            "inspect-authority",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 778,
-          "git_calls": 0
-        },
-        {
-          "sequence": 5,
-          "step": "preflight binds historical repair",
-          "args": [
-            "review",
-            "repair",
-            "--preflight",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 939,
-          "git_calls": 0
-        },
-        {
-          "sequence": 6,
-          "step": "forged and stale repair bindings refuse unchanged",
-          "args": [
-            "review",
-            "repair",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo",
-            "--plan-digest",
-            "sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504",
-            "--inventory-revision",
-            "sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46",
-            "--actor",
-            "bench",
-            "--reason",
-            "quarantine released historical record",
-            "--authorization",
-            "lsh.review-disposition-authorization/v1\nschema=lsh.review-authority-disposition-plan/v1\nrepository=sha256:6e1c31e1bf34f3b59137077871c620c48eea8069f953d0c1a97303a8d67c61df\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504\ninventory_revision=sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46\nactor=bench\nreason=forged authorization"
-          ],
-          "exit_code": 1,
-          "stderr_bytes": 119,
-          "stdout_bytes": 0,
-          "block": "out_of_band",
-          "git_calls": 0,
-          "message": "Error: authority disposition plan refused: authorization does not bind to plan_digest and authority_inventory_revision"
-        },
-        {
-          "sequence": 7,
-          "step": "forged and stale repair bindings refuse unchanged",
-          "args": [
-            "review",
-            "repair",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo",
-            "--plan-digest",
-            "sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504",
-            "--inventory-revision",
-            "sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b460",
-            "--actor",
-            "bench",
-            "--reason",
-            "quarantine released historical record",
-            "--authorization",
-            "lsh.review-disposition-authorization/v1\nschema=lsh.review-authority-disposition-plan/v1\nrepository=sha256:6e1c31e1bf34f3b59137077871c620c48eea8069f953d0c1a97303a8d67c61df\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504\ninventory_revision=sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b460\nactor=bench\nreason=quarantine released historical record"
-          ],
-          "exit_code": 1,
-          "stderr_bytes": 210,
-          "stdout_bytes": 0,
-          "block": "in_band",
-          "git_calls": 0,
-          "message": "Error: review transaction changed concurrently: submitted plan_digest/inventory_revision does not match the current provider-derived plan; run `lsh review repair --preflight` again for the current values"
-        },
-        {
-          "sequence": 8,
-          "step": "forged and stale repair bindings refuse unchanged",
-          "args": [
-            "review",
-            "repair",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo",
-            "--plan-digest",
-            "sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504",
-            "--inventory-revision",
-            "sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46",
-            "--actor",
-            "bench",
-            "--reason",
-            "quarantine released historical record",
-            "--authorization",
-            "lsh.review-disposition-authorization/v1\nschema=lsh.review-authority-disposition-plan/v1\nrepository=sha256:6e1c31e1bf34f3b59137077871c620c48eea8069f953d0c1a97303a8d67c61df\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504\ninventory_revision=sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46\nactor=bench\nreason=stale authorization"
-          ],
-          "exit_code": 1,
-          "stderr_bytes": 119,
-          "stdout_bytes": 0,
-          "block": "out_of_band",
-          "git_calls": 0,
-          "message": "Error: authority disposition plan refused: authorization does not bind to plan_digest and authority_inventory_revision"
-        },
-        {
-          "sequence": 9,
-          "step": "authorized repair quarantines exactly once",
-          "args": [
-            "review",
-            "repair",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo",
-            "--plan-digest",
-            "sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504",
-            "--inventory-revision",
-            "sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46",
-            "--actor",
-            "bench",
-            "--reason",
-            "quarantine released historical record",
-            "--authorization",
-            "lsh.review-disposition-authorization/v1\nschema=lsh.review-authority-disposition-plan/v1\nrepository=sha256:6e1c31e1bf34f3b59137077871c620c48eea8069f953d0c1a97303a8d67c61df\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504\ninventory_revision=sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46\nactor=bench\nreason=quarantine released historical record"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 1229,
-          "git_calls": 0
-        },
-        {
-          "sequence": 10,
-          "step": "authorized repair quarantines exactly once",
-          "args": [
-            "review",
-            "repair",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo",
-            "--plan-digest",
-            "sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504",
-            "--inventory-revision",
-            "sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46",
-            "--actor",
-            "bench",
-            "--reason",
-            "quarantine released historical record",
-            "--authorization",
-            "lsh.review-disposition-authorization/v1\nschema=lsh.review-authority-disposition-plan/v1\nrepository=sha256:6e1c31e1bf34f3b59137077871c620c48eea8069f953d0c1a97303a8d67c61df\nclass=retired_compact_snapshot_identity\nplan_digest=sha256:9c46737789b21d84246be84ed6107b3f9d6d75e23d0849a1b380d17d1b15c504\ninventory_revision=sha256:29b46fbcfbebce5a7012bec801806d98a9482ef81f1b70dae09ed9f17eaa2b46\nactor=bench\nreason=quarantine released historical record"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 1226,
-          "git_calls": 0
-        },
-        {
-          "sequence": 11,
-          "step": "authorized repair quarantines exactly once",
-          "args": [
-            "review",
-            "status",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 400,
-          "git_calls": 0
-        },
-        {
-          "sequence": 12,
-          "step": "unrelated current target remains routable",
-          "args": [
-            "review",
-            "start",
-            "--lineage",
-            "issue2879-current",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 2652,
-          "git_calls": 0
-        },
-        {
-          "sequence": 13,
-          "step": "decoy impossible identity remains ineligible",
-          "args": [
-            "review",
-            "inspect-authority",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 672,
-          "git_calls": 0
-        },
-        {
-          "sequence": 14,
-          "step": "decoy impossible identity remains ineligible",
-          "args": [
-            "review",
-            "repair",
-            "--preflight",
-            "--cwd",
-            "/private/var/folders/3f/3v9dql657451v90kmmjx7nwr0000gn/T/gpnqrMxH/gaDbWQDj/lsh-bench-j92-released-compact-history-quarantines-without-compatibility-3267189213/home/demo"
-          ],
-          "exit_code": 0,
-          "stderr_bytes": 0,
-          "stdout_bytes": 695,
+          "stdout_bytes": 233,
           "git_calls": 0
         }
       ]
@@ -4868,19 +4481,19 @@
       "derivation": "measured"
     },
     "commands_to_completion": {
-      "value": 184,
+      "value": 159,
       "derivation": "measured"
     },
     "blocks": {
       "self_recovered": 0,
-      "in_band": 19,
-      "out_of_band": 28,
+      "in_band": 14,
+      "out_of_band": 25,
       "by_design": 1,
       "dead_end": 0
     },
     "blocks_derivation": "measured",
     "recovery_round_trips": {
-      "value": 27,
+      "value": 19,
       "derivation": "measured"
     },
     "model_runs": {
@@ -4888,7 +4501,7 @@
       "derivation": "measured"
     },
     "human_surface_bytes": {
-      "value": 15895,
+      "value": 14817,
       "derivation": "measured"
     },
     "git_subprocesses": {
@@ -4896,10 +4509,10 @@
       "derivation": "measured"
     }
   },
-  "journeys_counted": 28,
+  "journeys_counted": 25,
   "journeys_unsupported": 0,
-  "journeys_failed": 0,
-  "core_journeys": 28,
+  "journeys_failed": 2,
+  "core_journeys": 27,
   "notes": [
     "Driven mode: every journey ran in a fresh temp dir with its own HOME, XDG_*, throwaway git repo and local bare remote.",
     "That HOME is a fresh install, so receipt-driven development defaults to ON without persisting a preference. Every journey declares its own precondition: one that reviews explicitly enables it first through `lsh review mode enable --scope global`, uncounted; one whose subject is the switch leaves the mode untouched.",
