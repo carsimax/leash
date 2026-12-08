@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://leash.invalid/schemas/review/v3/common.schema.json",
+  "title": "Shared review definitions",
+  "description": "Schema set v3 for wire contract lsh.review-integration/v2. Definitions that several review documents reference; this document validates no instance of its own.",
+  "$defs": {
+    "sha256": {
+      "description": "A content digest: the prefix sha256: followed by 64 lowercase hexadecimal digits.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "lineage_id": {
+      "description": "A review lineage identifier: lowercase letters and digits in groups joined by single hyphens.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "lens": {
+      "description": "A review lens, either as a focus word or as its canonical review-* name.",
+      "type": "string",
+      "enum": [
+        "risk",
+        "resilience",
+        "readability",
+        "reliability",
+        "review-risk",
+        "review-resilience",
+        "review-readability",
+        "review-reliability"
+      ]
+    },
+    "lens_order": {
+      "description": "The zero-based position of a lens among the lenses selected for one review.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3
+    },
+    "repo_path": {
+      "description": "A path relative to the repository root: not empty, no leading slash, no line break, and no segment that is exactly two dots.",
+      "type": "string",
+      "pattern": "^(?:[^./\\n][^/\\n]*|\\.|\\.[^./\\n][^/\\n]*|\\.\\.[^/\\n]+)(?:/(?:[^./\\n][^/\\n]*|\\.|\\.[^./\\n][^/\\n]*|\\.\\.[^/\\n]+)?)*$"
+    },
+    "location": {
+      "description": "A source position: a path, a colon, a line number from 1, and optionally a hyphen and an end line.",
+      "type": "string",
+      "pattern": "^.+:[1-9][0-9]*(?:-[1-9][0-9]*)?$"
+    },
+    "proof_ref": {
+      "description": "A concrete piece of evidence. Blank text and stock placeholders such as n/a, none, todo, tbd, pass, passed, success or placeholder, in any letter case and with surrounding white space, are not evidence.",
+      "type": "string",
+      "not": {
+        "pattern": "^\\s*(?:[Nn]/[Aa]|[Nn][Aa]|[Nn][Oo][Nn][Ee]|[Tt][Oo][Dd][Oo]|[Tt][Bb][Dd]|[Pp][Aa][Ss][Ss](?:[Ee][Dd])?|[Ss][Uu][Cc][Cc][Ee][Ss][Ss]|[Pp][Ll][Aa][Cc][Ee][Hh][Oo][Ll][Dd][Ee][Rr])?\\s*$"
+      }
+    },
+    "risk_reason": {
+      "description": "One piece of evidence behind a review tier.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code"],
+      "properties": {
+        "code": {
+          "description": "The kind of evidence.",
+          "type": "string",
+          "enum": [
+            "hot_path",
+            "service_token",
+            "shell_source",
+            "process_boundary",
+            "dangerous_sink",
+            "process_scan_limit",
+            "executable_mode",
+            "large_change",
+            "non_executable_only",
+            "configuration_change",
+            "executable_change",
+            "empty_content",
+            "agent_escalation"
+          ]
+        },
+        "signal": {
+          "description": "The category of evidence that forces the high tier, when one applies.",
+          "type": "string",
+          "enum": [
+            "auth",
+            "update",
+            "security",
+            "payments",
+            "data_exposure",
+            "data_loss",
+            "permissions",
+            "shell_process",
+            "dangerous_sink",
+            "agent_escalation"
+          ]
+        },
+        "path": {
+          "description": "The changed path the evidence comes from.",
+          "$ref": "#/$defs/repo_path"
+        },
+        "old_mode": {
+          "description": "The six-digit octal Git mode before the change; 000000 when the path was absent.",
+          "type": "string",
+          "pattern": "^[0-7]{6}$"
+        },
+        "new_mode": {
+          "description": "The six-digit octal Git mode after the change; 000000 when the path is absent.",
+          "type": "string",
+          "pattern": "^[0-7]{6}$"
+        }
+      }
+    },
+    "gate": {
+      "description": "The delivery gate a review guards.",
+      "type": "string",
+      "enum": ["post-apply", "pre-commit", "pre-push", "pre-pr", "release"]
+    },
+    "projection_kind": {
+      "description": "The view of the working copy that forms the review candidate.",
+      "type": "string",
+      "enum": ["workspace", "staged"]
+    }
+  }
+}
