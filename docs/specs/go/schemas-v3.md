@@ -430,3 +430,10 @@ Under option A:
   `--contract lsh.review-integration/v3` remain correct. The `description` note in §3.1 keeps readers from
   confusing the two.
 - **Clean room.** Only the oracle reads inherited bytes, and it exposes nothing but verdicts. sch9 removes it.
+
+## Owner decisions (2026-12-07)
+
+- D1: namespace `https://leash.invalid/schemas/review/v3/`.
+- D2: schema files only. `lsh.review-integration/v2` and every persisted `"schema"` label stay unchanged; no store migration.
+- D3 to D6: accepted as recommended.
+- Module path (out of this unit): `github.com/carsimax/leash`.
